@@ -149,7 +149,7 @@
   padding: var(--cms-space-2) var(--cms-space-3);
 }
 
-:root[data-media-ui="proposed"] :is(.video-viewer-workspace, .image-viewer-content, .media-full-viewer-body) {
+:root[data-media-ui="proposed"] :is(.video-viewer-workspace, .image-viewer-content, .media-full-viewer-body, .media-image-inspector) {
   /* Native disclosures: a full-width header row with its own background and a rotating chevron. */
   & details {
     border: var(--cms-border-width, 1px) solid var(--cms-line);
@@ -226,9 +226,6 @@
     font-size: var(--cms-font-sm);
     line-height: 1.45;
   }
-  & label + p {
-    margin-top: calc(var(--cms-space-2) * -1);
-  }
   /* Inspector sections (Details, Rights, Tags, File information): the same header treatment. */
   & .ui-inspector-section {
     margin: var(--cms-space-3) var(--cms-space-4) 0;
@@ -268,14 +265,6 @@
   border: var(--cms-border-width, 1px) solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
   background: var(--cms-surface-soft);
-}
-.video-viewer-workspace[data-ui="proposed"] .video-transcript-block[data-block="saved"]::before {
-  content: "Saved transcript";
-  color: var(--cms-ink-muted);
-  font-size: var(--cms-font-xs);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .video-viewer-workspace[data-ui="proposed"] .video-transcript-block[data-block="settings"]::before {
   content: "Language and cost";
