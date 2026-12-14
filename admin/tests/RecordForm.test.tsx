@@ -1,6 +1,6 @@
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
 import { expectReadOnlyControl } from "./helpers/read-only";
-import { StrictMode } from "react";
+import { StrictMode, type ReactElement } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RecordForm, type RecordSaveReceipt } from "../src/components/RecordForm";
@@ -1793,19 +1793,6 @@ describe("RecordForm draft reporting (#579)", () => {
     expect(onDraftChange.mock.lastCall?.[0]).toBeNull();
   });
 
-  it("reports the live record once a field changes", () => {
-    const onDraftChange = vi.fn();
-    render(<RecordForm kind="staff" canSave onDraftChange={(record) => onDraftChange(record)} />);
-    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana Vannozzi" } });
-    expect(onDraftChange.mock.lastCall?.[0]).toMatchObject({ name: "Briana Vannozzi" });
-  });
-
-  it("does not report a draft for a form nobody typed in", () => {
-    const onDraftChange = vi.fn();
-    render(<RecordForm kind="staff" canSave onDraftChange={(record) => onDraftChange(record)} />);
-    expect(onDraftChange).not.toHaveBeenCalled();
-  });
-
   // The host passes an inline arrow, so the callback's identity changes on every parent render --
   // a save toggling `saving` is enough to cause one. Depending on it would re-fire the report and
   // stash a draft for an untouched form, and the host reads a stashed draft as "there is unsaved
@@ -1813,24 +1800,21 @@ describe("RecordForm draft reporting (#579)", () => {
   // else, so a re-render alone must stay silent.
   // `main.tsx` mounts the admin inside StrictMode, which replays mount effects without resetting
   // refs. A has-run guard is consumed by the first pass, so the replay would report an untouched
-  // form as unsaved work. Every other test here mounts bare and cannot see that.
-  it("stays silent under the production StrictMode root", () => {
+  // form as unsaved work. A bare mount alone cannot see that, so each case runs both ways.
+  const roots = [
+    ["a bare root", (form: ReactElement) => form],
+    ["the production StrictMode root", (form: ReactElement) => <StrictMode>{form}</StrictMode>],
+  ] as const;
+
+  it.each(roots)("does not report a draft for a form nobody typed in under %s", (_root, wrap) => {
     const onDraftChange = vi.fn();
-    render(
-      <StrictMode>
-        <RecordForm kind="staff" canSave onDraftChange={(record) => onDraftChange(record)} />
-      </StrictMode>,
-    );
+    render(wrap(<RecordForm kind="staff" canSave onDraftChange={(record) => onDraftChange(record)} />));
     expect(onDraftChange).not.toHaveBeenCalled();
   });
 
-  it("still reports a real edit under StrictMode", () => {
+  it.each(roots)("reports the live record once a field changes under %s", (_root, wrap) => {
     const onDraftChange = vi.fn();
-    render(
-      <StrictMode>
-        <RecordForm kind="staff" canSave onDraftChange={(record) => onDraftChange(record)} />
-      </StrictMode>,
-    );
+    render(wrap(<RecordForm kind="staff" canSave onDraftChange={(record) => onDraftChange(record)} />));
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana Vannozzi" } });
     expect(onDraftChange.mock.lastCall?.[0]).toMatchObject({ name: "Briana Vannozzi" });
   });
@@ -1961,51 +1945,23 @@ describe("RecordForm version and conflict handling (#566)", () => {
 // clean point, so its draft must clear -- otherwise the host restores the saved record, id and
 // all, and the next save updates that document instead of creating a new one.
 describe("RecordForm draft settling across save shapes (#579)", () => {
-  it("settles the draft when a save adopts a server id", async () => {
+  it.each([
+    ["a save adopts a server id", async () => ({ id: "staff-minted" })],
+    ["the host's save returns void", () => {}],
+    ["the host's save resolves to nothing", async () => {}],
+  ] as const)("settles the draft when %s", async (_shape, onSave) => {
     const onDraftChange = vi.fn();
     render(
       <RecordForm
         kind="staff"
         canSave
         initial={{ role: "Reporter", bio: filledBio }}
-        onSave={async () => ({ id: "staff-minted" })}
+        onSave={onSave}
         onDraftChange={(record) => onDraftChange(record)}
       />,
     );
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana Vannozzi" } });
     expect(onDraftChange.mock.lastCall?.[0]).toMatchObject({ name: "Briana Vannozzi" });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onDraftChange.mock.lastCall?.[0]).toBeNull());
-  });
-
-  it("settles the draft when the host's save returns void", async () => {
-    const onDraftChange = vi.fn();
-    render(
-      <RecordForm
-        kind="staff"
-        canSave
-        initial={{ role: "Reporter", bio: filledBio }}
-        onSave={() => {}}
-        onDraftChange={(record) => onDraftChange(record)}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana Vannozzi" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onDraftChange.mock.lastCall?.[0]).toBeNull());
-  });
-
-  it("settles the draft when the host's save resolves to nothing", async () => {
-    const onDraftChange = vi.fn();
-    render(
-      <RecordForm
-        kind="staff"
-        canSave
-        initial={{ role: "Reporter", bio: filledBio }}
-        onSave={async () => {}}
-        onDraftChange={(record) => onDraftChange(record)}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana Vannozzi" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onDraftChange.mock.lastCall?.[0]).toBeNull());
   });

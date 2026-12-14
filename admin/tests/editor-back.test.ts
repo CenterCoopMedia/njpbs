@@ -5,11 +5,28 @@ import { editorBackDestination } from "../src/lib/editor-back";
 // checked here rather than through a rendered editor, and so the editor holds one call instead of
 // its own origin parsing.
 describe("editorBackDestination", () => {
-  it("sends a record editor to its own list when nothing says where it came from", () => {
+  // A record editor falls back to its own list whenever its origin is missing or is not a list
+  // that can show the record: another record type, an editor, media, an outside or protocol-relative
+  // URL, publish activity (which opens records through plain links without a list origin), or the
+  // page directory (which lists pages, not records).
+  it.each([
+    undefined,
+    null,
+    "",
+    "/content/article",
+    "/content/post/post-1/edit",
+    "/content/pages/home/edit",
+    "/media",
+    "https://example.com/content/library",
+    "//evil.example.com",
+    "/publish-queue",
+    "/content",
+  ])("sends a record editor to its own list for origin %j", (origin) => {
     expect(
       editorBackDestination({
         surface: { kind: "record", record: "post" },
         listLabel: "Post",
+        ...(origin === undefined ? {} : { origin }),
       }),
     ).toEqual({ to: "/content/post", label: "Back to post list", shortLabel: "Posts" });
   });
@@ -56,48 +73,6 @@ describe("editorBackDestination", () => {
     ).toEqual({ to: "/content/post?page=2", label: "Back to post list", shortLabel: "Posts" });
   });
 
-  it("ignores a record list origin for a different record type", () => {
-    expect(
-      editorBackDestination({
-        surface: { kind: "record", record: "post" },
-        listLabel: "Post",
-        origin: "/content/article",
-      }),
-    ).toEqual({ to: "/content/post", label: "Back to post list", shortLabel: "Posts" });
-  });
-
-  it("ignores an origin that is not a content list at all", () => {
-    for (const origin of [
-      "/content/post/post-1/edit",
-      "/content/pages/home/edit",
-      "/media",
-      "https://example.com/content/library",
-      "//evil.example.com",
-      "",
-      null,
-    ]) {
-      expect(
-        editorBackDestination({
-          surface: { kind: "record", record: "post" },
-          listLabel: "Post",
-          origin,
-        }),
-      ).toEqual({ to: "/content/post", label: "Back to post list", shortLabel: "Posts" });
-    }
-  });
-
-  it("does not return an editor to publish activity", () => {
-    // Publish activity opens records through plain links without a list origin, so an origin that
-    // names it falls back to the editor's own list.
-    expect(
-      editorBackDestination({
-        surface: { kind: "record", record: "post" },
-        listLabel: "Post",
-        origin: "/publish-queue",
-      }),
-    ).toEqual({ to: "/content/post", label: "Back to post list", shortLabel: "Posts" });
-  });
-
   it("returns an editor to newsroom home when the work was opened from there", () => {
     expect(
       editorBackDestination({
@@ -130,15 +105,4 @@ describe("editorBackDestination", () => {
     ).toEqual({ to: "/content", label: "Back to pages", shortLabel: "Pages" });
   });
 
-  it("does not treat the page directory as a record editor origin", () => {
-    // The page directory lists pages, not records, so a record editor that somehow carries it
-    // still offers its own list rather than a destination that cannot show the record.
-    expect(
-      editorBackDestination({
-        surface: { kind: "record", record: "post" },
-        listLabel: "Post",
-        origin: "/content",
-      }),
-    ).toEqual({ to: "/content/post", label: "Back to post list", shortLabel: "Posts" });
-  });
 });
