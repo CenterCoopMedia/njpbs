@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "fixed",
+  "title": "Button labels on site pages are readable again",
+  "body": "Primary buttons in a button row on site pages, such as Email NJ PBS on the Contact page, showed blue text on a blue button. They now show white text on blue in both the light and dark themes. Outlined buttons beside them use the regular text color.",
+  "prs": []
+}
