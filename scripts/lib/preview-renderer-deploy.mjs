@@ -39,17 +39,17 @@ export async function deployPreviewRenderer({
     return { app, rollout, worker: (await send(deployments))?.deployments?.[0] };
   };
 
-  // Stops and error events since this run began. A stop that the rollout asked for is not a failure.
-  // A refused instance read leaves the error events; it must not fail a renderer that starts.
-  const started = Date.now();
+  // Stops and error events since the new rollout began; the old renderer can stop before it.
+  // A stop that the rollout asked for is not a failure. The instance read is bounded and only
+  // informs: a refused or unanswered read leaves the error events and the ready check.
   let unread;
-  const failedStarts = async (now) => {
-    const list =
-      now.app &&
-      (await recoveryRequest(`/containers/applications/${now.app.id}/instances-v2`).catch((error) => {
-        if (!unread) log((unread = `Container instance stops are unreadable: ${error.message}`));
-        return null;
-      }));
+  const failedStarts = async (now, rollout) => {
+    if (!rollout) return [];
+    const since = Date.parse(rollout.created_at);
+    const list = await request(`/containers/applications/${now.app.id}/instances-v2`).catch((error) => {
+      if (!unread) log((unread = `Container instance stops are unreadable: ${error.message}`));
+      return null;
+    });
     const stops = (Array.isArray(list) ? list : (list?.instances ?? [])).map(({ id, last_termination: end }) =>
       end?.exit_code && !end.requested_stop_reason
         ? {
@@ -59,12 +59,12 @@ export async function deployPreviewRenderer({
           }
         : null,
     );
-    const events = [...(now.app?.health?.errors ?? []), ...(now.rollout?.health?.errors ?? [])].map((row) =>
+    const events = [...(now.app?.health?.errors ?? []), ...(rollout.health?.errors ?? [])].map((row) =>
       row.event?.message
         ? { at: row.event.time, key: `${row.instance_id} ${row.event.time}`, error: row.event.message }
         : null,
     );
-    return [...stops, ...events].filter((exit) => exit && Date.parse(exit.at) >= started);
+    return [...stops, ...events].filter((exit) => exit && Date.parse(exit.at) >= since);
   };
 
   // A refused token or a failed build ends here, while previews still work.
@@ -162,7 +162,7 @@ export async function deployPreviewRenderer({
       .filter(Boolean)
       .slice(-2)
       .join("; ");
-    for (const exit of await failedStarts(now)) {
+    for (const exit of await failedStarts(now, rollout)) {
       if (!exits.has(exit.error)) exits.set(exit.error, new Set());
       exits.get(exit.error).add(exit.key);
     }

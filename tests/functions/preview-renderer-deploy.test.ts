@@ -32,7 +32,7 @@ function cloudflare() {
       last_termination: { exit_code, runtime_reason: "error", requested_stop_reason, stopped_at: new Date().toISOString() } }),
     nameImage: () => { app.configuration = { image: "image-new", vcpu: 1 }; },
     uploadWorker: () => workers.unshift({ id: "worker-new", versions: [{ version_id: "version-new", percentage: 100 }] }),
-    rollOut: () => rollouts.push({ id: "rollout-new", status: "progressing", created_at: "2026-11-25T22:00:00Z" }) };
+    rollOut: () => rollouts.push({ id: "rollout-new", status: "progressing", created_at: new Date().toISOString() }) };
 }
 const ready = () => control().set({ ...READY, rendererSha: NEW });
 const run = (provider: ReturnType<typeof cloudflare>, options: Record<string, unknown> = {}) => deployPreviewRenderer({ firestore: db, sha: NEW, name: NAME,
@@ -138,22 +138,25 @@ describe("preview renderer deploy", () => {
     expect((await read())?.phase).toBe("starting");
   });
 
-  it("keeps waiting after one exit and after stops the rollout asked for", async () => {
+  it("keeps waiting after one exit, stops the rollout asked for and old-renderer stops", async () => {
     const provider = cloudflare();
     let ticks = 0;
-    await run(provider, { deploy: async () => { provider.uploadWorker(); provider.rollOut(); provider.stop(137, "replaced"); provider.stop(137, "replaced"); },
+    await run(provider, { pushImage: async () => { provider.stop(1); provider.stop(1); await new Promise((done) => setTimeout(done, 5)); },
+      deploy: async () => { provider.uploadWorker(); provider.rollOut(); provider.stop(137, "replaced"); provider.stop(137, "replaced"); },
       sleep: async () => { if (ticks++) await ready(); else provider.stop(1); } });
     expect(await read()).toMatchObject({ phase: "ready", rendererSha: NEW });
   });
 
-  it("reports a refused instance read once and still ends when the container is ready", async () => {
+  it.each([["refused", "Cloudflare HTTP 403: []"], ["unanswered", "Cloudflare HTTP 503: []"]])("reports a %s instance read once and still ends when the container is ready", async (_, fault) => {
     const provider = cloudflare(), lines: string[] = [];
+    let ticks = 0;
     const api: typeof provider.api = async (path, init) => {
-      if (path.endsWith("/instances-v2")) throw new Error("Cloudflare HTTP 403: []");
+      if (path.endsWith("/instances-v2")) throw new Error(fault);
       return provider.api(path, init);
     };
-    await run({ ...provider, api }, { deploy: async () => { provider.uploadWorker(); provider.rollOut(); }, log: (line: string) => lines.push(line) });
-    expect(lines.filter((line) => line.includes("unreadable"))).toEqual(["Container instance stops are unreadable: Cloudflare HTTP 403: []"]);
+    await run({ ...provider, api }, { deploy: async () => { provider.uploadWorker(); provider.rollOut(); }, log: (line: string) => lines.push(line),
+      sleep: async () => { if (ticks++ > 20) await ready(); } });
+    expect(lines.filter((line) => line.includes("unreadable"))).toHaveLength(1);
     expect(await read()).toMatchObject({ phase: "ready", rendererSha: NEW });
   });
 
