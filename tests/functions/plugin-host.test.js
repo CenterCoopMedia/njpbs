@@ -67,7 +67,7 @@ const plugin = async () => (await db.doc("cmsPlugins/data-hub").get()).data();
 async function feed(release, commit = randomUUID().replaceAll("-", "").padEnd(40, "0")) {
   const [record, current] = await Promise.all([plugin(), connection()]);
   const version = (await db.doc(`cmsPluginVersions/${record.activeVersionId}`).get()).data();
-  return { commit, generatedAt: stamp(), release, binding: { versionId: record.activeVersionId, schemaDigest: version.schemas.electricity.digest,
+  return { commit, generatedAt: stamp(), release, binding: { repositoryId: record.repositoryId, versionId: record.activeVersionId, schemaDigest: version.schemas.electricity.digest,
     configRevision: current.configRevision } };
 }
 const publish = async value => publishConnectedRelease({ firestore: db, pluginId: "data-hub", datasetKey: "electricity", feed: value, now: new Date().toISOString() });
@@ -733,7 +733,7 @@ describe("removing a plugin", () => {
   async function movingFeed() {
     const record = (await db.doc("cmsPlugins/moving-hub").get()).data();
     const version = (await db.doc(`cmsPluginVersions/${record.activeVersionId}`).get()).data();
-    return { commit: FEED_COMMIT, generatedAt: stamp(), release: templateFeed.data, binding: { versionId: record.activeVersionId,
+    return { commit: FEED_COMMIT, generatedAt: stamp(), release: templateFeed.data, binding: { repositoryId: record.repositoryId, versionId: record.activeVersionId,
       schemaDigest: version.schemas.electricity.digest, configRevision: (await live.get()).data().configRevision } };
   }
   const publishMoving = async () => publishConnectedRelease({ firestore: db, pluginId: "moving-hub", datasetKey: "electricity", feed: await movingFeed(), now: new Date().toISOString() });
@@ -798,6 +798,12 @@ describe("removing a plugin", () => {
     const reconnected = await connect(empty, 0);
     expect(reconnected.status, reconnected.body.error).toBe(200);
     expect(reconnected.body.connection).toMatchObject({ configRevision: 1, config: { datasetId: empty } });
+
+    // A feed read from the old repository while the move happened goes back to validation, even when its
+    // version, schema and connection revision match the new install.
+    const late = await movingFeed();
+    expect(await publishConnectedRelease({ firestore: db, pluginId: "moving-hub", datasetKey: "electricity",
+      feed: { ...late, binding: { ...late.binding, repositoryId: 5151 } }, now: new Date().toISOString() })).toEqual({ revalidate: true });
 
     // The first feed after the move names the release the old install published with the same data:
     // approval publishes nothing new instead of failing on the existing release.

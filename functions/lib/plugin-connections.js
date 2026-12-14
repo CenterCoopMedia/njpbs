@@ -376,8 +376,9 @@ async function storePending({ firestore, ref, now, feed, digest }) {
  */
 async function publication({ firestore, transaction, pluginId, datasetKey, plugin, version, connection, feed, now }) {
   const schemaDigest = version.schemas[datasetKey]?.digest ?? null;
-  // A feed validated against another version, schema or connection revision goes back to validation.
+  // A feed validated against another repository, version, schema or connection revision goes back to validation.
   if (
+    feed.binding.repositoryId !== plugin.repositoryId ||
     feed.binding.versionId !== plugin.activeVersionId ||
     feed.binding.schemaDigest !== schemaDigest ||
     feed.binding.configRevision !== connection.configRevision
@@ -493,8 +494,8 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
 
 /**
  * The system publication operation, called by checkPluginFeed (functions/lib/plugin-feed.js). `feed`
- * is a feed that passed validation: { commit, generatedAt, release, binding: { versionId, schemaDigest,
- * configRevision } }. Publishes nothing unless every check passes; a refused feed leaves the last good
+ * is a feed that passed validation: { commit, generatedAt, release, binding: { repositoryId,
+ * versionId, schemaDigest, configRevision } }. Publishes nothing unless every check passes; a refused feed leaves the last good
  * release public. Staff approval runs the same publication in its own transaction.
  */
 async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, now }) {
