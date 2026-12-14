@@ -133,7 +133,7 @@ const alternates = editionPaths ? [
     </script>
 
     <!-- Restore reading size before the first paint. This attribute also shows
-         the header text size picker, so it appears without moving the header. -->
+         the footer text size picker, so it appears without moving the footer. -->
     {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && <script is:inline>
       (function () {
         var size = "standard";
@@ -148,7 +148,7 @@ const alternates = editionPaths ? [
     </script>}
 
     <!-- Set the color theme before the first paint: a saved choice, else the
-         system setting, else dark. The attribute also shows the header toggle. -->
+         system setting, else dark. The attribute also shows the footer toggle. -->
     {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && <script is:inline>
       (function () {
         var theme = null;

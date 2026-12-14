@@ -63,15 +63,23 @@ describe("newsletter header link", () => {
   });
 });
 
-describe("reduce-motion footer toggle", () => {
-  it("renders one labeled toggle in the footer and none in the header", () => {
+describe("footer display settings", () => {
+  it("groups text size, theme and motion under one footer label and leaves the header to links", () => {
     const header = source.slice(source.indexOf("<header"), source.indexOf("</header>"));
     const footer = source.slice(source.indexOf("<footer"), source.indexOf("</footer>"));
+    const group = footer.slice(footer.indexOf('<div class="foot-display"'), footer.indexOf('<div class="foot-fcc"'));
 
+    expect(group).toMatch(
+      /<div class="foot-display" role="group" aria-labelledby="foot-display-label">\s*<span id="foot-display-label">Display<\/span>/,
+    );
+    for (const control of ["<ReaderTextSize />", "<ReaderTheme />"]) {
+      expect(source.split(control)).toHaveLength(2);
+      expect(group).toContain(control);
+    }
+    expect(header).not.toMatch(/ReaderTextSize|ReaderTheme|data-motion-toggle/);
     expect(source.match(/data-motion-toggle/g)).toHaveLength(2);
-    expect(header).not.toContain("data-motion-toggle");
-    expect(footer).toMatch(/<button[^>]*class="motion-toggle"[^>]*aria-pressed="false"[^>]*data-motion-toggle/);
-    expect(footer).toContain("Reduce motion");
+    expect(group).toMatch(/<button[^>]*class="motion-toggle"[^>]*aria-pressed="false"[^>]*data-motion-toggle/);
+    expect(group).toContain("Reduce motion");
   });
 
   it("persists the choice and drives the global motion attribute", () => {

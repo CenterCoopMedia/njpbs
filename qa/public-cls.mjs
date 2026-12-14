@@ -130,11 +130,8 @@ async function measure(browser, viewport, scenario) {
     const scroll = previous.slice(load.length);
     const click = [];
     let clickBoxes;
-    for (const [selector, destination, ready, optional] of scenario.steps) {
+    for (const [selector, destination, ready] of scenario.steps) {
       const target = page.locator(selector).first();
-      // The menu is optional on wide screens. The picker and the resulting
-      // pointer choice are required at both widths.
-      if (optional && !(await target.isVisible())) continue;
       const before = scenario.preserveClickBox ? await documentBox(target) : undefined;
       if (destination) {
         const [navigation] = await Promise.all([
