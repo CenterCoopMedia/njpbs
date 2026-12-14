@@ -340,6 +340,18 @@ export function VideoViewerBody({
   const openSheet = (name: "clip" | "details") =>
     setOpenSheets((current) => [...current.filter((item) => item !== name), name]);
   const closeSheet = (name: "clip" | "details") => setOpenSheets((current) => current.filter((item) => item !== name));
+  // Escape and the browser's cancel close the top sheet only, never the viewer under it.
+  useEffect(() => {
+    if (!sheetsActive || openSheets.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpenSheets((current) => current.slice(0, -1));
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [sheetsActive, openSheets.length]);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [contextWidth, setContextWidth] = useState<number | undefined>(readVideoContextWidth);
   const contextWidthRef = useRef(contextWidth);
