@@ -591,6 +591,13 @@ CONTROL_MISSES = """async () => {
       misses.push(`${name(el)} edge ${style.borderTopColor} around a ${style.backgroundColor} fill`);
     }
   }
+  // No button keeps the browser's shaded (outset or inset) edge, enabled or not.
+  for (const el of shown('button.btn')) {
+    const style = getComputedStyle(el);
+    if (!['none', 'hidden', 'solid'].includes(style.borderTopStyle)) {
+      misses.push(`${name(el)} edge style ${style.borderTopStyle}`);
+    }
+  }
   return { misses, controls: controls.length };
 }"""
 

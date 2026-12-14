@@ -47,9 +47,11 @@
 .btn:is(button) {
   border-radius: 17px;
 }
-/* A <button> otherwise keeps the browser's gray edge. :where() leaves the
-   variant rules below free to draw their own. */
+/* A <button> otherwise keeps the browser's gray, shaded edge. The edge keeps
+   its width, flat and clear; :where() leaves the variant rules below free to
+   draw their own. */
 :where(button).btn {
+  border-style: solid;
   border-color: transparent;
 }
 .btn--primary {
