@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "new",
+  "title": "Publish Spanish editions of Posts",
+  "body": "Spanish editions of Posts now publish right away or on schedule, like English Posts. Boardwalk no longer stops them with the message that the installed Post renderer does not support Spanish editions yet.",
+  "prs": []
+}
