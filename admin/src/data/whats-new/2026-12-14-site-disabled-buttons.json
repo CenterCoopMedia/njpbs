@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "fixed",
+  "title": "Unavailable buttons on the site look unavailable",
+  "body": "On the public site, a button that cannot be used right now, such as Send submission while the share form is closed or while a submission is sending, now shows a flat gray look with a readable label in the light and the dark theme instead of looking ready. Buttons also lose a stray gray outline that some browsers drew, and the search box in election results has readable hint text in the dark theme.",
+  "prs": []
+}

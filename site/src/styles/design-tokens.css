@@ -446,6 +446,9 @@ html:not([data-theme="light"]) {
   --color-button-ghost-fill-hover: rgba(255, 255, 255, 0.16);
   --color-button-ghost-edge: rgba(255, 255, 255, 0.25);
   --color-field-edge: var(--color-dark-field-edge);
+  --color-button-disabled-fill: var(--bg-2);
+  --color-button-disabled-edge: var(--line-strong);
+  --color-button-disabled-text: var(--text-quiet);
 }
 html[data-theme="light"] {
   --color-data-hub-muted: var(--color-data-hub-light-muted);
@@ -509,6 +512,9 @@ html[data-theme="light"] {
   --color-button-ghost-fill-hover: var(--color-light-surface-blue);
   --color-button-ghost-edge: var(--color-light-link);
   --color-field-edge: var(--color-light-field-edge);
+  --color-button-disabled-fill: var(--color-light-surface-soft);
+  --color-button-disabled-edge: var(--color-light-line-strong);
+  --color-button-disabled-text: var(--color-light-text-muted);
 }
 
 :where(h1, h2, h3) {
