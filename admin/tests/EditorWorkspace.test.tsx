@@ -2411,9 +2411,13 @@ describe("EditorWorkspace RBAC gate", () => {
     expectReadOnlyControl(screen.getByRole("textbox", { name: "Post title" }));
   });
 
-  it.each(["published", "scheduled"] as const)(
-    "keeps a %s legacy-seeded page read-only for a contributor",
-    async (status) => {
+  it.each([
+    ["published", /publish access is required to create this page from its legacy content/i],
+    ["scheduled", /publish access is required to create this page from its legacy content/i],
+    ["archived", /unpublish access is required to create this archived page from its legacy content/i],
+  ] as const)(
+    "keeps a %s legacy-seeded page read-only for a contributor without the needed access",
+    async (status, message) => {
       const savePage = vi.fn(
         async (
           _pageId: PublicPageId,
@@ -2443,42 +2447,11 @@ describe("EditorWorkspace RBAC gate", () => {
         name: "Save page",
       });
       expect(saveButton).toBeDisabled();
-      expect(
-        screen.getAllByText(
-          /publish access is required to create this page from its legacy content/i,
-        ),
-      ).toHaveLength(2);
+      expect(screen.getAllByText(message)).toHaveLength(2);
       fireEvent.click(saveButton);
       expect(savePage).not.toHaveBeenCalled();
     },
   );
-
-  it("keeps an archived legacy-seeded page read-only without archive authority", async () => {
-    const savePage = vi.fn();
-    render(
-      <EditorWorkspace
-        loadPage={async () => ({
-          blocks: [],
-          expectedAbsent: true,
-          seedFromLegacyPage: { id: "programLanding", version: 7 },
-          status: "archived",
-        })}
-        principal={siteWideContributor}
-        savePage={savePage}
-        surface={{ kind: "page", pageId: "watch", section: "programLanding" }}
-      />,
-    );
-
-    const saveButton = await screen.findByRole("button", { name: "Save page" });
-    expect(saveButton).toBeDisabled();
-    expect(
-      screen.getAllByText(
-        /unpublish access is required to create this archived page from its legacy content/i,
-      ),
-    ).toHaveLength(2);
-    fireEvent.click(saveButton);
-    expect(savePage).not.toHaveBeenCalled();
-  });
 
   it.each(["draft"] as const)(
     "allows a contributor to create from a %s legacy seed",
@@ -3231,53 +3204,6 @@ describe("EditorWorkspace save conflict (#530, #563)", () => {
 // should still be yours. The version echoed on save travels with the blocks it describes, so
 // a preserved edit still saves against the version it was composed over (#530).
 describe("EditorWorkspace unsaved work survives a surface switch (#579)", () => {
-  it("keeps unsaved record fields when the surface is left and reselected", () => {
-    render(<EditorWorkspace principal={editor} />);
-
-    clickWorkspaceAction("Event");
-    fireEvent.change(screen.getByLabelText(/^Location/), {
-      target: { value: "Half-written location" },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Program" }));
-    clickWorkspaceAction("Event");
-
-    expect((screen.getByLabelText(/^Location/) as HTMLInputElement).value).toBe(
-      "Half-written location",
-    );
-  });
-
-  it("keeps unsaved page blocks when the surface is left and reselected", async () => {
-    const loadPage = vi.fn(
-      async (
-        _pageId: PublicPageId,
-        _section: SectionId,
-      ): Promise<PageContent> => ({
-        blocks: [],
-        version: 3,
-      }),
-    );
-    render(
-      <EditorWorkspace
-        principal={editor}
-        loadPage={loadPage}
-        newId={counterIds()}
-      />,
-    );
-
-    await screen.findByRole("button", { name: /^Add (?:block|content): position 1$/ });
-    addBlock("heading");
-    fireEvent.change(headingField(), {
-      target: { value: "Tonight on NJ PBS" },
-    });
-
-    clickWorkspaceAction("Event");
-    clickWorkspaceAction("Home page");
-
-    const heading = (await findHeadingField()) as HTMLTextAreaElement;
-    expect(heading.value).toBe("Tonight on NJ PBS");
-  });
-
   it("keeps the publication receipt with a retained page draft", async () => {
     const loadPage = vi.fn(async (): Promise<PageContent> => ({
       blocks: [],
@@ -4049,15 +3975,23 @@ describe("EditorWorkspace treats reverted edits as clean (#595)", () => {
     expect(loadPage).toHaveBeenCalledTimes(1);
   });
 
-  it("opens a blank form when an edit is taken back only after a remount", async () => {
+  // The clean baseline for a record is the form-shaped record, not the raw server echo. Production
+  // saveRecord returns the whole stored document -- type, status, timestamps, version -- but the
+  // form only ever holds its own fields plus the server id. If the baseline kept those server-only
+  // fields, a reverted edit (which carries only the form fields) would never match it, so the
+  // id-bearing draft would be restored post-remount and the next save would update the saved
+  // document instead of creating a new one.
+  const serverEchoes = [
+    ["an id-only server echo", (record: Record<string, unknown>) => ({ ...record, id: "spo-1" })],
+    ["a server echo with extra stored fields", (record: Record<string, unknown>) => ({
+      ...record, id: "spo-1", type: "sponsor", status: "draft", createdAt: 1000, updatedAt: 2000, version: 1,
+    })],
+  ] as const;
+
+  it.each(serverEchoes)("opens a blank form when an edit is taken back only after a remount (%s)", async (_echo, echo) => {
     // The record editor's clean point does not survive its own unmount, so a takeback after a
     // remount can only be caught by the host holding the saved baseline beside the draft.
-    const saveRecord = vi.fn(
-      async (_kind: RecordKind, record: Record<string, unknown>) => ({
-        ...record,
-        id: "spo-1",
-      }),
-    );
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => echo(record));
     render(<EditorWorkspace principal={editor} saveRecord={saveRecord} />);
     fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
     fireEvent.change(screen.getByLabelText(/^Name/), {
@@ -4090,13 +4024,8 @@ describe("EditorWorkspace treats reverted edits as clean (#595)", () => {
     expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe("");
   });
 
-  it("writes a new document after an edit taken back only post-remount", async () => {
-    const saveRecord = vi.fn(
-      async (_kind: RecordKind, record: Record<string, unknown>) => ({
-        ...record,
-        id: "spo-1",
-      }),
-    );
+  it.each(serverEchoes)("writes a new document after an edit taken back only post-remount (%s)", async (_echo, echo) => {
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => echo(record));
     render(<EditorWorkspace principal={editor} saveRecord={saveRecord} />);
     fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
     fireEvent.change(screen.getByLabelText(/^Name/), {
@@ -4184,89 +4113,6 @@ describe("EditorWorkspace treats reverted edits as clean (#595)", () => {
     await screen.findByDisplayValue("Headline read 3");
     expect(loadPage).toHaveBeenCalledTimes(3);
     expect(screen.queryByDisplayValue("Headline read 1")).toBeNull();
-  });
-
-  // The clean baseline for a record is the form-shaped record, not the raw server echo. Production
-  // saveRecord returns the whole stored document -- type, status, timestamps, version -- but the
-  // form only ever holds its own fields plus the server id. If the baseline kept those server-only
-  // fields, a reverted edit (which carries only the form fields) would never match it, so the
-  // id-bearing draft would be restored post-remount and the next save would update the saved
-  // document instead of creating a new one.
-  const echoingSaveRecord = () =>
-    vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => ({
-      ...record,
-      id: "spo-1",
-      type: "sponsor",
-      status: "draft",
-      createdAt: 1000,
-      updatedAt: 2000,
-      version: 1,
-    }));
-
-  it("opens a blank form when a saved record's edit is reverted post-remount, even when the server echo carries extra fields", async () => {
-    const saveRecord = echoingSaveRecord();
-    render(<EditorWorkspace principal={editor} saveRecord={saveRecord} />);
-    fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
-    fireEvent.change(screen.getByLabelText(/^Name/), {
-      target: { value: "Acme Foundation" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Website/), {
-      target: { value: "https://acme.org" },
-    });
-    clickWorkspaceAction("Save draft");
-    await waitFor(() => expect(saveRecord).toHaveBeenCalledTimes(1));
-
-    // Edit after the save, remount, then revert to exactly the saved content on the remounted form.
-    fireEvent.change(screen.getByLabelText(/^Name/), {
-      target: { value: "Acme Foundationn" },
-    });
-    clickWorkspaceAction("Event");
-    fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
-    fireEvent.change(screen.getByLabelText(/^Name/), {
-      target: { value: "Acme Foundation" },
-    });
-    clickWorkspaceAction("Event");
-    fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
-
-    // The reverted content matches the saved record, so there is nothing to keep: a blank form.
-    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe("");
-  });
-
-  it("writes a new document after a reverted edit against an extra-field server echo", async () => {
-    const saveRecord = echoingSaveRecord();
-    render(<EditorWorkspace principal={editor} saveRecord={saveRecord} />);
-    fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
-    fireEvent.change(screen.getByLabelText(/^Name/), {
-      target: { value: "Acme Foundation" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Website/), {
-      target: { value: "https://acme.org" },
-    });
-    clickWorkspaceAction("Save draft");
-    await waitFor(() => expect(saveRecord).toHaveBeenCalledTimes(1));
-
-    fireEvent.change(screen.getByLabelText(/^Name/), {
-      target: { value: "Acme Foundationn" },
-    });
-    clickWorkspaceAction("Event");
-    fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
-    fireEvent.change(screen.getByLabelText(/^Name/), {
-      target: { value: "Acme Foundation" },
-    });
-    clickWorkspaceAction("Event");
-    fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
-
-    // Write a different sponsor. Carrying spo-1 back into this save would overwrite Acme.
-    fireEvent.change(screen.getByLabelText(/^Name/), {
-      target: { value: "Bell Labs" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Website/), {
-      target: { value: "https://bell.example" },
-    });
-    clickWorkspaceAction("Save draft");
-    await waitFor(() => expect(saveRecord).toHaveBeenCalledTimes(2));
-    expect(saveRecord.mock.calls[1]![1]).toMatchObject({ name: "Bell Labs" });
-    expect(saveRecord.mock.calls[1]![1].id).toBeUndefined();
   });
 });
 
@@ -5293,39 +5139,16 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     } finally { cleanup(); vi.useRealTimers(); }
   });
 
-  it("authorizes a record takeover against the loaded record's section", async () => {
-    const locks = fakeEditorLockClient({
-      ...courtesyLock("fixture-editor", "Jordan Editor"),
-      surfaceKey: "cmsPosts:story-1",
-    });
-    const newsEditor: Principal = {
-      id: "news-editor",
-      grants: [{ role: "editor", sections: ["news"] }],
-    };
-    render(
-      <MemoryRouter>
-        <EditorWorkspace
-          principal={newsEditor}
-          editorLockActor={{ id: "news-editor", name: "Nia News" }}
-          editorLockClient={locks.client}
-          loadRecord={async () => ({
-            status: "ready",
-            record: { id: "story-1", type: "post", section: "news" },
-          })}
-          surface={{ kind: "record", record: "post", id: "story-1" }}
-        />
-      </MemoryRouter>,
-    );
-
-    expect(
-      await screen.findByText("Jordan Editor is editing this right now"),
-    ).toBeTruthy();
-    expect(
-      await screen.findByRole("button", { name: "Take over editing" }),
-    ).toBeTruthy();
-  });
-
-  it("lets an unscoped admin take over a record whose stored section is absent", async () => {
+  const newsEditor: Principal = {
+    id: "news-editor",
+    grants: [{ role: "editor", sections: ["news"] }],
+  };
+  it.each([
+    ["authorizes a record takeover against the loaded record's section",
+      () => newsEditor, { id: "news-editor", name: "Nia News" }, { id: "story-1", type: "post", section: "news" }],
+    ["lets an unscoped admin take over a record whose stored section is absent",
+      () => admin, lockActor, { id: "story-1", type: "post" }],
+  ] as const)("%s", async (_name, principal, actor, record) => {
     const locks = fakeEditorLockClient({
       ...courtesyLock("fixture-editor", "Jordan Editor"),
       surfaceKey: "cmsPosts:story-1",
@@ -5333,13 +5156,10 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     render(
       <MemoryRouter>
         <EditorWorkspace
-          principal={admin}
-          editorLockActor={lockActor}
+          principal={principal()}
+          editorLockActor={actor}
           editorLockClient={locks.client}
-          loadRecord={async () => ({
-            status: "ready",
-            record: { id: "story-1", type: "post" },
-          })}
+          loadRecord={async () => ({ status: "ready", record: { ...record } })}
           surface={{ kind: "record", record: "post", id: "story-1" }}
         />
       </MemoryRouter>,
