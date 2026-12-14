@@ -93,10 +93,10 @@ function mount(): HTMLElement {
             data-program-episode="Special edition"
             data-program-time="8:00–9:00 p.m. ET"
           >
-            <span class="schedule-program__time">8:00 p.m.</span>
-            <span class="schedule-program__copy">
-              <strong class="schedule-program__title">Antiques Roadshow</strong>
-              <span class="schedule-program__episode">Special edition</span>
+            <span>8:00 p.m.</span>
+            <span>
+              <strong>Antiques Roadshow</strong>
+              <span>Special edition</span>
             </span>
           </button>
         </section>
@@ -112,10 +112,10 @@ function mount(): HTMLElement {
             data-program-episode="New Jersey Hour"
             data-program-time="7:00–8:00 p.m. ET"
           >
-            <span class="schedule-program__time">7:00 p.m.</span>
-            <span class="schedule-program__copy">
-              <strong class="schedule-program__title">Antiques Roadshow</strong>
-              <span class="schedule-program__episode">New Jersey Hour</span>
+            <span>7:00 p.m.</span>
+            <span>
+              <strong>Antiques Roadshow</strong>
+              <span>New Jersey Hour</span>
             </span>
           </button>
           <button
@@ -125,10 +125,10 @@ function mount(): HTMLElement {
             data-program-episode="Hidden Worlds"
             data-program-time="9:00–10:00 p.m. ET"
           >
-            <span class="schedule-program__time">9:00 p.m.</span>
-            <span class="schedule-program__copy">
-              <strong class="schedule-program__title">NOVA</strong>
-              <span class="schedule-program__episode">Hidden Worlds</span>
+            <span>9:00 p.m.</span>
+            <span>
+              <strong>NOVA</strong>
+              <span>Hidden Worlds</span>
             </span>
           </button>
         </section>
@@ -468,8 +468,7 @@ describe("native schedule DOM adapter", () => {
     expect(line.hidden).toBe(false);
     expect(line.getAttribute("aria-hidden")).toBe("true");
     expect(line.style.getPropertyValue("--schedule-now-minute")).toBe("");
-    expect(line.style.getPropertyValue("--schedule-desktop-top")).toBe("2920.8px");
-    expect(line.style.getPropertyValue("--schedule-mobile-top")).toBe("2799.1px");
+    expect(line.style.getPropertyValue("--start")).toBe("1217.0");
     expect(line.querySelector("[data-schedule-now-label]")?.textContent).toBe("8:17 p.m. · Now");
 
     expect(updateScheduleNowLine(root, "2026-07-11", new Date("2026-07-11T00:17:00Z"))).toBe(false);

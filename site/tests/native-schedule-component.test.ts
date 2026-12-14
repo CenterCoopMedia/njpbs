@@ -170,32 +170,66 @@ describe("native schedule source wiring", () => {
     expect(schedule).toContain("@media print");
     expect(schedule).toMatch(/@media print[\s\S]*schedule-toolbar[\s\S]*display:\s*none/);
     expect(schedule).toMatch(/@media print[\s\S]*data-schedule-panel-host[\s\S]*display:\s*block\s*!important/);
-    expect(schedule).toMatch(/@media print[\s\S]*program-slot[\s\S]*position:\s*static/);
+    expect(schedule).toMatch(/@media print[\s\S]*schedule-program-list > li[\s\S]*position:\s*static/);
     expect(schedule).toMatch(/@media print[\s\S]*color:\s*var\(--color-print-ink\)/);
   });
 
-  it("bakes supported desktop and mobile pixel positions", () => {
-    expect(panel).toContain("--schedule-desktop-top");
-    expect(panel).toContain("--schedule-mobile-top");
-    expect(panel).toContain("--schedule-desktop-height");
-    expect(panel).toContain("--schedule-mobile-height");
+  it("positions the timeline from minutes with one pixel scale per viewport", () => {
+    // Day panels carry minutes; the stylesheet owns the desktop and mobile scale.
     expect(panel).toContain("scheduleDayLengthMinutes");
     expect(panel).toContain("scheduleLocalHourMinute");
-    expect(panel).toContain("--schedule-desktop-day-height");
-    expect(panel).toContain("--schedule-mobile-day-height");
-    expect(schedule).toContain("height: var(--schedule-desktop-day-height)");
-    expect(schedule).toContain("height: var(--schedule-mobile-day-height)");
-    expect(schedule).not.toContain("height: 3456px");
-    expect(schedule).not.toContain("height: 3312px");
-    expect(schedule).toContain("top: var(--schedule-desktop-top)");
-    expect(schedule).toContain("height: var(--schedule-desktop-height)");
-    expect(schedule).toContain("top: var(--schedule-mobile-top)");
-    expect(schedule).toContain("height: var(--schedule-mobile-height)");
-    expect(schedule).not.toContain("--schedule-unit");
-    expect(schedule).not.toMatch(/--schedule-(?:hour-minute|prime-start|prime-duration|start|duration|now-minute)/);
-    expect(panel).toContain("scheduleRowHeightPx");
-    expect(panel).not.toContain("Math.max(68");
-    expect(panel).not.toContain("Math.max(65");
+    expect(panel).toContain("style={`--day-length:${minutes(dayLengthMinutes)}`}");
+    expect(panel).toContain("style={`--start:${minutes(mark.minute)}`}");
+    expect(panel).toContain(
+      "style={`--start:${minutes(primetimeStartMinute)};--length:${minutes(primetimeEndMinute - primetimeStartMinute)}`}",
+    );
+    expect(panel).toContain("<li style={slotStyle(startMinute, durationMinutes, nextStartMinute)}>");
+    expect(panel).toMatch(/nextStartMinute !== null && nextStartMinute > startMinute[\s\S]*`--gap:/);
+    expect(panel).not.toMatch(/PIXELS_PER_MINUTE|--schedule-(?:desktop|mobile)-/);
+    expect(client).toContain('line.style.setProperty("--start", minute.toFixed(1));');
+    expect(client).not.toMatch(/--schedule-(?:desktop|mobile)-/);
+
+    expect(schedule).toMatch(
+      /\[data-native-schedule\] \{[^}]*--schedule-minute: 2\.4px;[^}]*--schedule-row-min: 68px;/,
+    );
+    expect(schedule).toMatch(
+      /@media \(max-width: 700px\) \{\s*\[data-native-schedule\] \{[^}]*--schedule-minute: 2\.3px;[^}]*--schedule-row-min: 65px;/,
+    );
+    expect(schedule).toContain("height: calc(var(--day-length) * var(--schedule-minute));");
+    expect(schedule.match(/top: calc\(var\(--start\) \* var\(--schedule-minute\)\);/g)).toHaveLength(4);
+    expect(schedule).toContain("height: calc(var(--length) * var(--schedule-minute));");
+    // A row is its length less 2px, at least the minimum, and ends before the next start.
+    expect(schedule).toContain(
+      [
+        "    height: max(",
+        "      0px,",
+        "      min(",
+        "        max(var(--schedule-row-min), calc(var(--length) * var(--schedule-minute) - 2px)),",
+        "        calc(var(--gap, 100000) * var(--schedule-minute) - 2px)",
+        "      )",
+        "    );",
+      ].join("\n"),
+    );
+    expect(schedule).not.toMatch(/--schedule-(?:desktop|mobile)-/);
+  });
+
+  it("repeats no class names inside each program slot", () => {
+    const slot = panel.slice(panel.indexOf("rows.map("), panel.indexOf("</ol>"));
+    expect(slot.match(/class=/g)).toEqual(["class="]);
+    expect(slot).toContain('class="schedule-program"');
+    expect(schedule).not.toMatch(/schedule-program__|schedule-program-slot|schedule-flag\b/);
+    for (const part of [
+      ".schedule-program > :where(:nth-child(1)) {",
+      ".schedule-program > :where(:nth-child(1)) > :where(span) {",
+      ".schedule-program > :where(:nth-child(2)) {",
+      ".schedule-program > :where(:nth-child(2)) > :where(strong) {",
+      ".schedule-program > :where(:nth-child(2)) > :where(span) {",
+      ".schedule-program > :where(:nth-child(3)) {",
+      ".schedule-program > :where(:nth-child(3)) > :where(span) {",
+      ".schedule-program-list > li {",
+    ]) {
+      expect(schedule).toContain(part);
+    }
   });
 
   it("builds hour rail labels without a fixed UTC offset", () => {

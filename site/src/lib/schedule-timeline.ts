@@ -12,14 +12,6 @@ export interface ScheduleTimelineRow<L = ScheduleListing> {
   readonly durationMinutes: number;
 }
 
-export interface ScheduleRowHeightOptions {
-  readonly startMinute: number;
-  readonly durationMinutes: number;
-  readonly nextStartMinute: number | null;
-  readonly pixelsPerMinute: number;
-  readonly minHeightPx: number;
-}
-
 export interface ScheduleHourMark {
   readonly hour: number;
   readonly minute: number;
@@ -135,21 +127,6 @@ export function scheduleLocalHourMinute(date: string, hour: number): number {
   const dayStart = zonedLocalHourInstant(date, 0);
   const instant = zonedLocalHourInstant(date, hour);
   return Number.isFinite(dayStart) && Number.isFinite(instant) ? (instant - dayStart) / MINUTE_MS : Number.NaN;
-}
-
-export function scheduleRowHeightPx(options: ScheduleRowHeightOptions): number {
-  const proportionalHeight = options.durationMinutes * options.pixelsPerMinute - 2;
-  const preferredHeight = Math.max(options.minHeightPx, proportionalHeight);
-  if (
-    options.nextStartMinute === null ||
-    !Number.isFinite(options.nextStartMinute) ||
-    options.nextStartMinute <= options.startMinute
-  ) {
-    return preferredHeight;
-  }
-
-  const availableHeight = (options.nextStartMinute - options.startMinute) * options.pixelsPerMinute - 2;
-  return Math.max(0, Math.min(preferredHeight, availableHeight));
 }
 
 export function buildScheduleRows<L extends Pick<ScheduleListing, "startsAt" | "endsAt"> = ScheduleListing>(

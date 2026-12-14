@@ -169,8 +169,7 @@ export function updateScheduleNowLine(root: HTMLElement, activeDate: string, at:
   const minute = easternStartMinute(at.toISOString());
   if (!label || !Number.isFinite(minute)) return false;
 
-  line.style.setProperty("--schedule-desktop-top", `${(minute * 2.4).toFixed(1)}px`);
-  line.style.setProperty("--schedule-mobile-top", `${(minute * 2.3).toFixed(1)}px`);
+  line.style.setProperty("--start", minute.toFixed(1));
   label.textContent = `${formatScheduleTime(at.toISOString())} · Now`;
   line.hidden = false;
   return true;
