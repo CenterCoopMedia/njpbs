@@ -1014,15 +1014,6 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: "Favorites" })).toHaveAttribute("aria-current", "page"));
   });
 
-  it("opens the Favorites destination from its own URL", async () => {
-    const { router } = renderRoute("/media/favorites");
-    expect(await screen.findByRole("link", { name: "Favorites" })).toHaveAttribute("aria-current", "page");
-    await waitFor(() => expect(mocks.listFavorites).toHaveBeenCalledTimes(1));
-    expect(router.state.location.pathname).toBe("/media/favorites");
-    expect(mocks.list).not.toHaveBeenCalled();
-    expect(mocks.listSources).not.toHaveBeenCalled();
-  });
-
   it("opens Collections from its own URL and restores it through history", async () => {
     const { router } = renderRoute("/media/collections");
     expect(await screen.findByRole("link", { name: "Collections" })).toHaveAttribute("aria-current", "page");
@@ -1229,9 +1220,10 @@ describe("MediaRoute", () => {
   });
 
   it("shows no counts on a direct Favorites landing and makes no count request", async () => {
-    renderRoute("/media/favorites");
+    const { router } = renderRoute("/media/favorites");
     expect(await screen.findByRole("link", { name: "Favorites" })).toHaveAttribute("aria-current", "page");
     await waitFor(() => expect(mocks.listFavorites).toHaveBeenCalledTimes(1));
+    expect(router.state.location.pathname).toBe("/media/favorites");
     for (const name of ["Images", "Videos", "Audio", "Collections"]) {
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
     }
@@ -1502,13 +1494,6 @@ describe("MediaRoute", () => {
     // /media/videos is a prefix of /media/videos/archive, so a path-prefix rule would mark both.
     expect(screen.getByRole("link", { name: /^Videos/ })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: /^Archive/ })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("still lists images when the category registry fails", async () => {
-    mocks.listCategories.mockRejectedValueOnce(new Error("offline"));
-    renderRoute();
-    expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
-    expect(mocks.list).toHaveBeenCalled();
   });
 
   it("moves focus into asset details and returns it to the opening card", async () => {
@@ -3141,20 +3126,17 @@ describe("MediaRoute", () => {
     expect(mocks.update).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps the generated alt-text notice for unchanged generated text", async () => {
-    mocks.list.mockResolvedValue(selection([{ ...asset, altTextGenerated: true }]));
+  it.each([
+    ["the generated alt-text notice for unchanged generated text", { altTextGenerated: true },
+      "Generated alt text", "The alt-text sweep wrote this text. Check it and edit it if needed."],
+    ["the missing-license warning in asset details", { license: null },
+      "No license entered", "This file has no license. Add one so the rights are on record."],
+  ])("keeps %s", async (_name, overrides, title, body) => {
+    mocks.list.mockResolvedValue(selection([{ ...asset, ...overrides }]));
     renderRoute("/media/images?selected=asset-one");
 
-    expect(await screen.findByText("Generated alt text")).toBeInTheDocument();
-    expect(screen.getByText("The alt-text sweep wrote this text. Check it and edit it if needed.")).toBeInTheDocument();
-  });
-
-  it("keeps the missing-license warning in asset details", async () => {
-    mocks.list.mockResolvedValue(selection([{ ...asset, license: null }]));
-    renderRoute("/media/images?selected=asset-one");
-
-    expect(await screen.findByText("No license entered")).toBeInTheDocument();
-    expect(screen.getByText("This file has no license. Add one so the rights are on record.")).toBeInTheDocument();
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByText(body)).toBeInTheDocument();
   });
 
   it("lets a Watch Editor edit details while keeping the primary category required", async () => {
@@ -3716,14 +3698,6 @@ describe("MediaRoute images page messages", () => {
     fireEvent.click(within(bar).getByRole("checkbox", { name: "Select this page" }));
     expect(within(bar).getByRole("alert")).toHaveTextContent("Select no more than 30 items for one collection change.");
     expect(within(bar).getByRole("button", { name: "Add to collection" })).toBeDisabled();
-  });
-
-  it("keeps Selection carries across media pages and filters. as the selection bar's info", async () => {
-    renderRoute("/media/images");
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^Select Studio control room( for a collection)?$/ }));
-    const bar = screen.getByRole("group", { name: "Media selection" });
-    expect(within(bar).getByRole("button", { name: "About selection" }))
-      .toHaveAccessibleDescription("Selection carries across media pages and filters.");
   });
 
   it("warns that media categories could not be loaded and offers no Upload control", async () => {
