@@ -350,3 +350,10 @@
   max-block-size: none;
   resize: vertical;
 }
+/* Short screens (iPad landscape): a smaller pinned player leaves room for the column's work. */
+@media (max-height: 820px) {
+  .video-viewer-workspace[data-ui="proposed"] .video-viewer-preview video,
+  .video-viewer-workspace[data-ui="proposed"] .video-viewer-preview .source-video-player {
+    max-height: 30dvh;
+  }
+}
