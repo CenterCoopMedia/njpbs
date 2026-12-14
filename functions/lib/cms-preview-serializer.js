@@ -11,6 +11,7 @@ const { previewTimings, previewStartup } = require("./preview-timings");
 const previewPairs = require("./cms-preview-pair");
 const { timestampMillis } = require("./public-deployment");
 const { validPreviewTarget, previewTargetPath } = require("./preview-target");
+const { RENDERED_POST_ROUTES } = require("./post-slug-contract");
 const { PREVIEW_BUILD_TIMEOUT_MS, PREVIEW_BUILD_TIMEOUT_ERROR } = require("./preview-build-policy");
 
 const QUEUE_COLLECTION = "cmsPreviewQueue";
@@ -295,16 +296,10 @@ async function finishCmsPreviewQueue({
     ) {
       serializerError("The CMS preview completion does not match its queue snapshot");
     }
-    // One capability read: the Post preview address follows the active renderer.
+    // The preview renderer ships with this code, so its routes decide the address.
     if (
       collection === "cmsPosts" &&
-      queue.pagePath !==
-        previewTargetPath(
-          collection,
-          pageId,
-          queue.snapshot,
-          await require("./no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction }),
-        )
+      queue.pagePath !== previewTargetPath(collection, pageId, queue.snapshot, RENDERED_POST_ROUTES)
     ) {
       serializerError("The CMS post preview route does not match its snapshot");
     }

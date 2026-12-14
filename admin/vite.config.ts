@@ -209,9 +209,11 @@ export default defineConfig(({ mode }) => {
                 priority: 30,
               }),
               // Page rules that the renderers, the editor and the home source catalogs share.
+              // post-slugs stays out: the content model imports it, and capturing it
+              // here forms a chunk cycle that leaves the editor contract undefined at boot.
               capturedGroup({
                 name: "editor-contract",
-                test: /packages[\\/]content-core[\\/]src[\\/](?:home-(?:composition-contract|newsletter-section|newsletter-source|source-catalog|newscast-published)|post-slugs|post-branding|contact-page-fallback)\.ts(?:\?.*)?$/,
+                test: /packages[\\/]content-core[\\/]src[\\/](?:home-(?:composition-contract|newsletter-section|newsletter-source|source-catalog|newscast-published)|post-branding|contact-page-fallback)\.ts(?:\?.*)?$/,
                 priority: 30,
               }),
               // Keep the shared dataset forms and renderer beside the editor.

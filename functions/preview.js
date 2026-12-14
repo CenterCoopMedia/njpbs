@@ -32,6 +32,7 @@ const {
   previewContentKey,
   previewTargetPath,
 } = require("./lib/preview-target");
+const { RENDERED_POST_ROUTES } = require("./lib/post-slug-contract");
 const { PREVIEW_BUILD_TIMEOUT_MS, PREVIEW_BUILD_TIMEOUT_ERROR } = require("./lib/preview-build-policy");
 
 const PREVIEW_ASSET_READ_BATCH_SIZE = 20;
@@ -679,12 +680,9 @@ async function enqueuePreview(fields, deps = {}) {
       throw new PreviewRequestError(error.message, 409);
     }
     sourceVersion = snapshot.version;
-    // One capability read: a Post preview address follows the active renderer.
-    const postCapability =
-      collection === "cmsPosts"
-        ? await require("./lib/no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction })
-        : null;
-    pagePath = previewTargetPath(collection, pageId, snapshot, postCapability);
+    // The CMS release renders its preview with this code, so a preview address
+    // uses this code's routes, not the active public renderer's.
+    pagePath = previewTargetPath(collection, pageId, snapshot, RENDERED_POST_ROUTES);
     const queue = {
       status: "pending",
       transport,

@@ -63,12 +63,10 @@ it.each(modes)("keeps legacy live-reader JSON byte-identical and frozen projecti
   expect(currentRead.trace[0]).toEqual(["getAll", ["cmsSettings/site-navigation", "cmsSettings/public-site-chrome",
     "cmsSettings/nj-decides-brand", "cmsSettings/public-homepage-banner", "cmsSettings/coverage-labels", "cmsSettings/story-ctas",
     "cmsSettings/public-underwriting"]]);
-  // Post content links are addressed from the active renderer contract: one capability read per chrome read.
-  expect(currentRead.trace.slice(1, -3)).toEqual(read.trace.slice(1));
-  expect(currentRead.trace.slice(-3)).toEqual([
+  expect(currentRead.trace.slice(1, -2)).toEqual(read.trace.slice(1));
+  expect(currentRead.trace.slice(-2)).toEqual([
     ["get", "cmsPages", "publiclyVisible", true, 500],
     ["get", "cmsPosts", "publiclyVisible", true, 500],
-    ["get", "system/publicDeployment/noBuildPosts/capability", null, null, null],
   ]);
   expect(JSON.stringify(current)).toBe(JSON.stringify(original));
   expect(JSON.stringify(core.projectPublishedChromeRecords(input, now))).toBe(JSON.stringify(original));

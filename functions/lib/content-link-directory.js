@@ -48,26 +48,27 @@ async function assertContentLinkCapacityInTransaction({
     );
   }
   const { contentLinkDirectoryEntry: entryFor } = require("./published-chrome-projection");
-  // One capability read: directory addresses follow the active renderer.
-  const capability = await require("./no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction });
-  const contentLinkDirectoryEntry = (path, document) => entryFor(path, document, capability);
+  // Directory addresses follow the active renderer, read once and only for a labeled Post.
+  const contractFor = require("./no-build-post-ownership").postRouteContracts({ firestore, transaction });
+  const contentLinkDirectoryEntry = async (path, document) =>
+    entryFor(path, document, await contractFor(document?.published?.metadata));
   const current = rows.docs.find((row) => row.id === documentId);
-  const nextEntry = contentLinkDirectoryEntry(`${collection}/${documentId}`, nextDocument);
+  const nextEntry = await contentLinkDirectoryEntry(`${collection}/${documentId}`, nextDocument);
   if (
     current &&
-    JSON.stringify(contentLinkDirectoryEntry(`${collection}/${documentId}`, current.data())) ===
+    JSON.stringify(await contentLinkDirectoryEntry(`${collection}/${documentId}`, current.data())) ===
       JSON.stringify(nextEntry)
   )
     return;
   const otherCollection = collection === "cmsPosts" ? "cmsPages" : "cmsPosts";
   const other = await transaction.get(publicContentLinksQuery(firestore, otherCollection).select(...fields));
-  const entries = [
+  const entryLists = await Promise.all([
     ...rows.docs
       .filter((row) => row.id !== documentId)
-      .flatMap((row) => contentLinkDirectoryEntry(`${collection}/${row.id}`, row.data())),
-    ...other.docs.flatMap((row) => contentLinkDirectoryEntry(`${otherCollection}/${row.id}`, row.data())),
-    ...nextEntry,
-  ];
+      .map((row) => contentLinkDirectoryEntry(`${collection}/${row.id}`, row.data())),
+    ...other.docs.map((row) => contentLinkDirectoryEntry(`${otherCollection}/${row.id}`, row.data())),
+  ]);
+  const entries = [...entryLists.flat(), ...nextEntry];
   if (!require("./content-link").contentLinkDirectoryFits(entries)) {
     throw operatorRefusal(
       Object.assign(

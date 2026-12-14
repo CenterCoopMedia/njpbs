@@ -8,6 +8,7 @@ import { previewOutputTarget } from "./preview-output-target.mjs";
 
 const require = createRequire(import.meta.url);
 const { previewTargetPath } = require("../../functions/lib/preview-target.js");
+const { RENDERED_POST_ROUTES } = require("../../functions/lib/post-slug-contract.js");
 const { publicationTarget } = require("../../functions/lib/publication-target.js");
 const DATASET_DOWNLOAD_PREFIX = "/api/v1/datasets/";
 const EXTENSIONS = new Set([
@@ -110,7 +111,8 @@ export async function preparePrivatePreview({
 }) {
   const ORIGIN = previewOutputTarget(deploymentEnvironment, projectId).origin;
   const publicOrigin = publicationTarget(deploymentEnvironment).origin;
-  const page = { path: previewTargetPath(collection, pageId, snapshot) };
+  // The preview renderer is this release, so its own routes place the Post.
+  const page = { path: previewTargetPath(collection, pageId, snapshot, RENDERED_POST_ROUTES) };
   if (
     !page ||
     !/^[A-Za-z0-9]{20}$/.test(queueId) ||

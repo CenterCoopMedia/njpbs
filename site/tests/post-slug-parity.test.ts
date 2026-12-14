@@ -169,7 +169,7 @@ describe("the Spotlight section route", () => {
   });
 
   it("keeps every Post under /posts/ for a renderer that does not declare the section", () => {
-    for (const contract of [null, undefined, { schemaVersion: 2 }, { spotlightRouteVersion: 2 }]) {
+    for (const contract of [null, { schemaVersion: 2 }, { spotlightRouteVersion: 2 }]) {
       expect(metadata.map((item) => ts.postPathFor(item, contract))).toEqual([
         "/posts/trenton-budget/",
         "/posts/trenton-budget/",
@@ -182,8 +182,12 @@ describe("the Spotlight section route", () => {
         metadata.map((item) => ts.postPathFor(item, contract)),
       );
     }
-    // A Functions address cannot be built without naming the renderer contract.
-    expect(() => (cjs.postPathFor as (metadata: unknown) => string)(metadata[0])).toThrow(/active renderer contract/);
+    // An address cannot be built without naming the renderer contract; null names none.
+    for (const postPathFor of [cjs.postPathFor, ts.postPathFor] as ((...args: unknown[]) => string)[]) {
+      expect(() => postPathFor(metadata[0])).toThrow(/active renderer contract/);
+      expect(() => postPathFor(metadata[0], undefined)).toThrow(/active renderer contract/);
+    }
+    expect(cjs.RENDERED_POST_ROUTES).toEqual(ts.RENDERED_POST_ROUTES);
   });
 
   it("resolves both English addresses to the one slug", () => {

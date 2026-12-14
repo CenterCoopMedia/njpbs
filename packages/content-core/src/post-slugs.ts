@@ -98,8 +98,9 @@ export function spotlightRouteFor(
 /** The canonical address of a Post for the renderer that serves it. */
 export function postPathFor(
   metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown },
-  contract: { spotlightRouteVersion?: unknown } | null | undefined,
+  contract: { spotlightRouteVersion?: unknown } | null,
 ): string {
+  if (contract === undefined) throw new Error("A Post address needs the active renderer contract");
   // postRoutePath refuses anything that is not a Post route slug.
   return postRoutePath(metadata.slug as string, spotlightRouteFor(contract, metadata));
 }

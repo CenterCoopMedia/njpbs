@@ -55,10 +55,10 @@ async function prepareDatasetUsageWrites({
       .limit(201),
   );
   if (prior.size > 200) throw new DatasetError("This content has too many dataset uses.", 409);
-  // One capability read: a Post's public address follows the active renderer.
+  // A Post's public address follows the active renderer, read only for a labeled Post.
   const postCapability =
     collection === "cmsPosts" && figureBlocks(snapshot).length
-      ? await require("./no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction })
+      ? await require("./no-build-post-ownership").postRouteContracts({ firestore, transaction })(snapshot.metadata)
       : null;
   const rows = new Map();
   if (visible && snapshot)
