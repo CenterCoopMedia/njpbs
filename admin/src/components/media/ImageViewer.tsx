@@ -1,3 +1,4 @@
+import { useMediaUiVariant } from "../../lib/media-ui-variant";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "./MediaViewerNavigation";
 import { AudioPlayback, AudioDownload, type AudioToken } from "./AudioMedia";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
@@ -63,6 +64,7 @@ function NonImagePreview({ asset, getIdToken }: { asset: MediaAssetSummary; getI
 }
 
 function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
+  const proposedUi = useMediaUiVariant() === "proposed";
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const mounted = useRef(true);
   useEffect(() => {
@@ -86,7 +88,7 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
       <Menu
         label="Download"
         icon="download"
-        variant="primary"
+        variant={proposedUi ? "secondary" : "primary"}
         disabled={state === "busy"}
         items={
           hasImageWebCopy(asset)

@@ -19,6 +19,7 @@ import {
 import { createPortal } from "react-dom";
 import { AssetImage } from "../ui/AssetImage";
 import { InfoTooltip } from "../ui/InfoTooltip";
+import { DangerZone } from "../ui/ActionGroup";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import type { Token } from "../ui/TokenInput";
 import { MediaTagInput } from "./MediaTagInput";
@@ -977,69 +978,62 @@ function MediaInspectorContent({
           </InspectorSection>
 
           {canEdit && asset.source === "upload" ? (
-            <RemoveGroup proposed={proposedLayout}>
-              <InspectorSection
-                defaultOpen={false}
-                id="delete"
-                openRequest={confirmDeleteRequest}
-                title="Delete from library"
-              >
-                <p className="media-inspector-field-help">
-                  {asset.kind === "audio"
-                    ? "Only unused uploaded audio can be deleted. You can restore it from the Audio recycle bin."
-                    : "Only unused uploaded media can be deleted. The original file stays retained for audit and recovery, but staff cannot select it for new content."}
-                </p>
-                {deleteError ? (
-                  <InlineMessage tone="error" title="Media was not deleted">
-                    <span>{deleteError}</span>
-                    {deleteConflict ? <Button onClick={onReload}>Reload asset</Button> : null}
-                  </InlineMessage>
-                ) : null}
-                {confirmingDelete ? (
-                  <div
-                    aria-label="Confirm media deletion"
-                    aria-live="polite"
-                    ref={deleteConfirmRef}
-                    role="group"
-                    tabIndex={-1}
-                  >
-                    <p>{`Delete ${asset.name} from the media library?`}</p>
-                    <div className="media-form-actions">
-                      <AsyncActionButton
-                        disabled={dirty || feedbackDirty || fieldsLocked}
-                        label="Yes, delete from library"
-                        onClick={() => void removeFromLibrary()}
-                        pending={deleting}
-                        pendingAnnouncement="Deleting media from the library."
-                        pendingLabel="Deleting…"
-                        variant="danger"
-                      />
-                      <Button
-                        disabled={deleting}
-                        onClick={() => {
-                          returnDeleteFocus.current = true;
-                          setConfirmingDelete(false);
-                        }}
-                        variant="ghost"
-                      >
-                        Keep media
-                      </Button>
-                    </div>
+            <RemoveGroup proposed={proposedLayout} confirmDeleteRequest={confirmDeleteRequest}>
+              <p className="media-inspector-field-help">
+                {asset.kind === "audio"
+                  ? "Only unused uploaded audio can be deleted. You can restore it from the Audio recycle bin."
+                  : "Only unused uploaded media can be deleted. The original file stays retained for audit and recovery, but staff cannot select it for new content."}
+              </p>
+              {deleteError ? (
+                <InlineMessage tone="error" title="Media was not deleted">
+                  <span>{deleteError}</span>
+                  {deleteConflict ? <Button onClick={onReload}>Reload asset</Button> : null}
+                </InlineMessage>
+              ) : null}
+              {confirmingDelete ? (
+                <div
+                  aria-label="Confirm media deletion"
+                  aria-live="polite"
+                  ref={deleteConfirmRef}
+                  role="group"
+                  tabIndex={-1}
+                >
+                  <p>{`Delete ${asset.name} from the media library?`}</p>
+                  <div className="media-form-actions">
+                    <AsyncActionButton
+                      disabled={dirty || feedbackDirty || fieldsLocked}
+                      label="Yes, delete from library"
+                      onClick={() => void removeFromLibrary()}
+                      pending={deleting}
+                      pendingAnnouncement="Deleting media from the library."
+                      pendingLabel="Deleting…"
+                      variant="danger"
+                    />
+                    <Button
+                      disabled={deleting}
+                      onClick={() => {
+                        returnDeleteFocus.current = true;
+                        setConfirmingDelete(false);
+                      }}
+                      variant="ghost"
+                    >
+                      Keep media
+                    </Button>
                   </div>
-                ) : (
-                  <Button
-                    disabled={dirty || feedbackDirty || fieldsLocked}
-                    onClick={() => {
-                      returnDeleteFocus.current = false;
-                      setConfirmingDelete(true);
-                    }}
-                    ref={deleteTriggerRef}
-                    variant="danger"
-                  >
-                    Delete from library
-                  </Button>
-                )}
-              </InspectorSection>
+                </div>
+              ) : (
+                <Button
+                  disabled={dirty || feedbackDirty || fieldsLocked}
+                  onClick={() => {
+                    returnDeleteFocus.current = false;
+                    setConfirmingDelete(true);
+                  }}
+                  ref={deleteTriggerRef}
+                  variant="danger"
+                >
+                  Delete from library
+                </Button>
+              )}
             </RemoveGroup>
           ) : null}
         </form>
@@ -1048,16 +1042,23 @@ function MediaInspectorContent({
   );
 }
 
-/** #1490 prototype: Delete sits last, in its own labelled group set apart from Save. */
-function RemoveGroup({ children, proposed }: { children: ReactNode; proposed: boolean }) {
-  const labelId = useId();
-  if (!proposed) return <>{children}</>;
+/**
+ * #1490 prototype: in Proposed, Delete sits last in the shared DangerZone with no second toggle;
+ * in Current it keeps its own collapsed inspector section.
+ */
+function RemoveGroup({
+  children,
+  confirmDeleteRequest,
+  proposed,
+}: {
+  children: ReactNode;
+  confirmDeleteRequest: number;
+  proposed: boolean;
+}) {
+  if (proposed) return <DangerZone heading="Delete from library">{children}</DangerZone>;
   return (
-    <div className="media-action-group media-action-group-danger" role="group" aria-labelledby={labelId}>
-      <h3 className="media-action-group-label" id={labelId}>
-        Remove
-      </h3>
+    <InspectorSection defaultOpen={false} id="delete" openRequest={confirmDeleteRequest} title="Delete from library">
       {children}
-    </div>
+    </InspectorSection>
   );
 }

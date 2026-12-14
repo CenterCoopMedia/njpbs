@@ -35,6 +35,7 @@ import { VideoReplaceButton } from "../components/media/VideoReplaceButton";
 import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
+import { ActionGroup } from "../components/ui/ActionGroup";
 import { MediaUiVariantSwitch } from "../components/media/MediaUiVariantSwitch";
 import { useMediaUiVariant } from "../lib/media-ui-variant";
 import { useMediaQuery } from "../components/ui/floating";
@@ -866,7 +867,7 @@ export function VideoViewerBody({
       label={downloadLabel}
       tooltip={downloadLabel}
       icon="download"
-      variant="primary"
+      variant={proposed ? "secondary" : "primary"}
       showGroupLabels
       fitBelow
       disabled={Boolean(downloading)}
@@ -1131,10 +1132,7 @@ export function VideoViewerBody({
             <div className="video-viewer-preview">
               {preview}
               {proposed ? (
-                <div className="media-action-group media-action-group-inline" role="group" aria-label="Create">
-                  <span className="media-action-group-label" aria-hidden="true">
-                    Create
-                  </span>
+                <ActionGroup heading="Clip or transcribe" className="video-viewer-create">
                   <Button
                     aria-controls={production.clipAction.controls}
                     aria-expanded={production.clipAction.expanded}
@@ -1142,24 +1140,28 @@ export function VideoViewerBody({
                   >
                     Clip
                   </Button>
-                </div>
+                  <Button
+                    aria-controls={production.transcriptAction.controls}
+                    onClick={production.transcriptAction.onSelect}
+                  >
+                    Transcribe
+                  </Button>
+                </ActionGroup>
               ) : null}
               <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
             </div>
             <div className="video-viewer-context-content">
               {proposed ? (
-                <div
-                  className="video-viewer-production media-action-group"
-                  data-viewer-keys="off"
-                  role="group"
-                  aria-labelledby={`${workspaceId}-production-label`}
+                <ActionGroup
+                  heading="Clip, broadcast copy and exports"
+                  layout="stack"
+                  className="video-viewer-production"
                 >
-                  <h3 className="media-action-group-label" id={`${workspaceId}-production-label`}>
-                    Production tools
-                  </h3>
-                  {production.actions}
-                  {production.content}
-                </div>
+                  <div data-viewer-keys="off">
+                    {production.actions}
+                    {production.content}
+                  </div>
+                </ActionGroup>
               ) : null}
               {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
               {details}

@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
+import { ActionGroup, DangerZone } from "../ui/ActionGroup";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import type { Token } from "../ui/TokenInput";
 import { MediaTagInput } from "./MediaTagInput";
@@ -487,14 +488,8 @@ export function VideoDetailsInspector({
       )}
     </>
   );
-  const deleteSection = canDelete ? (
-    <InspectorSection
-      defaultOpen={false}
-      id="delete"
-      onOpenRequestHandled={focusDeleteConfirmation}
-      openRequest={initialConfirmDelete ? 1 : 0}
-      title="Delete from library"
-    >
+  const deleteBody = (
+    <>
       <p className="video-inspector-help">
         The original stays retained for recovery. The video will no longer appear in this library.
       </p>
@@ -560,6 +555,17 @@ export function VideoDetailsInspector({
           Delete from library
         </Button>
       )}
+    </>
+  );
+  const deleteSection = canDelete ? (
+    <InspectorSection
+      defaultOpen={false}
+      id="delete"
+      onOpenRequestHandled={focusDeleteConfirmation}
+      openRequest={initialConfirmDelete ? 1 : 0}
+      title="Delete from library"
+    >
+      {deleteBody}
     </InspectorSection>
   ) : null;
   const fileFields = (
@@ -697,24 +703,8 @@ export function VideoDetailsInspector({
                 {fileFields}
                 {proposed ? (
                   <>
-                    <div className="media-action-group" role="group" aria-labelledby={`${contextId}-save-label`}>
-                      <h3 className="media-action-group-label" id={`${contextId}-save-label`}>
-                        Save
-                      </h3>
-                      {footer}
-                    </div>
-                    {deleteSection ? (
-                      <div
-                        className="media-action-group media-action-group-danger"
-                        role="group"
-                        aria-labelledby={`${contextId}-remove-label`}
-                      >
-                        <h3 className="media-action-group-label" id={`${contextId}-remove-label`}>
-                          Remove
-                        </h3>
-                        {deleteSection}
-                      </div>
-                    ) : null}
+                    <ActionGroup heading="Save changes">{footer}</ActionGroup>
+                    {canDelete ? <DangerZone heading="Delete from library">{deleteBody}</DangerZone> : null}
                   </>
                 ) : null}
               </div>

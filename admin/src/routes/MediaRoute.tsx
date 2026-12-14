@@ -111,6 +111,8 @@ import {
 } from "../lib/access";
 import {
   cmsDeleteMedia,
+  cmsRestoreMedia,
+  type BinnedMediaAsset,
   cmsListMedia,
   cmsListMediaCorpus,
   cmsUpdateMediaMetadata,
@@ -235,6 +237,19 @@ export function MediaLibrarySurface({
   onDiscardVideo?: () => void;
 }) {
   const navigate = useNavigate();
+  // #1490 prototype: a delete reports where the item went, with Undo and a link to the bin.
+  const proposedUi = useMediaUiVariant() === "proposed";
+  const deleteReceipts = useRef(new Map<string, DeleteMediaResponse["asset"]>());
+  const [deletedId, setDeletedId] = useState<string | null>(null);
+  const [undoState, setUndoState] = useState<"idle" | "restoring" | "restored" | "failed">("idle");
+  const deleteAndRemember = useCallback(
+    async (asset: MediaAssetSummary) => {
+      const response = await deleteMedia(asset);
+      deleteReceipts.current.set(asset.id, response.asset);
+      return response;
+    },
+    [deleteMedia],
+  );
   const notice = useSuccessNotice();
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
@@ -785,6 +800,8 @@ export function MediaLibrarySurface({
     );
     setMetadataDirty(false);
     setDeleteSuccess(asset.name);
+    setDeletedId(asset.id);
+    setUndoState("idle");
     writeLocation({ ...location, selectedId: null });
     setState({ status: "loading" });
     restartList();
@@ -1243,6 +1260,8 @@ export function MediaLibrarySurface({
     );
     setMetadataDirty(false);
     setDeleteSuccess(asset.name);
+    setDeletedId(asset.id);
+    setUndoState("idle");
     if (permalinkId) {
       const next = new URLSearchParams(searchParams);
       next.delete("asset");
@@ -1734,7 +1753,55 @@ export function MediaLibrarySurface({
         </div>
       ) : null}
 
-      {deleteSuccess ? (
+      {deleteSuccess && proposedUi ? (
+        <InlineMessage
+          tone={undoState === "failed" ? "error" : "success"}
+          title={undoState === "restored" ? "Restored to the library" : "Moved to the recycle bin"}
+        >
+          <span className="media-delete-receipt">
+            {undoState === "restored"
+              ? `${deleteSuccess} is back in the library.`
+              : undoState === "failed"
+                ? `${deleteSuccess} could not be restored here. Open the recycle bin to restore it.`
+                : `${deleteSuccess} is in the recycle bin. You can restore it from there.`}
+            {undoState !== "restored" && deletedId && deleteReceipts.current.has(deletedId) ? (
+              <Button
+                disabled={undoState === "restoring"}
+                onClick={() => {
+                  const receipt = deletedId ? deleteReceipts.current.get(deletedId) : undefined;
+                  if (!receipt) return;
+                  setUndoState("restoring");
+                  void getIdToken()
+                    .then((token) => cmsRestoreMedia(token, receipt as unknown as BinnedMediaAsset))
+                    .then(() => {
+                      deleteReceipts.current.delete(receipt.id);
+                      setUndoState("restored");
+                      invalidateMediaLists();
+                      setState({ status: "loading" });
+                      restartList();
+                    })
+                    .catch(() => setUndoState("failed"));
+                }}
+              >
+                {undoState === "restoring" ? "Restoring" : "Undo"}
+              </Button>
+            ) : null}
+            {undoState !== "restored" && hasCapability(principal, "media.manage") ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  const params = new URLSearchParams(searchParams);
+                  params.set("bin", "1");
+                  if (deletedId) params.set("binAsset", deletedId);
+                  navigate(`${libraryPath}?${params}`);
+                }}
+              >
+                Open recycle bin
+              </Button>
+            ) : null}
+          </span>
+        </InlineMessage>
+      ) : deleteSuccess ? (
         <InlineMessage tone="success" title="Media deleted from library">
           {deleteSuccess} is no longer available for new content.
         </InlineMessage>
@@ -1977,7 +2044,7 @@ export function MediaLibrarySurface({
             getIdToken={getIdToken}
             categories={categories}
             canEdit={canManageMediaMetadata(principal, selectedAsset.category)}
-            deleteMedia={deleteMedia}
+            deleteMedia={deleteAndRemember}
             onClose={() => selectAsset(null)}
             onOpenFullSize={() => openFullSize(selectedAsset)}
             onDeleted={finishDelete}
@@ -2098,7 +2165,7 @@ export function MediaLibrarySurface({
           }
           categories={categories}
           canEdit={canManageMediaMetadata(principal, imageViewerAsset.category)}
-          deleteMedia={deleteMedia}
+          deleteMedia={deleteAndRemember}
           onDeleted={finishViewerDelete}
           onDirtyChange={setMetadataDirty}
           onSavingChange={setMetadataSaving}

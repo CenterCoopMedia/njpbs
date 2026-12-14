@@ -302,7 +302,7 @@ export function useVideoProductionTools({
   const transcriptQuery = useRef("");
   const [transcriptCheckedAt, setTranscriptCheckedAt] = useState<number>();
   const [transcriptChecking, setTranscriptChecking] = useState(false);
-  const [clipOpen, setClipOpen] = useState(Boolean(initialClipRange) || proposed);
+  const [clipOpen, setClipOpen] = useState(Boolean(initialClipRange));
   const [clipSettings, setClipSettings] = useState<ClipSettings>({ resolution: "source", quality: "balanced" });
   const clipSettingsHelpId = useId();
   const validClipSettings = clipResolutionAvailable(
@@ -1144,30 +1144,46 @@ export function useVideoProductionTools({
             : "Transcribe video"}
       </Button>
     ) : null;
-  const transcriptSettingsPanel = (
-    <details
-      ref={transcriptSection}
-      id={transcriptSectionId}
-      className="video-transcript-settings"
-      data-viewer-keys="off"
-      open={settingsVisible}
-      onToggle={(event) => {
-        if (transcriptLocked && !event.currentTarget.open) {
-          event.currentTarget.open = true;
-          return;
-        }
-        if (workspace) setTranscriptSettingsOpen(event.currentTarget.open);
-        else setTranscriptOpen(event.currentTarget.open);
-      }}
-    >
-      <summary
-        aria-disabled={transcriptLocked || undefined}
-        onClick={(event) => {
-          if (transcriptLocked) event.preventDefault();
-        }}
-      >
-        {workspace ? "Transcript settings" : "Transcript"}
-      </summary>
+  const credentialsPanel = (
+    <>
+      {principal ? (
+        <details
+          open={credentialsOpen}
+          onToggle={(event) => {
+            if (credentialsLocked && !event.currentTarget.open) {
+              event.currentTarget.open = true;
+              return;
+            }
+            setCredentialsOpen(event.currentTarget.open);
+          }}
+        >
+          <summary
+            aria-disabled={credentialsLocked || undefined}
+            onClick={(event) => {
+              if (credentialsLocked) event.preventDefault();
+            }}
+          >
+            Transcription key settings
+          </summary>
+          <p>Saving a key does not start a paid request.</p>
+          {credentialsLocked ? (
+            <p>Save or clear the key entry before closing this section. Wait for a pending change to finish.</p>
+          ) : null}
+          {credentialsOpen ? (
+            <TranscriptionCredentials
+              principal={principal}
+              getIdToken={getIdToken}
+              disabled={disabled || byokBusy}
+              onDirtyChange={setCredentialsDirty}
+              onBusyChange={setCredentialsBusy}
+            />
+          ) : null}
+        </details>
+      ) : null}
+    </>
+  );
+  const transcriptSettingsBody = (
+    <>
       {transcriptEditing ? (
         <p>Save or cancel transcript edits before closing this section or changing language.</p>
       ) : null}
@@ -1180,6 +1196,7 @@ export function useVideoProductionTools({
       ) : (
         <>
           <div className="video-transcript-block" data-block="settings">
+            {proposed && workspace ? <h4>Language and cost</h4> : null}
             <label>
               Spoken language
               <Select
@@ -1384,8 +1401,46 @@ export function useVideoProductionTools({
         </>
       )}
       {workspace ? null : transcriptContent}
-    </details>
+    </>
   );
+  const transcriptSettingsPanel =
+    proposed && workspace ? (
+      <section
+        className="video-transcript-settings"
+        id={transcriptSectionId}
+        data-viewer-keys="off"
+        aria-labelledby={`${transcriptSectionId}-heading`}
+      >
+        <h3 id={`${transcriptSectionId}-heading`}>Transcript settings</h3>
+        {transcriptSettingsBody}
+      </section>
+    ) : (
+      <details
+        ref={transcriptSection}
+        id={transcriptSectionId}
+        className="video-transcript-settings"
+        data-viewer-keys="off"
+        open={settingsVisible}
+        onToggle={(event) => {
+          if (transcriptLocked && !event.currentTarget.open) {
+            event.currentTarget.open = true;
+            return;
+          }
+          if (workspace) setTranscriptSettingsOpen(event.currentTarget.open);
+          else setTranscriptOpen(event.currentTarget.open);
+        }}
+      >
+        <summary
+          aria-disabled={transcriptLocked || undefined}
+          onClick={(event) => {
+            if (transcriptLocked) event.preventDefault();
+          }}
+        >
+          {workspace ? "Transcript settings" : "Transcript"}
+        </summary>
+        {transcriptSettingsBody}
+      </details>
+    );
   const transcriptPanel = (
     <div
       ref={transcriptWorkspace}
@@ -1400,6 +1455,7 @@ export function useVideoProductionTools({
           <p>{emptyTranscriptMessage} Transcribe it here to search it, correct it and export captions.</p>
           {transcriptSettingsPanel}
           {transcribeButton}
+          {credentialsPanel}
         </div>
       ) : null}
       {workspace && !(proposed && !transcriptContent)
@@ -1419,6 +1475,7 @@ export function useVideoProductionTools({
             </div>
           ))
         : null}
+      {workspace && proposed && transcriptContent ? credentialsPanel : null}
     </div>
   );
   const contextContent = (
@@ -1666,40 +1723,7 @@ export function useVideoProductionTools({
           />
         </div>
       ) : null}
-      {principal ? (
-        <details
-          open={credentialsOpen}
-          onToggle={(event) => {
-            if (credentialsLocked && !event.currentTarget.open) {
-              event.currentTarget.open = true;
-              return;
-            }
-            setCredentialsOpen(event.currentTarget.open);
-          }}
-        >
-          <summary
-            aria-disabled={credentialsLocked || undefined}
-            onClick={(event) => {
-              if (credentialsLocked) event.preventDefault();
-            }}
-          >
-            Transcription key settings
-          </summary>
-          <p>Saving a key does not start a paid request.</p>
-          {credentialsLocked ? (
-            <p>Save or clear the key entry before closing this section. Wait for a pending change to finish.</p>
-          ) : null}
-          {credentialsOpen ? (
-            <TranscriptionCredentials
-              principal={principal}
-              getIdToken={getIdToken}
-              disabled={disabled || byokBusy}
-              onDirtyChange={setCredentialsDirty}
-              onBusyChange={setCredentialsBusy}
-            />
-          ) : null}
-        </details>
-      ) : null}
+      {proposed && workspace ? null : credentialsPanel}
     </div>
   );
   const content = workspace ? (
