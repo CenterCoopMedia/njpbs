@@ -222,7 +222,15 @@ describe("the Spotlight section route", () => {
     const reader = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
     const source = /url\.origin==='https:\/\/njpbs\.org' && \/(.+?)\/\.test\(url\.pathname\)/.exec(reader)?.[1];
     const inline = new RegExp(source!);
-    const paths = ["/posts/a-b/", "/njspotlight/a-b/", "/es/posts/a-b/", "/posts/a-b", "/posts/A-b/", "/posts/a_b/", "/posts/a--b/"];
+    const paths = [
+      "/posts/a-b/",
+      "/njspotlight/a-b/",
+      "/es/posts/a-b/",
+      "/posts/a-b",
+      "/posts/A-b/",
+      "/posts/a_b/",
+      "/posts/a--b/",
+    ];
     expect(paths.map((path) => inline.test(path))).toEqual(paths.map(ts.isEnglishPostPath));
   });
 
