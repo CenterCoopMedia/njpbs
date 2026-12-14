@@ -14,6 +14,9 @@ import {
   type HomeSourceSelection,
 } from "./home-source-curation.ts";
 
+/** Source label on Post cards from the NJ Spotlight News section, kept when a custom destination replaces the link. */
+export const HOME_SPOTLIGHT_POST_LABEL = "NJ Spotlight News";
+
 type StationPostSnapshot = { status: "ready"; checkedAt: string; posts: readonly unknown[] } | { status: "error" };
 
 /** Consume projectCmsPost's frozen public projections, never cmsPosts working documents. */
@@ -80,7 +83,7 @@ export function adaptHomeStationPosts(
       ...contentLinkMetadata(value),
       publishedAt: value.publishedAt as string,
       ...(postCoverageLabelId(value) ? { coverageLabelId: postCoverageLabelId(value) } : {}),
-      sourceLabel: value.spotlightNews === true ? "NJ Spotlight News" : "NJ PBS",
+      sourceLabel: value.spotlightNews === true ? HOME_SPOTLIGHT_POST_LABEL : "NJ PBS",
       ...(summary ? { summary } : {}),
       ...(isCalendarDay(value.displayDate) ? { displayDate: value.displayDate } : {}),
       ...(byline ? { byline } : {}),

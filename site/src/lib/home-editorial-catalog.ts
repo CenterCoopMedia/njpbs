@@ -18,6 +18,7 @@ import {
   readHomeEditorialCatalog,
   readHomeEditorialSourceReceipt,
   homeCatalogJson,
+  homePostPool,
   type HomeEditorialSourceReceipt,
 } from "../../../packages/content-core/src/home-source-catalog.ts";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
@@ -91,17 +92,12 @@ export function createHomeEditorialCatalog(
     .sort((a, b) => (b.sortInstant ?? 0) - (a.sortInstant ?? 0) || a.postId.localeCompare(b.postId));
   // Retain still-published saved selections outside the recent picker window.
   // Rule-based shelves keep chronological order after this bounded admission.
-  const required = new Set(selectedPostIds);
-  const chosen = new Set(
-    [...sortedPosts.filter((post) => required.has(post.postId)), ...sortedPosts]
-      .slice(0, 200)
-      .map((post) => post.postId),
-  );
-  const postCards = sortedPosts
-    .filter((post) => chosen.has(post.postId))
-    .flatMap(
+  const postCards = homePostPool(
+    sortedPosts.flatMap(
       (post) => adaptHomeStationPosts({ status: "ready", checkedAt: cutoffAt, posts: [post] }, { cutoffAt }).cards,
-    );
+    ),
+    selectedPostIds,
+  );
   const unique = (cards: HomeSourceCard[]) =>
     cards.filter((card) => cards.filter((candidate) => candidate.id === card.id).length === 1);
   const catalog = boundHomeNewsletterCatalog(

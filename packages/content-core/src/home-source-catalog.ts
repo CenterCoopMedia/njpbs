@@ -12,8 +12,9 @@ import { homeCatalogJson, isHomeSelectionReceipt, type HomeSelectionReceipt } fr
 export { homeCatalogJson, isHomeSelectedIds, isHomeSelectionReceipt } from "./home-source-selection.ts";
 
 import { readHomeServiceSources, type HomeServiceSources } from "./home-service-sources.ts";
+import { HOME_SPOTLIGHT_POST_LABEL } from "./home-station-posts-source.ts";
 import { adaptHomeNewsletter } from "./home-newsletter-source.ts";
-import { isPostRouteSlug, postRoutePaths } from "./post-slugs.ts";
+import { isPostRouteSlug, postRoutePaths, SPOTLIGHT_POST_ROUTE_BASE } from "./post-slugs.ts";
 
 export interface HomeEditorialCatalog {
   services?: HomeServiceSources;
@@ -125,13 +126,52 @@ export function readHomeEditorialSourceReceipt(value: unknown): HomeEditorialSou
 }
 
 /** Same saved selection, same current published catalog, same output on every reader. */
+/** A station Post card for the automatic "From NJ PBS" shelf. NJ Spotlight News
+ * posts are not, by their source label (kept when a custom destination replaces
+ * the link) or by their section route. */
+export function isHomeStationCard(card: { href: string; sourceLabel?: string }): boolean {
+  return card.sourceLabel !== HOME_SPOTLIGHT_POST_LABEL && !card.href.startsWith(SPOTLIGHT_POST_ROUTE_BASE);
+}
+
+/** The bounded Home Post pool (#1411), taken from eligible cards in date order:
+ * saved picks, then enough station cards to fill the automatic station shelf,
+ * then the newest cards of either kind for the picker. Newer NJ Spotlight News
+ * section posts cannot crowd out the station shelf, and recent Spotlight posts
+ * stay available to hand-pick. The result keeps date order. */
+export function homePostPool<T extends { id: string; href: string; sourceLabel?: string }>(
+  cards: readonly T[],
+  selectedIds: Iterable<string>,
+  limit = 200,
+  stationReserve: number = HOME_SOURCE_LOCKS["home-posts"].cap,
+): T[] {
+  const required = new Set(selectedIds);
+  const chosen = new Set(
+    [
+      ...cards.filter((card) => required.has(card.id)),
+      ...cards.filter(isHomeStationCard).slice(0, stationReserve),
+      ...cards,
+    ]
+      .map((card) => card.id)
+      .filter((id, index, ids) => ids.indexOf(id) === index)
+      .slice(0, limit),
+  );
+  return cards.filter((card) => chosen.has(card.id));
+}
+
 export function resolveHomeShelf(block: ContentShelfBlock, catalog: HomeEditorialCatalog): HomeCuratedSource {
   const section = block.section as HomeSourceSection;
   const lock = Object.hasOwn(HOME_SOURCE_LOCKS, section) ? HOME_SOURCE_LOCKS[section] : undefined;
   if (!lock || block.data.source !== lock.source || block.data.moreHref !== lock.browseHref) {
     throw new Error("Keep the Home shelf's assigned source and approved destination.");
   }
-  return curateHomeSource(section, catalog.sources[section], {
+  // Daily news lives in the NJ Spotlight News section. The automatic station
+  // shelf leaves out posts served there; staff picks still resolve them.
+  const snapshot = catalog.sources[section];
+  const source =
+    section === "home-posts" && block.data.selectedIds === undefined && snapshot.status === "ready"
+      ? { ...snapshot, cards: snapshot.cards.filter(isHomeStationCard) }
+      : snapshot;
+  return curateHomeSource(section, source, {
     cutoffAt: catalog.cutoffAt,
     limit: block.data.itemLimit,
     ...(block.data.selectedIds === undefined ? {} : { selectedIds: block.data.selectedIds }),
