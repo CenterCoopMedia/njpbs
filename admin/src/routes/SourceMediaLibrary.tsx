@@ -35,6 +35,8 @@ import { VideoReplaceButton } from "../components/media/VideoReplaceButton";
 import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
+import { MediaUiVariantSwitch } from "../components/media/MediaUiVariantSwitch";
+import { useMediaUiVariant } from "../lib/media-ui-variant";
 import { useMediaQuery } from "../components/ui/floating";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
@@ -317,6 +319,7 @@ export function VideoViewerBody({
   const workspaceId = useId();
   const contextId = `${workspaceId}-context`;
   const [commentsTarget, setCommentsTarget] = useState<HTMLDivElement | null>(null);
+  const proposed = useMediaUiVariant() === "proposed";
   const commentsBesidePlayer = useMediaQuery(VIDEO_SIDE_BY_SIDE_QUERY);
   const [splitPanesFit, setSplitPanesFit] = useState(true);
   const sideBySide = commentsBesidePlayer && splitPanesFit;
@@ -408,6 +411,7 @@ export function VideoViewerBody({
   const production = useVideoProductionTools({
     headerControls: true,
     workspace: hasTranscriptPane,
+    proposed,
     initialClipRange,
     correctionReturnTarget,
     commentThreads: commentThreads(feedback.comments.comments).filter((thread) =>
@@ -597,7 +601,8 @@ export function VideoViewerBody({
 
   function selectContextView(view: VideoContextView) {
     setContextView(view);
-    setWorkspaceView(sideBySide && view === "comments" ? "comments" : "watch");
+    // #1490 proposed: a left tab changes only the left column; the transcript stays in view.
+    setWorkspaceView(sideBySide && view === "comments" && !proposed ? "comments" : "watch");
   }
 
   function rememberPlayback() {
@@ -1020,7 +1025,9 @@ export function VideoViewerBody({
       contextual={hasTranscriptPane}
       contextId={contextId}
       contextView={contextView}
-      commentsTarget={hasTranscriptPane && sideBySide && workspaceView === "comments" ? commentsTarget : undefined}
+      commentsTarget={
+        hasTranscriptPane && sideBySide && workspaceView === "comments" && !proposed ? commentsTarget : undefined
+      }
       onContextViewChange={hasTranscriptPane ? selectContextView : undefined}
       onDetailsRequested={hasTranscriptPane ? () => selectContextView("details") : undefined}
       asset={asset}
@@ -1030,7 +1037,7 @@ export function VideoViewerBody({
       deleteConfirmationId={deleteConfirmationId}
       disabled={transcriptSaving || credentialsBusy}
       feedback={feedback}
-      footerTarget={footerTarget}
+      footerTarget={proposed ? undefined : footerTarget}
       getIdToken={getIdToken}
       hasOtherDirty={transcriptDirty || credentialsDirty}
       initialConfirmDelete={initialConfirmDelete}
@@ -1089,6 +1096,7 @@ export function VideoViewerBody({
       {hasTranscriptPane ? (
         <div
           className="video-viewer-workspace"
+          data-ui={proposed ? "proposed" : undefined}
           data-stacked={!sideBySide || undefined}
           data-view={workspaceView}
           data-transcript
@@ -1124,6 +1132,12 @@ export function VideoViewerBody({
               <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
             </div>
             <div className="video-viewer-context-content">
+              {proposed ? (
+                <div className="video-viewer-production" data-viewer-keys="off">
+                  {production.actions}
+                  {production.content}
+                </div>
+              ) : null}
               {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
               {details}
               {canReplace && canEditMetadata && principal?.id ? (
@@ -1146,11 +1160,14 @@ export function VideoViewerBody({
                   />
                 </div>
               ) : null}
-              <div className="video-viewer-production" data-viewer-keys="off">
-                {production.actions}
-                {production.content}
-              </div>
+              {proposed ? null : (
+                <div className="video-viewer-production" data-viewer-keys="off">
+                  {production.actions}
+                  {production.content}
+                </div>
+              )}
             </div>
+            <MediaUiVariantSwitch />
           </section>
           <div
             aria-controls={`${workspaceId}-watch`}

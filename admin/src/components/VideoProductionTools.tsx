@@ -168,6 +168,7 @@ const activeClip = (state?: string) => state === "queued" || state === "processi
 export function useVideoProductionTools({
   headerControls = false,
   workspace = false,
+  proposed = false,
   initialClipRange,
   commentThreads,
   commentsIncomplete,
@@ -196,6 +197,8 @@ export function useVideoProductionTools({
   principal?: Principal;
   headerControls?: boolean;
   workspace?: boolean;
+  /** #1490 prototype: transcript setup in the transcript pane, clip actions beside the range. */
+  proposed?: boolean;
   initialClipRange?: { inMs: number; outMs: number };
   commentThreads?: readonly CommentThread[];
   commentsIncomplete?: boolean;
@@ -257,7 +260,7 @@ export function useVideoProductionTools({
   const [playbackSeconds, setPlaybackSeconds] = useState(0);
   const [transcriptOpen, setTranscriptOpen] = useState(workspace);
   const [transcriptSettingsOpen, setTranscriptSettingsOpen] = useState(false);
-  const settingsVisible = workspace ? transcriptSettingsOpen : transcriptOpen;
+  const settingsVisible = workspace ? transcriptSettingsOpen || proposed : transcriptOpen;
   const transcriptWorkspace = useRef<HTMLDivElement>(null);
   const [paidActionTarget, setPaidActionTarget] = useState<HTMLDivElement | null>(null);
   const transcriptSection = useRef<HTMLDetailsElement>(null);
@@ -299,7 +302,7 @@ export function useVideoProductionTools({
   const transcriptQuery = useRef("");
   const [transcriptCheckedAt, setTranscriptCheckedAt] = useState<number>();
   const [transcriptChecking, setTranscriptChecking] = useState(false);
-  const [clipOpen, setClipOpen] = useState(Boolean(initialClipRange));
+  const [clipOpen, setClipOpen] = useState(Boolean(initialClipRange) || proposed);
   const [clipSettings, setClipSettings] = useState<ClipSettings>({ resolution: "source", quality: "balanced" });
   const clipSettingsHelpId = useId();
   const validClipSettings = clipResolutionAvailable(
@@ -1059,6 +1062,85 @@ export function useVideoProductionTools({
           : !transcriptEligible
             ? "This web copy is outside the new-transcription limits. Check saved transcript settings."
             : "No saved transcript is loaded. Open transcript settings to check its status.";
+  const clipButtons =
+    clipOpen && ready && duration > 0 ? (
+        <>
+          {canRequest ? (
+            <Button disabled={!validRange || !validClipSettings || controlsDisabled} onClick={() => void exportClip()}>
+              {clipAction === "request" ? "Sending clip request" : "Export clip"}
+            </Button>
+          ) : null}
+          {clip?.state === "ready" ? (
+            <>
+              <Button disabled={clipBusy} onClick={() => void downloadClip()}>
+                {clipAction === "download" ? "Preparing download" : "Download clip"}
+              </Button>
+              {canRegisterClip && clip.attemptId ? (
+                <RegisterClipButton
+                  key={`${asset.id}/${clip.id}/${clip.attemptId}`}
+                  identity={identity}
+                  clipId={clip.id}
+                  attemptId={clip.attemptId}
+                  getIdToken={getIdToken}
+                  disabled={clipBusy || disabled}
+                  onRegistered={onClipRegistered}
+                />
+              ) : null}
+              {clip.matchesCurrentFile === false ? (
+                <p>This clip uses a previous video file. Its transcript is unavailable here.</p>
+              ) : transcriptState === "ready" ? (
+                <>
+                  <label>
+                    Clip transcript format
+                    <Select
+                      value={clipTranscriptFormat}
+                      disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
+                      onChange={(event) => setClipTranscriptFormat(event.target.value as ClipTranscriptFormat)}
+                    >
+                      <option value="txt">Text</option>
+                      <option value="vtt">Captions (VTT)</option>
+                      <option value="srt">Captions (SRT)</option>
+                      <option value="tsv">Soundbite log (TSV)</option>
+                    </Select>
+                  </label>
+                  <Button
+                    aria-busy={clipAction === "transcript" || undefined}
+                    disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
+                    onClick={() => void downloadMatchingTranscript()}
+                  >
+                    {clipAction === "transcript" ? "Preparing transcript" : "Download clip transcript"}
+                  </Button>
+                  <p>
+                    Uses this saved clip’s range and the selected saved transcript. Timestamps use the clip’s
+                    frame-rounded beginning as zero.
+                  </p>
+                </>
+              ) : (
+                <p>Open a saved transcript to download the matching section for this clip.</p>
+              )}
+            </>
+          ) : null}
+          {clip?.state === "failed" && clip.canRetry && canRequest ? (
+            <Button disabled={clipBusy || clipChecking || disabled} onClick={() => void exportClip(true)}>
+              Retry clip
+            </Button>
+          ) : null}
+        </>
+    ) : null;
+  const transcribeButton =
+    settingsVisible && ["not_requested", "queued"].includes(transcriptState ?? "") && !settings.transcriptId && canRequest ? (
+      <Button
+        variant={proposed ? "primary" : undefined}
+        disabled={transcriptState === "queued" || disabled || transcriptBusy || transcriptChecking || !requestEnabled}
+        onClick={() => void transcribe()}
+      >
+        {transcriptState === "queued"
+          ? "Queued"
+          : transcriptBusy
+            ? "Sending transcription request"
+            : "Transcribe video"}
+      </Button>
+    ) : null;
   const transcriptSettingsPanel = (
     <details
       ref={transcriptSection}
@@ -1304,7 +1386,15 @@ export function useVideoProductionTools({
     >
       {headerControls ? <MediaDialogNotice>{transcriptFailure}</MediaDialogNotice> : null}
       {workspace ? null : transcriptSettingsPanel}
-      {workspace
+      {workspace && proposed && !transcriptContent ? (
+        <div className="video-transcript-empty video-transcript-setup">
+          <h3 tabIndex={-1}>No transcript yet</h3>
+          <p>{emptyTranscriptMessage} Transcribe it here to search it, correct it and export captions.</p>
+          {transcriptSettingsPanel}
+          {transcribeButton}
+        </div>
+      ) : null}
+      {workspace && !(proposed && !transcriptContent)
         ? (transcriptContent ?? (
             <div className="video-transcript-empty">
               <h3 tabIndex={-1}>Transcript</h3>
@@ -1325,7 +1415,7 @@ export function useVideoProductionTools({
   );
   const contextContent = (
     <div className="video-production-sections">
-      {workspace ? transcriptSettingsPanel : null}
+      {workspace && !proposed ? transcriptSettingsPanel : null}
       <details
         ref={clipSection}
         id={clipSectionId}
@@ -1453,6 +1543,7 @@ export function useVideoProductionTools({
                 Preview selection
               </Button>
             </div>
+            {proposed ? <div className="video-production-buttons video-clip-actions">{clipButtons}</div> : null}
             {clip ? (
               <div>
                 <p>
@@ -1636,23 +1727,7 @@ export function useVideoProductionTools({
       {workspace ? null : transcriptAction}
       {transcriptOpen && transcriptEligible ? (
         <>
-          {settingsVisible &&
-          ["not_requested", "queued"].includes(transcriptState ?? "") &&
-          !settings.transcriptId &&
-          canRequest ? (
-            <Button
-              disabled={
-                transcriptState === "queued" || disabled || transcriptBusy || transcriptChecking || !requestEnabled
-              }
-              onClick={() => void transcribe()}
-            >
-              {transcriptState === "queued"
-                ? "Queued"
-                : transcriptBusy
-                  ? "Sending transcription request"
-                  : "Transcribe video"}
-            </Button>
-          ) : null}
+          {proposed ? null : transcribeButton}
           {transcriptState === "ready" && !headerControls ? (
             <>
               <div className="video-production-buttons">
@@ -1691,71 +1766,8 @@ export function useVideoProductionTools({
         </>
       ) : null}
       <div ref={setPaidActionTarget} />
-      {clipHeaderAction}
-      {clipOpen && ready && duration > 0 ? (
-        <>
-          {canRequest ? (
-            <Button disabled={!validRange || !validClipSettings || controlsDisabled} onClick={() => void exportClip()}>
-              {clipAction === "request" ? "Sending clip request" : "Export clip"}
-            </Button>
-          ) : null}
-          {clip?.state === "ready" ? (
-            <>
-              <Button disabled={clipBusy} onClick={() => void downloadClip()}>
-                {clipAction === "download" ? "Preparing download" : "Download clip"}
-              </Button>
-              {canRegisterClip && clip.attemptId ? (
-                <RegisterClipButton
-                  key={`${asset.id}/${clip.id}/${clip.attemptId}`}
-                  identity={identity}
-                  clipId={clip.id}
-                  attemptId={clip.attemptId}
-                  getIdToken={getIdToken}
-                  disabled={clipBusy || disabled}
-                  onRegistered={onClipRegistered}
-                />
-              ) : null}
-              {clip.matchesCurrentFile === false ? (
-                <p>This clip uses a previous video file. Its transcript is unavailable here.</p>
-              ) : transcriptState === "ready" ? (
-                <>
-                  <label>
-                    Clip transcript format
-                    <Select
-                      value={clipTranscriptFormat}
-                      disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
-                      onChange={(event) => setClipTranscriptFormat(event.target.value as ClipTranscriptFormat)}
-                    >
-                      <option value="txt">Text</option>
-                      <option value="vtt">Captions (VTT)</option>
-                      <option value="srt">Captions (SRT)</option>
-                      <option value="tsv">Soundbite log (TSV)</option>
-                    </Select>
-                  </label>
-                  <Button
-                    aria-busy={clipAction === "transcript" || undefined}
-                    disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
-                    onClick={() => void downloadMatchingTranscript()}
-                  >
-                    {clipAction === "transcript" ? "Preparing transcript" : "Download clip transcript"}
-                  </Button>
-                  <p>
-                    Uses this saved clip’s range and the selected saved transcript. Timestamps use the clip’s
-                    frame-rounded beginning as zero.
-                  </p>
-                </>
-              ) : (
-                <p>Open a saved transcript to download the matching section for this clip.</p>
-              )}
-            </>
-          ) : null}
-          {clip?.state === "failed" && clip.canRetry && canRequest ? (
-            <Button disabled={clipBusy || clipChecking || disabled} onClick={() => void exportClip(true)}>
-              Retry clip
-            </Button>
-          ) : null}
-        </>
-      ) : null}
+      {proposed ? null : clipHeaderAction}
+      {proposed ? null : clipButtons}
     </div>
   );
   const downloadReason = disabled
