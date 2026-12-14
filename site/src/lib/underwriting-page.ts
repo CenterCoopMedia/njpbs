@@ -24,7 +24,9 @@ import { VIDEO_HOSTS } from "../../../packages/content-core/src/video-page";
  * parses that document as the browser does. A player there counts, and so
  * does any code: a script other than the renderer's height script, an event
  * handler attribute, a javascript: URL, a meta refresh or a plugin element.
- * Code can build a player that no scan can rule out. A frame inside it counts
+ * Code can build a player that no scan can rule out. So does a link or form
+ * whose target is not a new tab: clicking it can load a player into the
+ * Custom HTML frame or a frame inside it, with no code. A frame inside it counts
  * unless it comes from a chart or map host, since a frame of any other page
  * (one of our Watch pages, say) can hold a player. Code-free Custom HTML
  * (markup, images, chart frames) keeps underwriting (#1127).
@@ -34,11 +36,13 @@ export function blocksUnderwriting(html: string, nonce: string): boolean {
 }
 
 function blocksIn(root: DefaultTreeAdapterTypes.ParentNode, frame: boolean): boolean {
+  const target = frame ? baseTarget(root) : undefined;
   const pending: DefaultTreeAdapterTypes.ParentNode[] = [root];
   for (let node = pending.pop(); node; node = pending.pop()) {
     for (const child of node.childNodes) {
       if (!("tagName" in child)) continue;
-      if (blocksAsElement(child) || (frame && (runsCode(child) || isUnreviewedFrame(child)))) return true;
+      if (blocksAsElement(child)) return true;
+      if (frame && (runsCode(child) || isUnreviewedFrame(child) || navigatesInPlace(child, target))) return true;
       const srcdoc = child.tagName === "iframe" ? attributeOf(child, "srcdoc") : undefined;
       if (srcdoc !== undefined && blocksIn(parse(srcdoc), true)) return true;
       pending.push(child.tagName === "template" ? (child as DefaultTreeAdapterTypes.Template).content : child);
@@ -57,6 +61,28 @@ const JAVASCRIPT_URL = /^javascript:/i;
 function isJavascriptUrl(value: string): boolean {
   // eslint-disable-next-line no-control-regex
   return JAVASCRIPT_URL.test(value.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, ""));
+}
+
+// The target of the document's first base element that has one, as browsers
+// choose it. The renderer's own base sends links to a new tab.
+function baseTarget(node: DefaultTreeAdapterTypes.ParentNode): string | undefined {
+  for (const child of node.childNodes) {
+    if (!("tagName" in child)) continue;
+    const target = child.tagName === "base" ? attributeOf(child, "target") : baseTarget(child);
+    if (target !== undefined) return target;
+  }
+  return undefined;
+}
+
+// A link, form or submit button that loads into a frame on this page rather
+// than a new tab. A link to a place in the same document loads nothing.
+function navigatesInPlace(element: DefaultTreeAdapterTypes.Element, base: string | undefined): boolean {
+  const newTab = (target: string | undefined) => target?.trim().toLowerCase() === "_blank";
+  const submitTarget = attributeOf(element, "formtarget");
+  if (submitTarget !== undefined && !newTab(submitTarget)) return true;
+  const href = ["a", "area"].includes(element.tagName) ? attributeOf(element, "href") : undefined;
+  const navigates = element.tagName === "form" || (href !== undefined && !href.trim().startsWith("#"));
+  return navigates && !newTab(attributeOf(element, "target") ?? base);
 }
 
 // Chart and map hosts whose frames play no video.

@@ -2,6 +2,6 @@
   "date": "2026-12-14",
   "kind": "fixed",
   "title": "Underwriting shows beside Custom HTML that plays no video",
-  "body": "A story with a Custom HTML block now shows booked underwriting when the block holds only text, images, and chart or map frames from Flourish, Datawrapper or AP. Underwriting stays off when the block holds a video player, a frame from any other page, or code such as a script, because code can start a video.",
+  "body": "A story with a Custom HTML block now shows booked underwriting when the block holds only text, images, and chart or map frames from Flourish, Datawrapper or AP. Underwriting stays off when the block holds a video player, a frame from any other page, a link that opens inside the block instead of a new tab, or code such as a script, because these can start a video.",
   "prs": []
 }
