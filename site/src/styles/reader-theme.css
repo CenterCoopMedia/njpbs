@@ -144,6 +144,9 @@ html[data-theme="light"] .multimedia-feature {
   --color-button-ghost-fill-hover: rgba(255, 255, 255, 0.16);
   --color-button-ghost-edge: rgba(255, 255, 255, 0.25);
   --color-field-edge: var(--color-dark-field-edge);
+  --color-button-disabled-fill: var(--bg-2);
+  --color-button-disabled-edge: var(--line-strong);
+  --color-button-disabled-text: var(--text-quiet);
   --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
 }
 

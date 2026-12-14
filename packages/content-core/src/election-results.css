@@ -139,6 +139,10 @@
   color: var(--results-text);
   font: inherit;
 }
+.election-results__filters input::placeholder {
+  color: var(--results-muted);
+  opacity: 1;
+}
 .election-results__filters :is(input, select):focus-visible {
   outline: 3px solid var(--results-focus);
   outline-offset: 3px;

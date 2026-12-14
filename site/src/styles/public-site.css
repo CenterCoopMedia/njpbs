@@ -47,6 +47,11 @@
 .btn:is(button) {
   border-radius: 17px;
 }
+/* A <button> otherwise keeps the browser's gray edge. :where() leaves the
+   variant rules below free to draw their own. */
+:where(button).btn {
+  border-color: transparent;
+}
 .btn--primary {
   background: var(--pbs-blue);
   color: var(--color-text-on-brand);
@@ -61,6 +66,16 @@
 }
 .btn--ghost:hover {
   background: var(--color-button-ghost-fill-hover);
+}
+/* A disabled button reads as unavailable in each theme: a flat fill, quiet
+   text and edge, no hover change and no lift. */
+.btn:is(:disabled, [aria-disabled="true"]),
+.btn:is(:disabled, [aria-disabled="true"]):hover {
+  border-color: var(--color-button-disabled-edge);
+  background: var(--color-button-disabled-fill);
+  color: var(--color-button-disabled-text);
+  cursor: not-allowed;
+  transform: none;
 }
 .btn--text {
   color: var(--text);
