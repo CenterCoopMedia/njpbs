@@ -499,14 +499,45 @@ CONTRAST_HELPERS = """() => {
     const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
     return Math.floor(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
   };
-  const name = (el) => `${el.closest('[data-control-context]').dataset.controlContext} `
+  const name = (el) => `${el.closest('[data-control-context]')?.dataset.controlContext ?? location.pathname} `
     + `${el.tagName.toLowerCase()}${el.classList.length ? '.' + [...el.classList].join('.') : ''}`
     + ` "${(el.textContent || el.placeholder || el.value || el.type).trim().slice(0, 24)}"`;
-  window.controlContrast = { parse, over, behind, ratio, name };
+  // A disabled button must look unavailable next to the same variant enabled:
+  // a different fill or text color and the not-allowed cursor. Its label
+  // stays readable (4.5:1) as painted, after any opacity, so readers can
+  // still tell what it is.
+  const disabledMisses = (buttons) => {
+    const misses = [];
+    for (const el of buttons) {
+      const variant = [...el.classList].find((c) => c.startsWith('btn--'));
+      const scope = el.closest('[data-control-context]') ?? document;
+      const peer = [...scope.querySelectorAll(`.btn.${variant}`)]
+        .find((p) => !p.matches(':disabled, [aria-disabled="true"]'));
+      const style = getComputedStyle(el);
+      if (style.cursor !== 'not-allowed') misses.push(`${name(el)} disabled: cursor is ${style.cursor}`);
+      if (peer) {
+        const live = getComputedStyle(peer);
+        if (live.backgroundColor === style.backgroundColor && live.color === style.color) {
+          misses.push(`${name(el)} disabled: looks the same as the enabled ${variant}`);
+        }
+      }
+      const outside = behind(el.parentElement);
+      if (!outside) { misses.push(`${name(el)} disabled: the color around it cannot be measured`); continue; }
+      let opacity = 1;
+      for (let node = el; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+      const fill = over(parse(style.backgroundColor), outside);
+      const label = over(parse(style.color), fill);
+      const seen = (c) => over([...c.slice(0, 3), opacity], outside);
+      const text = ratio(seen(label), seen(fill));
+      if (text < 4.5) misses.push(`${name(el)} disabled label ${text}:1 < 4.5:1`);
+    }
+    return misses;
+  };
+  window.controlContrast = { parse, over, behind, ratio, name, disabledMisses };
 }"""
 
 CONTROL_MISSES = """async () => {
-  const { parse, over, behind, ratio, name } = window.controlContrast;
+  const { parse, over, behind, ratio, name, disabledMisses } = window.controlContrast;
   const contexts = [...document.querySelectorAll('[data-control-context]')];
   const misses = [];
   const axeResult = await axe.run({ include: contexts }, {
@@ -520,7 +551,10 @@ CONTROL_MISSES = """async () => {
   for (const v of axeResult.incomplete) for (const node of v.nodes) {
     misses.push(`${node.target.join(' ')} text: axe cannot measure it (${node.any[0]?.message ?? v.id})`);
   }
-  const controls = contexts.flatMap((c) => [...c.querySelectorAll('a, button, input, select, textarea')])
+  // Controls in a hidden part, such as the closed share form, are not shown.
+  const shown = (selector) => contexts.flatMap((c) => [...c.querySelectorAll(selector)])
+    .filter((el) => el.checkVisibility());
+  const controls = shown('a, button, input, select, textarea')
     .filter((el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true');
   // A text button needs no visible edge (WCAG 1.4.11); a field does. A field
   // may draw its box on a wrapper, as the data hub search does.
@@ -546,28 +580,7 @@ CONTROL_MISSES = """async () => {
       if (value < 4.5) misses.push(`${name(el)} placeholder ${value}:1 < 4.5:1`);
     }
   }
-  // A disabled button must look unavailable next to the same variant enabled:
-  // a different fill or text color and the not-allowed cursor. Its label
-  // stays readable (4.5:1) so readers can still tell what it is.
-  const off = contexts.flatMap((c) => [...c.querySelectorAll('.btn:is(:disabled, [aria-disabled="true"])')]);
-  for (const el of off) {
-    const variant = [...el.classList].find((c) => c.startsWith('btn--'));
-    const peer = [...el.closest('[data-control-context]').querySelectorAll(`.btn.${variant}`)]
-      .find((p) => !p.matches(':disabled, [aria-disabled="true"]'));
-    const style = getComputedStyle(el);
-    if (style.cursor !== 'not-allowed') misses.push(`${name(el)} disabled: cursor is ${style.cursor}`);
-    if (peer) {
-      const live = getComputedStyle(peer);
-      if (live.backgroundColor === style.backgroundColor && live.color === style.color) {
-        misses.push(`${name(el)} disabled: looks the same as the enabled ${variant}`);
-      }
-    }
-    const outside = behind(el.parentElement);
-    if (!outside) { misses.push(`${name(el)} disabled: the color around it cannot be measured`); continue; }
-    const fill = over(parse(style.backgroundColor), outside);
-    const text = ratio(over(parse(style.color), fill), fill);
-    if (text < 4.5) misses.push(`${name(el)} disabled label ${text}:1 < 4.5:1`);
-  }
+  misses.push(...disabledMisses(shown('.btn:is(:disabled, [aria-disabled="true"])')));
   // A filled button draws no edge of another color, such as the browser's
   // gray <button> border.
   for (const el of controls.filter((c) => c.matches('.btn--primary, .button--primary'))) {

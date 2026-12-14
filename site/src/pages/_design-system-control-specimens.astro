@@ -1,11 +1,14 @@
 ---
 // Every public control variant, rendered inside each container that holds CMS
 // content or sets its own link and control colors. The election results filter
-// repeats the markup election-results-render.ts emits, without its data. qa/axe_scan_browser_test.py
+// repeats the markup election-results-render.ts emits, without its data. The
+// share form renders whole, closed, so its own disabled button styles are
+// measured; with no Turnstile sitekey it makes no request. qa/axe_scan_browser_test.py
 // loads this page in the light and the dark theme and fails on any WCAG AA
 // contrast miss.
 import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
 import PublicArticle from "../components/PublicArticle.astro";
+import ShareSubmission from "../islands/ShareSubmission.astro";
 import { renderBlock } from "../../../packages/content-core/src/content-render";
 import "../../../packages/content-core/src/component-blocks.css";
 import "../styles/data-hub.css";
@@ -87,6 +90,10 @@ const dataHubControls = `<p>
   <section class="cms-hero-surface" data-control-context="dark-frame">
     <h2>Dark frame</h2>
     <Fragment set:html={controls["dark-frame"]} />
+  </section>
+  <section data-control-context="share-form">
+    <h2>Share form</h2>
+    <ShareSubmission />
   </section>
 </PublicSiteLayout>
 
