@@ -55,7 +55,6 @@ it("projects the renderer seal into the Post candidate and private pair capabili
     { tag: TAG, message: MESSAGE },
   );
 
-  const spanishPost = seal.spanishPostVersion === 1 ? { spanishPostVersion: 1 } : {};
   expect(candidate.noBuildPost).toEqual({
     schemaVersion: 2,
     families: ["posts"],
@@ -65,15 +64,15 @@ it("projects the renderer seal into the Post candidate and private pair capabili
     dataFigureVersion: 1,
     electionResultsVersion: 2,
     liveBlogVersion: 1,
-    ...spanishPost,
+    spanishPostVersion: 1,
   });
-  expect(variables.SPANISH_POST_VERSION).toBe(seal.spanishPostVersion === 1 ? "1" : "0");
+  expect(variables.SPANISH_POST_VERSION).toBe("1");
   expect(pageReaderVersion).toBe(seal.pageReaderVersion);
   expect(privatePairReaderCapabilities(sha).post).toEqual({
     dataFigureVersion: 1,
     electionResultsVersion: 2,
     liveBlogVersion: 1,
-    ...spanishPost,
+    spanishPostVersion: 1,
   });
 });
 
