@@ -1,10 +1,12 @@
 ---
+import { SCHEDULE_SCRIPT } from "../../../packages/content-core/src/schedule-script";
 import { underwritingMarkers } from "../lib/underwriting-page";
 import { underwritingSlot } from "../lib/underwriting-render";
 
 // The bookings for one spot, each scaled to the column. The live booking shows
-// now; later ones stay hidden until the schedule script reveals them at their
-// start. The box keeps the image's aspect ratio, so a late image never shifts
+// now; later ones stay hidden. The schedule script after each booking applies
+// its window before the page paints, so a cached page served after a boundary
+// shows the booking that is live then, and reveals or ends it at its boundary. The box keeps the image's aspect ratio, so a late image never shifts
 // the page. A banner with a phone image renders both, each with its own alt
 // text, and shows one per screen width; a lazy image that is not displayed
 // does not load. The frontmatter stays plain JavaScript, which the root
@@ -23,7 +25,6 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
           class:list={["underwriting", `underwriting--${variant}`]}
           aria-label={placement.label}
           hidden={!placement.live}
-          data-homepage-announcement-schedule
           data-starts-at={placement.startsAt}
           data-ends-at={placement.endsAt}
           data-pagefind-ignore
@@ -51,16 +52,11 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
             </a>
           ))}
         </aside>
+        <script is:inline set:html={SCHEDULE_SCRIPT} />
         <Fragment set:html={markers.end} />
       </>
     );
   })}
-<script>
-  import { mountHomepageBannerSchedule } from "../lib/homepage-banner-dom";
-  document
-    .querySelectorAll<HTMLElement>(".underwriting[data-homepage-announcement-schedule]")
-    .forEach(mountHomepageBannerSchedule);
-</script>
 
 <style>
   .underwriting {

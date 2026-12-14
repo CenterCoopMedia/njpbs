@@ -13,24 +13,24 @@ const underwriting: UnderwritingBuildData = {
   publishedAt: "2020-01-01T00:00:00.000Z",
   label: "Underwriting",
   labelHref: "/sponsorship/",
+  // Two back-to-back bookings in every spot; the audit crosses their boundary.
   items: [
-    {
-      id: "fixture-booking",
-      advertiser: "Fixture sponsor",
-      href: "https://example.org/",
-      spots: ["banner", "rail"],
-      sites: ["njpbs"],
-      paused: false,
-      startsAt: "2020-01-01T00:00:00.000Z",
-      endsAt: "2099-01-01T00:00:00.000Z",
-      excludedTags: [],
-      creatives: {
-        billboard: { assetId: "banner", alt: "Fixture sponsor" },
-        mobile: { assetId: "phone", alt: "Fixture sponsor" },
-        rectangle: { assetId: "rail", alt: "Fixture sponsor" },
-      },
+    { id: "fixture-booking", startsAt: "2020-01-01T00:00:00.000Z", endsAt: "2098-01-01T00:00:00.000Z" },
+    { id: "fixture-next-booking", startsAt: "2098-01-01T00:00:00.000Z", endsAt: "2099-01-01T00:00:00.000Z" },
+  ].map((booking) => ({
+    ...booking,
+    advertiser: "Fixture sponsor",
+    href: "https://example.org/",
+    spots: ["banner", "rail"],
+    sites: ["njpbs"],
+    paused: false,
+    excludedTags: [],
+    creatives: {
+      billboard: { assetId: "banner", alt: "Fixture sponsor" },
+      mobile: { assetId: "phone", alt: "Fixture sponsor" },
+      rectangle: { assetId: "rail", alt: "Fixture sponsor" },
     },
-  ],
+  })),
   assets: { banner: creative(970, 250), phone: creative(320, 100), rail: creative(300, 250) },
 };
 

@@ -6,6 +6,7 @@ import { CSP_REPORT_PATH, handleCspReport, MAX_CSP_LOG_LINES, MAX_CSP_REPORT_BYT
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { CSP_VIOLATION_SCRIPT, CSP_VIOLATION_SCRIPT_HASH } from "../../packages/content-core/src/csp-violation-script";
 import { POSTS_INDEX_SCRIPT, POSTS_INDEX_SCRIPT_HASH } from "../../packages/content-core/src/posts-index-script";
+import { SCHEDULE_SCRIPT, SCHEDULE_SCRIPT_HASH } from "../../packages/content-core/src/schedule-script";
 
 const post = (body: string) =>
   new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`, {
@@ -246,5 +247,13 @@ describe("Posts index script", () => {
     expect(`sha256-${createHash("sha256").update(POSTS_INDEX_SCRIPT).digest("base64")}`).toBe(POSTS_INDEX_SCRIPT_HASH);
     for (const policy of [headers, SECURITY_HEADER_BASELINE["content-security-policy-report-only"]])
       expect(policy).toContain(`'${POSTS_INDEX_SCRIPT_HASH}'`);
+  });
+});
+
+describe("schedule script", () => {
+  it("is allowed by hash in both policies", () => {
+    expect(`sha256-${createHash("sha256").update(SCHEDULE_SCRIPT).digest("base64")}`).toBe(SCHEDULE_SCRIPT_HASH);
+    for (const policy of [headers, SECURITY_HEADER_BASELINE["content-security-policy-report-only"]])
+      expect(policy).toContain(`'${SCHEDULE_SCRIPT_HASH}'`);
   });
 });

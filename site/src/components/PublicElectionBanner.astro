@@ -3,6 +3,7 @@ import { getEntry } from "astro:content";
 import { PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import { electionBannerExcluded, electionBannerWindow } from "../../../packages/content-core/src/nj-decides-banner";
 import type { PublicHomepageBannerBuildData } from "../lib/public-homepage-banner";
+import { SCHEDULE_SCRIPT } from "../../../packages/content-core/src/schedule-script";
 import NjDecidesBand from "./NjDecidesBand.astro";
 
 interface Props {
@@ -26,22 +27,21 @@ const state = election ? electionBannerWindow(election, Date.now()) : null;
 ---
 
 {election && (
-  <aside
-    aria-label="Election announcement"
-    data-nj-decides-announcement
-    data-pagefind-ignore
-    data-starts-at={election.startsAt}
-    data-ends-at={election.endsAt}
-    hidden={!state?.visible}
-  >
-    <NjDecidesBand
-      copy={election.message}
-      links={election.link ? [election.link, ...(election.secondLink ? [election.secondLink] : [])] : []}
-      liveLabel={election.liveLabel}
-    />
-  </aside>
+  <>
+    <aside
+      aria-label="Election announcement"
+      data-nj-decides-announcement
+      data-pagefind-ignore
+      data-starts-at={election.startsAt}
+      data-ends-at={election.endsAt}
+      hidden={!state?.visible}
+    >
+      <NjDecidesBand
+        copy={election.message}
+        links={election.link ? [election.link, ...(election.secondLink ? [election.secondLink] : [])] : []}
+        liveLabel={election.liveLabel}
+      />
+    </aside>
+    <script is:inline set:html={SCHEDULE_SCRIPT} />
+  </>
 )}
-<script>
-  import { mountHomepageBannerSchedule } from "../lib/homepage-banner-dom";
-  document.querySelectorAll<HTMLElement>("[data-nj-decides-announcement]").forEach(mountHomepageBannerSchedule);
-</script>

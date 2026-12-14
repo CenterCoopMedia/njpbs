@@ -7,7 +7,7 @@ const rows = ["## Public layout shift", "",
   "| --- | ---: | ---: | ---: | ---: | ---: | --- |"];
 let failed = false;
 
-for (const { path, baseline } of scenarios) {
+for (const { name: path, baseline } of scenarios) {
   for (const [index, { width }] of viewports.entries()) {
     const matches = results.filter(result => result.path === path && result.width === width);
     const scores = phases.map(phase => matches[0]?.scores?.[phase]);

@@ -58,6 +58,45 @@ const documentBox = element => element.evaluate(node => {
   return [x + window.scrollX, y + window.scrollY, width, height];
 });
 
+// The browser clock stands at the scenario's instant; the server built the page
+// earlier. Count frames that paint a booking outside its window, from the first
+// frame on, so a correction after the first paint fails the check.
+async function installClock(page, clock) {
+  if (!clock) return;
+  await page.clock.install({ time: clock.at });
+  if (clock.cross) return;
+  await page.addInitScript(() => {
+    window.publicStaleFrames = 0;
+    const watch = () => {
+      const now = Date.now();
+      for (const node of window.document.querySelectorAll(".underwriting:not([hidden])")) {
+        if (now < Date.parse(node.dataset.startsAt) || now >= Date.parse(node.dataset.endsAt)) {
+          window.publicStaleFrames += 1;
+        }
+      }
+      window.requestAnimationFrame(watch);
+    };
+    window.requestAnimationFrame(watch);
+  });
+}
+
+// Cross the boundary in the open page when asked, then require that only live
+// bookings show and that the spot is not left empty.
+async function checkBookings(page, clock) {
+  if (!clock) return;
+  if (clock.cross) {
+    await page.clock.fastForward(clock.cross);
+    await settle(page, 1200);
+  }
+  const shown = await page.evaluate(() => [...window.document.querySelectorAll(".underwriting:not([hidden])")]
+    .map(node => [Date.parse(node.dataset.startsAt), Date.parse(node.dataset.endsAt), Date.now()]));
+  if (!shown.length || shown.some(([start, end, now]) => now < start || now >= end)) {
+    throw new Error(`Expected only live bookings after the boundary, saw ${JSON.stringify(shown)}`);
+  }
+  const stale = await page.evaluate(() => window.publicStaleFrames ?? 0);
+  if (stale) throw new Error(`${stale} frames painted a booking outside its window`);
+}
+
 async function measure(browser, viewport, scenario) {
   const isMobile = viewport.width === 390;
   const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
@@ -68,6 +107,7 @@ async function measure(browser, viewport, scenario) {
     // Unrelated third-party uptime does not decide the result of a source check.
     await context.route(url => url.origin !== origin, route => route.abort());
     page = await context.newPage();
+    await installClock(page, scenario.clock);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
@@ -76,8 +116,9 @@ async function measure(browser, viewport, scenario) {
     });
     const response = await page.goto(new URL(scenario.path, base).href, { waitUntil: "load", timeout: 35_000 });
     if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
-    if (scenario.booking) await page.locator(".underwriting--banner").first().waitFor({ state: "visible" });
+    if (scenario.booking) await page.locator(".underwriting--banner:not([hidden])").first().waitFor({ state: "visible" });
     await settle(page, 2600);
+    await checkBookings(page, scenario.clock);
     const read = () => page.evaluate(() => window.publicLayoutShifts());
     const load = await read();
     const initialScroll = await page.evaluate(() => window.scrollY);
@@ -117,7 +158,7 @@ async function measure(browser, viewport, scenario) {
       click.push(entries.slice(destination ? 0 : previous.length));
       previous = entries;
     }
-    return { path: scenario.path, width: viewport.width, load, scroll, click, clickBoxes,
+    return { path: scenario.name, width: viewport.width, load, scroll, click, clickBoxes,
       scores: { load: cls(load), scroll: cls(scroll), click: Math.max(...click.map(cls)) } };
   } catch (error) {
     const state = await page?.evaluate(() => {
@@ -157,7 +198,7 @@ async function main() {
   try {
     for (const viewport of viewports) {
       for (const scenario of scenarios) {
-        if (process.argv[3] && scenario.path !== process.argv[3]) continue;
+        if (process.argv[3] && scenario.name !== process.argv[3]) continue;
         try {
           const result = await measure(browser, viewport, scenario);
           results.push(result);
