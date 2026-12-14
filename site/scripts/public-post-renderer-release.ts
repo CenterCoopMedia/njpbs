@@ -2,8 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import pageReaderContract from "../../functions/lib/page-reader-contract.js";
 import { dataHubPageEnabled } from "../src/lib/build-target.ts";
 
-// The deployed CMS must accept version 3 before public candidates advertise it.
-const PUBLIC_PAGE_READER_SEAL_VERSION = 2;
+// Raise this only after the deployed CMS accepts the new version (#500).
+const PUBLIC_PAGE_READER_SEAL_VERSION = 3;
 
 export function publicPostRendererRelease(
   rendererSha: string,

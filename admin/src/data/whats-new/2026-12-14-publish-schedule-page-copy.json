@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "fixed",
+  "title": "Publish schedule copy on the Schedule Page",
+  "body": "Schedule copy on the Schedule Page now publishes. Boardwalk no longer stops it with the message that these Page planks are temporarily unavailable.",
+  "prs": []
+}
