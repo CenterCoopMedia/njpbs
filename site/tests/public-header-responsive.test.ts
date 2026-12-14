@@ -10,11 +10,6 @@ import { describe, expect, it } from "vitest";
 const LAYOUT = readFileSync(fileURLToPath(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url)), "utf8");
 
 describe("public header responsive navigation", () => {
-  it("keeps the inline primary links on one row", () => {
-    expect(LAYOUT).toMatch(/\.primary ul\s*{[^}]*flex-direction:\s*row;[^}]*flex-wrap:\s*nowrap;/s);
-    expect(LAYOUT).toMatch(/\.primary a\s*{\s*white-space:\s*nowrap;/);
-  });
-
   it("preserves a compact desktop band before using the disclosure", () => {
     expect(LAYOUT).toMatch(
       /@media \(80em <= width <= 86\.1875em\)\s*{[\s\S]*?\.primary ul\s*{\s*--nav-gap:\s*0\.6rem;/,

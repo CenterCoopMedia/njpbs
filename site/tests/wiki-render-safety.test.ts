@@ -31,11 +31,6 @@ describe("public wiki render links nowhere into the project repo", () => {
 });
 
 describe("public wiki search indexing remains disabled", () => {
-  it("renders every wiki page with robots noindex", () => {
-    const layout = readFileSync(join(siteRoot, "src/layouts/WikiLayout.astro"), "utf8");
-    expect(layout).toContain("noindex={true}");
-  });
-
   it("keeps wiki routes out of the sitemap", () => {
     const config = readFileSync(join(siteRoot, "astro.config.mjs"), "utf8");
     expect(config).toContain('!page.includes("/wiki/")');

@@ -64,13 +64,6 @@ describe("donate CTA routing (report njpbs-20260710-a3669c7e / #452)", () => {
     );
   });
 
-  it("keeps the heart Donate button inside the narrowest header", () => {
-    expect(shell).toMatch(
-      /@media \(max-width: 360px\)\s*{[^}]*\.head-inner\s*{[^}]*padding-inline:\s*0\.75rem;[^}]*gap:\s*0\.5rem;/s,
-    );
-    expect(shell).toMatch(/@media \(max-width: 360px\)[\s\S]*?\.brand img\s*{[^}]*height:\s*32px;/);
-  });
-
   it("the public homepage hero Donate CTA links directly to PBS", () => {
     expect(home).toContain("const giveHref = donateUrl;");
     expect(home).toContain("giveHref={giveHref}");

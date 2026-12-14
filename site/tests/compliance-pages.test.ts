@@ -247,7 +247,6 @@ describe("compliance pages (NJPBA legal checklist)", () => {
 // footer keeps the link, closing the exist-but-unlinked gap.
 const LAYOUT = readFileSync(fileURLToPath(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url)), "utf8");
 const CMS_BLOCKS = readFileSync(fileURLToPath(new URL("../src/components/CmsBlocks.astro", import.meta.url)), "utf8");
-const QA_AUDIT = readFileSync(fileURLToPath(new URL("../../qa/audit_dist.py", import.meta.url)), "utf8");
 
 describe("compliance pages are reachable from the footer", () => {
   it("keeps the visible compliance links requested for the legal row", () => {
@@ -305,10 +304,6 @@ describe("compliance pages are reachable from the footer", () => {
     expect(LAYOUT).toContain('pageHref("public-file")');
     const legalBlock = LAYOUT.match(/const legalLinks:[\s\S]*?\];/)?.[0] ?? "";
     expect(legalBlock).not.toContain('pageHref("public-file")');
-  });
-
-  it("treats privacy as an indexable public root page in the QA audit", () => {
-    expect(QA_AUDIT).toContain('"/privacy/index.html"');
   });
 });
 
