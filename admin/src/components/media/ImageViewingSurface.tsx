@@ -223,6 +223,7 @@ export function ImageViewingSurface({
       className="image-viewer-workspace"
       data-details-open={sheetActive ? false : detailsOpen}
       data-sheets={sheetActive || undefined}
+      data-sheet-snap={sheetActive && detailsOpen ? sheetSnap : undefined}
     >
       <div
         className="image-viewer-workspace-controls"

@@ -328,3 +328,11 @@
     min-height: 20rem;
   }
 }
+
+/* #1490 Sheets layout: the photo fits the space above an open Details sheet. */
+.image-viewer-workspace[data-sheet-snap="peek"] .image-viewer-panes {
+  padding-block-end: max(0px, calc(32dvh - 4.5rem)); /* less the notes and footer under the panes */
+}
+.image-viewer-workspace[data-sheet-snap="half"] .image-viewer-panes {
+  padding-block-end: max(0px, calc(58dvh - 4.5rem));
+}
