@@ -1064,71 +1064,74 @@ export function useVideoProductionTools({
             : "No saved transcript is loaded. Open transcript settings to check its status.";
   const clipButtons =
     clipOpen && ready && duration > 0 ? (
-        <>
-          {canRequest ? (
-            <Button disabled={!validRange || !validClipSettings || controlsDisabled} onClick={() => void exportClip()}>
-              {clipAction === "request" ? "Sending clip request" : "Export clip"}
+      <>
+        {canRequest ? (
+          <Button disabled={!validRange || !validClipSettings || controlsDisabled} onClick={() => void exportClip()}>
+            {clipAction === "request" ? "Sending clip request" : "Export clip"}
+          </Button>
+        ) : null}
+        {clip?.state === "ready" ? (
+          <>
+            <Button disabled={clipBusy} onClick={() => void downloadClip()}>
+              {clipAction === "download" ? "Preparing download" : "Download clip"}
             </Button>
-          ) : null}
-          {clip?.state === "ready" ? (
-            <>
-              <Button disabled={clipBusy} onClick={() => void downloadClip()}>
-                {clipAction === "download" ? "Preparing download" : "Download clip"}
-              </Button>
-              {canRegisterClip && clip.attemptId ? (
-                <RegisterClipButton
-                  key={`${asset.id}/${clip.id}/${clip.attemptId}`}
-                  identity={identity}
-                  clipId={clip.id}
-                  attemptId={clip.attemptId}
-                  getIdToken={getIdToken}
-                  disabled={clipBusy || disabled}
-                  onRegistered={onClipRegistered}
-                />
-              ) : null}
-              {clip.matchesCurrentFile === false ? (
-                <p>This clip uses a previous video file. Its transcript is unavailable here.</p>
-              ) : transcriptState === "ready" ? (
-                <>
-                  <label>
-                    Clip transcript format
-                    <Select
-                      value={clipTranscriptFormat}
-                      disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
-                      onChange={(event) => setClipTranscriptFormat(event.target.value as ClipTranscriptFormat)}
-                    >
-                      <option value="txt">Text</option>
-                      <option value="vtt">Captions (VTT)</option>
-                      <option value="srt">Captions (SRT)</option>
-                      <option value="tsv">Soundbite log (TSV)</option>
-                    </Select>
-                  </label>
-                  <Button
-                    aria-busy={clipAction === "transcript" || undefined}
+            {canRegisterClip && clip.attemptId ? (
+              <RegisterClipButton
+                key={`${asset.id}/${clip.id}/${clip.attemptId}`}
+                identity={identity}
+                clipId={clip.id}
+                attemptId={clip.attemptId}
+                getIdToken={getIdToken}
+                disabled={clipBusy || disabled}
+                onRegistered={onClipRegistered}
+              />
+            ) : null}
+            {clip.matchesCurrentFile === false ? (
+              <p>This clip uses a previous video file. Its transcript is unavailable here.</p>
+            ) : transcriptState === "ready" ? (
+              <>
+                <label>
+                  Clip transcript format
+                  <Select
+                    value={clipTranscriptFormat}
                     disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
-                    onClick={() => void downloadMatchingTranscript()}
+                    onChange={(event) => setClipTranscriptFormat(event.target.value as ClipTranscriptFormat)}
                   >
-                    {clipAction === "transcript" ? "Preparing transcript" : "Download clip transcript"}
-                  </Button>
-                  <p>
-                    Uses this saved clip’s range and the selected saved transcript. Timestamps use the clip’s
-                    frame-rounded beginning as zero.
-                  </p>
-                </>
-              ) : (
-                <p>Open a saved transcript to download the matching section for this clip.</p>
-              )}
-            </>
-          ) : null}
-          {clip?.state === "failed" && clip.canRetry && canRequest ? (
-            <Button disabled={clipBusy || clipChecking || disabled} onClick={() => void exportClip(true)}>
-              Retry clip
-            </Button>
-          ) : null}
-        </>
+                    <option value="txt">Text</option>
+                    <option value="vtt">Captions (VTT)</option>
+                    <option value="srt">Captions (SRT)</option>
+                    <option value="tsv">Soundbite log (TSV)</option>
+                  </Select>
+                </label>
+                <Button
+                  aria-busy={clipAction === "transcript" || undefined}
+                  disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
+                  onClick={() => void downloadMatchingTranscript()}
+                >
+                  {clipAction === "transcript" ? "Preparing transcript" : "Download clip transcript"}
+                </Button>
+                <p>
+                  Uses this saved clip’s range and the selected saved transcript. Timestamps use the clip’s
+                  frame-rounded beginning as zero.
+                </p>
+              </>
+            ) : (
+              <p>Open a saved transcript to download the matching section for this clip.</p>
+            )}
+          </>
+        ) : null}
+        {clip?.state === "failed" && clip.canRetry && canRequest ? (
+          <Button disabled={clipBusy || clipChecking || disabled} onClick={() => void exportClip(true)}>
+            Retry clip
+          </Button>
+        ) : null}
+      </>
     ) : null;
   const transcribeButton =
-    settingsVisible && ["not_requested", "queued"].includes(transcriptState ?? "") && !settings.transcriptId && canRequest ? (
+    settingsVisible &&
+    ["not_requested", "queued"].includes(transcriptState ?? "") &&
+    !settings.transcriptId &&
+    canRequest ? (
       <Button
         variant={proposed ? "primary" : undefined}
         disabled={transcriptState === "queued" || disabled || transcriptBusy || transcriptChecking || !requestEnabled}
@@ -1176,144 +1179,149 @@ export function useVideoProductionTools({
         <p>A ready MP4 web copy of up to 2 hours and 2 GB is required.</p>
       ) : (
         <>
-          <label>
-            Spoken language
-            <Select
-              value={settings.languageCode}
-              disabled={
-                transcriptBusy || transcriptLocked || !!settings.transcriptId || activeTranscript(transcriptState)
-              }
-              onChange={(event) =>
-                setSettings({ ...settings, languageCode: event.target.value as TranscriptSettings["languageCode"] })
-              }
-            >
-              <option value="en-US">English</option>
-              <option value="es-US">Spanish</option>
-            </Select>
-          </label>
+          <div className="video-transcript-block" data-block="settings">
+            <label>
+              Spoken language
+              <Select
+                value={settings.languageCode}
+                disabled={
+                  transcriptBusy || transcriptLocked || !!settings.transcriptId || activeTranscript(transcriptState)
+                }
+                onChange={(event) =>
+                  setSettings({ ...settings, languageCode: event.target.value as TranscriptSettings["languageCode"] })
+                }
+              >
+                <option value="en-US">English</option>
+                <option value="es-US">Spanish</option>
+              </Select>
+            </label>
 
-          {transcriptState === "not_requested" && !settings.transcriptId && canRequest ? (
-            <div className="video-production-request-note">
-              {!policyKnown ? (
-                <p>
-                  The transcription provider could not be verified. Check availability before requesting transcription.
-                </p>
-              ) : !requestEnabled ? (
-                <p>New transcription requests are currently unavailable. Saved transcripts remain available.</p>
-              ) : localRequest ? (
-                <>
+            {transcriptState === "not_requested" && !settings.transcriptId && canRequest ? (
+              <div className="video-production-request-note">
+                {!policyKnown ? (
                   <p>
-                    Transcripts are free on our own machine. You can queue many videos; they run in order.{" "}
-                    {requestPolicy?.fallbackEnabled
-                      ? "If our machine cannot process a video, paid backup can run within the daily paid limits."
-                      : "Paid backup is off, so an administrator must check a video our machine cannot process."}
+                    The transcription provider could not be verified. Check availability before requesting
+                    transcription.
                   </p>
-                  {requestPolicy?.fallbackEnabled ? (
-                    <details>
-                      <summary>Paid backup details</summary>
-                      <p>
-                        {elevenLabsFirst
-                          ? "ElevenLabs is tried first with the station key. Amazon Transcribe is the final backup."
-                          : "Amazon Transcribe is the paid backup."}{" "}
-                        Paid daily limits apply; when the allowance is used, requests stay queued for our machine.
-                      </p>
-                      {awsPossible && awsTranscriptionEstimate !== null ? (
+                ) : !requestEnabled ? (
+                  <p>New transcription requests are currently unavailable. Saved transcripts remain available.</p>
+                ) : localRequest ? (
+                  <>
+                    <p>
+                      Transcripts are free on our own machine. You can queue many videos; they run in order.{" "}
+                      {requestPolicy?.fallbackEnabled
+                        ? "If our machine cannot process a video, paid backup can run within the daily paid limits."
+                        : "Paid backup is off, so an administrator must check a video our machine cannot process."}
+                    </p>
+                    {requestPolicy?.fallbackEnabled ? (
+                      <details>
+                        <summary>Paid backup details</summary>
                         <p>
-                          Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)} for
-                          recognition. Other charges can apply.
+                          {elevenLabsFirst
+                            ? "ElevenLabs is tried first with the station key. Amazon Transcribe is the final backup."
+                            : "Amazon Transcribe is the paid backup."}{" "}
+                          Paid daily limits apply; when the allowance is used, requests stay queued for our machine.
                         </p>
-                      ) : null}
-                    </details>
-                  ) : null}
-                </>
-              ) : requestPolicy?.provider === "elevenlabs" ? (
-                <p>
-                  Requests try ElevenLabs with the station key first.{" "}
-                  {requestPolicy.fallbackEnabled ? "Amazon Transcribe is the final fallback. " : ""}Paid recognition
-                  charges apply.
-                </p>
-              ) : (
-                <p>Requests use Amazon Transcribe. AWS recognition charges apply.</p>
-              )}
-              {!localRequest && awsPossible && awsTranscriptionEstimate !== null ? (
-                <p>
-                  Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)}. The estimate
-                  uses $0.36 per hour and covers recognition only. Other charges can apply.
-                </p>
-              ) : null}
-              {!requestEnabled ? (
-                <Button
-                  disabled={transcriptBusy || transcriptChecking || disabled}
-                  onClick={() => setTranscriptRefresh((value) => value + 1)}
-                >
-                  Check availability
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+                        {awsPossible && awsTranscriptionEstimate !== null ? (
+                          <p>
+                            Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)} for
+                            recognition. Other charges can apply.
+                          </p>
+                        ) : null}
+                      </details>
+                    ) : null}
+                  </>
+                ) : requestPolicy?.provider === "elevenlabs" ? (
+                  <p>
+                    Requests try ElevenLabs with the station key first.{" "}
+                    {requestPolicy.fallbackEnabled ? "Amazon Transcribe is the final fallback. " : ""}Paid recognition
+                    charges apply.
+                  </p>
+                ) : (
+                  <p>Requests use Amazon Transcribe. AWS recognition charges apply.</p>
+                )}
+                {!localRequest && awsPossible && awsTranscriptionEstimate !== null ? (
+                  <p>
+                    Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)}. The
+                    estimate uses $0.36 per hour and covers recognition only. Other charges can apply.
+                  </p>
+                ) : null}
+                {!requestEnabled ? (
+                  <Button
+                    disabled={transcriptBusy || transcriptChecking || disabled}
+                    onClick={() => setTranscriptRefresh((value) => value + 1)}
+                  >
+                    Check availability
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
-          {!transcript && !transcriptError ? <p role="status">Checking for a saved transcript.</p> : null}
-          {transcript && transcriptState !== "not_requested" ? (
-            <VideoProcessingStatus
-              kind="Transcript"
-              state={transcriptState!}
-              processing={transcript.transcript.processing}
-              checkedAt={transcriptCheckedAt}
-              reference={transcript.transcript.id}
+          <div className="video-transcript-block" data-block="saved">
+            {!transcript && !transcriptError ? <p role="status">Checking for a saved transcript.</p> : null}
+            {transcript && transcriptState !== "not_requested" ? (
+              <VideoProcessingStatus
+                kind="Transcript"
+                state={transcriptState!}
+                processing={transcript.transcript.processing}
+                checkedAt={transcriptCheckedAt}
+                reference={transcript.transcript.id}
+              />
+            ) : null}
+            <VideoTranscriptVariants
+              key={`${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}/${principal?.id ?? "staff"}`}
+              identity={identity}
+              getIdToken={getIdToken}
+              open={settingsVisible}
+              actionTarget={paidActionTarget}
+              disabled={disabled || transcriptBusy || transcriptLocked || credentialsLocked}
+              canRequest={canRequest}
+              settings={settings}
+              currentTranscript={transcript?.transcript}
+              requestPolicy={requestPolicy}
+              duration={duration}
+              sizeBytes={asset.viewingCopy?.sizeBytes}
+              refresh={credentialsBusy ? 1 : 0}
+              onBusyChange={setByokBusy}
+              onSelect={(selected) => {
+                if (transcriptBusy || transcriptLocked) return;
+                transcriptGeneration.current++;
+                setTranscript(undefined);
+                setTranscriptCheckedAt(undefined);
+                setSettings((previous) =>
+                  selected?.id
+                    ? {
+                        languageCode: selected.languageCode === "es-US" ? "es-US" : "en-US",
+                        maxSpeakers: selected.maxSpeakers ?? 10,
+                        transcriptId: selected.id,
+                      }
+                    : { languageCode: previous.languageCode, maxSpeakers: 10 },
+                );
+              }}
+              onRequested={(response) => {
+                transcriptGeneration.current++;
+                setTranscript(response);
+                setTranscriptCheckedAt(Date.now());
+                const requestedSettings = {
+                  languageCode: response.transcript.languageCode === "es-US" ? ("es-US" as const) : ("en-US" as const),
+                  maxSpeakers: response.transcript.maxSpeakers ?? 10,
+                  transcriptId: response.transcript.id,
+                };
+                setSettings(requestedSettings);
+                setTranscriptRefresh((value) => value + 1);
+                onTranscriptRequested?.(asset.id, requestedSettings, response.transcript.state === "ready");
+              }}
             />
-          ) : null}
-          <VideoTranscriptVariants
-            key={`${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}/${principal?.id ?? "staff"}`}
-            identity={identity}
-            getIdToken={getIdToken}
-            open={settingsVisible}
-            actionTarget={paidActionTarget}
-            disabled={disabled || transcriptBusy || transcriptLocked || credentialsLocked}
-            canRequest={canRequest}
-            settings={settings}
-            currentTranscript={transcript?.transcript}
-            requestPolicy={requestPolicy}
-            duration={duration}
-            sizeBytes={asset.viewingCopy?.sizeBytes}
-            refresh={credentialsBusy ? 1 : 0}
-            onBusyChange={setByokBusy}
-            onSelect={(selected) => {
-              if (transcriptBusy || transcriptLocked) return;
-              transcriptGeneration.current++;
-              setTranscript(undefined);
-              setTranscriptCheckedAt(undefined);
-              setSettings((previous) =>
-                selected?.id
-                  ? {
-                      languageCode: selected.languageCode === "es-US" ? "es-US" : "en-US",
-                      maxSpeakers: selected.maxSpeakers ?? 10,
-                      transcriptId: selected.id,
-                    }
-                  : { languageCode: previous.languageCode, maxSpeakers: 10 },
-              );
-            }}
-            onRequested={(response) => {
-              transcriptGeneration.current++;
-              setTranscript(response);
-              setTranscriptCheckedAt(Date.now());
-              const requestedSettings = {
-                languageCode: response.transcript.languageCode === "es-US" ? ("es-US" as const) : ("en-US" as const),
-                maxSpeakers: response.transcript.maxSpeakers ?? 10,
-                transcriptId: response.transcript.id,
-              };
-              setSettings(requestedSettings);
-              setTranscriptRefresh((value) => value + 1);
-              onTranscriptRequested?.(asset.id, requestedSettings, response.transcript.state === "ready");
-            }}
-          />
-          {transcript && transcriptState !== "not_requested" && transcriptState !== "ready" ? (
-            <Button
-              disabled={transcriptBusy || transcriptChecking || transcriptLocked}
-              onClick={() => setTranscriptRefresh((value) => value + 1)}
-            >
-              {transcriptChecking ? "Checking saved status" : "Check saved status"}
-            </Button>
-          ) : null}
+            {transcript && transcriptState !== "not_requested" && transcriptState !== "ready" ? (
+              <Button
+                disabled={transcriptBusy || transcriptChecking || transcriptLocked}
+                onClick={() => setTranscriptRefresh((value) => value + 1)}
+              >
+                {transcriptChecking ? "Checking saved status" : "Check saved status"}
+              </Button>
+            ) : null}
+          </div>
           {transcriptState === "ready" ? (
             <>
               <p>Saved transcript ready. Review speaker labels and wording before use.</p>

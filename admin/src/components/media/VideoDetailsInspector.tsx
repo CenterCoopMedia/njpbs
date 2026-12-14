@@ -97,6 +97,7 @@ export function VideoDetailsInspector({
   feedback: sharedFeedback,
   collapseFeedback,
   footerTarget,
+  proposed = false,
   getIdToken,
   hasOtherDirty = false,
   initialConfirmDelete = false,
@@ -132,6 +133,8 @@ export function VideoDetailsInspector({
   collapseFeedback?: boolean;
   /** Stable full-viewer action slot; the media frame places it in the header. */
   footerTarget?: HTMLElement | null;
+  /** #1490 prototype: Save and Delete as separate labelled groups at the end of Details, Delete last. */
+  proposed?: boolean;
   getIdToken: () => Promise<string>;
   hasOtherDirty?: boolean;
   initialConfirmDelete?: boolean;
@@ -484,6 +487,81 @@ export function VideoDetailsInspector({
       )}
     </>
   );
+  const deleteSection = canDelete ? (
+    <InspectorSection
+      defaultOpen={false}
+      id="delete"
+      onOpenRequestHandled={focusDeleteConfirmation}
+      openRequest={initialConfirmDelete ? 1 : 0}
+      title="Delete from library"
+    >
+      <p className="video-inspector-help">
+        The original stays retained for recovery. The video will no longer appear in this library.
+      </p>
+      {dirty ? <p className="video-inspector-help">Save or discard your edits before deleting.</p> : null}
+      {deleteError ? (
+        <InlineMessage tone="error" title="Video deletion needs attention">
+          {deleteError}
+          {deleteConflict ? (
+            <Button
+              onClick={() => {
+                loadDetails(deleteConflict);
+                onUpdated(deleteConflict);
+                setDeleteConflict(undefined);
+                setDeleteError("");
+                setConfirmDelete(false);
+              }}
+            >
+              Reload details
+            </Button>
+          ) : null}
+        </InlineMessage>
+      ) : null}
+      {confirmDelete ? (
+        <div
+          id={deleteConfirmationId}
+          role="group"
+          aria-label="Confirm video deletion"
+          tabIndex={-1}
+          ref={deleteConfirmation}
+        >
+          <p>Delete {asset.name} from the library?</p>
+          <div className="source-video-delete-actions">
+            <Button
+              variant="danger"
+              disabled={busy || dirty || Boolean(deleteConflict)}
+              onClick={() => void removeVideo()}
+            >
+              {deleting ? "Deleting video" : "Yes, delete from library"}
+            </Button>
+            <Button
+              disabled={deleting}
+              variant="ghost"
+              onClick={() => {
+                setConfirmDelete(false);
+                requestAnimationFrame(() => deleteTrigger.current?.focus());
+              }}
+            >
+              Keep video
+            </Button>
+          </div>
+          {deleting ? <p role="status">Deleting video from the library.</p> : null}
+        </div>
+      ) : (
+        <Button
+          ref={deleteTrigger}
+          variant="danger"
+          disabled={busy || dirty}
+          onClick={() => {
+            setConfirmDelete(true);
+            requestAnimationFrame(() => deleteConfirmation.current?.focus());
+          }}
+        >
+          Delete from library
+        </Button>
+      )}
+    </InspectorSection>
+  ) : null;
   const fileFields = (
     <>
       <InspectorSection defaultOpen={false} id="file" title="File information">
@@ -565,82 +643,7 @@ export function VideoDetailsInspector({
           </div>
         </dl>
       </InspectorSection>
-
-      {canDelete ? (
-        <InspectorSection
-          defaultOpen={false}
-          id="delete"
-          onOpenRequestHandled={focusDeleteConfirmation}
-          openRequest={initialConfirmDelete ? 1 : 0}
-          title="Delete from library"
-        >
-          <p className="video-inspector-help">
-            The original stays retained for recovery. The video will no longer appear in this library.
-          </p>
-          {dirty ? <p className="video-inspector-help">Save or discard your edits before deleting.</p> : null}
-          {deleteError ? (
-            <InlineMessage tone="error" title="Video deletion needs attention">
-              {deleteError}
-              {deleteConflict ? (
-                <Button
-                  onClick={() => {
-                    loadDetails(deleteConflict);
-                    onUpdated(deleteConflict);
-                    setDeleteConflict(undefined);
-                    setDeleteError("");
-                    setConfirmDelete(false);
-                  }}
-                >
-                  Reload details
-                </Button>
-              ) : null}
-            </InlineMessage>
-          ) : null}
-          {confirmDelete ? (
-            <div
-              id={deleteConfirmationId}
-              role="group"
-              aria-label="Confirm video deletion"
-              tabIndex={-1}
-              ref={deleteConfirmation}
-            >
-              <p>Delete {asset.name} from the library?</p>
-              <div className="source-video-delete-actions">
-                <Button
-                  variant="danger"
-                  disabled={busy || dirty || Boolean(deleteConflict)}
-                  onClick={() => void removeVideo()}
-                >
-                  {deleting ? "Deleting video" : "Yes, delete from library"}
-                </Button>
-                <Button
-                  disabled={deleting}
-                  variant="ghost"
-                  onClick={() => {
-                    setConfirmDelete(false);
-                    requestAnimationFrame(() => deleteTrigger.current?.focus());
-                  }}
-                >
-                  Keep video
-                </Button>
-              </div>
-              {deleting ? <p role="status">Deleting video from the library.</p> : null}
-            </div>
-          ) : (
-            <Button
-              ref={deleteTrigger}
-              variant="danger"
-              disabled={busy || dirty}
-              onClick={() => {
-                setConfirmDelete(true);
-                requestAnimationFrame(() => deleteConfirmation.current?.focus());
-              }}
-            >
-              Delete from library
-            </Button>
-          )}
-        </InspectorSection>
-      ) : null}
+      {proposed && contextual ? null : deleteSection}
     </>
   );
   const feedbackSections = (
@@ -667,7 +670,7 @@ export function VideoDetailsInspector({
       <Inspector
         docked
         dirty={detailsDirty}
-        footer={noticeFooter ? undefined : footer}
+        footer={noticeFooter || (proposed && contextual) ? undefined : footer}
         heading={asset.name}
         label="Video details"
         open
@@ -692,6 +695,28 @@ export function VideoDetailsInspector({
               <div id={`${contextId}-details`} hidden={contextView !== "details"} role="tabpanel" aria-label="Details">
                 {detailsFields}
                 {fileFields}
+                {proposed ? (
+                  <>
+                    <div className="media-action-group" role="group" aria-labelledby={`${contextId}-save-label`}>
+                      <h3 className="media-action-group-label" id={`${contextId}-save-label`}>
+                        Save
+                      </h3>
+                      {footer}
+                    </div>
+                    {deleteSection ? (
+                      <div
+                        className="media-action-group media-action-group-danger"
+                        role="group"
+                        aria-labelledby={`${contextId}-remove-label`}
+                      >
+                        <h3 className="media-action-group-label" id={`${contextId}-remove-label`}>
+                          Remove
+                        </h3>
+                        {deleteSection}
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
               </div>
               {feedbackSections}
             </>

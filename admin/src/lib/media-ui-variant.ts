@@ -28,6 +28,7 @@ export function setMediaUiVariant(variant: MediaUiVariant) {
     // Storage refused: the switch still applies for this page.
   }
   current = variant;
+  mark(variant);
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -38,8 +39,16 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener(EVENT, onChange);
 }
 
+/** Shared styles (disclosures in every media viewer) key on this root attribute. */
+function mark(variant: MediaUiVariant) {
+  if (typeof document !== "undefined") document.documentElement.dataset.mediaUi = variant;
+}
+
 function snapshot(): MediaUiVariant {
-  current ??= read();
+  if (current === undefined) {
+    current = read();
+    mark(current);
+  }
   return current;
 }
 

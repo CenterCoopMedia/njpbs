@@ -1038,6 +1038,7 @@ export function VideoViewerBody({
       disabled={transcriptSaving || credentialsBusy}
       feedback={feedback}
       footerTarget={proposed ? undefined : footerTarget}
+      proposed={proposed}
       getIdToken={getIdToken}
       hasOtherDirty={transcriptDirty || credentialsDirty}
       initialConfirmDelete={initialConfirmDelete}
@@ -1129,6 +1130,20 @@ export function VideoViewerBody({
           >
             <div className="video-viewer-preview">
               {preview}
+              {proposed ? (
+                <div className="media-action-group media-action-group-inline" role="group" aria-label="Create">
+                  <span className="media-action-group-label" aria-hidden="true">
+                    Create
+                  </span>
+                  <Button
+                    aria-controls={production.clipAction.controls}
+                    aria-expanded={production.clipAction.expanded}
+                    onClick={production.clipAction.onSelect}
+                  >
+                    Clip
+                  </Button>
+                </div>
+              ) : null}
               <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
             </div>
             <div className="video-viewer-context-content">
