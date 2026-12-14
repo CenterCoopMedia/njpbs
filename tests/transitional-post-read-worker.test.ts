@@ -214,6 +214,34 @@ it.each([
   expect(response!.headers.get("cache-control")).toBe("no-store");
 });
 
+// The older renderer has only /posts/ pages. The section renderer keeps a
+// redirect page at /posts/ that sends a labeled Post to /njspotlight/.
+it.each([
+  ["an older renderer", { "/njspotlight/build-only/": 404 }, {}, "/posts/build-only/"],
+  ["the section renderer", {}, { "/posts/build-only/": "/njspotlight/build-only/" }, "/njspotlight/build-only/"],
+] as const)("ends both addresses of a labeled Post at one page, without a loop, beside %s", async (_renderer, statuses, pages, page) => {
+  for (const start of ["/posts/build-only/", "/njspotlight/build-only/"]) {
+    const h = harness();
+    h.catalog(catalog);
+    h.withdrawals(async () => null);
+    h.assetsAt(assetPath => (statuses as Record<string, number>)[assetPath]);
+    const visited: string[] = [];
+    let at: string | null = start;
+    while (at && visited.length < 4) {
+      visited.push(at);
+      const response = await h.request(h.worker(), at);
+      const location = response!.headers.get("location");
+      if (!location) expect(response!.status).toBe(200);
+      const next: string | null = location ?? (pages as Record<string, string>)[at] ?? null;
+      at = next && new URL(next, "https://www.njpbs.org").pathname;
+    }
+    expect(visited.at(-1)).toBe(page);
+    expect(new Set(visited).size).toBe(visited.length);
+    expect(visited.length).toBeLessThanOrEqual(2);
+    await h.drain();
+  }
+});
+
 it.each(["a renderer that is not ready", "an unread authority"] as const)(
   "never moves a Post to its other section on the fallback for %s",
   async mode => {
