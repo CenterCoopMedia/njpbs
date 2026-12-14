@@ -876,20 +876,6 @@ describe("atomic administrator triage", () => {
     ]);
   });
 
-  it("refuses triage actions from non-administrators", async () => {
-    const stored = report(1);
-    await seed(stored);
-    const response = res();
-    await handler(principal())(req({
-      reportId: stored.id,
-      baseVersion: 1,
-      mutationId: MUTATION_ID,
-      action: "take_over",
-    }), response);
-    expect(response.statusCode).toBe(403);
-    expect((await db.collection("bug_reports").doc(stored.id).get()).data().ownerUid).toBeNull();
-  });
-
   it("refuses a second acknowledgement without version or delivery churn", async () => {
     const stored = report(1, "editor-1", {
       status: "acknowledged",

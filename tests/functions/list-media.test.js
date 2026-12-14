@@ -214,14 +214,18 @@ describe("cmsListMedia handler", () => {
     expect(result.failedIds).toEqual([]);
   });
 
-  it("rejects unsupported methods before authentication", async () => {
+  it.each([
+    ["an unsupported method", { method: "GET" }, 405],
+    ["compressed JSON", { headers: { "content-type": "application/json", "content-encoding": "gzip" } }, 415],
+    ["oversized JSON", { rawBody: Buffer.alloc(16 * 1024 + 1) }, 413],
+  ])("rejects %s before authentication", async (_name, request, status) => {
     const requirePrincipalFn = vi.fn();
     const handler = createCmsListMediaHandler({ requirePrincipalFn });
     const res = makeRes();
 
-    await handler(makeReq({ method: "GET" }), res);
+    await handler(makeReq(request), res);
 
-    expect(res.statusCode).toBe(405);
+    expect(res.statusCode).toBe(status);
     expect(requirePrincipalFn).not.toHaveBeenCalled();
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
@@ -238,26 +242,6 @@ describe("cmsListMedia handler", () => {
 
     expect(res.statusCode).toBe(400);
     expect(readRecordsFn).not.toHaveBeenCalled();
-  });
-
-  it("rejects compressed and oversized JSON before authentication", async () => {
-    const requirePrincipalFn = vi.fn();
-    const handler = createCmsListMediaHandler({ requirePrincipalFn });
-    const compressed = makeRes();
-    await handler(makeReq({
-      headers: {
-        "content-type": "application/json",
-        "content-encoding": "gzip",
-      },
-    }), compressed);
-    const oversized = makeRes();
-    await handler(makeReq({
-      rawBody: Buffer.alloc(16 * 1024 + 1),
-    }), oversized);
-
-    expect(compressed.statusCode).toBe(415);
-    expect(oversized.statusCode).toBe(413);
-    expect(requirePrincipalFn).not.toHaveBeenCalled();
   });
 
   it("refuses a caller without media authority before Firestore", async () => {
@@ -628,7 +612,10 @@ describe("cmsListMedia handler", () => {
     [{ counts: "yes" }],
     [{ counts: true, assetIds: ["news-one"] }],
     [{ counts: true, profilePhotoScope: "self", categories: ["author-photos"], kinds: ["image"] }],
-  ])("rejects an invalid counts request %j before Firestore", async (body) => {
+    [{ favorites: false }],
+    [{ favorites: "yes" }],
+    [{ favorites: true, profilePhotoScope: "self", categories: ["author-photos"], kinds: ["image"] }],
+  ])("rejects an invalid counts or favorites request %j before Firestore", async (body) => {
     const readRecordsFn = vi.fn();
     const computeTabCountsFn = vi.fn();
     const handler = createCmsListMediaHandler({
@@ -689,25 +676,6 @@ describe("cmsListMedia handler", () => {
     expect(res.body).not.toHaveProperty("favoriteStates");
     expect(JSON.stringify(res.body)).not.toContain("private detail");
     if (!status.approvedActive) expect(readFavoriteProjectionFn).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [{ favorites: false }],
-    [{ favorites: "yes" }],
-    [{ favorites: true, profilePhotoScope: "self", categories: ["author-photos"], kinds: ["image"] }],
-  ])("rejects an invalid favorites request %j before Firestore", async (body) => {
-    const readRecordsFn = vi.fn();
-    const handler = createCmsListMediaHandler({
-      requirePrincipalFn: vi.fn(async () => principal([{ role: "editor" }])),
-      readRecordsFn,
-      readSelfProfileRecordsFn: readRecordsFn,
-    });
-    const res = makeRes();
-
-    await handler(makeReq({ body }), res);
-
-    expect(res.statusCode).toBe(400);
-    expect(readRecordsFn).not.toHaveBeenCalled();
   });
 
   it("reads requested ids across categories without scanning or returning missing assets", async () => {

@@ -152,8 +152,11 @@ it("keeps the page-head path independent of wait options", async () => {
   const test = handler(); await test.run(req, res);
   expect(queueRef.onSnapshot).not.toHaveBeenCalled(); expect(test.auth).toHaveBeenCalledTimes(1);
 });
-it.each([0, 5001, -1, 1.5, "5000"])("rejects invalid wait duration %s before reading", async waitMs => {
-  req.body.waitMs = waitMs; const test = handler(); await test.run(req, res);
+it.each([
+  ...[0, 5001, -1, 1.5, "5000"].map(waitMs => ({ waitMs })),
+  { observedStatus: "ready" },
+])("rejects invalid wait option %j before reading", async options => {
+  Object.assign(req.body, options); const test = handler(); await test.run(req, res);
   expect(res.status).toHaveBeenCalledWith(400); expect(queueRef.onSnapshot).not.toHaveBeenCalled();
 });
 it("does not subscribe when initial authorization fails", async () => {
@@ -173,10 +176,6 @@ it("cleans up synchronous listener registration failure", async () => {
   expect(res.json.mock.calls[0][0]).toEqual({ error: "Preview status wait unavailable" });
   expect(req.listenerCount("aborted")).toBe(0); expect(res.listenerCount("close")).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
-});
-it("rejects an observed terminal status instead of allowing it to hold a request", async () => {
-  req.body.observedStatus = "ready"; const test = handler(); await test.run(req, res);
-  expect(res.status).toHaveBeenCalledWith(400); expect(queueRef.onSnapshot).not.toHaveBeenCalled();
 });
 
 it.each(["missing job", "missing record"])("refuses %s before starting a status wait", async kind => {
