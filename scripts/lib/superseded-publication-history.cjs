@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("../../functions/lib/read-only-transaction");
 const protocol = require("../../functions/lib/public-release-pair");
 const { assertPublicationDatabase, assertPublicationTarget } = require("../../functions/lib/publication-target");
 const { isCommitSha, isPublicDeploymentIdentifier } = require("../../functions/lib/public-deployment-pointer");
@@ -333,9 +334,10 @@ async function inspect(firestore, transaction, request) {
 async function listSupersededPublicationHistory({ firestore, request }) {
   parseRequest(request);
   assertPublicationDatabase(firestore, request.target);
-  return firestore.runTransaction(async (transaction) => (await inspect(firestore, transaction, request)).listing, {
-    readOnly: true,
-  });
+  return runReadOnlyTransaction(
+    firestore,
+    async (transaction) => (await inspect(firestore, transaction, request)).listing,
+  );
 }
 
 async function retireSupersededPublicationHistory({ firestore, request, approved }) {

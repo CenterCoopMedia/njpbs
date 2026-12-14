@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { assertPublicDeploymentPointer } = require("./public-deployment");
@@ -220,29 +221,25 @@ async function capturePageSchedule({
   });
   const reference = await readCurrentCodeContext.readReference();
   const readSelection = (reference) =>
-    firestore.runTransaction(
-      (transaction) =>
-        readScheduleSelectionInTransaction({
-          firestore,
-          transaction,
-          rendererSha,
-          reference,
-          target,
-        }),
-      { readOnly: true },
+    runReadOnlyTransaction(firestore, (transaction) =>
+      readScheduleSelectionInTransaction({
+        firestore,
+        transaction,
+        rendererSha,
+        reference,
+        target,
+      }),
     );
   const selection = await readSelection(reference);
   const read = (qualifiedCode) =>
-    firestore.runTransaction(
-      (transaction) =>
-        readPageScheduleAuthorityInTransaction({
-          firestore,
-          transaction,
-          rendererSha,
-          qualifiedCode,
-          target,
-        }),
-      { readOnly: true },
+    runReadOnlyTransaction(firestore, (transaction) =>
+      readPageScheduleAuthorityInTransaction({
+        firestore,
+        transaction,
+        rendererSha,
+        qualifiedCode,
+        target,
+      }),
     );
   const data = await withinDeadline(deadline - now(), () =>
     readCachedPageSchedule({
@@ -326,19 +323,16 @@ async function readNoBuildPageScheduleExport({
   };
   if (
     rendererSha !== undefined &&
-    !(await firestore.runTransaction((transaction) => enabled(transaction, rendererSha), { readOnly: true }))
+    !(await runReadOnlyTransaction(firestore, (transaction) => enabled(transaction, rendererSha)))
   )
     return { kind: "pass", path };
   const capture =
     scheduleCapture ?? (await capturePageSchedule({ firestore, target, rendererSha, request: currentCodeRequest }));
   const data = captureData(capture, target, rendererSha);
-  const schedule = await firestore.runTransaction(
-    async (transaction) => {
-      if (!(await enabled(transaction, data.rendererSha))) return null;
-      return readCapturedPageScheduleInTransaction({ firestore, transaction, target, rendererSha, capture });
-    },
-    { readOnly: true },
-  );
+  const schedule = await runReadOnlyTransaction(firestore, async (transaction) => {
+    if (!(await enabled(transaction, data.rendererSha))) return null;
+    return readCapturedPageScheduleInTransaction({ firestore, transaction, target, rendererSha, capture });
+  });
   if (!schedule) return { kind: "pass", path };
   return {
     kind: "schedule-export",

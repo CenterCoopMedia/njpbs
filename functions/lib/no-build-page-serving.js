@@ -10,6 +10,7 @@ const {
   pageRouteRef,
   refuse,
 } = require("./no-build-page-ownership");
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
 const { readPublicContextInTransaction } = require("./public-context-revision");
 const { pagePublicationTarget } = require("./no-build-page-target");
@@ -81,19 +82,17 @@ async function readNoBuildPageDecision({
   )
     refuse();
   const read = () =>
-    firestore.runTransaction(
-      (transaction) =>
-        readNoBuildPageDecisionInTransaction({
-          firestore,
-          transaction,
-          path,
-          rendererSha,
-          target,
-          scheduleCapture,
-          legacyStaffServing,
-          pageStatus,
-        }),
-      { readOnly: true },
+    runReadOnlyTransaction(firestore, (transaction) =>
+      readNoBuildPageDecisionInTransaction({
+        firestore,
+        transaction,
+        path,
+        rendererSha,
+        target,
+        scheduleCapture,
+        legacyStaffServing,
+        pageStatus,
+      }),
     );
   try {
     return await read();

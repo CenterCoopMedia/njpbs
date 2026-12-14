@@ -2,6 +2,7 @@
 
 // Inert first install: no handler/workflow/provider caller imports this writer.
 // #4189 must supply the real installed-consumer guard; there is no default pass.
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const pairs = require("./cms-preview-pair");
 const RECEIPTS = "cmsPreviewBootstrapReceipts";
 const COMPONENTS = ["functions", "cmsApi", "renderer"];
@@ -288,9 +289,7 @@ async function dryRunCmsPreviewBootstrap({
   const before = await firestore.collection(RECEIPTS).doc(input.operationId).get();
   const guard = before.exists ? null : await preparedGuard(firestore, input, prepareInstalledConsumers, signal);
   signal?.throwIfAborted();
-  return firestore.runTransaction((tx) => inspect(firestore, tx, input, guard, clock, signal, false), {
-    readOnly: true,
-  });
+  return runReadOnlyTransaction(firestore, (tx) => inspect(firestore, tx, input, guard, clock, signal, false));
 }
 async function applyCmsPreviewBootstrap({
   firestore,
@@ -336,9 +335,7 @@ async function planCmsPreviewBootstrap({
   const guard = await preparedGuard(firestore, base, prepareInstalledConsumers, signal);
   const input = request({ ...base, installedConsumerDigest: guard.digest });
   signal?.throwIfAborted();
-  return firestore.runTransaction((tx) => inspect(firestore, tx, input, guard, clock, signal, false), {
-    readOnly: true,
-  });
+  return runReadOnlyTransaction(firestore, (tx) => inspect(firestore, tx, input, guard, clock, signal, false));
 }
 module.exports = {
   RECEIPTS,

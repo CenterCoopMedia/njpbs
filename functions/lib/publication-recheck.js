@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
 const { can, hasCapability } = require("./rbac");
@@ -139,9 +140,8 @@ async function recheckPublication({ firestore, queueId, actor, source = null, ..
     refuse(403, "Publish access required.");
   if (typeof queueId !== "string" || !/^[A-Za-z0-9]{20}$/.test(queueId))
     refuse(400, "A valid publication request is required.");
-  const initial = await firestore.runTransaction(
-    (transaction) => readRecheck({ firestore, transaction, queueId, actor, allowContext: true }),
-    { readOnly: true },
+  const initial = await runReadOnlyTransaction(firestore, (transaction) =>
+    readRecheck({ firestore, transaction, queueId, actor, allowContext: true }),
   );
   if (initial.context)
     return require("./context-publication-recheck").completeContextRecheck({

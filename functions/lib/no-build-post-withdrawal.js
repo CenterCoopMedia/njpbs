@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 
 const { can } = require("./rbac");
@@ -189,27 +190,24 @@ async function settlePostWithdrawalOutputs({ firestore, operationId }) {
 }
 
 async function readPostWithdrawalOutputs({ firestore, postId, sourceVersion }) {
-  return firestore.runTransaction(
-    async (transaction) => {
-      const accepted = await withdrawalOperation({ firestore, transaction, postId, sourceVersion });
-      if (!accepted) return null;
-      const outputs = await withdrawalOutputs({ firestore, transaction, accepted });
-      // Legacy operations have no stable removal fence. Confirmation recovery
-      // must persist their proof before a read can clear pending feedback.
-      if (!outputs.pending.length && (accepted.queue.withdrawalRevision !== undefined || outputs.latched)) return null;
-      const homePending =
-        accepted.queue.homeAffected === true &&
-        !accepted.queue.homeFullBuild &&
-        outputs.pending.some((row) => row.id === "home");
-      return {
-        queueId: accepted.state.operationId,
-        queueStatus: outputs.status,
-        withdrawalBuildPending: true,
-        ...(homePending ? { warning: HOME_OUTPUT_WITHDRAWAL_WARNING } : {}),
-      };
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const accepted = await withdrawalOperation({ firestore, transaction, postId, sourceVersion });
+    if (!accepted) return null;
+    const outputs = await withdrawalOutputs({ firestore, transaction, accepted });
+    // Legacy operations have no stable removal fence. Confirmation recovery
+    // must persist their proof before a read can clear pending feedback.
+    if (!outputs.pending.length && (accepted.queue.withdrawalRevision !== undefined || outputs.latched)) return null;
+    const homePending =
+      accepted.queue.homeAffected === true &&
+      !accepted.queue.homeFullBuild &&
+      outputs.pending.some((row) => row.id === "home");
+    return {
+      queueId: accepted.state.operationId,
+      queueStatus: outputs.status,
+      withdrawalBuildPending: true,
+      ...(homePending ? { warning: HOME_OUTPUT_WITHDRAWAL_WARNING } : {}),
+    };
+  });
 }
 
 // A failed preparation left only its admission row, so no family task exists to

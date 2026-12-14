@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { applicationDefault, deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { runReadOnlyTransaction } from "../functions/lib/read-only-transaction.js";
 
 export const INVENTORY_PROJECT_ID = "njpbs-site";
 export const INVENTORY_COLLECTION = "cmsPosts";
@@ -95,62 +96,59 @@ export async function collectArticlePostInventory({ firestore, generatedAt = new
     throw new InventoryRefusal("The inventory timestamp must be a canonical ISO instant.");
   }
 
-  return firestore.runTransaction(
-    async (reader) => {
-      if (!reader || typeof reader.get !== "function") {
-        throw new InventoryRefusal("A Firestore transaction reader is required.");
-      }
+  return runReadOnlyTransaction(firestore, async (reader) => {
+    if (!reader || typeof reader.get !== "function") {
+      throw new InventoryRefusal("A Firestore transaction reader is required.");
+    }
 
-      const collection = firestore.collection(INVENTORY_COLLECTION);
-      const articleCount = await exactTypeCount(reader, collection, "article");
-      const postCount = await exactTypeCount(reader, collection, "post");
-      if (articleCount > ARTICLE_FETCH_CAP) {
-        throw new InventoryRefusal("The Article count exceeds the read-only inventory cap.");
-      }
+    const collection = firestore.collection(INVENTORY_COLLECTION);
+    const articleCount = await exactTypeCount(reader, collection, "article");
+    const postCount = await exactTypeCount(reader, collection, "post");
+    if (articleCount > ARTICLE_FETCH_CAP) {
+      throw new InventoryRefusal("The Article count exceeds the read-only inventory cap.");
+    }
 
-      const articleSnapshot = await reader.get(
-        collection
-          .where("type", "==", "article")
-          .select(...INVENTORY_PROJECTION)
-          .limit(ARTICLE_FETCH_CAP + 1),
+    const articleSnapshot = await reader.get(
+      collection
+        .where("type", "==", "article")
+        .select(...INVENTORY_PROJECTION)
+        .limit(ARTICLE_FETCH_CAP + 1),
+    );
+    if (!Array.isArray(articleSnapshot?.docs)) {
+      throw new InventoryRefusal("The Article projection response was invalid.");
+    }
+    if (articleSnapshot.docs.length > ARTICLE_FETCH_CAP) {
+      throw new InventoryRefusal("The Article projection exceeds the read-only inventory cap.");
+    }
+    if (articleSnapshot.docs.length !== articleCount) {
+      throw new InventoryRefusal(
+        "The Article count and projection disagree. Run the inventory again before planning a migration.",
       );
-      if (!Array.isArray(articleSnapshot?.docs)) {
-        throw new InventoryRefusal("The Article projection response was invalid.");
-      }
-      if (articleSnapshot.docs.length > ARTICLE_FETCH_CAP) {
-        throw new InventoryRefusal("The Article projection exceeds the read-only inventory cap.");
-      }
-      if (articleSnapshot.docs.length !== articleCount) {
-        throw new InventoryRefusal(
-          "The Article count and projection disagree. Run the inventory again before planning a migration.",
-        );
-      }
+    }
 
-      const articles = articleSnapshot.docs.map(boundedRecord).sort((left, right) => left.id.localeCompare(right.id));
-      const articlesWithDuplicates = [];
-      for (const article of articles) {
-        articlesWithDuplicates.push({
-          ...article,
-          exactTitlePostDuplicates: await exactTitlePostDuplicates(reader, collection, article),
-        });
-      }
+    const articles = articleSnapshot.docs.map(boundedRecord).sort((left, right) => left.id.localeCompare(right.id));
+    const articlesWithDuplicates = [];
+    for (const article of articles) {
+      articlesWithDuplicates.push({
+        ...article,
+        exactTitlePostDuplicates: await exactTitlePostDuplicates(reader, collection, article),
+      });
+    }
 
-      return {
-        schemaVersion: 1,
-        readOnly: true,
-        projectId: INVENTORY_PROJECT_ID,
-        collection: INVENTORY_COLLECTION,
-        generatedAt,
-        limits: {
-          articles: ARTICLE_FETCH_CAP,
-          exactTitlePostDuplicatesPerArticle: DUPLICATE_POST_FETCH_CAP,
-        },
-        counts: { article: articleCount, post: postCount },
-        articles: articlesWithDuplicates,
-      };
-    },
-    { readOnly: true },
-  );
+    return {
+      schemaVersion: 1,
+      readOnly: true,
+      projectId: INVENTORY_PROJECT_ID,
+      collection: INVENTORY_COLLECTION,
+      generatedAt,
+      limits: {
+        articles: ARTICLE_FETCH_CAP,
+        exactTitlePostDuplicatesPerArticle: DUPLICATE_POST_FETCH_CAP,
+      },
+      counts: { article: articleCount, post: postCount },
+      articles: articlesWithDuplicates,
+    };
+  });
 }
 
 function credentialShapeIsValid(credential) {

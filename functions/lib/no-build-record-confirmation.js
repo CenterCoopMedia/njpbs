@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
@@ -157,9 +158,8 @@ async function prepareRecordPublicProof({
   headers = publicReadbackHeaders(target, headers);
   const identity = accepted.queue.recordPublication;
   return withinDeadline(deadline - now(), async (signal) => {
-    const receipt = await firestore.runTransaction(
-      (transaction) => familyAuthority({ firestore, transaction, accepted }),
-      { readOnly: true },
+    const receipt = await runReadOnlyTransaction(firestore, (transaction) =>
+      familyAuthority({ firestore, transaction, accepted }),
     );
     artifacts ??= createPostBackgroundStorage(target.backgroundBucket);
     const files = await readRecordManifest({

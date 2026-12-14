@@ -16,6 +16,7 @@ import {
   readRegularFile,
   SOURCE_KEY,
 } from "./lib/wordpress-archive-staging.mjs";
+import { runReadOnlyTransaction } from "../functions/lib/read-only-transaction.js";
 
 const MAX_ITEMS = 100;
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -103,15 +104,12 @@ export async function checkWordPressArchiveBatch({ firestore, manifestFile }) {
   const manifest = await readManifest(manifestFile);
   const { source, items } = manifest;
   const attachments = new Set(items.filter((item) => item.kind === "attachment").map((item) => item.postId));
-  await firestore.runTransaction(
-    async (reader) => {
-      for (const [index, item] of items.entries()) {
-        const problem = await itemProblem({ firestore, reader, source, item, attachments });
-        if (problem) throw new ArchiveInputError(`Archive batch entry ${index + 1} failed validation (${problem}).`);
-      }
-    },
-    { readOnly: true },
-  );
+  await runReadOnlyTransaction(firestore, async (reader) => {
+    for (const [index, item] of items.entries()) {
+      const problem = await itemProblem({ firestore, reader, source, item, attachments });
+      if (problem) throw new ArchiveInputError(`Archive batch entry ${index + 1} failed validation (${problem}).`);
+    }
+  });
 
   items.sort((left, right) => (left.postId === right.postId ? 0 : left.postId < right.postId ? -1 : 1));
   return {

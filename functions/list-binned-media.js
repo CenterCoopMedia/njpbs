@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
@@ -20,21 +21,18 @@ function readAudioBinPage(firestore, assets, page, pageSize) {
     .where("kind", "==", "audio")
     .where("source", "==", "upload")
     .orderBy("tombstonedAt", "desc");
-  return firestore.runTransaction(
-    async (transaction) => {
-      const { count: total } = (await transaction.get(query.count())).data();
-      const pageCount = Math.max(1, Math.ceil(total / pageSize));
-      const currentPage = Math.min(page, pageCount);
-      const snapshot = await transaction.get(
-        query
-          .offset((currentPage - 1) * pageSize)
-          .limit(pageSize)
-          .select(...BIN_FIELDS),
-      );
-      return { snapshot, total, pageCount, currentPage };
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const { count: total } = (await transaction.get(query.count())).data();
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(page, pageCount);
+    const snapshot = await transaction.get(
+      query
+        .offset((currentPage - 1) * pageSize)
+        .limit(pageSize)
+        .select(...BIN_FIELDS),
+    );
+    return { snapshot, total, pageCount, currentPage };
+  });
 }
 
 function createCmsListBinnedMediaHandler(deps = {}) {

@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
 const { assertPublicWorkerCandidateDatabase, projectPublicWorkerCandidate } = require("./public-worker-candidate");
@@ -112,20 +113,17 @@ async function readPreparedReleaseProof(transaction, firestore, preparationId, c
 
 async function checkSealedPublicRelease({ firestore, preparationId, commitSha, phase = "ready", target }) {
   assertPublicWorkerCandidateDatabase(firestore, target);
-  return firestore.runTransaction(
-    async (transaction) => {
-      await readFreshPublicReleasePreparationInTransaction({
-        firestore,
-        transaction,
-        preparationId,
-        commitSha,
-        phase,
-        target,
-      });
-      return readPreparedReleaseProof(transaction, firestore, preparationId, commitSha, target);
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    await readFreshPublicReleasePreparationInTransaction({
+      firestore,
+      transaction,
+      preparationId,
+      commitSha,
+      phase,
+      target,
+    });
+    return readPreparedReleaseProof(transaction, firestore, preparationId, commitSha, target);
+  });
 }
 
 /** The last content census happens after draining OLD, before C3 can replace
@@ -277,125 +275,123 @@ async function promotePreparedPublicRelease({ firestore, preparationId, commitSh
   const requestRef = firestore.doc(
     `cmsPublicationSerializerJournals/${serializerId(target)}/releases/${preparationId}`,
   );
-  const result = await firestore.runTransaction(
-    async (transaction) => {
-      const [batch, promotion, request, runtime] = await transaction.getAll(
-        batchRef,
-        ref.promotion,
-        requestRef,
-        firestore.doc("system/cmsPublicationRuntime"),
-      );
-      const { candidate, proof: sealed } = await readPreparedReleaseProof(
-        transaction,
-        firestore,
-        preparationId,
-        commitSha,
-        target,
-      );
-      const receipt = {
-        schemaVersion: 1,
-        preparationId,
-        commitSha,
-        buildBatchId: candidate.buildBatchId,
-        generation: candidate.generation,
-        workerVersionId: candidate.workerVersionId,
-        proofDigest: digest(sealed),
-      };
-      const work = {
-        schemaVersion: 1,
-        runtime: { owner: "cloudflare", release: commitSha },
-        queueId: preparationId,
-        buildBatchId: candidate.buildBatchId,
-        commitSha,
-        preparationId,
-        preparedArtifact: preparedArtifactFromCandidate(candidate),
-        inputSha256: sealed.inputSha256,
-        artifactCheckpointDigest: sealed.artifactCheckpointDigest,
-      };
-      if (batch.exists || promotion.exists || request.exists) {
-        if (
-          !batch.exists ||
-          !promotion.exists ||
-          !request.exists ||
-          promotion.data().proofDigest !== digest(sealed) ||
-          !isDeepStrictEqual(promotion.data().receipt, receipt) ||
-          Object.entries(work).some(([key, value]) => !isDeepStrictEqual(request.data()[key], value))
-        ) {
-          refuse("The prepared release reservation conflicts with its proof");
-        }
-        const reservation = projectPublicBuildReservation(batch.data(), `cms-${preparationId}`);
-        if (
-          reservation.commitSha !== commitSha ||
-          reservation.generation !== candidate.generation ||
-          reservation.runtime?.owner !== "cloudflare" ||
-          reservation.runtime.release !== commitSha
-        ) {
-          refuse("The prepared release reservation differs from its candidate");
-        }
-        return { receipt, alreadyApplied: true, dryRun: !apply };
-      }
-      const [preparation, handover, deployment] = await transaction.getAll(
-        ref.preparation,
-        ref.handover,
-        firestore.doc("system/publicDeployment"),
-      );
-      const value = preparation.data();
-      const reservation = projectPublicReleasePreparationReservation(value, { preparationId, commitSha });
-      const pointer = deployment.data();
-      const predecessor = assertMediaLifecycleDeploymentFence(pointer);
-      const control = parseCmsPublicationRuntimeControl(runtime.data());
+  const promote = async (transaction) => {
+    const [batch, promotion, request, runtime] = await transaction.getAll(
+      batchRef,
+      ref.promotion,
+      requestRef,
+      firestore.doc("system/cmsPublicationRuntime"),
+    );
+    const { candidate, proof: sealed } = await readPreparedReleaseProof(
+      transaction,
+      firestore,
+      preparationId,
+      commitSha,
+      target,
+    );
+    const receipt = {
+      schemaVersion: 1,
+      preparationId,
+      commitSha,
+      buildBatchId: candidate.buildBatchId,
+      generation: candidate.generation,
+      workerVersionId: candidate.workerVersionId,
+      proofDigest: digest(sealed),
+    };
+    const work = {
+      schemaVersion: 1,
+      runtime: { owner: "cloudflare", release: commitSha },
+      queueId: preparationId,
+      buildBatchId: candidate.buildBatchId,
+      commitSha,
+      preparationId,
+      preparedArtifact: preparedArtifactFromCandidate(candidate),
+      inputSha256: sealed.inputSha256,
+      artifactCheckpointDigest: sealed.artifactCheckpointDigest,
+    };
+    if (batch.exists || promotion.exists || request.exists) {
       if (
-        control.phase !== "paused" ||
-        control.cloud?.phase !== "paused" ||
-        control.commitSha !== value.predecessor.commitSha ||
-        control.cloud?.commitSha !== value.predecessor.commitSha ||
-        control.cloud?.serializerId !== serializerId(target)
+        !batch.exists ||
+        !promotion.exists ||
+        !request.exists ||
+        promotion.data().proofDigest !== digest(sealed) ||
+        !isDeepStrictEqual(promotion.data().receipt, receipt) ||
+        Object.entries(work).some(([key, value]) => !isDeepStrictEqual(request.data()[key], value))
       ) {
-        refuse("Prepared release promotion requires both OLD publisher pins paused");
+        refuse("The prepared release reservation conflicts with its proof");
       }
+      const reservation = projectPublicBuildReservation(batch.data(), `cms-${preparationId}`);
       if (
-        handover.data()?.schemaVersion !== 1 ||
-        handover.data().proofDigest !== digest(sealed) ||
-        !isDeepStrictEqual(handover.data().runtimeUpdateTime, runtime.updateTime) ||
-        !isDeepStrictEqual(handover.data().predecessor, value.predecessor) ||
-        !isDeepStrictEqual(predecessor, {
-          generation: value.predecessor.generation,
-          deploymentId: value.predecessor.deploymentId,
-          commitSha: value.predecessor.commitSha,
-        }) ||
-        pointer.newestEligibleBuildBatchId !== value.predecessor.buildBatchId
-      )
-        refuse("The prepared release handover or generation is stale");
-      if (
-        candidate.generation !== reservation.generation ||
-        candidate.buildBatchId !== reservation.buildBatchId ||
-        candidate.commitSha !== commitSha ||
-        candidate.runtime?.owner !== "cloudflare" ||
-        candidate.runtime.release !== commitSha
+        reservation.commitSha !== commitSha ||
+        reservation.generation !== candidate.generation ||
+        reservation.runtime?.owner !== "cloudflare" ||
+        reservation.runtime.release !== commitSha
       ) {
-        refuse("The prepared release candidate differs from its reservation");
+        refuse("The prepared release reservation differs from its candidate");
       }
-      await assertNoBuildCandidateInTransaction({ firestore, transaction, candidate });
-      await assertNoBuildPageCandidateInTransaction({ firestore, transaction, candidate });
-      if (!apply) return { receipt, alreadyApplied: false, dryRun: true };
-      const timestamp = FieldValue.serverTimestamp();
-      transaction.create(batchRef, { ...reservation, reservedAt: timestamp });
-      transaction.create(ref.promotion, { schemaVersion: 1, proofDigest: digest(sealed), receipt });
-      transaction.create(requestRef, { ...work, status: "pending", attempts: 0, nextAttemptAt: Date.now() });
-      transaction.set(firestore.doc("system/publicDeployment"), {
-        ...pointer,
-        lastReservedGeneration: reservation.generation,
-        updatedAt: timestamp,
-      });
-      transaction.set(firestore.doc("system/cmsPublicationRuntime"), {
-        ...control,
-        commitSha,
-        cloud: { ...control.cloud, commitSha },
-      });
-      return { receipt, alreadyApplied: false, dryRun: false };
-    },
-    apply ? {} : { readOnly: true },
-  );
+      return { receipt, alreadyApplied: true, dryRun: !apply };
+    }
+    const [preparation, handover, deployment] = await transaction.getAll(
+      ref.preparation,
+      ref.handover,
+      firestore.doc("system/publicDeployment"),
+    );
+    const value = preparation.data();
+    const reservation = projectPublicReleasePreparationReservation(value, { preparationId, commitSha });
+    const pointer = deployment.data();
+    const predecessor = assertMediaLifecycleDeploymentFence(pointer);
+    const control = parseCmsPublicationRuntimeControl(runtime.data());
+    if (
+      control.phase !== "paused" ||
+      control.cloud?.phase !== "paused" ||
+      control.commitSha !== value.predecessor.commitSha ||
+      control.cloud?.commitSha !== value.predecessor.commitSha ||
+      control.cloud?.serializerId !== serializerId(target)
+    ) {
+      refuse("Prepared release promotion requires both OLD publisher pins paused");
+    }
+    if (
+      handover.data()?.schemaVersion !== 1 ||
+      handover.data().proofDigest !== digest(sealed) ||
+      !isDeepStrictEqual(handover.data().runtimeUpdateTime, runtime.updateTime) ||
+      !isDeepStrictEqual(handover.data().predecessor, value.predecessor) ||
+      !isDeepStrictEqual(predecessor, {
+        generation: value.predecessor.generation,
+        deploymentId: value.predecessor.deploymentId,
+        commitSha: value.predecessor.commitSha,
+      }) ||
+      pointer.newestEligibleBuildBatchId !== value.predecessor.buildBatchId
+    )
+      refuse("The prepared release handover or generation is stale");
+    if (
+      candidate.generation !== reservation.generation ||
+      candidate.buildBatchId !== reservation.buildBatchId ||
+      candidate.commitSha !== commitSha ||
+      candidate.runtime?.owner !== "cloudflare" ||
+      candidate.runtime.release !== commitSha
+    ) {
+      refuse("The prepared release candidate differs from its reservation");
+    }
+    await assertNoBuildCandidateInTransaction({ firestore, transaction, candidate });
+    await assertNoBuildPageCandidateInTransaction({ firestore, transaction, candidate });
+    if (!apply) return { receipt, alreadyApplied: false, dryRun: true };
+    const timestamp = FieldValue.serverTimestamp();
+    transaction.create(batchRef, { ...reservation, reservedAt: timestamp });
+    transaction.create(ref.promotion, { schemaVersion: 1, proofDigest: digest(sealed), receipt });
+    transaction.create(requestRef, { ...work, status: "pending", attempts: 0, nextAttemptAt: Date.now() });
+    transaction.set(firestore.doc("system/publicDeployment"), {
+      ...pointer,
+      lastReservedGeneration: reservation.generation,
+      updatedAt: timestamp,
+    });
+    transaction.set(firestore.doc("system/cmsPublicationRuntime"), {
+      ...control,
+      commitSha,
+      cloud: { ...control.cloud, commitSha },
+    });
+    return { receipt, alreadyApplied: false, dryRun: false };
+  };
+  const result = await (apply ? firestore.runTransaction(promote) : runReadOnlyTransaction(firestore, promote));
   if (apply || result.alreadyApplied) {
     const stored = await ref.promotion.get();
     if (!isDeepStrictEqual(stored.data()?.receipt, result.receipt))

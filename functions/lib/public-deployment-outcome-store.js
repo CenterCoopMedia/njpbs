@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 
 const {
@@ -438,59 +439,56 @@ async function readPublicDeploymentPredecessorRestore({
   if (!isPublicDeploymentIdentifier(buildBatchId) || !isPublicDeploymentIdentifier(predecessorBuildBatchId)) {
     stateError("The predecessor restore identity is invalid");
   }
-  return firestore.runTransaction(
-    async (transaction) => {
-      const [pointerRow, batchRow, candidateRow] = await transaction.getAll(
-        publicDeploymentRef(firestore),
-        publicBuildBatchRef(firestore, buildBatchId),
-        publicWorkerCandidateRef(firestore, buildBatchId),
-      );
-      if (![pointerRow, batchRow, candidateRow].every((row) => row.exists)) stateError("The restore lease is missing");
-      const pointer = assertPublicDeploymentPointer(pointerRow.data());
-      const batch = batchRow.data();
-      assertPublicationOwner(batch, runtime ?? { owner: "node-compute", release: batch.commitSha });
-      if (batch.status === "failed" && batch.restoredPredecessor?.buildBatchId === predecessorBuildBatchId) {
-        assertPublicDeploymentTerminalBatchStructure(batch, buildBatchId);
-        const lease = assertPublicDeploymentLeaseReceipt({
-          ...runtimeFields(batch.runtime),
-          ...Object.fromEntries(
-            [
-              "schemaVersion",
-              "buildBatchId",
-              "generation",
-              "commitSha",
-              "leaseToken",
-              "leaseAcquiredAt",
-              "predecessorGeneration",
-              "predecessorDeploymentId",
-              "predecessorCommitSha",
-            ].map((field) => [field, batch[field]]),
-          ),
-        });
-        return {
-          completed: {
-            lease,
-            evidence: { action: "restore-predecessor", buildBatchId, predecessor: batch.restoredPredecessor },
-          },
-        };
-      }
-      assertPublicDeploymentLeaseBatch(batch, buildBatchId);
-      const lease = projectPublicDeploymentLease(batch, buildBatchId);
-      const candidate = assertPublicWorkerCandidateMatchesBatch(candidateRow.data(), batch, { target });
-      const predecessor = await assertPredecessorRestoreInTransaction({
-        firestore,
-        transaction,
-        pointer,
-        batch,
-        candidate,
-        lease,
-        predecessorBuildBatchId,
-        target,
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const [pointerRow, batchRow, candidateRow] = await transaction.getAll(
+      publicDeploymentRef(firestore),
+      publicBuildBatchRef(firestore, buildBatchId),
+      publicWorkerCandidateRef(firestore, buildBatchId),
+    );
+    if (![pointerRow, batchRow, candidateRow].every((row) => row.exists)) stateError("The restore lease is missing");
+    const pointer = assertPublicDeploymentPointer(pointerRow.data());
+    const batch = batchRow.data();
+    assertPublicationOwner(batch, runtime ?? { owner: "node-compute", release: batch.commitSha });
+    if (batch.status === "failed" && batch.restoredPredecessor?.buildBatchId === predecessorBuildBatchId) {
+      assertPublicDeploymentTerminalBatchStructure(batch, buildBatchId);
+      const lease = assertPublicDeploymentLeaseReceipt({
+        ...runtimeFields(batch.runtime),
+        ...Object.fromEntries(
+          [
+            "schemaVersion",
+            "buildBatchId",
+            "generation",
+            "commitSha",
+            "leaseToken",
+            "leaseAcquiredAt",
+            "predecessorGeneration",
+            "predecessorDeploymentId",
+            "predecessorCommitSha",
+          ].map((field) => [field, batch[field]]),
+        ),
       });
-      return { lease, candidate, predecessor };
-    },
-    { readOnly: true },
-  );
+      return {
+        completed: {
+          lease,
+          evidence: { action: "restore-predecessor", buildBatchId, predecessor: batch.restoredPredecessor },
+        },
+      };
+    }
+    assertPublicDeploymentLeaseBatch(batch, buildBatchId);
+    const lease = projectPublicDeploymentLease(batch, buildBatchId);
+    const candidate = assertPublicWorkerCandidateMatchesBatch(candidateRow.data(), batch, { target });
+    const predecessor = await assertPredecessorRestoreInTransaction({
+      firestore,
+      transaction,
+      pointer,
+      batch,
+      candidate,
+      lease,
+      predecessorBuildBatchId,
+      target,
+    });
+    return { lease, candidate, predecessor };
+  });
 }
 
 function reconcilingReceipt(batch) {

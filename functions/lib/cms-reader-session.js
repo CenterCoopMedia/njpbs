@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 
 // Inert versioned-reader boundary. An authenticated gateway issues these leases
@@ -435,9 +436,8 @@ async function assertPairReaderWindowsExpired(firestore, pairId, now = Date.now(
   clock(now);
   if (typeof pairId !== "string" || !/^preview-[a-z0-9][a-z0-9-]{0,31}$/.test(pairId))
     throw new Error("Invalid preview pair reader expiry identity");
-  return firestore.runTransaction(
-    (transaction) => assertPairReaderWindowsExpiredInTransaction({ firestore, transaction, pairId, now }),
-    { readOnly: true },
+  return runReadOnlyTransaction(firestore, (transaction) =>
+    assertPairReaderWindowsExpiredInTransaction({ firestore, transaction, pairId, now }),
   );
 }
 async function assertPairReaderWindowsExpiredInTransaction({ firestore, transaction, pairId, now }) {

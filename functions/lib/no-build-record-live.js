@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { readPendingRecordFamilyInTransaction } = require("./no-build-record-source");
 
 const PROGRAM_KEY_ART_PATH = "/programs/_key-art.json";
@@ -12,15 +13,13 @@ async function readLiveProgram({ firestore, owner, record, rendererSha, log }) {
   try {
     // The Worker waits 3 seconds in all for this decision.
     const [{ read, sources }, response] = await Promise.all([
-      firestore.runTransaction(
-        (transaction) =>
-          readPendingRecordFamilyInTransaction({
-            firestore,
-            transaction,
-            family: "programs",
-            rendererSha,
-          }),
-        { readOnly: true },
+      runReadOnlyTransaction(firestore, (transaction) =>
+        readPendingRecordFamilyInTransaction({
+          firestore,
+          transaction,
+          family: "programs",
+          rendererSha,
+        }),
       ),
       owner.serve(new Request(`https://njpbs.org${PROGRAM_KEY_ART_PATH}`)),
     ]);

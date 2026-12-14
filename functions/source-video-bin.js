@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldPath, FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
@@ -194,56 +195,53 @@ async function readVideoUsage({ actor, firestore, request, source }) {
     throw problem(403, "You do not have permission to read content usage.");
   }
   const assetRef = firestore.collection("mediaSourceAssets").doc(request.assetId);
-  return firestore.runTransaction(
-    async (transaction) => {
-      if (!binnedAsset(await transaction.get(assetRef), source)) {
-        throw problem(404, "This video is no longer in the recycle bin.");
-      }
-      const query = firestore
-        .collection(request.collection)
-        .orderBy(FieldPath.documentId())
-        .offset(request.offset)
-        .select(
-          "title",
-          "type",
-          "blocks",
-          "leadMedia",
-          "liveBlog",
-          "createdBy",
-          "section",
-          "deleted",
-          "unassignedDraft",
-          "status",
-          "publiclyVisible",
-          "publishBuildPending",
-          "publicSourceVersion",
-          "published.sourceVersion",
-          "published.blocks",
-          "published.metadata.type",
-          "published.metadata.leadMedia",
-          "published.metadata.liveBlog",
-          "published.previousVideoCopies",
-        );
-      const { docs } = await transaction.get(query.limit(USAGE_BATCH_SIZE + 1));
-      const page = docs.slice(0, USAGE_BATCH_SIZE);
-      const followingCollection = USAGE_COLLECTIONS[USAGE_COLLECTIONS.indexOf(request.collection) + 1];
-      const nextOffset = request.offset + USAGE_BATCH_SIZE;
-      const moreInCollection = docs.length > USAGE_BATCH_SIZE;
-      const incomplete = moreInCollection && nextOffset >= USAGE_SCAN_LIMIT;
-      return {
-        items: page.flatMap((snapshot) => contentUsage(snapshot, actor, source, request.assetId)),
-        // A continuation never discloses an unauthorized content document ID.
-        nextCursor:
-          moreInCollection && !incomplete
-            ? `${request.collection}:${nextOffset}`
-            : followingCollection
-              ? `${followingCollection}:0`
-              : null,
-        incomplete,
-      };
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    if (!binnedAsset(await transaction.get(assetRef), source)) {
+      throw problem(404, "This video is no longer in the recycle bin.");
+    }
+    const query = firestore
+      .collection(request.collection)
+      .orderBy(FieldPath.documentId())
+      .offset(request.offset)
+      .select(
+        "title",
+        "type",
+        "blocks",
+        "leadMedia",
+        "liveBlog",
+        "createdBy",
+        "section",
+        "deleted",
+        "unassignedDraft",
+        "status",
+        "publiclyVisible",
+        "publishBuildPending",
+        "publicSourceVersion",
+        "published.sourceVersion",
+        "published.blocks",
+        "published.metadata.type",
+        "published.metadata.leadMedia",
+        "published.metadata.liveBlog",
+        "published.previousVideoCopies",
+      );
+    const { docs } = await transaction.get(query.limit(USAGE_BATCH_SIZE + 1));
+    const page = docs.slice(0, USAGE_BATCH_SIZE);
+    const followingCollection = USAGE_COLLECTIONS[USAGE_COLLECTIONS.indexOf(request.collection) + 1];
+    const nextOffset = request.offset + USAGE_BATCH_SIZE;
+    const moreInCollection = docs.length > USAGE_BATCH_SIZE;
+    const incomplete = moreInCollection && nextOffset >= USAGE_SCAN_LIMIT;
+    return {
+      items: page.flatMap((snapshot) => contentUsage(snapshot, actor, source, request.assetId)),
+      // A continuation never discloses an unauthorized content document ID.
+      nextCursor:
+        moreInCollection && !incomplete
+          ? `${request.collection}:${nextOffset}`
+          : followingCollection
+            ? `${followingCollection}:0`
+            : null,
+      incomplete,
+    };
+  });
 }
 
 function createVideoBinHandler(deps = {}) {

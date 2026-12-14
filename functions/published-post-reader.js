@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
 const { isPostLeadMedia, readPostLeadMedia, leadMediaAssetIds } = require("./lib/post-lead-media");
 
 const logger = require("firebase-functions/logger");
@@ -556,7 +557,7 @@ async function readPublishedPost({
     if (!require("./lib/content-link").contentLinkReadFits(result, maxBytes)) throw responseTooLarge();
     return result;
   };
-  return transaction ? read(transaction) : firestore.runTransaction(read, { readOnly: true });
+  return transaction ? read(transaction) : runReadOnlyTransaction(firestore, read);
 }
 
 /** A card carries no body, so the hero's shared video rule reads the body here. */

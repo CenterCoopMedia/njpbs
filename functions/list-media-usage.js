@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
 const { cmsOnRequest } = require("./lib/cms-edge");
@@ -149,55 +150,52 @@ function usageRow(owner, stored, query, deployment) {
 async function readMediaUsage(firestore, user, query) {
   // One read-only snapshot keeps asset access, owner access, index versions and
   // the acknowledged deployed generation consistent without locking writers.
-  return firestore.runTransaction(
-    async (transaction) => {
-      const asset = await transaction.get(firestore.doc(`media_assets/${query.assetId}`));
-      if (!asset.exists || !mayReadUsageAsset(user.principal, asset.data(), query.scope)) {
-        throw new MediaUsageReadError(403, FORBIDDEN_MESSAGE);
-      }
-      const deployment = query.state === "deployed" ? await readDeployment(transaction, firestore) : null;
-      let indexQuery = firestore
-        .collectionGroup("mediaUsage")
-        .where("state", "==", query.state)
-        .where("assetIds", "array-contains", query.assetId);
-      if (deployment) indexQuery = indexQuery.where("generation", "==", deployment.generation);
-      const snapshot = await transaction.get(indexQuery.limit(MAX_USAGE_SCAN + 1));
-      // ponytail: bounded index scan; replace this selector with scoped indexed
-      // paging when an asset exceeds 500 references. Never return a partial total.
-      if (snapshot.docs.length > MAX_USAGE_SCAN) {
-        throw new MediaUsageReadError(503, "This asset has more references than this reader supports.");
-      }
-      const owners = snapshot.docs.map((doc) => usageOwner(doc, query.state, deployment)).filter(Boolean);
-      const rows = [];
-      // Content documents can be large. Keep only one small batch in memory and
-      // retain the authorized projection before reading the next batch.
-      for (let offset = 0; offset < owners.length; offset += 25) {
-        const batch = owners.slice(offset, offset + 25);
-        const records = await transaction.getAll(...batch.map((owner) => firestore.doc(owner.ownerPath)));
-        records.forEach((record, index) => {
-          const owner = batch[index];
-          const stored = record.data();
-          if (record.exists && mayReadOwner(user, owner, stored)) {
-            rows.push(usageRow(owner, stored, query, deployment));
-          }
-        });
-      }
-      rows.sort((a, b) => `${a.collection}/${a.documentId}`.localeCompare(`${b.collection}/${b.documentId}`));
-      const start = (query.page - 1) * query.pageSize;
-      return {
-        assetId: query.assetId,
-        state: query.state,
-        generation: deployment?.generation ?? null,
-        coverage: "indexed_only",
-        items: rows.slice(start, start + query.pageSize),
-        total: rows.length,
-        page: query.page,
-        pageSize: query.pageSize,
-        pageCount: Math.ceil(rows.length / query.pageSize),
-      };
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const asset = await transaction.get(firestore.doc(`media_assets/${query.assetId}`));
+    if (!asset.exists || !mayReadUsageAsset(user.principal, asset.data(), query.scope)) {
+      throw new MediaUsageReadError(403, FORBIDDEN_MESSAGE);
+    }
+    const deployment = query.state === "deployed" ? await readDeployment(transaction, firestore) : null;
+    let indexQuery = firestore
+      .collectionGroup("mediaUsage")
+      .where("state", "==", query.state)
+      .where("assetIds", "array-contains", query.assetId);
+    if (deployment) indexQuery = indexQuery.where("generation", "==", deployment.generation);
+    const snapshot = await transaction.get(indexQuery.limit(MAX_USAGE_SCAN + 1));
+    // ponytail: bounded index scan; replace this selector with scoped indexed
+    // paging when an asset exceeds 500 references. Never return a partial total.
+    if (snapshot.docs.length > MAX_USAGE_SCAN) {
+      throw new MediaUsageReadError(503, "This asset has more references than this reader supports.");
+    }
+    const owners = snapshot.docs.map((doc) => usageOwner(doc, query.state, deployment)).filter(Boolean);
+    const rows = [];
+    // Content documents can be large. Keep only one small batch in memory and
+    // retain the authorized projection before reading the next batch.
+    for (let offset = 0; offset < owners.length; offset += 25) {
+      const batch = owners.slice(offset, offset + 25);
+      const records = await transaction.getAll(...batch.map((owner) => firestore.doc(owner.ownerPath)));
+      records.forEach((record, index) => {
+        const owner = batch[index];
+        const stored = record.data();
+        if (record.exists && mayReadOwner(user, owner, stored)) {
+          rows.push(usageRow(owner, stored, query, deployment));
+        }
+      });
+    }
+    rows.sort((a, b) => `${a.collection}/${a.documentId}`.localeCompare(`${b.collection}/${b.documentId}`));
+    const start = (query.page - 1) * query.pageSize;
+    return {
+      assetId: query.assetId,
+      state: query.state,
+      generation: deployment?.generation ?? null,
+      coverage: "indexed_only",
+      items: rows.slice(start, start + query.pageSize),
+      total: rows.length,
+      page: query.page,
+      pageSize: query.pageSize,
+      pageCount: Math.ceil(rows.length / query.pageSize),
+    };
+  });
 }
 
 function createCmsListMediaUsageHandler(deps = {}) {

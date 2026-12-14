@@ -7,7 +7,7 @@ import { expectedPublicBuildValues, readPreparedPublicBuildSettings } from "./pr
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { App } from "firebase-admin/app";
-import type { Firestore } from "firebase-admin/firestore";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { safeGrpcErrorCode } from "./cms-publication-error-identity";
 import { parsePreviewStorageCredential } from "./cms-preview-storage-credential";
 import { createCmsPublicationCloudStorage, type CloudPublicationIdentity } from "./cms-publication-cloud-storage";
@@ -41,6 +41,7 @@ import { readRetainedVideoCatalog } from "./cloud-external-refresh";
 import { publicationTarget } from "../../functions/lib/publication-target.js";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { publicWorkerCandidateRendererSeal } from "./public-post-renderer-release";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const requireModule = createRequire(import.meta.url);
 const { reservePublicBuildBatch } = requireModule("../../functions/lib/public-deployment-coordinator.js");
@@ -172,122 +173,120 @@ export async function supersedeUploadExhaustedCloudRelease({
   const batchRef = firestore.doc(`system/publicDeployment/buildBatches/${buildBatchId}`);
   const requestRef = firestore.doc(`${cloudReleaseCollection(CLOUD_SERIALIZER_ID)}/${queueId}`);
   const journalRef = firestore.doc(`cmsPublicationSerializerJournals/${CLOUD_SERIALIZER_ID}`);
-  return firestore.runTransaction(
-    async (transaction) => {
-      const [requestRow, batchRow, pointerRow, runtimeRow, candidate, queue, journalRow] = await transaction.getAll(
-        requestRef,
-        batchRef,
-        firestore.doc("system/publicDeployment"),
-        firestore.doc("system/cmsPublicationRuntime"),
-        batchRef.collection("candidates").doc("worker"),
-        firestore.doc(`cmsPublishQueue/${queueId}`),
-        journalRef,
+  const stage = async (transaction: Transaction) => {
+    const [requestRow, batchRow, pointerRow, runtimeRow, candidate, queue, journalRow] = await transaction.getAll(
+      requestRef,
+      batchRef,
+      firestore.doc("system/publicDeployment"),
+      firestore.doc("system/cmsPublicationRuntime"),
+      batchRef.collection("candidates").doc("worker"),
+      firestore.doc(`cmsPublishQueue/${queueId}`),
+      journalRef,
+    );
+    const request = requestRow.data(),
+      batch = batchRow.data(),
+      pointer = pointerRow.data(),
+      runtime = runtimeRow.data();
+    if (!request || !batch || !pointer || !runtime) operatorError("A required cloud release document is missing");
+    if (
+      request.schemaVersion !== 1 ||
+      request.queueId !== queueId ||
+      request.buildBatchId !== buildBatchId ||
+      request.runtime?.owner !== "cloudflare" ||
+      request.runtime?.release !== commitSha ||
+      request.commitSha !== commitSha ||
+      !/^[a-f0-9]{64}$/.test(request.inputSha256 ?? "") ||
+      !/^[a-f0-9]{64}$/.test(request.artifactCheckpointDigest ?? "")
+    ) {
+      operatorError("The request does not belong to this cloud release");
+    }
+    if (
+      request.status !== "failed" ||
+      request.attempts !== CLOUD_RELEASE_ATTEMPT_LIMIT ||
+      request.nextAttemptAt !== null
+    ) {
+      operatorError("The request is not in the exhausted failed state");
+    }
+    assertPublicDeploymentReservedBatch(batch, buildBatchId);
+    if (
+      batch.runtime?.owner !== "cloudflare" ||
+      batch.runtime?.release !== commitSha ||
+      batch.commitSha !== commitSha ||
+      batch.noBuildStaticInput !== undefined
+    )
+      operatorError("The reservation does not belong to this cloud release");
+    if (candidate.exists || queue.exists) operatorError("The release already has a candidate or queue row");
+    if (
+      pointer.state !== "idle" ||
+      pointer.lease != null ||
+      pointer.leaseToken != null ||
+      pointer.activeGeneration !== batch.reservedAgainstGeneration ||
+      pointer.activeCommitSha !== batch.reservedAgainstCommitSha ||
+      pointer.activeDeploymentId !== batch.reservedAgainstDeploymentId
+    )
+      operatorError("The public pointer moved from the reservation");
+    // A ready control of a source that is not active admits no publication, as a pause does.
+    const closed = runtime.phase === "paused" || (runtime.phase === "ready" && pointer.activeCommitSha !== commitSha);
+    if (
+      !closed ||
+      runtime.cloud?.phase !== runtime.phase ||
+      runtime.commitSha !== commitSha ||
+      runtime.cloud?.commitSha !== commitSha ||
+      runtime.cloud?.serializerId !== CLOUD_SERIALIZER_ID
+    ) {
+      operatorError(
+        "Both publication phases must be paused at this release, or ready at this release while another source is active",
       );
-      const request = requestRow.data(),
-        batch = batchRow.data(),
-        pointer = pointerRow.data(),
-        runtime = runtimeRow.data();
-      if (!request || !batch || !pointer || !runtime) operatorError("A required cloud release document is missing");
-      if (
-        request.schemaVersion !== 1 ||
-        request.queueId !== queueId ||
-        request.buildBatchId !== buildBatchId ||
-        request.runtime?.owner !== "cloudflare" ||
-        request.runtime?.release !== commitSha ||
-        request.commitSha !== commitSha ||
-        !/^[a-f0-9]{64}$/.test(request.inputSha256 ?? "") ||
-        !/^[a-f0-9]{64}$/.test(request.artifactCheckpointDigest ?? "")
-      ) {
-        operatorError("The request does not belong to this cloud release");
-      }
-      if (
-        request.status !== "failed" ||
-        request.attempts !== CLOUD_RELEASE_ATTEMPT_LIMIT ||
-        request.nextAttemptAt !== null
-      ) {
-        operatorError("The request is not in the exhausted failed state");
-      }
-      assertPublicDeploymentReservedBatch(batch, buildBatchId);
-      if (
-        batch.runtime?.owner !== "cloudflare" ||
-        batch.runtime?.release !== commitSha ||
-        batch.commitSha !== commitSha ||
-        batch.noBuildStaticInput !== undefined
-      )
-        operatorError("The reservation does not belong to this cloud release");
-      if (candidate.exists || queue.exists) operatorError("The release already has a candidate or queue row");
-      if (
-        pointer.state !== "idle" ||
-        pointer.lease != null ||
-        pointer.leaseToken != null ||
-        pointer.activeGeneration !== batch.reservedAgainstGeneration ||
-        pointer.activeCommitSha !== batch.reservedAgainstCommitSha ||
-        pointer.activeDeploymentId !== batch.reservedAgainstDeploymentId
-      )
-        operatorError("The public pointer moved from the reservation");
-      // A ready control of a source that is not active admits no publication, as a pause does.
-      const closed = runtime.phase === "paused" || (runtime.phase === "ready" && pointer.activeCommitSha !== commitSha);
-      if (
-        !closed ||
-        runtime.cloud?.phase !== runtime.phase ||
-        runtime.commitSha !== commitSha ||
-        runtime.cloud?.commitSha !== commitSha ||
-        runtime.cloud?.serializerId !== CLOUD_SERIALIZER_ID
-      ) {
-        operatorError(
-          "Both publication phases must be paused at this release, or ready at this release while another source is active",
-        );
-      }
-      const journal = journalRow.data();
-      const job = journal?.job;
-      if (
-        journal &&
-        (journal.schemaVersion !== 1 ||
-          journal.serializerId !== CLOUD_SERIALIZER_ID ||
-          journal.runtime?.owner !== "cloudflare" ||
-          (job !== null &&
-            (journal.runtime?.release !== commitSha ||
-              job?.queueId !== queueId ||
-              job?.buildBatchId !== buildBatchId ||
-              job?.commitSha !== commitSha)))
-      ) {
-        operatorError("The retained journal does not belong to this request");
-      }
-      // Keep the batch receipt compatible with the active Functions validator:
-      // no public Worker candidate was staged. The request records why it ended.
-      const retirementReceipt = {
-        schemaVersion: 1,
-        reason: "cloud_release_not_staged",
-        originalOwner: "cloudflare",
-        activeGeneration: pointer.activeGeneration,
-        activeCommitSha: pointer.activeCommitSha,
-        activeDeploymentId: pointer.activeDeploymentId,
-      };
-      if (apply) {
-        const retiredAt = serverTimestamp();
-        transaction.update(requestRef, {
-          status: "superseded",
-          supersededAt: retiredAt,
-          supersessionReceipt: { ...retirementReceipt, reason: "cloud_release_upload_exhausted" },
-        });
-        transaction.update(batchRef, { status: "retired", retiredAt, retirementReceipt });
-        if (job) transaction.update(journalRef, { job: null });
-      }
-      return {
-        queueId,
-        buildBatchId,
-        commitSha,
-        generation: batch.generation,
-        activeGeneration: pointer.activeGeneration,
-        requestStatus: "superseded",
-        batchStatus: "retired",
-        journalCleared: Boolean(job),
-        written: apply,
-        dryRun: !apply,
-      };
-    },
-    apply ? {} : { readOnly: true },
-  );
+    }
+    const journal = journalRow.data();
+    const job = journal?.job;
+    if (
+      journal &&
+      (journal.schemaVersion !== 1 ||
+        journal.serializerId !== CLOUD_SERIALIZER_ID ||
+        journal.runtime?.owner !== "cloudflare" ||
+        (job !== null &&
+          (journal.runtime?.release !== commitSha ||
+            job?.queueId !== queueId ||
+            job?.buildBatchId !== buildBatchId ||
+            job?.commitSha !== commitSha)))
+    ) {
+      operatorError("The retained journal does not belong to this request");
+    }
+    // Keep the batch receipt compatible with the active Functions validator:
+    // no public Worker candidate was staged. The request records why it ended.
+    const retirementReceipt = {
+      schemaVersion: 1,
+      reason: "cloud_release_not_staged",
+      originalOwner: "cloudflare",
+      activeGeneration: pointer.activeGeneration,
+      activeCommitSha: pointer.activeCommitSha,
+      activeDeploymentId: pointer.activeDeploymentId,
+    };
+    if (apply) {
+      const retiredAt = serverTimestamp();
+      transaction.update(requestRef, {
+        status: "superseded",
+        supersededAt: retiredAt,
+        supersessionReceipt: { ...retirementReceipt, reason: "cloud_release_upload_exhausted" },
+      });
+      transaction.update(batchRef, { status: "retired", retiredAt, retirementReceipt });
+      if (job) transaction.update(journalRef, { job: null });
+    }
+    return {
+      queueId,
+      buildBatchId,
+      commitSha,
+      generation: batch.generation,
+      activeGeneration: pointer.activeGeneration,
+      requestStatus: "superseded",
+      batchStatus: "retired",
+      journalCleared: Boolean(job),
+      written: apply,
+      dryRun: !apply,
+    };
+  };
+  return apply ? firestore.runTransaction(stage) : runReadOnlyTransaction(firestore, stage);
 }
 
 /** End an exhausted release whose recorded candidate never took a lease: the
@@ -317,142 +316,139 @@ export async function endExhaustedCloudRelease({
   const pointerRef = firestore.doc("system/publicDeployment"),
     batchRef = firestore.doc(`system/publicDeployment/buildBatches/${buildBatchId}`);
   const journalRef = firestore.doc(`cmsPublicationSerializerJournals/${target.serializerId}`);
-  return firestore.runTransaction(
-    async (transaction) => {
-      const [pointerRow, batchRow, requestRow, journalRow, candidateRow, manifestRow, verificationRow] =
-        await transaction.getAll(
-          pointerRef,
-          batchRef,
-          firestore.doc(`${cloudReleaseCollection(target.serializerId)}/${queueId}`),
-          journalRef,
-          publicWorkerCandidateRef(firestore, buildBatchId),
-          publicMediaManifestRef(firestore, buildBatchId),
-          publicMediaManifestVerificationRef(firestore, buildBatchId),
-        );
-      const request = requestRow.data(),
-        journal = journalRow.data();
-      if (!pointerRow.exists || !batchRow.exists || !request)
-        operatorError("A required cloud release document is missing");
-      if (
-        request.queueId !== queueId ||
-        request.buildBatchId !== buildBatchId ||
-        request.commitSha !== commitSha ||
-        !isDeepStrictEqual(request.runtime, runtime)
-      )
-        operatorError("The request does not belong to this cloud release");
-      if (
-        request.status !== "failed" ||
-        request.attempts !== CLOUD_RELEASE_ATTEMPT_LIMIT ||
-        request.nextAttemptAt !== null
-      ) {
-        operatorError("The request is not in the exhausted failed state");
-      }
-      const pointer = assertPublicDeploymentPointer(pointerRow.data());
-      if (pointer.state !== "idle") operatorError("A deployment lease is held");
-      const batch = assertPublicDeploymentLeaseBatch(batchRow.data(), buildBatchId);
-      if (
-        batch.status !== "ready" ||
-        batch.commitSha !== commitSha ||
-        !isDeepStrictEqual(batch.runtime, runtime) ||
-        batch.noBuildStaticInput !== undefined
-      )
-        operatorError("The batch is not ready for this cloud release");
-      if (planPublicDeploymentLeaseAcquisition(pointer, batch).action !== "acquire")
-        operatorError("A newer release is eligible");
-      if (
-        journal?.job &&
-        (journal.serializerId !== target.serializerId ||
-          journal.job.queueId !== queueId ||
-          journal.job.buildBatchId !== buildBatchId ||
-          journal.job.commitSha !== commitSha ||
-          !isDeepStrictEqual(journal.runtime, runtime))
-      ) {
-        operatorError("The retained journal does not belong to this request");
-      }
-      const candidate = assertPublicWorkerCandidateMatchesBatch(candidateRow.data(), batch, { target });
-      const manifest = assertManifestCompletion({
-        batch,
-        header: manifestRow.data(),
-        verification: verificationRow.data(),
-      });
-      if (candidate.mediaManifestDigest !== manifest.mediaManifestDigest)
-        operatorError("The candidate and its media manifest differ");
-      const active = (
-        await transaction.get(batchRef.parent.where("generation", "==", pointer.activeGeneration).limit(2))
-      ).docs;
-      if (
-        active.length !== 1 ||
-        active[0].get("status") !== "deployed" ||
-        active[0].get("commitSha") !== pointer.activeCommitSha
-      ) {
-        operatorError("The batch of the active release was not found");
-      }
-      assertPublicDeploymentTerminalBatchStructure(active[0].data(), active[0].id);
-      const nextPointer = assertPublicDeploymentPointer({
-        ...pointer,
-        newestEligibleGeneration: pointer.activeGeneration,
-        newestEligibleBuildBatchId: active[0].id,
-      });
-      // A failed batch names the lease that ended it. This one is taken and ended in the same write.
-      const ended = firebaseAdminRuntime.Timestamp.fromMillis(
-        Math.max(now(), Math.ceil(timestampMillis(batch.readyAt) as number)),
+  const settle = async (transaction: Transaction) => {
+    const [pointerRow, batchRow, requestRow, journalRow, candidateRow, manifestRow, verificationRow] =
+      await transaction.getAll(
+        pointerRef,
+        batchRef,
+        firestore.doc(`${cloudReleaseCollection(target.serializerId)}/${queueId}`),
+        journalRef,
+        publicWorkerCandidateRef(firestore, buildBatchId),
+        publicMediaManifestRef(firestore, buildBatchId),
+        publicMediaManifestVerificationRef(firestore, buildBatchId),
       );
-      const nextBatch = assertPublicDeploymentTerminalBatchStructure(
-        {
-          ...batch,
-          status: "failed",
-          leaseToken: randomUUID(),
-          leaseAcquiredAt: ended,
-          predecessorGeneration: pointer.activeGeneration,
-          predecessorDeploymentId: pointer.activeDeploymentId,
-          predecessorCommitSha: pointer.activeCommitSha,
-          mediaManifestDigest: manifest.mediaManifestDigest,
-          failedAt: ended,
-          terminalOutcome: "cancelled",
-          cloudflareEvidenceDigest: publicDeploymentCloudflareEvidenceDigest(
-            { action: "terminal-failure", buildBatchId, outcome: "cancelled" },
-            buildBatchId,
-          ),
-        },
-        buildBatchId,
-      );
-      if (apply) {
-        const timestamp = firebaseAdminRuntime.FieldValue.serverTimestamp();
-        transaction.set(pointerRef, { ...nextPointer, updatedAt: timestamp });
-        transaction.set(batchRef, nextBatch);
-        if (journal?.job) transaction.update(journalRef, { job: null });
-        const audit = {
-          state: "idle",
-          activeGeneration: pointer.activeGeneration,
-          activeDeploymentId: pointer.activeDeploymentId,
-        };
-        transaction.set(firestore.collection("admin_logs").doc(), {
-          actorUid: "system:public-deployment",
-          actorEmail: null,
-          action: "public-deployment.end-exhausted",
-          target: batchRef.path,
-          before: { ...audit, newestEligibleBuildBatchId: buildBatchId },
-          after: { ...audit, newestEligibleBuildBatchId: active[0].id },
-          source: "stage-cms-publication-cloud-release",
-          timestamp,
-          at: new Date(now()).toISOString(),
-        });
-      }
-      return {
-        queueId,
-        buildBatchId,
-        commitSha,
-        generation: batch.generation,
+    const request = requestRow.data(),
+      journal = journalRow.data();
+    if (!pointerRow.exists || !batchRow.exists || !request)
+      operatorError("A required cloud release document is missing");
+    if (
+      request.queueId !== queueId ||
+      request.buildBatchId !== buildBatchId ||
+      request.commitSha !== commitSha ||
+      !isDeepStrictEqual(request.runtime, runtime)
+    )
+      operatorError("The request does not belong to this cloud release");
+    if (
+      request.status !== "failed" ||
+      request.attempts !== CLOUD_RELEASE_ATTEMPT_LIMIT ||
+      request.nextAttemptAt !== null
+    ) {
+      operatorError("The request is not in the exhausted failed state");
+    }
+    const pointer = assertPublicDeploymentPointer(pointerRow.data());
+    if (pointer.state !== "idle") operatorError("A deployment lease is held");
+    const batch = assertPublicDeploymentLeaseBatch(batchRow.data(), buildBatchId);
+    if (
+      batch.status !== "ready" ||
+      batch.commitSha !== commitSha ||
+      !isDeepStrictEqual(batch.runtime, runtime) ||
+      batch.noBuildStaticInput !== undefined
+    )
+      operatorError("The batch is not ready for this cloud release");
+    if (planPublicDeploymentLeaseAcquisition(pointer, batch).action !== "acquire")
+      operatorError("A newer release is eligible");
+    if (
+      journal?.job &&
+      (journal.serializerId !== target.serializerId ||
+        journal.job.queueId !== queueId ||
+        journal.job.buildBatchId !== buildBatchId ||
+        journal.job.commitSha !== commitSha ||
+        !isDeepStrictEqual(journal.runtime, runtime))
+    ) {
+      operatorError("The retained journal does not belong to this request");
+    }
+    const candidate = assertPublicWorkerCandidateMatchesBatch(candidateRow.data(), batch, { target });
+    const manifest = assertManifestCompletion({
+      batch,
+      header: manifestRow.data(),
+      verification: verificationRow.data(),
+    });
+    if (candidate.mediaManifestDigest !== manifest.mediaManifestDigest)
+      operatorError("The candidate and its media manifest differ");
+    const active = (await transaction.get(batchRef.parent.where("generation", "==", pointer.activeGeneration).limit(2)))
+      .docs;
+    if (
+      active.length !== 1 ||
+      active[0].get("status") !== "deployed" ||
+      active[0].get("commitSha") !== pointer.activeCommitSha
+    ) {
+      operatorError("The batch of the active release was not found");
+    }
+    assertPublicDeploymentTerminalBatchStructure(active[0].data(), active[0].id);
+    const nextPointer = assertPublicDeploymentPointer({
+      ...pointer,
+      newestEligibleGeneration: pointer.activeGeneration,
+      newestEligibleBuildBatchId: active[0].id,
+    });
+    // A failed batch names the lease that ended it. This one is taken and ended in the same write.
+    const ended = firebaseAdminRuntime.Timestamp.fromMillis(
+      Math.max(now(), Math.ceil(timestampMillis(batch.readyAt) as number)),
+    );
+    const nextBatch = assertPublicDeploymentTerminalBatchStructure(
+      {
+        ...batch,
+        status: "failed",
+        leaseToken: randomUUID(),
+        leaseAcquiredAt: ended,
+        predecessorGeneration: pointer.activeGeneration,
+        predecessorDeploymentId: pointer.activeDeploymentId,
+        predecessorCommitSha: pointer.activeCommitSha,
+        mediaManifestDigest: manifest.mediaManifestDigest,
+        failedAt: ended,
+        terminalOutcome: "cancelled",
+        cloudflareEvidenceDigest: publicDeploymentCloudflareEvidenceDigest(
+          { action: "terminal-failure", buildBatchId, outcome: "cancelled" },
+          buildBatchId,
+        ),
+      },
+      buildBatchId,
+    );
+    if (apply) {
+      const timestamp = firebaseAdminRuntime.FieldValue.serverTimestamp();
+      transaction.set(pointerRef, { ...nextPointer, updatedAt: timestamp });
+      transaction.set(batchRef, nextBatch);
+      if (journal?.job) transaction.update(journalRef, { job: null });
+      const audit = {
+        state: "idle",
         activeGeneration: pointer.activeGeneration,
-        batchStatus: "failed",
-        newestEligibleBuildBatchId: active[0].id,
-        journalCleared: Boolean(journal?.job),
-        written: apply,
-        dryRun: !apply,
+        activeDeploymentId: pointer.activeDeploymentId,
       };
-    },
-    apply ? {} : { readOnly: true },
-  );
+      transaction.set(firestore.collection("admin_logs").doc(), {
+        actorUid: "system:public-deployment",
+        actorEmail: null,
+        action: "public-deployment.end-exhausted",
+        target: batchRef.path,
+        before: { ...audit, newestEligibleBuildBatchId: buildBatchId },
+        after: { ...audit, newestEligibleBuildBatchId: active[0].id },
+        source: "stage-cms-publication-cloud-release",
+        timestamp,
+        at: new Date(now()).toISOString(),
+      });
+    }
+    return {
+      queueId,
+      buildBatchId,
+      commitSha,
+      generation: batch.generation,
+      activeGeneration: pointer.activeGeneration,
+      batchStatus: "failed",
+      newestEligibleBuildBatchId: active[0].id,
+      journalCleared: Boolean(journal?.job),
+      written: apply,
+      dryRun: !apply,
+    };
+  };
+  return apply ? firestore.runTransaction(settle) : runReadOnlyTransaction(firestore, settle);
 }
 
 /** Recheck the complete paused release fence in one transaction. The default
@@ -486,92 +482,90 @@ export async function retryCmsPublicationCloudRelease({
     operatorError("The cloud release retry input is invalid");
   const buildBatchId = `cms-${queueId}`;
   const requestRef = firestore.doc(`${cloudReleaseCollection(CLOUD_SERIALIZER_ID)}/${queueId}`);
-  return firestore.runTransaction(
-    async (transaction) => {
-      const [request, batch, pointer, runtime] = (
-        await transaction.getAll(
-          requestRef,
-          firestore.doc(`system/publicDeployment/buildBatches/${buildBatchId}`),
-          firestore.doc("system/publicDeployment"),
-          firestore.doc("system/cmsPublicationRuntime"),
-        )
-      ).map((row) => row.data());
-      if (!request || !batch || !pointer || !runtime) operatorError("A required cloud release document is missing");
-      if (
-        request.schemaVersion !== 1 ||
-        request.queueId !== queueId ||
-        request.buildBatchId !== buildBatchId ||
-        request.runtime?.owner !== "cloudflare" ||
-        request.runtime?.release !== commitSha ||
-        request.commitSha !== commitSha
-      ) {
-        operatorError("The request does not belong to this cloud release");
-      }
-      if (
-        request.status !== "failed" ||
-        request.attempts !== CLOUD_RELEASE_ATTEMPT_LIMIT ||
-        request.nextAttemptAt !== null
-      ) {
-        operatorError("The request is not in the exhausted failed state");
-      }
-      if (
-        typeof request.artifactCheckpointDigest !== "string" ||
-        !/^[a-f0-9]{64}$/.test(request.artifactCheckpointDigest) ||
-        typeof request.inputSha256 !== "string" ||
-        !/^[a-f0-9]{64}$/.test(request.inputSha256)
+  const retire = async (transaction: Transaction) => {
+    const [request, batch, pointer, runtime] = (
+      await transaction.getAll(
+        requestRef,
+        firestore.doc(`system/publicDeployment/buildBatches/${buildBatchId}`),
+        firestore.doc("system/publicDeployment"),
+        firestore.doc("system/cmsPublicationRuntime"),
       )
-        operatorError("The request digests are invalid");
-      if (
-        batch.status !== "ready" ||
-        batch.commitSha !== commitSha ||
-        batch.runtime?.owner !== "cloudflare" ||
-        batch.runtime?.release !== commitSha ||
-        !Number.isSafeInteger(batch.generation) ||
-        batch.generation < 1
-      ) {
-        operatorError("The batch is not ready for this cloud release");
-      }
-      if (
-        pointer.state !== "idle" ||
-        pointer.activeCommitSha !== oldCommitSha ||
-        pointer.newestEligibleBuildBatchId !== buildBatchId ||
-        pointer.newestEligibleGeneration !== batch.generation ||
-        !Number.isSafeInteger(pointer.activeGeneration) ||
-        pointer.activeGeneration < 0 ||
-        pointer.activeGeneration !== batch.reservedAgainstGeneration ||
-        batch.generation <= pointer.activeGeneration
-      ) {
-        operatorError("The pointer is not idle at the old release with this batch eligible");
-      }
-      if (runtime.cloud?.serializerId !== CLOUD_SERIALIZER_ID)
-        operatorError("The runtime does not name this cloud publisher");
-      if (
-        runtime.phase !== "paused" ||
-        runtime.cloud?.phase !== "paused" ||
-        runtime.commitSha !== commitSha ||
-        runtime.cloud?.commitSha !== commitSha
-      ) {
-        operatorError("Both publication phases must be paused at the new release");
-      }
-      const retryAt = now();
-      if (!Number.isSafeInteger(retryAt) || retryAt < 1) operatorError("The retry time is invalid");
-      const after = { status: "pending", attempts: 0, nextAttemptAt: retryAt, failureReason: null };
-      if (apply) transaction.update(requestRef, after);
-      return {
-        queueId,
-        buildBatchId,
-        commitSha,
-        oldCommitSha,
-        generation: batch.generation,
-        activeGeneration: pointer.activeGeneration,
-        before: { status: "failed", attempts: CLOUD_RELEASE_ATTEMPT_LIMIT, nextAttemptAt: null },
-        after,
-        written: apply,
-        dryRun: !apply,
-      };
-    },
-    apply ? {} : { readOnly: true },
-  );
+    ).map((row) => row.data());
+    if (!request || !batch || !pointer || !runtime) operatorError("A required cloud release document is missing");
+    if (
+      request.schemaVersion !== 1 ||
+      request.queueId !== queueId ||
+      request.buildBatchId !== buildBatchId ||
+      request.runtime?.owner !== "cloudflare" ||
+      request.runtime?.release !== commitSha ||
+      request.commitSha !== commitSha
+    ) {
+      operatorError("The request does not belong to this cloud release");
+    }
+    if (
+      request.status !== "failed" ||
+      request.attempts !== CLOUD_RELEASE_ATTEMPT_LIMIT ||
+      request.nextAttemptAt !== null
+    ) {
+      operatorError("The request is not in the exhausted failed state");
+    }
+    if (
+      typeof request.artifactCheckpointDigest !== "string" ||
+      !/^[a-f0-9]{64}$/.test(request.artifactCheckpointDigest) ||
+      typeof request.inputSha256 !== "string" ||
+      !/^[a-f0-9]{64}$/.test(request.inputSha256)
+    )
+      operatorError("The request digests are invalid");
+    if (
+      batch.status !== "ready" ||
+      batch.commitSha !== commitSha ||
+      batch.runtime?.owner !== "cloudflare" ||
+      batch.runtime?.release !== commitSha ||
+      !Number.isSafeInteger(batch.generation) ||
+      batch.generation < 1
+    ) {
+      operatorError("The batch is not ready for this cloud release");
+    }
+    if (
+      pointer.state !== "idle" ||
+      pointer.activeCommitSha !== oldCommitSha ||
+      pointer.newestEligibleBuildBatchId !== buildBatchId ||
+      pointer.newestEligibleGeneration !== batch.generation ||
+      !Number.isSafeInteger(pointer.activeGeneration) ||
+      pointer.activeGeneration < 0 ||
+      pointer.activeGeneration !== batch.reservedAgainstGeneration ||
+      batch.generation <= pointer.activeGeneration
+    ) {
+      operatorError("The pointer is not idle at the old release with this batch eligible");
+    }
+    if (runtime.cloud?.serializerId !== CLOUD_SERIALIZER_ID)
+      operatorError("The runtime does not name this cloud publisher");
+    if (
+      runtime.phase !== "paused" ||
+      runtime.cloud?.phase !== "paused" ||
+      runtime.commitSha !== commitSha ||
+      runtime.cloud?.commitSha !== commitSha
+    ) {
+      operatorError("Both publication phases must be paused at the new release");
+    }
+    const retryAt = now();
+    if (!Number.isSafeInteger(retryAt) || retryAt < 1) operatorError("The retry time is invalid");
+    const after = { status: "pending", attempts: 0, nextAttemptAt: retryAt, failureReason: null };
+    if (apply) transaction.update(requestRef, after);
+    return {
+      queueId,
+      buildBatchId,
+      commitSha,
+      oldCommitSha,
+      generation: batch.generation,
+      activeGeneration: pointer.activeGeneration,
+      before: { status: "failed", attempts: CLOUD_RELEASE_ATTEMPT_LIMIT, nextAttemptAt: null },
+      after,
+      written: apply,
+      dryRun: !apply,
+    };
+  };
+  return apply ? firestore.runTransaction(retire) : runReadOnlyTransaction(firestore, retire);
 }
 
 /** The release runner names the target from its run record and always passes

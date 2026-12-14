@@ -2,6 +2,7 @@
 
 // Source-only host adapter. No trigger, credentials, SDK initialization or network
 // client lives here. Only the reviewed host runner may opt in to delivery.
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { createHash, randomUUID } = require("node:crypto");
 const { ADMIN_ORIGIN, isBugReportId } = require("./bug-report-contract");
 
@@ -588,14 +589,11 @@ function createFirestoreSlackStore(db, { config } = {}) {
   return {
     readSnapshot: async (id) => {
       const [reportRef, deliveryRef] = refs(id);
-      return db.runTransaction(
-        async (transaction) => {
-          const report = await transaction.get(reportRef);
-          const delivery = await transaction.get(deliveryRef);
-          return { record: report.exists ? report.data() : null, delivery: delivery.exists ? delivery.data() : null };
-        },
-        { readOnly: true },
-      );
+      return runReadOnlyTransaction(db, async (transaction) => {
+        const report = await transaction.get(reportRef);
+        const delivery = await transaction.get(deliveryRef);
+        return { record: report.exists ? report.data() : null, delivery: delivery.exists ? delivery.data() : null };
+      });
     },
     changeDelivery: async (id, update) => {
       const [reportRef, deliveryRef] = refs(id);
