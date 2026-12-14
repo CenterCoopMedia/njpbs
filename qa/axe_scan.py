@@ -248,7 +248,9 @@ def open_page(page, url: str) -> tuple[Requests, Exception | None]:
     # Network idle already covers the requests started during navigation. Some
     # of them (the favicon, a module served from memory cache) never report a
     # finish, so only requests started after this point count as in flight.
-    requests.in_flight.clear()
+    # /search/ stops at load, so its in-flight requests (the Pagefind index) stay.
+    if not is_search:
+        requests.in_flight.clear()
     return requests, None
 
 
