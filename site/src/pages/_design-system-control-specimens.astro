@@ -6,7 +6,6 @@
 import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
 import PublicArticle from "../components/PublicArticle.astro";
 import { renderBlock } from "../../../packages/content-core/src/content-render";
-import type { PageBlock } from "../../../packages/content-core/src/content-model";
 import "../../../packages/content-core/src/component-blocks.css";
 import "../styles/data-hub.css";
 
@@ -21,27 +20,33 @@ const ctaRow = renderBlock({
       { label: "Secondary button", href: "#secondary", variant: "secondary" },
     ],
   },
-} as PageBlock);
+});
 
-function controls(context: string): string {
-  const id = (name: string) => `control-specimen-${context}-${name}`;
-  return `${ctaRow}
+// Field ids carry the context name so each label points at its own field.
+const controls = Object.fromEntries(
+  ["article-body", "prose", "data-hub", "dark-frame"].map((context) => {
+    const id = `control-specimen-${context}`;
+    return [
+      context,
+      `${ctaRow}
 <p><a href="#link">Text link</a> <a class="btn btn--text" href="#text">Text button</a></p>
 <p>
   <button class="btn btn--primary" type="button">Primary action</button>
   <button class="btn btn--ghost" type="button">Secondary action</button>
   <button class="btn btn--primary" type="button" disabled>Disabled action</button>
 </p>
-<p><label for="${id("text")}">Text field</label> <input id="${id("text")}" type="text" placeholder="Placeholder text" /></p>
-<p><label for="${id("area")}">Text area</label> <textarea id="${id("area")}" rows="2">Typed text</textarea></p>
+<p><label for="${id}-text">Text field</label> <input id="${id}-text" type="text" placeholder="Placeholder text" /></p>
+<p><label for="${id}-area">Text area</label> <textarea id="${id}-area" rows="2">Typed text</textarea></p>
 <p>
-  <label for="${id("select")}">Select</label>
-  <select id="${id("select")}"><option>First option</option><option>Second option</option></select>
+  <label for="${id}-select">Select</label>
+  <select id="${id}-select"><option>First option</option><option>Second option</option></select>
 </p>
-<p><input id="${id("check")}" type="checkbox" checked /> <label for="${id("check")}">Checkbox</label></p>
-<p><input id="${id("radio")}" type="radio" name="${id("radio")}" checked /> <label for="${id("radio")}">Radio</label></p>
-<p><label for="${id("off")}">Disabled field</label> <input id="${id("off")}" type="text" value="Unavailable" disabled /></p>`;
-}
+<p><input id="${id}-check" type="checkbox" checked /> <label for="${id}-check">Checkbox</label></p>
+<p><input id="${id}-radio" type="radio" name="${id}-radio" checked /> <label for="${id}-radio">Radio</label></p>
+<p><label for="${id}-off">Disabled field</label> <input id="${id}-off" type="text" value="Unavailable" disabled /></p>`,
+    ];
+  }),
+);
 
 const dataHubControls = `<p>
   <a class="button button--primary" href="#data-primary">Data hub primary</a>
@@ -61,19 +66,19 @@ const dataHubControls = `<p>
   noindex
 >
   <PublicArticle title="Control specimens" description="Controls inside a CMS Page body.">
-    <section data-control-context="article-body" set:html={controls("article-body")} />
+    <section data-control-context="article-body" set:html={controls["article-body"]} />
   </PublicArticle>
   <section class="prose" data-control-context="prose">
     <h2>Prose</h2>
-    <Fragment set:html={controls("prose")} />
+    <Fragment set:html={controls["prose"]} />
   </section>
   <section class="data-hub" data-control-context="data-hub">
     <h2>Data hub</h2>
-    <Fragment set:html={controls("data-hub") + dataHubControls} />
+    <Fragment set:html={controls["data-hub"] + dataHubControls} />
   </section>
   <section class="cms-hero-surface" data-control-context="dark-frame">
     <h2>Dark frame</h2>
-    <Fragment set:html={controls("dark-frame")} />
+    <Fragment set:html={controls["dark-frame"]} />
   </section>
 </PublicSiteLayout>
 
