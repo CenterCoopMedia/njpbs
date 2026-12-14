@@ -1,3 +1,4 @@
+import { isEnglishPostPath } from "./post-slugs.ts";
 import { postCardImage } from "./post-card-image.ts";
 import { contentLink, contentLinkMetadata } from "./content-link.ts";
 import { postCoverageLabelId } from "./coverage-label-id.ts";
@@ -36,7 +37,7 @@ export function adaptHomeStationPosts(
       !homeSourceText(value.postId, 128) ||
       !homeSourceText(value.title, 300) ||
       !homeSourceText(value.path, 2048) ||
-      !/^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(value.path) ||
+      !isEnglishPostPath(value.path) ||
       !Number.isSafeInteger(value.sourceVersion) ||
       Number(value.sourceVersion) < 1 ||
       !Array.isArray(value.credits) ||

@@ -1,5 +1,5 @@
 "use strict";
-const { isPostRouteSlug, postPathForMetadata } = require("./post-slug-contract");
+const { isPostRouteSlug, postPathFor } = require("./post-slug-contract");
 const {
   projectPublishedCmsSettings,
   SITE_NAVIGATION_SETTINGS_ID,
@@ -62,12 +62,13 @@ function publishedChromePageIds(settings) {
     ]),
   ].sort();
 }
-function contentLinkDirectoryEntry(path, document) {
+// contract: the active renderer's Post capability (no-build-post-ownership.js).
+function contentLinkDirectoryEntry(path, document, contract) {
   const metadata = document.published?.metadata;
   if (metadata?.contentLinkMode !== "custom" || require("./content-link").contentLinkError(metadata)) return [];
   const normalPath = path.startsWith("cmsPosts/")
     ? metadata.type === "post" && isPostRouteSlug(metadata.slug)
-      ? postPathForMetadata(metadata)
+      ? postPathFor(metadata, contract)
       : null
     : require("./public-page-contract").publicPagePath(path.slice("cmsPages/".length), metadata);
   return normalPath
@@ -82,7 +83,7 @@ function contentLinkDirectoryEntry(path, document) {
       ]
     : [];
 }
-function projectPublishedContentLinks(records, now) {
+function projectPublishedContentLinks(records, now, contract) {
   return [...records].flatMap(([path, document]) => {
     if (
       !/^cms(?:Posts|Pages)\//.test(path) ||
@@ -104,7 +105,7 @@ function projectPublishedContentLinks(records, now) {
       Date.parse(document.published.publishedAt) > now.getTime()
     )
       return [];
-    return contentLinkDirectoryEntry(path, document);
+    return contentLinkDirectoryEntry(path, document, contract);
   });
 }
 function projectPublishedChromeRecords(records, now, options) {
@@ -159,7 +160,7 @@ function projectPublishedChromeRecords(records, now, options) {
   if (new Set(navigationPages.map((page) => page.path)).size !== navigationPages.length) {
     throw Object.assign(new Error("Published content is unavailable"), { readerCode: "reader_ambiguous_route" });
   }
-  const contentLinks = projectPublishedContentLinks(records, now);
+  const contentLinks = projectPublishedContentLinks(records, now, options?.postCapability);
   const coverageLabels = settings.find((setting) => setting.id === "coverage-labels");
   return {
     ...(contentLinks.length ? { contentLinks } : {}),

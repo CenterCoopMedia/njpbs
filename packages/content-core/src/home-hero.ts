@@ -5,6 +5,7 @@ import { isCoverageLabelId } from "./coverage-label-id.ts";
 import { isCalendarDay } from "./editorial-dates.ts";
 import { parsePublishInstant } from "./publish-instant.ts";
 import { safeHref } from "./safe-href.ts";
+import { postPathKey } from "./post-slugs.ts";
 import { visibleLayoutBlocks, type LayoutBlock } from "./content-layout.ts";
 import { embedPlayer, xVideoLink } from "./embed-player.ts";
 import { spotlightStoryImage } from "./spotlight-image.mjs";
@@ -354,7 +355,10 @@ export function resolveHomeHero(
             : undefined;
           // Native withdrawal is verified. Rotating provider-feed absence keeps the saved copy.
           if (item.source === "cms_posts" && !source) return [];
-          const nativePost = sources.find((card) => card.source === "cms_posts" && card.href === item.href);
+          // A typed Post address of either section finds the same Post.
+          const nativePost = sources.find(
+            (card) => card.source === "cms_posts" && postPathKey(card.href) === postPathKey(item.href),
+          );
           const datedSource = source ?? nativePost;
           const creditedSource =
             item.source === "cms_posts" || !item.href.trim() || source?.href === item.href ? source : nativePost;
@@ -431,8 +435,8 @@ export function resolveHomeHero(
       return { ...card, href, ...(watch ? { actionLabel: HOME_HERO_WATCH_ACTION } : {}) };
     })
     .filter((card) => {
-      if (!card.title.trim() || !homeHeroHref(card.href) || seen.has(card.href)) return false;
-      seen.add(card.href);
+      if (!card.title.trim() || !homeHeroHref(card.href) || seen.has(postPathKey(card.href))) return false;
+      seen.add(postPathKey(card.href));
       return true;
     })
     .slice(0, limit)

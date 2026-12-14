@@ -315,6 +315,13 @@ describe("public artifact inventory receipt", () => {
     expect(receipt([spotlight]).families.find(({ collection }) => collection === "cmsPosts")?.artifacts).toMatchObject([
       { documentId: "post-two", canonicalPath: "/njspotlight/spotlight-post/" },
     ]);
+    // A renderer before the section retained labeled Posts under /posts/; one Post
+    // never mixes sections.
+    expect(
+      receipt([
+        { ...spotlight, canonicalPath: "/posts/spotlight-post/", aliases: ["/posts/old-spotlight-post/"] },
+      ]).families.find(({ collection }) => collection === "cmsPosts")?.artifacts,
+    ).toMatchObject([{ documentId: "post-two", canonicalPath: "/posts/spotlight-post/" }]);
     expect(() => receipt([{ ...spotlight, canonicalPath: "/posts/spotlight-post/" }])).toThrow(/invalid/i);
     expect(() => receipt([{ ...post, canonicalPath: "/njspotlight/current-post/" }])).toThrow(/invalid/i);
     expect(() =>

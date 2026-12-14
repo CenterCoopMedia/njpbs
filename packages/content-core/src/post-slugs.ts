@@ -82,14 +82,39 @@ export function postRoutePath(slug: string, spotlight: boolean): string {
   return spotlight ? `${SPOTLIGHT_POST_ROUTE_BASE}${slug}/` : `/posts/${slug}/`;
 }
 
-/** The canonical address of a Post from its published metadata. */
-export function postPathForMetadata(metadata: {
-  slug?: unknown;
-  spotlightNews?: unknown;
-  spotlightArchive?: unknown;
-}): string {
+/** The route capability this renderer declares in its release seal. */
+export const RENDERED_POST_ROUTES = { spotlightRouteVersion: 1 } as const;
+
+/** A labeled Post is in the Spotlight section only for a renderer whose
+ * contract declares spotlightRouteVersion 1; an older renderer keeps every
+ * Post at /posts/ and never receives an address it cannot serve. */
+export function spotlightRouteFor(
+  contract: { spotlightRouteVersion?: unknown } | null | undefined,
+  metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown } | null | undefined,
+): boolean {
+  return contract?.spotlightRouteVersion === 1 && isSpotlightPostRoute(metadata);
+}
+
+/** The canonical address of a Post for the renderer that serves it. */
+export function postPathFor(
+  metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown },
+  contract: { spotlightRouteVersion?: unknown } | null,
+): string {
+  if (contract === undefined) throw new Error("A Post address needs the active renderer contract");
   // postRoutePath refuses anything that is not a Post route slug.
-  return postRoutePath(metadata.slug as string, isSpotlightPostRoute(metadata));
+  return postRoutePath(metadata.slug as string, spotlightRouteFor(contract, metadata));
+}
+
+/** The section of a stored Post address. A labeled Post is at /njspotlight/ for a
+ * renderer that declares the section and at /posts/ in contexts and receipts that
+ * an older renderer retained; an unlabeled Post is only at /posts/. */
+export function storedPostSection(
+  metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown } | null | undefined,
+  storedPath: unknown,
+): boolean {
+  return (
+    isSpotlightPostRoute(metadata) && typeof storedPath === "string" && storedPath.startsWith(SPOTLIGHT_POST_ROUTE_BASE)
+  );
 }
 
 /** Every address that resolves to a slug: its canonical one and the one that redirects. */
@@ -102,6 +127,21 @@ export function postRoutePaths(slug: string): string[] {
 export function postSlugForPath(path: string): string | undefined {
   const match = /^(?:(\/es)?\/posts|\/njspotlight)\/([^/]+)\/$/.exec(path);
   if (match && isServerMintableSlugShape(match[2])) return match[1] ? `es/${match[2]}` : match[2];
+}
+
+/**
+ * One key for a Post in either section. Content saves /posts/ or /njspotlight/
+ * addresses, so matching a saved address to a page compares these keys.
+ */
+export function postPathKey(path: string): string {
+  const slug = postSlugForPath(path);
+  return slug ? postRoutePath(slug, false) : path;
+}
+
+/** True for the canonical address of an English Post in either section. */
+export function isEnglishPostPath(path: unknown): path is string {
+  const slug = typeof path === "string" ? postSlugForPath(path) : undefined;
+  return slug !== undefined && !isSpanishPostSlug(slug);
 }
 
 /** Longest slug the writer may MINT, matching the author-slug bound. */

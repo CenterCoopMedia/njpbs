@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ContextType } from "react";
 import { ContentShelfPicker, ContentShelfSources } from "./ContentShelfPicker";
+import { postPathKey } from "../../../packages/content-core/src/post-slugs";
 import { ActionControl } from "./ui/ActionControl";
 import "./BannerPageExclusions.css";
 
@@ -71,7 +72,7 @@ export function BannerPageExclusions({
             additionalPages={LISTING_PAGES}
             onAdd={(card) => {
               const href = card.href;
-              if (typeof href !== "string" || paths.includes(href)) {
+              if (typeof href !== "string" || paths.some((path) => postPathKey(path) === postPathKey(href))) {
                 setNotice("That page is already selected.");
                 return;
               }

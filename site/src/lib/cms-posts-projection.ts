@@ -73,7 +73,8 @@ import { projectDatasetFigures } from "./dataset-figures-projection.ts";
 import { routesOf } from "./slug-routes.ts";
 import {
   POST_PUBLIC_ROUTE_BASE,
-  postPathForMetadata,
+  postPathFor,
+  RENDERED_POST_ROUTES,
   postRoutePaths,
   postSlugForPath,
   isPostRouteSlug,
@@ -553,7 +554,7 @@ export function projectCmsPost(
     slug: metadata.slug,
     previousSlugs: routableRedirects,
     locale: typeof metadata.locale === "string" && metadata.locale !== "" ? metadata.locale : "en",
-    path: postPathForMetadata(metadata),
+    path: postPathFor(metadata, RENDERED_POST_ROUTES),
     ...(spanish ? { editionOf: metadata.editionOf as string } : {}),
     ...contentLinkMetadata(metadata as unknown as Record<string, unknown>),
     title: metadata.title,

@@ -1,7 +1,7 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { isPostRouteSlug } = require("./post-slug-contract");
+const { isPostRouteSlug, isSpotlightPostRoute } = require("./post-slug-contract");
 const {
   validateState: validatePostState,
   validateCapability,
@@ -130,6 +130,17 @@ async function readNoBuildPostCapability({ firestore, transaction }) {
   return validateCapability((await readSnapshot(firestore.doc(CAPABILITY_PATH), transaction)).data());
 }
 
+// An unlabeled Post is at /posts/ under any renderer, so only a labeled Post's
+// address needs the active renderer contract. One factory reads it at most once.
+function postRouteContracts({ firestore, transaction }) {
+  let read;
+  return async (metadata) => {
+    if (!(Array.isArray(metadata) ? metadata : [metadata]).some(isSpotlightPostRoute)) return null;
+    read ??= readNoBuildPostCapability({ firestore, transaction }).then((capability) => capability ?? null);
+    return read;
+  };
+}
+
 async function findNoBuildPostOwnersForSlug({ firestore, transaction, slug }) {
   const owners = await listNoBuildPostOwners({ firestore, transaction, slug });
   // A retained static Post can change its published slug before its next code
@@ -157,6 +168,7 @@ async function listNoBuildPostStatesInTransaction(input) {
 }
 
 module.exports = {
+  postRouteContracts,
   LEGACY_STATE_PATH,
   OWNER_COLLECTION,
   CAPABILITY_PATH,

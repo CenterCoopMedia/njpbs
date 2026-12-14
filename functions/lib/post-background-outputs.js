@@ -13,7 +13,7 @@ const {
 const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-const { isPostRouteSlug, postPathForMetadata, postSlugForPath } = require("./post-slug-contract");
+const { isPostRouteSlug, postRoutePath, postSlugForPath } = require("./post-slug-contract");
 const { collectPublishedMediaUsage, MediaUsageError } = require("./media-usage");
 const { publiclyVisible } = require("./public-video-references");
 const { cloudBillingPaused } = require("./no-build-cloud-work");
@@ -145,7 +145,9 @@ function dependency(document) {
       meaningfulUpdatedAt: metadata.meaningfulUpdatedAt ?? null,
     },
     taxonomyDigest: digest([metadata.categories ?? [], metadata.tags ?? []]),
-    canonicalPath: postPathForMetadata(metadata),
+    // Section-neutral: routes match by slug (validateGenerationInput), and the
+    // task identity stays the same beside any renderer.
+    canonicalPath: postRoutePath(metadata.slug, false),
   };
 }
 

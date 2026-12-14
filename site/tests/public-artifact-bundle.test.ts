@@ -581,6 +581,45 @@ describe("public artifact bundle", () => {
     expect(() => assertPublicArtifactBundle(bundle)).toThrow(/coverage is invalid/);
   });
 
+  it("reads a labeled Post at either section, as a renderer before the Spotlight section retained it", () => {
+    const labeled = { type: "post", slug: "spotlight-story", spotlightNews: true };
+    const withPost = (metadata: Record<string, unknown>, section: string) => ({
+      ...emptyBundle(),
+      posts: [
+        {
+          postId: "post-one",
+          sourceVersion: 3,
+          ...metadata,
+          path: `/${section}/${metadata.slug}/`,
+          previousSlugs: ["old"],
+        },
+      ],
+      receipt: createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [
+          {
+            kind: "post",
+            documentId: "post-one",
+            sourceVersion: 3,
+            canonicalPath: `/${section}/${metadata.slug}/`,
+            aliases: [`/${section}/old/`],
+            publishedSnapshot: { blocks: [], metadata, sourceVersion: 3 },
+          },
+        ],
+        programs: [],
+        authors: [],
+        settings: [],
+      }),
+    });
+
+    expect(assertPublicArtifactBundle(withPost(labeled, "posts")).posts[0].path).toBe("/posts/spotlight-story/");
+    expect(assertPublicArtifactBundle(withPost(labeled, "njspotlight")).posts[0].path).toBe(
+      "/njspotlight/spotlight-story/",
+    );
+    expect(() => withPost({ type: "post", slug: "station-story" }, "njspotlight")).toThrow(/invalid/i);
+  });
+
   it("lets every artifact loader consume an empty exact bundle without Firestore", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "njpbs-bundle-loader-"));
     directories.push(directory);

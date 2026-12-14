@@ -1,5 +1,5 @@
 import { isPublishable } from "./publish-gate.ts";
-import { postPathForMetadata } from "./post-slugs.ts";
+import { postRoutePath } from "./post-slugs.ts";
 import { editorialSortInstant } from "./editorial-dates.ts";
 // Boundary helpers for the existing aggregate refresh's Spotlight input.
 import {
@@ -188,7 +188,9 @@ export function projectReportingPost(
     return parseReportingStory({
       source: "posts",
       id,
-      href: `https://njpbs.org${postPathForMetadata(data)}`,
+      // Saved into the Data Hub: the section-neutral address, which every
+      // renderer resolves (one that serves the Spotlight section answers a 301).
+      href: `https://njpbs.org${postRoutePath(data.slug as string, false)}`,
       title: data.title,
       publishedAt: new Date(at).toISOString(),
       ...(byline && byline.length <= 300 ? { byline } : {}),

@@ -2,12 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { contentVersion } = require("./content-version");
-const {
-  isPostRouteSlug,
-  isServerMintableSlugShape,
-  isSpanishPostSlug,
-  postPathForMetadata,
-} = require("./post-slug-contract");
+const { isPostRouteSlug, isServerMintableSlugShape, isSpanishPostSlug, postPathFor } = require("./post-slug-contract");
 const { parsePublishInstant } = require("./publish-instant");
 const { publiclyVisible } = require("./public-video-references");
 const { contentLink } = require("./content-link");
@@ -57,7 +52,7 @@ function alternatePostId(id, metadata) {
   return isLinkedSpanishPost(id, metadata) ? metadata.editionOf : spanishPostEditionId(id);
 }
 
-function visibleEditionPath(document, id, now) {
+function visibleEditionPath(document, id, now, contract) {
   if (!document?.published || !publiclyVisible(document)) return undefined;
   const { sourceVersion, publishedAt, metadata } = document.published;
   const instant = parsePublishInstant(publishedAt);
@@ -71,16 +66,17 @@ function visibleEditionPath(document, id, now) {
     return undefined;
   if (!isPostRouteSlug(metadata.slug) || (isSpanishPostSlug(metadata.slug) && !isLinkedSpanishPost(id, metadata)))
     return undefined;
-  const path = postPathForMetadata(metadata);
+  const path = postPathFor(metadata, contract);
   return contentLink(metadata, path).external ? undefined : path;
 }
 
-function visibleAlternatePath(postId, metadata, alternateId, alternate, now) {
+// contract: the active renderer's Post capability (no-build-post-ownership.js).
+function visibleAlternatePath(postId, metadata, alternateId, alternate, now, contract) {
   const alternateMetadata = alternate?.published?.metadata;
   const linked = isLinkedSpanishPost(postId, metadata)
     ? metadata.editionOf === alternateId && isServerMintableSlugShape(alternateMetadata?.slug)
     : isLinkedSpanishPost(alternateId, alternateMetadata) && alternateMetadata.editionOf === postId;
-  return linked ? visibleEditionPath(alternate, alternateId, now) : undefined;
+  return linked ? visibleEditionPath(alternate, alternateId, now, contract) : undefined;
 }
 
 module.exports = {

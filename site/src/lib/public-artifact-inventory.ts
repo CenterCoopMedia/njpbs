@@ -13,9 +13,9 @@ import {
   type PublicPageDefinition,
 } from "../../../packages/content-core/src/public-pages.ts";
 import {
-  isSpotlightPostRoute,
   postSlugForPath,
   SPOTLIGHT_POST_ROUTE_BASE,
+  storedPostSection,
 } from "../../../packages/content-core/src/post-slugs.ts";
 import {
   publicRouteBaseForRecordKind,
@@ -721,7 +721,8 @@ export function createPublicArtifactInventoryReceipt({
           typeof snapshot.metadata.slug === "string" &&
           snapshot.metadata.slug.startsWith("es/")
             ? "/es/posts/"
-            : content.kind === "post" && isSpotlightPostRoute(snapshot.metadata as Record<string, unknown>)
+            : content.kind === "post" &&
+                storedPostSection(snapshot.metadata as Record<string, unknown>, content.canonicalPath)
               ? SPOTLIGHT_POST_ROUTE_BASE
               : publicRouteBaseForRecordKind(content.kind);
         if (
