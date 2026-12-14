@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it } from "vitest";
-import { cp, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,12 +47,12 @@ it("loads one Functions Firestore SDK in the actual compiled preview runtime wit
     recursive: true,
   });
   await buildPreviewRuntime(root);
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    [
-      "--input-type=module",
-      "--eval",
-      `
+  // The probe runs from a file, as the container entrypoint does. Node's --eval defines a global
+  // `module`, which hid a bundled CommonJS module.exports that throws in the container.
+  const probe = path.join(root, "probe.mjs");
+  await writeFile(
+    probe,
+    `
     import { createRequire } from "node:module";
     const require = createRequire(new URL("./functions/package.json", "file://" + process.cwd() + "/"));
     globalThis.fetch = () => { throw Error("Import must not make network requests"); };
@@ -61,9 +61,12 @@ it("loads one Functions Firestore SDK in the actual compiled preview runtime wit
     console.log(JSON.stringify({ entry: typeof runtime.serveCmsPreviewCloud, loaded,
       expected: require.resolve("firebase-admin/firestore"), apps: require("firebase-admin/app").getApps().length }));
   `,
-    ],
-    { cwd: root, env: { PATH: "/usr/bin:/bin" }, timeout: 10_000 },
   );
+  const { stdout } = await promisify(execFile)(process.execPath, [probe], {
+    cwd: root,
+    env: { PATH: "/usr/bin:/bin" },
+    timeout: 10_000,
+  });
   const result = JSON.parse(stdout);
   expect(result.entry).toBe("function");
   expect(result.loaded).toEqual([result.expected]);
