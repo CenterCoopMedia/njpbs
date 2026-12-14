@@ -202,10 +202,12 @@ describe('actual Smithy HTTP and body deadlines',()=>{
   },{maxAttempts:1,requestHandler:{connectionTimeout:50,requestTimeout:35,throwOnRequestTimeout:true}});
  });
  it('bounds request and retries with one storage abort deadline',async()=>{
+  // Smithy has no request or socket timeout here, so only the storage deadline can end the stalled read.
+  // Without it the call never settles; runner speed does not decide the result (#327).
   let requests=0;await localS3(()=>{requests++;},async client=>{
-   const store=createVideoTranscriptByokStorage(config,{s3:client,assertBillingEnabledFn:async()=>{},ioTimeoutMs:70});
-   const start=Date.now();await expect(store.prepareInput(fixture())).rejects.toThrow('byok_storage_unavailable');expect(Date.now()-start).toBeLessThan(500);
-  });expect(requests).toBeGreaterThan(0);expect(requests).toBeLessThanOrEqual(2);
+   const store=createVideoTranscriptByokStorage(config,{s3:client,assertBillingEnabledFn:async()=>{},ioTimeoutMs:1000});
+   await expect(store.prepareInput(fixture())).rejects.toThrow('byok_storage_unavailable');
+  },{requestHandler:{}});expect(requests).toBeGreaterThan(0);expect(requests).toBeLessThanOrEqual(2);
  });
  it('destroys a stalled MP4 body after headers before provider input can hang',async()=>{
   await localS3((req,res)=>{res.writeHead(200,{'content-type':'video/mp4','content-length':'12','x-amz-version-id':'web-v1'});res.write('hello');},async client=>{
@@ -223,8 +225,17 @@ describe('actual Smithy HTTP and body deadlines',()=>{
  it('caps work by remaining lease and refuses an expired lease before HTTP',async()=>{
   const send=vi.fn();const clock=()=>10000;const store=createVideoTranscriptByokStorage(config,{s3:{send},assertBillingEnabledFn:async()=>{},clock});
   await expect(store.prepareInput({...fixture(),leaseUntil:11000})).rejects.toThrow('byok_storage_unavailable');expect(send).not.toHaveBeenCalled();
-  await localS3(()=>{},async client=>{const bounded=createVideoTranscriptByokStorage(config,{s3:client,assertBillingEnabledFn:async()=>{},ioTimeoutMs:200});const start=Date.now();
-   await expect(bounded.prepareInput({...fixture(),leaseUntil:Date.now()+1040})).rejects.toThrow();expect(Date.now()-start).toBeLessThan(500);
-  });
+  // 40 ms of lease remain after the one-second reserve. The injected clock and fake timers fix that
+  // budget, so the read must end at 40 ms, well before the 200 ms I/O limit (#327).
+  vi.useFakeTimers();
+  try{
+   let sent;const arrived=new Promise(resolve=>{sent=resolve;});
+   const stalled={send:(command,{abortSignal})=>{sent();return new Promise((resolve,reject)=>abortSignal.addEventListener('abort',()=>reject(abortSignal.reason)));}};
+   const bounded=createVideoTranscriptByokStorage(config,{s3:stalled,assertBillingEnabledFn:async()=>{},ioTimeoutMs:200,clock});
+   let outcome;bounded.prepareInput({...fixture(),leaseUntil:11040}).then(()=>{outcome='resolved';},error=>{outcome=error;});
+   await arrived;
+   await vi.advanceTimersByTimeAsync(39);expect(outcome).toBeUndefined();
+   await vi.advanceTimersByTimeAsync(1);expect(outcome).toBeInstanceOf(Error);expect(outcome.message).toContain('byok_storage_unavailable');
+  }finally{vi.useRealTimers();}
  });
 });
