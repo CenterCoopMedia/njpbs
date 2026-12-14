@@ -557,6 +557,11 @@ transaction (`functions/plugins.js`, `remove`):
 - Each of its connections, with every `configurations` row, moves under one removal record in
   `cmsPluginRemovals/<id>`. That record keeps the whole install record, the time and the admin. A new install of
   the same id reuses the connection paths, so the rows cannot stay at the live path.
+- An archived connection keeps the pending feed's `pendingCommit` and `pendingDigest`, not its `pendingData`,
+  because a pending feed can hold a whole dataset release. In the host test an archived connection is 1,207 bytes
+  and a `configurations` row is 405 bytes. Paused connections from earlier versions stay, so the count has no
+  fixed cap, but 1,000 connections with five rows each come to about 3.2 MB, below Firestore's 10 MiB limit for
+  one commit.
 - Version records (`cmsPluginVersions`), published dataset releases and audit entries stay where they are.
   Public data keeps drawing the last approved release, as it does when the plugin is off.
 - The audit log records `plugin.remove` with the repository, the repository id and the removal record path.

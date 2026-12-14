@@ -371,7 +371,10 @@ async function remove({ firestore, actor, request, now }) {
     });
     connections.forEach((row, index) => {
       const archived = removal.collection("connections").doc(row.id);
-      transaction.create(archived, row.data());
+      // A pending feed can hold a whole dataset release, so the archive keeps its commit and digest
+      // only, which keeps the one commit small (docs/cms/plugins.md, "Remove a plugin", gives the bound).
+      const { pendingData, ...connection } = row.data();
+      transaction.create(archived, { ...connection, pendingCommit: pendingData?.commit ?? null });
       for (const configuration of configurations[index]) {
         transaction.create(archived.collection("configurations").doc(configuration.id), configuration.data());
         transaction.delete(configuration.ref);

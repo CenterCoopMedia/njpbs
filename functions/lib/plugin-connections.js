@@ -409,7 +409,13 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
   const blocked = await datasetHold({ firestore, transaction, dataset });
   if (blocked) return hold(blocked[0], "dataset", blocked[1] === true);
   const passed = { lastHoldReason: null, holdKind: null, ...clearFailure(connection, feed) };
-  if (digest === connection.lastGoodDigest) {
+  const releaseId = hash(JSON.stringify([pluginId, datasetKey, feed.commit])).slice(0, 32);
+  // A connection made again after a plugin removal (functions/plugins.js, remove) starts with no last good
+  // digest, so its first feed can derive a release this commit already published with the same data.
+  const alreadyPublic =
+    digest === connection.lastGoodDigest ||
+    (await transaction.get(datasetRef.collection("releases").doc(releaseId))).data()?.approvedDigest === digest;
+  if (alreadyPublic) {
     // The public release already holds this data: approval publishes nothing new.
     return awaitingApproval
       ? { outcome: { pendingApproval: true }, fields: { ...passed, pendingData: feed, pendingDigest: digest } }
@@ -419,6 +425,7 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
             ...passed,
             pendingData: null,
             pendingDigest: null,
+            lastGoodDigest: digest,
             lastGoodGeneratedAt: feed.generatedAt,
             lastGoodCommit: feed.commit,
           },
@@ -427,7 +434,6 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
   if (feed.release.changeKind !== "new_release")
     throw new DatasetError("A correction needs staff review in Boardwalk.", 409);
   const actorUid = `system:plugin:${pluginId}`;
-  const releaseId = hash(JSON.stringify([pluginId, datasetKey, feed.commit])).slice(0, 32);
   const { refresh } = await writeApprovedRelease({
     firestore,
     transaction,
