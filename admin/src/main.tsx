@@ -8,6 +8,7 @@ import { initConsoleCapture } from "./lib/console-capture";
 import { installClientErrorReports } from "./lib/client-error-reports";
 import { publishPerfProbe } from "./lib/perf-receipts";
 import { politeAnnouncer } from "./lib/polite-announcer";
+import { installPrototypeReadOnly } from "./lib/prototype-read-only";
 import "./styles.css";
 
 // The receipt module marks bootstrap when it is evaluated, which is before any instrumented
@@ -15,6 +16,7 @@ import "./styles.css";
 // lease-release control required to measure a real reload without leaving a stale courtesy lock.
 publishPerfProbe();
 initConsoleCapture();
+installPrototypeReadOnly();
 installClientErrorReports();
 
 const root = document.getElementById("root");

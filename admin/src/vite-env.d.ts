@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_CMS_HOME_LAYOUTS_ENABLED?: string;
   readonly VITE_PUBLIC_SITE_ORIGIN?: string;
   readonly VITE_CMS_DEPLOYMENT_ENVIRONMENT?: string;
+  /** #1490 temporary review build: refuse every production write. */
+  readonly VITE_PROTOTYPE_READ_ONLY?: string;
   readonly VITE_CMS_PREVIEW_ENABLED?: string;
   readonly VITE_CMS_STUDIO_CONFIGURATION?: string;
   readonly VITE_FIREBASE_API_KEY?: string;
