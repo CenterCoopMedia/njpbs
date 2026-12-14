@@ -105,6 +105,10 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
     if (body.action === "request") return { request: { id: "+new:staff", subject: null, pluginName: null, note: "x", requestedByName: null,
       requestedAt: "2026-12-03T09:00:00Z" } };
     if (body.action === "enable") return { plugin: { ...status(true, []).plugin } };
+    if (body.action === "remove") {
+      plugins.splice(0);
+      return { removed: { pluginId: "data-hub", removalId: "removal-1" } };
+    }
     if (body.action === "pause" && mocks.failPause) throw new Error("Reload the plugin before changing it.");
     return { connection: connection({}) };
   });
@@ -339,6 +343,22 @@ describe("install preview and staff requests", () => {
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     expect(within(detail).getByRole("status")).toHaveTextContent("Off. An admin turns plugins on. Use Ask an admin to request it.");
     expect(within(detail).queryByText(/Turn the plugin on before/)).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Remove plugin" })).toBeNull();
+  });
+
+  it("confirms before an admin removes a plugin, then returns to the library without it", async () => {
+    serve([status(true, [connection({})])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    fireEvent.click(within(detail).getByRole("button", { name: "Remove plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove Data Hub?" });
+    expect(dialog).toHaveTextContent("Its published data stays on the site.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove plugin" }));
+    await waitFor(() => expect(calls("remove")).toHaveLength(1));
+    expect(calls("remove")[0][2]).toEqual({ action: "remove", pluginId: "data-hub", baseVersion: 4 });
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Data Hub" })).toBeNull());
+    await waitFor(() => expect(calls("list").length).toBeGreaterThan(1));
+    expect(document.querySelector('[data-plugin-id="data-hub"]')).toBeNull();
   });
 
   it("lets a publisher ask an admin for a new plugin or to turn one on", async () => {

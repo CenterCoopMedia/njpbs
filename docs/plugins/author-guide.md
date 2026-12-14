@@ -547,7 +547,7 @@ Six checks run on each new version. Boardwalk runs checks 1 to 4 and 6 on the ar
 
 A changed schema file for an existing dataset does not wait for an admin. Staff connect that dataset again, then approve its next feed (section 7).
 
-A move to another repository is a new install. Removing a permission, a dataset, a screen or an embed does not wait.
+A move to another repository is a new install. An admin first selects **Remove plugin** on the plugin's page in Boardwalk, which frees its id and keeps a record of the old install and its connections. The admin then installs the same id from the new repository's release, and staff connect its datasets and approve its first feed again (`docs/cms/plugins.md`, "Remove a plugin"). Removing a permission, a dataset, a screen or an embed does not wait.
 
 ## 13. Checklist
 

@@ -155,6 +155,9 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
         generatedAt: value.generatedAt,
         release: value.data,
         binding: {
+          // A removed id can be installed again from another repository at the same version, schema and
+          // connection revision, so the binding also names the repository the feed was read from.
+          repositoryId: plugin.repositoryId,
           versionId: plugin.activeVersionId,
           schemaDigest: pinned.digest,
           configRevision: connection.configRevision,

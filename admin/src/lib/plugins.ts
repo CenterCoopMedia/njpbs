@@ -211,6 +211,7 @@ export interface PluginApi {
   requests(): Promise<PluginRequestList>;
   dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;
   setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
+  remove(input: { pluginId: string; baseVersion: number }): Promise<void>;
   connect(input: {
     pluginId: string;
     datasetKey: string;
@@ -264,6 +265,7 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
       request<{ plugin: PluginRecord }>({ action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(
         (result) => result.plugin,
       ),
+    remove: (input) => request<{ removed: unknown }>({ action: "remove", ...input }, true).then(() => undefined),
     connect: (input) =>
       request<{ connection: PluginConnection }>({ action: "connect", ...input }, true).then(
         (result) => result.connection,

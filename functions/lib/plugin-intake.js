@@ -412,6 +412,15 @@ function moveActivePointer({ firestore, transaction, plugin, versionId, actorUid
 }
 
 const STALE_BASE = { activate: false, reason: "Another version became active. Run intake again." };
+// A removed plugin's id can be installed again from another repository (functions/plugins.js, remove),
+// so a build or review that started under the old install must not activate under the new one.
+const OTHER_REPOSITORY = { activate: false, reason: "This version came from another repository. Run intake again." };
+const staleVersion = (version, plugin) =>
+  version.repositoryId !== plugin.repositoryId
+    ? OTHER_REPOSITORY
+    : version.build?.baseVersionId !== plugin.activeVersionId
+      ? STALE_BASE
+      : null;
 const versionState = (version) => ({
   checksPassed: version.build.passed === true,
   accessIncrease: version.build.accessIncrease,
@@ -420,7 +429,8 @@ const versionState = (version) => ({
 
 /** Whether a version can activate now, from its record and the install. */
 function versionActivation(version, plugin) {
-  if (version.build?.baseVersionId !== plugin.activeVersionId) return STALE_BASE;
+  const stale = staleVersion(version, plugin);
+  if (stale) return stale;
   return pluginActivation(versionState(version), {
     enabled: plugin.enabled,
     requireVersionApproval: plugin.requireVersionApproval === true,
@@ -429,7 +439,8 @@ function versionActivation(version, plugin) {
 
 /** Whether an admin may activate a version by hand: the same base, checks and review, without the access and per-version holds. */
 function manualVersionActivation(version, plugin) {
-  if (version.build?.baseVersionId !== plugin.activeVersionId) return STALE_BASE;
+  const stale = staleVersion(version, plugin);
+  if (stale) return stale;
   return manualPluginActivation(versionState(version), { enabled: plugin.enabled });
 }
 

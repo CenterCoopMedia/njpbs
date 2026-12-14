@@ -5,6 +5,7 @@ import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import firebase from "../../functions/lib/firebase.js";
 import plugins from "../../functions/plugins.js";
 import pluginConnections from "../../functions/lib/plugin-connections.js";
+import pluginIntake from "../../functions/lib/plugin-intake.js";
 import pluginFeeds from "../../functions/plugin-feeds.js";
 import pluginFeed from "../../functions/lib/plugin-feed.js";
 import datasetRefresh from "../../functions/dataset-refresh.js";
@@ -66,7 +67,7 @@ const plugin = async () => (await db.doc("cmsPlugins/data-hub").get()).data();
 async function feed(release, commit = randomUUID().replaceAll("-", "").padEnd(40, "0")) {
   const [record, current] = await Promise.all([plugin(), connection()]);
   const version = (await db.doc(`cmsPluginVersions/${record.activeVersionId}`).get()).data();
-  return { commit, generatedAt: stamp(), release, binding: { versionId: record.activeVersionId, schemaDigest: version.schemas.electricity.digest,
+  return { commit, generatedAt: stamp(), release, binding: { repositoryId: record.repositoryId, versionId: record.activeVersionId, schemaDigest: version.schemas.electricity.digest,
     configRevision: current.configRevision } };
 }
 const publish = async value => publishConnectedRelease({ firestore: db, pluginId: "data-hub", datasetKey: "electricity", feed: value, now: new Date().toISOString() });
@@ -719,5 +720,108 @@ describe("connecting a dataset checks it against the template schema", () => {
     expect(moved.status, moved.body.error).toBe(200);
     // Another dataset with the release that no longer matches is still refused.
     expect((await connect(await approvedDataset(templateRelease(inUnit("percent"))), 3)).status).toBe(409);
+  });
+});
+
+describe("removing a plugin", () => {
+  const OLD = "example-org/old-hub", NEW = "example-org/new-hub", NEXT = "b".repeat(40);
+  const moving = () => ({ ...manifest(), id: "moving-hub", name: "Moving hub" });
+  const connect = (datasetId, baseVersion) => call({ action: "connect", pluginId: "moving-hub", datasetKey: "electricity", datasetId, baseVersion });
+  const remove = (baseVersion, actor) => call({ action: "remove", pluginId: "moving-hub", baseVersion }, actor);
+  const live = connectionRef(db, "moving-hub", "electricity");
+  const FEED_COMMIT = "f".repeat(40);
+  async function movingFeed() {
+    const record = (await db.doc("cmsPlugins/moving-hub").get()).data();
+    const version = (await db.doc(`cmsPluginVersions/${record.activeVersionId}`).get()).data();
+    return { commit: FEED_COMMIT, generatedAt: stamp(), release: templateFeed.data, binding: { repositoryId: record.repositoryId, versionId: record.activeVersionId,
+      schemaDigest: version.schemas.electricity.digest, configRevision: (await live.get()).data().configRevision } };
+  }
+  const publishMoving = async () => publishConnectedRelease({ firestore: db, pluginId: "moving-hub", datasetKey: "electricity", feed: await movingFeed(), now: new Date().toISOString() });
+  const approve = async () => call({ action: "approve", pluginId: "moving-hub", datasetKey: "electricity", pendingDigest: (await live.get()).data().pendingDigest, baseVersion: 1 });
+
+  it("archives the install and its connections for admins only, frees the id and refuses the old repository's nudges", async () => {
+    files = { ...files, [`https://api.github.com/repos/${OLD}`]: { id: 5151, full_name: OLD, default_branch: "main" },
+      [`https://api.github.com/repos/${NEW}`]: { id: 6262, full_name: NEW, default_branch: "main" },
+      [`https://raw.githubusercontent.com/${OLD}/${COMMIT}/boardwalk-plugin.json`]: moving(),
+      [`https://raw.githubusercontent.com/${OLD}/${COMMIT}/schemas/electricity.json`]: templateSchema,
+      [`https://raw.githubusercontent.com/${NEW}/${NEXT}/boardwalk-plugin.json`]: moving(),
+      [`https://raw.githubusercontent.com/${NEW}/${NEXT}/schemas/electricity.json`]: templateSchema };
+    const empty = `plugin-${randomUUID()}`;
+    await db.doc(`cmsDatasets/${empty}`).set({ title: "Empty dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1, state: "approved",
+      archived: false, approvedReleaseId: null, updatedBy: adminAccount.uid, updatedAt: new Date().toISOString() });
+    const install = (repository, commit, repositoryId) => call({ action: "install", repository, commit, repositoryId, screenAudience: "admin", baseVersion: 0 });
+    expect((await install(OLD, COMMIT, 5151)).status).toBe(200);
+    expect((await call({ action: "enable", pluginId: "moving-hub", baseVersion: 1 })).status).toBe(200);
+    const first = await connect(empty, 0);
+    expect(first.status, first.body.error).toBe(200);
+    expect(await publishMoving()).toEqual({ pendingApproval: true });
+    const published = await approve();
+    expect(published.status, published.body.error).toBe(200);
+    const releaseId = published.body.publication.releaseId;
+    expect(releaseId).toEqual(expect.any(String));
+    // A held feed waits on the connection with its whole release.
+    await live.update({ pendingData: { ...(await movingFeed()), commit: NEXT }, pendingDigest: "d".repeat(64) });
+    expect((await install(NEW, NEXT, 6262)).status).toBe(409);
+
+    expect((await remove(2, contributor)).status).toBe(403);
+    expect((await remove(1)).status).toBe(409);
+    const removed = await remove(2);
+    expect(removed.status, removed.body.error).toBe(200);
+    expect((await remove(2)).status).toBe(404);
+
+    // The install and its connection leave the live paths; the removal record keeps both, with the configuration rows.
+    expect((await db.doc("cmsPlugins/moving-hub").get()).exists).toBe(false);
+    expect((await live.get()).exists).toBe(false);
+    expect((await live.collection("configurations").get()).size).toBe(0);
+    const record = db.doc(`cmsPluginRemovals/${removed.body.removed.removalId}`);
+    expect((await record.get()).data()).toMatchObject({ pluginId: "moving-hub", connectionCount: 1, removedBy: adminAccount.uid,
+      plugin: { repository: OLD, repositoryId: 5151, enabled: true } });
+    // The archive keeps the pending feed's commit and digest, not its release, so it stays small.
+    const archived = (await record.collection("connections").doc(live.id).get()).data();
+    expect(archived).toMatchObject({ config: { datasetId: empty }, pendingCommit: NEXT, pendingDigest: "d".repeat(64) });
+    expect(archived).not.toHaveProperty("pendingData");
+    expect(Buffer.byteLength(JSON.stringify(archived))).toBeLessThan(2048);
+    expect((await record.collection("connections").doc(live.id).collection("configurations").doc("1").get()).exists).toBe(true);
+    expect((await db.doc(`cmsPluginVersions/moving-hub-${COMMIT}`).get()).exists).toBe(true);
+    const audit = (await db.collection("admin_logs").where("target", "==", "cmsPlugins/moving-hub").where("action", "==", "plugin.remove").get()).docs;
+    expect(audit.map(row => row.data().after)).toEqual([{ removal: record.path, connections: 1 }]);
+
+    // The old repository's workflow no longer reaches Boardwalk.
+    const oldToken = githubToken({ repository: OLD, repository_id: "5151", workflow_ref: `${OLD}/.github/workflows/data.yml@refs/heads/main` });
+    expect((await nudge(COMMIT, oldToken, { plugin: "moving-hub", dataset: "electricity", commit: COMMIT })).status).toBe(403);
+
+    // The same id installs from another repository and connects again at the reused connection path.
+    const again = await install(NEW, NEXT, 6262);
+    expect(again.status, again.body.error).toBe(200);
+    expect(again.body.plugin).toMatchObject({ repository: NEW, repositoryId: 6262, enabled: false, version: 1 });
+    expect((await call({ action: "enable", pluginId: "moving-hub", baseVersion: 1 })).status).toBe(200);
+    const reconnected = await connect(empty, 0);
+    expect(reconnected.status, reconnected.body.error).toBe(200);
+    expect(reconnected.body.connection).toMatchObject({ configRevision: 1, config: { datasetId: empty } });
+
+    // A feed read from the old repository while the move happened goes back to validation, even when its
+    // version, schema and connection revision match the new install.
+    const late = await movingFeed();
+    expect(await publishConnectedRelease({ firestore: db, pluginId: "moving-hub", datasetKey: "electricity",
+      feed: { ...late, binding: { ...late.binding, repositoryId: 5151 } }, now: new Date().toISOString() })).toEqual({ revalidate: true });
+
+    // The first feed after the move names the release the old install published with the same data:
+    // approval publishes nothing new instead of failing on the existing release.
+    expect(await publishMoving()).toEqual({ pendingApproval: true });
+    const reapproved = await approve();
+    expect(reapproved.status, reapproved.body.error).toBe(200);
+    expect(reapproved.body.publication).toEqual({ unchanged: true });
+    expect((await db.doc(`cmsDatasets/${empty}`).get()).data().approvedReleaseId).toBe(releaseId);
+    // Staff see the adopted release as publishing, not as a connection waiting for its first feed.
+    const adopted = (await call({ action: "status", pluginId: "moving-hub" })).body.connections[0];
+    expect(adopted).toMatchObject({ lastGoodAt: expect.any(String) });
+
+    // A version built or reviewed under the old install does not activate under the new one, even on the same base.
+    const plugin = (await db.doc("cmsPlugins/moving-hub").get()).data();
+    const oldVersion = { ...(await db.doc(`cmsPluginVersions/moving-hub-${COMMIT}`).get()).data(),
+      build: { baseVersionId: plugin.activeVersionId, passed: true, accessIncrease: false }, review: { verdict: "approve" } };
+    const otherRepository = { activate: false, reason: "This version came from another repository. Run intake again." };
+    expect(pluginIntake.versionActivation(oldVersion, plugin)).toEqual(otherRepository);
+    expect(pluginIntake.manualVersionActivation(oldVersion, plugin)).toEqual(otherRepository);
   });
 });

@@ -96,6 +96,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "plugin.install": "Plugin installed at a pinned commit",
   "plugin.enable": "Plugin turned on",
   "plugin.disable": "Plugin turned off",
+  "plugin.remove": "Plugin removed",
   "plugin.request": "Asked an admin about a plugin",
   "plugin.request.dismiss": "Plugin request cleared",
   "plugin.version.build": "Plugin build received",

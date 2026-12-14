@@ -84,6 +84,7 @@ const REQUEST_FIELDS = Object.freeze({
   dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"],
   disable: ["pluginId", "baseVersion"],
+  remove: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
   approve: ["pluginId", "datasetKey", "pendingDigest", "baseVersion"],
   pause: ["pluginId", "datasetKey", "baseVersion"],
@@ -340,6 +341,73 @@ async function setEnabled({ firestore, actor, request, now }) {
   });
 }
 
+// Remove (docs/cms/plugins.md, "Remove a plugin"): an admin turns a plugin off and frees its id, so the
+// same id can be installed again, from another repository too. The install record, its connections
+// and their configuration rows move to one removal record, because a new install of the id reuses the
+// connection paths. Version records, published dataset releases and the audit log stay where they are.
+const PLUGIN_REMOVALS = "cmsPluginRemovals";
+
+async function remove({ firestore, actor, request, now }) {
+  const ref = firestore.doc(`${PLUGINS}/${request.pluginId}`);
+  const removal = firestore.collection(PLUGIN_REMOVALS).doc();
+  return firestore.runTransaction(async (transaction) => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const before = (await transaction.get(ref)).data();
+    if (!before) fail("This plugin is not installed.", 404);
+    if (before.version !== request.baseVersion) fail("This plugin changed. Reload it before continuing.", 409);
+    const connections = (
+      await transaction.get(firestore.collection(PLUGIN_CONNECTIONS).where("pluginId", "==", before.id))
+    ).docs;
+    const configurations = await Promise.all(
+      connections.map(async (row) => (await transaction.get(row.ref.collection("configurations"))).docs),
+    );
+    // Build requests sit under the install path, and a new install at a shared commit reads them as its own.
+    const intakeRequests = (await transaction.get(ref.collection("intakeRequests"))).docs;
+    transaction.create(removal, {
+      schemaVersion: 1,
+      pluginId: before.id,
+      plugin: before,
+      connectionCount: connections.length,
+      removedAt: now,
+      removedBy: actor.uid,
+    });
+    connections.forEach((row, index) => {
+      const archived = removal.collection("connections").doc(row.id);
+      // A pending feed can hold a whole dataset release, so the archive keeps its commit and digest
+      // only, which keeps the one commit small (docs/cms/plugins.md, "Remove a plugin", gives the bound).
+      const { pendingData, ...connection } = row.data();
+      transaction.create(archived, { ...connection, pendingCommit: pendingData?.commit ?? null });
+      for (const configuration of configurations[index]) {
+        transaction.create(archived.collection("configurations").doc(configuration.id), configuration.data());
+        transaction.delete(configuration.ref);
+      }
+      transaction.delete(row.ref);
+    });
+    for (const row of intakeRequests) {
+      transaction.create(removal.collection("intakeRequests").doc(row.id), row.data());
+      transaction.delete(row.ref);
+    }
+    transaction.delete(ref);
+    transaction.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntry({
+        actorUid: actor.uid,
+        action: "plugin.remove",
+        target: ref.path,
+        before: {
+          version: before.version,
+          enabled: before.enabled,
+          repository: before.repository,
+          repositoryId: before.repositoryId,
+          activeVersionId: before.activeVersionId,
+        },
+        after: { removal: removal.path, connections: connections.length },
+      }),
+    );
+    return { removed: { pluginId: before.id, removalId: removal.id } };
+  });
+}
+
 // A plugin, its active version and its connections. Only the active version: the staff read of held
 // and failed versions belongs to the plugin page's later slice (docs/cms/plugins.md, item 7).
 async function readStatus({ firestore, transaction, plugin, version }) {
@@ -366,6 +434,7 @@ const PLUGIN_ACTIVITY = Object.freeze({
   "plugin.install": "Installed",
   "plugin.enable": "Turned on",
   "plugin.disable": "Turned off",
+  "plugin.remove": "Removed",
   "plugin.connection.approve": "First feed approved",
   "plugin.data.publish": "Feed published",
 });
@@ -557,7 +626,8 @@ async function checkUpdate({ firestore, actor, request, fetchImpl }) {
 
 /** Where intake stands with a version: none, failed, reviewing, rejected, stale (built on another base) or ready. */
 function buildState(version, plugin) {
-  if (!version?.build) return { state: "none", reason: null };
+  // A record from the repository of a removed install is no build for this one (see remove).
+  if (!version?.build || version.repositoryId !== plugin.repositoryId) return { state: "none", reason: null };
   if (version.build.passed !== true) return { state: "failed", reason: null };
   if (!version.review) return { state: "reviewing", reason: null };
   if (version.review.verdict !== "pass") return { state: "rejected", reason: null };
@@ -956,6 +1026,7 @@ const ACTIONS = {
   dismissRequest,
   enable: setEnabled,
   disable: setEnabled,
+  remove,
   activate,
   applyUpdate: activate,
   checkUpdate,
