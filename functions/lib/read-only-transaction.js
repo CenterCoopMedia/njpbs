@@ -30,7 +30,7 @@ function observedTransaction(transaction) {
     get(target, key) {
       const value = Reflect.get(target, key, target);
       if (typeof value !== "function") return value;
-      if (!READS.has(key)) return value.bind(target);
+      if (typeof key !== "string" || !READS.has(key)) return value.bind(target);
       return (...args) => {
         try {
           return value.apply(target, args);
@@ -43,12 +43,12 @@ function observedTransaction(transaction) {
 }
 
 /**
- * Run `read` in a read-only Firestore transaction.
- * @template T
+ * Run `read` in a read-only Firestore transaction. The result is typed as
+ * Firestore's untyped runTransaction result, as at the callers before #289.
  * @param {{ runTransaction: Function }} firestore
- * @param {(transaction: any) => Promise<T> | T} read
+ * @param {(transaction: any) => any} read
  * @param {{ readTime?: unknown, maxAttempts?: number }} [options]
- * @returns {Promise<T>}
+ * @returns {Promise<any>}
  */
 function runReadOnlyTransaction(firestore, read, options = {}) {
   return firestore.runTransaction((transaction) => read(observedTransaction(transaction)), {
