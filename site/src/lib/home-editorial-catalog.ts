@@ -92,6 +92,7 @@ export function createHomeEditorialCatalog(
     .sort((a, b) => (b.sortInstant ?? 0) - (a.sortInstant ?? 0) || a.postId.localeCompare(b.postId));
   // Retain still-published saved selections outside the recent picker window.
   // Rule-based shelves keep chronological order after this bounded admission.
+  // The pool is bounded by count, not bytes, as on main; #1500 tracks a byte bound.
   const postCards = homePostPool(
     sortedPosts.flatMap(
       (post) => adaptHomeStationPosts({ status: "ready", checkedAt: cutoffAt, posts: [post] }, { cutoffAt }).cards,
