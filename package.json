@@ -27,6 +27,7 @@
     "admin:test:related": "npm run test:related -w njpbs-admin --",
     "admin:test:shard:1": "npm run test:shard:1 -w njpbs-admin --",
     "admin:test:shard:2": "npm run test:shard:2 -w njpbs-admin --",
+    "admin:test:shard:3": "npm run test:shard:3 -w njpbs-admin --",
     "admin:test:visual": "npm run test:visual -w njpbs-admin",
     "admin:test:visual:update": "npm run test:visual:update -w njpbs-admin",
     "preadmin:e2e:local": "node scripts/prepare-emulator-env.mjs",
