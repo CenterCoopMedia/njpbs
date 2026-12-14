@@ -439,7 +439,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.video-viewer-workspace[data-sheets] > .video-workspace-tabs,
+.video-viewer-workspace[data-ui="proposed"][data-sheets][data-stacked] > .video-workspace-tabs,
 .video-viewer-workspace[data-sheets] > .video-viewer-resize {
   display: none;
 }
