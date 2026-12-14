@@ -116,7 +116,7 @@ describe("Site navigation settings", () => {
     const skeleton = container.querySelector("[data-skeleton]");
     expect(skeleton).toHaveAttribute("aria-busy", "true");
     expect(skeleton?.querySelector(".skeleton-region-shapes")).toHaveAttribute("aria-hidden", "true");
-    expect(skeleton?.querySelectorAll(".site-nav-area:first-child .site-nav-item")).toHaveLength(7);
+    expect(skeleton?.querySelectorAll(".site-nav-area:first-child .site-nav-item")).toHaveLength(8);
     expect(skeleton?.querySelectorAll(".site-nav-column")).toHaveLength(4);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
 
@@ -225,21 +225,21 @@ describe("Site navigation settings", () => {
 
   it("moves a header link with focus on the moved item and announces the move", async () => {
     await renderPanel();
-    expect(headerLabels().slice(0, 3)).toEqual(["Live", "Watch on demand", "Schedule"]);
+    expect(headerLabels().slice(0, 3)).toEqual(["Live", "On demand", "Schedule"]);
 
     const down = within(headerArea()).getByRole("button", { name: "Move down, Live" });
     down.focus();
     fireEvent.click(down);
 
-    expect(headerLabels().slice(0, 3)).toEqual(["Watch on demand", "Live", "Schedule"]);
+    expect(headerLabels().slice(0, 3)).toEqual(["On demand", "Live", "Schedule"]);
     await waitFor(() =>
       expect(document.activeElement).toBe(
         within(headerArea()).getByRole("button", { name: "Move down, Live" }),
       ),
     );
-    expect(screen.getByText("Moved Live to position 2 of 7 in the header.")).toBeInTheDocument();
+    expect(screen.getByText("Moved Live to position 2 of 8 in the header.")).toBeInTheDocument();
 
-    const up = within(headerArea()).getByRole("button", { name: "Move up, Watch on demand" });
+    const up = within(headerArea()).getByRole("button", { name: "Move up, On demand" });
     expect(up).toBeDisabled();
     const firstUp = within(headerArea()).getByRole("button", { name: "Move up, Live" });
     firstUp.focus();
@@ -313,8 +313,8 @@ describe("Site navigation settings", () => {
       } : link),
     };
     await renderPanel({ load: vi.fn(async () => documentResponse(values)) });
-    openHeaderLink("Watch on demand");
-    const checkbox = linkInspector().getByRole("checkbox");
+    openHeaderLink("On demand");
+    const checkbox = linkInspector().getByRole("checkbox", { name: /External site/ });
     const address = linkInspector().getByRole("textbox", { name: "Web address" });
     expect(checkbox).toBeChecked();
     fireEvent.change(address, { target: { value: "" } });
@@ -331,8 +331,8 @@ describe("Site navigation settings", () => {
     "clears and disables the new-tab flag when switching to %s",
     async (choice) => {
       const props = await renderPanel();
-      openHeaderLink("Watch on demand");
-        const checkbox = linkInspector().getByRole("checkbox");
+      openHeaderLink("On demand");
+        const checkbox = linkInspector().getByRole("checkbox", { name: /External site/ });
       expect(checkbox).toBeChecked();
       expect(checkbox).toBeEnabled();
       const target = linkInspector().getByRole("combobox", { name: "Links to" });
@@ -366,14 +366,36 @@ describe("Site navigation settings", () => {
     };
     const props = await renderPanel({ load: vi.fn(async () => documentResponse(values)) });
     const label = openHeaderLink("Live");
-    expect(linkInspector().getByRole("checkbox")).toBeDisabled();
-    expect(linkInspector().getByRole("checkbox")).not.toBeChecked();
+    expect(linkInspector().getByRole("checkbox", { name: /External site/ })).toBeDisabled();
+    expect(linkInspector().getByRole("checkbox", { name: /External site/ })).not.toBeChecked();
     fireEvent.change(label, { target: { value: "Watch live" } });
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(props.save).toHaveBeenCalledTimes(1));
     const saved = vi.mocked(props.save).mock.calls[0][0].values;
     expect(saved.header[0].external).toBe(false);
     expect(saved.footer[0].links[0].external).toBe(false);
+  });
+
+  it("sets and clears the NJ Spotlight style on a header link", async () => {
+    const props = await renderPanel();
+    openHeaderLink("Live");
+    const spotlight = linkInspector().getByRole("checkbox", { name: /NJ Spotlight style/ });
+    expect(spotlight).not.toBeChecked();
+    fireEvent.click(spotlight);
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(props.save).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(props.save).mock.calls[0][0].values.header[0].accent).toBe("spotlight");
+
+    openHeaderLink("NJ Spotlight");
+    const seeded = linkInspector().getByRole("checkbox", { name: /NJ Spotlight style/ });
+    expect(seeded).toBeChecked();
+    fireEvent.click(seeded);
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(props.save).toHaveBeenCalledTimes(2));
+    const spotlightLink = vi.mocked(props.save).mock.calls[1][0].values.header.find(
+      ({ id }) => id === "nj-spotlight-news",
+    );
+    expect(spotlightLink).not.toHaveProperty("accent");
   });
 
   it("counts label bytes", async () => {

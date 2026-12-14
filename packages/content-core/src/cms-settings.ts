@@ -277,11 +277,17 @@ export type SiteNavigationTarget =
   | { readonly type: "launch"; readonly key: SiteNavigationLaunchKey }
   | { readonly type: "href"; readonly href: string };
 
+// A header link style staff can set. "spotlight" draws the NJ Spotlight News
+// link and its underline in green, so the newsroom reads as its own section.
+export const SITE_NAVIGATION_ACCENTS = Object.freeze(["spotlight"] as const);
+export type SiteNavigationAccent = (typeof SITE_NAVIGATION_ACCENTS)[number];
+
 export interface SiteNavigationLink {
   readonly id: string;
   readonly label: string;
   readonly target: SiteNavigationTarget;
   readonly external: boolean;
+  readonly accent?: SiteNavigationAccent;
 }
 
 export interface SiteNavigationColumn {
@@ -314,15 +320,17 @@ function deepFreeze<T>(value: T): T {
 export const DEFAULT_SITE_NAVIGATION: SiteNavigationSettingsValues = deepFreeze({
   header: [
     { id: "live", label: "Live", target: { type: "page", pageId: "live" }, external: false },
-    { id: "watch-on-demand", label: "Watch on demand", target: { type: "launch", key: "pbsVideo" }, external: true },
+    { id: "watch-on-demand", label: "On demand", target: { type: "launch", key: "pbsVideo" }, external: true },
     { id: "schedule", label: "Schedule", target: { type: "page", pageId: "schedule" }, external: false },
-    { id: "posts", label: "Posts", target: { type: "route", key: "postsIndex" }, external: false },
     {
       id: "nj-spotlight-news",
-      label: "NJ Spotlight News",
+      label: "NJ Spotlight",
       target: { type: "href", href: "https://www.njspotlightnews.org/" },
       external: true,
+      accent: "spotlight",
     },
+    { id: "shows", label: "Shows", target: { type: "href", href: "/programs/" }, external: false },
+    { id: "posts", label: "Posts", target: { type: "route", key: "postsIndex" }, external: false },
     { id: "kids", label: "Kids", target: { type: "page", pageId: "kids" }, external: false },
     { id: "support", label: "Support", target: { type: "page", pageId: "support" }, external: false },
   ],
@@ -936,7 +944,7 @@ export function safeNavigationHref(raw: unknown): string | null {
 
 const SITE_NAVIGATION_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SITE_NAVIGATION_HASH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const LINK_FIELDS: ReadonlySet<string> = new Set(["id", "label", "target", "external"]);
+const LINK_FIELDS: ReadonlySet<string> = new Set(["id", "label", "target", "external", "accent"]);
 const COLUMN_FIELDS: ReadonlySet<string> = new Set(["id", "heading", "links"]);
 const PAGE_TARGET_FIELDS: ReadonlySet<string> = new Set(["type", "pageId", "hash"]);
 const KEY_TARGET_FIELDS: ReadonlySet<string> = new Set(["type", "key"]);
@@ -1015,6 +1023,9 @@ function navigationLinkError(link: unknown, path: string, labelMaxBytes: number,
   }
   if (typeof link.external !== "boolean") {
     return `${path}.external must be a boolean`;
+  }
+  if (link.accent !== undefined && !(SITE_NAVIGATION_ACCENTS as readonly unknown[]).includes(link.accent)) {
+    return `${path}.accent is invalid`;
   }
   const targetError = navigationTargetError(link.target, hrefMaxBytes);
   return targetError ? `${path}.${targetError}` : null;
@@ -1150,6 +1161,7 @@ function cloneNavigationLink(link: SiteNavigationLink): SiteNavigationLink {
     label: link.label,
     target: cloneNavigationTarget(link.target),
     external: link.external && navigationTargetAllowsNewTab(link.target),
+    ...(link.accent ? { accent: link.accent } : {}),
   };
 }
 

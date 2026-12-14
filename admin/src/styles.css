@@ -2474,6 +2474,11 @@
   gap: var(--space-3);
 }
 
+.site-nav-preview-spotlight {
+  text-decoration: underline 2px var(--cms-brand-green);
+  text-underline-offset: 0.3em;
+}
+
 .site-nav-preview[data-width="phone"] .site-nav-preview-header ul {
   display: grid;
   width: 100%;
