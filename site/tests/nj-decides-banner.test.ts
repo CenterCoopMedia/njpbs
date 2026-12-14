@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { electionBannerExcluded, electionBannerWindow } from "../../packages/content-core/src/nj-decides-banner";
-import { mountHomepageBannerSchedule } from "../src/lib/homepage-banner-dom";
+import { homepageBannerWindow } from "../../packages/content-core/src/homepage-banner-window";
+import { SCHEDULE_SCRIPT } from "../../packages/content-core/src/schedule-script";
 import { projectChrome } from "../src/lib/published-post-shadow";
 import { renderNjDecidesBand } from "../../packages/content-core/src/nj-decides-render";
 
@@ -28,24 +29,65 @@ describe("election banner schedule and public context", () => {
     }
     expect(electionBannerWindow({ enabled: true, njDecides: true }, Date.parse(start)).visible).toBe(true);
   });
-  it("starts and ends an already-open cached page and rechecks a restored tab", () => {
+  // Run the inline script as the page does: once after each scheduled element,
+  // sharing one page object.
+  const schedule = (...windows: { startsAt?: string; endsAt?: string }[]) => {
+    const page: Record<string, unknown> = {};
+    const run = new Function("document", "window", "addEventListener", SCHEDULE_SCRIPT);
+    return windows.map((window) => {
+      const element = document.createElement("aside");
+      if (window.startsAt !== undefined) element.dataset.startsAt = window.startsAt;
+      if (window.endsAt !== undefined) element.dataset.endsAt = window.endsAt;
+      document.body.append(element);
+      const shim = {
+        currentScript: { previousElementSibling: element },
+        get hidden() {
+          return document.hidden;
+        },
+        addEventListener: document.addEventListener.bind(document),
+      };
+      run(shim, page, globalThis.addEventListener.bind(globalThis));
+      return element;
+    });
+  };
+  it("applies the server window rule as each element is parsed", () => {
+    vi.useFakeTimers();
+    const windows = [
+      { startsAt: start, endsAt: end },
+      { startsAt: start },
+      { endsAt: end },
+      {},
+      { startsAt: "bad", endsAt: end },
+      { startsAt: start, endsAt: "2026-11-04" },
+      { startsAt: end, endsAt: start },
+      { startsAt: start, endsAt: start },
+    ];
+    for (const now of [Date.parse(start) - 1, Date.parse(start), Date.parse(end) - 1, Date.parse(end)]) {
+      vi.setSystemTime(now);
+      document.body.innerHTML = "";
+      expect(schedule(...windows).map((element) => !element.hidden)).toEqual(
+        windows.map((window) => homepageBannerWindow({ enabled: true, ...window }, now).visible),
+      );
+    }
+  });
+  it("hands a spot to the next booking in one pass and rechecks a restored tab", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse(start) - 1000);
-    const element = document.createElement("aside");
-    element.dataset.startsAt = start;
-    element.dataset.endsAt = end;
-    document.body.append(element);
-    const stop = mountHomepageBannerSchedule(element);
-    expect(element.hidden).toBe(true);
+    const later = "2026-11-04T09:00:00.000Z";
+    const [first, second] = schedule(
+      { startsAt: "2026-11-01T00:00:00.000Z", endsAt: start },
+      { startsAt: start, endsAt: later },
+    );
+    expect([first.hidden, second.hidden]).toEqual([false, true]);
+    expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(1000);
-    expect(element.hidden).toBe(false);
-    vi.advanceTimersByTime(Date.parse(end) - Date.parse(start));
-    expect(element.hidden).toBe(true);
+    expect([first.hidden, second.hidden]).toEqual([true, false]);
+    vi.advanceTimersByTime(Date.parse(later) - Date.parse(start));
+    expect([first.hidden, second.hidden]).toEqual([true, true]);
+    expect(vi.getTimerCount()).toBe(0);
     vi.setSystemTime(Date.parse(start) + 1000);
     window.dispatchEvent(new Event("pageshow"));
-    expect(element.hidden).toBe(false);
-    stop();
-    expect(vi.getTimerCount()).toBe(0);
+    expect([first.hidden, second.hidden]).toEqual([true, false]);
   });
   it("carries the frozen election setting through shared Page and Post chrome", () => {
     const published = {

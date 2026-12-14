@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "fixed",
+  "title": "Underwriting starts and ends on time on every page",
+  "body": "A story, Home or Posts page that a reader opens after a booking's start or end time now shows the right booking as the page appears, even when the page was published before that time. The next booking takes the same place, so the page does not jump. The Home announcement and the election banner follow their schedules the same way.",
+  "prs": []
+}

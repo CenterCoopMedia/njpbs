@@ -1,0 +1,46 @@
+// Shows or hides the element just before it by its data-starts-at and
+// data-ends-at, with homepageBannerWindow's rule (inclusive start, exclusive
+// end; a bad or empty window hides). It runs inline after each scheduled
+// element (underwriting bookings, the Home announcement, the election banner),
+// so a cached page served after a boundary paints the right state at once and
+// nothing below the element moves when a deferred module loads. The first copy
+// on a page keeps one list and one timer, so every element changes in the same
+// pass at a boundary: a booking that ends hands its place to the next booking
+// in the same frame. Both policies allow the script by hash.
+export const SCHEDULE_SCRIPT = `(function () {
+  var element = document.currentScript.previousElementSibling;
+  var page = window.njpbsSchedule;
+  if (!page) {
+    var timer;
+    var instant = function (value) {
+      if (value === undefined) return undefined;
+      var parsed = Date.parse(value);
+      return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : NaN;
+    };
+    page = window.njpbsSchedule = { elements: [] };
+    page.update = function () {
+      clearTimeout(timer);
+      var now = Date.now();
+      var next;
+      page.elements.forEach(function (node) {
+        var start = instant(node.dataset.startsAt);
+        var end = instant(node.dataset.endsAt);
+        var valid = !Number.isNaN(start) && !Number.isNaN(end) && !(start !== undefined && end !== undefined && start >= end);
+        node.hidden = !(valid && (start === undefined || now >= start) && (end === undefined || now < end));
+        if (!valid) return;
+        [start, end].forEach(function (time) {
+          if (time !== undefined && time > now && (next === undefined || time < next)) next = time;
+        });
+      });
+      if (next !== undefined) timer = setTimeout(page.update, Math.min(2147483647, Math.max(1, next - now)));
+    };
+    addEventListener('pageshow', page.update);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) page.update();
+    });
+  }
+  page.elements.push(element);
+  page.update();
+})();`;
+
+export const SCHEDULE_SCRIPT_HASH = "sha256-8N3Wq7CU48V6tpbeXV5eJHu9WoV4T5ayqFZhcx0dRYg=";
