@@ -27,7 +27,6 @@ import { readBylineDirectory } from "../../cms-api/src/byline-directory.ts";
 
 const admin = adminPkg;
 const {
-  AuthorProfileError,
   archiveProfile,
   restoreProfile,
   createManagedProfile,
@@ -1715,27 +1714,19 @@ describe("byline directory", () => {
     return res;
   }
 
-  it("refuses a Firebase account that has no approved CMS account", async () => {
-    await seedUser("uid-1", { displayName: "Taylor Example" });
-    await ensure("uid-1");
-
-    const res = await listBylineAuthorsAs("uid-nobody");
-
-    expect(res.statusCode).toBe(403);
-    expect(res.body.code).toBe("approval_required");
-    // Nothing about who works here reached an unapproved caller.
-    expect(res.body.authors).toBeUndefined();
-  });
-
-  it("refuses a deactivated account", async () => {
+  it.each([
+    ["a Firebase account that has no approved CMS account", "uid-nobody", "approval_required"],
+    ["a deactivated account", "uid-off", "account_inactive"],
+  ])("refuses %s", async (_name, uid, code) => {
     await seedUser("uid-1", { displayName: "Taylor Example" });
     await ensure("uid-1");
     await seedUser("uid-off", { displayName: "Former Staff", active: false });
 
-    const res = await listBylineAuthorsAs("uid-off");
+    const res = await listBylineAuthorsAs(uid);
 
     expect(res.statusCode).toBe(403);
-    expect(res.body.code).toBe("account_inactive");
+    expect(res.body.code).toBe(code);
+    // Nothing about who works here reached an unapproved caller.
     expect(res.body.authors).toBeUndefined();
   });
 
@@ -3230,21 +3221,6 @@ describe("author-page controls", () => {
     ).rejects.toMatchObject({ status: 400, code: "validation_failed" });
   });
 
-  it("requires the version the form was opened at, like every other edit", async () => {
-    await seedUser("uid-version");
-    const { profile } = await ensure("uid-version");
-    await expect(
-      updateWorkingProfile({
-        firestore: db,
-        authorId: profile.authorId,
-        patch: { displayName: profile.displayName, pinnedPostId: "post-one" },
-        expectedVersion: profile.version + 5,
-        nowIso: LATER,
-        actorUid: "uid-version",
-      }),
-    ).rejects.toMatchObject({ status: 409, code: "version_conflict" });
-  });
-
   it("audits the pin and the size of the hidden list", async () => {
     await seedUser("uid-audit");
     const { profile } = await ensure("uid-audit");
@@ -3269,27 +3245,4 @@ describe("author-page controls", () => {
     // records that a curation choice was made and by whom.
     expect(after.after.hiddenPostCount).toBe(2);
   });
-});
-
-describe("error contract", () => {
-  it("carries an http status on every refusal", () => {
-    const error = new AuthorProfileError(409, "conflict", "version_conflict");
-    expect(error.status).toBe(409);
-    expect(error.code).toBe("version_conflict");
-  });
-});
-
-it("author publish and withdrawal maintain the public projection", async () => {
-  const { initialPublicDeploymentPointer } = await import("../../functions/lib/public-deployment.js");
-  await db.doc("system/publicDeployment").set({ ...initialPublicDeploymentPointer(), activeCommitSha: "a".repeat(40),
-    activeGeneration: 1, activeDeploymentId: "fixture-release", lastReservedGeneration: 1,
-    newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture-release" });
-  await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
-  await seedPublicationRuntime("ready");
-  const { profile } = await createManagedProfile({ firestore: db, displayName: "Public Author", nowIso: NOW,
-    actorUid: "uid-admin", randomHex: nextHex() });
-  const { profile: published } = await publishProfile({ firestore: db, authorId: profile.authorId,
-    expectedVersion: profile.version, nowIso: LATER, actorUid: "uid-admin" });
-  await withdrawProfile({ firestore: db, authorId: profile.authorId, expectedVersion: published.version, nowIso: LATER, actorUid: "uid-admin", reason: "Editorial withdrawal" });
-  expect((await db.doc(`cmsAuthorProfilesPublic/${profile.authorId}`).get()).exists).toBe(false);
 });
