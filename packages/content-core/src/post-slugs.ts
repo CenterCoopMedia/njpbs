@@ -129,6 +129,15 @@ export function postSlugForPath(path: string): string | undefined {
   if (match && isServerMintableSlugShape(match[2])) return match[1] ? `es/${match[2]}` : match[2];
 }
 
+/**
+ * One key for a Post in either section. Content saves /posts/ or /njspotlight/
+ * addresses, so matching a saved address to a page compares these keys.
+ */
+export function postPathKey(path: string): string {
+  const slug = postSlugForPath(path);
+  return slug ? postRoutePath(slug, false) : path;
+}
+
 /** True for the canonical address of an English Post in either section. */
 export function isEnglishPostPath(path: unknown): path is string {
   const slug = typeof path === "string" ? postSlugForPath(path) : undefined;

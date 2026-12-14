@@ -33,6 +33,7 @@ import { mintCollectionItemId } from "../lib/collection-item-keys";
 import { loadBoundHomeHeroCatalog } from "../lib/home-hero-published-catalog";
 import { loadHomeSourceSnapshot } from "../lib/home-source-snapshot";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
+import { postPathKey } from "../../../packages/content-core/src/post-slugs";
 import { homeLayoutsEnabled } from "../lib/home-layouts";
 import { HomeHeroPins } from "./HomeHeroPins";
 
@@ -135,7 +136,7 @@ export function HomeHeroEditor({
           existing.itemId === item.itemId ||
           (item.sourceId
             ? existing.source === item.source && existing.sourceId === item.sourceId
-            : Boolean(item.href) && existing.href === item.href),
+            : Boolean(item.href) && postPathKey(existing.href) === postPathKey(item.href)),
       )
     ) {
       setNotice(
@@ -599,7 +600,9 @@ export function HomeHeroEditor({
                 const postCard =
                   item.source === "cms_posts"
                     ? sourceCard
-                    : catalog.find((card) => card.source === "cms_posts" && card.href === href);
+                    : catalog.find(
+                        (card) => card.source === "cms_posts" && postPathKey(card.href) === postPathKey(href),
+                      );
                 const defaultAction = homeHeroAction({ source: item.source, href, video: postCard?.video });
                 return (
                   <fieldset

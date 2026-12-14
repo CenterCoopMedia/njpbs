@@ -34,6 +34,17 @@ const catalog: HomeHeroCatalogItem[] = Array.from({ length: 12 }, (_, index) => 
 }));
 
 describe("Home hero settings and frozen resolution", () => {
+  it("finds a Spotlight Post from a typed address of either section, once", () => {
+    const labeled = { ...catalog[0], href: "/njspotlight/post-0/", displayDate: "2026-09-15" };
+    const typed = { ...manual(), href: "/posts/post-0/" };
+    expect(resolveHomeHero({ mode: "manual", items: [typed] }, [labeled])[0].displayDate).toBe("2026-09-15");
+    const both = resolveHomeHero(
+      { mode: "manual", items: [{ ...manual(2), source: "cms_posts", sourceId: labeled.id, href: "" }, typed] },
+      [labeled],
+    );
+    expect(both).toHaveLength(1);
+  });
+
   it("preserves valid story dates through automatic and manual selection", () => {
     const dated = { ...catalog[0], displayDate: "2026-09-15" };
     expect(resolveHomeHero({ mode: "category", source: "cms_posts", value: "news" }, [dated])[0].displayDate).toBe(

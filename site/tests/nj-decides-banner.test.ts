@@ -161,6 +161,17 @@ describe("#4362 canonical banner exclusion", () => {
   });
 });
 
+describe("banner exclusion of a Post in either section", () => {
+  it("matches a saved address of either section to the Post's page", () => {
+    for (const saved of ["/posts/trenton-budget/", "/njspotlight/trenton-budget/"])
+      for (const page of ["/posts/trenton-budget/", "/njspotlight/trenton-budget/", "/njspotlight/trenton-budget"])
+        expect(electionBannerExcluded([saved], page)).toBe(true);
+    expect(electionBannerExcluded(["/posts/trenton-budget/"], "/njspotlight/other-story/")).toBe(false);
+    expect(electionBannerExcluded(["/posts/trenton-budget/"], "/es/posts/trenton-budget/")).toBe(false);
+    expect(electionBannerExcluded(["/es/posts/trenton-budget/"], "/es/posts/trenton-budget/")).toBe(true);
+  });
+});
+
 describe("two-link banner publication and output", () => {
   it.each([0, 1, 2])("projects and renders %s published links in order", (count) => {
     const values = {
