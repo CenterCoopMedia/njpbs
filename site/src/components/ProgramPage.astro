@@ -172,7 +172,7 @@ const artLoading = createPageImageLoading()(art, "lcp");
     padding-left: 1.3rem;
   }
 
-  .program__body :global(a:not(.btn)) {
+  .program__body :global(a:where(:not(.btn))) {
     color: var(--color-link);
     text-underline-offset: 0.22em;
   }
