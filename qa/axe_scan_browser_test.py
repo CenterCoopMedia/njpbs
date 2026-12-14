@@ -3,7 +3,8 @@
 
 Run against each served build: --base URL --mode full|coming-soon --dist site/dist.
 Run --mode video-catalog --video-catalog-screenshots DIRECTORY against the
-served PR preview with the synthetic catalog installed as launch content.
+served PR preview with the synthetic catalog installed as launch content. That
+mode also checks the control specimen's contrast in both reader themes.
 """
 from __future__ import annotations
 
@@ -459,6 +460,141 @@ class ComingSoonInteractions(BrowserChecks):
             self.assert_scene(page, choices, 1)
 
 
+CONTROL_SPECIMENS = "/design-system/specimens/controls/"
+
+# Contrast helpers for the control specimen page. axe covers text contrast; it
+# has no rule for placeholder text, control edges or focus rings, so those are
+# measured here: 4.5:1 for placeholder text, 3:1 for a control's edge or fill
+# against what surrounds it, and 3:1 for the focus ring. Disabled controls are
+# exempt, as in WCAG 1.4.3 and 1.4.11.
+CONTRAST_HELPERS = """() => {
+  const parse = (value) => {
+    const n = value.match(/[\\d.]+/g).map(Number);
+    return value.startsWith('color(') ? [n[0] * 255, n[1] * 255, n[2] * 255, n[3] ?? 1]
+      : [n[0], n[1], n[2], n[3] ?? 1];
+  };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  // The opaque color behind an element, or null over an image or gradient.
+  const behind = (el) => {
+    const layers = [];
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.backgroundImage !== 'none') return null;
+      const fill = parse(style.backgroundColor);
+      if (fill[3] > 0) layers.push(fill);
+      if (fill[3] === 1) return layers.reduceRight((under, top) => over(top, under));
+    }
+    return null;
+  };
+  const luminance = (c) => c.slice(0, 3).map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return Math.floor(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+  };
+  const name = (el) => `${el.closest('[data-control-context]').dataset.controlContext} `
+    + `${el.tagName.toLowerCase()}${el.classList.length ? '.' + [...el.classList].join('.') : ''}`
+    + ` "${(el.textContent || el.placeholder || el.value || el.type).trim().slice(0, 24)}"`;
+  window.controlContrast = { parse, over, behind, ratio, name };
+}"""
+
+CONTROL_MISSES = """async () => {
+  const { parse, over, behind, ratio, name } = window.controlContrast;
+  const contexts = [...document.querySelectorAll('[data-control-context]')];
+  const misses = [];
+  const axeResult = await axe.run({ include: contexts }, {
+    runOnly: { type: 'rule', values: ['color-contrast'] },
+  });
+  for (const v of axeResult.violations) for (const node of v.nodes) {
+    const d = node.any[0]?.data ?? {};
+    misses.push(`${node.target.join(' ')} text ${d.fgColor} on ${d.bgColor}`
+      + ` ${d.contrastRatio}:1 < ${d.expectedContrastRatio}`);
+  }
+  for (const v of axeResult.incomplete) for (const node of v.nodes) {
+    misses.push(`${node.target.join(' ')} text: axe cannot measure it (${node.any[0]?.message ?? v.id})`);
+  }
+  const controls = contexts.flatMap((c) => [...c.querySelectorAll('a, button, input, select, textarea')])
+    .filter((el) => !el.disabled);
+  // A text button needs no visible edge (WCAG 1.4.11); a field does. A field
+  // may draw its box on a wrapper, as the data hub search does.
+  const fields = controls.filter((el) => el.matches(
+    'input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range], [type=color], [type=file]),'
+    + ' select, textarea'));
+  for (const el of fields) {
+    const box = [el, el.parentElement].find((node) => {
+      const style = getComputedStyle(node);
+      return (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0)
+        || parse(style.backgroundColor)[3] > 0;
+    }) ?? el;
+    const style = getComputedStyle(box);
+    const outside = behind(box.parentElement);
+    if (!outside) { misses.push(`${name(el)} edge: the color around it cannot be measured`); continue; }
+    const fill = over(parse(style.backgroundColor), outside);
+    const edge = style.borderTopStyle === 'none' ? fill : over(parse(style.borderTopColor), outside);
+    const best = Math.max(ratio(edge, outside), ratio(fill, outside));
+    if (best < 3) misses.push(`${name(el)} edge ${best}:1 < 3:1`);
+    if (el.matches('[placeholder]')) {
+      const inner = over(parse(getComputedStyle(el).backgroundColor), fill);
+      const value = ratio(over(parse(getComputedStyle(el, '::placeholder').color), inner), inner);
+      if (value < 4.5) misses.push(`${name(el)} placeholder ${value}:1 < 4.5:1`);
+    }
+  }
+  return { misses, controls: controls.length };
+}"""
+
+# Reads the focus ring of the element the last Tab press reached.
+FOCUS_RING_MISS = """() => {
+  const { parse, over, behind, ratio, name } = window.controlContrast;
+  const el = document.activeElement;
+  if (!el || !el.closest('[data-control-context]')) return { inside: false };
+  // A field may draw its focus ring on its wrapper with :focus-within.
+  const ringed = [el, el.parentElement].find((node) => getComputedStyle(node).outlineStyle !== 'none');
+  if (!ringed) return { inside: true, miss: `${name(el)} focus ring: none` };
+  const style = getComputedStyle(ringed);
+  const outside = behind(ringed.parentElement);
+  if (!outside) return { inside: true, miss: `${name(el)} focus ring: the color around it cannot be measured` };
+  const value = ratio(over(parse(style.outlineColor), outside), outside);
+  return { inside: true, miss: value < 3 ? `${name(el)} focus ring ${value}:1 < 3:1` : null };
+}"""
+
+
+class ControlContrast(BrowserChecks):
+    """Each public control variant meets WCAG AA contrast in both reader themes.
+
+    The themes are built separately, so each loads the way a reader picks it:
+    the saved choice, read before the first paint.
+    """
+
+    def test_control_specimens_meet_aa_contrast_in_both_themes(self):
+        for theme in ("light", "dark"):
+            with self.subTest(theme=theme), self.browser.new_context(color_scheme=theme) as context:
+                context.add_init_script(f"localStorage.setItem('njpbs-theme', '{theme}')")
+                page = context.new_page()
+                page.goto(BASE + CONTROL_SPECIMENS, wait_until="load", timeout=20000)
+                self.assertEqual(page.evaluate("document.documentElement.dataset.theme"), theme)
+                page.add_style_tag(content="*, *::before, *::after { transition: none !important; }")
+                page.evaluate(self.axe)
+                page.evaluate(CONTRAST_HELPERS)
+                result = page.evaluate(CONTROL_MISSES)
+                self.assertGreater(result["controls"], 0, "the control specimen rendered no controls")
+                misses = list(result["misses"])
+                # Keyboard focus reaches every enabled control in document order.
+                reached = 0
+                for _ in range(result["controls"] * 2 + 60):
+                    page.keyboard.press("Tab")
+                    ring = page.evaluate(FOCUS_RING_MISS)
+                    if ring["inside"]:
+                        reached += 1
+                        if ring["miss"]:
+                            misses.append(ring["miss"])
+                    elif reached:
+                        break
+                self.assertGreaterEqual(reached, result["controls"], "Tab did not reach every control")
+                self.assertFalse(misses, f"{theme} theme, controls below WCAG AA contrast:\n" + "\n".join(misses))
+
+
 class EmittedRoutes(BrowserChecks):
     def test_emitted_routes_have_no_console_or_page_errors(self):
         paths = routes_from_dist(DIST)
@@ -500,7 +636,7 @@ if __name__ == "__main__":
     if MODE == "video-catalog":
         if VIDEO_CATALOG_SCREENSHOTS is None:
             parser.error("--video-catalog-screenshots is required in video-catalog mode")
-        classes = [VideoCatalogInteractions]
+        classes = [VideoCatalogInteractions, ControlContrast]
     elif MODE == "full":
         classes = [EmittedRoutes, SearchReadiness, PublicInteractions]
     else:
