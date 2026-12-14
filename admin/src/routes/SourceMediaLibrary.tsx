@@ -1148,7 +1148,15 @@ export function VideoViewerBody({
             </div>
             <div className="video-viewer-context-content">
               {proposed ? (
-                <div className="video-viewer-production" data-viewer-keys="off">
+                <div
+                  className="video-viewer-production media-action-group"
+                  data-viewer-keys="off"
+                  role="group"
+                  aria-labelledby={`${workspaceId}-production-label`}
+                >
+                  <h3 className="media-action-group-label" id={`${workspaceId}-production-label`}>
+                    Production tools
+                  </h3>
                   {production.actions}
                   {production.content}
                 </div>
