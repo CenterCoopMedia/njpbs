@@ -1034,7 +1034,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
 
   // A build-only Post serves one section. The build writes a /posts/ redirect
   // page for a labeled Post; an unlabeled Post has no /njspotlight/ copy, so
-  // that address answers 301 to the Post's /posts/ copy.
+  // that address answers 301 to the Post's /posts/ copy. The redirect page
+  // answers 200 with a meta refresh, as build-only previous slugs do on main;
+  // #1499 tracks a real 301 for every build-only alias.
   async function otherSectionCopy(request: Request, response: Response): Promise<Response | null> {
     if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
     const url = new URL(request.url);
