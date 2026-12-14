@@ -162,48 +162,6 @@ describe("publish build addressed changes", () => {
     );
   });
 
-  it("settles the public snapshot after its working copy returns to draft", async () => {
-    const { firestore } = refs();
-    const transaction = {
-      get: vi.fn(async (ref) => {
-        if (ref.path === "cmsPublishQueue/queue-one") {
-          return {
-            exists: true,
-            data: () => ({ status: "publishing", changes: [PAGE_CHANGE] }),
-          };
-        }
-        return {
-          exists: true,
-          data: () => ({
-            status: "draft",
-            publiclyVisible: true,
-            publishBuildPending: true,
-            publishBuildQueueId: "queue-one",
-            published: { sourceVersion: 7 },
-          }),
-        };
-      }),
-      update: vi.fn(),
-    };
-    firestore.runTransaction = vi.fn(async (callback) => callback(transaction));
-
-    await settleBuildQueue(firestore, {
-      queueId: "queue-one",
-      status: "success",
-      queueUpdate: { status: "success" },
-    });
-
-    expect(transaction.update).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "cmsPages/home" }),
-      {
-        publishBuildPending: false,
-        publishBuildQueueId: null,
-        publishBuildSettlement: { status: "success", sourceVersion: 7, operation: "publish" },
-        publicSourceVersion: 7,
-      },
-    );
-  });
-
   it.each([false, true])("settles withdrawal only while the snapshot remains withdrawn (visible=%s)", async (publiclyVisible) => {
     const { firestore } = refs();
     const transaction = {

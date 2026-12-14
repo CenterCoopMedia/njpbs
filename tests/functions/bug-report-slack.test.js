@@ -118,12 +118,6 @@ describe("authenticated reporter identity", () => {
 });
 
 describe("durable Slack delivery", () => {
-  it("dry-runs without any Slack calls or durable writes", async () => {
-    const { worker, store, slack } = fixture();
-    expect(await worker.syncReport(ID)).toMatchObject({ status: "dry_run" });
-    expect(store.deliveries.size).toBe(0);
-    for (const method of Object.values(slack)) expect(method).not.toHaveBeenCalled();
-  });
   it("deduplicates duplicate and concurrent report events", async () => {
     const { worker, store, slack } = fixture();
     await Promise.all([worker.syncReport(ID, { send: true }), worker.syncReport(ID, { send: true })]);
@@ -353,6 +347,9 @@ describe("bounded scans", () => {
     expect(store.deliveries.size).toBe(0);
     expect(await store.readControl()).toEqual({});
     expect(JSON.stringify(output)).not.toContain("PRIVATE_SENTINEL");
+    expect(await worker.syncReport(ID)).toMatchObject({ status: "dry_run" });
+    for (const method of Object.values(slack)) expect(method).not.toHaveBeenCalled();
+    expect(store.deliveries.size).toBe(0);
   });
   it("bounds one run and requires an explicit send option for delivery", async () => {
     const { worker, store, slack } = fixture([record(), record(SECOND)]);

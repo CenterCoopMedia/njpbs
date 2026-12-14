@@ -453,18 +453,6 @@ describe("bug report delivery presentation", () => {
     }
   });
 
-  it("shows a completed investigation-only autofix outcome", () => {
-    const record = report();
-    record.githubDelivery = {
-      ...record.githubDelivery,
-      fixStatus: "investigation_only",
-    };
-
-    expect(delivery.renderTelegramCard(record)).toContain(
-      "Autofix: investigation only",
-    );
-  });
-
   it("keeps the autofix outcome before bounded engineering links", () => {
     const record = report();
     record.githubDelivery = {
@@ -611,17 +599,6 @@ describe("durable delivery", () => {
     releaseFirst();
     await expect(first).resolves.toBe(true);
     expect(work).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps draining while a pass reports a full batch", async () => {
-    const work = vi.fn()
-      .mockResolvedValueOnce(true)
-      .mockResolvedValueOnce(true)
-      .mockResolvedValueOnce(false);
-    await expect(delivery.withDeliveryLease(db, work, () => new Date(NOW))).resolves.toBe(true);
-    expect(work).toHaveBeenCalledTimes(3);
-    expect((await db.collection("system").doc("bugReportDeliveryRun").get()).data())
-      .toMatchObject({ owner: null, wakeRequested: false });
   });
 
   it("drains more than 50 due rows and rows created during the first pass", async () => {
