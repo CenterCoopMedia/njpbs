@@ -36,6 +36,8 @@ import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { ActionGroup } from "../components/ui/ActionGroup";
+import { MiniPlayerBar, VideoViewerLayoutControls } from "../components/media/VideoViewerLayoutControls";
+import { useVideoViewerArrangement, type VideoViewerArrangement } from "../lib/video-viewer-arrangement";
 import { MediaUiVariantSwitch } from "../components/media/MediaUiVariantSwitch";
 import { useMediaUiVariant } from "../lib/media-ui-variant";
 import { useMediaQuery } from "../components/ui/floating";
@@ -321,6 +323,7 @@ export function VideoViewerBody({
   const contextId = `${workspaceId}-context`;
   const [commentsTarget, setCommentsTarget] = useState<HTMLDivElement | null>(null);
   const proposed = useMediaUiVariant() === "proposed";
+  const [arrangement, updateArrangement] = useVideoViewerArrangement(principal?.id);
   const commentsBesidePlayer = useMediaQuery(VIDEO_SIDE_BY_SIDE_QUERY);
   const [splitPanesFit, setSplitPanesFit] = useState(true);
   const sideBySide = commentsBesidePlayer && splitPanesFit;
@@ -540,6 +543,12 @@ export function VideoViewerBody({
       preferredContextWidthRef.current = next;
       storeVideoContextWidth(next);
     }
+  }
+
+  /** #1490 desktop layout: promoting a column sets the split; the player size is CSS only. */
+  function changeArrangement(change: Partial<VideoViewerArrangement>) {
+    updateArrangement(change);
+    if (change.main) updateContextWidth(change.main === "transcript" ? 34 : 62, true);
   }
 
   function onContextResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -1099,6 +1108,8 @@ export function VideoViewerBody({
         <div
           className="video-viewer-workspace"
           data-ui={proposed ? "proposed" : undefined}
+          data-player={proposed ? arrangement.player : undefined}
+          data-main={proposed ? arrangement.main : undefined}
           data-stacked={!sideBySide || undefined}
           data-view={workspaceView}
           data-transcript
@@ -1129,8 +1140,26 @@ export function VideoViewerBody({
               if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("watch");
             }}
           >
-            <div className="video-viewer-preview">
+            {proposed ? <VideoViewerLayoutControls layout={arrangement} onChange={changeArrangement} /> : null}
+            <div
+              className="video-viewer-preview"
+              data-mini={proposed && arrangement.player === "mini" ? true : undefined}
+              style={
+                proposed && arrangement.player === "mini"
+                  ? ({
+                      "--mini-x": `${arrangement.miniOffset.x}px`,
+                      "--mini-y": `${arrangement.miniOffset.y}px`,
+                    } as CSSProperties)
+                  : undefined
+              }
+            >
+              {proposed && arrangement.player === "mini" ? (
+                <MiniPlayerBar layout={arrangement} onChange={changeArrangement} />
+              ) : null}
               {preview}
+              <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
+            </div>
+            <div className="video-viewer-context-content">
               {proposed ? (
                 <ActionGroup heading="Clip or transcribe" className="video-viewer-create">
                   <Button
@@ -1148,9 +1177,6 @@ export function VideoViewerBody({
                   </Button>
                 </ActionGroup>
               ) : null}
-              <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
-            </div>
-            <div className="video-viewer-context-content">
               {proposed ? (
                 <ActionGroup
                   heading="Clip, broadcast copy and exports"
