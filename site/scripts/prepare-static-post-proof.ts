@@ -1,4 +1,8 @@
-import { postRoutePath } from "../../packages/content-core/src/post-slugs.ts";
+import { postRoutePaths } from "../../packages/content-core/src/post-slugs.ts";
+
+// The build writes a Post under its section and a redirect page at the other
+// address of its slug, so an owned slug owns both addresses (post-slugs.ts).
+const ownedPaths = (slugs: readonly string[]) => new Set(slugs.flatMap(postRoutePaths));
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -35,8 +39,8 @@ export async function prepareStaticPostProof({
     !family ||
     (input.visible
       ? identity?.sourceVersion !== input.sourceVersion ||
-        identity.canonicalPath !== postRoutePath(input.slug) ||
-        identity.aliases.some((alias) => !input.ownedSlugs.some((slug) => alias === postRoutePath(slug)))
+        !postRoutePaths(input.slug).includes(identity.canonicalPath ?? "") ||
+        identity.aliases.some((alias) => !ownedPaths(input.ownedSlugs).has(alias))
       : identity !== undefined)
   )
     throw new Error("The static artifact does not contain the admitted Post version");
@@ -46,7 +50,7 @@ export async function prepareStaticPostProof({
     .filter(
       (file) =>
         (outputForPath(file.path) && outputForPath(file.path) !== "home") ||
-        input.ownedSlugs.some((slug) => file.path === postRoutePath(slug)) ||
+        ownedPaths(input.ownedSlugs).has(file.path) ||
         file.path === "/_content-status.json",
     );
   // _publication.json is excluded from the artifact hash by its existing
@@ -78,12 +82,12 @@ export async function prepareStaticPostProof({
   }
   const routes = inventory.routes.filter(
     (route: { contentKey?: string; path?: string }) =>
-      route.contentKey === contentKey || input.ownedSlugs.some((slug) => route.path === postRoutePath(slug)),
+      route.contentKey === contentKey || ownedPaths(input.ownedSlugs).has(route.path ?? ""),
   );
   if (
     input.visible
       ? routes.length !== 1 ||
-        routes[0].path !== postRoutePath(input.slug) ||
+        routes[0].path !== identity?.canonicalPath ||
         routes[0].contentKey !== contentKey ||
         routes[0].sourceVersion !== input.sourceVersion
       : routes.length !== 0

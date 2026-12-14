@@ -7,7 +7,7 @@ import type { LoadedRecord } from "./EditorWorkspace";
 import type { PageDirectoryEntry } from "./PagesDirectory";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
 import { PUBLIC_PAGES } from "../../../packages/content-core/src/public-pages";
-import { isPostRouteSlug, postRoutePath } from "../../../packages/content-core/src/post-slugs";
+import { isPostRouteSlug, postPathForMetadata } from "../../../packages/content-core/src/post-slugs";
 import {
   readPostLeadMedia,
   leadMediaAssetIds,
@@ -54,7 +54,7 @@ export function postShelfCard(record: Record<string, unknown>): Record<string, u
     imageAssetId: leadMediaAssetIds(lead)[0] ?? "",
     alt: image ? image.alt : lead && lead.kind !== "image" ? leadMediaTitle(lead) : "",
     ...(image?.altDecorative === true ? { altDecorative: true } : {}),
-    href: postRoutePath(metadata.slug),
+    href: postPathForMetadata(metadata),
   };
 }
 

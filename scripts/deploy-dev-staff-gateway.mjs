@@ -51,6 +51,7 @@ export function assertDevPublicWorkerBindings(bindings, rendererSha) {
           "DATA_FIGURE_VERSION",
           "ELECTION_RESULTS_VERSION",
           "SPANISH_POST_VERSION",
+          "SPOTLIGHT_ROUTE_VERSION",
           "DURABLE_POST_WITHDRAWALS",
           "CF_VERSION_METADATA",
           "NO_BUILD_POST_FAMILIES",
@@ -76,6 +77,7 @@ export function assertDevPublicWorkerBindings(bindings, rendererSha) {
   const electionResultsVersion = bindings.find((binding) => binding?.name === "ELECTION_RESULTS_VERSION");
   const dataFigureVersion = bindings.find((binding) => binding?.name === "DATA_FIGURE_VERSION");
   const spanishPostVersion = bindings.find((binding) => binding?.name === "SPANISH_POST_VERSION");
+  const spotlightRouteVersion = bindings.find((binding) => binding?.name === "SPOTLIGHT_ROUTE_VERSION");
   const versionMetadata = bindings.find((binding) => binding?.name === "CF_VERSION_METADATA");
   const environment = bindings.find((binding) => binding?.name === "PUBLICATION_ENVIRONMENT");
   // Publication candidates run the shared entry, which serves dev and its rollback
@@ -100,6 +102,8 @@ export function assertDevPublicWorkerBindings(bindings, rendererSha) {
       (!dataFigureVersion || (dataFigureVersion.type === "plain_text" && dataFigureVersion.text === "1")) &&
       (!spanishPostVersion ||
         (spanishPostVersion.type === "plain_text" && ["0", "1"].includes(spanishPostVersion.text))) &&
+      (!spotlightRouteVersion ||
+        (spotlightRouteVersion.type === "plain_text" && ["0", "1"].includes(spotlightRouteVersion.text))) &&
       (versionMetadata ? versionMetadata.type === "version_metadata" : rendererSha === undefined) &&
       (environment
         ? environment.type === "plain_text" && environment.text === "development"

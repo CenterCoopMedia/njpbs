@@ -17,6 +17,7 @@ export default defineConfig({
             ["/", "index"],
             ["/[...slug]", "[...slug]"],
             ["/posts/[...slug]", "posts/[...slug]"],
+            ["/njspotlight/[...slug]", "njspotlight/[...slug]"],
             ["/programs/[...slug]", "programs/[...slug]"],
             ["/data-hub/[...hub]", "data-hub/[...hub]"],
             ["/watch/programs/[...slug]", "watch/programs/[...slug]"],

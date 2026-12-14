@@ -2,7 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { publicPageDefinition, publicPagePath } = require("./public-page-contract");
-const { isPostRouteSlug, isServerMintableSlugShape, postRoutePath } = require("./post-slug-contract");
+const { isPostRouteSlug, isServerMintableSlugShape, postPathForMetadata } = require("./post-slug-contract");
 const { publicRouteBaseForRecordKind } = require("./public-record-kinds");
 
 const PREVIEW_HEADS_COLLECTION = "cmsPreviewHeads";
@@ -55,7 +55,7 @@ function previewTargetPath(collection, id, snapshot) {
   if (type === "post" ? !isPostRouteSlug(slug) : !isServerMintableSlugShape(slug)) {
     throw new Error("Record preview has no saved route");
   }
-  if (type === "post") return postRoutePath(slug);
+  if (type === "post") return postPathForMetadata(metadata);
   const base = publicRouteBaseForRecordKind(type);
   if (!base) throw new Error("Record preview has no public route");
   return `${base}${slug}/`;

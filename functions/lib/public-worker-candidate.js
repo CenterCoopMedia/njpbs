@@ -201,6 +201,7 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
           "ELECTION_RESULTS_VERSION",
           "LIVE_BLOG_VERSION",
           "SPANISH_POST_VERSION",
+          "SPOTLIGHT_ROUTE_VERSION",
           "DATA_HUB_PUBLIC",
           "DATA_HUB_COMPOSITION_VERSION",
           "DURABLE_POST_WITHDRAWALS",
@@ -247,6 +248,10 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
   if (spanishPostMarker !== undefined && !["0", "1"].includes(spanishPostMarker))
     stateError("The candidate Spanish Post metadata is invalid");
   const spanishPostVersion = spanishPostMarker === "1" ? 1 : undefined;
+  const spotlightRouteMarker = variable("SPOTLIGHT_ROUTE_VERSION");
+  if (spotlightRouteMarker !== undefined && !["0", "1"].includes(spotlightRouteMarker))
+    stateError("The candidate Spotlight route metadata is invalid");
+  const spotlightRouteVersion = spotlightRouteMarker === "1" ? 1 : undefined;
   // New family metadata takes precedence over retained pilot variables.
   // Runtime admission is read from authority, never from these version fields.
   const postId = families === undefined ? variable("NO_BUILD_POST_ID") : undefined;
@@ -269,6 +274,7 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
     ];
     if (families === "posts") requiredPaths.unshift("/");
     if (spanishPostVersion) requiredPaths.push("/es/posts", "/es/posts/*");
+    if (spotlightRouteVersion) requiredPaths.push("/njspotlight/*");
     if (paths !== true && (!Array.isArray(paths) || !requiredPaths.every((path) => paths.includes(path)))) {
       stateError("The candidate does not preserve instant Post paths");
     }
@@ -285,6 +291,7 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
             ...(electionResultsVersion ? { electionResultsVersion } : {}),
             ...(liveBlogVersion ? { liveBlogVersion } : {}),
             ...(spanishPostVersion ? { spanishPostVersion } : {}),
+            ...(spotlightRouteVersion ? { spotlightRouteVersion } : {}),
           }
         : {
             schemaVersion: 1,
@@ -341,6 +348,8 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
   if (liveBlogVersion && !noBuildPost) stateError("The candidate live blog renderer has no Post reader");
   if (spanishPostVersion && noBuildPost?.schemaVersion !== 2)
     stateError("The Spanish Post renderer has no Post family reader");
+  if (spotlightRouteVersion && noBuildPost?.schemaVersion !== 2)
+    stateError("The Spotlight route renderer has no Post family reader");
   if (electionResultsVersion && !noBuildPost && !noBuildPage)
     stateError("The candidate election results renderer has no public reader");
   if (dataFigureVersion && !noBuildPost && !noBuildPage)

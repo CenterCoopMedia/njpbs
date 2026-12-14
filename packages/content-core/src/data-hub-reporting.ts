@@ -167,7 +167,7 @@ export function reportingStoryUrl(value: unknown): string | null {
     if (host !== "njpbs.org" && host !== "njspotlightnews.org") return null;
     if (
       host === "njpbs.org"
-        ? !/^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)
+        ? !/^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)
         : !/^\/\d{4}\/\d{2}\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)
     )
       return null;

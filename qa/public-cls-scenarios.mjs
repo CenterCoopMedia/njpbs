@@ -21,6 +21,7 @@ export const scenarios = [
   { path: "/posts/", steps: [[`.post-index-card a[href='${section}']`, section]], baseline: [0, 0] },
   // The text size picker is a header disclosure, inside the menu on phones.
   { path: "/posts/registered-fixture/", steps: storySteps, baseline: [0, 0] },
+  { path: "/njspotlight/spotlight-community-reporting/", steps: storySteps, baseline: [0, 0] },
   // Cached Home HTML opened after the boundary, and a story left open across it.
   { name: "/ after a flight boundary", path: "/", clock: { at: boundary + 60_000 },
     steps: [["main a[href='/about/']", "/about/"]], baseline: [0, 0] },

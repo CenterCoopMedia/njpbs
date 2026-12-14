@@ -33,7 +33,7 @@ export function adaptHomeStationPosts(
       !homeSourceText(value.postId, 128) ||
       !homeSourceText(value.title, 300) ||
       !homeSourceText(value.path, 2048) ||
-      !/^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(value.path) ||
+      !/^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(value.path) ||
       !Number.isSafeInteger(value.sourceVersion) ||
       Number(value.sourceVersion) < 1 ||
       !Array.isArray(value.credits) ||

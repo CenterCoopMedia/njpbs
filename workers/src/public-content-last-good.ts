@@ -92,7 +92,7 @@ export async function readAssetCodeGeneration(
 
 export function isVerifiedLastGoodResponse(path: string, response: Response, rendererSha: string): boolean {
   const source = response.headers.get("x-njpbs-content-source");
-  if (path.startsWith("/posts/") || path.startsWith("/es/posts/"))
+  if (path.startsWith("/posts/") || path.startsWith("/es/posts/") || path.startsWith("/njspotlight/"))
     return (
       ["cms-no-build", "cms-code-post-context"].includes(source ?? "") &&
       response.headers.get("x-njpbs-renderer-sha") === rendererSha

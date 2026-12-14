@@ -91,7 +91,9 @@ function copyDeployment(value: RetainedDeployment): RetainedDeployment {
 }
 function canonicalPath(path: string) {
   return (
-    path === "/" || /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) || /^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path)
+    path === "/" ||
+    /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ||
+    /^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path)
   );
 }
 function fresh(challenge: Challenge, now: number) {
@@ -155,9 +157,11 @@ async function verify(key: CryptoKey, domain: string, value: unknown, mac: unkno
 function authority(headers: Headers, path: string): Record<string, string | null> {
   const source = headers.get("x-njpbs-content-source");
   if (
-    !(path.startsWith("/posts/") ? ["cms-no-build"] : ["cms-page-no-build", "cms-page-context"]).includes(
-      source ?? "",
-    ) ||
+    !(
+      path.startsWith("/posts/") || path.startsWith("/njspotlight/")
+        ? ["cms-no-build"]
+        : ["cms-page-no-build", "cms-page-context"]
+    ).includes(source ?? "") ||
     !digestPattern.test(headers.get("x-njpbs-context-sha256") ?? "")
   )
     fail();

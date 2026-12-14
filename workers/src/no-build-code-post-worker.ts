@@ -144,7 +144,13 @@ export function createNoBuildCodePostWorker({
         visible = reply.receipt;
         known = null;
         let body: string | null = null;
-        let status = reply.kind === "code-post-alias" ? 308 : 200;
+        // The other section address of the same slug moves with 301 (post-slugs.ts).
+        let status =
+          reply.kind !== "code-post-alias"
+            ? 200
+            : postSlugForPath(reply.location) === postSlugForPath(path)
+              ? 301
+              : 308;
         if (reply.kind === "code-post") {
           const content = projectPublishedPostRead(reply.published, slug, rendererSha, now());
           if (

@@ -574,7 +574,9 @@ describe("development renderer, version and baseline boundaries", () => {
     const db = { collection: collection => ({ doc: () => ({ get: async () => ({ data: () => collection === "cmsPublishQueue" ? queue : document }) }) }),
       runTransaction: async (read, options) => { expect(options).toEqual({ readOnly: true, readTime: cutoffAt }); return read({ get: ref => ref.get() }); } };
     const result = await freezeDevPostRoutes(db, identity, { cutoffAt }, { families: [{ collection: "cmsPosts", artifacts: [] }] });
-    expect(result).toEqual(routeBase ? [{ route: `${routeBase}removed-post/`, removed: true }, { route: `${routeBase}former-post/`, removed: true }] : []);
+    // An English Post can sit under either section, so its withdrawal removes both addresses of each slug.
+    const bases = routeBase === "/posts/" ? [routeBase, "/njspotlight/"] : routeBase ? [routeBase] : [];
+    expect(result).toEqual(["removed-post", "former-post"].flatMap(slug => bases.map(base => ({ route: `${base}${slug}/`, removed: true }))));
     document.published.sourceVersion = 8;
     await expect(freezeDevPostRoutes(db, identity, { cutoffAt }, { families: [{ collection: "cmsPosts", artifacts: [] }] })).rejects.toThrow("withdrawal input differs");
   });

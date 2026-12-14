@@ -1,3 +1,4 @@
+import { postRoutePath, SPOTLIGHT_POST_ROUTE_BASE } from "../../packages/content-core/src/post-slugs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -83,7 +84,7 @@ export async function schedulePacketFixture({ firestore, rendererSha, generation
         sourceVersion: document.published.sourceVersion, canonicalPath: `/programs/${document.published.metadata.slug}/`,
         aliases: [], publishedSnapshot: document.published })) } : {}),
       posts: posts.map(post => ({ kind: "post", documentId: post.postId, sourceVersion: post.sourceVersion,
-        canonicalPath: post.path, aliases: post.previousSlugs.map(slug => `/posts/${slug}/`),
+        canonicalPath: post.path, aliases: post.previousSlugs.map(slug => postRoutePath(slug, post.path.startsWith(SPOTLIGHT_POST_ROUTE_BASE))),
         publishedSnapshot: postDocuments.find(document => document.id === post.postId)?.published })) });
   const codeContext = { schemaVersion: 3, pages: [], posts, programs, authors: [], settings: [], ...(homeSources ? { homeSources } : {}), receipt,
     ...(programRead ? { programImageDescriptors: { ...programRead.programImageDescriptors, buildBatchId: reservation.buildBatchId,

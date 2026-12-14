@@ -1,4 +1,4 @@
-import { postPublicPath, postSlugForPath } from "../../site/src/lib/public-content-routes";
+import { postRoutePaths, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import { PUBLIC_SITE_ORIGIN } from "../../packages/content-core/src/public-pages";
 import type { PublicFeedItem } from "../../packages/content-core/src/rss-feed-packet";
 import type { ReadAbsence } from "./public-absence";
@@ -103,7 +103,7 @@ function contentFeedPostIds(path: string, text: string): string[] | null {
 function ownerAbsent(slug: string, readAbsence?: ReadAbsence): Promise<boolean> {
   return readAbsence
     ? Promise.resolve()
-        .then(() => readAbsence(postPublicPath(slug)))
+        .then(() => readAbsence(postRoutePaths(slug)[0]))
         .catch(() => true)
     : Promise.resolve(true);
 }
@@ -171,7 +171,7 @@ async function withoutWithdrawnMeaningPassages(
   const withdrawn = new Set(pages.map(normalizedPath));
   await Promise.all(
     [...candidates].map(async (slug) => {
-      if (await ownerAbsent(slug, readAbsence)) withdrawn.add(postPublicPath(slug));
+      if (await ownerAbsent(slug, readAbsence)) for (const path of postRoutePaths(slug)) withdrawn.add(path);
     }),
   );
   // Omit unproven passages, including Home and listing excerpts whose

@@ -89,7 +89,11 @@ function sealedFileResponse(
   stored: BaselineObject,
 ): Response {
   const path = new URL(request.url).pathname;
-  const noStore = path.startsWith("/posts/") || path.startsWith("/es/posts/") || path === "/_schedule-sources.json";
+  const noStore =
+    path.startsWith("/posts/") ||
+    path.startsWith("/es/posts/") ||
+    path.startsWith("/njspotlight/") ||
+    path === "/_schedule-sources.json";
   const etag = `"${file.digest}"`;
   const headers = new Headers({
     ...SECURITY_HEADER_BASELINE,
