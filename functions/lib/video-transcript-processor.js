@@ -83,7 +83,13 @@ function preparationPaused(error) {
   );
 }
 
-const jobName = (job) => `njpbs-boardwalk-transcript-${job.id}`;
+// Dev and production share one AWS account. The -dev infix keeps dev jobs
+// inside the dev transcript role's job-name scope (NameSuffix in the previews stack).
+const JOB_PREFIX =
+  process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development"
+    ? "njpbs-boardwalk-transcript-dev-"
+    : "njpbs-boardwalk-transcript-";
+const jobName = (job) => `${JOB_PREFIX}${job.id}`;
 function inputKey(job) {
   if (job.providerInputRevision !== "m4a-v1") return `transcripts/inputs/${job.id}/input.mp4`;
   const key =

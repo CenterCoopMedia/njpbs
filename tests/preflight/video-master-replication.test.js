@@ -16,12 +16,12 @@ describe("regional video master replicas", () => {
     expect(config.Rules).toEqual([{
       Id: "CopyMastersToDeepArchive", Priority: 1, Status: "Enabled", Filter: { Prefix: "" },
       DeleteMarkerReplication: { Status: "Disabled" }, Destination: {
-        Bucket: { "Fn::Sub": `arn:\${AWS::Partition}:s3:::njpbs-${kind}-originals-replica-\${AWS::AccountId}-\${MasterReplicaRegion}` },
+        Bucket: { "Fn::Sub": `arn:\${AWS::Partition}:s3:::njpbs-${kind}-originals-replica\${NameSuffix}-\${AWS::AccountId}-\${MasterReplicaRegion}` },
         StorageClass: "DEEP_ARCHIVE",
       },
     }]);
     expect(replica.Resources[destination].Properties.BucketName).toEqual({
-      "Fn::Sub": `njpbs-${kind}-originals-replica-\${AWS::AccountId}-\${AWS::Region}`,
+      "Fn::Sub": `njpbs-${kind}-originals-replica\${NameSuffix}-\${AWS::AccountId}-\${AWS::Region}`,
     });
     expect(config.Rules[0]).not.toHaveProperty("ExistingObjectReplication");
     expect(config.Rules[0].Destination).not.toHaveProperty("ReplicationTime");
@@ -41,11 +41,11 @@ describe("regional video master replicas", () => {
     expect(Object.values(replica.Resources).filter((resource) => resource.Type === "AWS::S3::Bucket")).toHaveLength(2);
   });
 
-  it.each([["VideoOriginalsBucket", "njpbs-video-originals/"], ["ArchiveOriginalsBucket", "njpbs-archive-originals/"],
-    ["ArchiveWorkingBucket", "njpbs-archive-working/"]])("records existing source access logging for %s", (name, prefix) => {
+  it.each([["VideoOriginalsBucket", "njpbs-video-originals"], ["ArchiveOriginalsBucket", "njpbs-archive-originals"],
+    ["ArchiveWorkingBucket", "njpbs-archive-working"]])("records existing source access logging for %s", (name, prefix) => {
     expect(source.Resources[name].Properties.LoggingConfiguration).toEqual({
       DestinationBucketName: { "Fn::Sub": "njpbs-s3-access-logs-${AWS::AccountId}-${AWS::Region}" },
-      LogFilePrefix: prefix, TargetObjectKeyFormat: { PartitionedPrefix: { PartitionDateSource: "EventTime" } },
+      LogFilePrefix: { "Fn::Sub": `${prefix}\${NameSuffix}/` }, TargetObjectKeyFormat: { PartitionedPrefix: { PartitionDateSource: "EventTime" } },
     });
   });
 
@@ -95,7 +95,7 @@ describe("regional video master replicas", () => {
       Effect: "Allow", Principal: { Service: "s3.amazonaws.com" }, Action: "sts:AssumeRole",
       Condition: { StringEquals: { "aws:SourceAccount": { Ref: "AWS::AccountId" } },
         ArnEquals: { "aws:SourceArn": pairs.map(([, , kind]) => ({
-          "Fn::Sub": `arn:\${AWS::Partition}:s3:::njpbs-${kind}-originals-\${AWS::AccountId}-\${AWS::Region}`,
+          "Fn::Sub": `arn:\${AWS::Partition}:s3:::njpbs-${kind}-originals\${NameSuffix}-\${AWS::AccountId}-\${AWS::Region}`,
         })) } },
     }]);
     const statements = role.Policies.flatMap((p) => p.PolicyDocument.Statement);
@@ -104,7 +104,7 @@ describe("regional video master replicas", () => {
       ["s3:GetObjectVersionForReplication", "s3:GetObjectVersionAcl", "s3:GetObjectVersionTagging"], "s3:ReplicateObject",
     ]);
     expect(statements.at(-1).Resource).toEqual(pairs.map(([, , kind]) => ({
-      "Fn::Sub": `arn:\${AWS::Partition}:s3:::njpbs-${kind}-originals-replica-\${AWS::AccountId}-\${MasterReplicaRegion}/*`,
+      "Fn::Sub": `arn:\${AWS::Partition}:s3:::njpbs-${kind}-originals-replica\${NameSuffix}-\${AWS::AccountId}-\${MasterReplicaRegion}/*`,
     })));
     expect(statements.every((s) => s.Effect === "Allow" && s.Resource !== "*")).toBe(true);
   });
@@ -118,7 +118,7 @@ describe("regional video master replicas", () => {
     });
     const statements = role.Policies.flatMap((p) => p.PolicyDocument.Statement);
     expect(statements.map((s) => s.Action)).toEqual(["s3:InitiateReplication", ["s3:GetObject", "s3:GetObjectVersion"], "s3:PutObject"]);
-    expect(statements[1].Resource).toEqual({ "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions-${AWS::AccountId}-${AWS::Region}/replication/manifests/*" });
-    expect(statements[2].Resource).toEqual({ "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions-${AWS::AccountId}-${AWS::Region}/replication/reports/*" });
+    expect(statements[1].Resource).toEqual({ "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions${NameSuffix}-${AWS::AccountId}-${AWS::Region}/replication/manifests/*" });
+    expect(statements[2].Resource).toEqual({ "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions${NameSuffix}-${AWS::AccountId}-${AWS::Region}/replication/reports/*" });
   });
 });

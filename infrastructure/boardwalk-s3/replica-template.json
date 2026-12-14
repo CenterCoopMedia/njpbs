@@ -18,6 +18,17 @@
       "ref": []
     }
   },
+  "Parameters": {
+    "NameSuffix": {
+      "Type": "String",
+      "Default": "",
+      "AllowedValues": [
+        "",
+        "-dev"
+      ],
+      "Description": "Empty for production. -dev names every resource of the development copy."
+    }
+  },
   "Resources": {
     "VideoOriginalsReplicaBucket": {
       "Type": "AWS::S3::Bucket",
@@ -38,7 +49,7 @@
       },
       "Properties": {
         "BucketName": {
-          "Fn::Sub": "njpbs-video-originals-replica-${AWS::AccountId}-${AWS::Region}"
+          "Fn::Sub": "njpbs-video-originals-replica${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
         },
         "BucketEncryption": {
           "ServerSideEncryptionConfiguration": [
@@ -203,7 +214,7 @@
       },
       "Properties": {
         "BucketName": {
-          "Fn::Sub": "njpbs-archive-originals-replica-${AWS::AccountId}-${AWS::Region}"
+          "Fn::Sub": "njpbs-archive-originals-replica${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
         },
         "BucketEncryption": {
           "ServerSideEncryptionConfiguration": [
