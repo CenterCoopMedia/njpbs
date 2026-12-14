@@ -171,6 +171,13 @@ jobs:
       - name: Admin visual regression
         # Split individual tests so the large specimens file cannot dominate a shard.
         # The config still limits each runner to one worker, preserving capture timing.
+        # Playwright splits by test count; these counts per shard (out of 824 tests)
+        # equalize measured time, because the later tests in list order are slower.
+        # Mean per-test durations of PR runs 49380900745, 49389161220 and 49395349888; one run is
+        # too noisy, because runner speed varies by about 15 percent. Playwright 1.65
+        # reads PWTEST_SHARD_WEIGHTS; without it the split is even and still correct.
+        env:
+          PWTEST_SHARD_WEIGHTS: "243:212:177:192"
         run: npm run test:visual -w njpbs-admin -- --fully-parallel --shard=${{ matrix.shard }}/4
       - name: Upload visual diffs
         if: failure()
