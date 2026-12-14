@@ -1,4 +1,5 @@
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
+import { useMediaUiVariant } from "../../lib/media-ui-variant";
 import { useControlPresentation } from "../../context/ControlPresentationContext";
 import { MediaDialogContext } from "../../context/MediaDialogContext";
 import { AudioPlayback, type AudioToken } from "./AudioMedia";
@@ -215,6 +216,7 @@ function MediaInspectorContent({
   onConfirmDeleteShown,
   onOpenFullSize,
 }: MediaInspectorProps) {
+  const proposedLayout = useMediaUiVariant() === "proposed";
   const feedback = useMediaFeedback({ backend: "r2", id: asset.id }, getIdToken);
   const approvalVersions = asset.approvalVersions;
   const [commentDirty, setCommentDirty] = useState(false);
@@ -746,12 +748,12 @@ function MediaInspectorContent({
                 {asset.kind !== "audio" ? (
                   <div className="media-inspector-field">
                     <div className="editor-field-label-row">
-                      <label htmlFor={`${descriptionId}-alt-input`}>Alt-text suggestion</label>
+                      <label htmlFor={`${descriptionId}-alt-input`}>{proposedLayout ? "Alt text" : "Alt-text suggestion"}</label>
                       <InfoTooltip label="Alt-text suggestion" content="Editors confirm alt text in context." />
                     </div>
                     <Textarea
                       aria-describedby={`${descriptionId}-alt`}
-                      aria-label="Alt-text suggestion"
+                      aria-label={proposedLayout ? "Alt text" : "Alt-text suggestion"}
                       disabled={fieldsLocked}
                       id={`${descriptionId}-alt-input`}
                       maxLength={500}

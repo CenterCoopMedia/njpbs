@@ -62,3 +62,39 @@
 .video-viewer-workspace[data-ui="proposed"] .video-production-sections > details[open] > :not(label) {
   grid-column: 1 / -1;
 }
+
+/* Proposed library (#1490 areas 2-4). */
+/* Upload opens as a centred dialog at the top of the window with a fixed footer (F-2, F-4). */
+.media-workspace[data-ui="proposed"] .ui-inspector.media-upload-sheet {
+  position: fixed;
+  inset: 56px auto auto 50%;
+  transform: translateX(-50%);
+  width: min(920px, calc(100vw - 48px)) !important;
+  min-width: 0 !important;
+  max-height: calc(100dvh - 80px) !important;
+  margin: 0 !important;
+  z-index: 40;
+  box-shadow: 0 0 0 100vmax var(--cms-scrim), 0 20px 48px var(--cms-shadow-strong);
+}
+/* Fields in two readable columns instead of three 121px ones (F-5). */
+.media-workspace[data-ui="proposed"] .media-upload-sheet .media-upload-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.media-workspace[data-ui="proposed"] .media-upload-sheet .media-upload-panel {
+  padding: var(--cms-space-4);
+}
+/* The main upload action stays in view (F-4). */
+.media-workspace[data-ui="proposed"] .media-upload-sheet .media-form-actions,
+.media-workspace[data-ui="proposed"] .media-upload-sheet .media-upload-step-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--cms-surface-chrome);
+  border-top: 1px solid var(--cms-line);
+  padding-block: var(--cms-space-3);
+}
+/* Upload status lives only in the tray: no boxes or banners above the grid (F-8, F-9). */
+.media-workspace[data-ui="proposed"]:not([data-tab="videos"]) .video-upload-results,
+.media-workspace[data-ui="proposed"] .media-upload-receipt {
+  display: none;
+}

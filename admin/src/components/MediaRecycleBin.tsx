@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useMediaUiVariant } from "../lib/media-ui-variant";
 import { Link, useSearchParams } from "react-router";
 import {
   cmsListBinnedMedia,
@@ -195,10 +196,14 @@ export function MediaRecycleBin({
     }
   }
 
+  const proposedLayout = useMediaUiVariant() === "proposed";
   const records = result?.records ?? [];
   const rows = audio
     ? records
-    : [...records].sort((a, b) => (a.purgeAfter ?? "").localeCompare(b.purgeAfter ?? "") || a.id.localeCompare(b.id));
+    : proposedLayout
+      ? // #1490 proposed: newest deletion first, the same order as the video bin.
+        [...records].sort((a, b) => (b.purgeAfter ?? "").localeCompare(a.purgeAfter ?? "") || a.id.localeCompare(b.id))
+      : [...records].sort((a, b) => (a.purgeAfter ?? "").localeCompare(b.purgeAfter ?? "") || a.id.localeCompare(b.id));
   const canDeletePermanently = !audio && result?.canDeletePermanently === true;
   return (
     <section aria-labelledby="recycle-bin-heading">

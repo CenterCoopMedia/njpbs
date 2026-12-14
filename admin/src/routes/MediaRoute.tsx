@@ -71,6 +71,8 @@ import {
   setRoutedLibraryFiles,
   subscribeUploadBatches,
 } from "../lib/upload-batch-store";
+import { MediaUiVariantSwitch } from "../components/media/MediaUiVariantSwitch";
+import { useMediaUiVariant } from "../lib/media-ui-variant";
 import { MediaTabs } from "../components/media/MediaTabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
@@ -1675,7 +1677,7 @@ export function MediaLibrarySurface({
       <MediaSearchAll getIdToken={getIdToken} principal={principal} query={location.query.q} />
 
       {uploadReceipt ? (
-        <div ref={uploadReceiptRef} tabIndex={-1}>
+        <div className="media-upload-receipt" ref={uploadReceiptRef} tabIndex={-1}>
           <InlineMessage
             tone={
               uploadReceipt.succeeded.length > 0 ? (uploadReceipt.failed.length > 0 ? "warning" : "success") : "error"
@@ -2329,6 +2331,7 @@ export function MediaRoute({
   loadSecondaryModule?: MediaSecondaryLoader;
   reloadDocument?: () => void;
 } = {}) {
+  const mediaUiVariant = useMediaUiVariant();
   const notice = useSuccessNotice();
   const { principal, user, userDoc } = useShell();
   const { getIdToken } = useAuth();
@@ -2633,7 +2636,11 @@ export function MediaRoute({
       allowed={canAccessMediaWorkspace}
       notice="The media workspace is not available for your account."
     >
-      <div className="media-workspace">
+      <div
+        className="media-workspace"
+        data-ui={mediaUiVariant === "proposed" ? "proposed" : undefined}
+        data-tab={currentMediaTabId(mediaRoute, sources) ?? undefined}
+      >
         <div className="media-workspace-bar">
           <MediaTabs tabs={tabs} currentId={currentMediaTabId(mediaRoute, sources)} />
           {showWorkspaceUpload ? (
@@ -2641,6 +2648,7 @@ export function MediaRoute({
           ) : null}
         </div>
         {workspaceContent}
+        <MediaUiVariantSwitch />
       </div>
     </RequireCapability>
   );
