@@ -913,9 +913,6 @@ const legalLinks: LayoutLink[] = [
     .primary a.spotlight,
     .primary a.spotlight:not(.newsletter):hover {
       color: var(--color-nav-spotlight);
-    }
-    .primary a.spotlight:hover,
-    .primary a.spotlight.active {
       border-bottom-color: var(--color-nav-spotlight);
     }
 
@@ -1304,6 +1301,9 @@ const legalLinks: LayoutLink[] = [
       .primary a.active {
         border-bottom-color: var(--pbs-blue-bright);
       }
+      .primary a.spotlight {
+        border-bottom-color: var(--color-nav-spotlight);
+      }
       .primary__util {
         display: block;
       }
@@ -1367,6 +1367,9 @@ const legalLinks: LayoutLink[] = [
     }
     .site-head[data-nav-collapsed] .primary a.active {
       border-bottom-color: var(--pbs-blue-bright);
+    }
+    .site-head[data-nav-collapsed] .primary a.spotlight {
+      border-bottom-color: var(--color-nav-spotlight);
     }
     .site-head[data-nav-collapsed] .primary__util {
       display: block;

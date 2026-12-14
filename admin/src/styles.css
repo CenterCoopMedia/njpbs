@@ -2475,7 +2475,8 @@
 }
 
 .site-nav-preview-spotlight {
-  text-decoration: underline 2px var(--cms-brand-green);
+  color: var(--cms-brand-green-strong);
+  text-decoration: underline 2px var(--cms-brand-green-strong);
   text-underline-offset: 0.3em;
 }
 
