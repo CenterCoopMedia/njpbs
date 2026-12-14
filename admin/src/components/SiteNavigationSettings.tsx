@@ -26,6 +26,7 @@ import {
   navigationTargetAllowsNewTab,
   validateCmsSettingsValues,
   CMS_SETTINGS_READ_SCHEMAS,
+  type SiteNavigationAccent,
   type SiteNavigationLaunchKey,
   type SiteNavigationRouteKey,
   type SiteNavigationSettingsValues,
@@ -95,6 +96,7 @@ interface DraftLink {
   label: string;
   target: SiteNavigationTarget;
   external: boolean;
+  accent?: SiteNavigationAccent;
 }
 
 interface DraftColumn {
@@ -164,6 +166,7 @@ function canonicalLink(link: DraftLink): DraftLink {
     label: link.label.trim(),
     target: canonicalTarget(link.target),
     external: link.external && navigationTargetAllowsNewTab(link.target),
+    ...(link.accent ? { accent: link.accent } : {}),
   };
 }
 
@@ -919,6 +922,18 @@ export function SiteNavigationSettings({
           />
           <span>External site. Opens a web address in a new tab.</span>
         </label>
+
+        {area.kind === "header" ? (
+          <label className="site-nav-external">
+            <input
+              checked={link.accent === "spotlight"}
+              disabled={disabled}
+              onChange={(event) => editLink(area, link.id, { accent: event.target.checked ? "spotlight" : undefined })}
+              type="checkbox"
+            />
+            <span>NJ Spotlight style. Shows this link and its underline in green.</span>
+          </label>
+        ) : null}
       </div>
     );
   }
@@ -1301,7 +1316,10 @@ export function SiteNavigationSettings({
                   <span className="site-nav-preview-brand">NJ PBS</span>
                   <ul aria-label="Header preview">
                     {preview.header.map((link) => (
-                      <li key={link.id}>
+                      <li
+                        className={link.accent === "spotlight" ? "site-nav-preview-spotlight" : undefined}
+                        key={link.id}
+                      >
                         {link.label}
                         {link.opensInNewTab ? <span aria-label=" (opens in new tab)"> ↗</span> : null}
                       </li>
