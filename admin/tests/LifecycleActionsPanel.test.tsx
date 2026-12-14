@@ -83,7 +83,12 @@ describe("LifecycleActionsPanel", () => {
     expect(await screen.findByText(`Publication requested. ${message}`)).toBeVisible();
   });
 
-  it("keeps the removal receipt through the editor's snapshot reload", async () => {
+  it.each([
+    ["the removal receipt", undefined,
+      "Removal saved. The public update is queued; the current public version remains visible until removal is confirmed."],
+    ["the affected Home section warning", ["Home will lose a card in: Station reports. Review those sections."],
+      "Home will lose a card in: Station reports. Review those sections."],
+  ])("keeps %s through withdrawal and snapshot reload", async (_name, warnings, notice) => {
     function Editor() {
       const [reloading, setReloading] = useState(false);
       return <SuccessNoticeProvider routeKey="post-1">
@@ -93,7 +98,7 @@ describe("LifecycleActionsPanel", () => {
           onTransition={async (request) => ({
             success: true, ...request, fromStatus: "published", toStatus: "draft", version: 45,
             document: { id: "post-1", version: 45, status: "draft" },
-            publication: { status: "queued", queueId: "removal-one" },
+            publication: { status: "queued", queueId: "removal-one", warnings },
           })}
           onChanged={() => setReloading(true)} />}
       </SuccessNoticeProvider>;
@@ -102,35 +107,7 @@ describe("LifecycleActionsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
     expect(await screen.findByText("Reloading the saved snapshot")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent(
-      "Removal saved. The public update is queued; the current public version remains visible until removal is confirmed.",
-    );
-  });
-
-  it("keeps the affected Home section warning through withdrawal and snapshot reload", async () => {
-    function Editor() {
-      const [reloading, setReloading] = useState(false);
-      return <SuccessNoticeProvider routeKey="placed-post">
-        {reloading ? <p>Reloading the saved snapshot</p> : <LifecycleActionsPanel
-          baseVersion={3} collection="cmsPosts" documentId="placed-post" status="published"
-          canUnpublish publicationSupported canArchive={false} canRestore={false}
-          onTransition={async request => ({
-            success: true, ...request, fromStatus: "published", toStatus: "draft", version: 4,
-            document: { id: "placed-post", version: 4, status: "draft" },
-            publication: { status: "queued", queueId: "placed-removal", warnings: [
-              "Home will lose a card in: Station reports. Review those sections.",
-            ] },
-          })}
-          onChanged={() => setReloading(true)} />}
-      </SuccessNoticeProvider>;
-    }
-    render(<Editor />);
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
-    expect(await screen.findByText("Reloading the saved snapshot")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent(
-      "Home will lose a card in: Station reports. Review those sections.",
-    );
+    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent(notice);
   });
 
   it("keeps a failed removal enqueue visible after the saved snapshot reload and notice timeout", async () => {
@@ -830,7 +807,10 @@ describe("LifecycleActionsPanel", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("reports exact runtime publication without claiming a queued build", async () => {
+  it.each([
+    ["without claiming a queued build", undefined, "Contact is confirmed on the public site; no public build was needed."],
+    ["with an already queued build", true, "Contact is confirmed on the public site; an existing site build is still queued."],
+  ])("reports exact runtime publication %s", async (_name, buildQueued, message) => {
     const publish = vi.fn(async () => ({
       document: { id: "contact", status: "published", version: 7 },
       publicReceipt: {
@@ -840,6 +820,7 @@ describe("LifecycleActionsPanel", () => {
         status: "confirmed" as const,
         sourceVersion: 7,
       },
+      ...(buildQueued ? { buildQueued } : {}),
     }));
     render(
       <LifecycleActionsPanel
@@ -862,43 +843,7 @@ describe("LifecycleActionsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
 
     await waitFor(() => expect(publish).toHaveBeenCalledWith(6, expect.any(Function)));
-    expect(spoken()).toContain("Contact is confirmed on the public site; no public build was needed.",);
-  });
-
-  it("reports an exact runtime publication with an already queued build", async () => {
-    const publish = vi.fn(async () => ({
-      document: { id: "contact", status: "published", version: 7 },
-      publicReceipt: {
-        collection: "cmsPages" as const,
-        id: "contact",
-        label: "Contact",
-        status: "confirmed" as const,
-        sourceVersion: 7,
-      },
-      buildQueued: true,
-    }));
-    render(
-      <LifecycleActionsPanel
-        baseVersion={6}
-        canArchive
-        canApprove
-        canEdit
-        canPublish
-        canRestore
-        canUnpublish
-        collection="cmsPages"
-        documentId="contact"
-        onPublish={publish}
-        onTransition={vi.fn()}
-        publicationSupported
-        status="approved"
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-
-    await waitFor(() => expect(publish).toHaveBeenCalledWith(6, expect.any(Function)));
-    expect(spoken()).toContain("Contact is confirmed on the public site; an existing site build is still queued.",);
+    expect(spoken()).toContain(message);
   });
 
   it("schedules the exact approved version for a chosen New York time", async () => {

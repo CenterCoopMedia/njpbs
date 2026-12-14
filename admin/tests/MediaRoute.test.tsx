@@ -3337,29 +3337,17 @@ describe("MediaRoute", () => {
     );
   });
 
-  it("validates an uploaded filename against its MIME type before saving", async () => {
+  it.each([
+    ["that does not match its MIME type", "studio.jpg", "Use .png for this image/png file."],
+    ["with C1 control characters", "studio\u0085.png", "Filename contains invalid characters."],
+  ])("rejects an uploaded filename %s before saving", async (_name, value, message) => {
     renderRoute("/media?selected=asset-one");
 
     const filename = await screen.findByRole("textbox", { name: "Filename" });
-    fireEvent.change(filename, { target: { value: "studio.jpg" } });
+    fireEvent.change(filename, { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
 
-    expect(
-      await screen.findByText("Use .png for this image/png file."),
-    ).toBeInTheDocument();
-    expect(mocks.update).not.toHaveBeenCalled();
-  });
-
-  it("rejects C1 control characters in uploaded filenames", async () => {
-    renderRoute("/media?selected=asset-one");
-
-    const filename = await screen.findByRole("textbox", { name: "Filename" });
-    fireEvent.change(filename, { target: { value: "studio\u0085.png" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
-
-    expect(
-      await screen.findByText("Filename contains invalid characters."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(mocks.update).not.toHaveBeenCalled();
   });
 

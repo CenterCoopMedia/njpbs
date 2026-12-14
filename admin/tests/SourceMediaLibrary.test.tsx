@@ -855,42 +855,30 @@ describe("private video library", () => {
     expect(createSourceMediaRead).not.toHaveBeenCalled();
   });
 
-  it("keeps an unexpired poster URL when a list refresh signs the same object again", async () => {
+  it.each([
+    ["keeps an unexpired poster URL when a list refresh signs the same object again",
+      "https://media.example.test/poster.jpg?versionId=poster-v1&X-Amz-Date=20261002T120000Z&X-Amz-Signature=first",
+      "https://media.example.test/poster.jpg?versionId=poster-v1&X-Amz-Date=20261002T120100Z&X-Amz-Signature=second",
+      "first"],
+    ["replaces an unexpired poster URL when the object version changes",
+      "https://media.example.test/poster.jpg?versionId=poster-v1&X-Amz-Signature=first",
+      "https://media.example.test/poster.jpg?versionId=poster-v2&X-Amz-Signature=second",
+      "refresh"],
+  ] as const)("%s", async (_name, firstUrl, refreshUrl, kept) => {
     const ready = { ...asset, viewingCopy: { state: "ready" as const } };
     const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
-    const firstUrl = "https://media.example.test/poster.jpg?versionId=poster-v1&X-Amz-Date=20261002T120000Z&X-Amz-Signature=first";
-    const resignedUrl = "https://media.example.test/poster.jpg?versionId=poster-v1&X-Amz-Date=20261002T120100Z&X-Amz-Signature=second";
     vi.mocked(listSourceMedia)
       .mockResolvedValueOnce({ success: true, records: [ready], nextCursor: null, hasMore: false, total: 1,
         posters: [{ assetId: ready.id, url: firstUrl, expiresAt }] })
       .mockResolvedValue({ success: true, records: [ready], nextCursor: null, hasMore: false, total: 1,
-        posters: [{ assetId: ready.id, url: resignedUrl, expiresAt }] });
+        posters: [{ assetId: ready.id, url: refreshUrl, expiresAt }] });
     renderLibrary();
     await waitFor(() => expect(cachedPoster(source.id, ready.id)).toBe(firstUrl));
 
     fireEvent.change(videoSearch(), { target: { value: "News" } });
     fireEvent.submit(screen.getByRole("search", { name: "Video search" }));
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(2));
-    expect(cachedPoster(source.id, ready.id)).toBe(firstUrl);
-  });
-
-  it("replaces an unexpired poster URL when the object version changes", async () => {
-    const ready = { ...asset, viewingCopy: { state: "ready" as const } };
-    const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
-    const firstUrl = "https://media.example.test/poster.jpg?versionId=poster-v1&X-Amz-Signature=first";
-    const replacementUrl = "https://media.example.test/poster.jpg?versionId=poster-v2&X-Amz-Signature=second";
-    vi.mocked(listSourceMedia)
-      .mockResolvedValueOnce({ success: true, records: [ready], nextCursor: null, hasMore: false, total: 1,
-        posters: [{ assetId: ready.id, url: firstUrl, expiresAt }] })
-      .mockResolvedValue({ success: true, records: [ready], nextCursor: null, hasMore: false, total: 1,
-        posters: [{ assetId: ready.id, url: replacementUrl, expiresAt }] });
-    renderLibrary();
-    await waitFor(() => expect(cachedPoster(source.id, ready.id)).toBe(firstUrl));
-
-    fireEvent.change(videoSearch(), { target: { value: "News" } });
-    fireEvent.submit(screen.getByRole("search", { name: "Video search" }));
-    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(2));
-    expect(cachedPoster(source.id, ready.id)).toBe(replacementUrl);
+    expect(cachedPoster(source.id, ready.id)).toBe(kept === "first" ? firstUrl : refreshUrl);
   });
 
   it("reuses a poster before expiry and signs it again after the safety window", async () => {

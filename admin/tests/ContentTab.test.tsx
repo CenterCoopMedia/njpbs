@@ -1547,66 +1547,13 @@ describe("ContentTab", () => {
     expect(functionsMocks.cmsSaveContent).not.toHaveBeenCalled();
   });
 
-  it("creates an absent page without an unreadable legacy seed", async () => {
+  it.each([
+    ["an unreadable", 403, "You do not have permission to read this record.", "You do not have permission to edit this page."],
+    ["a deleted", 404, "This record is no longer available.", "This page is no longer available."],
+  ])("creates an absent page without %s legacy seed", async (_name, status, error, absentText) => {
     functionsMocks.cmsGetContent
       .mockResolvedValueOnce({ success: true, found: false, document: null })
-      .mockRejectedValueOnce(
-        new HttpError(403, "You do not have permission to read this record."),
-      );
-    functionsMocks.cmsSaveContent.mockResolvedValue({
-      success: true,
-      collection: "cmsPages",
-      id: "watch",
-      created: true,
-      document: {
-        id: "watch",
-        blocks: [],
-        template: "programLanding",
-        version: 1,
-      },
-    });
-
-    render(
-      <ContentTab
-        principal={siteWideContributor}
-        surface={{ kind: "page", pageId: "watch", section: "programLanding" }}
-      />,
-    );
-
-    expect(
-      await screen.findByRole("button", { name: "Save page" }),
-    ).toBeEnabled();
-    expect(screen.getByRole("heading", { name: "Watch NJ PBS", level: 1 })).toBeTruthy();
-    expect(functionsMocks.cmsGetContent).toHaveBeenNthCalledWith(
-      2,
-      "id-token",
-      {
-        collection: "cmsPages",
-        id: "programLanding",
-      },
-    );
-    expect(
-      screen.queryByText("You do not have permission to edit this page."),
-    ).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Save page" }));
-    await waitFor(() =>
-      expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1),
-    );
-    expect(functionsMocks.cmsSaveContent.mock.calls[0]![1]).toMatchObject({
-      collection: "cmsPages",
-      id: "watch",
-      createOnly: true,
-      seedFromLegacyPage: undefined,
-    });
-  });
-
-  it("creates an absent page without a deleted legacy seed", async () => {
-    functionsMocks.cmsGetContent
-      .mockResolvedValueOnce({ success: true, found: false, document: null })
-      .mockRejectedValueOnce(
-        new HttpError(404, "This record is no longer available."),
-      );
+      .mockRejectedValueOnce(new HttpError(status, error));
     functionsMocks.cmsSaveContent.mockResolvedValue({
       success: true,
       collection: "cmsPages",
@@ -1629,7 +1576,11 @@ describe("ContentTab", () => {
 
     expect(await screen.findByRole("button", { name: "Save page" })).toBeEnabled();
     expect(screen.getByRole("heading", { name: "Watch NJ PBS", level: 1 })).toBeTruthy();
-    expect(screen.queryByText("This page is no longer available.")).toBeNull();
+    expect(functionsMocks.cmsGetContent).toHaveBeenNthCalledWith(2, "id-token", {
+      collection: "cmsPages",
+      id: "programLanding",
+    });
+    expect(screen.queryByText(absentText)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Save page" }));
     await waitFor(() =>

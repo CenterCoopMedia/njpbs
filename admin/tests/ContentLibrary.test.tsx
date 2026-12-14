@@ -864,10 +864,21 @@ describe("ContentLibrary", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
-  it("treats a disconnected bulk response as unknown and reloads before another attempt", async () => {
+  it.each([
+    ["treats a disconnected bulk response as unknown and reloads before another attempt",
+      new Error("connection reset after response"),
+      "The Move to Recycle bin result could not be confirmed",
+      /Some records may have changed/,
+      "connection reset after response"],
+    ["reports a structured server rejection without implying partial changes",
+      new HttpError(403, "Admin or Manager access required"),
+      "Move to Recycle bin was rejected",
+      "Request failed (403): Admin or Manager access required. No records were changed.",
+      /Some records may have changed/],
+  ])("%s", async (_name, failure, heading, shown, hidden) => {
     const loadRecords = vi.fn(async () => [records[0]!]);
     const archiveRecords = vi.fn(async () => {
-      throw new Error("connection reset after response");
+      throw failure;
     });
     render(
       <MemoryRouter initialEntries={["/content/library"]}>
@@ -886,43 +897,9 @@ describe("ContentLibrary", () => {
     fireEvent.click(screen.getByRole("button", { name: "Move selected to recycle bin" }));
     fireEvent.click(screen.getByRole("button", { name: "Move 1 record to Recycle bin" }));
 
-    expect(
-      await screen.findByText("The Move to Recycle bin result could not be confirmed"),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Some records may have changed/)).toBeInTheDocument();
-    expect(screen.queryByText("connection reset after response")).not.toBeInTheDocument();
-    await waitFor(() => expect(loadRecords).toHaveBeenCalledTimes(2));
-  });
-
-  it("reports a structured server rejection without implying partial changes", async () => {
-    const loadRecords = vi.fn(async () => [records[0]!]);
-    const archiveRecords = vi.fn(async () => {
-      throw new HttpError(403, "Admin or Manager access required");
-    });
-    render(
-      <MemoryRouter initialEntries={["/content/library"]}>
-        <ContentLibrary
-          archiveRecords={archiveRecords}
-          canArchive
-          canCreate
-          currentUserId="editor-1"
-          loadRecords={loadRecords}
-        />
-      </MemoryRouter>,
-    );
-
-    await screen.findByRole("link", { name: "Shore report" });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Shore report" }));
-    fireEvent.click(screen.getByRole("button", { name: "Move selected to recycle bin" }));
-    fireEvent.click(screen.getByRole("button", { name: "Move 1 record to Recycle bin" }));
-
-    expect(await screen.findByText("Move to Recycle bin was rejected")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Request failed (403): Admin or Manager access required. No records were changed.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Some records may have changed/)).not.toBeInTheDocument();
+    expect(await screen.findByText(heading)).toBeInTheDocument();
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(hidden)).not.toBeInTheDocument();
     await waitFor(() => expect(loadRecords).toHaveBeenCalledTimes(2));
   });
 
@@ -1418,20 +1395,15 @@ describe("ContentLibrary", () => {
       expect(trigger).toHaveFocus();
     });
 
-    it("closes when a pointer goes down outside it", async () => {
+    it.each([
+      ["closes when a pointer goes down outside it", "searchbox", "Search content", "false"],
+      ["stays open while the pointer is inside it", "link", "New post", "true"],
+    ] as const)("%s", async (_name, role, name, expanded) => {
       const trigger = await openCreateMenu();
 
-      fireEvent.pointerDown(screen.getByRole("searchbox", { name: "Search content" }));
+      fireEvent.pointerDown(screen.getByRole(role, { name }));
 
-      expect(trigger).toHaveAttribute("aria-expanded", "false");
-    });
-
-    it("stays open while the pointer is inside it", async () => {
-      const trigger = await openCreateMenu();
-
-      fireEvent.pointerDown(screen.getByRole("link", { name: "New post" }));
-
-      expect(trigger).toHaveAttribute("aria-expanded", "true");
+      expect(trigger).toHaveAttribute("aria-expanded", expanded);
     });
 
     it("still closes on a second activation of its own control", async () => {
