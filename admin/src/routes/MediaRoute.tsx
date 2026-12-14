@@ -73,6 +73,7 @@ import {
 } from "../lib/upload-batch-store";
 import { MediaUiVariantSwitch } from "../components/media/MediaUiVariantSwitch";
 import { useMediaUiVariant } from "../lib/media-ui-variant";
+import { HistoryLayersContext, useHistoryLayersOwner } from "../lib/sheet-history";
 import { MediaTabs } from "../components/media/MediaTabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
@@ -239,6 +240,8 @@ export function MediaLibrarySurface({
   const navigate = useNavigate();
   // #1490 prototype: a delete reports where the item went, with Undo and a link to the bin.
   const proposedUi = useMediaUiVariant() !== "current";
+  // The photo viewer and its details sheet are one Back away each (lib/sheet-history.ts).
+  const historyLayers = useHistoryLayersOwner();
   const deleteReceipts = useRef(new Map<string, DeleteMediaResponse["asset"]>());
   const [deletedId, setDeletedId] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<"idle" | "restoring" | "restored" | "failed">("idle");
@@ -2103,98 +2106,104 @@ export function MediaLibrarySurface({
       </div>
 
       {activeImageViewer && imageViewerAsset ? (
-        <ImageViewer
-          asset={imageViewerAsset}
-          getIdToken={getIdToken}
-          steppingOrder={activeImageViewer.order}
-          onStep={(asset) => {
-            viewerGeneration.current += 1;
-            setViewerReloading(false);
-            setViewerReloadError("");
-            setImageViewer((previous) =>
-              previous?.userId === userId && previous.queryKey === queryKey ? { ...previous, id: asset.id } : previous,
-            );
-          }}
-          onClose={closeImageViewer}
-          reloadBusy={viewerReloading}
-          reloadError={viewerReloadError}
-          navigationPrompt={
-            blocker.state === "blocked" ? (
-              <InlineMessage tone="warning" title="Unsaved media changes">
-                <p>Leave this page without saving your changes?</p>
-                <Button
-                  disabled={metadataSaving || viewerReloading}
-                  onClick={() => {
-                    viewerGeneration.current += 1;
-                    setImageViewer(null);
-                    setMetadataDirty(false);
-                    if (viewerNeedsReload.current) {
-                      viewerNeedsReload.current = false;
-                      invalidateMediaLists();
-                      restartList();
-                    }
-                    if (leavingMedia.current) onDiscardVideo?.();
-                    blocker.proceed();
-                  }}
-                >
-                  Discard changes
-                </Button>
-                <Button
-                  ref={viewerNavigationKeep}
-                  onClick={() => {
-                    const opener = viewerNavigationOpener.current;
-                    blocker.reset();
-                    requestAnimationFrame(() => {
-                      const usable =
-                        opener?.isConnected &&
-                        opener !== document.body &&
-                        !(opener instanceof HTMLButtonElement && opener.disabled);
-                      const fallback =
-                        document.querySelector<HTMLElement>(
-                          ".image-viewer-details:not([hidden]) .ui-inspector-section-body:not([hidden]) input:not([disabled])",
-                        ) ??
-                        document.querySelector<HTMLElement>(
-                          '.image-viewer-details:not([hidden]) button[aria-label="Close image details"]',
-                        ) ??
-                        document.querySelector<HTMLElement>(".image-viewer-details-toggle") ??
-                        document.querySelector<HTMLElement>(".image-viewer-settings input:not([disabled])") ??
-                        document.querySelector<HTMLElement>(".image-viewer-settings button:not([disabled])");
-                      if (usable) opener.focus();
-                      else fallback?.focus();
-                    });
-                  }}
-                >
-                  Keep editing
-                </Button>
-              </InlineMessage>
-            ) : null
-          }
-          categories={categories}
-          canEdit={canManageMediaMetadata(principal, imageViewerAsset.category)}
-          deleteMedia={deleteAndRemember}
-          onDeleted={finishViewerDelete}
-          onDirtyChange={setMetadataDirty}
-          onSavingChange={setMetadataSaving}
-          onReload={reloadViewerAsset}
-          onSaved={(asset) => {
-            notice.show(`${asset.name} details saved.`);
-            replaceViewerAsset(asset);
-          }}
-          onSaveReceipt={(receipt) => offerImageSaveUndo(receipt, true)}
-          onTagsSaved={(tags) => {
-            recordRecentTags("images", tags, userId);
-            setRecentTagsVersion((version) => version + 1);
-          }}
-          pageTags={pageTags}
-          recentTags={recentTags}
-          saveMetadata={saveMetadata}
-          favorite={{
-            name: imageViewerAsset.name,
-            favorite: favorites.value({ backend: "r2", id: imageViewerAsset.id }),
-            pending: favorites.pending({ backend: "r2", id: imageViewerAsset.id }) || favoritesSaving,
-            onToggle: () => void favoriteUndo.toggle({ backend: "r2", id: imageViewerAsset.id }, imageViewerAsset.name),
-          }}
-        />
+        <HistoryLayersContext.Provider value={historyLayers}>
+          <ImageViewer
+            historyLayer={proposedUi && !activeImageViewer.permalinkId}
+            asset={imageViewerAsset}
+            getIdToken={getIdToken}
+            steppingOrder={activeImageViewer.order}
+            onStep={(asset) => {
+              viewerGeneration.current += 1;
+              setViewerReloading(false);
+              setViewerReloadError("");
+              setImageViewer((previous) =>
+                previous?.userId === userId && previous.queryKey === queryKey
+                  ? { ...previous, id: asset.id }
+                  : previous,
+              );
+            }}
+            onClose={closeImageViewer}
+            reloadBusy={viewerReloading}
+            reloadError={viewerReloadError}
+            navigationPrompt={
+              blocker.state === "blocked" ? (
+                <InlineMessage tone="warning" title="Unsaved media changes">
+                  <p>Leave this page without saving your changes?</p>
+                  <Button
+                    disabled={metadataSaving || viewerReloading}
+                    onClick={() => {
+                      viewerGeneration.current += 1;
+                      setImageViewer(null);
+                      setMetadataDirty(false);
+                      if (viewerNeedsReload.current) {
+                        viewerNeedsReload.current = false;
+                        invalidateMediaLists();
+                        restartList();
+                      }
+                      if (leavingMedia.current) onDiscardVideo?.();
+                      blocker.proceed();
+                    }}
+                  >
+                    Discard changes
+                  </Button>
+                  <Button
+                    ref={viewerNavigationKeep}
+                    onClick={() => {
+                      const opener = viewerNavigationOpener.current;
+                      blocker.reset();
+                      requestAnimationFrame(() => {
+                        const usable =
+                          opener?.isConnected &&
+                          opener !== document.body &&
+                          !(opener instanceof HTMLButtonElement && opener.disabled);
+                        const fallback =
+                          document.querySelector<HTMLElement>(
+                            ".image-viewer-details:not([hidden]) .ui-inspector-section-body:not([hidden]) input:not([disabled])",
+                          ) ??
+                          document.querySelector<HTMLElement>(
+                            '.image-viewer-details:not([hidden]) button[aria-label="Close image details"]',
+                          ) ??
+                          document.querySelector<HTMLElement>(".image-viewer-details-toggle") ??
+                          document.querySelector<HTMLElement>(".image-viewer-settings input:not([disabled])") ??
+                          document.querySelector<HTMLElement>(".image-viewer-settings button:not([disabled])");
+                        if (usable) opener.focus();
+                        else fallback?.focus();
+                      });
+                    }}
+                  >
+                    Keep editing
+                  </Button>
+                </InlineMessage>
+              ) : null
+            }
+            categories={categories}
+            canEdit={canManageMediaMetadata(principal, imageViewerAsset.category)}
+            deleteMedia={deleteAndRemember}
+            onDeleted={finishViewerDelete}
+            onDirtyChange={setMetadataDirty}
+            onSavingChange={setMetadataSaving}
+            onReload={reloadViewerAsset}
+            onSaved={(asset) => {
+              notice.show(`${asset.name} details saved.`);
+              replaceViewerAsset(asset);
+            }}
+            onSaveReceipt={(receipt) => offerImageSaveUndo(receipt, true)}
+            onTagsSaved={(tags) => {
+              recordRecentTags("images", tags, userId);
+              setRecentTagsVersion((version) => version + 1);
+            }}
+            pageTags={pageTags}
+            recentTags={recentTags}
+            saveMetadata={saveMetadata}
+            favorite={{
+              name: imageViewerAsset.name,
+              favorite: favorites.value({ backend: "r2", id: imageViewerAsset.id }),
+              pending: favorites.pending({ backend: "r2", id: imageViewerAsset.id }) || favoritesSaving,
+              onToggle: () =>
+                void favoriteUndo.toggle({ backend: "r2", id: imageViewerAsset.id }, imageViewerAsset.name),
+            }}
+          />
+        </HistoryLayersContext.Provider>
       ) : null}
 
       {quickLook && quickLookAsset && quickLookDisplay ? (

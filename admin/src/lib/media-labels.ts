@@ -10,6 +10,8 @@ export const mediaLabels = {
   detailsTab: "Details",
   /** The sheet (narrow widths) that holds the Details, Comments and Your review tabs. */
   detailsSheet: "Details and comments",
+  /** The photo viewer's details panel, or its sheet at narrow widths. */
+  photoDetails: "Image details",
   saveGroup: "Save changes",
   saveButton: "Save details",
   deleteAction: "Delete from library",

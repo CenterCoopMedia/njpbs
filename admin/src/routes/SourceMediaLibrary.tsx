@@ -1,5 +1,6 @@
 import { originalStatusLabel } from "../lib/video-original";
 import { mediaLabels } from "../lib/media-labels";
+import { HistoryLayersContext, useHistoryLayer, useHistoryLayersOwner } from "../lib/sheet-history";
 import { useVideoOriginalStatus, VideoOriginalStatus } from "../components/media/VideoOriginalStatus";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "../components/media/MediaViewerNavigation";
 import { ActionControl } from "../components/ui/ActionControl";
@@ -341,6 +342,9 @@ export function VideoViewerBody({
   const openSheet = (name: "clip" | "details") =>
     setOpenSheets((current) => [...current.filter((item) => item !== name), name]);
   const closeSheet = (name: "clip" | "details") => setOpenSheets((current) => current.filter((item) => item !== name));
+  // Each open sheet is one Back away (lib/sheet-history.ts); Back closes the top one.
+  useHistoryLayer("clip", openSheets.includes("clip"), () => (closeSheet("clip"), true));
+  useHistoryLayer("details", openSheets.includes("details"), () => (closeSheet("details"), true));
   // Escape and the browser's cancel close the top sheet only, never the viewer under it.
   useEffect(() => {
     if (!sheetsActive || openSheets.length === 0) return;
@@ -1540,6 +1544,11 @@ export function SourceMediaLibrary({
   useEffect(() => {
     if (fromVideoBin) document.getElementById("video-library-title")?.focus();
   }, [fromVideoBin, routeKey]);
+  // Sheets opened in the viewer push same-URL entries above the viewer's own (lib/sheet-history.ts).
+  const historyLayers = useHistoryLayersOwner();
+  const layerDepth = historyLayers.layers.length;
+  // Stepping to the next video first steps back past open sheets, so the list stays one Back away.
+  const pendingStep = useRef<SourceMediaAssetSummary>();
   const [routeParams, setRouteParams] = useSearchParams();
   const permalink = parseMediaPermalink(routeParams);
   const videoLocation = parseVideoMediaLocation(routeParams.toString());
@@ -1872,11 +1881,23 @@ export function SourceMediaLibrary({
     }
     setViewerAnnouncement(`${request.currentName} no longer matches this view.`);
   }
+  function stepTo(asset: SourceMediaAssetSummary) {
+    viewerStepped.current = true;
+    setSelected(asset);
+    writeVideoLocation(asset, 0, true);
+  }
+  useEffect(() => {
+    const asset = pendingStep.current;
+    if (!asset || layerDepth > 0) return;
+    pendingStep.current = undefined;
+    stepTo(asset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
   async function closeVideo(updateLocation = true) {
     if (updateLocation) {
       if (viewerReturnSearch.current !== undefined) {
         internalNavigation.current = viewerReturnSearch.current;
-        navigate(-1);
+        navigate(-1 - layerDepth);
       } else {
         writeVideoLocation(undefined, 0, true);
       }
@@ -2979,87 +3000,95 @@ export function SourceMediaLibrary({
         />
       ) : null}
       {selected ? (
-        <VideoPreview
-          sourceLabel={source.label}
-          initialSeek={initialSeek}
-          initialConfirmDelete={confirmDeleteOnOpen}
-          principal={principal}
-          getIdToken={getIdToken}
-          asset={selected}
-          canEditMetadata={source.canEditMetadata}
-          canReplace={source.canReplace === true}
-          canRequestProduction={source.canRequestProduction}
-          canDelete={source.canDelete === true}
-          preserveVideoSearchCache
-          steppingOrder={viewerOrder}
-          onStep={(asset) => {
-            viewerStepped.current = true;
-            setSelected(asset);
-            writeVideoLocation(asset, 0, true);
-          }}
-          pageTags={pageVideoTags}
-          recentTags={recentVideoTags}
-          onTagsSaved={rememberVideoTags}
-          onDeleted={() => {
-            if (!pendingRouteNavigation.current) writeVideoLocation(undefined, 0, true);
-            pendingTranscripts.current.delete(selected.id);
-            searchContentChanged.current = false;
-            invalidateVideoSearchCorpus(source.id);
-            setSearchRevision((value) => value + 1);
-            setMediaSourceCount(source.id, null);
-            bulk.removeAsset(selected.id);
-            setDeletedName(selected.name);
-            setSelected(undefined);
-            resetPaging();
-            setAttempt((value) => value + 1);
-            requestAnimationFrame(() => document.getElementById("video-search")?.focus());
-          }}
-          onSearchContentChanged={() => {
-            invalidateVideoSearchCorpus(source.id);
-            searchContentChanged.current = true;
-          }}
-          onClipRegistered={() => {
-            viewerNeedsReload.current = true;
-            searchContentChanged.current = true;
-          }}
-          onTranscriptRequested={(assetId, settings, ready) => {
-            if (ready) {
-              pendingTranscripts.current.delete(assetId);
+        <HistoryLayersContext.Provider value={historyLayers}>
+          <VideoPreview
+            sourceLabel={source.label}
+            initialSeek={initialSeek}
+            initialConfirmDelete={confirmDeleteOnOpen}
+            principal={principal}
+            getIdToken={getIdToken}
+            asset={selected}
+            canEditMetadata={source.canEditMetadata}
+            canReplace={source.canReplace === true}
+            canRequestProduction={source.canRequestProduction}
+            canDelete={source.canDelete === true}
+            preserveVideoSearchCache
+            steppingOrder={viewerOrder}
+            onStep={(asset) => {
+              if (layerDepth > 0) {
+                pendingStep.current = asset;
+                navigate(-layerDepth);
+                return;
+              }
+              stepTo(asset);
+            }}
+            pageTags={pageVideoTags}
+            recentTags={recentVideoTags}
+            onTagsSaved={rememberVideoTags}
+            onDeleted={() => {
+              if (!pendingRouteNavigation.current) writeVideoLocation(undefined, 0, true);
+              pendingTranscripts.current.delete(selected.id);
+              searchContentChanged.current = false;
+              invalidateVideoSearchCorpus(source.id);
+              setSearchRevision((value) => value + 1);
+              setMediaSourceCount(source.id, null);
+              bulk.removeAsset(selected.id);
+              setDeletedName(selected.name);
+              setSelected(undefined);
+              resetPaging();
+              setAttempt((value) => value + 1);
+              requestAnimationFrame(() => document.getElementById("video-search")?.focus());
+            }}
+            onSearchContentChanged={() => {
               invalidateVideoSearchCorpus(source.id);
               searchContentChanged.current = true;
-            } else pendingTranscripts.current.set(assetId, settings);
-          }}
-          onTranscriptObserved={(assetId, settings) => {
-            if (!pendingTranscripts.current.has(assetId)) pendingTranscripts.current.set(assetId, { ...settings });
-          }}
-          onTranscriptReady={(assetId, settings) => {
-            const pending = pendingTranscripts.current.get(assetId);
-            if (pending && sameTranscriptSelection(pending, settings)) {
-              pendingTranscripts.current.delete(assetId);
-              invalidateVideoSearchCorpus(source.id);
+            }}
+            onClipRegistered={() => {
+              viewerNeedsReload.current = true;
               searchContentChanged.current = true;
-            }
-          }}
-          onDirtyChange={setMetadataDirty}
-          onSavingChange={setMetadataSaving}
-          onBusyChange={setViewerBusy}
-          navigationBlocked={navigationBlocked}
-          onKeepNavigation={keepNavigation}
-          onDiscardNavigation={discardNavigation}
-          onUpdated={updateSelectedVideo}
-          onSaveReceipt={offerVideoSaveUndo}
-          onSaveSuccess={(asset) => notice.show(`${asset.name} details saved.`)}
-          onClose={() => {
-            void closeVideo();
-          }}
-          favorite={{
-            name: selected.name,
-            favorite: favorites.value({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
-            pending: favorites.pending({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
-            onToggle: () =>
-              void favoriteUndo.toggle({ backend: "s3", sourceId: selected.sourceId, id: selected.id }, selected.name),
-          }}
-        />
+            }}
+            onTranscriptRequested={(assetId, settings, ready) => {
+              if (ready) {
+                pendingTranscripts.current.delete(assetId);
+                invalidateVideoSearchCorpus(source.id);
+                searchContentChanged.current = true;
+              } else pendingTranscripts.current.set(assetId, settings);
+            }}
+            onTranscriptObserved={(assetId, settings) => {
+              if (!pendingTranscripts.current.has(assetId)) pendingTranscripts.current.set(assetId, { ...settings });
+            }}
+            onTranscriptReady={(assetId, settings) => {
+              const pending = pendingTranscripts.current.get(assetId);
+              if (pending && sameTranscriptSelection(pending, settings)) {
+                pendingTranscripts.current.delete(assetId);
+                invalidateVideoSearchCorpus(source.id);
+                searchContentChanged.current = true;
+              }
+            }}
+            onDirtyChange={setMetadataDirty}
+            onSavingChange={setMetadataSaving}
+            onBusyChange={setViewerBusy}
+            navigationBlocked={navigationBlocked}
+            onKeepNavigation={keepNavigation}
+            onDiscardNavigation={discardNavigation}
+            onUpdated={updateSelectedVideo}
+            onSaveReceipt={offerVideoSaveUndo}
+            onSaveSuccess={(asset) => notice.show(`${asset.name} details saved.`)}
+            onClose={() => {
+              void closeVideo();
+            }}
+            favorite={{
+              name: selected.name,
+              favorite: favorites.value({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
+              pending: favorites.pending({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
+              onToggle: () =>
+                void favoriteUndo.toggle(
+                  { backend: "s3", sourceId: selected.sourceId, id: selected.id },
+                  selected.name,
+                ),
+            }}
+          />
+        </HistoryLayersContext.Provider>
       ) : null}
       {bulk.editor({ navigationBlocked, onKeepNavigation: keepNavigation, onDiscardNavigation: discardNavigation })}
       {!selected && !bulk.reviewOpen && navigationBlocked ? (

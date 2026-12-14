@@ -1,4 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useMediaUiVariant } from "../../lib/media-ui-variant";
+import { mediaLabels } from "../../lib/media-labels";
+import { useHistoryLayer } from "../../lib/sheet-history";
+import { useMediaQuery } from "../ui/floating";
+import { Sheet, type SheetSnap } from "../ui/Sheet";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -159,12 +164,30 @@ export function ImageViewingSurface({
   comparisonAssets?: readonly MediaAssetSummary[];
 }) {
   const detailsId = useId();
+  const narrowViewer = useMediaQuery("(max-width: 780px)");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const closeDetailsButton = useRef<HTMLButtonElement>(null);
   const returnToDetails = useRef(false);
   const invalidField = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 780);
   const [comparisonId, setComparisonId] = useState("");
+  // #1490 Sheets layout: at narrow widths Details opens as a bottom sheet over the image instead of
+  // replacing it, and Back or Escape closes the sheet first. The inspector stays in one tree at
+  // every width, so an unsaved draft survives a resize.
+  const sheetActive = useMediaUiVariant() === "sheets" && narrowViewer;
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
+  useHistoryLayer("photo-details", sheetActive && detailsOpen, () => (setDetailsOpen(false), true));
+  useEffect(() => {
+    if (!sheetActive || !detailsOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setDetailsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [sheetActive, detailsOpen]);
   const choices = comparisonAssets.filter(
     (item) => item.id !== asset.id && item.kind === "image" && item.lifecycle === "active",
   );
@@ -196,7 +219,11 @@ export function ImageViewingSurface({
   }, [detailsOpen]);
 
   return (
-    <div className="image-viewer-workspace" data-details-open={detailsOpen}>
+    <div
+      className="image-viewer-workspace"
+      data-details-open={sheetActive ? false : detailsOpen}
+      data-sheets={sheetActive || undefined}
+    >
       <div
         className="image-viewer-workspace-controls"
         role="group"
@@ -245,43 +272,54 @@ export function ImageViewingSurface({
       <p className="image-viewer-preview-note">
         Viewing controls keep the file unchanged. 100% shows the preview at its pixel size.
       </p>
-      <aside
-        className="image-viewer-details"
-        id={detailsId}
-        hidden={!detailsOpen}
-        role="none"
-        onSubmitCapture={() => setDetailsOpen(true)}
-        onInvalidCapture={(event) => {
-          if (detailsOpen) return;
-          event.preventDefault();
-          const field = event.target;
-          if (
-            !invalidField.current &&
-            (field instanceof HTMLInputElement ||
-              field instanceof HTMLTextAreaElement ||
-              field instanceof HTMLSelectElement)
-          )
-            invalidField.current = field;
-          setDetailsOpen(true);
-        }}
+      <Sheet
+        inline={!sheetActive}
+        open={detailsOpen}
+        title={mediaLabels.photoDetails}
+        snap={sheetSnap}
+        onSnapChange={setSheetSnap}
+        onClose={() => setDetailsOpen(false)}
       >
-        <div className="image-viewer-details-heading">
-          <h3>Image details</h3>
-          <Button
-            ref={closeDetailsButton}
-            variant="ghost"
-            aria-label="Close image details"
-            title="Close image details"
-            onClick={() => {
-              returnToDetails.current = true;
-              setDetailsOpen(false);
-            }}
-          >
-            <Icon name="close" />
-          </Button>
-        </div>
-        {inspector}
-      </aside>
+        <aside
+          className="image-viewer-details"
+          id={detailsId}
+          hidden={!sheetActive && !detailsOpen}
+          role="none"
+          onSubmitCapture={() => setDetailsOpen(true)}
+          onInvalidCapture={(event) => {
+            if (detailsOpen) return;
+            event.preventDefault();
+            const field = event.target;
+            if (
+              !invalidField.current &&
+              (field instanceof HTMLInputElement ||
+                field instanceof HTMLTextAreaElement ||
+                field instanceof HTMLSelectElement)
+            )
+              invalidField.current = field;
+            setDetailsOpen(true);
+          }}
+        >
+          {sheetActive ? null : (
+            <div className="image-viewer-details-heading">
+              <h3>{mediaLabels.photoDetails}</h3>
+              <Button
+                ref={closeDetailsButton}
+                variant="ghost"
+                aria-label="Close image details"
+                title="Close image details"
+                onClick={() => {
+                  returnToDetails.current = true;
+                  setDetailsOpen(false);
+                }}
+              >
+                <Icon name="close" />
+              </Button>
+            </div>
+          )}
+          {inspector}
+        </aside>
+      </Sheet>
     </div>
   );
 }

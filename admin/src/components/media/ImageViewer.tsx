@@ -1,4 +1,5 @@
 import { useMediaUiVariant } from "../../lib/media-ui-variant";
+import { useHistoryLayer } from "../../lib/sheet-history";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "./MediaViewerNavigation";
 import { AudioPlayback, AudioDownload, type AudioToken } from "./AudioMedia";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
@@ -33,6 +34,8 @@ export interface ImageViewerProps extends Omit<
   reloadBusy?: boolean;
   reloadError?: string;
   navigationPrompt?: ReactNode;
+  /** Back closes the viewer (#1490 prototype); off for a viewer opened from a link. */
+  historyLayer?: boolean;
 }
 
 export interface ImageViewerBodyProps extends Omit<
@@ -235,6 +238,7 @@ export function ImageViewer({
   reloadError,
   navigationPrompt,
   favorite,
+  historyLayer = false,
   ...bodyProps
 }: ImageViewerProps) {
   const [dirty, setDirty] = useState(false);
@@ -292,15 +296,18 @@ export function ImageViewer({
     onStep(target);
   }
 
-  function request(action: "close" | StepDirection, opener?: HTMLElement) {
-    if (busy || reloadBusy || navigationPrompt) return;
+  function request(action: "close" | StepDirection, opener?: HTMLElement): boolean {
+    if (busy || reloadBusy || navigationPrompt) return false;
     if (dirty) {
       promptOpener.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       setConfirmAction(action);
-      return;
+      return false;
     }
     finish(action);
+    return true;
   }
+  // Back asks the same as Close: unsaved details keep the viewer open with the prompt.
+  useHistoryLayer("photo-viewer", historyLayer, () => request("close"), { popOnUnmount: true });
 
   function keepCurrentItem() {
     const opener = promptOpener.current;
