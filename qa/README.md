@@ -58,8 +58,9 @@ build.
 
 On `/search/`, the scan waits for page load and the visible, mounted keyword
 search form. Background meaning-search downloads do not delay that check.
-Other axe-scanned routes retain their network-idle wait and existing mount-settle
-time. The console sweep waits for load and a 400ms error-observation window, plus the
+Other axe-scanned routes wait for network idle, then for a ready page: fonts
+loaded, no request in flight, an idle period, and two frames with no DOM change.
+`/search/` waits for the same signal without the network condition. The console sweep waits for load and a 400ms error-observation window, plus the
 mounted search form; external model downloads do not stall it. Streaming PBS embeds
 are outside the top-document checks.
 If the search form never mounts, the scan records a blocking error.
