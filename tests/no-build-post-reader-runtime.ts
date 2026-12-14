@@ -120,8 +120,10 @@ export default {
 
     const { admissionRevision: _revision, ...legacy } = receipt;
     for (const kind of ["gone", "alias"] as const) {
-      await env.CONTROL.setReply({ kind, receipt: { ...legacy, mode: "static", visible: kind === "alias" },
-        location: "/posts/shadow-fixture/" });
+      // A retained static alias names another slug; a same-slug alias is a section move (301 below).
+      await env.CONTROL.setReply({ kind, receipt: { ...legacy, mode: "static", visible: kind === "alias",
+        ...(kind === "alias" ? { slug: "renamed", ownedSlugs: ["renamed", "shadow-fixture"] } : {}) },
+        location: kind === "alias" ? "/posts/renamed/" : "/posts/shadow-fixture/" });
       response = await request();
       assert(response.status === (kind === "gone" ? 410 : 308), "Retained static rollback remains compatible");
       assert(!response.headers.has("x-njpbs-admission-revision"), "Legacy static has no invented revision");
@@ -130,6 +132,11 @@ export default {
     }
     await env.CONTROL.setReply({ kind: "gone", receipt: { ...legacy, mode: "static", visible: true } });
     assert((await request()).status === 503, "A visible legacy Post receipt cannot assert withdrawal");
+    await env.CONTROL.setReply({ kind: "alias", receipt: { ...legacy, mode: "static", visible: true, spotlight: true },
+      location: "/njspotlight/shadow-fixture/" });
+    response = await request();
+    assert(response.status === 301 && response.headers.get("location")?.endsWith("/njspotlight/shadow-fixture/") === true,
+      "A static Post that moved section answers its old address with 301");
 
     await env.CONTROL.setReply(published, 302);
     const beforeRedirect = await env.CONTROL.count();

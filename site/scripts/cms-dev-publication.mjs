@@ -25,7 +25,7 @@ import { publicRouteBaseForRecordKind } from "../../packages/content-core/src/pu
 import {
   isPostRouteSlug,
   isServerMintableSlugShape,
-  postRoutePath,
+  postRoutePaths,
   postSlugForPath,
 } from "../../packages/content-core/src/post-slugs.ts";
 
@@ -332,6 +332,7 @@ export async function restoreDevPostRenderer(sourceSha, artifactDirectory = dire
       rendererSha: sourceSha,
       liveBlogVersion: 1,
       ...(seal.spanishPostVersion === 1 ? { spanishPostVersion: 1 } : {}),
+      ...(seal.spotlightRouteVersion === 1 ? { spotlightRouteVersion: 1 } : {}),
       ...(isPageReaderVersion(seal.pageReaderVersion) ? { pageReaderVersion: seal.pageReaderVersion } : {}),
       // The Data Hub gate seals reporting, and composition only alongside it.
       ...(seal.dataHubReportingVersion === 1 ? { dataHubReportingVersion: 1 } : {}),
@@ -430,6 +431,9 @@ export async function verifyVersion(versionId, publication, rendererSeal) {
   }
   if (projected.noBuildPost.spanishPostVersion !== rendererSeal.spanishPostVersion) {
     throw new Error("Development Worker Spanish Post capability differs from the renderer seal");
+  }
+  if (projected.noBuildPost.spotlightRouteVersion !== rendererSeal.spotlightRouteVersion) {
+    throw new Error("Development Worker Spotlight route capability differs from the renderer seal");
   }
   return projected;
 }
@@ -629,8 +633,8 @@ export async function freezeDevPostRoutes(db, id, reservation, inventory) {
           ) {
             throw new Error("Development Post withdrawal input differs");
           }
-          routes = [...new Set([metadata.slug, ...metadata.previousSlugs])].map(
-            post ? postRoutePath : (slug) => `${base}${slug}/`,
+          routes = [...new Set([metadata.slug, ...metadata.previousSlugs])].flatMap(
+            post ? postRoutePaths : (slug) => [`${base}${slug}/`],
           );
         } else {
           if (artifact?.sourceVersion !== change.sourceVersion)
@@ -646,7 +650,7 @@ export async function freezeDevPostRoutes(db, id, reservation, inventory) {
 }
 
 export async function verifyDevPostRoutes(owners = []) {
-  const ownedPaths = new Set(owners.flatMap(({ state }) => state.ownedSlugs.map(postRoutePath)));
+  const ownedPaths = new Set(owners.flatMap(({ state }) => state.ownedSlugs.flatMap(postRoutePaths)));
   const checks = await json(path.join(directory, "post-routes.json"));
   for (const { route, removed } of checks) {
     // Validate even retained paths before sending the publisher Access identity.

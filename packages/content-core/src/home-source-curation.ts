@@ -104,7 +104,8 @@ export function homeSourceImage(value: unknown): HomeSourceImage | undefined {
   };
 }
 function sourceHref(source: HomeCardSource, href: unknown): href is string {
-  if (source === "station_posts") return typeof href === "string" && /^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(href);
+  if (source === "station_posts")
+    return typeof href === "string" && /^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(href);
   if (!isExactHttpsUrl(href, 2048) || href.includes("\\")) return false;
   const url = new URL(href);
   return (

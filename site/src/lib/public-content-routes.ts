@@ -2,7 +2,10 @@ import { isServerMintableSlugShape } from "../../../packages/content-core/src/po
 export {
   isPostRouteSlug,
   isSpanishPostSlug,
+  isSpotlightPostRoute,
+  postPathForMetadata,
   postRoutePath as postPublicPath,
+  postRoutePaths,
   postSlugForPath,
 } from "../../../packages/content-core/src/post-slugs.ts";
 import { publicRouteBaseForRecordKind } from "../../../packages/content-core/src/public-record-kinds.ts";

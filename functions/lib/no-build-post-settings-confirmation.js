@@ -1,7 +1,7 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { postRoutePath } = require("./post-slug-contract");
+const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
 const { createHash } = require("node:crypto");
 const { publiclyVisible } = require("./public-video-references");
 const { readNoBuildPostOwner } = require("./no-build-post-ownership");
@@ -77,19 +77,26 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   const results = await readSettingsInputs(required, async (row) => {
     const owner = await readNoBuildPostOwner({ firestore, transaction, postId: row.id });
     const metadata = row.data().published.metadata;
-    const path = postRoutePath(metadata.slug);
+    // Either address of the slug reaches its owner; the receipt names the section.
+    const path = postRoutePath(metadata.slug, false);
     const link = contentLink(metadata, path);
     const destination = link.external ? { contentRedirectUrl: link.href } : {};
     if (!owner.state?.operationId || owner.state.mode === "static") {
       if (!codeCapture) return { missingPost: row.id };
-      const decision = await require("./no-build-code-post-consumer").readCodePostConsumerInTransaction({
-        firestore,
-        transaction,
-        path,
-        rendererSha: identity.rendererSha,
-        target,
-        capture: codeCapture,
-      });
+      const readCodePost = (codePath) =>
+        require("./no-build-code-post-consumer").readCodePostConsumerInTransaction({
+          firestore,
+          transaction,
+          path: codePath,
+          rendererSha: identity.rendererSha,
+          target,
+          capture: codeCapture,
+        });
+      let decision = await readCodePost(path);
+      // A code frame at the other section of the same slug names its canonical address.
+      if (decision.kind === "code-post-alias" && postRoutePaths(metadata.slug).includes(decision.location)) {
+        decision = await readCodePost(decision.location);
+      }
       if (
         decision.kind !== "code-post" ||
         decision.receipt.postId !== row.id ||
@@ -152,7 +159,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
 async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }) {
   const expected = entry.receipt;
   const codePost = entry.kind === "code-post";
-  const path = codePost ? expected.canonicalPath : postRoutePath(expected.slug);
+  const path = codePost ? expected.canonicalPath : postRoutePath(expected.slug, expected.spotlight === true);
   const status = entry.contentRedirectUrl ? 302 : 200;
   const response = await readPublicPostAfterRefresh(`${target.origin}${path}`, fetchPublic, signal, headers);
   try {

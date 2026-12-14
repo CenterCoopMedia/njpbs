@@ -751,7 +751,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
       : all.slice(activePage * PAGE_SIZE, (activePage + 1) * PAGE_SIZE);
     const start = all.length === 0 ? 0 : activePage * PAGE_SIZE + 1;
     const end = Math.min(all.length, (activePage + 1) * PAGE_SIZE);
-    const pageStatus = `${count(all.length)} matching rows. ${all.length === 0 ? "No rows on this page." : `Showing rows ${start} through ${end}.`} Page ${activePage + 1} of ${last + 1}. Post filter uses /posts/<slug> paths.`;
+    const pageStatus = `${count(all.length)} matching rows. ${all.length === 0 ? "No rows on this page." : `Showing rows ${start} through ${end}.`} Page ${activePage + 1} of ${last + 1}. Post filter uses /posts/<slug> and /njspotlight/<slug> paths.`;
     const columns: [PageSort, string][] = [
       ["name", "Page"],
       ["views", "Views"],

@@ -65,8 +65,10 @@ it("projects the renderer seal into the Post candidate and private pair capabili
     electionResultsVersion: 2,
     liveBlogVersion: 1,
     spanishPostVersion: 1,
+    spotlightRouteVersion: 1,
   });
   expect(variables.SPANISH_POST_VERSION).toBe("1");
+  expect(variables.SPOTLIGHT_ROUTE_VERSION).toBe("1");
   expect(pageReaderVersion).toBe(seal.pageReaderVersion);
   expect(privatePairReaderCapabilities(sha).post).toEqual({
     dataFigureVersion: 1,

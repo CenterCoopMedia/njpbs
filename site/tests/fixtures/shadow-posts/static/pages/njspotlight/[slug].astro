@@ -1,0 +1,11 @@
+---
+// Test-only static build of the unchanged production Post route and shell.
+import PostRoute from "../../../../../../src/pages/njspotlight/[...slug].astro";
+import { shadowPostPaths } from "../../post-paths";
+export function getStaticPaths() {
+  return shadowPostPaths(true);
+}
+const { entry, credits } = Astro.props;
+---
+
+<PostRoute entry={entry} credits={credits} />

@@ -6,7 +6,7 @@ const {
   isPostRouteSlug,
   isServerMintableSlugShape,
   isSpanishPostSlug,
-  postRoutePath,
+  postPathForMetadata,
 } = require("./post-slug-contract");
 const { parsePublishInstant } = require("./publish-instant");
 const { publiclyVisible } = require("./public-video-references");
@@ -71,7 +71,7 @@ function visibleEditionPath(document, id, now) {
     return undefined;
   if (!isPostRouteSlug(metadata.slug) || (isSpanishPostSlug(metadata.slug) && !isLinkedSpanishPost(id, metadata)))
     return undefined;
-  const path = postRoutePath(metadata.slug);
+  const path = postPathForMetadata(metadata);
   return contentLink(metadata, path).external ? undefined : path;
 }
 

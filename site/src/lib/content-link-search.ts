@@ -1,7 +1,7 @@
 import { isPublishable } from "../../../packages/content-core/src/publish-gate";
 import { contentLink, type ContentLinkMetadata } from "../../../packages/content-core/src/content-link.ts";
 import { publicPagePath } from "../../../packages/content-core/src/public-pages";
-import { isPostRouteSlug, postRoutePath } from "../../../packages/content-core/src/post-slugs";
+import { isPostRouteSlug, postPathForMetadata } from "../../../packages/content-core/src/post-slugs";
 export interface ContentLinkSearchRecord extends ContentLinkMetadata {
   path: string;
   title: string;
@@ -27,7 +27,7 @@ export function publishedContentLinkRecords(
         return [];
       const path = key.startsWith("cmsPosts/")
         ? metadata.type === "post" && isPostRouteSlug(metadata.slug)
-          ? postRoutePath(metadata.slug)
+          ? postPathForMetadata(metadata)
           : null
         : publicPagePath(key.slice("cmsPages/".length), metadata);
       if (!path || typeof metadata.title !== "string") return [];

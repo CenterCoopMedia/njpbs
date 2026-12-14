@@ -58,6 +58,17 @@ const posts = [
     categories: ["Culture"],
     tags: ["Community"],
   },
+  {
+    ...post,
+    postId: "cls-spotlight-post",
+    slug: "spotlight-community-reporting",
+    previousSlugs: [],
+    spotlightNews: true,
+    path: "/njspotlight/spotlight-community-reporting/",
+    title: "Spotlight community reporting",
+    categories: ["News"],
+    tags: [],
+  },
 ];
 
 export const collections = {
