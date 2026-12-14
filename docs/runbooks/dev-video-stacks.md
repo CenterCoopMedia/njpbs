@@ -74,11 +74,31 @@ aws cloudformation deploy --stack-name njpbs-boardwalk-video-previews-dev --s3-b
 The previews stack name starts with `njpbs-boardwalk-`, so its generated roles
 fall under the replica buckets' deny rule for CMS and media roles.
 
+One dev grant is not limited to `-dev` resources. The dev Step Functions
+workflow role keeps the two statements that the `.sync` MediaConvert
+integration requires, the same as production:
+
+- `mediaconvert:GetJob` and `mediaconvert:CancelJob` on
+  `arn:aws:mediaconvert:us-east-2:<account>:jobs/*`, with the condition
+  `aws:ResourceTag/ManagedByService = AWSStepFunctions`
+- `events:PutTargets`, `events:PutRule` and `events:DescribeRule` on the shared
+  managed rule `rule/StepFunctionsGetEventsForMediaConvertJobRule`
+
+MediaConvert job ARNs carry only a job ID, so a name suffix cannot separate dev
+jobs from production jobs. Only the dev state machine assumes this role, and it
+acts only on job IDs it created. The coordinator accepted this exception for
+Joe on Dec. 14, 2026. If production jobs ever carry an environment tag, add an
+`aws:ResourceTag` condition on that tag and remove this exception.
+
 The budget covers resources that carry the stack tag. Amazon Transcribe jobs
 carry no tag, so dev transcription spending falls outside it.
 
+AWS accepts the cost allocation tag activation only from the Organization
+management account. Until the tag is active, the budget reads $0.
+
 ```bash
-aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=njpbs-environment,Status=Active
+AWS_PROFILE=njpbs-management aws ce update-cost-allocation-tags-status \
+  --cost-allocation-tags-status TagKey=njpbs-environment,Status=Active
 aws budgets create-budget --account-id "$ACCT" --budget '{"BudgetName":"njpbs-dev-video","BudgetLimit":{"Amount":"25","Unit":"USD"},"TimeUnit":"MONTHLY","BudgetType":"COST","CostFilters":{"TagKeyValue":["user:njpbs-environment$development"]}}' \
   --notifications-with-subscribers '[{"Notification":{"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":80,"ThresholdType":"PERCENTAGE"},"Subscribers":[{"SubscriptionType":"EMAIL","Address":"BUDGET_EMAIL"}]}]'
 ```
