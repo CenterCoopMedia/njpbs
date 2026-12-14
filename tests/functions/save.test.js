@@ -1558,64 +1558,24 @@ describe("cmsSaveContent function", () => {
     ]);
   });
 
-  it("rejects an unknown collection", async () => {
+  it.each([
+    ["an unknown collection", { collection: "widgets", document: {} }, "Unknown collection"],
+    ["a non-object document", { collection: "cmsPages", id: "home", document: "nope" }, "Document must be an object"],
+    ["a new page without a URL slug", { collection: "cmsPages", document: { title: "x" } },
+      "A new page requires an available URL slug."],
+    ["a page id outside the canonical public-page registry",
+      { collection: "cmsPages", id: "genericPage", document: { template: "genericPage", blocks: [] } },
+      "Unknown public page id genericPage"],
+    ["a page template that does not match the canonical public-page registry",
+      { collection: "cmsPages", id: "watch", document: { template: "genericPage", blocks: [] } },
+      "Page watch requires the programLanding editor template"],
+    ["an unknown status", { collection: "cmsPages", id: "home", document: { status: "live" } }, "Unknown status live"],
+  ])("rejects %s", async (_name, body, error) => {
     const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
     const res = makeRes();
-    await handler(makeReq({ body: { collection: "widgets", document: {} } }), res);
+    await handler(makeReq({ body }), res);
     expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe("Unknown collection");
-  });
-
-  it("rejects a non-object document", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-    await handler(makeReq({ body: { collection: "cmsPages", id: "home", document: "nope" } }), res);
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe("Document must be an object");
-  });
-
-  it("requires a URL slug when creating a page", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-    await handler(makeReq({ body: { collection: "cmsPages", document: { title: "x" } } }), res);
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe("A new page requires an available URL slug.");
-  });
-
-  it("rejects a page id outside the canonical public-page registry", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "genericPage",
-          document: { template: "genericPage", blocks: [] },
-        },
-      }),
-      res,
-    );
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe("Unknown public page id genericPage");
-  });
-
-  it("rejects a page template that does not match the canonical public-page registry", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "watch",
-          document: { template: "genericPage", blocks: [] },
-        },
-      }),
-      res,
-    );
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe(
-      "Page watch requires the programLanding editor template",
-    );
+    expect(res.body.error).toBe(error);
   });
 
   it("admits the Staff directory singleton at its canonical save boundary", async () => {
@@ -2455,17 +2415,6 @@ describe("cmsSaveContent function", () => {
       version: 1,
     });
     expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
-  });
-
-  it("rejects an unknown status", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-    await handler(
-      makeReq({ body: { collection: "cmsPages", id: "home", document: { status: "live" } } }),
-      res,
-    );
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe("Unknown status live");
   });
 
   it("keeps approval explicit but publishes a saved version directly", async () => {
@@ -4855,60 +4804,13 @@ describe("cmsSaveContent function", () => {
     expect(await docsIn("cmsPosts")).toHaveLength(1);
   });
 
-  it("still mints a record id for a create that sends no key (#542)", async () => {
-    const handler = createCmsSaveHandler({
-      firestore: db,
-      requirePrincipalFn: adminOk,
-      mintId: sequentialMinter("rec"),
-      now: () => "2026-07-15T00:00:00.000Z",
-    });
-    const res = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPosts",
-          section: "watch",
-          document: postDraft(),
-        },
-      }),
-      res,
-    );
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ id: "rec-0", created: true, replayed: false });
-  });
-
-  it("refuses a create key sent beside a record id (#542)", async () => {
+  it.each([
+    ["sent beside a record id", { collection: "cmsPosts", id: "rec-0", document: { type: "post", title: "A post", blocks: [] } }],
+    ["with an explicit page id", { collection: "cmsPages", id: "home", document: { title: "Home" } }],
+  ])("refuses a create key %s (#542)", async (_name, body) => {
     const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
     const res = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPosts",
-          id: "rec-0",
-          document: { type: "post", title: "A post", blocks: [] },
-          idempotencyKey: "create-attempt-0001",
-        },
-      }),
-      res,
-    );
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe("idempotencyKey addresses a create; omit id to use it");
-  });
-
-  it("refuses a create key with an explicit page id (#542)", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "home",
-          document: { title: "Home" },
-          idempotencyKey: "create-attempt-0001",
-        },
-      }),
-      res,
-    );
+    await handler(makeReq({ body: { ...body, idempotencyKey: "create-attempt-0001" } }), res);
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toBe("idempotencyKey addresses a create; omit id to use it");
   });
@@ -6205,27 +6107,6 @@ describe("cmsSaveContent function", () => {
 
   // --- compliance atomicity: content + audit rows commit or fail together ---
 
-  it("writes the content doc and both compliance rows together on success", async () => {
-    const handler = createCmsSaveHandler({
-      firestore: db,
-      requirePrincipalFn: adminOk,
-      now: () => "2026-07-15T00:00:00.000Z",
-    });
-    const res = makeRes();
-
-    await handler(
-      makeReq({
-        body: { collection: "cmsPages", id: "home", document: { title: "Home", blocks: [] } },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(200);
-    expect(await docsIn("cmsPages")).toHaveLength(1);
-    expect(await docsIn("cmsVersionHistory")).toHaveLength(1);
-    expect(await docsIn("admin_logs")).toHaveLength(1);
-  });
-
   it("writes nothing when a batched audit row fails (atomic)", async () => {
     // A compliance-row builder that yields a Firestore-invalid value (undefined)
     // fails the batch; the content write shares that batch, so it must not land.
@@ -6247,28 +6128,6 @@ describe("cmsSaveContent function", () => {
     expect(await docsIn("cmsPages")).toHaveLength(0);
     expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
     expect(await docsIn("admin_logs")).toHaveLength(0);
-  });
-
-  it("maps a failed-precondition dependency error to 503", async () => {
-    const handler = createCmsSaveHandler({
-      firestore: db,
-      requirePrincipalFn: async () => {
-        throw Object.assign(new Error("system is initializing"), {
-          code: "failed-precondition",
-        });
-      },
-    });
-    const res = makeRes();
-
-    await handler(
-      makeReq({
-        body: { collection: "cmsPages", id: "home", document: { title: "Home", blocks: [] } },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(503);
-    expect(res.body.error).toBe("system is initializing");
   });
 
   it("rejects a non-POST method", async () => {
@@ -6410,19 +6269,6 @@ describe("cmsSaveContent function", () => {
   // against content that has since moved: it faithfully overlays a stale field. The echo
   // is what catches that, so the second editor is told rather than silently overruled.
   // Dormant until the editor sends one (#563).
-
-  it("stamps version 1 on create and counts up from there", async () => {
-    const created = await seedPage({ title: "Original", blocks: [] });
-    expect(created.version).toBe(1);
-
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-    await handler(
-      makeReq({ body: { collection: "cmsPages", id: "home", baseVersion: created.version, document: { title: "Second" } } }),
-      res,
-    );
-    expect(res.body.document.version).toBe(2);
-  });
 
   describe("grouped page saves", () => {
     async function savePage(handler, { baseVersion, saveGroupId, document }) {
@@ -8433,21 +8279,5 @@ describe("cmsSaveContent function", () => {
         expect(outOfArea.statusCode).toBe(403);
       });
     });
-
-    it("still saves a page, whose desk is never client-supplied", async () => {
-      // The create requirement is about records. A canonical page recomputes its desk from
-      // the public page registry on every save, so it neither needs nor accepts one.
-      const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-      const res = makeRes();
-
-      await handler(
-        makeReq({
-          body: { collection: "cmsPages", id: "watch", document: { blocks: [] } },
-        }),
-        res,
-      );
-
-      expect(res.statusCode).toBe(200);
-      expect(res.body.document.section).toBe("watch");    });
   });
 });

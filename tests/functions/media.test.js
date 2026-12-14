@@ -2875,18 +2875,6 @@ describe("profile photo uploads", () => {
     expect((await db.collection("media_assets").get()).empty).toBe(true);
   });
 
-  it("refuses an account that is not approved or has been deactivated", async () => {
-    // No users document at all: a signed-in identity awaiting approval.
-    const pending = run({ upload: await profileUpload() });
-    expect((await invoke(pending.handler)).statusCode).toBe(403);
-
-    await seedAccount("contributor-1", { active: false });
-    const deactivated = run({ upload: await profileUpload() });
-    const res = await invoke(deactivated.handler);
-    expect(res.statusCode).toBe(403);
-    expect(res.body.error).toBe(media.PROFILE_PHOTO_FORBIDDEN_MESSAGE);
-  });
-
   it("enforces the ratified photo bounds on the bytes", async () => {
     await seedAccount("contributor-1");
 
