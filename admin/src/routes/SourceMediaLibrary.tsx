@@ -36,6 +36,7 @@ import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { ActionGroup } from "../components/ui/ActionGroup";
+import { Sheet, type SheetSnap } from "../components/ui/Sheet";
 import { MiniPlayerBar, VideoViewerLayoutControls } from "../components/media/VideoViewerLayoutControls";
 import { useVideoViewerArrangement, type VideoViewerArrangement } from "../lib/video-viewer-arrangement";
 import { MediaUiVariantSwitch } from "../components/media/MediaUiVariantSwitch";
@@ -322,11 +323,23 @@ export function VideoViewerBody({
   const workspaceId = useId();
   const contextId = `${workspaceId}-context`;
   const [commentsTarget, setCommentsTarget] = useState<HTMLDivElement | null>(null);
-  const proposed = useMediaUiVariant() === "proposed";
+  const mediaUi = useMediaUiVariant();
+  const proposed = mediaUi !== "current";
   const [arrangement, updateArrangement] = useVideoViewerArrangement(principal?.id);
   const commentsBesidePlayer = useMediaQuery(VIDEO_SIDE_BY_SIDE_QUERY);
   const [splitPanesFit, setSplitPanesFit] = useState(true);
   const sideBySide = commentsBesidePlayer && splitPanesFit;
+  // #1490 "Sheets" layout: at phone and narrow iPad widths, clip tools and details open as
+  // bottom sheets over the player + transcript base. A second sheet stacks above the first.
+  const sheetsActive = mediaUi === "sheets" && !sideBySide;
+  const [openSheets, setOpenSheets] = useState<Array<"clip" | "details">>([]);
+  const [sheetSnaps, setSheetSnaps] = useState<Record<"clip" | "details", SheetSnap>>({
+    clip: "half",
+    details: "half",
+  });
+  const openSheet = (name: "clip" | "details") =>
+    setOpenSheets((current) => [...current.filter((item) => item !== name), name]);
+  const closeSheet = (name: "clip" | "details") => setOpenSheets((current) => current.filter((item) => item !== name));
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [contextWidth, setContextWidth] = useState<number | undefined>(readVideoContextWidth);
   const contextWidthRef = useRef(contextWidth);
@@ -1110,6 +1123,7 @@ export function VideoViewerBody({
           data-ui={proposed ? "proposed" : undefined}
           data-player={proposed ? arrangement.player : undefined}
           data-main={proposed ? arrangement.main : undefined}
+          data-sheets={sheetsActive || undefined}
           data-stacked={!sideBySide || undefined}
           data-view={workspaceView}
           data-transcript
@@ -1164,8 +1178,11 @@ export function VideoViewerBody({
                 <ActionGroup heading="Clip or transcribe" className="video-viewer-create">
                   <Button
                     aria-controls={production.clipAction.controls}
-                    aria-expanded={production.clipAction.expanded}
-                    onClick={production.clipAction.onSelect}
+                    aria-expanded={sheetsActive ? openSheets.includes("clip") : production.clipAction.expanded}
+                    onClick={() => {
+                      production.clipAction.onSelect();
+                      if (sheetsActive) openSheet("clip");
+                    }}
                   >
                     Clip
                   </Button>
@@ -1175,42 +1192,67 @@ export function VideoViewerBody({
                   >
                     Transcribe
                   </Button>
+                  {sheetsActive ? (
+                    <Button aria-expanded={openSheets.includes("details")} onClick={() => openSheet("details")}>
+                      Details
+                    </Button>
+                  ) : null}
                 </ActionGroup>
               ) : null}
               {proposed ? (
-                <ActionGroup
-                  heading="Clip, broadcast copy and exports"
-                  layout="stack"
-                  className="video-viewer-production"
+                <SheetOrInline
+                  active={sheetsActive}
+                  open={openSheets.includes("clip")}
+                  level={openSheets.indexOf("clip")}
+                  title="Clip, broadcast copy and exports"
+                  snap={sheetSnaps.clip}
+                  onSnapChange={(snap) => setSheetSnaps((current) => ({ ...current, clip: snap }))}
+                  onClose={() => closeSheet("clip")}
                 >
-                  <div data-viewer-keys="off">
-                    {production.actions}
-                    {production.content}
+                  <ActionGroup
+                    heading="Clip, broadcast copy and exports"
+                    layout="stack"
+                    className="video-viewer-production"
+                  >
+                    <div data-viewer-keys="off">
+                      {production.actions}
+                      {production.content}
+                    </div>
+                  </ActionGroup>
+                </SheetOrInline>
+              ) : null}
+              <SheetOrInline
+                active={sheetsActive}
+                open={openSheets.includes("details")}
+                level={openSheets.indexOf("details")}
+                title="Details"
+                snap={sheetSnaps.details}
+                onSnapChange={(snap) => setSheetSnaps((current) => ({ ...current, details: snap }))}
+                onClose={() => closeSheet("details")}
+              >
+                {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
+                {details}
+                {canReplace && canEditMetadata && principal?.id ? (
+                  <div hidden={contextView !== "details"}>
+                    <VideoReplaceButton
+                      asset={asset}
+                      userId={principal.id}
+                      canReplace={canEditMetadata}
+                      disabled={
+                        dirty ||
+                        detailsSaving ||
+                        transcriptSaving ||
+                        credentialsBusy ||
+                        productionBusy ||
+                        Boolean(downloading)
+                      }
+                      getIdToken={getIdToken}
+                      onUpdated={onUpdated}
+                      onBusyChange={setReplacementBusy}
+                    />
                   </div>
-                </ActionGroup>
-              ) : null}
-              {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
-              {details}
-              {canReplace && canEditMetadata && principal?.id ? (
-                <div hidden={contextView !== "details"}>
-                  <VideoReplaceButton
-                    asset={asset}
-                    userId={principal.id}
-                    canReplace={canEditMetadata}
-                    disabled={
-                      dirty ||
-                      detailsSaving ||
-                      transcriptSaving ||
-                      credentialsBusy ||
-                      productionBusy ||
-                      Boolean(downloading)
-                    }
-                    getIdToken={getIdToken}
-                    onUpdated={onUpdated}
-                    onBusyChange={setReplacementBusy}
-                  />
-                </div>
-              ) : null}
+                ) : null}
+              </SheetOrInline>
               {proposed ? null : (
                 <div className="video-viewer-production" data-viewer-keys="off">
                   {production.actions}
@@ -3021,5 +3063,29 @@ export function SourceMediaLibrary({
         />
       ) : null}
     </section>
+  );
+}
+
+/** In the Sheets layout the children open in a bottom sheet; otherwise they render in place. */
+function SheetOrInline({
+  active,
+  children,
+  level,
+  ...sheet
+}: {
+  active: boolean;
+  children: ReactNode;
+  open: boolean;
+  level: number;
+  title: string;
+  snap: SheetSnap;
+  onSnapChange: (snap: SheetSnap) => void;
+  onClose: () => void;
+}) {
+  if (!active) return <>{children}</>;
+  return (
+    <Sheet {...sheet} level={Math.max(0, level)}>
+      {children}
+    </Sheet>
   );
 }

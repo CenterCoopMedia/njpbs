@@ -3,7 +3,8 @@
 // between them on any screen. ?ui=proposed or ?ui=current in the address also sets it.
 import { useSyncExternalStore } from "react";
 
-export type MediaUiVariant = "current" | "proposed";
+/** "sheets" is Proposed plus bottom sheets for the complex tools at phone and narrow iPad widths. */
+export type MediaUiVariant = "current" | "proposed" | "sheets";
 
 const KEY = "njpbs-admin:media-ui-variant";
 const EVENT = "njpbs-admin:media-ui-variant";
@@ -11,11 +12,12 @@ const EVENT = "njpbs-admin:media-ui-variant";
 function read(): MediaUiVariant {
   try {
     const fromUrl = new URLSearchParams(window.location.search).get("ui");
-    if (fromUrl === "proposed" || fromUrl === "current") {
+    if (fromUrl === "proposed" || fromUrl === "current" || fromUrl === "sheets") {
       window.localStorage.setItem(KEY, fromUrl);
       return fromUrl;
     }
-    return window.localStorage.getItem(KEY) === "proposed" ? "proposed" : "current";
+    const stored = window.localStorage.getItem(KEY);
+    return stored === "proposed" || stored === "sheets" ? stored : "current";
   } catch {
     return "current";
   }
@@ -41,7 +43,11 @@ function subscribe(onChange: () => void) {
 
 /** Shared styles (disclosures in every media viewer) key on this root attribute. */
 function mark(variant: MediaUiVariant) {
-  if (typeof document !== "undefined") document.documentElement.dataset.mediaUi = variant;
+  if (typeof document === "undefined") return;
+  // Sheets builds on Proposed, so shared Proposed styles key on "proposed" for both.
+  document.documentElement.dataset.mediaUi = variant === "current" ? "current" : "proposed";
+  if (variant === "sheets") document.documentElement.dataset.mediaSheets = "true";
+  else delete document.documentElement.dataset.mediaSheets;
 }
 
 function snapshot(): MediaUiVariant {
@@ -54,4 +60,9 @@ function snapshot(): MediaUiVariant {
 
 export function useMediaUiVariant(): MediaUiVariant {
   return useSyncExternalStore(subscribe, snapshot, () => "current");
+}
+
+/** True for both redesigns (Proposed and Sheets). */
+export function useProposedMediaUi(): boolean {
+  return useMediaUiVariant() !== "current";
 }

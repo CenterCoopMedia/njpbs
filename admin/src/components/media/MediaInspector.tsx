@@ -217,7 +217,7 @@ function MediaInspectorContent({
   onConfirmDeleteShown,
   onOpenFullSize,
 }: MediaInspectorProps) {
-  const proposedLayout = useMediaUiVariant() === "proposed";
+  const proposedLayout = useMediaUiVariant() !== "current";
   const feedback = useMediaFeedback({ backend: "r2", id: asset.id }, getIdToken);
   const approvalVersions = asset.approvalVersions;
   const [commentDirty, setCommentDirty] = useState(false);

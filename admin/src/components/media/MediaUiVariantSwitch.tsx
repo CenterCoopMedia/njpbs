@@ -15,6 +15,7 @@ export function MediaUiVariantSwitch() {
         options={[
           { value: "current", label: "Current" },
           { value: "proposed", label: "Proposed" },
+          { value: "sheets", label: "Sheets (narrow)" },
         ]}
       />
     </div>

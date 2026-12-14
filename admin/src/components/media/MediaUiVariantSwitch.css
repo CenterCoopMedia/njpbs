@@ -426,3 +426,43 @@
   outline: var(--cms-focus-outline);
   outline-offset: 2px;
 }
+.video-viewer-layout-label {
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-xs);
+  font-weight: 700;
+}
+
+/* Sheets layout, narrow widths: the base layer is player + transcript in one scroll; clip tools
+   and details slide up as sheets over it. */
+.video-viewer-workspace[data-sheets] {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.video-viewer-workspace[data-sheets] > .video-workspace-tabs,
+.video-viewer-workspace[data-sheets] > .video-viewer-resize {
+  display: none;
+}
+.video-viewer-workspace[data-sheets] > .video-viewer-context,
+.video-viewer-workspace[data-sheets] > .video-viewer-reading {
+  display: block !important;
+  overflow: visible;
+  border: 0;
+}
+.video-viewer-workspace[data-sheets] .video-viewer-layout-controls {
+  display: none;
+}
+.video-viewer-workspace[data-sheets] .video-viewer-create {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 65;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: 0 -4px 12px var(--cms-shadow-strong, rgb(0 0 0 / 0.12));
+}
+.video-viewer-workspace[data-sheets] {
+  padding-bottom: 5rem;
+}
+.video-viewer-workspace[data-sheets] .ui-sheet .ui-action-group {
+  margin: var(--cms-space-3);
+}

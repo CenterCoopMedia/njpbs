@@ -196,7 +196,7 @@ export function MediaRecycleBin({
     }
   }
 
-  const proposedLayout = useMediaUiVariant() === "proposed";
+  const proposedLayout = useMediaUiVariant() !== "current";
   const records = result?.records ?? [];
   const rows = audio
     ? records

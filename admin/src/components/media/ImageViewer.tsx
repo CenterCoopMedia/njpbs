@@ -64,7 +64,7 @@ function NonImagePreview({ asset, getIdToken }: { asset: MediaAssetSummary; getI
 }
 
 function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
-  const proposedUi = useMediaUiVariant() === "proposed";
+  const proposedUi = useMediaUiVariant() !== "current";
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const mounted = useRef(true);
   useEffect(() => {

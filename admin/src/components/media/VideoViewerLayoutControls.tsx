@@ -15,23 +15,29 @@ export function VideoViewerLayoutControls({
 }) {
   return (
     <div className="video-viewer-layout-controls" role="group" aria-label="Viewer layout">
+      <span className="video-viewer-layout-label" aria-hidden="true">
+        Player
+      </span>
       <SegmentedControl<PlayerSize>
         label="Player size"
         value={layout.player}
         onChange={(player) => onChange({ player })}
         options={[
-          { value: "large", label: "Large player" },
+          { value: "large", label: "Large" },
           { value: "compact", label: "Compact" },
           { value: "mini", label: "Mini" },
         ]}
       />
+      <span className="video-viewer-layout-label" aria-hidden="true">
+        Wide column
+      </span>
       <SegmentedControl<MainPanel>
-        label="Main panel"
+        label="Wide column"
         value={layout.main}
         onChange={(main) => onChange({ main })}
         options={[
-          { value: "video", label: "Video & details wide" },
-          { value: "transcript", label: "Transcript wide" },
+          { value: "video", label: "Video & details" },
+          { value: "transcript", label: "Transcript" },
         ]}
       />
     </div>

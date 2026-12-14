@@ -238,7 +238,7 @@ export function MediaLibrarySurface({
 }) {
   const navigate = useNavigate();
   // #1490 prototype: a delete reports where the item went, with Undo and a link to the bin.
-  const proposedUi = useMediaUiVariant() === "proposed";
+  const proposedUi = useMediaUiVariant() !== "current";
   const deleteReceipts = useRef(new Map<string, DeleteMediaResponse["asset"]>());
   const [deletedId, setDeletedId] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<"idle" | "restoring" | "restored" | "failed">("idle");
@@ -2705,7 +2705,7 @@ export function MediaRoute({
     >
       <div
         className="media-workspace"
-        data-ui={mediaUiVariant === "proposed" ? "proposed" : undefined}
+        data-ui={mediaUiVariant !== "current" ? "proposed" : undefined}
         data-tab={currentMediaTabId(mediaRoute, sources) ?? undefined}
       >
         <div className="media-workspace-bar">

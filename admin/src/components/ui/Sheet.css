@@ -1,0 +1,97 @@
+.ui-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: calc(70 + var(--ui-sheet-level, 0) * 2);
+  display: flex;
+  flex-direction: column;
+  max-height: 94dvh;
+  border-top: var(--cms-border-width, 1px) solid var(--cms-line-strong);
+  border-radius: 16px 16px 0 0;
+  background: var(--cms-surface-content);
+  box-shadow: 0 -12px 32px var(--cms-shadow-strong, rgb(0 0 0 / 0.25));
+  transition: height 200ms var(--cms-ease, ease), transform 200ms var(--cms-ease, ease);
+  animation: ui-sheet-in 200ms var(--cms-ease, ease);
+}
+.ui-sheet[hidden] {
+  display: none;
+}
+.ui-sheet[data-level="1"] {
+  --ui-sheet-level: 1;
+}
+.ui-sheet[data-snap="peek"] {
+  height: 32dvh;
+}
+.ui-sheet[data-snap="half"] {
+  height: 58dvh;
+}
+.ui-sheet[data-snap="full"] {
+  height: 94dvh;
+}
+.ui-sheet-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--cms-space-1) var(--cms-space-3);
+  padding: var(--cms-space-1) var(--cms-space-4) var(--cms-space-2);
+  border-bottom: var(--cms-border-width, 1px) solid var(--cms-line);
+}
+.ui-sheet-handle {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.ui-sheet-handle > span {
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--cms-line-strong);
+}
+.ui-sheet-handle:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: 2px;
+  border-radius: var(--cms-radius-control);
+}
+.ui-sheet-title {
+  margin: 0;
+  font-size: var(--cms-font-md, 1rem);
+}
+.ui-sheet-title:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: 2px;
+}
+/* One scroll: the body. The footer (Save / Cancel) stays at the sheet bottom. */
+.ui-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--cms-space-4);
+}
+.ui-sheet-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--cms-space-2);
+  padding: var(--cms-space-3) var(--cms-space-4);
+  border-top: var(--cms-border-width, 1px) solid var(--cms-line);
+  background: var(--cms-surface-chrome);
+}
+@keyframes ui-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-sheet {
+    transition: none;
+    animation: none;
+  }
+}
