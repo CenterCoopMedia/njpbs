@@ -11,7 +11,7 @@ import { HttpError } from "../src/lib/functions";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { eligibleNavDestinations } from "../src/lib/nav-destinations";
 import { canOpenAdminPath } from "../src/lib/route-memory";
-import { engagementPerUser, exportFilteredPages, exportRows, filterPages, insights, publicPageUrl } from "../src/components/analytics/analytics-model";
+import { engagementPerUser, exportFilteredPages, exportRows, filterPages, insights, isPostPath, publicPageUrl } from "../src/components/analytics/analytics-model";
 
 const getIdToken = vi.hoisted(() => vi.fn());
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken }) }));
@@ -194,17 +194,17 @@ it("filters reported paths, resets pagination, and sorts numeric views", async (
   await screen.findByRole("heading", { name: "Your audience at a glance" });
   fireEvent.click(screen.getByRole("tab", { name: "Content performance" }));
   expect(screen.getByText("1 / 2")).toBeInTheDocument();
-  expect(screen.getByText("10 matching rows. Showing rows 1 through 8. Page 1 of 2. Post filter uses /posts/<slug> and /njspotlight/<slug> paths.")).toBeInTheDocument();
+  expect(screen.getByText("10 matching rows. Showing rows 1 through 8. Page 1 of 2. Post filter uses /posts/<slug>, /njspotlight/<slug> and /es/posts/<slug> paths.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(screen.getByText("2 / 2")).toBeInTheDocument();
-  expect(screen.getByText("10 matching rows. Showing rows 9 through 10. Page 2 of 2. Post filter uses /posts/<slug> and /njspotlight/<slug> paths.")).toBeInTheDocument();
+  expect(screen.getByText("10 matching rows. Showing rows 9 through 10. Page 2 of 2. Post filter uses /posts/<slug>, /njspotlight/<slug> and /es/posts/<slug> paths.")).toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "posts" } });
   expect(screen.getByText("1 / 1")).toBeInTheDocument();
   // A Spotlight Post path counts as a Post path.
   fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "story-8" } });
   expect(screen.getByRole("button", { name: "/njspotlight/story-8/" })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "story-4" } });
-  expect(screen.getByText("1 matching rows. Showing rows 1 through 1. Page 1 of 1. Post filter uses /posts/<slug> and /njspotlight/<slug> paths.")).toBeInTheDocument();
+  expect(screen.getByText("1 matching rows. Showing rows 1 through 1. Page 1 of 1. Post filter uses /posts/<slug>, /njspotlight/<slug> and /es/posts/<slug> paths.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Export filtered rows" })).toBeEnabled();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "missing" } });
   expect(screen.getByRole("button", { name: "Export filtered rows" })).toBeDisabled();
@@ -227,6 +227,11 @@ it("provides roving tabs, chart figures, and a named page dialog", async () => {
   fireEvent.click(screen.getByText("View daily figures"));
   expect(within(screen.getByRole("region", { name: "Daily counts figures" })).getAllByRole("row")).toHaveLength(31);
 });
+it("counts a page as a Post only at a Post address in either language", () => {
+  const paths = ["/posts/a-b", "/njspotlight/a-b/?utm=x", "/es/posts/a-b/", "/posts/A-b/", "/posts/a_b/", "/posts/page/2/"];
+  expect(paths.filter(isPostPath)).toEqual(["/posts/a-b", "/njspotlight/a-b/?utm=x", "/es/posts/a-b/"]);
+});
+
 it("exports raw metadata, safe links, and one CSV formula rule", () => {
   const audience = analyticsFixture.ga4.data!;
   const page = audience.pages[0];

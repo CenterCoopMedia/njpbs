@@ -13,6 +13,7 @@
 // slug "new", which the build's stricter list refused, and a strict publish
 // build fails on the first invalid document, so one post bricked every build.
 
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import * as ts from "../../packages/content-core/src/post-slugs";
@@ -215,6 +216,14 @@ describe("the Spotlight section route", () => {
     expect(ts.postRoutePaths("a-b")).toEqual(["/posts/a-b/", "/njspotlight/a-b/"]);
     expect(ts.postRoutePaths("es/a-b")).toEqual(["/es/posts/a-b/"]);
     expect(cjs.postRoutePaths("a-b")).toEqual(ts.postRoutePaths("a-b"));
+  });
+
+  it("keeps the Data Hub reader's inline copy of the English Post address rule", () => {
+    const reader = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
+    const source = /url\.origin==='https:\/\/njpbs\.org' && \/(.+?)\/\.test\(url\.pathname\)/.exec(reader)?.[1];
+    const inline = new RegExp(source!);
+    const paths = ["/posts/a-b/", "/njspotlight/a-b/", "/es/posts/a-b/", "/posts/a-b", "/posts/A-b/", "/posts/a_b/", "/posts/a--b/"];
+    expect(paths.map((path) => inline.test(path))).toEqual(paths.map(ts.isEnglishPostPath));
   });
 
   it("needs the section for every Post address", () => {

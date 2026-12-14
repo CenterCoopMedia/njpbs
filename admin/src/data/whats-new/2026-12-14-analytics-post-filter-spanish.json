@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "fixed",
+  "title": "The Analytics Post filter counts Spanish editions",
+  "body": "In Analytics, Show Posts now includes Spanish editions at /es/posts/ addresses, along with English Posts at /posts/ and /njspotlight/ addresses. Addresses that no Post can have, such as one with capital letters in its slug, now count as other pages.",
+  "prs": []
+}

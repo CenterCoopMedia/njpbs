@@ -411,8 +411,10 @@ describe("dev fast publication proof boundary", () => {
       expect(() => parseOptions(args)).toThrow("invalid_arguments");
     }
     expect(assertDevUrl(url)).toBe(url);
+    expect(assertDevUrl("https://dev-public.example.org/njspotlight/test/")).toBe("https://dev-public.example.org/njspotlight/test/");
     for (const value of [
       "https://njpbs.org/posts/test/",
+      "https://dev-public.example.org/posts/Test/",
       "http://dev-public.example.org/posts/test/",
       `${url}?token=test`,
       "https://user:password@dev-public.example.org/posts/test/",

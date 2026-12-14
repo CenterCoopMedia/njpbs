@@ -114,7 +114,7 @@ function publicPath(path: string): string | null {
   if (path.startsWith("/posts/_no-build-assets/")) return null;
   path = path.replace(/\/index\.html\/?$/, "/");
   if (
-    /^\/(?:(?:es\/)?posts|njspotlight)\/[^/]+$/.test(path) ||
+    postSlugForPath(`${path}/`) ||
     /^\/(programs|shows|events)(?:\/[^/]+)?$/.test(path) ||
     (isVideoCatalogPath(path) && !path.endsWith("/"))
   )
