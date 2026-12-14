@@ -1,3 +1,4 @@
+import { isEnglishPostPath } from "./post-slugs.ts";
 import { contentLinkError, contentLinkMetadata, type ContentLinkMetadata } from "./content-link.ts";
 import { cmsImageThumbnails, type CmsImageThumbnail } from "./cms-image-variants.ts";
 import { isLeadImagePlacement, type LeadImagePlacement } from "./lead-image-placement.ts";
@@ -104,8 +105,7 @@ export function homeSourceImage(value: unknown): HomeSourceImage | undefined {
   };
 }
 function sourceHref(source: HomeCardSource, href: unknown): href is string {
-  if (source === "station_posts")
-    return typeof href === "string" && /^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(href);
+  if (source === "station_posts") return isEnglishPostPath(href);
   if (!isExactHttpsUrl(href, 2048) || href.includes("\\")) return false;
   const url = new URL(href);
   return (

@@ -1,3 +1,4 @@
+import { isEnglishPostPath } from "./post-slugs.ts";
 /** Staff-owned associations for the compiled Data Hub; never figure data or markup. */
 export const DATA_HUB_FIGURES = {
   unemployment: "Unemployment",
@@ -167,7 +168,7 @@ export function reportingStoryUrl(value: unknown): string | null {
     if (host !== "njpbs.org" && host !== "njspotlightnews.org") return null;
     if (
       host === "njpbs.org"
-        ? !/^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)
+        ? !isEnglishPostPath(url.pathname)
         : !/^\/\d{4}\/\d{2}\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)
     )
       return null;

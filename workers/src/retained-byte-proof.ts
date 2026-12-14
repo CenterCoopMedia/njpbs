@@ -1,3 +1,4 @@
+import { isEnglishPostPath } from "../../packages/content-core/src/post-slugs";
 import { assertPublicationTarget, type PublicationTarget } from "../../functions/lib/publication-target";
 import {
   createPublicContentLastGood,
@@ -90,11 +91,7 @@ function copyDeployment(value: RetainedDeployment): RetainedDeployment {
   return { rendererSha: value.rendererSha, versionId: value.versionId, codeGeneration: value.codeGeneration };
 }
 function canonicalPath(path: string) {
-  return (
-    path === "/" ||
-    /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ||
-    /^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path)
-  );
+  return path === "/" || /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) || isEnglishPostPath(path);
 }
 function fresh(challenge: Challenge, now: number) {
   if (

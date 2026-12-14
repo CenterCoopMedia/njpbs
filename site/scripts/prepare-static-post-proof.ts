@@ -1,8 +1,3 @@
-import { postRoutePaths } from "../../packages/content-core/src/post-slugs.ts";
-
-// The build writes a Post under its section and a redirect page at the other
-// address of its slug, so an owned slug owns both addresses (post-slugs.ts).
-const ownedPaths = (slugs: readonly string[]) => new Set(slugs.flatMap(postRoutePaths));
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -14,6 +9,7 @@ import {
   type PreparedPublicWorkerArtifact,
 } from "../src/lib/public-worker-artifact";
 import type { PublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory";
+import { postRoutePaths } from "../../packages/content-core/src/post-slugs.ts";
 const { outputForPath } = paths;
 
 export type { StaticPostProof } from "../../functions/lib/no-build-post-static-proof";
@@ -33,6 +29,9 @@ export async function prepareStaticPostProof({
   distDirectory: string;
 }): Promise<StaticPostProof> {
   const input = staticReturn.projectStaticInput(rawInput);
+  // The build writes a Post under its section and a redirect page at the other
+  // address of its slug, so an owned slug owns both addresses (post-slugs.ts).
+  const ownedPaths = new Set(input.ownedSlugs.flatMap(postRoutePaths));
   const family = artifact.families.find((family) => family.collection === "cmsPosts" && family.complete);
   const identity = family?.artifacts.find((post) => post.documentId === input.postId);
   if (
@@ -40,7 +39,7 @@ export async function prepareStaticPostProof({
     (input.visible
       ? identity?.sourceVersion !== input.sourceVersion ||
         !postRoutePaths(input.slug).includes(identity.canonicalPath ?? "") ||
-        identity.aliases.some((alias) => !ownedPaths(input.ownedSlugs).has(alias))
+        identity.aliases.some((alias) => !ownedPaths.has(alias))
       : identity !== undefined)
   )
     throw new Error("The static artifact does not contain the admitted Post version");
@@ -50,7 +49,7 @@ export async function prepareStaticPostProof({
     .filter(
       (file) =>
         (outputForPath(file.path) && outputForPath(file.path) !== "home") ||
-        ownedPaths(input.ownedSlugs).has(file.path) ||
+        ownedPaths.has(file.path) ||
         file.path === "/_content-status.json",
     );
   // _publication.json is excluded from the artifact hash by its existing
@@ -82,7 +81,7 @@ export async function prepareStaticPostProof({
   }
   const routes = inventory.routes.filter(
     (route: { contentKey?: string; path?: string }) =>
-      route.contentKey === contentKey || ownedPaths(input.ownedSlugs).has(route.path ?? ""),
+      route.contentKey === contentKey || ownedPaths.has(route.path ?? ""),
   );
   if (
     input.visible

@@ -214,6 +214,21 @@ it.each([
   expect(response!.headers.get("cache-control")).toBe("no-store");
 });
 
+it.each(["a renderer that is not ready", "an unread authority"] as const)(
+  "never moves a Post to its other section on the fallback for %s",
+  async mode => {
+    const h = harness();
+    h.catalog(catalog);
+    h.withdrawals(async () => null);
+    if (mode === "an unread authority") h.authority(async () => { throw new Error("CMS authority unavailable"); });
+    h.assetsAt(assetPath => ({ "/njspotlight/build-only/": 404 } as Record<string, number>)[assetPath]);
+    const response = await h.request(h.worker(undefined, mode !== "a renderer that is not ready"), "/njspotlight/build-only/");
+    expect(response!.status).not.toBe(301);
+    expect(response!.headers.get("location")).toBeNull();
+    await h.drain();
+  },
+);
+
 it.each(["known", "unknown"])("answers a stale-window Post during a CMS outage with %s withdrawal state", async state => {
   const h = harness();
   h.catalog(catalog);

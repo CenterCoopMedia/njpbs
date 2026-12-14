@@ -17,7 +17,12 @@ import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public
 import { isVideoCatalogPath } from "../../packages/content-core/src/video-catalog-path";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-post-fallback.js";
-import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-content-routes";
+import {
+  isPostRouteSlug,
+  isSpanishPostSlug,
+  postPublicPath,
+  postSlugForPath,
+} from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import type { PublishedRecordContent } from "../../site/src/lib/published-record-render";
 import {
@@ -1040,9 +1045,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   async function otherSectionCopy(request: Request, response: Response): Promise<Response | null> {
     if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
     const url = new URL(request.url);
-    const match = /^\/njspotlight\/([^/]+)\/$/.exec(publicPath(url.pathname) ?? "");
-    if (!match) return null;
-    const location = `/posts/${match[1]}/`;
+    const requested = publicPath(url.pathname) ?? "";
+    const slug = postSlugForPath(requested);
+    if (!slug || isSpanishPostSlug(slug) || requested !== postPublicPath(slug, true)) return null;
+    const location = postPublicPath(slug, false);
     const probe = await dependencies.fetchAsset(new Request(new URL(location, url), { method: "HEAD" }));
     void probe.body?.cancel().catch(() => {});
     if (probe.status !== 200) return null;
@@ -1067,7 +1073,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     const list = dependencies.readWithdrawnSlugs && listPath(request);
     let response = staticMiss ?? (await dependencies.fetchAsset(list ? new Request(request.url) : request));
-    if (!list) {
+    // Only a fresh catalog that leaves the slug unowned (it sets codeRequest)
+    // proves a build-only Post. An owned Post's render or authority fallback
+    // never redirects here: its Assets may lack the section copy.
+    if (!list && !pending && codeRequest) {
       const moved = await otherSectionCopy(request, response);
       if (moved) return moved;
     }

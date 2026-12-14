@@ -92,6 +92,18 @@ export function postPathForMetadata(metadata: {
   return postRoutePath(metadata.slug as string, isSpotlightPostRoute(metadata));
 }
 
+/** The section of a stored Post address. A labeled Post is at /njspotlight/ for a
+ * renderer that declares the section and at /posts/ in contexts and receipts that
+ * an older renderer retained; an unlabeled Post is only at /posts/. */
+export function storedPostSection(
+  metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown } | null | undefined,
+  storedPath: unknown,
+): boolean {
+  return (
+    isSpotlightPostRoute(metadata) && typeof storedPath === "string" && storedPath.startsWith(SPOTLIGHT_POST_ROUTE_BASE)
+  );
+}
+
 /** Every address that resolves to a slug: its canonical one and the one that redirects. */
 export function postRoutePaths(slug: string): string[] {
   return isSpanishPostSlug(slug)
@@ -102,6 +114,12 @@ export function postRoutePaths(slug: string): string[] {
 export function postSlugForPath(path: string): string | undefined {
   const match = /^(?:(\/es)?\/posts|\/njspotlight)\/([^/]+)\/$/.exec(path);
   if (match && isServerMintableSlugShape(match[2])) return match[1] ? `es/${match[2]}` : match[2];
+}
+
+/** True for the canonical address of an English Post in either section. */
+export function isEnglishPostPath(path: unknown): path is string {
+  const slug = typeof path === "string" ? postSlugForPath(path) : undefined;
+  return slug !== undefined && !isSpanishPostSlug(slug);
 }
 
 /** Longest slug the writer may MINT, matching the author-slug bound. */

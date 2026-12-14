@@ -7,6 +7,7 @@ export {
   postRoutePath as postPublicPath,
   postRoutePaths,
   postSlugForPath,
+  storedPostSection,
 } from "../../../packages/content-core/src/post-slugs.ts";
 import { publicRouteBaseForRecordKind } from "../../../packages/content-core/src/public-record-kinds.ts";
 

@@ -140,10 +140,6 @@ function spotlightRouteFor(contract, metadata) {
   return contract?.spotlightRouteVersion === 1 && isSpotlightPostRoute(metadata);
 }
 
-function ownedPostPath(slug, contract, metadata) {
-  return postRoutePath(slug, spotlightRouteFor(contract, metadata));
-}
-
 function candidateSupportsPost(contract, postId) {
   return contract?.schemaVersion === 2 || contract?.postId === postId;
 }
@@ -155,5 +151,4 @@ module.exports = {
   candidateNoBuildContract,
   candidateSupportsPost,
   spotlightRouteFor,
-  ownedPostPath,
 };
