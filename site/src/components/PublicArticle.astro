@@ -145,11 +145,11 @@ if (!title || description === undefined) {
   .public-article__body :global(ol) {
     margin-block: 0 1.2rem;
   }
-  .public-article__body :global(a:not(.btn)) {
+  .public-article__body :global(a:where(:not(.btn))) {
     color: var(--color-link);
     text-underline-offset: 0.22em;
   }
-  .public-article__body :global(a:not(.btn):hover) {
+  .public-article__body :global(a:where(:not(.btn)):hover) {
     color: var(--color-text-on-surface);
   }
   .public-article__body :global(ul),
