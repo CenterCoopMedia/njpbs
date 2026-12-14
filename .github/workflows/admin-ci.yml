@@ -173,10 +173,11 @@ jobs:
         # The config still limits each runner to one worker, preserving capture timing.
         # Playwright splits by test count; these counts per shard (out of 824 tests)
         # equalize measured time, because the later tests in list order are slower.
-        # Measured from per-test durations in PR run 49380900745. Playwright 1.65
+        # Mean per-test durations of PR runs 49380900745 and 49389161220; a single run is
+        # too noisy, because runner speed varies by about 15 percent. Playwright 1.65
         # reads PWTEST_SHARD_WEIGHTS; without it the split is even and still correct.
         env:
-          PWTEST_SHARD_WEIGHTS: "266:207:198:153"
+          PWTEST_SHARD_WEIGHTS: "253:218:175:178"
         run: npm run test:visual -w njpbs-admin -- --fully-parallel --shard=${{ matrix.shard }}/4
       - name: Upload visual diffs
         if: failure()
