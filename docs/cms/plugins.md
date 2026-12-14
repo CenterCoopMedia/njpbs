@@ -546,6 +546,24 @@ once:
   `summary` block.
 - Switching on does not replay missed feeds. The next valid feed publishes.
 
+### Remove a plugin
+
+An admin (`settings.manage`) removes a plugin from its detail view with **Remove plugin**, after a
+confirmation dialog. The server action `remove` takes `pluginId` and `baseVersion` and runs in one
+transaction (`functions/plugins.js`, `remove`):
+
+- The install record leaves `cmsPlugins`, so the plugin is off at once. Screens, nudges, the sweep and intake all
+  find no install, and the id is free for a new install from any repository.
+- Each of its connections, with every `configurations` row, moves under one removal record in
+  `cmsPluginRemovals/<id>`. That record keeps the whole install record, the time and the admin. A new install of
+  the same id reuses the connection paths, so the rows cannot stay at the live path.
+- Version records (`cmsPluginVersions`), published dataset releases and audit entries stay where they are.
+  Public data keeps drawing the last approved release, as it does when the plugin is off.
+- The audit log records `plugin.remove` with the repository, the repository id and the removal record path.
+
+A move to another repository is a removal followed by a new install from that repository. Staff then connect
+its datasets again and approve the first feed of each.
+
 ## Audit log
 
 Every action writes one entry with the existing helpers
@@ -553,7 +571,7 @@ Every action writes one entry with the existing helpers
 `plugin.install`, `plugin.version.build.request`, `plugin.version.build` (actor `plugin-intake`, with the
 workflow run id), `plugin.version.review`, `plugin.version.activate`,
 `plugin.version.rollback`,
-`plugin.enable`, `plugin.disable`, `plugin.connection.approve`, `.pause`,
+`plugin.enable`, `plugin.disable`, `plugin.remove`, `plugin.connection.approve`, `.pause`,
 `.resume`, `plugin.data.publish`, `plugin.request`, `plugin.request.dismiss`. An automatic action records
 the actor `plugin:<id>` and the authorizing staff member, as election
 connections record `authorizedBy` (`election-source-connections.js:137`).

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "new",
+  "title": "Admins can remove a plugin",
+  "body": "An admin can now select Remove plugin on a plugin's page. Boardwalk stops taking its feeds and removes its data connections, and its published data stays on the site. Boardwalk keeps a record of the old install. The plugin can then be installed again, from the same repository or a new one.",
+  "prs": []
+}

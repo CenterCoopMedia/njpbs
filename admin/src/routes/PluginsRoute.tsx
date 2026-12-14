@@ -1521,6 +1521,7 @@ function PluginDetail({
   checkForUpdates,
   update,
   reviewUpdate,
+  onRemoved,
 }: DetailProps & {
   headingRef: RefObject<HTMLHeadingElement>;
   refreshing: boolean;
@@ -1529,6 +1530,8 @@ function PluginDetail({
   /** The update check, for settings managers; null for staff who do not manage plugins. */
   update: UpdateCheckState | null;
   reviewUpdate: (release: PluginRelease, commit: string) => void;
+  /** Returns to the library after an admin removes the plugin. */
+  onRemoved: (pluginId: string) => void;
 }) {
   const { plugin, activeVersion, connections } = status;
   const manifest = activeVersion.manifest;
@@ -1555,6 +1558,21 @@ function PluginDetail({
       run: async () => {
         await api.setEnabled({ pluginId: plugin.id, enabled, baseVersion: plugin.version });
         refresh();
+      },
+    });
+  }
+  function removePlugin() {
+    ask({
+      title: `Remove ${plugin.name}?`,
+      body: [
+        "Boardwalk stops taking its feeds at once and removes its data connections. Its published data stays on the site.",
+        "Boardwalk keeps a record of the install and its connections. The plugin id becomes free, so an admin can install it again, from this repository or another one.",
+      ],
+      confirmLabel: "Remove plugin",
+      busyLabel: "Removing",
+      run: async () => {
+        await api.remove({ pluginId: plugin.id, baseVersion: plugin.version });
+        onRemoved(plugin.id);
       },
     });
   }
@@ -1708,6 +1726,16 @@ function PluginDetail({
               </dl>
             </details>
           </Panel>
+          {admin ? (
+            <Panel className="plugins-section">
+              <h3>Remove</h3>
+              <p>Removing a plugin frees its id for a new install, for example from another repository.</p>
+              <Button onClick={removePlugin}>
+                <Icon name="trash" />
+                Remove plugin
+              </Button>
+            </Panel>
+          ) : null}
         </aside>
       </div>
     </article>
@@ -2049,6 +2077,12 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
               reviewUpdate={(release, commit) =>
                 setUpdating({ pluginId: selected.plugin.id, name: selected.plugin.name, release, commit })
               }
+              onRemoved={(pluginId) => {
+                setDetail(null);
+                setPlugins((current) => current?.filter((item) => item.plugin.id !== pluginId) ?? current);
+                setSearchParams({});
+                refresh();
+              }}
             />
             {failure}
           </>

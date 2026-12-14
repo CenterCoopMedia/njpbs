@@ -721,3 +721,61 @@ describe("connecting a dataset checks it against the template schema", () => {
     expect((await connect(await approvedDataset(templateRelease(inUnit("percent"))), 3)).status).toBe(409);
   });
 });
+
+describe("removing a plugin", () => {
+  const OLD = "example-org/old-hub", NEW = "example-org/new-hub", NEXT = "b".repeat(40);
+  const moving = () => ({ ...manifest(), id: "moving-hub", name: "Moving hub" });
+  const connect = (datasetId, baseVersion) => call({ action: "connect", pluginId: "moving-hub", datasetKey: "electricity", datasetId, baseVersion });
+  const remove = (baseVersion, actor) => call({ action: "remove", pluginId: "moving-hub", baseVersion }, actor);
+
+  it("archives the install and its connections for admins only, frees the id and refuses the old repository's nudges", async () => {
+    files = { ...files, [`https://api.github.com/repos/${OLD}`]: { id: 5151, full_name: OLD, default_branch: "main" },
+      [`https://api.github.com/repos/${NEW}`]: { id: 6262, full_name: NEW, default_branch: "main" },
+      [`https://raw.githubusercontent.com/${OLD}/${COMMIT}/boardwalk-plugin.json`]: moving(),
+      [`https://raw.githubusercontent.com/${OLD}/${COMMIT}/schemas/electricity.json`]: templateSchema,
+      [`https://raw.githubusercontent.com/${NEW}/${NEXT}/boardwalk-plugin.json`]: moving(),
+      [`https://raw.githubusercontent.com/${NEW}/${NEXT}/schemas/electricity.json`]: templateSchema };
+    const empty = `plugin-${randomUUID()}`;
+    await db.doc(`cmsDatasets/${empty}`).set({ title: "Empty dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1, state: "approved",
+      archived: false, approvedReleaseId: null, updatedBy: adminAccount.uid, updatedAt: new Date().toISOString() });
+    const install = (repository, commit, repositoryId) => call({ action: "install", repository, commit, repositoryId, screenAudience: "admin", baseVersion: 0 });
+    expect((await install(OLD, COMMIT, 5151)).status).toBe(200);
+    expect((await call({ action: "enable", pluginId: "moving-hub", baseVersion: 1 })).status).toBe(200);
+    const first = await connect(empty, 0);
+    expect(first.status, first.body.error).toBe(200);
+    expect((await install(NEW, NEXT, 6262)).status).toBe(409);
+
+    expect((await remove(2, contributor)).status).toBe(403);
+    expect((await remove(1)).status).toBe(409);
+    const removed = await remove(2);
+    expect(removed.status, removed.body.error).toBe(200);
+    expect((await remove(2)).status).toBe(404);
+
+    // The install and its connection leave the live paths; the removal record keeps both, with the configuration rows.
+    const live = connectionRef(db, "moving-hub", "electricity");
+    expect((await db.doc("cmsPlugins/moving-hub").get()).exists).toBe(false);
+    expect((await live.get()).exists).toBe(false);
+    expect((await live.collection("configurations").get()).size).toBe(0);
+    const record = db.doc(`cmsPluginRemovals/${removed.body.removed.removalId}`);
+    expect((await record.get()).data()).toMatchObject({ pluginId: "moving-hub", connectionCount: 1, removedBy: adminAccount.uid,
+      plugin: { repository: OLD, repositoryId: 5151, enabled: true } });
+    expect((await record.collection("connections").doc(live.id).get()).data()).toMatchObject({ config: { datasetId: empty } });
+    expect((await record.collection("connections").doc(live.id).collection("configurations").doc("1").get()).exists).toBe(true);
+    expect((await db.doc(`cmsPluginVersions/moving-hub-${COMMIT}`).get()).exists).toBe(true);
+    const audit = (await db.collection("admin_logs").where("target", "==", "cmsPlugins/moving-hub").where("action", "==", "plugin.remove").get()).docs;
+    expect(audit.map(row => row.data().after)).toEqual([{ removal: record.path, connections: 1 }]);
+
+    // The old repository's workflow no longer reaches Boardwalk.
+    const oldToken = githubToken({ repository: OLD, repository_id: "5151", workflow_ref: `${OLD}/.github/workflows/data.yml@refs/heads/main` });
+    expect((await nudge(COMMIT, oldToken, { plugin: "moving-hub", dataset: "electricity", commit: COMMIT })).status).toBe(403);
+
+    // The same id installs from another repository and connects again at the reused connection path.
+    const again = await install(NEW, NEXT, 6262);
+    expect(again.status, again.body.error).toBe(200);
+    expect(again.body.plugin).toMatchObject({ repository: NEW, repositoryId: 6262, enabled: false, version: 1 });
+    expect((await call({ action: "enable", pluginId: "moving-hub", baseVersion: 1 })).status).toBe(200);
+    const reconnected = await connect(empty, 0);
+    expect(reconnected.status, reconnected.body.error).toBe(200);
+    expect(reconnected.body.connection).toMatchObject({ configRevision: 1, config: { datasetId: empty } });
+  });
+});
