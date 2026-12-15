@@ -22,6 +22,18 @@ it("keeps credentials of known and unknown shapes out of the message", () => {
   for (const secret of secrets) expect(fields.message).not.toContain(secret.split(/[ =:]/).at(-1));
 });
 
+it("keeps input that a parser quotes out of the message", () => {
+  let error;
+  try {
+    JSON.parse('{"text": private transcript words}');
+  } catch (caught) {
+    error = caught;
+  }
+  const { message } = errorLogFields(error);
+  expect(message).toMatch(/^Unexpected token \[redacted\].* is not valid JSON$/);
+  expect(message).not.toMatch(/private|text/);
+});
+
 it("accepts a thrown value that is not an Error", () => {
   expect(errorLogFields("text")).toEqual({ name: "string", code: null, message: "" });
   expect(errorLogFields(undefined)).toEqual({ name: "undefined", code: null, message: "" });
