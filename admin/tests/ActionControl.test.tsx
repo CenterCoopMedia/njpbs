@@ -57,6 +57,14 @@ describe("ActionControl", () => {
       // A menu or Next file hands focus back to the trigger after the tap.
       act(() => button.focus());
       expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+      // A later mouse hover still shows the help while the trigger keeps that focus.
+      vi.useFakeTimers();
+      fireEvent.pointerEnter(button, { pointerType: "mouse" });
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByRole("tooltip", { hidden: true })).toBeVisible();
+      fireEvent.pointerLeave(button, { pointerType: "mouse" });
+      act(() => vi.advanceTimersByTime(200));
+      vi.useRealTimers();
       act(() => button.blur());
       fireEvent.keyDown(document, { key: "Tab" });
       act(() => button.focus());

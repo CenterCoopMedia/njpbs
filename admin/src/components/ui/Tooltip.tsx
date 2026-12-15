@@ -267,7 +267,8 @@ export function Tooltip({
       if (event.pointerType === "touch") return;
       triggerHovered.current = true;
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-      if (dismissed.current || focused.current) return;
+      // Focus that brought no hint (after a tap or click) does not block a later hover.
+      if (dismissed.current || (focused.current && open)) return;
       if (activeTooltipPendingOpenCancel && activeTooltipPendingOpenCancel !== cancelPendingOpen) {
         activeTooltipPendingOpenCancel();
       }
