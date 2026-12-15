@@ -2030,6 +2030,7 @@ export function MediaLibrarySurface({
 
       {activeImageViewer && imageViewerAsset ? (
         <ImageViewer
+          historyLayer={!activeImageViewer.permalinkId}
           asset={imageViewerAsset}
           getIdToken={getIdToken}
           steppingOrder={activeImageViewer.order}

@@ -33,6 +33,7 @@ import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { AccountMenu } from "../components/ui/AccountMenu";
 import { Button, buttonClassName, InlineMessage } from "../components/ui/Primitives";
 import { SuccessNoticeProvider } from "../components/ui/SuccessNoticeRegion";
+import { HistoryLayersProvider, useBaseLocationKey } from "../lib/history-layers";
 import { ActionControl } from "../components/ui/ActionControl";
 import { ControlPresentationProvider } from "../context/ControlPresentationContext";
 import { WorkspaceActionsProvider } from "../components/WorkspaceActions";
@@ -294,13 +295,14 @@ function ShellLayoutContents() {
     readNavigationPreferences(userDoc)?.shared,
   );
   const location = useLocation();
+  const baseLocationKey = useBaseLocationKey();
   const noticeVisit = useRef({ pathname: location.pathname, generation: 0 });
   // Settings sections share mounted save owners; rotate their notice scope only on departure.
   if (noticeVisit.current.pathname !== location.pathname) {
     noticeVisit.current = { pathname: location.pathname, generation: noticeVisit.current.generation + 1 };
   }
   const noticeScope =
-    location.pathname === ROUTE_PATHS.adminSettings ? `settings-visit-${noticeVisit.current.generation}` : location.key;
+    location.pathname === ROUTE_PATHS.adminSettings ? `settings-visit-${noticeVisit.current.generation}` : baseLocationKey;
   const matches = useMatches();
   const navigation = useNavigation();
   const handle = activeHandle(matches);
@@ -1406,7 +1408,9 @@ function ShellLayoutContents() {
                           </InlineMessage>
                         ) : null}
                         {!guideOnly && canUseContentStudio(principal) && <NewRecordRecoveryNotice actorId={user.uid} />}
-                        <Outlet />
+                        <HistoryLayersProvider>
+                          <Outlet />
+                        </HistoryLayersProvider>
                         <ShellUploadTray />
                       </main>
                       <EditorWorkspacePane pane="details" />
