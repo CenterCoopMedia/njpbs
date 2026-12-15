@@ -20,6 +20,17 @@
   padding-inline: var(--gutter);
 }
 
+/* ---- Scheduled elements ---- */
+/* A booking, the Home announcement and the election banner stay out of the
+   page until their inline schedule script has applied the reader's clock
+   (SCHEDULE_SCRIPT), even when the parser stops between the two. Component
+   display rules outrank one attribute, so this one is important. */
+@media (scripting: enabled) {
+  [data-schedule-pending] {
+    display: none !important;
+  }
+}
+
 /* ---- Buttons ---- */
 /* Browser placeholder text is too faint in both themes. Each theme's quiet
    text color meets 4.5:1; :where() lets a component set its own. */

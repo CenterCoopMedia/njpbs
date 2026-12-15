@@ -3,7 +3,11 @@
 // end; a bad or empty window hides). It runs inline after each scheduled
 // element (underwriting bookings, the Home announcement, the election banner),
 // so a cached page served after a boundary paints the right state at once and
-// nothing below the element moves when a deferred module loads. The first copy
+// nothing below the element moves when a deferred module loads. The HTML parser
+// can stop between an element and its script (a network chunk ends there) and
+// let the browser paint; each element carries data-schedule-pending, which
+// public-site.css hides when scripting is on, and the script removes it once
+// the element's state is right. Without scripting the build-time state shows. The first copy
 // on a page keeps one list and one timer, so every element changes in the same
 // pass at a boundary: a booking that ends hands its place to the next booking
 // in the same frame. Both policies allow the script by hash.
@@ -41,6 +45,7 @@ export const SCHEDULE_SCRIPT = `(function () {
   }
   page.elements.push(element);
   page.update();
+  element.removeAttribute('data-schedule-pending');
 })();`;
 
-export const SCHEDULE_SCRIPT_HASH = "sha256-8N3Wq7CU48V6tpbeXV5eJHu9WoV4T5ayqFZhcx0dRYg=";
+export const SCHEDULE_SCRIPT_HASH = "sha256-2iXQgK0tm/MZAdRGuIGYlPuE3zlK4/UiGOv/CJY676Y=";

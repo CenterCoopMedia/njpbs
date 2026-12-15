@@ -36,6 +36,7 @@ describe("election banner schedule and public context", () => {
     const run = new Function("document", "window", "addEventListener", SCHEDULE_SCRIPT);
     return windows.map((window) => {
       const element = document.createElement("aside");
+      element.setAttribute("data-schedule-pending", "");
       if (window.startsAt !== undefined) element.dataset.startsAt = window.startsAt;
       if (window.endsAt !== undefined) element.dataset.endsAt = window.endsAt;
       document.body.append(element);
@@ -65,9 +66,12 @@ describe("election banner schedule and public context", () => {
     for (const now of [Date.parse(start) - 1, Date.parse(start), Date.parse(end) - 1, Date.parse(end)]) {
       vi.setSystemTime(now);
       document.body.innerHTML = "";
-      expect(schedule(...windows).map((element) => !element.hidden)).toEqual(
+      const elements = schedule(...windows);
+      expect(elements.map((element) => !element.hidden)).toEqual(
         windows.map((window) => homepageBannerWindow({ enabled: true, ...window }, now).visible),
       );
+      // public-site.css keeps a pending element out of the page.
+      expect(elements.filter((element) => element.hasAttribute("data-schedule-pending"))).toEqual([]);
     }
   });
   it("hands a spot to the next booking in one pass and rechecks a restored tab", () => {

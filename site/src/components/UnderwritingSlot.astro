@@ -5,7 +5,7 @@ import { underwritingSlot } from "../lib/underwriting-render";
 
 // The bookings for one spot, each scaled to the column. The live booking shows
 // now; later ones stay hidden. The schedule script after each booking applies
-// its window before the page paints, so a cached page served after a boundary
+// its window before the booking can paint (see SCHEDULE_SCRIPT), so a cached page served after a boundary
 // shows the booking that is live then, and reveals or ends it at its boundary. The box keeps the image's aspect ratio, so a late image never shifts
 // the page. A banner with a phone image renders both, each with its own alt
 // text, and shows one per screen width; a lazy image that is not displayed
@@ -27,6 +27,7 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
           hidden={!placement.live}
           data-starts-at={placement.startsAt}
           data-ends-at={placement.endsAt}
+          data-schedule-pending
           data-pagefind-ignore
         >
           {placement.labelHref ? (

@@ -17,7 +17,7 @@ const html = renderHomepageAnnouncement(options);
 
 {scheduled ? (
   <>
-    <div data-starts-at={startsAt} data-ends-at={endsAt} hidden={!visible} data-pagefind-ignore>
+    <div data-starts-at={startsAt} data-ends-at={endsAt} hidden={!visible} data-schedule-pending data-pagefind-ignore>
       <Fragment set:html={html} />
     </div>
     <script is:inline set:html={SCHEDULE_SCRIPT} />
