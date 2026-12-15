@@ -1,7 +1,9 @@
 export interface FirebaseConfigEnv {
   DEV?: boolean;
   VITE_USE_EMULATORS?: string;
+  VITE_AUTH_EMULATOR_PORT?: string;
   VITE_FIRESTORE_EMULATOR_PORT?: string;
+  VITE_FUNCTIONS_EMULATOR_PORT?: string;
   VITE_FIREBASE_API_KEY?: string;
   VITE_FIREBASE_AUTH_DOMAIN?: string;
   VITE_FIREBASE_PROJECT_ID?: string;
@@ -28,7 +30,14 @@ const demoFirebaseConfig: ResolvedFirebaseConfig = {
   appId: "demo-app-id",
 };
 
-const defaultFirestoreEmulatorPort = 8080;
+// The firebase.json ports. vite.config.ts injects the ports an emulator run chose.
+const emulatorPorts = {
+  auth: { key: "VITE_AUTH_EMULATOR_PORT", fallback: 9099 },
+  firestore: { key: "VITE_FIRESTORE_EMULATOR_PORT", fallback: 8080 },
+  functions: { key: "VITE_FUNCTIONS_EMULATOR_PORT", fallback: 5001 },
+} as const;
+
+export type AdminEmulator = keyof typeof emulatorPorts;
 
 const firebaseEnvKeys = [
   "VITE_FIREBASE_API_KEY",
@@ -45,19 +54,14 @@ export function firebaseEmulatorMode(env: FirebaseConfigEnv): boolean {
   return env.DEV === true || env.VITE_USE_EMULATORS === "true";
 }
 
-export function resolveFirestoreEmulatorPort(env: FirebaseConfigEnv): number {
-  const raw = env.VITE_FIRESTORE_EMULATOR_PORT;
-  if (raw === undefined || raw.trim() === "") {
-    return defaultFirestoreEmulatorPort;
-  }
+export function resolveEmulatorPort(env: FirebaseConfigEnv, emulator: AdminEmulator): number {
+  const { key, fallback } = emulatorPorts[emulator];
+  const raw = env[key]?.trim();
+  if (!raw) return fallback;
 
-  if (!/^\d+$/.test(raw.trim())) {
-    throw new Error("VITE_FIRESTORE_EMULATOR_PORT must be an integer from 1 to 65535.");
-  }
-
-  const port = Number(raw.trim());
-  if (port < 1 || port > 65_535) {
-    throw new Error("VITE_FIRESTORE_EMULATOR_PORT must be an integer from 1 to 65535.");
+  const port = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (!(port >= 1 && port <= 65_535)) {
+    throw new Error(`${key} must be an integer from 1 to 65535.`);
   }
   return port;
 }

@@ -23,6 +23,10 @@ const ADMIN_FIREBASE_CLIENT = readFileSync(
   new URL("../../admin/src/lib/firebase.ts", import.meta.url),
   "utf8",
 );
+const ADMIN_FUNCTIONS_CLIENT = readFileSync(
+  new URL("../../admin/src/lib/functions.ts", import.meta.url),
+  "utf8",
+);
 const FIRESTORE_INDEXES = JSON.parse(
   readFileSync(new URL("../../firestore.indexes.json", import.meta.url), "utf8"),
 );
@@ -239,13 +243,19 @@ describe("Firebase emulator process handling", () => {
     }
   });
 
-  it("passes the shared Firestore override into the interactive admin client", () => {
+  it("passes the shared emulator port overrides into the interactive admin client", () => {
     expect(ADMIN_VITE_CONFIG).toContain("resolveFirebaseEmulatorConfig");
-    expect(ADMIN_VITE_CONFIG).toContain("VITE_FIRESTORE_EMULATOR_PORT");
-    expect(ADMIN_FIREBASE_CLIENT).toContain("resolveFirestoreEmulatorPort");
-    expect(ADMIN_FIREBASE_CLIENT).not.toContain(
-      'connectFirestoreEmulator(db, "127.0.0.1", 8080)',
+    for (const key of ["VITE_AUTH_EMULATOR_PORT", "VITE_FIRESTORE_EMULATOR_PORT", "VITE_FUNCTIONS_EMULATOR_PORT"]) {
+      expect(ADMIN_VITE_CONFIG).toContain(`"import.meta.env.${key}"`);
+    }
+    for (const emulator of ["auth", "firestore"]) {
+      expect(ADMIN_FIREBASE_CLIENT).toContain(`resolveEmulatorPort(firebaseEnv, "${emulator}")`);
+    }
+    expect(ADMIN_FIREBASE_CLIENT).not.toMatch(/127\.0\.0\.1:(9099|8080)/);
+    expect(ADMIN_FUNCTIONS_CLIENT).toContain(
+      "{ VITE_FUNCTIONS_EMULATOR_PORT: import.meta.env.VITE_FUNCTIONS_EMULATOR_PORT }",
     );
+    expect(ADMIN_FUNCTIONS_CLIENT).not.toContain("127.0.0.1:5001");
   });
 
   it.each([

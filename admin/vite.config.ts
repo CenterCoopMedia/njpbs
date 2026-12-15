@@ -107,7 +107,7 @@ function checkedOutRevision(): string | null {
 
 export default defineConfig(({ mode }) => {
   const emulatorConfig = resolveFirebaseEmulatorConfig(firebaseConfig);
-  const firestorePort = emulatorConfig.emulators.firestore.port;
+  const { auth, firestore, functions } = emulatorConfig.emulators;
   // Handed to the client as one defined constant rather than an environment lookup: an
   // optional import.meta.env read expands to the whole environment object and would serialize
   // every VITE_* value into the bundle (#1064, admin public environment boundary).
@@ -147,9 +147,9 @@ export default defineConfig(({ mode }) => {
       __CMS_BROWSER_DEPLOYMENT_ENVIRONMENT__: JSON.stringify(
         loadEnv(mode, import.meta.dirname, "VITE_CMS_DEPLOYMENT_ENVIRONMENT").VITE_CMS_DEPLOYMENT_ENVIRONMENT ?? "production",
       ),
-      "import.meta.env.VITE_FIRESTORE_EMULATOR_PORT": JSON.stringify(
-        String(firestorePort),
-      ),
+      "import.meta.env.VITE_AUTH_EMULATOR_PORT": JSON.stringify(String(auth.port)),
+      "import.meta.env.VITE_FIRESTORE_EMULATOR_PORT": JSON.stringify(String(firestore.port)),
+      "import.meta.env.VITE_FUNCTIONS_EMULATOR_PORT": JSON.stringify(String(functions.port)),
       __ADMIN_BUILD_REVISION__: JSON.stringify(buildRevision),
       __ADMIN_BUILD_VERSION__: JSON.stringify(
         /^v[0-9]+\.[0-9]+\.[0-9]+$/.test(process.env.NJPBS_RELEASE_VERSION ?? "")

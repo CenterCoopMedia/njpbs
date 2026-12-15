@@ -8,8 +8,9 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { prepareEmulatorEnv } from "./prepare-emulator-env.mjs";
+import { isolatedEmulatorPorts } from "./firebase-emulator-config.mjs";
 import {
-  ADMIN_E2E_ENDPOINTS,
+  adminBuildEmulatorEnv,
   assertEmulatorEnvironment,
   assertFunctionsEmulatorEnvContract,
   assertIsolatedEmulatorOutput,
@@ -17,7 +18,7 @@ import {
   assertSafeHostEnvironment,
   cleanupFunctionsSecretOverride,
   createFunctionsSecretOverride,
-  parsePort,
+  loopbackOrigin,
   sanitizedSubprocessEnv,
 } from "./lib/admin-e2e-guard.mjs";
 import {
@@ -63,6 +64,10 @@ const viteEntry = join(repoRoot, "node_modules", "vite", "bin", "vite.js");
 const INSIDE_FLAG = "--inside-emulators";
 const HEALTH_PROBE_FLAG = "--health-probe";
 const INSIDE_HEALTH_PROBE_FLAG = "--inside-health-probe";
+// Every server of a run takes a free port, so two runs share a host (#1533).
+// insideEmulators sets the preview origin once, before any browser step reads it.
+let adminOrigin = null;
+const functionsHealthUrl = (functionsPort) => `${loopbackOrigin(functionsPort)}/demo-njpbs/us-central1/health`;
 
 function childExit(child, label) {
   return once(child, "exit").then(([status, signal]) => {
@@ -266,6 +271,7 @@ async function waitForPostEditor({ label, title, env, session }) {
       );
       try {
         assertPostEditorSnapshot(snapshot, {
+          origin: adminOrigin,
           route: ADMIN_E2E_POST_FIXTURE.route,
         });
         const titleRef = scopedTreeRef(snapshot, "textbox", "Headline");
@@ -306,7 +312,7 @@ async function waitForPublication({ label, env, session }) {
 
 async function signInBrowser({ env, password, session, homeTitle }) {
   const signInSnapshot = await browserStage("initial form snapshot", () =>
-    jsonSnapshot(signInSnapshotCommands(ADMIN_E2E_ENDPOINTS.admin), {
+    jsonSnapshot(signInSnapshotCommands(adminOrigin), {
       env,
       session,
     }),
@@ -344,7 +350,7 @@ async function signInBrowser({ env, password, session, homeTitle }) {
       env,
       session,
     });
-    assertHomeSnapshot(snapshot, homeTitle);
+    assertHomeSnapshot(snapshot, { origin: adminOrigin, expectedTitle: homeTitle });
     return snapshot;
   });
 }
@@ -511,7 +517,7 @@ async function runBrowserSmoke({ env, firestore, password }) {
     await browserStage("cold reload editor open", () =>
       runAgentBrowserBatch(
         [
-          ["open", `${ADMIN_E2E_ENDPOINTS.admin}${fixture.route}`],
+          ["open", `${adminOrigin}${fixture.route}`],
           ["wait", "500"],
         ],
         { env, session, timeoutMs: 90_000 },
@@ -530,19 +536,19 @@ async function runBrowserSmoke({ env, firestore, password }) {
 }
 
 async function insideEmulators() {
-  const { firestorePort } = assertEmulatorEnvironment(process.env);
+  const ports = assertEmulatorEnvironment(process.env, { requireFunctions: true });
   const runtimeDirectory = process.env.ADMIN_E2E_RUNTIME_DIR;
   if (!runtimeDirectory) {
     throw new Error("Admin E2E runtime directory is missing.");
   }
-  const childEnv = sanitizedSubprocessEnv(process.env, {
-    firestorePort,
-    runtimeDirectory,
-  });
+  const childEnv = sanitizedSubprocessEnv(process.env, { runtimeDirectory });
   const buildEnv = {
     ...childEnv,
+    ...adminBuildEmulatorEnv(ports),
     VITE_USE_EMULATORS: "true",
   };
+  const [previewPort] = await isolatedEmulatorPorts(1);
+  adminOrigin = loopbackOrigin(previewPort);
   const clients = createFixtureClients();
   const password = randomBytes(32).toString("base64url");
   let preview = null;
@@ -550,7 +556,7 @@ async function insideEmulators() {
   let cleanupProof = null;
 
   try {
-    await waitForHttp(`${ADMIN_E2E_ENDPOINTS.functions}/demo-njpbs/us-central1/health`);
+    await waitForHttp(functionsHealthUrl(ports.functionsPort));
     await resetFixtureProject();
     console.log("Initial reset: Auth and Firestore emulator data cleared.");
     const seeded = await seedFixtureProject({
@@ -574,15 +580,19 @@ async function insideEmulators() {
     assertProductionEndpointsAbsent(adminDist);
     console.log("Build scan: no production Admin, API, Firebase, or Functions endpoint.");
 
-    preview = spawn(process.execPath, [viteEntry, "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
-      cwd: adminRoot,
-      env: childEnv,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    preview = spawn(
+      process.execPath,
+      [viteEntry, "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort"],
+      {
+        cwd: adminRoot,
+        env: childEnv,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
     preview.stderr.resume();
     await waitForOwnedPreview({
       child: preview,
-      origin: ADMIN_E2E_ENDPOINTS.admin,
+      origin: adminOrigin,
       expectedStatusBody: readFileSync(join(adminDist, "admin-status.json"), "utf8"),
     });
     await runBrowserSmoke({
@@ -614,8 +624,8 @@ async function insideEmulators() {
 }
 
 async function insideHealthProbe() {
-  assertEmulatorEnvironment(process.env);
-  await waitForHttp(`${ADMIN_E2E_ENDPOINTS.functions}/demo-njpbs/us-central1/health`);
+  const { functionsPort } = assertEmulatorEnvironment(process.env, { requireFunctions: true });
+  await waitForHttp(functionsHealthUrl(functionsPort));
   console.log("Functions health probe: loopback response received.");
 }
 
@@ -623,14 +633,10 @@ async function outsideEmulators({ healthProbe = false } = {}) {
   assertSafeHostEnvironment(process.env);
   prepareEmulatorEnv(repoRoot);
   assertFunctionsEmulatorEnvContract(repoRoot);
-  const firestorePort = parsePort(process.env.FIRESTORE_EMULATOR_PORT ?? "8080", "FIRESTORE_EMULATOR_PORT");
   const runtimeDirectory = mkdtempSync(join(tmpdir(), "njpbs-admin-e2e-"));
   chmodSync(runtimeDirectory, 0o700);
   mkdirSync(join(runtimeDirectory, "config"), { mode: 0o700 });
-  const env = sanitizedSubprocessEnv(process.env, {
-    firestorePort,
-    runtimeDirectory,
-  });
+  const env = sanitizedSubprocessEnv(process.env, { runtimeDirectory });
   // Firebase CLI resolves declared Functions secrets only from this exact
   // source-relative file. It contains one public emulator handshake value,
   // never a credential, and must not exist before or after this process.

@@ -108,7 +108,7 @@ export function assertRefOnlyActions(commands) {
   }
 }
 
-export function assertHomeSnapshot(snapshot, expectedTitle = "Loopback newsroom fixture") {
+export function assertHomeSnapshot(snapshot, { origin, expectedTitle = "Loopback newsroom fixture" }) {
   const text = snapshot?.snapshot;
   if (typeof text !== "string") {
     throw new Error("agent-browser returned an invalid Home snapshot.");
@@ -120,7 +120,7 @@ export function assertHomeSnapshot(snapshot, expectedTitle = "Loopback newsroom 
     throw new Error("Admin E2E Home snapshot has an invalid origin.");
   }
   if (
-    currentUrl.origin !== "http://127.0.0.1:4173" ||
+    currentUrl.origin !== origin ||
     currentUrl.pathname !== "/" ||
     currentUrl.search !== "" ||
     currentUrl.hash !== ""
@@ -135,7 +135,7 @@ export function assertHomeSnapshot(snapshot, expectedTitle = "Loopback newsroom 
   }
 }
 
-function assertLoopbackRoute(snapshot, pathname, label) {
+function assertLoopbackRoute(snapshot, origin, pathname, label) {
   let currentUrl;
   try {
     currentUrl = new URL(snapshot?.origin);
@@ -143,7 +143,7 @@ function assertLoopbackRoute(snapshot, pathname, label) {
     throw new Error(`Admin E2E ${label} snapshot has an invalid origin.`);
   }
   if (
-    currentUrl.origin !== "http://127.0.0.1:4173" ||
+    currentUrl.origin !== origin ||
     currentUrl.pathname !== pathname ||
     currentUrl.search !== "" ||
     currentUrl.hash !== ""
@@ -152,8 +152,8 @@ function assertLoopbackRoute(snapshot, pathname, label) {
   }
 }
 
-export function assertPostEditorSnapshot(snapshot, { route }) {
-  assertLoopbackRoute(snapshot, route, "Post editor");
+export function assertPostEditorSnapshot(snapshot, { origin, route }) {
+  assertLoopbackRoute(snapshot, origin, route, "Post editor");
   const text = snapshot?.snapshot;
   if (typeof text !== "string" || !text.includes('textbox "Headline"')) {
     throw new Error("Admin E2E Post editor snapshot is incomplete.");

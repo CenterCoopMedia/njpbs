@@ -11,7 +11,7 @@ import { appCheckFailure, withSecurityCheckTimeout } from "./app-check-failure";
 import {
   firebaseEmulatorMode,
   resolveFirebaseConfig,
-  resolveFirestoreEmulatorPort,
+  resolveEmulatorPort,
   type FirebaseConfigEnv,
 } from "./firebase-config";
 
@@ -25,6 +25,7 @@ declare global {
 const firebaseEnv = {
   DEV: import.meta.env.DEV,
   VITE_USE_EMULATORS: import.meta.env.VITE_USE_EMULATORS,
+  VITE_AUTH_EMULATOR_PORT: import.meta.env.VITE_AUTH_EMULATOR_PORT,
   VITE_FIRESTORE_EMULATOR_PORT: import.meta.env.VITE_FIRESTORE_EMULATOR_PORT,
   VITE_FIREBASE_API_KEY: import.meta.env.VITE_FIREBASE_API_KEY,
   VITE_FIREBASE_AUTH_DOMAIN: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -44,9 +45,8 @@ export const app = getApps()[0] ?? initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const firestoreRestOrigin = emulatorMode
-  ? `http://127.0.0.1:${resolveFirestoreEmulatorPort(firebaseEnv)}`
+  ? `http://127.0.0.1:${resolveEmulatorPort(firebaseEnv, "firestore")}`
   : "https://firestore.googleapis.com";
-
 const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim();
 export let appCheck: AppCheck | null = null;
 
@@ -74,9 +74,9 @@ export async function getRequiredAppCheckToken(): Promise<string | null> {
 }
 
 if (emulatorMode && !globalThis.__njpbsAdminEmulatorsConnected) {
-  connectAuthEmulator(auth, "http://127.0.0.1:9099", {
+  connectAuthEmulator(auth, `http://127.0.0.1:${resolveEmulatorPort(firebaseEnv, "auth")}`, {
     disableWarnings: true,
   });
-  connectFirestoreEmulator(db, "127.0.0.1", resolveFirestoreEmulatorPort(firebaseEnv));
+  connectFirestoreEmulator(db, "127.0.0.1", resolveEmulatorPort(firebaseEnv, "firestore"));
   globalThis.__njpbsAdminEmulatorsConnected = true;
 }

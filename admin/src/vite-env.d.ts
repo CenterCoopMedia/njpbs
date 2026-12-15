@@ -18,8 +18,10 @@ interface ImportMetaEnv {
   readonly VITE_USE_EMULATORS?: string;
   readonly VITE_VERIFICATION_EMAIL_SENDER?: string;
   readonly VITE_VIDEO_REPLACEMENT_ENABLED?: string;
-  // Injected by vite.config.ts from the shared FIRESTORE_EMULATOR_PORT resolver.
+  // Injected by vite.config.ts from the shared <NAME>_EMULATOR_PORT resolver.
+  readonly VITE_AUTH_EMULATOR_PORT?: string;
   readonly VITE_FIRESTORE_EMULATOR_PORT?: string;
+  readonly VITE_FUNCTIONS_EMULATOR_PORT?: string;
   // Public reCAPTCHA Enterprise site key for Firebase App Check.
   readonly VITE_FIREBASE_APPCHECK_SITE_KEY?: string;
 }

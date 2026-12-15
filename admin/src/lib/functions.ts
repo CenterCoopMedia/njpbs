@@ -9,6 +9,7 @@ import {
 import { invalidateMediaLists, markMediaTabCountsStale } from "./media-session-cache";
 import { recordReportRequest, type BrowserDiagnostics } from "./report-diagnostics";
 import { firebaseConfig, getRequiredAppCheckToken } from "./firebase";
+import { resolveEmulatorPort } from "./firebase-config";
 import { isSessionRejection, reportRefusedToken, SESSION_ENDED_MESSAGE } from "./session-ended";
 import { adminPerf, type OperationCategory, operationCategoryForEndpoint, statusClassFor } from "./perf-receipts";
 import type { LibrarySelection } from "./content-library";
@@ -90,7 +91,10 @@ export interface NewsroomBannerResponse {
 const emulatorMode = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATORS === "true";
 
 const baseUrl = emulatorMode
-  ? `http://127.0.0.1:5001/${firebaseConfig.projectId}/us-central1`
+  ? `http://127.0.0.1:${resolveEmulatorPort(
+      { VITE_FUNCTIONS_EMULATOR_PORT: import.meta.env.VITE_FUNCTIONS_EMULATOR_PORT },
+      "functions",
+    )}/${firebaseConfig.projectId}/us-central1`
   : import.meta.env.VITE_FUNCTIONS_BASE_URL;
 
 if (import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" && baseUrl !== "https://dev-api.example.org") {
