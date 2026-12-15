@@ -67,6 +67,10 @@ async function run() {
 
   const sourceConfig = JSON.parse(readFileSync(sourceConfigPath, "utf8"));
   const fixedConfig = resolveFirebaseEmulatorConfig(sourceConfig);
+  // Known race (coordinator ruling, Dec. 14, 2026): a picked port is free only
+  // when probed, so a concurrent run can take it before Firebase binds it.
+  // That run fails loudly with "port taken" (about 0.1% per concurrent pair).
+  // If CI or a worker ever hits it, claim ports host-wide in isolatedEmulatorPorts.
   const resolvedConfig = requested.mode === "exec" ? await withFreeEmulatorPorts(fixedConfig) : fixedConfig;
   const hasOverride = resolvedConfig !== sourceConfig;
   const generatedConfigPath = hasOverride
