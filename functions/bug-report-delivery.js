@@ -4,6 +4,7 @@
 // card and sends bounded transactional confirmations afterward.
 
 const { createHash, randomUUID, timingSafeEqual } = require("node:crypto");
+const { errorLogFields } = require("./lib/error-log-fields");
 const logger = require("firebase-functions/logger");
 const { defineList, defineSecret, defineString } = require("firebase-functions/params");
 const { onRequest } = require("firebase-functions/v2/https");
@@ -704,9 +705,12 @@ async function createTelegramWebhookHandler(deps = {}) {
         let refreshFailed = false;
         try {
           await client.editKeyboard(chatId, messageId, { inline_keyboard: [] });
-        } catch {
+        } catch (error) {
           refreshFailed = true;
-          logger.error("Nudge decision saved; Telegram keyboard refresh failed", { reportId: parsed.reportId });
+          logger.error("Nudge decision saved; Telegram keyboard refresh failed", {
+            reportId: parsed.reportId,
+            ...errorLogFields(error),
+          });
         }
         try {
           await client.answerCallbackQuery(
@@ -719,8 +723,11 @@ async function createTelegramWebhookHandler(deps = {}) {
                   ? "Follow-up requested. Work has not started yet."
                   : "Nudge ignored. Report unchanged.",
           );
-        } catch {
-          logger.error("Nudge decision saved; Telegram answer failed", { reportId: parsed.reportId });
+        } catch (error) {
+          logger.error("Nudge decision saved; Telegram answer failed", {
+            reportId: parsed.reportId,
+            ...errorLogFields(error),
+          });
         }
         res.status(200).send("OK");
         return;
@@ -802,7 +809,7 @@ async function createTelegramWebhookHandler(deps = {}) {
       } catch (error) {
         logger.error("Bug report Telegram callback answer failed", {
           reportId: parsed.reportId,
-          name: error?.name ?? "Error",
+          ...errorLogFields(error),
         });
       }
       res.status(200).send("OK");
@@ -823,7 +830,7 @@ async function createTelegramWebhookHandler(deps = {}) {
         );
       } catch (answerError) {
         logger.error("Bug report Telegram callback answer failed", {
-          name: answerError?.name ?? "Error",
+          ...errorLogFields(answerError),
         });
       }
       res.status(200).send("OK");

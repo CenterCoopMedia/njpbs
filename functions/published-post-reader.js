@@ -1,5 +1,6 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { isPostLeadMedia, readPostLeadMedia, leadMediaAssetIds } = require("./lib/post-lead-media");
 
 const logger = require("firebase-functions/logger");
@@ -413,7 +414,7 @@ function projectPublishedPostAssets(assetIds, media, uploadedMediaReady, optiona
           uploadedMediaReady,
         }),
       );
-    } catch {
+    } catch (error) {
       const record = media[index * 2]?.data();
       // An absent or retired lead can disappear safely. A current asset with a
       // lagging public projection must retain the existing retry/refusal path.
@@ -427,7 +428,7 @@ function projectPublishedPostAssets(assetIds, media, uploadedMediaReady, optiona
       ) {
         throw readerFailure("reader_media_ineligible");
       }
-      logger.warn("Omitting an invalid Post lead image projection", { assetId: id });
+      logger.warn("Omitting an invalid Post lead image projection", { assetId: id, ...errorLogFields(error) });
     }
   });
   return selectedAssets({ assetIds: [...assets.keys()] }, assets);

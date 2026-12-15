@@ -2,6 +2,7 @@
 // cmsPlugins: staff actions for Boardwalk plugins (#879, docs/cms/plugins.md). Install pins a
 // plugin to one commit of its repository; connections bind its datasets to Boardwalk datasets.
 const { randomUUID } = require("node:crypto");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { db } = require("./lib/firebase");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { requirePrincipal } = require("./lib/auth");
@@ -1067,7 +1068,7 @@ function createPluginsHandler({
         : error instanceof ContractError || error instanceof ReviewError
           ? 400
           : 500;
-      if (status >= 500) console.error("Plugin request failed", { name: error.name });
+      if (status >= 500) console.error("Plugin request failed", errorLogFields(error));
       return res.status(status).json({ error: status >= 500 ? "Plugins are unavailable. Try again." : error.message });
     }
   };

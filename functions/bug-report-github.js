@@ -11,6 +11,7 @@ const {
   progressChangeFields,
   pullLinksForRepository,
 } = require("./lib/bug-report-progress");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { createHmac, timingSafeEqual } = require("node:crypto");
 const logger = require("firebase-functions/logger");
 const { defineSecret } = require("firebase-functions/params");
@@ -782,7 +783,7 @@ async function markLivePullRequests(row, pullClient, pulls, deps) {
   try {
     revisions = await deps.servedRevisions();
   } catch (error) {
-    logger.warn("Production revision unavailable for live fix verification", { error: error?.name ?? "Error" });
+    logger.warn("Production revision unavailable for live fix verification", errorLogFields(error));
     const readable = error?.knownRevisions ?? [];
     merged.filter((pull) => readable.every((revision) => known(pull)?.liveRevisions?.includes(revision))).forEach(keep);
     return;
@@ -1621,7 +1622,7 @@ async function createGithubWebhookHandler(deps = {}) {
       res.status(202).json({ accepted: true, ...result });
     } catch (error) {
       const status = error instanceof GithubHandoffError ? 400 : 500;
-      logger.error("Bug report GitHub webhook failed", { status });
+      logger.error("Bug report GitHub webhook failed", { status, ...errorLogFields(error) });
       res.status(status).json({ error: "Webhook delivery failed" });
     }
   };

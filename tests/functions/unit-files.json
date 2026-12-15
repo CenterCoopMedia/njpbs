@@ -43,6 +43,7 @@
   "tests/functions/election-result-sources.test.ts",
   "tests/functions/election-results-reader-release.test.ts",
   "tests/functions/election-results.test.ts",
+  "tests/functions/error-log-fields.test.js",
   "tests/functions/election-source-http.test.js",
   "tests/functions/frozen-library-publication.test.js",
   "tests/functions/functions-startup.test.js",

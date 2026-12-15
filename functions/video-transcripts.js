@@ -1,6 +1,7 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
@@ -447,7 +448,7 @@ async function processTranscriptTick({
               }
             : {}),
         });
-        logger.warn("Video transcript step failed", { jobId: job.id, phase: job.phase, failures });
+        logger.warn("Video transcript step failed", { jobId: job.id, phase: job.phase, failures, ...errorLogFields(error) });
       } finally {
         await save({ leaseUntil: 0 });
         await run.cleanupAudio?.();

@@ -2,6 +2,7 @@
 // cmsPluginNudge and the recovery sweep for Boardwalk plugin feeds (#879, docs/cms/plugins.md "Data path").
 // A plugin's data workflow sends the nudge with its GitHub Actions OIDC token; there is no shared secret.
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { db } = require("./lib/firebase");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
@@ -34,7 +35,7 @@ function createPluginNudgeHandler({ firestore = db, now = () => new Date().toISO
       return res.status(202).json({ accepted: true });
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : error instanceof ContractError ? 400 : 500;
-      if (status >= 500) console.error("Plugin nudge failed", { name: error.name });
+      if (status >= 500) console.error("Plugin nudge failed", errorLogFields(error));
       if (error.retryAfterSeconds) res.setHeader("Retry-After", String(error.retryAfterSeconds));
       return res.status(status).json({
         error: status >= 500 ? "Boardwalk could not take the nudge. Try again." : error.message,

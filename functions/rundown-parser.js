@@ -1,6 +1,7 @@
 "use strict";
 
 const { cmsOnRequest } = require("./lib/cms-edge");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { can } = require("./lib/rbac");
@@ -25,7 +26,7 @@ function createRundownParserHandler({ firestore = db, requirePrincipalFn = requi
       return res.status(200).json({ success: true, ...(await parseRundown(firestore, req.body, actor, clock())) });
     } catch (error) {
       const status = error.status ?? (error instanceof TypeError ? 400 : 500);
-      if (status >= 500) console.error("Rundown parser request failed", { status });
+      if (status >= 500) console.error("Rundown parser request failed", { status, ...errorLogFields(error) });
       return res.status(status).json({
         error: status >= 500 ? "Rundown extraction is unavailable. Existing drafts remain usable." : error.message,
       });

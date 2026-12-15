@@ -1,6 +1,7 @@
 "use strict";
 
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { db } = require("./lib/firebase");
 const { publicationTarget, assertPublicationDatabase } = require("./lib/publication-target");
 const { cloudCmsPublicationRuntimeControl } = require("./lib/cms-publication-runtime-control");
@@ -25,8 +26,8 @@ async function wakeNoBuildCloud({
   let snapshot;
   try {
     snapshot = await firestore.doc("system/cmsPublicationRuntime").get();
-  } catch {
-    console.warn("Cloud publication control read failed; minute recovery remains due");
+  } catch (error) {
+    console.warn("Cloud publication control read failed; minute recovery remains due", errorLogFields(error));
     return;
   }
   let control;
@@ -51,9 +52,9 @@ async function wakeNoBuildCloud({
     });
     await response.body?.cancel();
     if (response.status !== 204) throw new Error();
-  } catch {
+  } catch (error) {
     // Never throw provider output or alter accepted work after a missed wake.
-    console.warn("Cloud publication wake failed; minute recovery remains due");
+    console.warn("Cloud publication wake failed; minute recovery remains due", errorLogFields(error));
   }
 }
 const options = {
