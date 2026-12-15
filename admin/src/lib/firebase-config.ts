@@ -56,6 +56,7 @@ export function firebaseEmulatorMode(env: FirebaseConfigEnv): boolean {
 
 export function resolveEmulatorPort(env: FirebaseConfigEnv, emulator: AdminEmulator): number {
   const { key, fallback } = emulatorPorts[emulator];
+  // config-input: VITE_AUTH_EMULATOR_PORT, VITE_FIRESTORE_EMULATOR_PORT, VITE_FUNCTIONS_EMULATOR_PORT
   const raw = env[key]?.trim();
   if (!raw) return fallback;
 
