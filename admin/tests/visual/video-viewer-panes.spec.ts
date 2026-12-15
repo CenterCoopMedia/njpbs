@@ -607,5 +607,13 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
     expect(geometry.pinned).toBe(true);
     expect(geometry.inContext).toBe(true);
     expect(geometry.focusTop).toBeGreaterThanOrEqual(geometry.previewBottom - 1);
+    // Scrolled down, the sticky context tabs sit below the pinned player, not under it.
+    await page.locator(".video-viewer-context").evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await settle(page);
+    const tabs = await page.evaluate(() => ({
+      previewBottom: document.querySelector<HTMLElement>(".video-viewer-preview")!.getBoundingClientRect().bottom,
+      tabsTop: document.querySelector<HTMLElement>(".video-context-tabs")!.getBoundingClientRect().top,
+    }));
+    expect(tabs.tabsTop).toBeGreaterThanOrEqual(tabs.previewBottom - 1);
   });
 }

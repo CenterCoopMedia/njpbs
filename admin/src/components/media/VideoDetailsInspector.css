@@ -59,9 +59,10 @@
   display: grid;
   gap: var(--cms-space-2);
 }
+/* In the viewer the tabs stick just below the pinned player (#1490), never under it. */
 .video-context-tabs {
   position: sticky;
-  top: 0;
+  top: var(--video-viewer-pinned-height, 0px);
   z-index: 1;
 }
 @media (max-height: 35rem) {
