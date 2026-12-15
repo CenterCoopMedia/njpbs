@@ -249,9 +249,9 @@ export function Tooltip({
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       originalProps.onFocus?.(event);
-      if (!focusCameFromKeyboard()) return;
       focused.current = true;
-      show();
+      // Focus after a tap or click (a menu closing, Next file) is not a request for the hint.
+      if (focusCameFromKeyboard()) show();
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       originalProps.onKeyDown?.(event);
