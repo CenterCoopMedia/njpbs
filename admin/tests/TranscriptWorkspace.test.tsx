@@ -363,6 +363,48 @@ describe("long transcript workspace", () => {
 });
 
 describe("playback transcript sidebar", () => {
+  it("labels the pane toolbar and keeps timing and review tools out of the passage flow", () => {
+    const captions = vi.fn();
+    const { container } = setup(fixture(4), { pane: true, playbackSeconds: 1, captionItems: [
+      { key: "transcript-vtt", label: "Web captions (VTT)", onSelect: captions },
+    ] });
+    const actions = within(screen.getByRole("group", { name: "Transcript actions" }));
+    expect(actions.getByRole("button", { name: "Edit transcript" })).toHaveTextContent("Edit");
+    expect(actions.getByRole("button", { name: "Rename speakers" })).toHaveTextContent("Speakers");
+    expect(actions.getByRole("button", { name: "Select passages" })).toHaveTextContent("Select");
+    fireEvent.click(actions.getByRole("button", { name: "Captions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Web captions \(VTT\)/ }));
+    expect(captions).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Transcript tools & review")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Jump to time" })).not.toBeInTheDocument();
+    const footer = container.querySelector<HTMLElement>(".transcript-pane-footer")!;
+    expect(passages().compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(footer).getByText("Not reviewed")).toBeInTheDocument();
+    fireEvent.click(within(footer).getByRole("button", { name: "Timing tools" }));
+    const timing = screen.getByRole("dialog", { name: "Timing tools" });
+    expect(within(timing).getByRole("textbox", { name: "Jump to time" })).toBeInTheDocument();
+    expect(container.contains(timing)).toBe(false);
+    fireEvent.click(within(footer).getByRole("button", { name: "Mark reviewed" }));
+    expect(screen.queryByRole("dialog", { name: "Timing tools" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("dialog", { name: "Review status" })).getByRole("checkbox", { name: "I checked the entire transcript against the audio" })).toBeInTheDocument();
+  });
+
+  it("saves one review when Mark transcript reviewed is pressed twice in the footer", async () => {
+    let finish!: (value: TranscriptResponse) => void;
+    const onSave = vi.fn(() => new Promise<TranscriptResponse>(resolve => { finish = resolve; }));
+    const value = fixture(4);
+    setup(value, { pane: true, playbackSeconds: 1, onSave });
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+    const review = within(screen.getByRole("dialog", { name: "Review status" }));
+    fireEvent.click(review.getByRole("checkbox", { name: "I checked the entire transcript against the audio" }));
+    const mark = review.getByRole("button", { name: "Mark transcript reviewed" });
+    fireEvent.click(mark);
+    fireEvent.click(mark);
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave).toHaveBeenCalledWith({ revision: 3, reviewed: true });
+    await act(async () => finish({ ...value, transcript: { ...value.transcript, reviewedRevision: 3 } }));
+  });
+
   it("returns to a hidden late correction and resumes following only when requested", () => {
     const { props, rerender } = setup(fixture(180), { pane: true, playbackSeconds: 3001 });
     const correction = () => screen.getByRole("textbox", { name: "Passage 101" });

@@ -462,10 +462,57 @@
 .video-transcript-empty {
   padding: var(--cms-space-4);
 }
-.video-viewer-transcript > .video-transcript-settings {
-  flex: none;
-  padding: var(--cms-space-2) var(--cms-space-3);
-  border-bottom: var(--cms-border-width) solid var(--cms-line);
+/* Transcript pane: language and cost, the saved transcript, then Transcribe, in one column. */
+.video-transcript-setup {
+  display: grid;
+  gap: var(--cms-space-3);
+  justify-items: start;
+  padding: var(--cms-space-4) var(--cms-space-5);
+}
+.video-transcript-empty.video-transcript-setup {
+  padding: var(--cms-space-5);
+}
+.video-transcript-setup[data-state="loaded"] {
+  border-top: var(--cms-border-width) solid var(--cms-line);
+}
+.video-transcript-setup > h3,
+.video-transcript-setup > p {
+  margin: 0;
+}
+.video-transcript-setup > :is(.video-transcript-settings, .video-transcript-credentials) {
+  width: 100%;
+}
+.video-transcript-setup > .button {
+  margin-top: var(--cms-space-2);
+}
+.video-transcript-paid-action:empty {
+  display: none;
+}
+section.video-transcript-settings,
+.video-transcript-settings-body {
+  display: grid;
+  gap: var(--cms-space-3);
+}
+section.video-transcript-settings > h3 {
+  margin: 0;
+  font-size: var(--cms-font-sm);
+}
+.video-transcript-settings-body[hidden] {
+  display: none;
+}
+.video-transcript-settings-toggle {
+  margin-inline-start: calc(var(--cms-space-2) * -1);
+  font: inherit;
+}
+.video-transcript-block {
+  display: grid;
+  gap: var(--cms-space-3);
+  padding-top: var(--cms-space-3);
+  border-top: var(--cms-border-width) solid var(--cms-line);
+}
+.video-transcript-block > h4 {
+  margin: 0;
+  font-size: var(--cms-font-sm);
 }
 .video-transcript-settings > summary {
   cursor: pointer;

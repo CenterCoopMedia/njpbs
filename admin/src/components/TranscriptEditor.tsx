@@ -20,9 +20,9 @@ import {
   togglePassageSelection,
   TRANSCRIPT_PAGE_SIZE,
 } from "../lib/transcript-workspace";
-import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
-import { Menu } from "./ui/Menu";
+import { Menu, type MenuItem } from "./ui/Menu";
+import { Popover } from "./ui/Popover";
 import { Button, InlineMessage, Select, TextInput, Textarea } from "./ui/Primitives";
 import type { CommentThread } from "../lib/media-comment-threads";
 import type { MediaComment } from "../lib/media-feedback";
@@ -132,8 +132,11 @@ export function TranscriptEditor({
   onDirtyChange,
   onSavingChange,
   onEditingChange,
+  captionItems,
 }: {
   pane?: boolean;
+  /** In the viewer pane, the Captions menu in the transcript toolbar. */
+  captionItems?: MenuItem[];
   playbackSeconds?: number;
   commentThreads?: readonly CommentThread[];
   commentsIncomplete?: boolean;
@@ -191,6 +194,10 @@ export function TranscriptEditor({
   const resultsId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
   const speakersButton = useRef<HTMLButtonElement>(null);
+  const timingButton = useRef<HTMLButtonElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const [timingOpen, setTimingOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const editorForm = useRef<HTMLFormElement>(null);
   const focusSpeaker = useRef<string>();
@@ -921,140 +928,210 @@ export function TranscriptEditor({
       )}
     </>
   );
+  const alignmentTools = showAlignment ? (
+    <section className="transcript-alignment" aria-label="Corrected word timing">
+      <h4>Corrected word timing</h4>
+      <p>Word times are model estimates in elapsed viewing-copy time. Check them against the audio before use.</p>
+      <p role={alignmentActive ? "status" : undefined}>
+        {alignmentStatus(alignment, reviewed, allLoaded, missingWordTiming, hasEligiblePassage)}
+      </p>
+      {alignment.unavailablePassages ? (
+        <p>
+          {alignment.unavailablePassages} {alignment.unavailablePassages === 1 ? "passage is" : "passages are"}{" "}
+          unavailable for automatic alignment.
+        </p>
+      ) : null}
+      {!editing && alignment.state === "not_requested" && reviewed && allLoaded && hasEligiblePassage && canEdit ? (
+        <Button aria-busy={alignmentBusy || undefined} disabled={blocked} onClick={() => void startAlignment()}>
+          {alignmentBusy ? "Requesting word alignment" : "Align corrected words"}
+        </Button>
+      ) : null}
+      {!editing && alignment.state === "partial" && (!allLoaded || hasEligiblePassage) && canEdit ? (
+        <Button
+          aria-busy={alignmentBusy || undefined}
+          disabled={blocked || !allLoaded || !hasEligiblePassage}
+          onClick={() => void startAlignment()}
+        >
+          {alignmentBusy ? "Requesting next batch" : "Continue word alignment"}
+        </Button>
+      ) : null}
+      {!editing && alignmentRetryable && (!allLoaded || hasEligiblePassage) && canEdit ? (
+        <Button
+          aria-busy={alignmentBusy || undefined}
+          disabled={blocked || !allLoaded || !hasEligiblePassage}
+          onClick={() => void startAlignment(true)}
+        >
+          {alignmentBusy ? "Requesting word alignment" : "Retry word alignment"}
+        </Button>
+      ) : null}
+      {!editing && alignmentActive && canEdit ? (
+        <div className="video-production-buttons">
+          <Button disabled={blocked} onClick={onReload}>
+            Check alignment status
+          </Button>
+          <Button
+            variant="danger-quiet"
+            aria-busy={alignmentBusy || undefined}
+            disabled={blocked || !alignment.requestId}
+            onClick={() => void cancelAlignment()}
+          >
+            {alignmentBusy ? "Cancelling word alignment" : "Cancel word alignment"}
+          </Button>
+        </div>
+      ) : null}
+      {!editing && alignment.state === "stale" ? (
+        <Button disabled={blocked} onClick={onReload}>
+          Reload saved transcript
+        </Button>
+      ) : null}
+      {alignmentError ? (
+        <InlineMessage tone="error" title="Word alignment needs attention">
+          {alignmentError}
+          <Button
+            disabled={blocked}
+            onClick={() => {
+              setAlignmentError("");
+              onReload();
+            }}
+          >
+            Reload saved transcript
+          </Button>
+        </InlineMessage>
+      ) : null}
+    </section>
+  ) : null;
+  const reviewSection = (
+    <section className="transcript-review" aria-label="Transcript review">
+      <h4>Review status</h4>
+      {reviewed ? (
+        <p>
+          Revision {response.transcript.reviewedRevision} checked
+          {response.transcript.reviewedByName ? ` by ${response.transcript.reviewedByName}` : " by a staff member"}
+          {response.transcript.reviewedAt && Number.isFinite(Date.parse(response.transcript.reviewedAt))
+            ? ` on ${new Date(response.transcript.reviewedAt).toLocaleString("en-US", { timeZone: "America/New_York" })} ET`
+            : ""}
+          .
+        </p>
+      ) : (
+        <p>
+          {alignmentReviewRequired
+            ? "Check the entire transcript and its estimated word timing against the audio. This timing candidate cleared the earlier review record."
+            : "Check the entire transcript against the audio before marking it reviewed. Saved corrections clear the review record."}
+        </p>
+      )}
+      {!editing && !reviewed && canEdit ? (
+        <>
+          <label className="transcript-review-check">
+            <input
+              type="checkbox"
+              checked={attested}
+              disabled={blocked || !allLoaded || conflict}
+              onChange={(event) => setAttested(event.target.checked)}
+            />
+            {alignmentReviewRequired
+              ? "I checked the entire transcript and estimated word timing against the audio"
+              : "I checked the entire transcript against the audio"}
+          </label>
+          {!allLoaded ? <p>Load all passages before marking the entire transcript reviewed.</p> : null}
+          <Button disabled={blocked || !allLoaded || !attested || conflict} onClick={() => void markReviewed()}>
+            {saving
+              ? "Saving review"
+              : alignmentReviewRequired
+                ? "Mark transcript and timing reviewed"
+                : "Mark transcript reviewed"}
+          </Button>
+        </>
+      ) : null}
+      {!editing && error ? (
+        <InlineMessage tone="error" title="Transcript review needs attention">
+          {error}
+          <Button
+            disabled={blocked}
+            onClick={() => {
+              setError("");
+              setConflict(false);
+              setAttested(false);
+              onReload();
+            }}
+          >
+            Reload saved transcript
+          </Button>
+        </InlineMessage>
+      ) : null}
+    </section>
+  );
   const reviewTools = (
     <>
       {" "}
-      {showAlignment ? (
-        <section className="transcript-alignment" aria-label="Corrected word timing">
-          <h4>Corrected word timing</h4>
-          <p>Word times are model estimates in elapsed viewing-copy time. Check them against the audio before use.</p>
-          <p role={alignmentActive ? "status" : undefined}>
-            {alignmentStatus(alignment, reviewed, allLoaded, missingWordTiming, hasEligiblePassage)}
-          </p>
-          {alignment.unavailablePassages ? (
-            <p>
-              {alignment.unavailablePassages} {alignment.unavailablePassages === 1 ? "passage is" : "passages are"}{" "}
-              unavailable for automatic alignment.
-            </p>
-          ) : null}
-          {!editing && alignment.state === "not_requested" && reviewed && allLoaded && hasEligiblePassage && canEdit ? (
-            <Button aria-busy={alignmentBusy || undefined} disabled={blocked} onClick={() => void startAlignment()}>
-              {alignmentBusy ? "Requesting word alignment" : "Align corrected words"}
-            </Button>
-          ) : null}
-          {!editing && alignment.state === "partial" && (!allLoaded || hasEligiblePassage) && canEdit ? (
-            <Button
-              aria-busy={alignmentBusy || undefined}
-              disabled={blocked || !allLoaded || !hasEligiblePassage}
-              onClick={() => void startAlignment()}
-            >
-              {alignmentBusy ? "Requesting next batch" : "Continue word alignment"}
-            </Button>
-          ) : null}
-          {!editing && alignmentRetryable && (!allLoaded || hasEligiblePassage) && canEdit ? (
-            <Button
-              aria-busy={alignmentBusy || undefined}
-              disabled={blocked || !allLoaded || !hasEligiblePassage}
-              onClick={() => void startAlignment(true)}
-            >
-              {alignmentBusy ? "Requesting word alignment" : "Retry word alignment"}
-            </Button>
-          ) : null}
-          {!editing && alignmentActive && canEdit ? (
-            <div className="video-production-buttons">
-              <Button disabled={blocked} onClick={onReload}>
-                Check alignment status
-              </Button>
-              <Button
-                variant="danger-quiet"
-                aria-busy={alignmentBusy || undefined}
-                disabled={blocked || !alignment.requestId}
-                onClick={() => void cancelAlignment()}
-              >
-                {alignmentBusy ? "Cancelling word alignment" : "Cancel word alignment"}
-              </Button>
-            </div>
-          ) : null}
-          {!editing && alignment.state === "stale" ? (
-            <Button disabled={blocked} onClick={onReload}>
-              Reload saved transcript
-            </Button>
-          ) : null}
-          {alignmentError ? (
-            <InlineMessage tone="error" title="Word alignment needs attention">
-              {alignmentError}
-              <Button
-                disabled={blocked}
-                onClick={() => {
-                  setAlignmentError("");
-                  onReload();
-                }}
-              >
-                Reload saved transcript
-              </Button>
-            </InlineMessage>
-          ) : null}
-        </section>
-      ) : null}
-      <section className="transcript-review" aria-label="Transcript review">
-        <h4>Review status</h4>
-        {reviewed ? (
-          <p>
-            Revision {response.transcript.reviewedRevision} checked
-            {response.transcript.reviewedByName ? ` by ${response.transcript.reviewedByName}` : " by a staff member"}
-            {response.transcript.reviewedAt && Number.isFinite(Date.parse(response.transcript.reviewedAt))
-              ? ` on ${new Date(response.transcript.reviewedAt).toLocaleString("en-US", { timeZone: "America/New_York" })} ET`
-              : ""}
-            .
-          </p>
-        ) : (
-          <p>
-            {alignmentReviewRequired
-              ? "Check the entire transcript and its estimated word timing against the audio. This timing candidate cleared the earlier review record."
-              : "Check the entire transcript against the audio before marking it reviewed. Saved corrections clear the review record."}
-          </p>
-        )}
-        {!editing && !reviewed && canEdit ? (
-          <>
-            <label className="transcript-review-check">
-              <input
-                type="checkbox"
-                checked={attested}
-                disabled={blocked || !allLoaded || conflict}
-                onChange={(event) => setAttested(event.target.checked)}
-              />
-              {alignmentReviewRequired
-                ? "I checked the entire transcript and estimated word timing against the audio"
-                : "I checked the entire transcript against the audio"}
-            </label>
-            {!allLoaded ? <p>Load all passages before marking the entire transcript reviewed.</p> : null}
-            <Button disabled={blocked || !allLoaded || !attested || conflict} onClick={() => void markReviewed()}>
-              {saving
-                ? "Saving review"
-                : alignmentReviewRequired
-                  ? "Mark transcript and timing reviewed"
-                  : "Mark transcript reviewed"}
-            </Button>
-          </>
-        ) : null}
-        {!editing && error ? (
-          <InlineMessage tone="error" title="Transcript review needs attention">
-            {error}
-            <Button
-              disabled={blocked}
-              onClick={() => {
-                setError("");
-                setConflict(false);
-                setAttested(false);
-                onReload();
-              }}
-            >
-              Reload saved transcript
-            </Button>
-          </InlineMessage>
-        ) : null}
-      </section>
+      {alignmentTools}
+      {reviewSection}
     </>
+  );
+
+  const navigationAlert = navigationError ? (
+    <p id={`${helpId}-jump`} role="alert">
+      {navigationError}
+    </p>
+  ) : null;
+  // In the viewer pane these tools open over the passages instead of pushing them down (#1490).
+  const paneFooter = (
+    <footer className="transcript-pane-footer">
+      <p className="transcript-review-state" data-reviewed={reviewed || undefined}>
+        {reviewed ? "Reviewed" : "Not reviewed"}
+      </p>
+      <span className="transcript-pane-footer-spacer" />
+      <Button
+        ref={timingButton}
+        variant="ghost"
+        aria-haspopup="dialog"
+        aria-expanded={timingOpen}
+        onClick={() => {
+          setReviewOpen(false);
+          setTimingOpen((value) => !value);
+        }}
+      >
+        Timing tools
+      </Button>
+      <Popover
+        anchorRef={timingButton}
+        label="Timing tools"
+        open={timingOpen}
+        onOpenChange={setTimingOpen}
+        placement="top-end"
+        className="transcript-pane-popover"
+      >
+        <div className="transcript-tools" data-viewer-keys="off">
+          {jumpControl}
+          {navigationAlert}
+          {coverageAndHelp}
+          {alignmentTools}
+        </div>
+      </Popover>
+      <Button
+        ref={reviewButton}
+        variant={!reviewed && !editing && canEdit ? "primary" : "ghost"}
+        aria-haspopup="dialog"
+        aria-expanded={reviewOpen}
+        onClick={() => {
+          setTimingOpen(false);
+          setReviewOpen((value) => !value);
+        }}
+      >
+        {!reviewed && !editing && canEdit ? "Mark reviewed" : "Review status"}
+      </Button>
+      <Popover
+        anchorRef={reviewButton}
+        label="Review status"
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        placement="top-end"
+        className="transcript-pane-popover"
+      >
+        <div className="transcript-tools" data-viewer-keys="off">
+          {reviewSection}
+        </div>
+      </Popover>
+    </footer>
   );
 
   const resultsBar = (
@@ -1151,23 +1228,24 @@ export function TranscriptEditor({
           {canEdit ? (
             pane ? (
               <>
-                <ActionControl
-                  action="edit"
-                  ref={speakersButton}
-                  graphic={<Icon name="users" />}
-                  label="Rename speakers"
-                  accessibleName="Rename speakers"
-                  disabled={blocked}
-                  onClick={() => begin("speakers")}
-                />
-                <ActionControl
-                  action="edit"
+                <Button
                   ref={editButton}
-                  label="Edit transcript"
-                  accessibleName="Edit transcript"
+                  variant="ghost"
+                  aria-label="Edit transcript"
                   disabled={blocked}
                   onClick={() => begin()}
-                />
+                >
+                  <Icon name="pencil" /> Edit
+                </Button>
+                <Button
+                  ref={speakersButton}
+                  variant="ghost"
+                  aria-label="Rename speakers"
+                  disabled={blocked}
+                  onClick={() => begin("speakers")}
+                >
+                  <Icon name="users" /> Speakers
+                </Button>
               </>
             ) : (
               <>
@@ -1181,33 +1259,32 @@ export function TranscriptEditor({
             )
           ) : null}
           {!editing && onSelectPassage ? (
-            pane ? (
-              <ActionControl
-                action="select-all"
-                graphic={<Icon name="check-square" />}
-                label={selecting ? "Cancel selection" : "Select passages"}
-                accessibleName={selecting ? "Cancel selection" : "Select passages"}
-                disabled={blocked}
-                aria-pressed={selecting}
-                onClick={() => {
-                  setSelecting((value) => !value);
-                  setSelected(new Set());
-                  selectionAnchor.current = null;
-                }}
-              />
-            ) : (
-              <Button
-                disabled={blocked}
-                aria-pressed={selecting}
-                onClick={() => {
-                  setSelecting((value) => !value);
-                  setSelected(new Set());
-                  selectionAnchor.current = null;
-                }}
-              >
-                {selecting ? "Cancel selection" : "Select passages"}
-              </Button>
-            )
+            <Button
+              variant={pane ? "ghost" : undefined}
+              aria-label={pane ? (selecting ? "Cancel selection" : "Select passages") : undefined}
+              disabled={blocked}
+              aria-pressed={selecting}
+              onClick={() => {
+                setSelecting((value) => !value);
+                setSelected(new Set());
+                selectionAnchor.current = null;
+              }}
+            >
+              {pane ? (
+                <>
+                  <Icon name="check-square" /> {selecting ? "Cancel" : "Select"}
+                </>
+              ) : selecting ? (
+                "Cancel selection"
+              ) : (
+                "Select passages"
+              )}
+            </Button>
+          ) : null}
+          {pane && captionItems?.length ? (
+            <Menu label="Captions" icon="download" items={captionItems}>
+              Captions
+            </Menu>
           ) : null}
         </div>
       </div>
@@ -1216,25 +1293,12 @@ export function TranscriptEditor({
       <div className="transcript-find-controls">
         {pane ? null : searchControl}
         {speakerControl}
-        {pane ? (
-          <details className="transcript-tools">
-            <summary>Transcript tools & review</summary>
-            {coverageAndHelp}
-            {jumpControl}
-            {reviewTools}
-          </details>
-        ) : (
-          jumpControl
-        )}
+        {pane ? null : jumpControl}
       </div>
       {selecting ? (
         <p>Choose passages across pages and filters. Shift-select to include a range of matching passages.</p>
       ) : null}
-      {navigationError ? (
-        <p id={`${helpId}-jump`} role="alert">
-          {navigationError}
-        </p>
-      ) : null}
+      {navigationError && !pane ? navigationAlert : null}
       {pane ? null : resultsBar}
       {notice ? <p role="status">{notice}</p> : null}
       <form
@@ -1381,7 +1445,7 @@ export function TranscriptEditor({
         </div>
       ) : null}
       {pane ? resultsBar : null}
-      {pane ? null : reviewTools}
+      {pane ? paneFooter : reviewTools}
       {correctionReturnTarget && editMode === "text" && activePassage !== null
         ? createPortal(
             <Button

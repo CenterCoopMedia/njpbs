@@ -17,7 +17,7 @@ vi.mock("../src/lib/transcription-options", () => ({
 vi.mock("../src/lib/functions", () => ({ postFunction: vi.fn(), HttpError: class extends Error {} }));
 const getIdToken = vi.fn().mockResolvedValue("staff-token");
 const asset = { id: "video-1", sourceId: "video-library", name: "Test video", viewingCopy: { state: "ready", durationSeconds: 60, sizeBytes: 1024 } } as SourceMediaAssetSummary;
-function Harness({ video = asset, frame = false, workspace = false, seek = false, staff = false, onBusyChange, onSearchContentChanged, onTranscriptRequested, onTranscriptObserved, onTranscriptReady }: {
+function Harness({ video = asset, frame = false, workspace = false, seek = false, staff = false, onBusyChange, onSearchContentChanged, onTranscriptRequested, onTranscriptObserved, onTranscriptReady, onWorkspacePaneChange }: {
   video?: SourceMediaAssetSummary;
   frame?: boolean;
   workspace?: boolean;
@@ -28,9 +28,10 @@ function Harness({ video = asset, frame = false, workspace = false, seek = false
   onTranscriptRequested?: (assetId: string, settings: TranscriptSettings, ready: boolean) => void;
   onTranscriptObserved?: (assetId: string, settings: TranscriptSettings) => void;
   onTranscriptReady?: (assetId: string, settings: TranscriptSettings) => void;
+  onWorkspacePaneChange?: (pane: "watch" | "transcript") => void;
 }) {
   const player = useRef<HTMLVideoElement>(null);
-  const { actions, content, transcriptPane, downloadItems, editorExportsItem, playbackSeconds, seekPlayback, onTimeUpdate } = useVideoProductionTools({ asset: video, getIdToken, player, principal: staff ? { id: "editor", grants: [{ role: "staff", tier: "viewer" }] } : undefined, canRequest: true, disabled: false, headerControls: frame, workspace, onBusyChange, onSearchContentChanged, onTranscriptRequested, onTranscriptObserved, onTranscriptReady });
+  const { actions, content, transcriptPane, downloadItems, editorExportsItem, playbackSeconds, seekPlayback, onTimeUpdate } = useVideoProductionTools({ asset: video, getIdToken, player, principal: staff ? { id: "editor", grants: [{ role: "staff", tier: "viewer" }] } : undefined, canRequest: true, disabled: false, headerControls: frame, workspace, onBusyChange, onSearchContentChanged, onTranscriptRequested, onTranscriptObserved, onTranscriptReady, onWorkspacePaneChange });
   return <>{seek ? <><video ref={player} onTimeUpdate={onTimeUpdate} /><VideoReviewSeek currentSeconds={playbackSeconds} durationMs={60000} disabled={false} onSeek={seekPlayback}>{null}</VideoReviewSeek></> : null}{frame ? <Menu label="Download" items={[editorExportsItem, ...downloadItems]} /> : null}{actions}{content}{transcriptPane}</>;
 }
 async function openTranscript() {
@@ -107,16 +108,51 @@ describe("review seek position", () => {
 describe("shared header downloads", () => {
   it("keeps paid workspace actions paired with the visible transcript settings", async () => {
     vi.mocked(postFunction).mockResolvedValue({ ...response("not_requested"), requestPolicy: { enabled: true, provider: "amazon-transcribe", fallbackEnabled: false } });
-    await act(async () => { render(<Harness frame workspace />); });
-    const disclosure = screen.getByText("Transcript settings", { selector: "summary" }).closest("details")!;
-    expect(disclosure.open).toBe(false);
-    expect(screen.queryByRole("button", { name: "Transcribe video" })).not.toBeInTheDocument();
-    await act(async () => { disclosure.open = true; fireEvent(disclosure, new Event("toggle")); });
-    expect(screen.getByText(/AWS recognition charges apply/)).toBeVisible();
-    expect(screen.getByText(/Possible AWS charge for this video/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Transcribe video" })).toBeEnabled();
-    await act(async () => { disclosure.open = false; fireEvent(disclosure, new Event("toggle")); });
-    expect(screen.queryByRole("button", { name: "Transcribe video" })).not.toBeInTheDocument();
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<Harness frame workspace />); });
+    const pane = view.container.querySelector<HTMLElement>(".video-viewer-transcript")!;
+    expect(within(pane).getByRole("heading", { name: "No transcript yet" })).toBeVisible();
+    const settings = within(pane).getByRole("region", { name: "Transcript settings" });
+    expect(within(settings).getByRole("heading", { name: "Language and cost" })).toBeVisible();
+    expect(within(settings).getByRole("heading", { name: "Saved transcript" })).toBeVisible();
+    expect(within(settings).getByText(/AWS recognition charges apply/)).toBeVisible();
+    expect(within(settings).getByText(/Possible AWS charge for this video/)).toBeVisible();
+    expect(within(pane).getByRole("button", { name: "Transcribe video" })).toBeEnabled();
+    expect(within(pane).getByRole("button", { name: "Transcribe video" })).toHaveClass("button-primary");
+    expect(screen.getAllByRole("button", { name: "Transcribe video" })).toHaveLength(1);
+    expect(screen.queryByText("Transcript settings", { selector: "summary" })).not.toBeInTheDocument();
+    expect(vi.mocked(postFunction).mock.calls.some(([endpoint]) => endpoint.startsWith("cmsRequest"))).toBe(false);
+  });
+
+  it("folds the workspace transcript settings away once a saved transcript shows, and keeps them reachable", async () => {
+    vi.mocked(postFunction).mockResolvedValue(response("ready"));
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<Harness frame workspace staff />); });
+    const pane = view.container.querySelector<HTMLElement>(".video-viewer-transcript")!;
+    expect(within(pane).queryByRole("heading", { name: "No transcript yet" })).not.toBeInTheDocument();
+    const toggle = within(pane).getByRole("button", { name: "Transcript settings" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(pane).queryByRole("combobox", { name: "Spoken language" })).not.toBeInTheDocument();
+    await act(async () => { fireEvent.click(toggle); });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(pane).getByRole("combobox", { name: "Spoken language" })).toBeVisible();
+    expect(within(pane).getByText("Transcription key settings", { selector: "summary" })).toBeVisible();
+    await act(async () => { fireEvent.click(toggle); });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(vi.mocked(postFunction).mock.calls.some(([endpoint]) => endpoint.startsWith("cmsRequest"))).toBe(false);
+  });
+
+  it("opens workspace transcript export settings in the transcript pane", async () => {
+    vi.mocked(postFunction).mockResolvedValue(response("ready"));
+    const pane = vi.fn();
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<Harness frame workspace onWorkspacePaneChange={pane} />); });
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Transcript export settings…" })); });
+    expect(pane).toHaveBeenLastCalledWith("transcript");
+    const transcriptPane = view.container.querySelector<HTMLElement>(".video-viewer-transcript")!;
+    expect(within(transcriptPane).getByRole("button", { name: "Transcript settings" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(transcriptPane).getByRole("combobox", { name: "Editing clip or sequence frame rate" })).toBeVisible();
     expect(vi.mocked(postFunction).mock.calls.some(([endpoint]) => endpoint.startsWith("cmsRequest"))).toBe(false);
   });
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "Transcribe a video from its transcript column",
+  "body": "In the video viewer, the transcript column now holds the transcript settings: spoken language and cost, the saved transcript list, and a Transcribe video button. Once a transcript shows, the settings fold behind a Transcript settings button at the end of the column. The transcript toolbar has labelled Edit, Speakers and Select buttons and a Captions menu for VTT, SRT, plain text and Premiere files. Review status, Timing tools and Mark reviewed sit in a footer below the passages, and Timing tools opens over the passages instead of pushing them down.",
+  "prs": []
+}

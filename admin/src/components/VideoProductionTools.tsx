@@ -257,10 +257,9 @@ export function useVideoProductionTools({
   const [playbackSeconds, setPlaybackSeconds] = useState(0);
   const [transcriptOpen, setTranscriptOpen] = useState(workspace);
   const [transcriptSettingsOpen, setTranscriptSettingsOpen] = useState(false);
-  const settingsVisible = workspace ? transcriptSettingsOpen : transcriptOpen;
   const transcriptWorkspace = useRef<HTMLDivElement>(null);
   const [paidActionTarget, setPaidActionTarget] = useState<HTMLDivElement | null>(null);
-  const transcriptSection = useRef<HTMLDetailsElement>(null);
+  const transcriptSection = useRef<HTMLElement | null>(null);
   const clipSection = useRef<HTMLDetailsElement>(null);
   const transcriptSectionId = useId();
   const clipSectionId = useId();
@@ -907,6 +906,9 @@ export function useVideoProductionTools({
   }
   const controlsDisabled = disabled || clipBusy || activeClip(clip?.state);
   const transcriptState = transcript?.transcript.state;
+  const transcriptLoaded = transcriptOpen && transcriptState === "ready" && !!transcript;
+  // In the viewer the settings stay open until a saved transcript is showing; then they fold away.
+  const settingsVisible = workspace ? transcriptSettingsOpen || !transcriptLoaded : transcriptOpen;
   const requestPolicy = transcript?.requestPolicy;
   const policyKnown =
     requestPolicy !== undefined &&
@@ -954,6 +956,93 @@ export function useVideoProductionTools({
       if (mounted.current) clipInInput.current?.querySelector("input")?.focus();
     });
   }
+  const downloadReason = disabled
+    ? "Wait for the current media action to finish."
+    : transcriptBusy
+      ? "Wait for the current transcript action to finish."
+      : transcriptLocked
+        ? "Save or cancel transcript edits before downloading."
+        : transcriptState !== "ready"
+          ? "Open a saved transcript first."
+          : undefined;
+  const downloadItems: MenuItem[] = [
+    ...(
+      [
+        ["txt", "Plain text", "TXT · complete saved transcript"],
+        ["vtt", "Web captions (VTT)", "VTT · complete saved transcript"],
+        ["srt", "SRT captions", "SRT · complete saved transcript"],
+        ["tsv", "Soundbite log (TSV)", "TSV · timing, speakers and flags"],
+      ] as const
+    ).map(([format, label, description]) => ({
+      key: `transcript-${format}`,
+      label,
+      description,
+      group: "Transcript",
+      icon: "file" as const,
+      disabledReason: downloadReason,
+      onSelect: () => void downloadTranscript(format),
+    })),
+    {
+      key: "transcript-vtt-draft",
+      label: "Draft WebVTT captions",
+      group: "Transcript",
+      icon: "file",
+      description: "Includes review notes. Review before publishing.",
+      hidden: !captionDraftAvailable,
+      disabledReason: downloadReason,
+      onSelect: () => void downloadTranscript("vtt-draft"),
+    },
+    {
+      key: "transcript-avid",
+      label: "Avid markers",
+      group: "Editor interchange",
+      icon: "file",
+      disabledReason:
+        downloadReason ??
+        (!validAvidOptions ? "Choose a frame rate and whole-frame offset in transcript export settings." : undefined),
+      onSelect: () => void downloadTranscript("avid"),
+    },
+    {
+      key: "transcript-premiere",
+      label: "Premiere transcript",
+      group: "Editor interchange",
+      icon: "file",
+      description: "Requires saved word timings for every passage.",
+      disabledReason: downloadReason,
+      onSelect: () => void downloadTranscript("premiere"),
+    },
+    {
+      key: "transcript-settings",
+      label: "Transcript export settings…",
+      group: "Editor interchange",
+      icon: "settings",
+      disabledReason:
+        disabled || transcriptBusy || transcriptLocked ? "Finish the current transcript action first." : undefined,
+      onSelect: () => {
+        const focusReadySettings = transcriptState === "ready";
+        // In the viewer the settings live in the transcript pane, so the menu opens that pane.
+        openSection("transcript", { focusSummary: !workspace && !focusReadySettings });
+        setTranscriptSettingsOpen(true);
+        setExportOptionsOpen(true);
+        if (focusReadySettings || workspace) {
+          const focusOrigin = document.activeElement;
+          requestAnimationFrame(() => {
+            if (!mounted.current || document.activeElement !== focusOrigin) return;
+            const target = focusReadySettings
+              ? exportOptions.current?.querySelector<HTMLElement>("summary")
+              : transcriptSection.current?.querySelector<HTMLElement>("h3");
+            target?.focus();
+            target?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+          });
+        }
+      },
+    },
+  ];
+  // The transcript toolbar's Captions menu: the caption and transcript files editors reach for most.
+  const captionItems = ["transcript-vtt", "transcript-srt", "transcript-txt", "transcript-premiere"]
+    .map((key) => downloadItems.find((item) => item.key === key))
+    .filter((item): item is MenuItem => item !== undefined)
+    .map((item) => ({ ...item, group: undefined }));
   const transcriptContent =
     transcriptOpen && transcriptState === "ready" && transcript ? (
       <>
@@ -974,6 +1063,7 @@ export function useVideoProductionTools({
             ) : null
           }
           pane={workspace}
+          captionItems={workspace ? captionItems : undefined}
           key={transcript.transcript.id}
           response={transcript}
           canEdit={canRequest}
@@ -1058,31 +1148,11 @@ export function useVideoProductionTools({
           ? "Checking for a saved transcript."
           : !transcriptEligible
             ? "This web copy is outside the new-transcription limits. Check saved transcript settings."
-            : "No saved transcript is loaded. Open transcript settings to check its status.";
-  const transcriptSettingsPanel = (
-    <details
-      ref={transcriptSection}
-      id={transcriptSectionId}
-      className="video-transcript-settings"
-      data-viewer-keys="off"
-      open={settingsVisible}
-      onToggle={(event) => {
-        if (transcriptLocked && !event.currentTarget.open) {
-          event.currentTarget.open = true;
-          return;
-        }
-        if (workspace) setTranscriptSettingsOpen(event.currentTarget.open);
-        else setTranscriptOpen(event.currentTarget.open);
-      }}
-    >
-      <summary
-        aria-disabled={transcriptLocked || undefined}
-        onClick={(event) => {
-          if (transcriptLocked) event.preventDefault();
-        }}
-      >
-        {workspace ? "Transcript settings" : "Transcript"}
-      </summary>
+            : workspace
+              ? "No saved transcript is loaded."
+              : "No saved transcript is loaded. Open transcript settings to check its status.";
+  const transcriptSettingsBody = (
+    <>
       {transcriptEditing ? (
         <p>Save or cancel transcript edits before closing this section or changing language.</p>
       ) : null}
@@ -1094,144 +1164,151 @@ export function useVideoProductionTools({
         <p>A ready MP4 web copy of up to 2 hours and 2 GB is required.</p>
       ) : (
         <>
-          <label>
-            Spoken language
-            <Select
-              value={settings.languageCode}
-              disabled={
-                transcriptBusy || transcriptLocked || !!settings.transcriptId || activeTranscript(transcriptState)
-              }
-              onChange={(event) =>
-                setSettings({ ...settings, languageCode: event.target.value as TranscriptSettings["languageCode"] })
-              }
-            >
-              <option value="en-US">English</option>
-              <option value="es-US">Spanish</option>
-            </Select>
-          </label>
+          <div className="video-transcript-block" data-block="settings">
+            {workspace ? <h4>Language and cost</h4> : null}
+            <label>
+              Spoken language
+              <Select
+                value={settings.languageCode}
+                disabled={
+                  transcriptBusy || transcriptLocked || !!settings.transcriptId || activeTranscript(transcriptState)
+                }
+                onChange={(event) =>
+                  setSettings({ ...settings, languageCode: event.target.value as TranscriptSettings["languageCode"] })
+                }
+              >
+                <option value="en-US">English</option>
+                <option value="es-US">Spanish</option>
+              </Select>
+            </label>
 
-          {transcriptState === "not_requested" && !settings.transcriptId && canRequest ? (
-            <div className="video-production-request-note">
-              {!policyKnown ? (
-                <p>
-                  The transcription provider could not be verified. Check availability before requesting transcription.
-                </p>
-              ) : !requestEnabled ? (
-                <p>New transcription requests are currently unavailable. Saved transcripts remain available.</p>
-              ) : localRequest ? (
-                <>
+            {transcriptState === "not_requested" && !settings.transcriptId && canRequest ? (
+              <div className="video-production-request-note">
+                {!policyKnown ? (
                   <p>
-                    Transcripts are free on our own machine. You can queue many videos; they run in order.{" "}
-                    {requestPolicy?.fallbackEnabled
-                      ? "If our machine cannot process a video, paid backup can run within the daily paid limits."
-                      : "Paid backup is off, so an administrator must check a video our machine cannot process."}
+                    The transcription provider could not be verified. Check availability before requesting
+                    transcription.
                   </p>
-                  {requestPolicy?.fallbackEnabled ? (
-                    <details>
-                      <summary>Paid backup details</summary>
-                      <p>
-                        {elevenLabsFirst
-                          ? "ElevenLabs is tried first with the station key. Amazon Transcribe is the final backup."
-                          : "Amazon Transcribe is the paid backup."}{" "}
-                        Paid daily limits apply; when the allowance is used, requests stay queued for our machine.
-                      </p>
-                      {awsPossible && awsTranscriptionEstimate !== null ? (
+                ) : !requestEnabled ? (
+                  <p>New transcription requests are currently unavailable. Saved transcripts remain available.</p>
+                ) : localRequest ? (
+                  <>
+                    <p>
+                      Transcripts are free on our own machine. You can queue many videos; they run in order.{" "}
+                      {requestPolicy?.fallbackEnabled
+                        ? "If our machine cannot process a video, paid backup can run within the daily paid limits."
+                        : "Paid backup is off, so an administrator must check a video our machine cannot process."}
+                    </p>
+                    {requestPolicy?.fallbackEnabled ? (
+                      <details>
+                        <summary>Paid backup details</summary>
                         <p>
-                          Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)} for
-                          recognition. Other charges can apply.
+                          {elevenLabsFirst
+                            ? "ElevenLabs is tried first with the station key. Amazon Transcribe is the final backup."
+                            : "Amazon Transcribe is the paid backup."}{" "}
+                          Paid daily limits apply; when the allowance is used, requests stay queued for our machine.
                         </p>
-                      ) : null}
-                    </details>
-                  ) : null}
-                </>
-              ) : requestPolicy?.provider === "elevenlabs" ? (
-                <p>
-                  Requests try ElevenLabs with the station key first.{" "}
-                  {requestPolicy.fallbackEnabled ? "Amazon Transcribe is the final fallback. " : ""}Paid recognition
-                  charges apply.
-                </p>
-              ) : (
-                <p>Requests use Amazon Transcribe. AWS recognition charges apply.</p>
-              )}
-              {!localRequest && awsPossible && awsTranscriptionEstimate !== null ? (
-                <p>
-                  Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)}. The estimate
-                  uses $0.36 per hour and covers recognition only. Other charges can apply.
-                </p>
-              ) : null}
-              {!requestEnabled ? (
-                <Button
-                  disabled={transcriptBusy || transcriptChecking || disabled}
-                  onClick={() => setTranscriptRefresh((value) => value + 1)}
-                >
-                  Check availability
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+                        {awsPossible && awsTranscriptionEstimate !== null ? (
+                          <p>
+                            Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)} for
+                            recognition. Other charges can apply.
+                          </p>
+                        ) : null}
+                      </details>
+                    ) : null}
+                  </>
+                ) : requestPolicy?.provider === "elevenlabs" ? (
+                  <p>
+                    Requests try ElevenLabs with the station key first.{" "}
+                    {requestPolicy.fallbackEnabled ? "Amazon Transcribe is the final fallback. " : ""}Paid recognition
+                    charges apply.
+                  </p>
+                ) : (
+                  <p>Requests use Amazon Transcribe. AWS recognition charges apply.</p>
+                )}
+                {!localRequest && awsPossible && awsTranscriptionEstimate !== null ? (
+                  <p>
+                    Possible AWS charge for this video: {transcriptionChargeLabel(awsTranscriptionEstimate)}. The
+                    estimate uses $0.36 per hour and covers recognition only. Other charges can apply.
+                  </p>
+                ) : null}
+                {!requestEnabled ? (
+                  <Button
+                    disabled={transcriptBusy || transcriptChecking || disabled}
+                    onClick={() => setTranscriptRefresh((value) => value + 1)}
+                  >
+                    Check availability
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
-          {!transcript && !transcriptError ? <p role="status">Checking for a saved transcript.</p> : null}
-          {transcript && transcriptState !== "not_requested" ? (
-            <VideoProcessingStatus
-              kind="Transcript"
-              state={transcriptState!}
-              processing={transcript.transcript.processing}
-              checkedAt={transcriptCheckedAt}
-              reference={transcript.transcript.id}
+          <div className="video-transcript-block" data-block="saved">
+            {workspace ? <h4>Saved transcript</h4> : null}
+            {!transcript && !transcriptError ? <p role="status">Checking for a saved transcript.</p> : null}
+            {transcript && transcriptState !== "not_requested" ? (
+              <VideoProcessingStatus
+                kind="Transcript"
+                state={transcriptState!}
+                processing={transcript.transcript.processing}
+                checkedAt={transcriptCheckedAt}
+                reference={transcript.transcript.id}
+              />
+            ) : null}
+            <VideoTranscriptVariants
+              key={`${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}/${principal?.id ?? "staff"}`}
+              identity={identity}
+              getIdToken={getIdToken}
+              open={settingsVisible}
+              actionTarget={paidActionTarget}
+              disabled={disabled || transcriptBusy || transcriptLocked || credentialsLocked}
+              canRequest={canRequest}
+              settings={settings}
+              currentTranscript={transcript?.transcript}
+              requestPolicy={requestPolicy}
+              duration={duration}
+              sizeBytes={asset.viewingCopy?.sizeBytes}
+              refresh={credentialsBusy ? 1 : 0}
+              onBusyChange={setByokBusy}
+              onSelect={(selected) => {
+                if (transcriptBusy || transcriptLocked) return;
+                transcriptGeneration.current++;
+                setTranscript(undefined);
+                setTranscriptCheckedAt(undefined);
+                setSettings((previous) =>
+                  selected?.id
+                    ? {
+                        languageCode: selected.languageCode === "es-US" ? "es-US" : "en-US",
+                        maxSpeakers: selected.maxSpeakers ?? 10,
+                        transcriptId: selected.id,
+                      }
+                    : { languageCode: previous.languageCode, maxSpeakers: 10 },
+                );
+              }}
+              onRequested={(response) => {
+                transcriptGeneration.current++;
+                setTranscript(response);
+                setTranscriptCheckedAt(Date.now());
+                const requestedSettings = {
+                  languageCode: response.transcript.languageCode === "es-US" ? ("es-US" as const) : ("en-US" as const),
+                  maxSpeakers: response.transcript.maxSpeakers ?? 10,
+                  transcriptId: response.transcript.id,
+                };
+                setSettings(requestedSettings);
+                setTranscriptRefresh((value) => value + 1);
+                onTranscriptRequested?.(asset.id, requestedSettings, response.transcript.state === "ready");
+              }}
             />
-          ) : null}
-          <VideoTranscriptVariants
-            key={`${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}/${principal?.id ?? "staff"}`}
-            identity={identity}
-            getIdToken={getIdToken}
-            open={settingsVisible}
-            actionTarget={paidActionTarget}
-            disabled={disabled || transcriptBusy || transcriptLocked || credentialsLocked}
-            canRequest={canRequest}
-            settings={settings}
-            currentTranscript={transcript?.transcript}
-            requestPolicy={requestPolicy}
-            duration={duration}
-            sizeBytes={asset.viewingCopy?.sizeBytes}
-            refresh={credentialsBusy ? 1 : 0}
-            onBusyChange={setByokBusy}
-            onSelect={(selected) => {
-              if (transcriptBusy || transcriptLocked) return;
-              transcriptGeneration.current++;
-              setTranscript(undefined);
-              setTranscriptCheckedAt(undefined);
-              setSettings((previous) =>
-                selected?.id
-                  ? {
-                      languageCode: selected.languageCode === "es-US" ? "es-US" : "en-US",
-                      maxSpeakers: selected.maxSpeakers ?? 10,
-                      transcriptId: selected.id,
-                    }
-                  : { languageCode: previous.languageCode, maxSpeakers: 10 },
-              );
-            }}
-            onRequested={(response) => {
-              transcriptGeneration.current++;
-              setTranscript(response);
-              setTranscriptCheckedAt(Date.now());
-              const requestedSettings = {
-                languageCode: response.transcript.languageCode === "es-US" ? ("es-US" as const) : ("en-US" as const),
-                maxSpeakers: response.transcript.maxSpeakers ?? 10,
-                transcriptId: response.transcript.id,
-              };
-              setSettings(requestedSettings);
-              setTranscriptRefresh((value) => value + 1);
-              onTranscriptRequested?.(asset.id, requestedSettings, response.transcript.state === "ready");
-            }}
-          />
-          {transcript && transcriptState !== "not_requested" && transcriptState !== "ready" ? (
-            <Button
-              disabled={transcriptBusy || transcriptChecking || transcriptLocked}
-              onClick={() => setTranscriptRefresh((value) => value + 1)}
-            >
-              {transcriptChecking ? "Checking saved status" : "Check saved status"}
-            </Button>
-          ) : null}
+            {transcript && transcriptState !== "not_requested" && transcriptState !== "ready" ? (
+              <Button
+                disabled={transcriptBusy || transcriptChecking || transcriptLocked}
+                onClick={() => setTranscriptRefresh((value) => value + 1)}
+              >
+                {transcriptChecking ? "Checking saved status" : "Check saved status"}
+              </Button>
+            ) : null}
+          </div>
           {transcriptState === "ready" ? (
             <>
               <p>Saved transcript ready. Review speaker labels and wording before use.</p>
@@ -1294,8 +1371,124 @@ export function useVideoProductionTools({
         </>
       )}
       {workspace ? null : transcriptContent}
+    </>
+  );
+  const transcriptSettingsDetails = (
+    <details
+      ref={(node) => {
+        transcriptSection.current = node;
+      }}
+      id={transcriptSectionId}
+      className="video-transcript-settings"
+      data-viewer-keys="off"
+      open={settingsVisible}
+      onToggle={(event) => {
+        if (transcriptLocked && !event.currentTarget.open) {
+          event.currentTarget.open = true;
+          return;
+        }
+        if (workspace) setTranscriptSettingsOpen(event.currentTarget.open);
+        else setTranscriptOpen(event.currentTarget.open);
+      }}
+    >
+      <summary
+        aria-disabled={transcriptLocked || undefined}
+        onClick={(event) => {
+          if (transcriptLocked) event.preventDefault();
+        }}
+      >
+        {workspace ? "Transcript settings" : "Transcript"}
+      </summary>
+      {transcriptSettingsBody}
     </details>
   );
+  const transcriptSettingsBodyId = `${transcriptSectionId}-body`;
+  // One element tree for both states, so the saved-transcript list keeps its state when a transcript loads.
+  const transcriptSettingsSection = (
+    <section
+      ref={transcriptSection}
+      id={transcriptSectionId}
+      className="video-transcript-settings"
+      data-viewer-keys="off"
+      aria-labelledby={`${transcriptSectionId}-heading`}
+    >
+      <h3 id={`${transcriptSectionId}-heading`} tabIndex={transcriptLoaded ? undefined : -1}>
+        {transcriptLoaded ? (
+          <Button
+            variant="ghost"
+            className="video-transcript-settings-toggle"
+            aria-expanded={settingsVisible}
+            aria-controls={transcriptSettingsBodyId}
+            aria-disabled={(settingsVisible && transcriptLocked) || undefined}
+            onClick={() => {
+              if (settingsVisible && transcriptLocked) return;
+              setTranscriptSettingsOpen(!settingsVisible);
+            }}
+          >
+            Transcript settings
+          </Button>
+        ) : (
+          "Transcript settings"
+        )}
+      </h3>
+      <div id={transcriptSettingsBodyId} className="video-transcript-settings-body" hidden={!settingsVisible}>
+        {transcriptSettingsBody}
+      </div>
+    </section>
+  );
+  const transcribeButton =
+    settingsVisible &&
+    transcriptEligible &&
+    ["not_requested", "queued"].includes(transcriptState ?? "") &&
+    !settings.transcriptId &&
+    canRequest ? (
+      <Button
+        variant={workspace ? "primary" : undefined}
+        disabled={transcriptState === "queued" || disabled || transcriptBusy || transcriptChecking || !requestEnabled}
+        onClick={() => void transcribe()}
+      >
+        {transcriptState === "queued"
+          ? "Queued"
+          : transcriptBusy
+            ? "Sending transcription request"
+            : "Transcribe video"}
+      </Button>
+    ) : null;
+  const credentialsPanel = principal ? (
+    <details
+      className="video-transcript-credentials"
+      open={credentialsOpen}
+      onToggle={(event) => {
+        if (credentialsLocked && !event.currentTarget.open) {
+          event.currentTarget.open = true;
+          return;
+        }
+        setCredentialsOpen(event.currentTarget.open);
+      }}
+    >
+      <summary
+        aria-disabled={credentialsLocked || undefined}
+        onClick={(event) => {
+          if (credentialsLocked) event.preventDefault();
+        }}
+      >
+        Transcription key settings
+      </summary>
+      <p>Saving a key does not start a paid request.</p>
+      {credentialsLocked ? (
+        <p>Save or clear the key entry before closing this section. Wait for a pending change to finish.</p>
+      ) : null}
+      {credentialsOpen ? (
+        <TranscriptionCredentials
+          principal={principal}
+          getIdToken={getIdToken}
+          disabled={disabled || byokBusy}
+          onDirtyChange={setCredentialsDirty}
+          onBusyChange={setCredentialsBusy}
+        />
+      ) : null}
+    </details>
+  ) : null;
   const transcriptPanel = (
     <div
       ref={transcriptWorkspace}
@@ -1303,29 +1496,29 @@ export function useVideoProductionTools({
       data-viewer-keys="off"
     >
       {headerControls ? <MediaDialogNotice>{transcriptFailure}</MediaDialogNotice> : null}
-      {workspace ? null : transcriptSettingsPanel}
-      {workspace
-        ? (transcriptContent ?? (
-            <div className="video-transcript-empty">
-              <h3 tabIndex={-1}>Transcript</h3>
-              <p>{emptyTranscriptMessage} Opening settings does not start transcription.</p>
-              <Button
-                onClick={() => {
-                  setTranscriptSettingsOpen(true);
-                  onWorkspacePaneChange?.("watch");
-                  requestAnimationFrame(() => transcriptSection.current?.querySelector("summary")?.focus());
-                }}
-              >
-                Open transcript settings
-              </Button>
-            </div>
-          ))
-        : null}
+      {workspace ? null : transcriptSettingsDetails}
+      {workspace ? transcriptContent : null}
+      {workspace ? (
+        <div
+          className={transcriptLoaded ? "video-transcript-setup" : "video-transcript-empty video-transcript-setup"}
+          data-state={transcriptLoaded ? "loaded" : "empty"}
+        >
+          {transcriptLoaded ? null : (
+            <>
+              <h3 tabIndex={-1}>No transcript yet</h3>
+              <p>{emptyTranscriptMessage} Transcribe it here to search it, correct it and export captions.</p>
+            </>
+          )}
+          {transcriptSettingsSection}
+          {transcribeButton}
+          <div ref={setPaidActionTarget} className="video-transcript-paid-action" />
+          {credentialsPanel}
+        </div>
+      ) : null}
     </div>
   );
   const contextContent = (
     <div className="video-production-sections">
-      {workspace ? transcriptSettingsPanel : null}
       <details
         ref={clipSection}
         id={clipSectionId}
@@ -1567,40 +1760,7 @@ export function useVideoProductionTools({
           />
         </div>
       ) : null}
-      {principal ? (
-        <details
-          open={credentialsOpen}
-          onToggle={(event) => {
-            if (credentialsLocked && !event.currentTarget.open) {
-              event.currentTarget.open = true;
-              return;
-            }
-            setCredentialsOpen(event.currentTarget.open);
-          }}
-        >
-          <summary
-            aria-disabled={credentialsLocked || undefined}
-            onClick={(event) => {
-              if (credentialsLocked) event.preventDefault();
-            }}
-          >
-            Transcription key settings
-          </summary>
-          <p>Saving a key does not start a paid request.</p>
-          {credentialsLocked ? (
-            <p>Save or clear the key entry before closing this section. Wait for a pending change to finish.</p>
-          ) : null}
-          {credentialsOpen ? (
-            <TranscriptionCredentials
-              principal={principal}
-              getIdToken={getIdToken}
-              disabled={disabled || byokBusy}
-              onDirtyChange={setCredentialsDirty}
-              onBusyChange={setCredentialsBusy}
-            />
-          ) : null}
-        </details>
-      ) : null}
+      {workspace ? null : credentialsPanel}
     </div>
   );
   const content = workspace ? (
@@ -1636,23 +1796,7 @@ export function useVideoProductionTools({
       {workspace ? null : transcriptAction}
       {transcriptOpen && transcriptEligible ? (
         <>
-          {settingsVisible &&
-          ["not_requested", "queued"].includes(transcriptState ?? "") &&
-          !settings.transcriptId &&
-          canRequest ? (
-            <Button
-              disabled={
-                transcriptState === "queued" || disabled || transcriptBusy || transcriptChecking || !requestEnabled
-              }
-              onClick={() => void transcribe()}
-            >
-              {transcriptState === "queued"
-                ? "Queued"
-                : transcriptBusy
-                  ? "Sending transcription request"
-                  : "Transcribe video"}
-            </Button>
-          ) : null}
+          {workspace ? null : transcribeButton}
           {transcriptState === "ready" && !headerControls ? (
             <>
               <div className="video-production-buttons">
@@ -1690,7 +1834,7 @@ export function useVideoProductionTools({
           ) : null}
         </>
       ) : null}
-      <div ref={setPaidActionTarget} />
+      {workspace ? null : <div ref={setPaidActionTarget} />}
       {workspace ? null : clipHeaderAction}
       {clipOpen && ready && duration > 0 ? (
         <>
@@ -1758,86 +1902,6 @@ export function useVideoProductionTools({
       ) : null}
     </div>
   );
-  const downloadReason = disabled
-    ? "Wait for the current media action to finish."
-    : transcriptBusy
-      ? "Wait for the current transcript action to finish."
-      : transcriptLocked
-        ? "Save or cancel transcript edits before downloading."
-        : transcriptState !== "ready"
-          ? "Open a saved transcript first."
-          : undefined;
-  const downloadItems: MenuItem[] = [
-    ...(
-      [
-        ["txt", "Plain text", "TXT · complete saved transcript"],
-        ["vtt", "Web captions (VTT)", "VTT · complete saved transcript"],
-        ["srt", "SRT captions", "SRT · complete saved transcript"],
-        ["tsv", "Soundbite log (TSV)", "TSV · timing, speakers and flags"],
-      ] as const
-    ).map(([format, label, description]) => ({
-      key: `transcript-${format}`,
-      label,
-      description,
-      group: "Transcript",
-      icon: "file" as const,
-      disabledReason: downloadReason,
-      onSelect: () => void downloadTranscript(format),
-    })),
-    {
-      key: "transcript-vtt-draft",
-      label: "Draft WebVTT captions",
-      group: "Transcript",
-      icon: "file",
-      description: "Includes review notes. Review before publishing.",
-      hidden: !captionDraftAvailable,
-      disabledReason: downloadReason,
-      onSelect: () => void downloadTranscript("vtt-draft"),
-    },
-    {
-      key: "transcript-avid",
-      label: "Avid markers",
-      group: "Editor interchange",
-      icon: "file",
-      disabledReason:
-        downloadReason ??
-        (!validAvidOptions ? "Choose a frame rate and whole-frame offset in transcript export settings." : undefined),
-      onSelect: () => void downloadTranscript("avid"),
-    },
-    {
-      key: "transcript-premiere",
-      label: "Premiere transcript",
-      group: "Editor interchange",
-      icon: "file",
-      description: "Requires saved word timings for every passage.",
-      disabledReason: downloadReason,
-      onSelect: () => void downloadTranscript("premiere"),
-    },
-    {
-      key: "transcript-settings",
-      label: "Transcript export settings…",
-      group: "Editor interchange",
-      icon: "settings",
-      disabledReason:
-        disabled || transcriptBusy || transcriptLocked ? "Finish the current transcript action first." : undefined,
-      onSelect: () => {
-        const focusReadySettings = transcriptState === "ready";
-        openSection("transcript", { focusSummary: !workspace && !focusReadySettings });
-        onWorkspacePaneChange?.("watch");
-        setTranscriptSettingsOpen(true);
-        setExportOptionsOpen(true);
-        if (focusReadySettings || workspace) {
-          const focusOrigin = document.activeElement;
-          requestAnimationFrame(() => {
-            if (mounted.current && document.activeElement === focusOrigin)
-              (focusReadySettings ? exportOptions.current : transcriptSection.current)
-                ?.querySelector("summary")
-                ?.focus();
-          });
-        }
-      },
-    },
-  ];
   const editorExportsItem: MenuItem = {
     key: "editor-export-settings",
     label: "Broadcast & editing exports…",

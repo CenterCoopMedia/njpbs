@@ -29,7 +29,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 async function openSettings(workspace = false) {
-  const disclosure = screen.getByText(workspace ? "Transcript settings" : "Transcript", { selector: "summary" }).closest("details")!;
+  if (workspace) {
+    // The viewer keeps the settings in the transcript pane, folded behind a button once a transcript shows.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Transcript settings" })); });
+    return;
+  }
+  const disclosure = screen.getByText("Transcript", { selector: "summary" }).closest("details")!;
   await act(async () => { disclosure.open = true; fireEvent(disclosure, new Event("toggle")); });
 }
 
