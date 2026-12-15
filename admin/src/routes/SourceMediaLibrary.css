@@ -469,6 +469,9 @@
   justify-items: start;
   padding: var(--cms-space-4) var(--cms-space-5);
 }
+.video-transcript-setup[hidden] {
+  display: none;
+}
 .video-transcript-empty.video-transcript-setup {
   padding: var(--cms-space-5);
 }

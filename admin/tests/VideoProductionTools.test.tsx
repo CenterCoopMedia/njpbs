@@ -132,14 +132,30 @@ describe("shared header downloads", () => {
     expect(within(pane).queryByRole("heading", { name: "No transcript yet" })).not.toBeInTheDocument();
     const toggle = within(pane).getByRole("button", { name: "Transcript settings" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(pane).getByRole("button", { name: "Following playback" })).toHaveAttribute("aria-pressed", "true");
     expect(within(pane).queryByRole("combobox", { name: "Spoken language" })).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // Following would scroll the column away from the settings below the passages.
+    expect(within(pane).getByRole("button", { name: "Follow playback" })).toHaveAttribute("aria-pressed", "false");
     expect(within(pane).getByRole("combobox", { name: "Spoken language" })).toBeVisible();
     expect(within(pane).getByText("Transcription key settings", { selector: "summary" })).toBeVisible();
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(vi.mocked(postFunction).mock.calls.some(([endpoint]) => endpoint.startsWith("cmsRequest"))).toBe(false);
+  });
+
+  it("shows only a short status in the workspace until the first saved-transcript answer", async () => {
+    let finish!: (value: unknown) => void;
+    vi.mocked(postFunction).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<Harness frame workspace />); });
+    const pane = view.container.querySelector<HTMLElement>(".video-viewer-transcript")!;
+    expect(within(pane).getByRole("status")).toHaveTextContent("Checking for a saved transcript.");
+    expect(within(pane).queryByRole("region", { name: "Transcript settings" })).not.toBeInTheDocument();
+    await act(async () => { finish(response("ready")); });
+    expect(within(pane).queryByText("Checking for a saved transcript.")).not.toBeInTheDocument();
+    expect(within(pane).getByRole("button", { name: "Transcript settings" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("opens workspace transcript export settings in the transcript pane", async () => {

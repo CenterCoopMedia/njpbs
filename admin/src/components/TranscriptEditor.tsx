@@ -133,10 +133,13 @@ export function TranscriptEditor({
   onSavingChange,
   onEditingChange,
   captionItems,
+  followPause,
 }: {
   pane?: boolean;
   /** In the viewer pane, the Captions menu in the transcript toolbar. */
   captionItems?: MenuItem[];
+  /** A count that pauses Follow playback each time it changes, as when settings open below the passages. */
+  followPause?: number;
   playbackSeconds?: number;
   commentThreads?: readonly CommentThread[];
   commentsIncomplete?: boolean;
@@ -328,6 +331,12 @@ export function TranscriptEditor({
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [currentPage, query, speakerFilter]);
+  const followPauseSeen = useRef(followPause);
+  useEffect(() => {
+    if (followPause === followPauseSeen.current) return;
+    followPauseSeen.current = followPause;
+    setFollowing(false);
+  }, [followPause]);
   useEffect(() => {
     if (editing) {
       const fields = Array.from(editorForm.current?.querySelectorAll<HTMLElement>("[data-speaker-id]") ?? []);

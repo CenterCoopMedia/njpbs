@@ -257,6 +257,13 @@ export function useVideoProductionTools({
   const [playbackSeconds, setPlaybackSeconds] = useState(0);
   const [transcriptOpen, setTranscriptOpen] = useState(workspace);
   const [transcriptSettingsOpen, setTranscriptSettingsOpen] = useState(false);
+  // Opening the settings at the end of the transcript column pauses Follow playback, so the next
+  // passage does not scroll the column away from them.
+  const [followPause, setFollowPause] = useState(0);
+  function openTranscriptSettings() {
+    setTranscriptSettingsOpen(true);
+    setFollowPause((value) => value + 1);
+  }
   const transcriptWorkspace = useRef<HTMLDivElement>(null);
   const [paidActionTarget, setPaidActionTarget] = useState<HTMLDivElement | null>(null);
   const transcriptSection = useRef<HTMLElement | null>(null);
@@ -907,6 +914,11 @@ export function useVideoProductionTools({
   const controlsDisabled = disabled || clipBusy || activeClip(clip?.state);
   const transcriptState = transcript?.transcript.state;
   const transcriptLoaded = transcriptOpen && transcriptState === "ready" && !!transcript;
+  // Until the first saved-transcript answer, the viewer shows only a short status, so a saved
+  // transcript replaces it without the settings first opening and then folding (layout shift).
+  const [transcriptAnswered, setTranscriptAnswered] = useState(false);
+  if (!transcriptAnswered && (transcript || transcriptError)) setTranscriptAnswered(true);
+  const transcriptFirstCheck = workspace && ready && !transcriptAnswered;
   // In the viewer the settings stay open until a saved transcript is showing; then they fold away.
   const settingsVisible = workspace ? transcriptSettingsOpen || !transcriptLoaded : transcriptOpen;
   const requestPolicy = transcript?.requestPolicy;
@@ -1022,7 +1034,7 @@ export function useVideoProductionTools({
         const focusReadySettings = transcriptState === "ready";
         // In the viewer the settings live in the transcript pane, so the menu opens that pane.
         openSection("transcript", { focusSummary: !workspace && !focusReadySettings });
-        setTranscriptSettingsOpen(true);
+        openTranscriptSettings();
         setExportOptionsOpen(true);
         if (focusReadySettings || workspace) {
           const focusOrigin = document.activeElement;
@@ -1064,6 +1076,7 @@ export function useVideoProductionTools({
           }
           pane={workspace}
           captionItems={workspace ? captionItems : undefined}
+          followPause={workspace ? followPause : undefined}
           key={transcript.transcript.id}
           response={transcript}
           canEdit={canRequest}
@@ -1422,7 +1435,8 @@ export function useVideoProductionTools({
             aria-disabled={(settingsVisible && transcriptLocked) || undefined}
             onClick={() => {
               if (settingsVisible && transcriptLocked) return;
-              setTranscriptSettingsOpen(!settingsVisible);
+              if (settingsVisible) setTranscriptSettingsOpen(false);
+              else openTranscriptSettings();
             }}
           >
             Transcript settings
@@ -1498,8 +1512,15 @@ export function useVideoProductionTools({
       {headerControls ? <MediaDialogNotice>{transcriptFailure}</MediaDialogNotice> : null}
       {workspace ? null : transcriptSettingsDetails}
       {workspace ? transcriptContent : null}
+      {transcriptFirstCheck ? (
+        <div className="video-transcript-empty">
+          <h3 tabIndex={-1}>Transcript</h3>
+          <p role="status">Checking for a saved transcript.</p>
+        </div>
+      ) : null}
       {workspace ? (
         <div
+          hidden={transcriptFirstCheck}
           className={transcriptLoaded ? "video-transcript-setup" : "video-transcript-empty video-transcript-setup"}
           data-state={transcriptLoaded ? "loaded" : "empty"}
         >
