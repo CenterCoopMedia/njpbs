@@ -385,15 +385,16 @@ for (const width of [390, 1280]) {
   test(`text controls at ${width}px fit both panes and keep actions reachable`, async ({ page }) => {
     await openMediaRefinement(page, width, "text");
     const actions = page.getByRole("group", { name: "Transcript actions", exact: true });
-    for (const name of ["Rename speakers", "Edit transcript", "Select passages"]) {
+    // The pane toolbar shows short labels (#1490); the accessible names keep the full action.
+    for (const [name, label] of [["Edit transcript", "Edit"], ["Rename speakers", "Speakers"], ["Select passages", "Select"], ["Captions", "Captions"]]) {
       const control = actions.getByRole("button", { name, exact: true });
       await expect(control).toBeInViewport();
-      await expect(control).toHaveText(name);
+      await expect(control).toHaveText(label);
     }
     expect(await page.locator(".transcript-command-bar").evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await actions.getByRole("button", { name: "Select passages", exact: true }).click();
     await expect(actions.getByRole("button", { name: "Cancel selection", exact: true })).toBeInViewport();
-    await expect(actions.getByRole("button", { name: "Cancel selection", exact: true })).toHaveText("Cancel selection");
+    await expect(actions.getByRole("button", { name: "Cancel selection", exact: true })).toHaveText("Cancel");
     await watch(page);
     await page.getByRole("tab", { name: "Your review", exact: true }).click();
     await page.getByRole("textbox", { name: "Notes", exact: true }).fill("Text controls retain the current private draft");

@@ -475,17 +475,40 @@
   padding-block: 4px;
   font-size: var(--cms-font-sm);
 }
-.transcript-workspace[data-pane] .transcript-tools {
+.transcript-workspace[data-pane] .transcript-find-controls:empty {
+  display: none;
+}
+/* Timing tools and review open over the passages, so the list never moves (#1490). */
+.transcript-pane-popover .transcript-tools {
+  display: grid;
+  gap: var(--cms-space-3);
   min-width: 0;
+  max-width: 28rem;
   font-size: var(--cms-font-sm);
 }
-.transcript-tools > summary {
-  cursor: pointer;
-  min-height: 36px;
-  padding-block: var(--cms-space-2);
+.transcript-pane-popover .transcript-tools :is(p, h4) {
+  margin: 0;
 }
-.transcript-workspace[data-pane] .transcript-tools[open] {
-  grid-column: 1 / -1;
+.transcript-workspace[data-pane] .transcript-pane-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-2);
+  padding: var(--cms-space-2) var(--cms-space-3);
+  border-top: var(--cms-border-width) solid var(--cms-line);
+  background: var(--cms-surface-chrome);
+  font-size: var(--cms-font-xs);
+}
+.transcript-pane-footer .transcript-review-state {
+  margin: 0;
+  color: var(--cms-ink-muted);
+}
+.transcript-pane-footer .transcript-review-state[data-reviewed] {
+  color: var(--cms-ink);
+  font-weight: 600;
+}
+.transcript-pane-footer-spacer {
+  flex: 1;
 }
 .transcript-workspace[data-pane] .transcript-coverage {
   margin: 0;
