@@ -1,7 +1,12 @@
 "use strict";
 
 // Validate a verified Firebase session against its approved CMS profile. An administrator's
-// request decision creates a profile with an approved staff or editorial grant.
+// request decision sets the profile's access level.
+//
+// Admission uses the same stored principal as every authorization check: a profile counts as
+// approved only when its access level confers a grant. Firestore rules refuse the profile read
+// to any other session, so admitting one recorded a staff sign-in for an account that could
+// not open the CMS (#1539).
 
 // This endpoint is also the trusted sign-in seam (#205). The Admin app validates
 // every verified Firebase session here before it trusts a users/{uid} profile, so
@@ -19,6 +24,7 @@ const { db } = require("./lib/firebase");
 const { verifyAuthToken, ForbiddenError, sessionPredatesWatermark } = require("./lib/auth");
 const { sessionRefusalFields } = require("./lib/session-refusal");
 const { recordStaffSignIn } = require("./lib/login-audit");
+const { principalFromStoredUserDoc } = require("./lib/principal");
 
 function getClientIp(req) {
   return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
@@ -74,6 +80,8 @@ function createRegisterStaffProfileHandler(deps = {}) {
       if (!storedEmail || storedEmail !== normalizedEmail) {
         throw refusal("The approved account email changed", "email_changed");
       }
+      const principal = await principalFromStoredUserDoc(firestore, caller.uid, snapshot.data());
+      if (principal.grants.length === 0) throw approvalRequired();
 
       const outcome = await recordStaffSignInFn({
         firestore,
