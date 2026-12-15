@@ -197,6 +197,9 @@ AXE_RUN = (
 
 def origin_of(url: str) -> tuple[str, str]:
     """The scheme and host of a URL."""
+    # Compared as written, without case or default-port normalization. Every
+    # caller (ci.yml) passes --base http://127.0.0.1:4321, which Chromium
+    # reports unchanged. Coordinator ruling on #1530, Dec. 14, 2026.
     parts = urlsplit(url)
     return parts.scheme, parts.netloc
 
