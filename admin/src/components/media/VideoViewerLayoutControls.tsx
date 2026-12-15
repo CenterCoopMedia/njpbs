@@ -63,6 +63,8 @@ export function MiniPlayerBar({
   onChange: (change: Partial<VideoPlayerLayout>) => void;
 }) {
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const windowSize = (handle: HTMLElement) =>
+    handle.closest(".video-viewer-preview")?.getBoundingClientRect() ?? { width: 120, height: 80 };
   function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
     event.currentTarget.setPointerCapture?.(event.pointerId);
     drag.current = { x: event.clientX, y: event.clientY, ox: layout.miniOffset.x, oy: layout.miniOffset.y };
@@ -71,11 +73,15 @@ export function MiniPlayerBar({
     const start = drag.current;
     if (!start) return;
     onChange({
-      miniOffset: clampMiniOffset(start.ox - (event.clientX - start.x), start.oy - (event.clientY - start.y)),
+      miniOffset: clampMiniOffset(
+        start.ox - (event.clientX - start.x),
+        start.oy - (event.clientY - start.y),
+        windowSize(event.currentTarget),
+      ),
     });
   }
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const next = stepMiniOffset(layout.miniOffset, event.key);
+    const next = stepMiniOffset(layout.miniOffset, event.key, windowSize(event.currentTarget));
     if (!next) return;
     event.preventDefault();
     onChange({ miniOffset: next });

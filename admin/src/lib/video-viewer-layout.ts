@@ -25,6 +25,7 @@ export interface VideoPlayerLayout {
 
 export const DEFAULT_VIDEO_PLAYER_LAYOUT: VideoPlayerLayout = { size: "large", miniOffset: MINI_CORNER };
 
+/** Before the panes are measured: the wide column a stored width gives. */
 export function videoWideColumn(contextWidth: number): VideoWideColumn {
   return contextWidth > 50 ? "video" : "transcript";
 }
@@ -33,17 +34,26 @@ export function videoWideColumnWidth(column: VideoWideColumn): number {
   return column === "video" ? VIDEO_WIDE_VIDEO_PERCENT : VIDEO_WIDE_TRANSCRIPT_PERCENT;
 }
 
-/** Keeps the mini player's handle inside the window. */
-export function clampMiniOffset(x: number, y: number): { x: number; y: number } {
+/** Keeps the whole mini window, with its handle and Restore player, inside the window. */
+export function clampMiniOffset(
+  x: number,
+  y: number,
+  size: { width: number; height: number } = { width: 120, height: 80 },
+): { x: number; y: number } {
   const width = globalThis.innerWidth ?? 1280;
   const height = globalThis.innerHeight ?? 800;
   return {
-    x: Math.round(Math.max(0, Math.min(width - 120, x))),
-    y: Math.round(Math.max(0, Math.min(height - 80, y))),
+    x: Math.round(Math.max(0, Math.min(width - size.width, x))),
+    y: Math.round(Math.max(0, Math.min(height - size.height, y))),
   };
 }
 
-export function stepMiniOffset(offset: { x: number; y: number }, key: string, step = 24) {
+export function stepMiniOffset(
+  offset: { x: number; y: number },
+  key: string,
+  size?: { width: number; height: number },
+  step = 24,
+) {
   const moves: Record<string, [number, number]> = {
     ArrowLeft: [offset.x + step, offset.y],
     ArrowRight: [offset.x - step, offset.y],
@@ -52,7 +62,7 @@ export function stepMiniOffset(offset: { x: number; y: number }, key: string, st
     Home: [MINI_CORNER.x, MINI_CORNER.y],
   };
   const next = moves[key];
-  return next ? clampMiniOffset(next[0], next[1]) : null;
+  return next ? clampMiniOffset(next[0], next[1], size) : null;
 }
 
 export function readVideoPlayerLayout(): VideoPlayerLayout {

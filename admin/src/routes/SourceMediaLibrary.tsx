@@ -333,6 +333,9 @@ export function VideoViewerBody({
   const preferredContextWidthRef = useRef(contextWidth);
   const [measuredContextWidth, setMeasuredContextWidth] = useState(contextWidth ?? VIDEO_WIDE_VIDEO_PERCENT);
   const [playerLayout, setPlayerLayout] = useState<VideoPlayerLayout>(readVideoPlayerLayout);
+  const [wideColumn, setWideColumn] = useState<VideoWideColumn>(() =>
+    videoWideColumn(contextWidth ?? VIDEO_WIDE_VIDEO_PERCENT),
+  );
   const [contextBounds, setContextBounds] = useState<VideoContextBounds>({
     min: VIDEO_CONTEXT_MIN_PERCENT,
     max: VIDEO_CONTEXT_MAX_PERCENT,
@@ -505,8 +508,11 @@ export function VideoViewerBody({
           setContextWidth(bounded);
         }
       }
-      const next = clampVideoContextWidth((context.getBoundingClientRect().width / workspaceWidth) * 100);
+      const contextPixels = context.getBoundingClientRect().width;
+      const next = clampVideoContextWidth((contextPixels / workspaceWidth) * 100);
       setMeasuredContextWidth((current) => (Math.abs(current - next) >= 0.25 ? next : current));
+      // The wider pane, measured, so the 44px separator cannot make the control disagree with the screen.
+      if (reading) setWideColumn(contextPixels > reading.getBoundingClientRect().width ? "video" : "transcript");
     };
     measure();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
@@ -1132,7 +1138,7 @@ export function VideoViewerBody({
             {sideBySide ? (
               <VideoViewerLayoutControls
                 player={playerLayout.size}
-                wideColumn={videoWideColumn(measuredContextWidth)}
+                wideColumn={wideColumn}
                 onPlayerChange={(size) => changePlayerLayout({ size })}
                 onWideColumnChange={changeWideColumn}
               />

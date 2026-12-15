@@ -709,3 +709,60 @@ test("390px shows no layout controls and keeps the Large player even when Mini i
   await expect(page.locator(".video-viewer-workspace")).toHaveAttribute("data-player", "large");
   await expect(page.locator(".video-viewer-preview")).not.toHaveAttribute("data-mini");
 });
+
+test("the mini player stays on screen, keeps the correction return and leaves focus reveal under the sticky tabs", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 24, y: 24 } })));
+  await openMediaRefinement(page, 1280);
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await settle(page);
+  const preview = page.locator(".video-viewer-preview");
+  await expect(preview).toHaveCSS("position", "fixed");
+  // Portrait or short windows: the player is capped, so the whole mini window fits.
+  const box = async () => preview.evaluate(element => { const r = element.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }; });
+  expect((await box()).top).toBeGreaterThanOrEqual(0);
+  expect(await page.locator(".video-viewer-correction-return").evaluate(element => getComputedStyle(element).display)).not.toBe("none");
+  // Moving far up and left stops with the whole window, Restore player included, on screen.
+  const handle = page.getByRole("button", { name: /^Move mini player/ });
+  for (let step = 0; step < 60; step += 1) { await handle.press("ArrowLeft"); await handle.press("ArrowUp"); }
+  await expect.poll(async () => (await box()).left).toBeGreaterThanOrEqual(0);
+  expect((await box()).top).toBeGreaterThanOrEqual(0);
+  await expect(page.getByRole("button", { name: "Restore player", exact: true })).toBeInViewport();
+  await handle.press("Home");
+  // With the player floating, a field parked under the stuck tabs is still revealed when focused.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settle(page);
+  const parkedTop = await page.locator(".video-viewer-context").evaluate(column => {
+    const tabs = column.querySelector<HTMLElement>(".video-context-tabs")!;
+    column.scrollTop = 0;
+    const panel = document.getElementById(tabs.querySelector("[aria-selected='true']")!.getAttribute("aria-controls")!)!;
+    const target = [...panel.querySelectorAll<HTMLElement>(":is(input, select, textarea):not(:disabled)")]
+      .find(element => element.checkVisibility() && element.getBoundingClientRect().top > tabs.getBoundingClientRect().bottom + 40)!;
+    target.dataset.parked = "";
+    column.scrollTop += target.getBoundingClientRect().top - (column.getBoundingClientRect().top + parseFloat(getComputedStyle(tabs).top));
+    return target.getBoundingClientRect().top;
+  });
+  const tabsBox = (await page.locator(".video-context-tabs").boundingBox())!;
+  expect(parkedTop).toBeLessThan(tabsBox.y + tabsBox.height);
+  await page.locator("[data-parked]").focus();
+  expect((await page.locator("[data-parked]").boundingBox())!.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
+});
+
+test("the default split fits a narrow desktop window, and the wide column follows the wider pane", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("cms.video-viewer.context-width"));
+  await openMediaRefinement(page, 800);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await settle(page);
+  const fit = await page.locator(".video-viewer-workspace").evaluate(workspace => ({
+    workspace: workspace.getBoundingClientRect().right,
+    reading: workspace.querySelector(".video-viewer-reading")!.getBoundingClientRect().right }));
+  expect(fit.reading).toBeLessThanOrEqual(fit.workspace + 1);
+  // 49% at 1280 leaves Watch & details wider than the transcript once the separator is counted.
+  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.context-width", "49"));
+  await openMediaRefinement(page, 1280);
+  await settle(page);
+  const panes = await page.locator(".video-viewer-workspace").evaluate(workspace => ({
+    context: workspace.querySelector(".video-viewer-context")!.getBoundingClientRect().width,
+    reading: workspace.querySelector(".video-viewer-reading")!.getBoundingClientRect().width }));
+  expect(panes.context).toBeGreaterThan(panes.reading);
+  await expect(page.getByRole("group", { name: "Viewer layout" }).getByRole("radio", { name: "Video & details" })).toBeChecked();
+});

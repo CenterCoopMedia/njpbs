@@ -397,8 +397,10 @@
 /* Mini: a corner player that keeps playing while staff work in both columns. */
 .video-viewer-preview[data-mini] {
   position: fixed;
-  inset: auto clamp(0px, var(--mini-x, 24px), calc(100vw - 120px)) clamp(0px, var(--mini-y, 24px), calc(100dvh - 80px))
-    auto;
+  /* --mini-width and --mini-height come from usePinnedPreview, so the whole window stays on screen. */
+  top: auto;
+  right: clamp(0px, var(--mini-x, 24px), calc(100vw - var(--mini-width, 22rem)));
+  bottom: clamp(0px, var(--mini-y, 24px), calc(100dvh - var(--mini-height, 16rem)));
   z-index: 60;
   width: min(22rem, 40vw);
   padding: var(--cms-space-2);
@@ -407,12 +409,15 @@
   background: var(--cms-surface-content);
   box-shadow: 0 12px 32px var(--cms-shadow-strong, rgb(0 0 0 / 0.25));
 }
-.video-viewer-preview[data-mini] :is(.source-video-shortcuts, .source-video-ready, .video-viewer-correction-return) {
+.video-viewer-preview[data-mini] :is(.source-video-shortcuts, .source-video-ready) {
   display: none;
 }
 .video-viewer-preview[data-mini] :is(.source-video-surface, .source-video-player) {
   width: 100%;
-  max-height: none;
+}
+/* A portrait video stays short enough that the handle and Restore player stay on screen. */
+.video-viewer-preview[data-mini] .source-video-player {
+  max-height: 30dvh;
 }
 .video-mini-player-bar {
   display: flex;

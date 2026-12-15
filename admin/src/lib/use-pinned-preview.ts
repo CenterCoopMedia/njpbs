@@ -5,7 +5,9 @@
 // Chrome scrolls a focused control into view only when it is outside the column, so a control
 // under the pinned player or the sticky context tabs would keep focus out of sight. A focusin
 // check moves it out from under them (WCAG 2.4.11).
-// The mini player floats in a corner instead (pinned=false), so the column keeps no room for it.
+// The mini player floats in a corner instead (pinned=false): the column keeps no room for it, only
+// the sticky tabs can cover a focused control, and the player's size is published as --mini-width
+// and --mini-height so CSS keeps the whole mini window on screen.
 import { useCallback, useRef } from "react";
 
 const MAX_PINNED_SHARE = 0.7;
@@ -18,12 +20,14 @@ export function usePinnedPreview(pinned = true) {
       cleanup.current = null;
       const column = preview?.parentElement;
       if (!preview || !column || typeof ResizeObserver !== "function") return;
-      if (!pinned) {
-        preview.removeAttribute("data-unpinned");
-        column.style.setProperty("--video-viewer-pinned-height", "0px");
-        return;
-      }
       const update = () => {
+        if (!pinned) {
+          preview.removeAttribute("data-unpinned");
+          column.style.setProperty("--video-viewer-pinned-height", "0px");
+          preview.style.setProperty("--mini-width", `${preview.offsetWidth}px`);
+          preview.style.setProperty("--mini-height", `${preview.offsetHeight}px`);
+          return;
+        }
         const unpinned = preview.offsetHeight > column.clientHeight * MAX_PINNED_SHARE;
         preview.toggleAttribute("data-unpinned", unpinned);
         // scrollIntoView stops below the pinned player instead of under it.
@@ -31,7 +35,7 @@ export function usePinnedPreview(pinned = true) {
       };
       const reveal = (event: FocusEvent) => {
         const { top, bottom } = (event.target as HTMLElement).getBoundingClientRect();
-        const covers = [preview, column.querySelector<HTMLElement>(".video-context-tabs")]
+        const covers = [pinned ? preview : null, column.querySelector<HTMLElement>(".video-context-tabs")]
           .filter((cover): cover is HTMLElement => Boolean(cover) && !cover!.contains(event.target as Node))
           .map((cover) => cover.getBoundingClientRect())
           .filter((rect) => rect.top < bottom);
@@ -45,6 +49,8 @@ export function usePinnedPreview(pinned = true) {
       update();
       cleanup.current = () => {
         observer.disconnect();
+        preview.style.removeProperty("--mini-width");
+        preview.style.removeProperty("--mini-height");
         column.removeEventListener("focusin", reveal);
       };
     },
