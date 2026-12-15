@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "fixed",
+  "title": "Plugin details load again",
+  "body": "Opening a plugin on the Plugins page showed \"Plugins are unavailable\" every time. The page now loads each plugin's status and its recent data publications.",
+  "prs": []
+}

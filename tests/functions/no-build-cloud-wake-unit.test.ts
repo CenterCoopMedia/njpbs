@@ -60,21 +60,27 @@ it("does not read authority or send a wake for an unrelated deployment write", a
   expect(fetchImpl).not.toHaveBeenCalled();
   expect(getToken).not.toHaveBeenCalled();
 });
-it("keeps accepted work intact and logs only a fixed message after failed delivery", async () => {
+it("keeps accepted work intact and logs the failed delivery without the credential", async () => {
   const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
   const firestore = database("njpbs-site");
   await wakeNoBuildCloud({ firestore, environment: "production", getToken: () => token,
     fetchImpl: async () => { throw new Error(`private provider failure ${token}`); } });
-  expect(warning).toHaveBeenCalledExactlyOnceWith("Cloud publication wake failed; minute recovery remains due");
+  expect(warning).toHaveBeenCalledExactlyOnceWith("Cloud publication wake failed; minute recovery remains due", {
+    errorName: "Error", errorCode: null, errorMessage: "private provider failure [redacted]",
+  });
+  expect(JSON.stringify(warning.mock.calls)).not.toContain(token);
 });
 
-it("reports a control read failure without logging provider output or fetching a credential", async () => {
+it("reports a control read failure without logging or fetching a credential", async () => {
   const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
   const firestore = { projectId: "njpbs-site", doc: () => ({ get: async () => { throw new Error(`provider detail ${token}`); } }) };
   const getToken = vi.fn();
   const fetchImpl = vi.fn();
   await wakeNoBuildCloud({ firestore, environment: "production", getToken, fetchImpl });
-  expect(warning).toHaveBeenCalledExactlyOnceWith("Cloud publication control read failed; minute recovery remains due");
+  expect(warning).toHaveBeenCalledExactlyOnceWith("Cloud publication control read failed; minute recovery remains due", {
+    errorName: "Error", errorCode: null, errorMessage: "provider detail [redacted]",
+  });
+  expect(JSON.stringify(warning.mock.calls)).not.toContain(token);
   expect(getToken).not.toHaveBeenCalled();
   expect(fetchImpl).not.toHaveBeenCalled();
 });

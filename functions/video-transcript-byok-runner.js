@@ -1,6 +1,7 @@
 "use strict";
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { getAuth } = require("firebase-admin/auth");
 const { S3Client } = require("@aws-sdk/client-s3");
 const logger = require("firebase-functions/logger");
@@ -124,8 +125,8 @@ function createRunnerTick(dependencies = {}) {
     } finally {
       try {
         await audio?.cleanup();
-      } catch {
-        logger.warn("Transcript audio cleanup failed");
+      } catch (error) {
+        logger.warn("Transcript audio cleanup failed", errorLogFields(error));
       }
     }
   };
@@ -148,8 +149,8 @@ const onVideoTranscriptByokTick = onSchedule(
       const result = await tick();
       if (result.outcome !== "disabled" && result.outcome !== "idle")
         logger.info("BYOK transcription tick", { outcome: result.outcome });
-    } catch {
-      logger.warn("BYOK transcription tick failed");
+    } catch (error) {
+      logger.warn("BYOK transcription tick failed", errorLogFields(error));
       throw Error("byok_runner_failed");
     }
   },

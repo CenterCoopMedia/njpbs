@@ -3,6 +3,7 @@
 // check it against the pinned schema and the host rules, then publish it through publishConnectedRelease.
 // The nudge, the retry after a dataset refresh and the recovery sweep all run checkPluginFeed.
 const { createPublicKey } = require("node:crypto");
+const { errorLogFields } = require("./error-log-fields");
 const { FieldPath } = require("firebase-admin/firestore");
 const { OAuth2Client } = require("google-auth-library");
 const { remoteRef, schemaValidator } = require("./plugin-schema");
@@ -247,7 +248,7 @@ async function sweepConnection({ firestore, fetchImpl, now, heads, row }) {
     if (typeof commit !== "string" || !/^[a-f0-9]{40}$/.test(commit)) return;
     await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit, now: now() });
   } catch (error) {
-    console.error("Plugin feed sweep failed", { pluginId, datasetKey, name: error.name });
+    console.error("Plugin feed sweep failed", { pluginId, datasetKey, ...errorLogFields(error) });
   }
 }
 

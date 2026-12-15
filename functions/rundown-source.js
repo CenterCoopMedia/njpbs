@@ -1,6 +1,7 @@
 "use strict";
 
 const { cmsOnRequest } = require("./lib/cms-edge");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { can } = require("./lib/rbac");
@@ -58,7 +59,7 @@ function createRundownSourceHandler({
       return res.status(200).json({ success: true, ...result });
     } catch (error) {
       const status = error.status ?? (error instanceof TypeError ? 400 : 500);
-      if (status >= 500) console.error("Rundown source request failed", { status });
+      if (status >= 500) console.error("Rundown source request failed", { status, ...errorLogFields(error) });
       return res.status(status).json({ error: status >= 500 ? "Rundown intake is unavailable." : error.message });
     }
   };

@@ -1,6 +1,7 @@
 "use strict";
 
 const { productionServiceAccount } = require("./lib/production-service-account");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { S3Client } = require("@aws-sdk/client-s3");
@@ -104,10 +105,10 @@ async function processPrivateVideoTick({
         }
         await save({ leaseUntil: 0 });
       }
-    } catch {
+    } catch (error) {
       const failures = (job.failures ?? 0) + 1;
       await save({ failures, leaseUntil: 0, ...(failures >= 5 ? { active: false, phase: "failed" } : {}) });
-      logger.warn("Private video copy step failed", { copyId: job.id, failures });
+      logger.warn("Private video copy step failed", { copyId: job.id, failures, ...errorLogFields(error) });
     }
     return { copyId: job.id, phase: job.phase };
   }

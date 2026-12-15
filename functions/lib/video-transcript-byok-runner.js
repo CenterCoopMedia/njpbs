@@ -1,6 +1,7 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
+const { errorLogFields } = require("./error-log-fields");
 const logger = require("firebase-functions/logger");
 const jobs = require("./video-transcript-byok-job");
 const { activeAsset } = require("./video-transcript-job");
@@ -331,7 +332,7 @@ function createByokRunner({
             } catch (error) {
               if (error?.code === "byok_completed_response_changed") throw error;
               // A usable paid result can still be spooled if its ID write failed.
-              logger.warn("Completed ElevenLabs identity could not be saved");
+              logger.warn("Completed ElevenLabs identity could not be saved", errorLogFields(error));
             }
           },
         },

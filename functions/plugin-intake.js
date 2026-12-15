@@ -2,6 +2,7 @@
 // cmsPluginIntake: the record job of the host intake workflow sends one plugin build here with its
 // GitHub Actions OIDC token (#879, docs/cms/plugins.md "Build, fetch and pin"). There is no shared secret.
 const { app, db } = require("./lib/firebase");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { PluginError: ContractError } = require("./lib/plugins");
@@ -37,7 +38,7 @@ function createPluginIntakeHandler({
       return res.status(202).json({ accepted: true, ...result });
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : error instanceof ContractError ? 400 : 500;
-      if (status >= 500) console.error("Plugin intake failed", { name: error.name });
+      if (status >= 500) console.error("Plugin intake failed", errorLogFields(error));
       return res
         .status(status)
         .json({ error: status >= 500 ? "Boardwalk could not take the build. Try again." : error.message });

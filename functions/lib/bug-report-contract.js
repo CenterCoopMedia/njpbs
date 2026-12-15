@@ -2,6 +2,7 @@
 
 const { reportProgress, pullLinksForRepository } = require("./bug-report-progress");
 const { nudgeForReporter } = require("./bug-report-nudge");
+const { redactSecrets } = require("./error-log-fields");
 
 // Pure contract for the staff-reported incident workflow (#457). This module
 // accepts only the fields the report dialog is allowed to collect, redacts them
@@ -228,23 +229,6 @@ function stripControls(value) {
       // eslint-disable-next-line no-control-regex -- User-supplied reports cannot retain controls.
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
   );
-}
-
-function redactSecrets(value) {
-  return value
-    .replace(/\b(authorization)\s*[:=]\s*[^\n]+/gi, "$1: [redacted]")
-    .replace(/\b(cookie|set-cookie)\s*[:=]\s*[^\n]+/gi, "$1=[redacted]")
-    .replace(
-      /(^|[^A-Za-z0-9])((?:(?:access|refresh|id|auth|session)[_ -]?)?(?:api[_ -]?key|token|secret|password))\s*[:=]\s*[^\n&]+/gi,
-      "$1$2=[redacted]",
-    )
-    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
-    .replace(
-      /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b/g,
-      "[redacted token]",
-    )
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted token]")
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]");
 }
 
 function normalizeLines(value) {

@@ -1,6 +1,7 @@
 "use strict";
 
 const logger = require("firebase-functions/logger");
+const { errorLogFields } = require("./lib/error-log-fields");
 const { db } = require("./lib/firebase");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
@@ -111,7 +112,7 @@ function createVideoSubclipsHandler(deps = {}) {
       return res.status(200).json({ success: true, subclips });
     } catch (error) {
       const status = Number.isInteger(error?.status) ? error.status : 500;
-      if (status >= 500) logger.warn("Saved subclip request failed", { status });
+      if (status >= 500) logger.warn("Saved subclip request failed", { status, ...errorLogFields(error) });
       return res.status(status).json({ error: status < 500 ? error.message : "Saved subclip request failed" });
     }
   };

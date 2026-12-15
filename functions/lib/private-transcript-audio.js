@@ -1,6 +1,7 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
+const { errorLogFields } = require("./error-log-fields");
 const { isDeepStrictEqual: same } = require("node:util");
 const { HeadObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
@@ -221,10 +222,10 @@ function createPrivateTranscriptAudio({
           }
           await save({ leaseUntil: 0 });
         }
-      } catch {
+      } catch (error) {
         const failures = (job.failures ?? 0) + 1;
         await save({ failures, leaseUntil: 0, ...(failures >= 5 ? { phase: "failed", active: false } : {}) });
-        logger.warn("Private audio copy step failed", { copyId: job.id, failures });
+        logger.warn("Private audio copy step failed", { copyId: job.id, failures, ...errorLogFields(error) });
       }
       return { copyId: job.id, phase: job.phase };
     }
