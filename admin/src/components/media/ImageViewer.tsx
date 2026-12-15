@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
-import { Button, InlineMessage } from "../ui/Primitives";
+import { InlineMessage } from "../ui/Primitives";
 import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import { formatMediaBytes } from "../../lib/media-display";
 import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
