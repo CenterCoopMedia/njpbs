@@ -814,3 +814,46 @@ test("in the phone Details sheet a double Save or Restore sends one request", as
 
   // Delete is not offered by this specimen; SourceMediaLibrary.test.tsx covers it in the sheet at 390px.
 });
+
+test("phone sheets follow the player, the dock, nested Escape and a narrowing window", async ({ page }) => {
+  const requests = await openMediaRefinement(page, 1280);
+  const dock = page.locator(".video-viewer-create");
+  const details = page.getByRole("dialog", { name: "Details and comments", exact: true });
+  const clip = page.getByRole("dialog", { name: "Clip, broadcast copy and exports", exact: true });
+
+  // Focus in the clip tools at desktop width stays shown in the Clip sheet when the window narrows.
+  await dock.getByRole("button", { name: "Clip", exact: true }).click();
+  const inTime = page.getByRole("textbox", { name: "In time", exact: true });
+  await inTime.focus();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(clip).toBeVisible();
+  await expect(details).toBeHidden();
+  await expect(inTime).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(clip).toBeHidden();
+
+  // C on the player shows the comment composer, which takes focus, in the Details sheet.
+  const video = page.locator("video");
+  await video.focus();
+  await page.keyboard.press("c");
+  await expect(details).toBeVisible();
+  await expect(details.getByRole("tab", { name: "Comments", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(details.getByRole("textbox", { name: "New comment", exact: true })).toBeFocused();
+
+  // A mention list in the composer takes Escape first; the sheet stays open.
+  const composer = details.getByRole("textbox", { name: "New comment", exact: true });
+  await composer.fill("Ask @al");
+  await composer.press("Escape");
+  await expect(details).toBeVisible();
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("Ask @al");
+
+  // Transcribe in the dock closes a full-height sheet to show the transcript it focuses.
+  await details.getByRole("button", { name: /^Resize Details and comments sheet/ }).press("End");
+  await dock.getByRole("button", { name: "Transcribe", exact: true }).click();
+  await expect(details).toBeHidden();
+  const search = page.getByRole("searchbox", { name: "Search loaded transcript" });
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport();
+  expect(requests.some(endpoint => endpoint.startsWith("cmsRequest"))).toBe(false);
+});

@@ -347,29 +347,38 @@ export function VideoViewerBody({
   // A menu request to delete opens the viewer at the confirmation, which is in the details.
   const [openSheets, setOpenSheets] = useState<VideoSheetName[]>(initialConfirmDelete ? ["details"] : []);
   const [sheetSnaps, setSheetSnaps] = useState<Record<VideoSheetName, SheetSnap>>({ clip: "half", details: "half" });
-  const openSheet = (name: VideoSheetName) => setOpenSheets((open) => [...open.filter((item) => item !== name), name]);
+  // A sheet opened from a keyboard step or a shortcut keeps focus where it is.
+  const [sheetFocus, setSheetFocus] = useState<Record<VideoSheetName, boolean>>({ clip: true, details: true });
+  const openSheet = (name: VideoSheetName, { focus = true }: { focus?: boolean } = {}) => {
+    setSheetFocus((current) => (current[name] === focus ? current : { ...current, [name]: focus }));
+    setOpenSheets((open) => [...open.filter((item) => item !== name), name]);
+  };
   const closeSheet = (name: VideoSheetName) => setOpenSheets((open) => open.filter((item) => item !== name));
   useLayoutEffect(() => {
     if (!sheetsActive) return setOpenSheets([]);
     // When the width narrows with focus in the clip tools or the details, their sheet opens in the
     // same frame, so the focused control stays shown and keeps focus.
     const active = document.activeElement;
-    const holder = active instanceof Element ? active.closest(".ui-sheet") : null;
-    if (holder && workspaceRef.current?.contains(holder)) {
-      openSheet(holder.closest(".video-viewer-create") ? "clip" : "details");
-    }
+    const holder = active instanceof Element ? active.closest<HTMLElement>("[data-sheet]") : null;
+    const name = holder?.dataset.sheet;
+    if (holder && workspaceRef.current?.contains(holder) && (name === "clip" || name === "details")) openSheet(name);
   }, [sheetsActive]);
-  useHistoryLayer("video-clip-sheet", sheetsActive && openSheets.includes("clip"), () => (closeSheet("clip"), true));
-  useHistoryLayer(
-    "video-details-sheet",
-    sheetsActive && openSheets.includes("details"),
-    () => (closeSheet("details"), true),
-  );
+  // One history entry stands for the whole sheet stack, so Back always closes the top sheet, and
+  // widening the window or reordering the stack never leaves an entry without a sheet. Back keeps
+  // the entry while a sheet stays open under the one it closed.
+  useHistoryLayer("video-sheets", sheetsActive && openSheets.length > 0, () => {
+    setOpenSheets((open) => open.slice(0, -1));
+    return openSheets.length <= 1;
+  });
+  // Escape closes only the top sheet; the viewer under it stays open. Inside the workspace the
+  // workspace's own key handler does it, after any control that uses Escape first (a mention list,
+  // a menu, the sheet that holds focus). Elsewhere in the viewer, such as its header, this listener
+  // does it before the viewer frame would close.
   useEffect(() => {
     if (!sheetsActive || openSheets.length === 0) return;
-    // Escape closes only the top sheet; the viewer under it stays open.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || (event.target instanceof Node && workspaceRef.current?.contains(event.target)))
+        return;
       event.preventDefault();
       event.stopImmediatePropagation();
       setOpenSheets((open) => open.slice(0, -1));
@@ -377,11 +386,19 @@ export function VideoViewerBody({
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [sheetsActive, openSheets.length]);
+  function onWorkspaceKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape" || event.defaultPrevented || !sheetsActive || openSheets.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpenSheets((open) => open.slice(0, -1));
+  }
   // Production tools ask to show a part of the viewer: at narrow widths the clip tools open their
   // sheet, and the player or the transcript scrolls into view in the shared scroll.
   function showWorkspacePane(pane: "watch" | "transcript" | "clip") {
     if (!sheetsActive) return;
     if (pane === "clip") return openSheet("clip");
+    // The player and the transcript are under the sheets, so the sheets close to show them.
+    setOpenSheets([]);
     const target = workspaceRef.current?.querySelector<HTMLElement>(
       pane === "watch" ? ".video-viewer-preview" : ".video-viewer-transcript-pane",
     );
@@ -400,6 +417,8 @@ export function VideoViewerBody({
     onClose: () => closeSheet(name),
     level: Math.max(0, openSheets.indexOf(name)),
     inline: !sheetsActive,
+    name,
+    focusOnOpen: sheetFocus[name],
   });
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [detailsSaving, setDetailsSaving] = useState(false);
@@ -487,8 +506,8 @@ export function VideoViewerBody({
     onOpenComment: (comment) => {
       openComment(comment);
       selectContextView("comments");
-      // At narrow widths the comments are in the Details sheet.
-      if (sheetsActive) openSheet("details");
+      // At narrow widths the comments are in the Details sheet; focus moves to the comment below.
+      if (sheetsActive) openSheet("details", { focus: false });
       requestAnimationFrame(() =>
         document.getElementById(`media-comment-${comment.id}`)?.focus({ preventScroll: true }),
       );
@@ -760,6 +779,9 @@ export function VideoViewerBody({
         : time.startMs / 1000;
     setActiveCommentId(comment.id);
     setCommentNavigationRequest((request) => request + 1);
+    // At narrow widths the selected thread is in the Details sheet. A marker or a step key keeps
+    // focus on the timeline.
+    if (sheetsActive) openSheet("details", { focus: false });
   }
 
   useEffect(() => {
@@ -833,8 +855,11 @@ export function VideoViewerBody({
     if (!commentTiming || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
     const key = event.key.toLowerCase();
-    if (key === "c") commentTiming.onUseCurrent();
-    else if (key === "i") commentTiming.onSetIn();
+    if (key === "c") {
+      commentTiming.onUseCurrent();
+      // The composer with its new time is in the Details sheet at narrow widths.
+      if (sheetsActive) openSheet("details", { focus: false });
+    } else if (key === "i") commentTiming.onSetIn();
     else if (key === "o") commentTiming.onSetOut();
     else if (key === "[" || key === "]") stepComment(key === "]" ? 1 : -1);
     else return;
@@ -1164,6 +1189,7 @@ export function VideoViewerBody({
           data-player={playerSize}
           data-sheets={sheetsActive || undefined}
           data-transcript
+          onKeyDown={onWorkspaceKeyDown}
           ref={workspaceRef}
           style={
             contextWidth === undefined

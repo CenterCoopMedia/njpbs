@@ -28,6 +28,10 @@ export interface SheetProps {
    * stays the same either way, so switching widths never remounts them or loses unsaved edits.
    */
   inline?: boolean;
+  /** Names the sheet in `data-sheet`, at every width, so a caller can tell which sheet holds focus. */
+  name?: string;
+  /** False when the opening action keeps focus where it is, such as a keyboard step on a timeline. */
+  focusOnOpen?: boolean;
 }
 
 export function Sheet({
@@ -40,12 +44,16 @@ export function Sheet({
   footer,
   children,
   inline = false,
+  name,
+  focusOnOpen = true,
 }: SheetProps) {
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const drag = useRef<{ y: number; snap: SheetSnap } | null>(null);
+  const focusOnOpenRef = useRef(focusOnOpen);
+  focusOnOpenRef.current = focusOnOpen;
 
   useEffect(() => {
     if (inline) return;
@@ -54,11 +62,20 @@ export function Sheet({
       if (root.current?.contains(document.activeElement)) return;
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       // A control in the sheet that took focus first, such as a clip field, keeps it.
-      requestAnimationFrame(() => root.current?.contains(document.activeElement) || titleRef.current?.focus());
+      if (focusOnOpenRef.current) {
+        requestAnimationFrame(() => root.current?.contains(document.activeElement) || titleRef.current?.focus());
+      }
     } else if (opener.current) {
       const target = opener.current;
       opener.current = null;
-      requestAnimationFrame(() => target.isConnected && target.focus());
+      // Focus goes back to the opener only if it was in the sheet or was lost when the sheet hid;
+      // an action that closed the sheet to focus something else, such as a transcript field, keeps
+      // that focus.
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        const lost = !active || active === document.body || Boolean(root.current?.contains(active));
+        if (lost && target.isConnected) target.focus();
+      });
     }
   }, [open, inline]);
 
@@ -96,6 +113,7 @@ export function Sheet({
   return (
     <section
       ref={root}
+      data-sheet={name}
       aria-labelledby={inline ? undefined : titleId}
       aria-modal={inline ? undefined : "false"}
       className={inline ? "ui-sheet-inline" : "ui-sheet"}

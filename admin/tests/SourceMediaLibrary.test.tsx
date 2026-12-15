@@ -49,7 +49,9 @@ vi.mock("../src/lib/saved-media-view-store", () => ({
 }));
 vi.mock("../src/components/VideoProductionTools", async () => {
   const { useState } = await vi.importActual<typeof import("react")>("react");
-  return { useVideoProductionTools: ({ asset, canRequest }: { asset: SourceMediaAssetSummary; canRequest: boolean }) => {
+  return { useVideoProductionTools: ({ asset, canRequest, onWorkspacePaneChange }: {
+    asset: SourceMediaAssetSummary; canRequest: boolean; onWorkspacePaneChange?: (pane: "watch" | "transcript" | "clip") => void;
+  }) => {
     const [transcriptOpen, setTranscriptOpen] = useState(false);
     const [clipOpen, setClipOpen] = useState(false);
     return {
@@ -69,7 +71,8 @@ vi.mock("../src/components/VideoProductionTools", async () => {
       actions: <button type="button">Production action</button>,
       editorExportsItem: { key: "editor-export-settings", label: "Broadcast & editing exports…", onSelect: vi.fn() }, downloadItems: [],
       onTimeUpdate: vi.fn(),
-      clipAction: { onSelect: () => setClipOpen(true), expanded: clipOpen, controls: "test-clip-section" },
+      // Like the real tools, Clip asks the viewer to show the clip tools (#1490: the Clip sheet).
+      clipAction: { onSelect: () => { setClipOpen(true); onWorkspacePaneChange?.("clip"); }, expanded: clipOpen, controls: "test-clip-section" },
       transcriptAction: { onSelect: () => setTranscriptOpen(true), expanded: transcriptOpen, controls: "test-transcript-section" },
     };
   } };
@@ -451,6 +454,52 @@ describe("private video library", () => {
     expect(router.state.location.pathname).toBe("/media");
     fireEvent.click(open);
     expect(within(screen.getByRole("dialog", { name: "Details and comments" })).getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved title");
+  });
+
+  it("keeps Back on the top sheet after reordering the stack and leaves no sheet entry after widening", async () => {
+    // A matchMedia that can change width while the viewer is open.
+    let width = 390;
+    const lists = new Set<{ query: string; listener: () => void }>();
+    const matches = (query: string) => {
+      const min = /min-width:\s*([\d.]+)rem/.exec(query);
+      return min ? width >= Number(min[1]) * 16 : /max-width:\s*61\.99rem/.test(query) ? width < 992 : false;
+    };
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        get matches() { return matches(query); },
+        media: query,
+        addEventListener: (_type: string, listener: () => void) => lists.add({ query, listener }),
+        removeEventListener: (_type: string, listener: () => void) => {
+          for (const item of lists) if (item.listener === listener) lists.delete(item);
+        },
+      }),
+    });
+    const layers = () => ((router.state.location.state as { historyLayers?: string[] } | null)?.historyLayers ?? []);
+    const router = createMemoryRouter([
+      { path: "/media", element: <HistoryLayersProvider><SourceMediaLibrary principal={usersViewer} userId="staff" source={source} getIdToken={getIdToken} /></HistoryLayersProvider> },
+      { path: "/away", element: <h1>Away</h1> },
+    ], { initialEntries: ["/away", "/media"] });
+    render(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
+    const viewer = screen.getByRole("dialog", { name: "News update" });
+    const dock = viewer.querySelector<HTMLElement>(".video-viewer-create")!;
+    const below = layers();
+    fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
+    fireEvent.click(within(dock).getByRole("button", { name: "Details" }));
+    // Clip again brings it to the top; Back closes it and leaves Details open.
+    fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
+    await act(async () => { await router.navigate(-1); });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Clip, broadcast copy and exports" })).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeInTheDocument();
+    // Both sheets open, then the window widens: no history entry is left for the closed sheets.
+    fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
+    await act(async () => {
+      width = 1280;
+      for (const item of [...lists]) item.listener();
+    });
+    await waitFor(() => expect(layers()).toEqual(below));
+    expect(screen.getByRole("dialog", { name: "News update" })).toBe(viewer);
   });
 
   it("keeps production tools available without upload or metadata access", async () => {
