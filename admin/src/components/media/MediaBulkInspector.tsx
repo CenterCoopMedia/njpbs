@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { cachedPoster } from "../../lib/media-session-cache";
 import { mixedTagTokens, tagMatchFor, tagTokenEdit } from "../../lib/media-tags";
@@ -319,15 +320,14 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
   const footer = (
     <>
       {confirmCancel ? (
-        <InlineMessage tone="warning" title="Discard batch changes?">
-          <p>This discards the unapplied form. Previously saved changes are not undone.</p>
-          <Button variant="danger-quiet" onClick={onCancel}>
-            Discard batch changes
-          </Button>
-          <Button ref={keepEditing} onClick={keepCurrentDraft}>
-            Keep editing
-          </Button>
-        </InlineMessage>
+        <UnsavedChangesPrompt
+          title="Discard batch changes?"
+          question="This discards the unapplied form. Previously saved changes are not undone."
+          discardLabel="Discard batch changes"
+          keepRef={keepEditing}
+          onKeep={keepCurrentDraft}
+          onDiscard={onCancel}
+        />
       ) : null}
       {tagDraft.trim() ? (
         <p className="media-bulk-draft-warning" role="status">

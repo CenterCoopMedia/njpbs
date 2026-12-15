@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { useNavigate } from "react-router";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { MediaCollectionPicker } from "./MediaCollectionPicker";
@@ -258,28 +259,28 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
     >
       <div className="source-bulk-editor">
         {navigationBlocked ? (
-          <InlineMessage tone="warning" title="Leave with unsaved batch changes?">
-            <p>Leaving discards this batch form. Already saved files are not undone.</p>
-            <Button onClick={onDiscardNavigation}>Leave without saving</Button>
-            <Button onClick={onKeepNavigation}>Keep editing</Button>
-          </InlineMessage>
+          <UnsavedChangesPrompt
+            title="Leave with unsaved batch changes?"
+            question="Leaving discards this batch form. Already saved files are not undone."
+            discardLabel="Leave without saving"
+            onKeep={onKeepNavigation}
+            onDiscard={onDiscardNavigation}
+          />
         ) : null}
         {confirmClose ? (
-          <InlineMessage tone="warning" title="Discard batch changes?">
-            <p>This discards the unapplied form. Previously saved changes are not undone.</p>
-            <Button onClick={() => onClose()}>Discard batch changes</Button>
-            <Button
-              ref={keepEditing}
-              onClick={() => {
-                setConfirmClose(false);
-                requestAnimationFrame(() =>
-                  reviewing ? reviewHeading.current?.focus() : document.getElementById(`${id}-tags-action`)?.focus(),
-                );
-              }}
-            >
-              Keep editing
-            </Button>
-          </InlineMessage>
+          <UnsavedChangesPrompt
+            title="Discard batch changes?"
+            question="This discards the unapplied form. Previously saved changes are not undone."
+            discardLabel="Discard batch changes"
+            keepRef={keepEditing}
+            onKeep={() => {
+              setConfirmClose(false);
+              requestAnimationFrame(() =>
+                reviewing ? reviewHeading.current?.focus() : document.getElementById(`${id}-tags-action`)?.focus(),
+              );
+            }}
+            onDiscard={() => onClose()}
+          />
         ) : null}
         {batch.error ? (
           <InlineMessage tone="error" title="Batch needs attention">

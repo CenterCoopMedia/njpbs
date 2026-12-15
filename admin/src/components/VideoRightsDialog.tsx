@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { createPortal } from "react-dom";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../packages/content-core/src/video-block";
 import { HttpError } from "../lib/functions";
@@ -298,15 +299,14 @@ export function VideoRightsDialog({
           ) : null}
           {saved ? <p role="status">Video rights saved.</p> : null}
           {discard ? (
-            <InlineMessage tone="warning" title="Discard rights changes?">
-              <p>Your content edits will stay as they are.</p>
-              <div className="button-row">
-                <Button onClick={() => setDiscard(false)}>Keep editing rights</Button>
-                <Button variant="danger" onClick={close}>
-                  Discard rights changes
-                </Button>
-              </div>
-            </InlineMessage>
+            <UnsavedChangesPrompt
+              title="Discard rights changes?"
+              question="Your content edits will stay as they are."
+              keepLabel="Keep editing rights"
+              discardLabel="Discard rights changes"
+              onKeep={() => setDiscard(false)}
+              onDiscard={close}
+            />
           ) : null}
         </div>
         {loaded ? (

@@ -35,6 +35,7 @@ import { VideoReplaceButton } from "../components/media/VideoReplaceButton";
 import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
+import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
 import { useMediaQuery } from "../components/ui/floating";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
@@ -1293,19 +1294,18 @@ export function VideoPreview({
 
   const closePrompt = confirmAction ? (
     <MediaDialogNotice>
-      <InlineMessage tone="warning" title="Unsaved video changes">
-        <p>
-          {confirmAction === "close"
+      <UnsavedChangesPrompt
+        title="Unsaved video changes"
+        question={
+          confirmAction === "close"
             ? "Close without saving your changes?"
-            : `Open the ${confirmAction} video without saving your changes?`}
-        </p>
-        <Button disabled={busy} onClick={() => finish(confirmAction)}>
-          Discard changes
-        </Button>
-        <Button ref={keepEditing} disabled={busy} onClick={keepCurrentVideo}>
-          Keep editing
-        </Button>
-      </InlineMessage>
+            : `Open the ${confirmAction} video without saving your changes?`
+        }
+        disabled={busy}
+        keepRef={keepEditing}
+        onKeep={keepCurrentVideo}
+        onDiscard={() => finish(confirmAction)}
+      />
     </MediaDialogNotice>
   ) : null;
 
