@@ -413,7 +413,8 @@ it("accepts only the authenticated current-release wake without exposing it thro
       headers: { authorization: `Bearer ${token}`, "x-publication-release": release, "x-publication-target": target },
     });
   expect((await fetchWorker(wake("wrong"), env)).status).toBe(403);
-  expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN, "b".repeat(40)), env)).status).toBe(403);
+  expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN, "b".repeat(40)), env)).status).toBe(409);
+  expect((await fetchWorker(wake("wrong", "b".repeat(40)), env)).status).toBe(403);
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN, COMMIT_SHA, "development"), env)).status).toBe(403);
   expect(check).not.toHaveBeenCalled();
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN), env)).status).toBe(204);
