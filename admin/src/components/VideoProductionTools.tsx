@@ -262,6 +262,8 @@ export function useVideoProductionTools({
   const [followPause, setFollowPause] = useState(0);
   function openTranscriptSettings() {
     setTranscriptSettingsOpen(true);
+    // A request for the settings shows them at once, even during the first transcript check.
+    setTranscriptAnswered(true);
     setFollowPause((value) => value + 1);
   }
   const transcriptWorkspace = useRef<HTMLDivElement>(null);
@@ -1077,6 +1079,7 @@ export function useVideoProductionTools({
           pane={workspace}
           captionItems={workspace ? captionItems : undefined}
           followPause={workspace ? followPause : undefined}
+          startFollowPaused={workspace && transcriptSettingsOpen}
           key={transcript.transcript.id}
           response={transcript}
           canEdit={canRequest}

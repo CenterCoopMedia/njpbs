@@ -389,6 +389,15 @@ describe("playback transcript sidebar", () => {
     expect(within(screen.getByRole("dialog", { name: "Review status" })).getByRole("checkbox", { name: "I checked the entire transcript against the audio" })).toBeInTheDocument();
   });
 
+  it("starts with Follow playback paused when it loads under open settings, and pauses on each later request", () => {
+    const { props, rerender } = setup(fixture(4), { pane: true, playbackSeconds: 1, startFollowPaused: true, followPause: 1 });
+    expect(screen.getByRole("button", { name: "Follow playback" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Follow playback" }));
+    expect(screen.getByRole("button", { name: "Following playback" })).toHaveAttribute("aria-pressed", "true");
+    rerender(<TranscriptEditor {...props} pane playbackSeconds={1} followPause={2} />);
+    expect(screen.getByRole("button", { name: "Follow playback" })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("saves one review when Mark transcript reviewed is pressed twice in the footer", async () => {
     let finish!: (value: TranscriptResponse) => void;
     const onSave = vi.fn(() => new Promise<TranscriptResponse>(resolve => { finish = resolve; }));

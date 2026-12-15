@@ -158,6 +158,23 @@ describe("shared header downloads", () => {
     expect(within(pane).getByRole("button", { name: "Transcript settings" })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("shows and focuses the workspace settings when requested during the first transcript check", async () => {
+    vi.mocked(postFunction).mockImplementation(() => new Promise(() => {}));
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<Harness frame workspace />); });
+    const pane = view.container.querySelector<HTMLElement>(".video-viewer-transcript")!;
+    expect(within(pane).queryByRole("region", { name: "Transcript settings" })).not.toBeInTheDocument();
+    const download = screen.getByRole("button", { name: "Download" });
+    fireEvent.click(download);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Transcript export settings…" }));
+    });
+    await act(async () => { vi.advanceTimersByTime(50); });
+    const settings = within(pane).getByRole("region", { name: "Transcript settings" });
+    expect(settings).toBeVisible();
+    expect(within(settings).getByRole("heading", { name: "Transcript settings", level: 3 })).toHaveFocus();
+  });
+
   it("opens workspace transcript export settings in the transcript pane", async () => {
     vi.mocked(postFunction).mockResolvedValue(response("ready"));
     const pane = vi.fn();
