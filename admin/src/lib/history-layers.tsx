@@ -53,14 +53,24 @@ export function HistoryLayersProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Back from another page can land on an entry whose layers are gone (the viewer was open when
-  // the reader left). Step past those entries to the page under them. Layer effects run before
-  // this one, so a layer still on screen has already said so.
+  // Back or Forward can land on an entry whose layer is gone (the viewer was open when the reader
+  // left the page). Keep moving the same way, one entry at a time, until an entry shows what it
+  // lists. The first step's direction comes from the entry we left: the same page means Forward
+  // from under the layer, another page means Back. Layer effects run before this one, so a layer
+  // still on screen has already said so.
+  const previousPage = useRef<string | null>(null);
+  const skipping = useRef<1 | -1 | null>(null);
   useEffect(() => {
-    if (navigationType !== "POP") return;
-    let stale = 0;
-    for (let index = layers.length - 1; index >= 0 && !shown.current.has(layers[index]!); index -= 1) stale += 1;
-    if (stale > 0) navigate(-stale);
+    const page = `${location.pathname}${location.search}${location.hash}`;
+    const cameFromSamePage = previousPage.current === page;
+    previousPage.current = page;
+    const top = layers[layers.length - 1];
+    if (navigationType !== "POP" || top === undefined || shown.current.has(top)) {
+      skipping.current = null;
+      return;
+    }
+    skipping.current ??= cameFromSamePage ? 1 : -1;
+    navigate(skipping.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 

@@ -53,7 +53,15 @@ function setup(keepOpen = false, strict = false) {
     ],
     { initialEntries: ["/list", "/media"], initialIndex: 1 },
   );
-  render(strict ? <StrictMode><RouterProvider router={router} /></StrictMode> : <RouterProvider router={router} />);
+  render(
+    strict ? (
+      <StrictMode>
+        <RouterProvider router={router} />
+      </StrictMode>
+    ) : (
+      <RouterProvider router={router} />
+    ),
+  );
   return router;
 }
 
@@ -112,6 +120,11 @@ describe("history layers", () => {
     expect(router.state.location.pathname).toBe("/media");
     expect(layersOf(router)).toEqual([]);
     expect(screen.getByText("viewer closed")).toBeTruthy();
+    // Forward skips the stale entry the same way and reaches the later page.
+    await act(() => router.navigate(1));
+    expect(router.state.location.pathname).toBe("/other");
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/media");
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/list");
   });
