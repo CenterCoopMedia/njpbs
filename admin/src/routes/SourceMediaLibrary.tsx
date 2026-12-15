@@ -32,6 +32,7 @@ import { useSourceMediaBulkEditing } from "../components/SourceMediaBulkEditor";
 import { VideoUploadPanel } from "../components/VideoUploadPanel";
 import { VideoReplaceButton } from "../components/media/VideoReplaceButton";
 import { VideoViewerCreateGroups } from "../components/media/VideoViewerCreateGroups";
+import { MiniPlayerBar, VideoViewerLayoutControls } from "../components/media/VideoViewerLayoutControls";
 import { usePinnedPreview } from "../lib/use-pinned-preview";
 import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
@@ -156,15 +157,22 @@ import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import {
   clampVideoContextWidth,
   readVideoContextWidth,
+  readVideoPlayerLayout,
   stepVideoContextWidth,
   storeVideoContextWidth,
+  storeVideoPlayerLayout,
   videoContextBounds,
   videoPaneMinimumPixels,
+  videoWideColumn,
+  videoWideColumnWidth,
+  VIDEO_WIDE_VIDEO_PERCENT,
   VIDEO_CONTEXT_MAX_PERCENT,
   VIDEO_CONTEXT_MIN_PERCENT,
   VIDEO_RESIZE_TRACK_PX,
   VIDEO_SIDE_BY_SIDE_QUERY,
   type VideoContextBounds,
+  type VideoPlayerLayout,
+  type VideoWideColumn,
 } from "../lib/video-viewer-layout";
 import { samePosterObject, sharePosterRead, VideoPoster } from "./SourceMediaPoster";
 import { useSourceVideoPreviewRead } from "../lib/use-source-video-preview-read";
@@ -323,7 +331,8 @@ export function VideoViewerBody({
   const [contextWidth, setContextWidth] = useState<number | undefined>(readVideoContextWidth);
   const contextWidthRef = useRef(contextWidth);
   const preferredContextWidthRef = useRef(contextWidth);
-  const [measuredContextWidth, setMeasuredContextWidth] = useState(contextWidth ?? 35);
+  const [measuredContextWidth, setMeasuredContextWidth] = useState(contextWidth ?? VIDEO_WIDE_VIDEO_PERCENT);
+  const [playerLayout, setPlayerLayout] = useState<VideoPlayerLayout>(readVideoPlayerLayout);
   const [contextBounds, setContextBounds] = useState<VideoContextBounds>({
     min: VIDEO_CONTEXT_MIN_PERCENT,
     max: VIDEO_CONTEXT_MAX_PERCENT,
@@ -521,6 +530,18 @@ export function VideoViewerBody({
       preferredContextWidthRef.current = next;
       storeVideoContextWidth(next);
     }
+  }
+
+  function changePlayerLayout(change: Partial<VideoPlayerLayout>) {
+    setPlayerLayout((previous) => {
+      const next = { ...previous, ...change };
+      storeVideoPlayerLayout(next);
+      return next;
+    });
+  }
+
+  function changeWideColumn(column: VideoWideColumn) {
+    updateContextWidth(videoWideColumnWidth(column), true);
   }
 
   function onContextResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -1000,7 +1021,10 @@ export function VideoViewerBody({
         onBusyChange={setReplacementBusy}
       />
     ) : null;
-  const pinPreview = usePinnedPreview();
+  // The player size applies only while the columns sit side by side; stacked, the player is Large.
+  const playerSize = sideBySide ? playerLayout.size : "large";
+  const miniPlayer = playerSize === "mini";
+  const pinPreview = usePinnedPreview(!miniPlayer);
   const details = (
     <VideoDetailsInspector
       fileActions={hasTranscriptPane ? replaceAction : undefined}
@@ -1075,6 +1099,7 @@ export function VideoViewerBody({
       {hasTranscriptPane ? (
         <div
           className="video-viewer-workspace"
+          data-player={playerSize}
           data-stacked={!sideBySide || undefined}
           data-view={workspaceView}
           data-transcript
@@ -1104,7 +1129,28 @@ export function VideoViewerBody({
               if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("watch");
             }}
           >
-            <div className="video-viewer-preview" ref={pinPreview}>
+            {sideBySide ? (
+              <VideoViewerLayoutControls
+                player={playerLayout.size}
+                wideColumn={videoWideColumn(measuredContextWidth)}
+                onPlayerChange={(size) => changePlayerLayout({ size })}
+                onWideColumnChange={changeWideColumn}
+              />
+            ) : null}
+            <div
+              className="video-viewer-preview"
+              ref={pinPreview}
+              data-mini={miniPlayer || undefined}
+              style={
+                miniPlayer
+                  ? ({
+                      "--mini-x": `${playerLayout.miniOffset.x}px`,
+                      "--mini-y": `${playerLayout.miniOffset.y}px`,
+                    } as CSSProperties)
+                  : undefined
+              }
+            >
+              {miniPlayer ? <MiniPlayerBar layout={playerLayout} onChange={changePlayerLayout} /> : null}
               {preview}
               <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
             </div>

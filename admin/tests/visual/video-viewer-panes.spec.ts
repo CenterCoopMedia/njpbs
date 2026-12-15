@@ -54,7 +54,7 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
     expect(geometry.commandsOutsideList && geometry.pagerBelowList).toBe(true);
     expect(geometry.font).toBe("15px");
     if (width >= 1280) {
-      expect(geometry.leftFraction).toBeCloseTo(width >= 1800 ? 0.32 : 0.35, 2);
+      expect(geometry.leftFraction).toBeCloseTo(0.6, 2);
       await expect(page.locator("video")).toBeInViewport();
       expect(geometry.visibleRows).toBeGreaterThanOrEqual(width === 1280 ? 8 : 10);
     } else {
@@ -68,10 +68,15 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
     expect(await page.locator(".video-viewer-reading").evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     if (width >= 1280) {
       expect(await page.locator("video").boundingBox()).toEqual(oldPlayerBox);
-      // The player stays pinned while the left column scrolls under it.
-      await page.locator(".video-viewer-context").evaluate(element => { element.scrollTop = 400; });
+      // The player stays pinned at the top of the left column while it scrolls under it; the
+      // layout controls above the player scroll away.
+      const context = page.locator(".video-viewer-context");
+      await context.evaluate(element => { element.scrollTop = 400; });
       await settle(page);
-      expect((await page.locator("video").boundingBox())!.y).toBeCloseTo(oldPlayerBox!.y, 0);
+      const pinned = await context.evaluate(element => ({ column: element.getBoundingClientRect().top,
+        preview: element.querySelector(".video-viewer-preview")!.getBoundingClientRect().top, scrolled: element.scrollTop }));
+      expect(pinned.scrolled).toBeGreaterThan(0);
+      expect(pinned.preview).toBeCloseTo(pinned.column, 0);
     }
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(page.getByRole("searchbox", { name: "Search loaded transcript" })).toBeFocused();
@@ -637,3 +642,70 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
     expect(fieldBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
   });
 }
+
+test("player size and wide column change the layout without restarting the video, and are remembered", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("layout-test-cleared")) return;
+    sessionStorage.setItem("layout-test-cleared", "1");
+    localStorage.removeItem("cms.video-viewer.context-width");
+    localStorage.removeItem("cms.video-viewer.player");
+  });
+  await openMediaRefinement(page, 1280);
+  await settle(page);
+  const controls = page.getByRole("group", { name: "Viewer layout" });
+  const video = page.locator(".video-viewer-preview video");
+  await video.evaluate(element => { (element as HTMLVideoElement & { layoutProbe?: boolean }).layoutProbe = true; });
+  const sameVideo = () => video.evaluate(element => (element as HTMLVideoElement & { layoutProbe?: boolean }).layoutProbe === true);
+  const playerHeight = () => video.evaluate(element => element.getBoundingClientRect().height);
+  await expect(controls.getByRole("radio", { name: "Large" })).toBeChecked();
+  await expect(controls.getByRole("radio", { name: "Video & details" })).toBeChecked();
+  const large = await playerHeight();
+
+  await controls.getByRole("radio", { name: "Compact" }).click();
+  await expect.poll(playerHeight).toBeLessThan(large);
+  expect(await sameVideo()).toBe(true);
+
+  await controls.getByRole("radio", { name: "Mini" }).click();
+  const preview = page.locator(".video-viewer-preview");
+  await expect(preview).toHaveCSS("position", "fixed");
+  expect(await sameVideo()).toBe(true);
+  // The mini player sits in the bottom-right corner and leaves no pinned room in the column.
+  const corner = await preview.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return { right: innerWidth - box.right, bottom: innerHeight - box.bottom,
+      pinned: getComputedStyle(element.parentElement!).getPropertyValue("--video-viewer-pinned-height").trim() };
+  });
+  expect(corner).toEqual({ right: 24, bottom: 24, pinned: "0px" });
+  const handle = page.getByRole("button", { name: /^Move mini player/ });
+  await handle.focus();
+  await handle.press("ArrowLeft");
+  await handle.press("ArrowUp");
+  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(48);
+  await expect.poll(() => preview.evaluate(element => innerHeight - element.getBoundingClientRect().bottom)).toBe(48);
+  await handle.press("Home");
+  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(24);
+
+  await controls.getByRole("radio", { name: "Transcript" }).click();
+  const fraction = () => page.locator(".video-viewer-context").evaluate(element =>
+    element.getBoundingClientRect().width / element.parentElement!.getBoundingClientRect().width);
+  await expect.poll(fraction).toBeCloseTo(0.34, 2);
+  expect(await page.evaluate(() => localStorage.getItem("cms.video-viewer.context-width"))).toBe("34");
+
+  await openMediaRefinement(page, 1280);
+  await settle(page);
+  await expect(page.locator(".video-viewer-preview")).toHaveCSS("position", "fixed");
+  await expect(controls.getByRole("radio", { name: "Transcript" })).toBeChecked();
+  await expect.poll(fraction).toBeCloseTo(0.34, 2);
+  await page.getByRole("button", { name: "Restore player", exact: true }).click();
+  await expect(controls.getByRole("radio", { name: "Large" })).toBeChecked();
+  await expect(page.locator(".video-viewer-preview")).toHaveCSS("position", "sticky");
+});
+
+test("390px shows no layout controls and keeps the Large player even when Mini is stored", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 24, y: 24 } })));
+  await openMediaRefinement(page, 390);
+  await watch(page);
+  await expect(page.getByRole("group", { name: "Viewer layout" })).toHaveCount(0);
+  await expect(page.locator(".video-viewer-workspace")).toHaveAttribute("data-player", "large");
+  await expect(page.locator(".video-viewer-preview")).not.toHaveAttribute("data-mini");
+});

@@ -1,0 +1,103 @@
+// Video viewer layout controls (#1490): player size and the wide column, shown above the player
+// while the two columns sit side by side. The mini player moves by its handle: pointer drag, or
+// the arrow keys; Home puts it back in the corner. Layout rules are in lib/video-viewer-layout.ts.
+import type { KeyboardEvent, PointerEvent } from "react";
+import { useRef } from "react";
+import { SegmentedControl } from "../ui/SegmentedControl";
+import { Button } from "../ui/Primitives";
+import {
+  clampMiniOffset,
+  stepMiniOffset,
+  type VideoPlayerLayout,
+  type VideoPlayerSize,
+  type VideoWideColumn,
+} from "../../lib/video-viewer-layout";
+
+export function VideoViewerLayoutControls({
+  player,
+  wideColumn,
+  onPlayerChange,
+  onWideColumnChange,
+}: {
+  player: VideoPlayerSize;
+  wideColumn: VideoWideColumn;
+  onPlayerChange: (size: VideoPlayerSize) => void;
+  onWideColumnChange: (column: VideoWideColumn) => void;
+}) {
+  return (
+    <div className="video-viewer-layout-controls" role="group" aria-label="Viewer layout">
+      <span className="video-viewer-layout-label" aria-hidden="true">
+        Player
+      </span>
+      <SegmentedControl<VideoPlayerSize>
+        label="Player size"
+        value={player}
+        onChange={onPlayerChange}
+        options={[
+          { value: "large", label: "Large" },
+          { value: "compact", label: "Compact" },
+          { value: "mini", label: "Mini" },
+        ]}
+      />
+      <span className="video-viewer-layout-label" aria-hidden="true">
+        Wide column
+      </span>
+      <SegmentedControl<VideoWideColumn>
+        label="Wide column"
+        value={wideColumn}
+        onChange={onWideColumnChange}
+        options={[
+          { value: "video", label: "Video & details" },
+          { value: "transcript", label: "Transcript" },
+        ]}
+      />
+    </div>
+  );
+}
+
+export function MiniPlayerBar({
+  layout,
+  onChange,
+}: {
+  layout: VideoPlayerLayout;
+  onChange: (change: Partial<VideoPlayerLayout>) => void;
+}) {
+  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    drag.current = { x: event.clientX, y: event.clientY, ox: layout.miniOffset.x, oy: layout.miniOffset.y };
+  }
+  function onPointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const start = drag.current;
+    if (!start) return;
+    onChange({
+      miniOffset: clampMiniOffset(start.ox - (event.clientX - start.x), start.oy - (event.clientY - start.y)),
+    });
+  }
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const next = stepMiniOffset(layout.miniOffset, event.key);
+    if (!next) return;
+    event.preventDefault();
+    onChange({ miniOffset: next });
+  }
+  return (
+    <div className="video-mini-player-bar">
+      <button
+        type="button"
+        className="video-mini-player-handle"
+        aria-label="Move mini player. Use the arrow keys; Home returns it to the corner."
+        title="Drag to move"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+        onKeyDown={onKeyDown}
+      >
+        <span aria-hidden="true">⠿</span>
+      </button>
+      <Button size="compact" onClick={() => onChange({ size: "large" })}>
+        Restore player
+      </Button>
+    </div>
+  );
+}
