@@ -4,15 +4,7 @@
 // lists closes. Closing a layer by its own button steps back past its entry, so the page under it
 // stays one Back away. The URL never changes, so the route focus manager and the leave guards treat
 // these entries as no move, and the success-notice scope stays on the entry under the layers.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 
 interface HistoryLayers {

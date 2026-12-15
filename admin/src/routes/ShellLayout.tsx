@@ -302,7 +302,9 @@ function ShellLayoutContents() {
     noticeVisit.current = { pathname: location.pathname, generation: noticeVisit.current.generation + 1 };
   }
   const noticeScope =
-    location.pathname === ROUTE_PATHS.adminSettings ? `settings-visit-${noticeVisit.current.generation}` : baseLocationKey;
+    location.pathname === ROUTE_PATHS.adminSettings
+      ? `settings-visit-${noticeVisit.current.generation}`
+      : baseLocationKey;
   const matches = useMatches();
   const navigation = useNavigation();
   const handle = activeHandle(matches);
