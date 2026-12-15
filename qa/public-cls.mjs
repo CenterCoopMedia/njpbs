@@ -60,7 +60,8 @@ const documentBox = element => element.evaluate(node => {
 
 // The browser clock stands at the scenario's instant; the server built the page
 // earlier. Count frames that paint a booking outside its window, from the first
-// frame on, so a correction after the first paint fails the check.
+// frame on, so a correction after the first paint fails the check. A booking
+// counts when the frame renders it, whatever hides it.
 async function installClock(page, clock) {
   if (!clock) return;
   await page.clock.install({ time: clock.at });
@@ -69,8 +70,8 @@ async function installClock(page, clock) {
     window.publicStaleFrames = 0;
     const watch = () => {
       const now = Date.now();
-      for (const node of window.document.querySelectorAll(".underwriting:not([hidden])")) {
-        if (now < Date.parse(node.dataset.startsAt) || now >= Date.parse(node.dataset.endsAt)) {
+      for (const node of window.document.querySelectorAll(".underwriting")) {
+        if (node.checkVisibility() && (now < Date.parse(node.dataset.startsAt) || now >= Date.parse(node.dataset.endsAt))) {
           window.publicStaleFrames += 1;
         }
       }

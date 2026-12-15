@@ -35,6 +35,7 @@ const state = election ? electionBannerWindow(election, Date.now()) : null;
       data-starts-at={election.startsAt}
       data-ends-at={election.endsAt}
       hidden={!state?.visible}
+      data-schedule-pending
     >
       <NjDecidesBand
         copy={election.message}
