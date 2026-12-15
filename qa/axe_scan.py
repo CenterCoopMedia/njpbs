@@ -141,9 +141,6 @@ def gate_exit_code(results: dict[str, dict[str, object]]) -> int:
     ))
 
 
-# Pages open at once, so each page's ready wait overlaps the next pages' loads.
-OPEN_PAGES = 4
-
 # A page must become ready within this many seconds after navigation. It guards
 # only the ready wait, which never returns on a page that changes its DOM every
 # frame; that page is reported as a scan error.
@@ -332,14 +329,11 @@ def main():
             route.abort("blockedbyclient")
 
         ctx.route(is_blocked_embed, block_embed)
-        # Open a few pages before scanning the first, so each page's ready wait
-        # runs while the next pages navigate.
-        for start in range(0, len(paths), OPEN_PAGES):
-            batch = [(path, ctx.new_page()) for path in paths[start:start + OPEN_PAGES]]
-            opened = [open_page(page, args.base + path) for path, page in batch]
-            for (path, page), o in zip(batch, opened):
-                results[path] = finish_scan(page, o, axe_src)
-                page.close()
+        # One page at a time: pages open together compete for the runner's CPU.
+        for path in paths:
+            page = ctx.new_page()
+            results[path] = scan_page(page, args.base + path, axe_src)
+            page.close()
         for path, result in results.items():
             violations = result["violations"]
             scan_error = result["scan_error"]
