@@ -1691,7 +1691,7 @@ export function useVideoProductionTools({
         </>
       ) : null}
       <div ref={setPaidActionTarget} />
-      {clipHeaderAction}
+      {workspace ? null : clipHeaderAction}
       {clipOpen && ready && duration > 0 ? (
         <>
           {canRequest ? (

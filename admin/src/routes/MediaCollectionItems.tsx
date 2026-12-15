@@ -995,7 +995,6 @@ export function MediaCollectionItems({
                   headerTarget={context.headerActionsTarget}
                   factsTarget={context.headerFactsTarget}
                   closePrompt={context.dirtyPrompt}
-                  footerTarget={context.footerActionsTarget}
                   pageTags={pageVideoTags}
                   recentTags={recentVideoTags}
                   navigationBlocked={false}

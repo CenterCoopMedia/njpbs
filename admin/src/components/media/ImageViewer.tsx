@@ -1,7 +1,6 @@
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "./MediaViewerNavigation";
 import { AudioPlayback, AudioDownload, type AudioToken } from "./AudioMedia";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
-import { ActionControl } from "../ui/ActionControl";
 import { Menu } from "../ui/Menu";
 import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "./MediaPreviewHeaderActions";
 import { mediaPermalink } from "../../lib/media-permalink";
@@ -19,6 +18,7 @@ import type { MediaAssetSummary } from "../../lib/functions";
 import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
 import "./ImageViewer.css";
+import "./MediaViewerFrame.css";
 
 export interface ImageViewerProps extends Omit<
   MediaInspectorProps,

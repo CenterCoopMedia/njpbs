@@ -346,12 +346,13 @@ export function TranscriptEditor({
       return;
     }
     const row = rows.current.get(playingId);
-    const container = list.current;
+    const container = transcriptScrollOwner(list.current);
     if (!row || !container || container.clientHeight === 0) return;
     const box = row.getBoundingClientRect();
     const viewport = container.getBoundingClientRect();
     if (box.top >= viewport.top && box.bottom <= viewport.bottom) return;
-    // Scroll only the passage list, without moving focus or an outer viewer pane.
+    // Scroll only the passage list's own scroll owner (the list, or the viewer's reading column
+    // when the list has no inner scroll), without moving focus or the other viewer pane.
     container.scrollTo?.({
       top: container.scrollTop + box.top - viewport.top - container.clientHeight / 3,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
@@ -1397,4 +1398,13 @@ export function TranscriptEditor({
         : null}
     </section>
   );
+}
+
+/** The passage list scrolls itself, or, in the video viewer pane, inside the reading column (#1490). */
+function transcriptScrollOwner(list: HTMLElement | null): HTMLElement | null {
+  for (let node = list; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) return node;
+  }
+  return list;
 }

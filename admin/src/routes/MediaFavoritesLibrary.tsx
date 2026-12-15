@@ -1636,7 +1636,6 @@ export function MediaFavoritesLibrary({
                 headerTarget={context.headerActionsTarget}
                 factsTarget={context.headerFactsTarget}
                 closePrompt={context.dirtyPrompt}
-                footerTarget={context.footerActionsTarget}
                 pageTags={pageVideoTags}
                 recentTags={recentVideoTags}
                 navigationBlocked={blocker.state === "blocked" && !metadataSaving}

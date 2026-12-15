@@ -16,7 +16,7 @@ for (const width of [1280, 390]) {
     await expect(restore).toHaveCount(0);
     await expect(check).toBeFocused();
     expect(requests.filter(endpoint => endpoint === "cmsSourceMediaOriginal")).toHaveLength(2);
-    await expect(page.getByRole("button", { name: "Save details", exact: true })).toBeVisible();
+    await expect(page.locator(".ui-action-group", { has: page.getByRole("heading", { name: "Save changes", includeHidden: true }) }).getByRole("button", { name: "Save details", exact: true, includeHidden: true })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.route("**/cmsSourceMediaOriginal", route => route.fulfill({ json: { success: true,
       original: { state: "restored", archiveTier: null, checkedAt: "2026-10-17T18:00:00Z" } } }));

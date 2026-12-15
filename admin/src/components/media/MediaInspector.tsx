@@ -19,6 +19,9 @@ import { createPortal } from "react-dom";
 import { AssetImage } from "../ui/AssetImage";
 import { InfoTooltip } from "../ui/InfoTooltip";
 import { Inspector, InspectorSection } from "../ui/Inspector";
+import { DangerZone } from "../ui/ActionGroup";
+import { mediaLabels } from "../../lib/media-labels";
+import "./MediaViewerFrame.css";
 import type { Token } from "../ui/TokenInput";
 import { MediaTagInput } from "./MediaTagInput";
 import { Icon } from "../ui/Icon";
@@ -696,7 +699,7 @@ function MediaInspectorContent({
             </InspectorSection>
           ) : null}
 
-          <InspectorSection id="details" title="Details">
+          <InspectorSection id="details" title={mediaLabels.basicsSection}>
             {canEdit ? (
               <>
                 <label className="media-inspector-field">
@@ -973,12 +976,7 @@ function MediaInspectorContent({
           </InspectorSection>
 
           {canEdit && asset.source === "upload" ? (
-            <InspectorSection
-              defaultOpen={false}
-              id="delete"
-              openRequest={confirmDeleteRequest}
-              title="Delete from library"
-            >
+            <DangerZone heading={mediaLabels.deleteAction}>
               <p className="media-inspector-field-help">
                 {asset.kind === "audio"
                   ? "Only unused uploaded audio can be deleted. You can restore it from the Audio recycle bin."
@@ -1034,7 +1032,7 @@ function MediaInspectorContent({
                   Delete from library
                 </Button>
               )}
-            </InspectorSection>
+            </DangerZone>
           ) : null}
         </form>
       </Inspector>

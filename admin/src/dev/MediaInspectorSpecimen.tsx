@@ -453,7 +453,7 @@ export function VideoViewerInspectorSpecimen({
             return Boolean(opener.current);
           }}
           focusFallback={() => opener.current?.focus()}
-          renderBody={({ item, dirtyPrompt, footerActionsTarget, onDirtyChange, onSavingChange }) => {
+          renderBody={({ item, dirtyPrompt, onDirtyChange, onSavingChange }) => {
             const asset = assets.find((value) => value.id === item.ref.id)!;
             return (
               <>
@@ -476,7 +476,6 @@ export function VideoViewerInspectorSpecimen({
                     canDelete
                     canEditMetadata
                     deleteConfirmationId="gallery-video-delete-confirmation"
-                    footerTarget={footerActionsTarget}
                     getIdToken={getIdToken}
                     onDeleted={() => setOpen(false)}
                     onDirtyChange={onDirtyChange}

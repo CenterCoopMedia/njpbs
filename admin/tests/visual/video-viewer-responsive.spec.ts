@@ -8,12 +8,14 @@ for (const width of [1280, 320]) for (const presentation of ["icons", "text"] as
     const header = viewer.locator(".component-editor-dialog-header");
     const details = viewer.getByRole("complementary", { name: "Video details", exact: true });
     const title = details.getByRole("textbox", { name: "Title", exact: true });
-    const save = header.getByRole("button", { name: "Save details", exact: true });
+    // #1490: Save details stays with the details it saves, not in the shared header.
+    const save = details.getByRole("button", { name: "Save details", exact: true });
     const more = header.getByRole("button", { name: "More preview actions", exact: true });
     await expect(save).toBeVisible();
     await expect(save).toBeDisabled();
-    await expect(details.getByRole("button", { name: "Save details", exact: true })).toHaveCount(0);
-    await expect(save).toHaveAttribute("form", await title.evaluate(element => (element as HTMLInputElement).form!.id));
+    await expect(header.getByRole("button", { name: "Save details", exact: true })).toHaveCount(0);
+    expect(await save.evaluate(button => (button as HTMLButtonElement).form?.id))
+      .toBe(await title.evaluate(element => (element as HTMLInputElement).form!.id));
     if (width === 320) {
       await more.click();
       await expect(page.getByRole("menu")).toContainText("Current results · 3 of 24");
@@ -54,12 +56,13 @@ test("video details feedback footer follows the fields at the reported phone wid
   const inspector = page.getByRole("complementary", { name: "Video details", exact: true });
   // An unfinished tag displays the real validation footer without a save request.
   await inspector.getByPlaceholder("Add tag…").fill("draft tag");
-  await page.locator(".component-editor-dialog-header").getByRole("button", { name: "Save details", exact: true }).click();
+  await inspector.getByRole("button", { name: "Save details", exact: true }).click();
   const footer = inspector.locator(".ui-inspector-footer");
   await expect(footer).toContainText("Press Enter or comma to add the tag before saving.");
   const geometry = await inspector.evaluate(element => {
     const footer = element.querySelector<HTMLElement>(".ui-inspector-footer")!;
-    const lastSection = element.querySelector<HTMLElement>(".ui-inspector-section:last-child")!;
+    // #1490: Delete from library is now the form's last block, so measure from it.
+    const lastSection = element.querySelector<HTMLElement>(".video-inspector-form")!.lastElementChild as HTMLElement;
     const inspectorBox = element.getBoundingClientRect();
     const sectionBox = lastSection.getBoundingClientRect();
     const footerBox = footer.getBoundingClientRect();

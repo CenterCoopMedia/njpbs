@@ -63,7 +63,6 @@ function Body({ context }: { context: MediaFullViewerBodyContext }) {
       deleteConfirmationId="local-media-frame-delete"
       headerTarget={context.headerActionsTarget}
       factsTarget={context.headerFactsTarget}
-      footerTarget={context.footerActionsTarget}
     />
   );
 }
