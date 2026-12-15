@@ -448,7 +448,12 @@ async function processTranscriptTick({
               }
             : {}),
         });
-        logger.warn("Video transcript step failed", { jobId: job.id, phase: job.phase, failures, ...errorLogFields(error) });
+        logger.warn("Video transcript step failed", {
+          jobId: job.id,
+          phase: job.phase,
+          failures,
+          ...errorLogFields(error),
+        });
       } finally {
         await save({ leaseUntil: 0 });
         await run.cleanupAudio?.();
