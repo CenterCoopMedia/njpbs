@@ -32,4 +32,10 @@ describe("UnsavedChangesPrompt", () => {
     expect(screen.getByRole("button", { name: "Discard changes" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Keep editing" })).toBeEnabled();
   });
+
+  it("holds both choices while the viewer reloads", () => {
+    render(<UnsavedChangesPrompt question="Close?" disabled onKeep={() => {}} onDiscard={() => {}} />);
+    expect(screen.getByRole("button", { name: "Discard changes" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep editing" })).toBeDisabled();
+  });
 });
