@@ -56,7 +56,7 @@ class SearchReadiness(BrowserChecks):
         with self.context.expect_event(
             "request", predicate=lambda request: urlsplit(request.url).hostname == "huggingface.co",
         ):
-            return scan_page(self.page, BASE + "/search/", self.axe, settle=0)
+            return scan_page(self.page, BASE + "/search/", self.axe)
 
     def test_scans_the_mounted_form_while_the_model_request_is_pending(self):
         result = self.scan()
@@ -82,7 +82,7 @@ class SearchReadiness(BrowserChecks):
 
     def test_a_form_that_never_mounts_is_a_blocking_scan_error(self):
         self.context.route("**/SiteSearch.*.js", lambda route: route.abort())
-        result = scan_page(self.page, BASE + "/search/", self.axe, settle=0)
+        result = scan_page(self.page, BASE + "/search/", self.axe)
         self.assertIsNotNone(result["scan_error"])
         self.assertEqual(result["violations"], [])
         self.assertEqual(gate_exit_code({"/search/": result}), 1)

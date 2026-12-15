@@ -20,7 +20,10 @@ routes are present; coming-soon = those routes are absent).
 Exit code is the number of pages with violations or scan errors (0 = clean), so
 it can gate CI. Scan errors are recorded separately from accessibility findings
 so a future baseline cannot accept an infrastructure failure as a known issue.
-The hero pages need a mount settle, so each page waits before the scan.
+Each page is scanned once it is ready: fonts loaded, no site request in flight, an
+idle period passed, and two frames with no DOM change. Scripts that mount after
+load (a fetch, a dynamic import, an idle callback) finish before axe runs, and a
+page needs no fixed wait.
 Requests to endless streaming embeds (the PBS live player) are blocked, so they
 cannot stall the scan or fail the gate. All other outside hosts still load.
 """
@@ -138,9 +141,36 @@ def gate_exit_code(results: dict[str, dict[str, object]]) -> int:
     ))
 
 
-# Pages open at once. Navigating the next pages takes about as long as one
-# page's settle, so the settle waits overlap instead of adding up.
+# Pages open at once, so each page's ready wait overlaps the next pages' loads.
 OPEN_PAGES = 4
+
+# A page must become ready within this many seconds after navigation. It guards
+# only the ready wait, which never returns on a page that changes its DOM every
+# frame; that page is reported as a scan error.
+READY_GUARD_S = 20
+
+# Resolves once fonts are loaded, an idle period has passed, and two animation
+# frames in a row saw no DOM change. Rejects at the guard time.
+PAGE_READY = '''async (guardMs) => {
+  const ready = (async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestIdleCallback(resolve));
+    await new Promise((resolve) => {
+      let quiet = 0;
+      const observer = new MutationObserver(() => { quiet = 0; });
+      observer.observe(document.documentElement,
+        {subtree: true, childList: true, attributes: true, characterData: true});
+      const frame = () => {
+        if (++quiet >= 2) { observer.disconnect(); resolve(); }
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+  })();
+  const guard = new Promise((_, reject) => setTimeout(
+    () => reject(new Error("page did not become ready")), guardMs));
+  return Promise.race([ready, guard]);
+}'''
 
 # Hosts whose embeds stream without end, so a page that frames them never reaches
 # network idle. axe runs only in the top document here, so the framed content was
@@ -165,15 +195,50 @@ AXE_RUN = (
 )
 
 
-def open_page(page, url: str) -> tuple[list[str], Exception | None, float]:
-    """Navigate one page; return its failed requests, any error, and load time."""
-    failed_requests: list[str] = []
-    page.on("requestfailed",
-            lambda req: not is_blocked_embed(req.url)
-            and failed_requests.append(f"{req.method} {req.url}"))
+def origin_of(url: str) -> tuple[str, str]:
+    """The scheme and host of a URL."""
+    # Compared as written, without case or default-port normalization. Every
+    # caller (ci.yml) passes --base http://127.0.0.1:4321, which Chromium
+    # reports unchanged. Coordinator ruling on #1530, Dec. 14, 2026.
+    parts = urlsplit(url)
+    return parts.scheme, parts.netloc
+
+
+class Requests:
+    """Requests a page has started, the ones still in flight, and the failures."""
+
+    def __init__(self, page, origin: str):
+        self.started = 0
+        self.in_flight: set[object] = set()
+        self.failed: list[str] = []
+        # Only the site's own requests delay readiness. Outside downloads, such
+        # as the meaning-search model, can outlive the scan.
+        self.origin = origin
+        page.on("request", self._start)
+        page.on("requestfinished", self._finish)
+        page.on("requestfailed", self._fail)
+
+    def _start(self, request) -> None:
+        if origin_of(request.url) != self.origin:
+            return
+        self.started += 1
+        self.in_flight.add(request)
+
+    def _finish(self, request) -> None:
+        self.in_flight.discard(request)
+
+    def _fail(self, request) -> None:
+        self.in_flight.discard(request)
+        if not is_blocked_embed(request.url):
+            self.failed.append(f"{request.method} {request.url}")
+
+
+def open_page(page, url: str) -> tuple[Requests, Exception | None]:
+    """Navigate one page; return its requests and any navigation error."""
+    is_search = urlsplit(url).path == "/search/"
+    requests = Requests(page, origin_of(url))
     try:
         deadline = monotonic() + 20
-        is_search = urlsplit(url).path == "/search/"
         # Meaning-search downloads can outlive navigation. The keyword form is
         # revealed only after mountSiteSearch has wired its controls.
         page.goto(url, wait_until="load" if is_search else "networkidle", timeout=20000)
@@ -182,29 +247,46 @@ def open_page(page, url: str) -> tuple[list[str], Exception | None, float]:
                 state="visible", timeout=max(1, (deadline - monotonic()) * 1000),
             )
     except Exception as e:  # noqa: BLE001
-        return failed_requests, e, monotonic()
-    return failed_requests, None, monotonic()
+        return requests, e
+    # Network idle already covers the requests started during navigation. Some
+    # of them (the favicon, a module served from memory cache) never report a
+    # finish, so only requests started after this point count as in flight.
+    # /search/ stops at load, so its in-flight requests (the Pagefind index) stay.
+    if not is_search:
+        requests.in_flight.clear()
+    return requests, None
 
 
-def finish_scan(page, opened, axe_src: str, settle: int) -> dict[str, object]:
-    """Scan an opened page once settle ms have passed since it loaded."""
-    failed_requests, error, loaded_at = opened
+def wait_until_ready(page, requests: Requests) -> None:
+    """Wait for the page ready signal with no site request started or in flight."""
+    deadline = monotonic() + READY_GUARD_S
+    while True:
+        started = requests.started
+        remaining_ms = max(1, (deadline - monotonic()) * 1000)
+        page.evaluate(PAGE_READY, remaining_ms)
+        if not requests.in_flight and requests.started == started:
+            return
+        if monotonic() >= deadline:
+            raise TimeoutError("page did not become ready: requests still in flight")
+
+
+def finish_scan(page, opened, axe_src: str) -> dict[str, object]:
+    """Scan an opened page once it is ready."""
+    requests, error = opened
     if error is not None:
-        return failed_scan_result(error, failed_requests)
+        return failed_scan_result(error, requests.failed)
     try:
-        # Let the hero mount (tabindex fix applies here). Other pages may have
-        # loaded meanwhile, so wait only for the rest of this page's settle.
-        page.wait_for_timeout(max(0, settle - (monotonic() - loaded_at) * 1000))
+        wait_until_ready(page, requests)
         page.evaluate(axe_src)
         violations = page.evaluate(AXE_RUN)
-        return successful_scan_result(violations, failed_requests)
+        return successful_scan_result(violations, requests.failed)
     except Exception as e:  # noqa: BLE001
-        return failed_scan_result(e, failed_requests)
+        return failed_scan_result(e, requests.failed)
 
 
-def scan_page(page, url: str, axe_src: str, settle: int) -> dict[str, object]:
+def scan_page(page, url: str, axe_src: str) -> dict[str, object]:
     """Navigate and scan one page; failures remain distinct from violations."""
-    return finish_scan(page, open_page(page, url), axe_src, settle)
+    return finish_scan(page, open_page(page, url), axe_src)
 
 
 def main():
@@ -213,8 +295,6 @@ def main():
     ap.add_argument("--mode", choices=["full", "coming-soon"], required=True)
     ap.add_argument("--dist", default=DEFAULT_DIST,
                     help="built dist dir to derive the page list from (default site/dist)")
-    ap.add_argument("--settle", type=int, default=1500,
-                    help="ms to wait for JS islands (the hero) to mount before scanning")
     args = ap.parse_args()
 
     if not os.path.exists(AXE_PATH):
@@ -252,13 +332,13 @@ def main():
             route.abort("blockedbyclient")
 
         ctx.route(is_blocked_embed, block_embed)
-        # Open a few pages before scanning the first, so each page's settle runs
-        # while the next pages navigate instead of in a serial wait.
+        # Open a few pages before scanning the first, so each page's ready wait
+        # runs while the next pages navigate.
         for start in range(0, len(paths), OPEN_PAGES):
             batch = [(path, ctx.new_page()) for path in paths[start:start + OPEN_PAGES]]
             opened = [open_page(page, args.base + path) for path, page in batch]
             for (path, page), o in zip(batch, opened):
-                results[path] = finish_scan(page, o, axe_src, args.settle)
+                results[path] = finish_scan(page, o, axe_src)
                 page.close()
         for path, result in results.items():
             violations = result["violations"]
