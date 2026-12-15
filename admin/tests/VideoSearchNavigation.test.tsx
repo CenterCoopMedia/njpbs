@@ -26,6 +26,8 @@ vi.mock('../src/components/VideoProductionTools', () => ({ useVideoProductionToo
     <button onClick={() => onTranscriptObserved('fixture', { languageCode: 'en-US', maxSpeakers: 10 })}>Observe queued transcript fixture</button>
     <button onClick={() => onTranscriptReady('fixture', { languageCode: 'en-US', maxSpeakers: 10, transcriptId: 'fixture-transcript' })}>Transcript ready fixture</button>
   </>, onTimeUpdate: vi.fn(),
+  clipAction: { onSelect: vi.fn(), expanded: false, controls: "fixture-clip-section" },
+  transcriptAction: { onSelect: vi.fn(), expanded: false, controls: "fixture-transcript-section" },
   editorExportsItem: { key: "editor-export-settings", label: "Broadcast & editing exports…", onSelect: vi.fn() }, downloadItems: [],
 }) }));
 vi.mock('../src/lib/video-production', () => ({ getVideoTranscript: vi.fn() }));

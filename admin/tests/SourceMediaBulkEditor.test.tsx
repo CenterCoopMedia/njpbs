@@ -28,7 +28,7 @@ vi.mock("../src/lib/functions", async importOriginal => {
 vi.mock("../src/lib/source-media", () => ({ createSourceMediaRead: vi.fn(), listSourceMedia: vi.fn(), updateSourceMediaMetadata: vi.fn(), deleteSourceMedia: vi.fn() }));
 vi.mock("../src/components/VideoUploadPanel", () => ({ VideoUploadPanel: () => null }));
 vi.mock("../src/components/VideoMeaningSearch", () => ({ VideoMeaningSearch: () => null }));
-vi.mock("../src/components/VideoProductionTools", () => ({ useVideoProductionTools: () => ({ content: null, actions: null, onTimeUpdate: vi.fn(), editorExportsItem: { key: "editor-export-settings", label: "Broadcast & editing exports…", onSelect: vi.fn() }, downloadItems: [], }) }));
+vi.mock("../src/components/VideoProductionTools", () => ({ useVideoProductionTools: () => ({ content: null, actions: null, onTimeUpdate: vi.fn(), clipAction: { onSelect: vi.fn(), expanded: false, controls: "fixture-clip-section" }, transcriptAction: { onSelect: vi.fn(), expanded: false, controls: "fixture-transcript-section" }, editorExportsItem: { key: "editor-export-settings", label: "Broadcast & editing exports…", onSelect: vi.fn() }, downloadItems: [], }) }));
 vi.mock("../src/lib/media-collections", async importOriginal => ({
   ...(await importOriginal<typeof import("../src/lib/media-collections")>()),
   listMediaCollections: (...args: unknown[]) => collectionMocks.list(...args),

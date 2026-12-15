@@ -95,7 +95,16 @@ describe("MediaInspector viewer modes", () => {
     expect(within(inspector).queryByRole("button", { name: "Preview" })).not.toBeInTheDocument();
     expect(within(inspector).queryByText("Open original")).not.toBeInTheDocument();
     expect(within(inspector).getByRole("button", { name: "Add to favorites" })).toBeInTheDocument();
-    expect(within(inspector).getByRole("button", { name: "Details" })).toBeInTheDocument();
+    expect(within(inspector).getByRole("button", { name: "Title and description" })).toBeInTheDocument();
+  });
+
+  it("puts Delete from library last, as an open group rather than a disclosure", () => {
+    render(<MediaInspector {...commonProps} docked />);
+    const form = screen.getByRole("complementary", { name: "Asset details" }).querySelector("form")!;
+    const zone = within(form).getByRole("region", { name: "Delete from library" });
+    expect(form.lastElementChild).toBe(zone);
+    expect(within(zone).getByRole("button", { name: "Delete from library" })).toBeVisible();
+    expect(within(form).queryByRole("button", { name: "Delete from library", expanded: false })).toBeNull();
   });
 
   it("puts recorded voiceover details directly after the audio preview", () => {
@@ -106,9 +115,9 @@ describe("MediaInspector viewer modes", () => {
         complete: true, flags: [], duration_seconds: 17, manifestVersion: 1 } };
     render(<MediaInspector {...commonProps} asset={voiceover} getIdToken={async () => "staff-token"} onClose={vi.fn()} />);
     const headings = within(screen.getByRole("complementary", { name: "Asset details" }))
-      .getAllByRole("button", { name: /^(Preview|Voiceover|Details)$/ });
+      .getAllByRole("button", { name: /^(Preview|Voiceover|Title and description)$/ });
     expect(headings.map(heading => heading.getAttribute("aria-label") ?? heading.textContent?.trim()))
-      .toEqual(["Preview", "Voiceover", "Details"]);
+      .toEqual(["Preview", "Voiceover", "Title and description"]);
     expect(screen.getByText("Pat Lee")).toBeVisible();
     expect(screen.getByText("Warm")).toBeVisible();
     expect(screen.getByText("0:17")).toBeVisible();

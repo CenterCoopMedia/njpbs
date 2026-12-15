@@ -1,7 +1,6 @@
 import { originalStatusLabel } from "../lib/video-original";
 import { useVideoOriginalStatus, VideoOriginalStatus } from "../components/media/VideoOriginalStatus";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "../components/media/MediaViewerNavigation";
-import { ActionControl } from "../components/ui/ActionControl";
 import { Menu } from "../components/ui/Menu";
 import { createPortal } from "react-dom";
 import {
@@ -32,6 +31,8 @@ import { VideoMeaningSearch } from "../components/VideoMeaningSearch";
 import { useSourceMediaBulkEditing } from "../components/SourceMediaBulkEditor";
 import { VideoUploadPanel } from "../components/VideoUploadPanel";
 import { VideoReplaceButton } from "../components/media/VideoReplaceButton";
+import { VideoViewerCreateGroups } from "../components/media/VideoViewerCreateGroups";
+import { usePinnedPreview } from "../lib/use-pinned-preview";
 import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
@@ -157,7 +158,6 @@ import {
   readVideoContextWidth,
   stepVideoContextWidth,
   storeVideoContextWidth,
-  tabbableIn,
   videoContextBounds,
   videoPaneMinimumPixels,
   VIDEO_CONTEXT_MAX_PERCENT,
@@ -267,7 +267,6 @@ export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingO
   deleteConfirmationId: string;
   headerTarget: HTMLDivElement | null;
   factsTarget: HTMLSpanElement | null;
-  footerTarget?: HTMLDivElement | null;
 }
 
 export function VideoViewerBody({
@@ -305,11 +304,10 @@ export function VideoViewerBody({
   deleteConfirmationId,
   headerTarget,
   factsTarget,
-  footerTarget,
   sourceLabel,
   collapseFeedback,
 }: VideoViewerBodyProps) {
-  const [workspaceView, setWorkspaceView] = useState<"watch" | "transcript" | "comments">(
+  const [workspaceView, setWorkspaceView] = useState<"watch" | "transcript">(
     initialConfirmDelete || initialClipRange || initialSeek > 0 || asset.viewingCopy?.state !== "ready"
       ? "watch"
       : "transcript",
@@ -318,7 +316,6 @@ export function VideoViewerBody({
   const [contextView, setContextView] = useState<VideoContextView>("details");
   const workspaceId = useId();
   const contextId = `${workspaceId}-context`;
-  const [commentsTarget, setCommentsTarget] = useState<HTMLDivElement | null>(null);
   const commentsBesidePlayer = useMediaQuery(VIDEO_SIDE_BY_SIDE_QUERY);
   const [splitPanesFit, setSplitPanesFit] = useState(true);
   const sideBySide = commentsBesidePlayer && splitPanesFit;
@@ -437,10 +434,7 @@ export function VideoViewerBody({
         ) : null}
       </>
     ),
-    onWorkspacePaneChange: (view) => {
-      setWorkspaceView(view);
-      if (sideBySide && contextView === "comments") setContextView("details");
-    },
+    onWorkspacePaneChange: setWorkspaceView,
     principal,
     onCredentialsDirtyChange: setCredentialsDirty,
     onCredentialsBusyChange: setCredentialsBusy,
@@ -478,16 +472,6 @@ export function VideoViewerBody({
       mounted.current = false;
     };
   }, []);
-  useLayoutEffect(() => {
-    if (!sideBySide && workspaceView === "comments") {
-      setWorkspaceView("watch");
-    } else if (sideBySide && contextView === "comments" && workspaceView === "watch") {
-      setWorkspaceView("comments");
-    } else if (sideBySide && contextView === "comments" && workspaceView === "transcript") {
-      setContextView("details");
-    }
-  }, [contextView, sideBySide, workspaceView]);
-
   useLayoutEffect(() => {
     const workspace = workspaceRef.current;
     const context = workspace?.querySelector<HTMLElement>(".video-viewer-context");
@@ -578,28 +562,14 @@ export function VideoViewerBody({
     updateContextWidth(contextWidthRef.current ?? measuredContextWidth, true);
   }
 
-  // The comments panel sits beside the player, after the production tools and separator
-  // in document order. Keep Tab moving between the Comments tab and its panel. The panel is a
-  // portal of the inspector, so its key events bubble here through the React tree.
-  function onContextKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    if (event.key !== "Tab" || workspaceView !== "comments") return;
-    const tab = workspaceRef.current?.querySelector<HTMLElement>(`[role="tab"][aria-controls="${contextId}-comments"]`);
-    const first = tabbableIn(commentsTarget)[0];
-    if (!tab || !first) return;
-    const next =
-      !event.shiftKey && event.target === tab ? first : event.shiftKey && event.target === first ? tab : null;
-    if (!next) return;
-    event.preventDefault();
-    next.focus();
-  }
-
   function selectWorkspaceView(view: "watch" | "transcript") {
     setWorkspaceView(view);
   }
 
   function selectContextView(view: VideoContextView) {
+    // A context tab changes only its own column; Comments never replaces the transcript (#1490).
     setContextView(view);
-    setWorkspaceView(sideBySide && view === "comments" ? "comments" : "watch");
+    setWorkspaceView("watch");
   }
 
   function rememberPlayback() {
@@ -863,7 +833,7 @@ export function VideoViewerBody({
       label={downloadLabel}
       tooltip={downloadLabel}
       icon="download"
-      variant="primary"
+      variant="secondary"
       showGroupLabels
       fitBelow
       disabled={Boolean(downloading)}
@@ -1016,13 +986,28 @@ export function VideoViewerBody({
       {navigationBlocked ? <LeaveGuardDialog onConfirm={onDiscardNavigation} onCancel={onKeepNavigation} /> : null}
     </>
   );
+  const replaceAction =
+    canReplace && canEditMetadata && principal?.id ? (
+      <VideoReplaceButton
+        asset={asset}
+        userId={principal.id}
+        canReplace={canEditMetadata}
+        disabled={
+          dirty || detailsSaving || transcriptSaving || credentialsBusy || productionBusy || Boolean(downloading)
+        }
+        getIdToken={getIdToken}
+        onUpdated={onUpdated}
+        onBusyChange={setReplacementBusy}
+      />
+    ) : null;
+  const pinPreview = usePinnedPreview();
   const details = (
     <VideoDetailsInspector
+      fileActions={hasTranscriptPane ? replaceAction : undefined}
       collapseFeedback={collapseFeedback}
       contextual={hasTranscriptPane}
       contextId={contextId}
       contextView={contextView}
-      commentsTarget={hasTranscriptPane && sideBySide && workspaceView === "comments" ? commentsTarget : undefined}
       onContextViewChange={hasTranscriptPane ? selectContextView : undefined}
       onDetailsRequested={hasTranscriptPane ? () => selectContextView("details") : undefined}
       asset={asset}
@@ -1032,7 +1017,6 @@ export function VideoViewerBody({
       deleteConfirmationId={deleteConfirmationId}
       disabled={transcriptSaving || credentialsBusy}
       feedback={feedback}
-      footerTarget={footerTarget}
       getIdToken={getIdToken}
       hasOtherDirty={transcriptDirty || credentialsDirty}
       initialConfirmDelete={initialConfirmDelete}
@@ -1104,7 +1088,7 @@ export function VideoViewerBody({
           <ViewerTabs
             className="video-workspace-tabs viewer-tabs"
             label="Video workspace"
-            value={workspaceView === "comments" ? "watch" : workspaceView}
+            value={workspaceView}
             items={[
               { value: "watch", label: "Watch & details", panelId: `${workspaceId}-watch` },
               { value: "transcript", label: "Transcript", panelId: `${workspaceId}-transcript` },
@@ -1116,42 +1100,18 @@ export function VideoViewerBody({
             id={`${workspaceId}-watch`}
             role="tabpanel"
             aria-label="Watch & details"
-            onKeyDown={onContextKeyDown}
             onFocusCapture={(event) => {
               if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("watch");
             }}
           >
-            <div className="video-viewer-preview">
+            <div className="video-viewer-preview" ref={pinPreview}>
               {preview}
               <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
             </div>
             <div className="video-viewer-context-content">
+              <VideoViewerCreateGroups production={production} />
               {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
               {details}
-              {canReplace && canEditMetadata && principal?.id ? (
-                <div hidden={contextView !== "details"}>
-                  <VideoReplaceButton
-                    asset={asset}
-                    userId={principal.id}
-                    canReplace={canEditMetadata}
-                    disabled={
-                      dirty ||
-                      detailsSaving ||
-                      transcriptSaving ||
-                      credentialsBusy ||
-                      productionBusy ||
-                      Boolean(downloading)
-                    }
-                    getIdToken={getIdToken}
-                    onUpdated={onUpdated}
-                    onBusyChange={setReplacementBusy}
-                  />
-                </div>
-              ) : null}
-              <div className="video-viewer-production" data-viewer-keys="off">
-                {production.actions}
-                {production.content}
-              </div>
             </div>
           </section>
           <div
@@ -1178,14 +1138,12 @@ export function VideoViewerBody({
               id={`${workspaceId}-transcript`}
               role="tabpanel"
               aria-label="Transcript"
-              hidden={workspaceView === "comments"}
               onFocusCapture={(event) => {
                 if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("transcript");
               }}
             >
               {production.transcriptPane}
             </div>
-            <div className="video-viewer-comments-host" hidden={workspaceView !== "comments"} ref={setCommentsTarget} />
           </section>
         </div>
       ) : (
@@ -1218,7 +1176,6 @@ export function VideoPreview({
   const deleteConfirmationId = useId();
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const [factsTarget, setFactsTarget] = useState<HTMLSpanElement | null>(null);
-  const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1339,7 +1296,6 @@ export function VideoPreview({
       headerNavigation={navigation}
       headerFacts={<span ref={setFactsTarget} />}
       headerActions={<div className="media-preview-header-slot" ref={setHeaderTarget} />}
-      footerActions={<div className="media-viewer-footer-slot" ref={setFooterTarget} />}
       onFrameKeyDown={(event) => {
         const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
         if (keyOwner !== event.currentTarget) return;
@@ -1371,7 +1327,6 @@ export function VideoPreview({
           deleteConfirmationId={deleteConfirmationId}
           headerTarget={headerTarget}
           factsTarget={factsTarget}
-          footerTarget={footerTarget}
           onDirtyChange={setDirty}
           onSavingChange={setSaving}
           onBusyChange={setBusy}

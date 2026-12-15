@@ -9,14 +9,13 @@ for (const coarse of [false, true]) {
       test(`${width}px keeps one Close, native Save and the actual navigation owner`, async ({ page }) => {
         const requests = await openMediaRefinement(page, width);
         const header = page.locator(".component-editor-dialog-header");
-        const save = header.getByRole("button", { name: "Save details", exact: true });
+        // #1490: Save details lives in the Save changes group of the details, not in the header.
+        const save = page.locator(".ui-action-group", { has: page.getByRole("heading", { name: "Save changes", includeHidden: true }) }).getByRole("button", { name: "Save details", exact: true, includeHidden: true });
         const close = page.getByRole("button", { name: "Close", exact: true });
         await expect(close).toHaveCount(1);
-        await expect(save).toBeVisible();
+        await expect(header.getByRole("button", { name: "Save details", exact: true })).toHaveCount(0);
+        await expect(save).toHaveCount(1);
         await expect(save).toBeDisabled();
-        const target = (await save.boundingBox())!;
-        expect(target.height).toBe(coarse ? 44 : 36);
-        expect(target.width).toBe(coarse ? 44 : 36);
         expect((await header.boundingBox())!.height).toBeLessThanOrEqual(80);
         const footer = page.locator(".component-editor-dialog-footer");
         expect((await footer.boundingBox())!.height).toBe(28);
@@ -38,7 +37,7 @@ for (const coarse of [false, true]) {
         if (width < 781) {
           const bookmarks = header.getByRole("button", { name: "Bookmarks", exact: true });
           const more = header.getByRole("button", { name: "More preview actions", exact: true });
-          const controls = await Promise.all([save, download, bookmarks, more, close].map(control => control.boundingBox()));
+          const controls = await Promise.all([download, bookmarks, more, close].map(control => control.boundingBox()));
           for (let index = 1; index < controls.length; index++) {
             expect(controls[index]!.x).toBeGreaterThanOrEqual(controls[index - 1]!.x + controls[index - 1]!.width);
             expect(Math.abs(controls[index]!.y - controls[0]!.y)).toBeLessThan(1);
@@ -200,7 +199,8 @@ test.describe('coarse enlarged Text frame', () => {
       .every(element => { const box = element.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.width >= 44 && box.height >= 44; }));
     await expect.poll(controlsFit).toBe(true);
     expect(await header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await expect(header.getByRole('button', { name: 'Save details', exact: true })).toContainText('Save');
+    await expect(header.getByRole('button', { name: 'Save details', exact: true })).toHaveCount(0);
+    await expect(page.locator('.ui-action-group', { has: page.getByRole('heading', { name: 'Save changes', includeHidden: true }) }).getByRole('button', { name: 'Save details', exact: true, includeHidden: true })).toContainText('Save details');
     await expect(header.getByRole('button', { name: 'Bookmarks', exact: true })).toBeVisible();
     const more = header.getByRole('button', { name: 'More preview actions', exact: true });
     await more.click();
@@ -263,8 +263,9 @@ for (const width of [320, 390]) {
         await page.evaluate(async () => { await document.fonts.ready; });
       }
       const header = page.locator('.component-editor-dialog-header');
-      const save = header.getByRole('button', { name: 'Save details', exact: true });
-      await expect(save.locator('.async-action-label')).toContainText('Save');
+      await expect(header.getByRole('button', { name: 'Save details', exact: true })).toHaveCount(0);
+      const save = page.locator('.ui-action-group', { has: page.getByRole('heading', { name: 'Save changes', includeHidden: true }) }).getByRole('button', { name: 'Save details', exact: true, includeHidden: true });
+      await expect(save.locator('.async-action-label')).toContainText('Save details');
       await expect.poll(async () => header.locator('button').evaluateAll(elements => elements
         .filter(element => element.getClientRects().length)
         .every(element => { const box = element.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; }))).toBe(true);

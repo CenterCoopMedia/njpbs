@@ -421,8 +421,11 @@
 }
 
 /* A bounded reader in the video viewer; the shared passage rows stay unchanged. */
+/* In the video viewer pane the reading column is the one scroll owner (#1490, audit class 3): the
+   tools panel and the passage list push content down instead of scrolling in a box, and the
+   Save/Cancel bar stays at the bottom of the column while a passage is edited. */
 .transcript-workspace[data-pane] {
-  flex: 1;
+  display: block;
   margin: 0;
   padding: 0;
   border: 0;
@@ -483,8 +486,6 @@
 }
 .transcript-workspace[data-pane] .transcript-tools[open] {
   grid-column: 1 / -1;
-  max-height: 35dvh;
-  overflow-y: auto;
 }
 .transcript-workspace[data-pane] .transcript-coverage {
   margin: 0;
@@ -500,9 +501,9 @@
   font-size: var(--cms-font-xs);
 }
 .transcript-workspace[data-pane] .transcript-passages {
-  flex: 1 1 0;
-  min-block-size: 8rem;
+  min-block-size: 0;
   max-block-size: none;
+  overflow: visible;
 }
 .transcript-workspace[data-pane] .transcript-page-footer[hidden] {
   display: none;
@@ -513,13 +514,12 @@
   padding: var(--cms-space-2) var(--cms-space-3);
   font-size: var(--cms-font-xs);
 }
-.transcript-workspace[data-pane][data-mode="speakers"] {
-  overflow-y: auto;
-}
-.transcript-workspace[data-pane][data-mode="speakers"] .transcript-passages {
-  flex: none;
-  min-block-size: 12rem;
-  max-block-size: 40dvh;
+.transcript-workspace[data-pane] .transcript-edit-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: var(--cms-border-width) solid var(--cms-line);
+  background: var(--cms-surface-chrome);
 }
 @media (max-width: 780px) {
   .transcript-workspace[data-pane] .transcript-command-bar h3 {
@@ -527,22 +527,6 @@
   }
   .transcript-workspace[data-pane] .transcript-command-bar > label {
     min-width: 6rem;
-  }
-}
-@media (max-height: 35rem) {
-  .transcript-workspace[data-pane] {
-    flex: none;
-    min-height: 100%;
-    overflow: visible;
-  }
-  .transcript-workspace[data-pane] .transcript-passages {
-    flex: none;
-    min-block-size: 12rem;
-    max-block-size: 45dvh;
-  }
-  .transcript-workspace[data-pane] .transcript-tools[open] {
-    max-height: none;
-    overflow: visible;
   }
 }
 

@@ -1,0 +1,44 @@
+// The video viewer pins its player at the top of the Watch & details column (#1490, one scroll
+// per column). With enlarged text or a short window the pinned block can fill most of the
+// column and cover the controls under it, so the pin is dropped while the player block is more
+// than 70% of the column's height (a laptop window is about 50 to 60%). The decision follows measured size only, never a timer.
+// Chrome scrolls a focused control into view only when it is outside the column, so a control
+// under the pinned player or the sticky context tabs would keep focus out of sight. A focusin
+// check moves it out from under them (WCAG 2.4.11).
+import { useCallback, useRef } from "react";
+
+const MAX_PINNED_SHARE = 0.7;
+
+export function usePinnedPreview() {
+  const cleanup = useRef<(() => void) | null>(null);
+  return useCallback((preview: HTMLElement | null) => {
+    cleanup.current?.();
+    cleanup.current = null;
+    const column = preview?.parentElement;
+    if (!preview || !column || typeof ResizeObserver !== "function") return;
+    const update = () => {
+      const unpinned = preview.offsetHeight > column.clientHeight * MAX_PINNED_SHARE;
+      preview.toggleAttribute("data-unpinned", unpinned);
+      // scrollIntoView stops below the pinned player instead of under it.
+      column.style.setProperty("--video-viewer-pinned-height", unpinned ? "0px" : `${preview.offsetHeight}px`);
+    };
+    const reveal = (event: FocusEvent) => {
+      const { top, bottom } = (event.target as HTMLElement).getBoundingClientRect();
+      const covers = [preview, column.querySelector<HTMLElement>(".video-context-tabs")]
+        .filter((cover): cover is HTMLElement => Boolean(cover) && !cover!.contains(event.target as Node))
+        .map((cover) => cover.getBoundingClientRect())
+        .filter((rect) => rect.top < bottom);
+      const covered = Math.max(0, ...covers.map((rect) => rect.bottom - top));
+      if (covered > 0) column.scrollTop -= covered;
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(preview);
+    observer.observe(column);
+    column.addEventListener("focusin", reveal);
+    update();
+    cleanup.current = () => {
+      observer.disconnect();
+      column.removeEventListener("focusin", reveal);
+    };
+  }, []);
+}

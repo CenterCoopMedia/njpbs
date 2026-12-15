@@ -3165,7 +3165,7 @@ describe("MediaRoute", () => {
   it("collapses and remembers details sections without making a request", async () => {
     renderRoute("/media/images?selected=asset-one");
     const inspector = await screen.findByRole("complementary", { name: "Asset details" });
-    const details = within(inspector).getByRole("button", { name: "Details" });
+    const details = within(inspector).getByRole("button", { name: "Title and description" });
     const calls = [mocks.list.mock.calls.length, mocks.update.mock.calls.length, mocks.setFavorite.mock.calls.length];
 
     fireEvent.click(details);
@@ -3173,7 +3173,7 @@ describe("MediaRoute", () => {
     fireEvent.click(within(inspector).getByRole("button", { name: "Close details" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Studio control room, image/ }));
 
-    expect(within(await screen.findByRole("complementary", { name: "Asset details" })).getByRole("button", { name: "Details" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(await screen.findByRole("complementary", { name: "Asset details" })).getByRole("button", { name: "Title and description" })).toHaveAttribute("aria-expanded", "false");
     expect([mocks.list.mock.calls.length, mocks.update.mock.calls.length, mocks.setFavorite.mock.calls.length]).toEqual(calls);
   });
 
@@ -5462,14 +5462,13 @@ describe("MediaRoute images grid", () => {
     await waitFor(() => expect(confirm).toHaveFocus());
     expect(mocks.remove).not.toHaveBeenCalled();
 
-    const section = screen.getByRole("button", { name: "Delete from library" });
-    fireEvent.click(section);
-    expect(section).toHaveAttribute("aria-expanded", "false");
+    const zone = screen.getByRole("region", { name: "Delete from library" });
+    expect(zone).toContainElement(confirm);
+    expect(within(zone).queryByRole("button", { expanded: false })).toBeNull();
     openControl("Studio control room").focus();
     fireEvent.contextMenu(tile("Studio control room").querySelector(".media-tile-thumb") as HTMLElement);
     fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete from library" }));
 
-    await waitFor(() => expect(section).toHaveAttribute("aria-expanded", "true"));
     await waitFor(() => expect(confirm).toHaveFocus());
   });
 

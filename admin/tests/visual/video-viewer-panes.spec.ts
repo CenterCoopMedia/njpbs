@@ -15,7 +15,7 @@ async function settle(page: Page) {
 }
 
 for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
-  test(`${width}px gives the mounted workspace a bounded reader and reachable paging`, async ({ page }) => {
+  test(`${width}px gives each workspace column one scroll and keeps paging reachable`, async ({ page }) => {
     const requests = await openMediaRefinement(page, width);
     await page.setViewportSize({ width, height });
     await settle(page);
@@ -30,9 +30,16 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
         const r = row.getBoundingClientRect();
         return r.top >= box.top && r.bottom <= box.bottom;
       }).length;
+      // #1490 one scroll per column: the columns scroll, nothing inside them scrolls on its own.
+      const innerScrollers = [context, reading].flatMap(column => [...column.querySelectorAll<HTMLElement>("*")]
+        .filter(node => ["auto", "scroll"].includes(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1)
+        .map(node => node.className));
       return { height: box.height, visibleRows, font: getComputedStyle(element.querySelector(".transcript-passage")!).fontSize,
         overflow: element.scrollWidth > element.clientWidth + 1,
         parentOverflow: editor.scrollHeight > editor.clientHeight + 1,
+        listScrolls: element.scrollHeight > element.clientHeight + 1,
+        innerScrollers,
+        columnsScroll: [context, reading].map(column => getComputedStyle(column).overflowY),
         siblings: context.parentElement === reading.parentElement,
         leftFraction: context.getBoundingClientRect().width / workspace.getBoundingClientRect().width,
         commandsOutsideList: !element.contains(editor.querySelector(".transcript-command-bar")),
@@ -41,9 +48,11 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
     expect(geometry.siblings).toBe(true);
     expect(geometry.overflow).toBe(false);
     expect(geometry.parentOverflow).toBe(false);
+    expect(geometry.listScrolls).toBe(false);
+    expect(geometry.innerScrollers).toEqual([]);
+    expect(geometry.columnsScroll).toEqual(["auto", "auto"]);
     expect(geometry.commandsOutsideList && geometry.pagerBelowList).toBe(true);
     expect(geometry.font).toBe("15px");
-    expect(geometry.height).toBeGreaterThan(width >= 1280 ? 500 : 260);
     if (width >= 1280) {
       expect(geometry.leftFraction).toBeCloseTo(width >= 1800 ? 0.32 : 0.35, 2);
       await expect(page.locator("video")).toBeInViewport();
@@ -52,10 +61,18 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
       await expect(page.getByRole("tab", { name: "Transcript", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(page.locator("video")).toBeHidden();
     }
-    await expect(page.getByRole("button", { name: "Load more transcript", exact: true })).toBeInViewport();
     const oldPlayerBox = await page.locator("video").boundingBox();
-    await list.evaluate(element => { element.scrollTop = 700; });
-    if (width >= 1280) expect(await page.locator("video").boundingBox()).toEqual(oldPlayerBox);
+    const loadMore = page.getByRole("button", { name: "Load more transcript", exact: true });
+    await loadMore.scrollIntoViewIfNeeded();
+    await expect(loadMore).toBeInViewport();
+    expect(await page.locator(".video-viewer-reading").evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    if (width >= 1280) {
+      expect(await page.locator("video").boundingBox()).toEqual(oldPlayerBox);
+      // The player stays pinned while the left column scrolls under it.
+      await page.locator(".video-viewer-context").evaluate(element => { element.scrollTop = 400; });
+      await settle(page);
+      expect((await page.locator("video").boundingBox())!.y).toBeCloseTo(oldPlayerBox!.y, 0);
+    }
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(page.getByRole("searchbox", { name: "Search loaded transcript" })).toBeFocused();
     await expect(page.getByRole("listitem", { name: /^Passage 51:/ })).toBeVisible();
@@ -63,7 +80,7 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
   });
 }
 
-test("desktop comments replace the transcript beside the player and the divider resizes both panes", async ({ page }) => {
+test("desktop comments open in the left column beside the transcript and the divider resizes both panes", async ({ page }) => {
   await page.addInitScript(() => localStorage.removeItem("cms.video-viewer.context-width"));
   await openMediaRefinement(page, 1280);
   const workspace = page.locator(".video-viewer-workspace");
@@ -111,14 +128,15 @@ test("desktop comments replace the transcript beside the player and the divider 
   await page.getByRole("tab", { name: "Comments", exact: true }).click();
   const comments = page.getByRole("tabpanel", { name: "Comments", exact: true });
   await expect(comments).toBeVisible();
-  expect(await comments.evaluate(element => Boolean(element.closest(".video-viewer-reading")))).toBe(true);
+  // #1490: a left tab changes only the left column; the transcript stays in view beside it.
+  expect(await comments.evaluate(element => Boolean(element.closest(".video-viewer-context")))).toBe(true);
   await expect(page.locator("video")).toBeInViewport();
-  await expect(page.getByRole("tabpanel", { name: "Transcript", exact: true })).toBeHidden();
+  await expect(page.getByRole("tabpanel", { name: "Transcript", exact: true })).toBeVisible();
 
   const commentsTab = page.getByRole("tab", { name: "Comments", exact: true });
   await commentsTab.focus();
   await page.keyboard.press("Tab");
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".video-viewer-comments-host")))).toBe(true);
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest("[role=tabpanel][aria-label=Comments]")))).toBe(true);
   await page.keyboard.press("Shift+Tab");
   await expect(commentsTab).toBeFocused();
 
@@ -142,7 +160,7 @@ test("desktop comments replace the transcript beside the player and the divider 
   await expect(divider).toBeVisible();
   await expect(draft).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem("cms.video-viewer.context-width"))).toBe(savedWidth);
-  expect(await comments.evaluate(element => Boolean(element.closest(".video-viewer-reading")))).toBe(true);
+  expect(await comments.evaluate(element => Boolean(element.closest(".video-viewer-context")))).toBe(true);
 
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   await expect(workspace).toHaveAttribute("data-stacked", "true");
@@ -252,15 +270,18 @@ test("phone seek and continuous clip selection reveal the existing player and cl
   expect(requests.some(endpoint => endpoint.startsWith("cmsRequest"))).toBe(false);
 });
 
-test("native header validation reveals the mounted title from the phone transcript", async ({ page }) => {
+test("native validation from the Save changes group reveals the mounted title on a phone", async ({ page }) => {
   const requests = await openMediaRefinement(page, 390);
   await watch(page);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await title.fill("");
-  await read(page);
-  await page.getByRole("button", { name: "Save details", exact: true }).click();
+  await page.getByRole("button", { name: "Title and description", exact: true }).click();
+  await expect(title).toBeHidden();
+  await page.getByRole("region", { name: "Save changes", exact: true })
+    .getByRole("button", { name: "Save details", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Watch & details", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
   expect(requests.some(endpoint => /cmsUpdateSourceMedia/.test(endpoint))).toBe(false);
 });
 
@@ -454,7 +475,7 @@ test("a dirty-close notice retains the phone transcript view and correction afte
 });
 
 for (const width of [1280, 390]) {
-  test(`header metadata conflicts stay visible outside both panes at ${width}px`, async ({ page }) => {
+  test(`metadata conflicts stay visible outside both panes at ${width}px`, async ({ page }) => {
     await openMediaRefinement(page, width);
     await watch(page);
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("A local draft that conflicts");
@@ -470,8 +491,10 @@ for (const width of [1280, 390]) {
       await pending;
       await route.fulfill({ status: 409, json: { error: "The saved video changed", current } });
     });
-    await page.getByRole("button", { name: "Save details", exact: true }).click();
+    // Save sits in the Save changes group; the result shows in the frame notices, outside both panes.
+    await page.getByRole("region", { name: "Save changes", exact: true }).getByRole("button", { name: "Save details", exact: true }).click();
     await expect.poll(() => requested).toBe(true);
+    await page.getByRole("tab", { name: "Comments", exact: true }).click();
     await read(page);
     finish();
     const notices = page.locator(".media-dialog-notices");
@@ -481,6 +504,7 @@ for (const width of [1280, 390]) {
     if (width === 390) await expect(page.getByRole("tab", { name: "Transcript", exact: true })).toHaveAttribute("aria-selected", "true");
     await reload.click();
     await watch(page);
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Newer server title");
     await expect(notices.getByRole("button", { name: "Reload details", exact: true })).toHaveCount(0);
   });
@@ -539,19 +563,19 @@ for (const width of [390, 1280]) {
   });
 }
 
-test("valid header metadata save preserves the active phone pane and context", async ({ page }) => {
+test("a valid phone metadata save confirms outside the panes and keeps the active pane and context", async ({ page }) => {
   await openMediaRefinement(page, 390);
   await watch(page);
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Saved from the transcript view");
-  await page.getByRole("tab", { name: "Comments", exact: true }).click();
-  await read(page);
   await page.route("**/cmsUpdateSourceMediaMetadata", route => route.fulfill({ json: { success: true, asset: {
     id: "media-frame-interview", sourceId: "video-library", kind: "video", version: 2,
     name: "Saved from the transcript view", originalName: "interview-master.mp4", mimeType: "video/mp4", sizeBytes: 1024,
     preview: "browser", tags: ["interview"], rightsStatus: "complete", description: null, license: null, credit: null,
     createdAt: null, updatedAt: null, viewingCopy: { state: "ready", width: 640, height: 360, durationSeconds: 5400, sizeBytes: 1024 },
   } } }));
-  await page.getByRole("button", { name: "Save details", exact: true }).click();
+  await page.getByRole("region", { name: "Save changes", exact: true }).getByRole("button", { name: "Save details", exact: true }).click();
+  await page.getByRole("tab", { name: "Comments", exact: true }).click();
+  await read(page);
   await expect(page.locator(".media-dialog-notices").getByText("Video details saved.", { exact: true })).toBeInViewport();
   await expect(page.getByRole("tab", { name: "Transcript", exact: true })).toHaveAttribute("aria-selected", "true");
   await watch(page);
@@ -566,3 +590,49 @@ test("a phone link to a video time opens the visible player at that moment", asy
   await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBe(12);
   expect(requests.some(endpoint => endpoint.startsWith("cmsRequest"))).toBe(false);
 });
+
+for (const [width, height] of [[1280, 800], [1024, 768]]) {
+  test(`${width}px Clip opens its panel below the pinned player, not under it`, async ({ page }) => {
+    await openMediaRefinement(page, width);
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    await page.getByRole("region", { name: "Clip or transcribe", exact: true }).getByRole("button", { name: "Clip", exact: true }).click();
+    await settle(page);
+    const geometry = await page.evaluate(() => {
+      const preview = document.querySelector<HTMLElement>(".video-viewer-preview")!;
+      const focused = document.activeElement as HTMLElement;
+      return { pinned: !preview.hasAttribute("data-unpinned"), previewBottom: preview.getBoundingClientRect().bottom,
+        focusTop: focused.getBoundingClientRect().top, inContext: Boolean(focused.closest(".video-viewer-context")) };
+    });
+    expect(geometry.pinned).toBe(true);
+    expect(geometry.inContext).toBe(true);
+    expect(geometry.focusTop).toBeGreaterThanOrEqual(geometry.previewBottom - 1);
+    // Scrolled down, the sticky context tabs sit below the pinned player, not under it.
+    await page.locator(".video-viewer-context").evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await settle(page);
+    const tabs = await page.evaluate(() => ({
+      previewBottom: document.querySelector<HTMLElement>(".video-viewer-preview")!.getBoundingClientRect().bottom,
+      tabsTop: document.querySelector<HTMLElement>(".video-context-tabs")!.getBoundingClientRect().top,
+    }));
+    expect(tabs.tabsTop).toBeGreaterThanOrEqual(tabs.previewBottom - 1);
+    // A field reached by Tab from below scrolls out from under the sticky tabs (WCAG 2.4.11).
+    const parkedTop = await page.locator(".video-viewer-context").evaluate(column => {
+      const tabs = column.querySelector<HTMLElement>(".video-context-tabs")!;
+      column.scrollTop = 0;
+      const panel = document.getElementById(tabs.querySelector("[aria-selected='true']")!.getAttribute("aria-controls")!)!;
+      const target = [...panel.querySelectorAll<HTMLElement>(":is(input, select, textarea):not(:disabled)")]
+        .find(element => element.checkVisibility() && element.getBoundingClientRect().top > tabs.getBoundingClientRect().bottom + 40)!;
+      target.dataset.parked = "";
+      // Park the field right under the stuck tabs.
+      const stuckTop = column.getBoundingClientRect().top + parseFloat(getComputedStyle(tabs).top);
+      column.scrollTop += target.getBoundingClientRect().top - stuckTop;
+      return target.getBoundingClientRect().top;
+    });
+    const tabsBox = (await page.locator(".video-context-tabs").boundingBox())!;
+    expect(parkedTop).toBeLessThan(tabsBox.y + tabsBox.height);
+    await page.locator("[data-parked]").focus();
+    await expect(page.locator("[data-parked]")).toBeFocused();
+    const fieldBox = (await page.locator("[data-parked]").boundingBox())!;
+    expect(fieldBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
+  });
+}

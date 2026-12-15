@@ -16,7 +16,6 @@ for (const width of [1280, 390]) {
     await expect(restore).toHaveCount(0);
     await expect(check).toBeFocused();
     expect(requests.filter(endpoint => endpoint === "cmsSourceMediaOriginal")).toHaveLength(2);
-    await expect(page.getByRole("button", { name: "Save details", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.route("**/cmsSourceMediaOriginal", route => route.fulfill({ json: { success: true,
       original: { state: "restored", archiveTier: null, checkedAt: "2026-10-17T18:00:00Z" } } }));
@@ -24,6 +23,14 @@ for (const width of [1280, 390]) {
     await expect(page.locator(".media-dialog-notices")).toContainText("Original restored");
     await expect(check).toBeFocused();
     if (await transcript.isVisible()) await expect(transcript).toHaveAttribute("aria-selected", "true");
+    // At phone width the Transcript tab is open and the Watch & details pane is not shown; Save is reached from that tab.
+    const watch = page.getByRole("tab", { name: "Watch & details", exact: true });
+    if (await watch.isVisible()) await watch.click();
+    const save = page.locator(".ui-action-group", { has: page.getByRole("heading", { name: "Save changes" }) })
+      .getByRole("button", { name: "Save details", exact: true });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeVisible();
+    await expect(save).toBeInViewport();
   });
 }
 

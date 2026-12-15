@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "One scroll in each column of the video viewer",
+  "body": "In the video viewer, the Watch & details column and the transcript column each scroll as a whole, with the player pinned at the top, so the clip panel, transcript tools and long comments no longer sit in small scroll boxes. Clip and Transcribe sit under their own heading, Save details is in a Save changes group at the end of the details, and Delete from library comes last, after Save. Photo details show Delete from library the same way, and sections in both viewers open and close with the same style.",
+  "prs": []
+}

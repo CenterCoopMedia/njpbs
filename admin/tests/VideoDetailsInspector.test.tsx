@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   VideoDetailsInspector,
@@ -191,4 +191,18 @@ it("reveals Comments for repeated activation of the same marker", async () => {
   view.rerender(<VideoDetailsInspector {...props} commentTiming={{ ...timing, navigationRequest: 2 }} />);
   await waitFor(() => expect(screen.getByRole("tab", { name: "Comments" })).toHaveAttribute("aria-selected", "true"));
   expect(updateSourceMediaMetadata).not.toHaveBeenCalled();
+});
+
+it("orders the contextual Details tab as fields, file actions, the Save changes group, then Delete last", async () => {
+  render(<VideoDetailsInspector asset={asset} contextual canDelete canEditMetadata deleteConfirmationId="delete-video"
+    getIdToken={async () => "fixture-token"} onDeleted={vi.fn()} onDirtyChange={vi.fn()} onSavingChange={vi.fn()}
+    onUpdated={vi.fn()} fileActions={<button type="button">Replace video</button>} />);
+  const panel = await screen.findByRole("tabpanel", { name: "Details" });
+  const save = within(panel).getByRole("region", { name: "Save changes" });
+  const remove = within(panel).getByRole("region", { name: "Delete from library" });
+  expect(within(save).getByRole("button", { name: "Save details" })).toBeInTheDocument();
+  expect(panel.lastElementChild).toBe(remove);
+  const replace = within(panel).getByRole("button", { name: "Replace video" });
+  expect(replace.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: "Delete from library", expanded: false })).toBeNull();
 });

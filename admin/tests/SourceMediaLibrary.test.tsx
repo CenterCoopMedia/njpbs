@@ -68,6 +68,8 @@ vi.mock("../src/components/VideoProductionTools", async () => {
       actions: <button type="button">Production action</button>,
       editorExportsItem: { key: "editor-export-settings", label: "Broadcast & editing exports…", onSelect: vi.fn() }, downloadItems: [],
       onTimeUpdate: vi.fn(),
+      clipAction: { onSelect: () => setClipOpen(true), expanded: clipOpen, controls: "test-clip-section" },
+      transcriptAction: { onSelect: () => setTranscriptOpen(true), expanded: transcriptOpen, controls: "test-transcript-section" },
     };
   } };
 });
@@ -1666,11 +1668,11 @@ describe("private video library", () => {
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
     const title = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(title, { target: { value: "" } });
-    fireEvent.click(within(videoInspector()).getByRole("button", { name: "Details" }));
-    expect(within(videoInspector()).getByRole("button", { name: "Details" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(within(videoInspector()).getByRole("button", { name: "Title and description" }));
+    expect(within(videoInspector()).getByRole("button", { name: "Title and description" })).toHaveAttribute("aria-expanded", "false");
 
     fireEvent.invalid(title);
-    await waitFor(() => expect(within(videoInspector()).getByRole("button", { name: "Details" })).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() => expect(within(videoInspector()).getByRole("button", { name: "Title and description" })).toHaveAttribute("aria-expanded", "true"));
     await waitFor(() => expect(title).toHaveFocus());
     expect(updateSourceMediaMetadata).not.toHaveBeenCalled();
   });
@@ -1734,7 +1736,7 @@ describe("private video library", () => {
     };
 
     expect(within(inspector).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
-      "Details", "RightsNeeds review", "Tags1", "File information", "Delete from library",
+      "Title and description", "RightsNeeds review", "Tags1", "File information", "Save changes", "Delete from library",
     ]);
     fireEvent.click(within(inspector).getByRole("tab", { name: "Comments" }));
     expect(within(inspector).getByRole("heading", { name: "Staff comments" })).toBeInTheDocument();
@@ -1754,12 +1756,15 @@ describe("private video library", () => {
 
     fireEvent.change(within(inspector).getByRole("combobox", { name: "Tags" }), { target: { value: "" } });
     fireEvent.change(within(inspector).getByRole("textbox", { name: "Title" }), { target: { value: "Saved title" } });
-    // #3552 moves the same native submit control into the shared media header.
+    // #1490: Save details sits in the labelled Save changes group, and Delete comes after it.
     const save = screen.getByRole("button", { name: "Save details" });
-    expect(save.closest(".component-editor-dialog-header")).not.toBeNull();
-    expect(save.closest(".component-editor-dialog-footer")).toBeNull();
+    const saveGroup = within(inspector).getByRole("region", { name: "Save changes" });
+    expect(saveGroup).toContainElement(save);
+    expect(save.closest(".component-editor-dialog-header")).toBeNull();
     const titleInput = within(inspector).getByRole("textbox", { name: "Title" }) as HTMLInputElement;
-    expect(save).toHaveAttribute("form", titleInput.form!.id);
+    expect((save as HTMLButtonElement).form).toBe(titleInput.form);
+    const zones = within(inspector).getAllByRole("region").map((region) => region.getAttribute("aria-labelledby") && region.querySelector("h3")?.textContent);
+    expect(zones.slice(-2)).toEqual(["Save changes", "Delete from library"]);
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(updateSourceMediaMetadata).toHaveBeenCalledTimes(1));
     expect(listSourceMedia).toHaveBeenCalledTimes(initial.list);
@@ -2921,7 +2926,7 @@ describe("video library grid", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete from library" }));
     expect(await screen.findByRole("dialog", { name: "News update" })).toBeInTheDocument();
     const confirmation = screen.getByRole("group", { name: "Confirm video deletion" });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Delete from library" })).toHaveAttribute("aria-expanded", "true"));
+    expect(screen.getByRole("region", { name: "Delete from library" })).toContainElement(confirmation);
     expect(confirmation.closest("[hidden]")).toBeNull();
     await waitFor(() => expect(confirmation).toHaveFocus());
     expect(localStorage.getItem("cms.inspector.video.section.delete")).toBe("closed");

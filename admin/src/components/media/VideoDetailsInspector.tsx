@@ -1,17 +1,16 @@
-import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
+import { ActionGroup, DangerZone } from "../ui/ActionGroup";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import type { Token } from "../ui/TokenInput";
 import { MediaTagInput } from "./MediaTagInput";
 import { AsyncActionButton, Button, InlineMessage, TextInput, Textarea } from "../ui/Primitives";
-import { MediaDialogContext, MediaDialogNotice } from "../../context/MediaDialogContext";
-import { useControlPresentation } from "../../context/ControlPresentationContext";
-import { Icon } from "../ui/Icon";
 import { HttpError } from "../../lib/functions";
 import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
+import { MediaDialogNotice } from "../../context/MediaDialogContext";
+import { mediaLabels } from "../../lib/media-labels";
 import { mediaVideosPath } from "../../lib/routes";
 import { videoTime } from "../../lib/video-production";
 import { useMediaFeedback, type MediaFeedback } from "../../lib/use-media-feedback";
@@ -21,6 +20,7 @@ import { MediaFeedbackSections, type CommentTiming } from "./MediaFeedbackSectio
 import { ViewerTabs } from "./ViewerTabs";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./VideoDetailsInspector.css";
+import "./MediaViewerFrame.css";
 
 export interface VideoDetailsEditableValues {
   name: string;
@@ -94,9 +94,9 @@ export function VideoDetailsInspector({
   deleteConfirmationId,
   disabled = false,
   favoriteControl,
+  fileActions,
   feedback: sharedFeedback,
   collapseFeedback,
-  footerTarget,
   getIdToken,
   hasOtherDirty = false,
   initialConfirmDelete = false,
@@ -127,11 +127,11 @@ export function VideoDetailsInspector({
   deleteConfirmationId: string;
   disabled?: boolean;
   favoriteControl?: ReactNode;
+  /** File actions, such as Replace video, shown with the file facts and before the Save group. */
+  fileActions?: ReactNode;
   /** Feedback loaded by the viewer, so the player timeline and this list share one state. */
   feedback?: MediaFeedback;
   collapseFeedback?: boolean;
-  /** Stable full-viewer action slot; the media frame places it in the header. */
-  footerTarget?: HTMLElement | null;
   getIdToken: () => Promise<string>;
   hasOtherDirty?: boolean;
   initialConfirmDelete?: boolean;
@@ -212,8 +212,9 @@ export function VideoDetailsInspector({
   }, [deleting, feedback.pending, onSavingChange, saving]);
   const focusDeleteConfirmation = useCallback(() => deleteConfirmation.current?.focus(), []);
   useEffect(() => {
-    if (confirmDelete && !initialConfirmDelete) focusDeleteConfirmation();
-  }, [confirmDelete, focusDeleteConfirmation, initialConfirmDelete]);
+    // A delete started from the library card opens the viewer with the confirmation already shown.
+    if (confirmDelete) focusDeleteConfirmation();
+  }, [confirmDelete, focusDeleteConfirmation]);
 
   function loadDetails(next: SourceMediaAssetSummary) {
     setName(next.name);
@@ -322,34 +323,28 @@ export function VideoDetailsInspector({
     }
   }
 
-  const headerSave = useContext(MediaDialogContext).actionsInHeader && Boolean(footerTarget);
-  const iconSave = useControlPresentation() === "icons" && headerSave;
   const actions = (
     <div className="video-inspector-actions">
       {favoriteControl}
       {canEditMetadata ? (
         <AsyncActionButton
-          variant={headerSave ? "ghost" : "primary"}
-          className={iconSave ? "media-details-save-icon" : undefined}
+          variant="primary"
           form={metadataFormId}
           type="submit"
           disabled={busy || !detailsDirty}
-          aria-label={headerSave ? (saving ? "Saving details" : "Save details") : undefined}
-          label={headerSave ? "Save" : "Save details"}
-          pendingLabel={headerSave ? "Saving" : "Saving details"}
+          label="Save details"
+          pendingLabel="Saving details"
           pending={saving}
           pendingAnnouncement="Saving video details."
-          icon={headerSave ? "save" : "check"}
+          icon="check"
           title={!detailsDirty ? "No changes to save." : "Save details"}
         />
       ) : null}
     </div>
   );
-  const messages = saveMessage || conflict || !canEditMetadata;
-  const inFooter = Boolean(footerTarget) && canEditMetadata;
-  const footer =
-    inFooter && !messages ? undefined : (
-      <div className="video-inspector-footer">
+  const saveResult =
+    saveMessage || conflict ? (
+      <>
         {saveMessage ? <p role={conflict ? "alert" : "status"}>{saveMessage}</p> : null}
         {conflict ? (
           <Button
@@ -363,13 +358,19 @@ export function VideoDetailsInspector({
             Reload details
           </Button>
         ) : null}
-        {inFooter ? null : actions}
-        {canEditMetadata ? null : (
-          <InlineMessage title="Read-only media access">Your role can use this video but cannot edit it.</InlineMessage>
-        )}
-      </div>
-    );
-  const noticeFooter = contextual && headerSave && Boolean(saveMessage || conflict);
+      </>
+    ) : null;
+  // In the viewer the save result shows in the frame's notices, outside both panes, so a result
+  // that arrives after staff move to Comments, Your review or the transcript stays in view.
+  const footer = (
+    <div className="video-inspector-footer">
+      {contextual ? null : saveResult}
+      {actions}
+      {canEditMetadata ? null : (
+        <InlineMessage title="Read-only media access">Your role can use this video but cannot edit it.</InlineMessage>
+      )}
+    </div>
+  );
   const viewingCopy = asset.viewingCopy;
   const parent = asset.parentSource;
   const approvalVersions = asset.approvalVersions;
@@ -378,7 +379,7 @@ export function VideoDetailsInspector({
     <>
       <InspectorSection
         id="details"
-        title="Details"
+        title={mediaLabels.basicsSection}
         openRequest={detailsOpenRequest}
         onOpenRequestHandled={() => document.getElementById(titleInputId)?.focus()}
       >
@@ -565,84 +566,77 @@ export function VideoDetailsInspector({
           </div>
         </dl>
       </InspectorSection>
-
-      {canDelete ? (
-        <InspectorSection
-          defaultOpen={false}
-          id="delete"
-          onOpenRequestHandled={focusDeleteConfirmation}
-          openRequest={initialConfirmDelete ? 1 : 0}
-          title="Delete from library"
-        >
-          <p className="video-inspector-help">
-            The original stays retained for recovery. The video will no longer appear in this library.
-          </p>
-          {dirty ? <p className="video-inspector-help">Save or discard your edits before deleting.</p> : null}
-          {deleteError ? (
-            <InlineMessage tone="error" title="Video deletion needs attention">
-              {deleteError}
-              {deleteConflict ? (
-                <Button
-                  onClick={() => {
-                    loadDetails(deleteConflict);
-                    onUpdated(deleteConflict);
-                    setDeleteConflict(undefined);
-                    setDeleteError("");
-                    setConfirmDelete(false);
-                  }}
-                >
-                  Reload details
-                </Button>
-              ) : null}
-            </InlineMessage>
-          ) : null}
-          {confirmDelete ? (
-            <div
-              id={deleteConfirmationId}
-              role="group"
-              aria-label="Confirm video deletion"
-              tabIndex={-1}
-              ref={deleteConfirmation}
-            >
-              <p>Delete {asset.name} from the library?</p>
-              <div className="source-video-delete-actions">
-                <Button
-                  variant="danger"
-                  disabled={busy || dirty || Boolean(deleteConflict)}
-                  onClick={() => void removeVideo()}
-                >
-                  {deleting ? "Deleting video" : "Yes, delete from library"}
-                </Button>
-                <Button
-                  disabled={deleting}
-                  variant="ghost"
-                  onClick={() => {
-                    setConfirmDelete(false);
-                    requestAnimationFrame(() => deleteTrigger.current?.focus());
-                  }}
-                >
-                  Keep video
-                </Button>
-              </div>
-              {deleting ? <p role="status">Deleting video from the library.</p> : null}
-            </div>
-          ) : (
-            <Button
-              ref={deleteTrigger}
-              variant="danger"
-              disabled={busy || dirty}
-              onClick={() => {
-                setConfirmDelete(true);
-                requestAnimationFrame(() => deleteConfirmation.current?.focus());
-              }}
-            >
-              Delete from library
-            </Button>
-          )}
-        </InspectorSection>
-      ) : null}
     </>
   );
+  const deleteZone = canDelete ? (
+    <DangerZone heading={mediaLabels.deleteAction}>
+      <p className="video-inspector-help">
+        The original stays retained for recovery. The video will no longer appear in this library.
+      </p>
+      {dirty ? <p className="video-inspector-help">Save or discard your edits before deleting.</p> : null}
+      {deleteError ? (
+        <InlineMessage tone="error" title="Video deletion needs attention">
+          {deleteError}
+          {deleteConflict ? (
+            <Button
+              onClick={() => {
+                loadDetails(deleteConflict);
+                onUpdated(deleteConflict);
+                setDeleteConflict(undefined);
+                setDeleteError("");
+                setConfirmDelete(false);
+              }}
+            >
+              Reload details
+            </Button>
+          ) : null}
+        </InlineMessage>
+      ) : null}
+      {confirmDelete ? (
+        <div
+          id={deleteConfirmationId}
+          role="group"
+          aria-label="Confirm video deletion"
+          tabIndex={-1}
+          ref={deleteConfirmation}
+        >
+          <p>Delete {asset.name} from the library?</p>
+          <div className="source-video-delete-actions">
+            <Button
+              variant="danger"
+              disabled={busy || dirty || Boolean(deleteConflict)}
+              onClick={() => void removeVideo()}
+            >
+              {deleting ? "Deleting video" : "Yes, delete from library"}
+            </Button>
+            <Button
+              disabled={deleting}
+              variant="ghost"
+              onClick={() => {
+                setConfirmDelete(false);
+                requestAnimationFrame(() => deleteTrigger.current?.focus());
+              }}
+            >
+              Keep video
+            </Button>
+          </div>
+          {deleting ? <p role="status">Deleting video from the library.</p> : null}
+        </div>
+      ) : (
+        <Button
+          ref={deleteTrigger}
+          variant="danger"
+          disabled={busy || dirty}
+          onClick={() => {
+            setConfirmDelete(true);
+            requestAnimationFrame(() => deleteConfirmation.current?.focus());
+          }}
+        >
+          Delete from library
+        </Button>
+      )}
+    </DangerZone>
+  ) : null;
   const feedbackSections = (
     <MediaFeedbackSections
       feedback={feedback}
@@ -658,16 +652,15 @@ export function VideoDetailsInspector({
 
   return (
     <>
-      {inFooter && footerTarget ? createPortal(actions, footerTarget) : null}
-      {noticeFooter ? (
+      {contextual && saveResult ? (
         <MediaDialogNotice>
-          <InlineMessage title="Video details save">{footer}</InlineMessage>
+          <InlineMessage title="Video details save">{saveResult}</InlineMessage>
         </MediaDialogNotice>
       ) : null}
       <Inspector
         docked
         dirty={detailsDirty}
-        footer={noticeFooter ? undefined : footer}
+        footer={contextual ? undefined : footer}
         heading={asset.name}
         label="Video details"
         open
@@ -692,6 +685,9 @@ export function VideoDetailsInspector({
               <div id={`${contextId}-details`} hidden={contextView !== "details"} role="tabpanel" aria-label="Details">
                 {detailsFields}
                 {fileFields}
+                {fileActions}
+                <ActionGroup heading={mediaLabels.saveGroup}>{footer}</ActionGroup>
+                {deleteZone}
               </div>
               {feedbackSections}
             </>
@@ -700,6 +696,8 @@ export function VideoDetailsInspector({
               {detailsFields}
               {feedbackSections}
               {fileFields}
+              {fileActions}
+              {deleteZone}
             </>
           )}
         </form>

@@ -1,0 +1,15 @@
+// One table of user-facing nouns and verbs for the media viewers (#1490). Video and photo use the
+// same word for the same thing, and no label repeats the one around it (the old Details tab >
+// Details section).
+export const mediaLabels = {
+  /** The inspector section that holds the title, description and similar basics. */
+  basicsSection: "Title and description",
+  /** Heading of the group that holds Save details. */
+  saveGroup: "Save changes",
+  /** Heading of the group, and the button, that delete an item from the library. */
+  deleteAction: "Delete from library",
+  /** Heading of the group under the player that starts a clip or a transcript. */
+  clipGroup: "Clip or transcribe",
+  /** Heading of the context column's production tools. */
+  productionGroup: "Clip, broadcast copy and exports",
+} as const;

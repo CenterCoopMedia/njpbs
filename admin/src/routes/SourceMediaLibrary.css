@@ -329,22 +329,42 @@
   min-height: 0;
   overflow: hidden;
 }
+/* One scroll per column (#1490, audit class 3). The Watch & details column scrolls as a whole and
+   the player stays pinned at its top, so the clip panel and the details open at full height and
+   never inside a second scroll box. The reading column scrolls once the same way. */
 .video-viewer-context {
-  display: flex;
-  flex-direction: column;
+  display: block;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: var(--video-viewer-pinned-height, 0px);
   border-inline-end: var(--cms-border-width) solid var(--cms-line);
   background: var(--cms-surface-context);
 }
 .video-viewer-preview {
-  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 3;
   min-width: 0;
   padding: var(--cms-space-4);
+  border-bottom: var(--cms-border-width) solid var(--cms-line);
+  background: var(--cms-surface-context);
 }
 .video-viewer-preview .source-video-player {
   width: 100%;
-  max-height: 38dvh;
+  max-height: 42dvh;
+}
+/* Short screens (iPad landscape): a smaller pinned player leaves room for the column's work. */
+@media (max-height: 820px) {
+  .video-viewer-preview .source-video-player {
+    max-height: 30dvh;
+  }
+}
+/* With enlarged text or a short window the pinned player would cover most of the column, so it
+   scrolls with the column instead (set by usePinnedPreview) and every control stays reachable. */
+.video-viewer-preview[data-unpinned] {
+  position: static;
 }
 .video-viewer-preview .source-video-shortcuts {
   margin-top: var(--cms-space-1);
@@ -352,18 +372,36 @@
 .video-viewer-correction-return:not(:empty) {
   margin-block-start: var(--cms-space-2);
 }
-.video-viewer-context-content {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* Clip or transcribe: the heading and its two buttons share one row under the player. */
+.video-viewer-context .video-viewer-create {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  margin: var(--cms-space-3) 0 0;
+  padding: var(--cms-space-2) var(--cms-space-3);
 }
-.video-viewer-production {
+.video-viewer-context .video-viewer-production {
   padding-inline: var(--cms-space-4);
 }
 .video-viewer-production .video-production-actions {
   margin-block: 0 var(--cms-space-2);
 }
+.video-viewer-production .video-production-actions:empty {
+  display: none;
+}
+/* Save details sits under its group heading, so the footer frame around it is dropped. */
+.ui-action-group .video-inspector-footer,
+.ui-action-group .video-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--cms-space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
 .video-viewer-context .ui-inspector-docked {
+  position: static;
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -380,28 +418,16 @@
   position: static;
 }
 .video-viewer-reading {
-  display: flex;
+  display: block;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--cms-surface);
 }
 .video-viewer-transcript-pane {
-  display: flex;
-  flex: 1;
+  display: block;
   min-width: 0;
-  min-height: 0;
-}
-.video-viewer-transcript-pane[hidden],
-.video-viewer-comments-host[hidden] {
-  display: none;
-}
-.video-viewer-comments-host {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  padding: var(--cms-space-4);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .video-viewer-resize {
   position: relative;
@@ -430,12 +456,8 @@
   box-shadow: 0 0 0 2px var(--cms-surface);
 }
 .video-viewer-transcript {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
+  display: block;
   min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
 }
 .video-transcript-empty {
   padding: var(--cms-space-4);
@@ -448,10 +470,6 @@
 .video-transcript-settings > summary {
   cursor: pointer;
   font-weight: 600;
-}
-.video-viewer-transcript > .video-transcript-settings[open] {
-  max-height: 45dvh;
-  overflow-y: auto;
 }
 .viewer-tabs {
   display: flex;
@@ -509,20 +527,9 @@
   grid-column: 1;
   grid-row: 2;
 }
-/* Keep task controls in the same scroll flow when the preview fills a narrow pane. */
-.video-viewer-workspace[data-stacked] > .video-viewer-context {
-  display: block;
-  overflow-y: auto;
-}
-.video-viewer-workspace[data-stacked] .video-viewer-context-content {
-  overflow: visible;
-}
 .video-viewer-workspace[data-stacked][data-transcript][data-view="transcript"] > .video-viewer-context,
 .video-viewer-workspace[data-stacked][data-view="watch"] > .video-viewer-reading {
   display: none;
-}
-.video-viewer-workspace[data-stacked] .video-viewer-preview .source-video-player {
-  max-height: 45dvh;
 }
 @media (max-width: 780px) {
   .component-editor-dialog[data-framing="media"]:has(.video-viewer-workspace) {
@@ -530,36 +537,5 @@
     height: 100dvh;
     border: 0;
     border-radius: 0;
-  }
-}
-/* Let enlarged text and short viewports reach every control in document flow. */
-@media (max-height: 35rem) {
-  .video-viewer-context {
-    overflow-y: auto;
-    display: block;
-  }
-  .video-viewer-context-content {
-    overflow: visible;
-  }
-  .video-viewer-workspace .video-viewer-preview .source-video-player,
-  .video-viewer-workspace[data-stacked] .video-viewer-preview .source-video-player {
-    max-height: 32dvh;
-  }
-  .video-viewer-reading {
-    overflow-y: auto;
-  }
-  .video-viewer-comments-host {
-    overflow: visible;
-  }
-  .video-viewer-transcript-pane {
-    display: block;
-  }
-  .video-viewer-transcript {
-    display: block;
-    overflow: visible;
-  }
-  .video-viewer-transcript > .video-transcript-settings[open] {
-    max-height: none;
-    overflow: visible;
   }
 }

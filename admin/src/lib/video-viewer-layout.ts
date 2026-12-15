@@ -62,16 +62,6 @@ export function storeVideoContextWidth(value: number) {
   }
 }
 
-const TABBABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
-
-export function tabbableIn(root: HTMLElement | null): HTMLElement[] {
-  if (!root) return [];
-  return [...root.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)].filter(
-    (element) => element.tabIndex >= 0 && !element.closest("[hidden], [inert]"),
-  );
-}
-
 export function stepVideoContextWidth(value: number, key: string, bounds: VideoContextBounds): number | null {
   if (key === "ArrowLeft") return clampVideoContextWidth(value - VIDEO_CONTEXT_STEP_PERCENT, bounds);
   if (key === "ArrowRight") return clampVideoContextWidth(value + VIDEO_CONTEXT_STEP_PERCENT, bounds);
