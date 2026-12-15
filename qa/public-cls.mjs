@@ -1,4 +1,4 @@
-/* global Element: readonly, Node: readonly, window: readonly */
+/* global Element: readonly, MutationObserver: readonly, Node: readonly, window: readonly */
 // Playwright runs the observer and page callbacks in Chrome's browser context.
 import { writeFile } from "node:fs/promises";
 import { chromium } from "../site/node_modules/playwright/index.mjs";
@@ -52,7 +52,86 @@ function cls(entries) {
 
 const base = process.env.PUBLIC_CLS_URL ?? "http://127.0.0.1:4618";
 const origin = new URL(base).origin;
-const settle = (page, milliseconds) => page.waitForTimeout(milliseconds);
+// A phase ends when the page is quiet, not after a fixed time. Quiet means no
+// same-origin request in flight, fonts loaded, no pending timer of 3 s or less,
+// no running finite animation, and two frames with no DOM change, no scroll
+// and no new layout shift. The old fixed waits (2.6 s after load, 1.2 s after
+// the scroll, 2 s after each click) covered timers up to those lengths; 3 s
+// covers them all. A page that never goes quiet fails instead of passing.
+// SHORT_TIMER_MS sorts timers; it ends no wait. The lab pages set no timer of
+// 3 s or less; the shortest was 10,683 ms (one full run on Dec. 15, 2026).
+const SHORT_TIMER_MS = 3000;
+// Hang backstop only: settling took a median 107 ms, at most 2,005 ms, over
+// the 80 settles of that run.
+const SETTLE_GUARD_MS = 30_000;
+// Hang backstop only: the scroll started a median 37 ms, at most 83 ms, after
+// the wheel call over the 24 scrolls of that run.
+const SCROLL_START_GUARD_MS = 10_000;
+const CONCURRENT_RUNS = Number(process.env.PUBLIC_CLS_CONCURRENCY ?? 4);
+
+function trackShortTimers(limit) {
+  const pending = new Set();
+  const set = window.setTimeout;
+  const clear = window.clearTimeout;
+  window.setTimeout = function (handler, delay = 0, ...args) {
+    if (typeof handler !== "function" || Number(delay) > limit) return set.call(this, handler, delay, ...args);
+    let id;
+    id = set.call(this, (...callArgs) => {
+      pending.delete(id);
+      handler(...callArgs);
+    }, delay, ...args);
+    pending.add(id);
+    return id;
+  };
+  window.clearTimeout = function (id) {
+    pending.delete(id);
+    return clear.call(this, id);
+  };
+  window.publicPendingTimers = () => pending.size;
+}
+
+async function quietFrames() {
+  await window.document.fonts.ready;
+  const shifts = window.publicLayoutShifts().length;
+  const scroll = [window.scrollX, window.scrollY];
+  let changed = false;
+  const observer = new MutationObserver(() => { changed = true; });
+  observer.observe(window.document, { subtree: true, childList: true, attributes: true, characterData: true });
+  await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+  observer.disconnect();
+  const animating = window.document.getAnimations().some(animation =>
+    animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+  return !changed && !animating && window.publicPendingTimers() === 0 &&
+    window.publicLayoutShifts().length === shifts && window.scrollX === scroll[0] && window.scrollY === scroll[1];
+}
+
+async function settle(page, network) {
+  const deadline = Date.now() + SETTLE_GUARD_MS;
+  for (;;) {
+    const started = network.started;
+    // A navigation can replace the document during a check; check again.
+    const quiet = await page.evaluate(quietFrames).catch(() => false);
+    if (quiet && network.inFlight.size === 0 && network.started === started) return;
+    if (Date.now() > deadline) {
+      const timers = await page.evaluate(() => window.publicPendingTimers()).catch(() => "unknown");
+      throw new Error(`Page did not settle within ${SETTLE_GUARD_MS} ms: ${network.inFlight.size} requests in flight, ${timers} short timers pending`);
+    }
+  }
+}
+
+// Requests in flight, from the page's own network events. Other origins are aborted.
+async function trackNetwork(cdp) {
+  const network = { inFlight: new Set(), started: 0 };
+  cdp.on("Network.requestWillBeSent", ({ requestId }) => {
+    network.inFlight.add(requestId);
+    network.started += 1;
+  });
+  for (const event of ["Network.loadingFinished", "Network.loadingFailed"]) {
+    cdp.on(event, ({ requestId }) => network.inFlight.delete(requestId));
+  }
+  return network;
+}
+
 const documentBox = element => element.evaluate(node => {
   const { x, y, width, height } = node.getBoundingClientRect();
   return [x + window.scrollX, y + window.scrollY, width, height];
@@ -83,11 +162,11 @@ async function installClock(page, clock) {
 
 // Cross the boundary in the open page when asked, then require that only live
 // bookings show and that the spot is not left empty.
-async function checkBookings(page, clock) {
+async function checkBookings(page, clock, network) {
   if (!clock) return;
   if (clock.cross) {
     await page.clock.fastForward(clock.cross);
-    await settle(page, 1200);
+    await settle(page, network);
   }
   const shown = await page.evaluate(() => [...window.document.querySelectorAll(".underwriting:not([hidden])")]
     .map(node => [Date.parse(node.dataset.startsAt), Date.parse(node.dataset.endsAt), Date.now()]));
@@ -109,7 +188,9 @@ async function measure(browser, viewport, scenario) {
     await context.route(url => url.origin !== origin, route => route.abort());
     page = await context.newPage();
     await installClock(page, scenario.clock);
+    await page.addInitScript(trackShortTimers, SHORT_TIMER_MS);
     const cdp = await context.newCDPSession(page);
+    const network = await trackNetwork(cdp);
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await cdp.send("Network.emulateNetworkConditions", {
@@ -118,14 +199,18 @@ async function measure(browser, viewport, scenario) {
     const response = await page.goto(new URL(scenario.path, base).href, { waitUntil: "load", timeout: 35_000 });
     if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
     if (scenario.booking) await page.locator(".underwriting--banner:not([hidden])").first().waitFor({ state: "visible" });
-    await settle(page, 2600);
-    await checkBookings(page, scenario.clock);
+    await settle(page, network);
+    await checkBookings(page, scenario.clock, network);
     const read = () => page.evaluate(() => window.publicLayoutShifts());
     const load = await read();
     const initialScroll = await page.evaluate(() => window.scrollY);
     await page.mouse.move(viewport.width / 2, viewport.height / 2);
     await page.mouse.wheel(0, Math.round(viewport.height * 0.75));
-    await settle(page, 1200);
+    // The wheel call returns before the page handles the event. Wait for the
+    // scroll to start, then for the page to go quiet.
+    await page.waitForFunction(start => window.scrollY > start, initialScroll, { timeout: SCROLL_START_GUARD_MS })
+      .catch(() => { throw new Error("First scroll did not start"); });
+    await settle(page, network);
     if (await page.evaluate(() => window.scrollY) <= initialScroll) throw new Error("First scroll did not move the page");
     let previous = await read();
     const scroll = previous.slice(load.length);
@@ -143,7 +228,7 @@ async function measure(browser, viewport, scenario) {
         await target.click({ timeout: 10_000 });
       }
       if (ready) await page.locator(ready).waitFor({ state: "visible", timeout: 10_000 });
-      await settle(page, 2000);
+      await settle(page, network);
       if (before) {
         // CLS excludes the synchronous poster swap because it follows input.
         const after = await documentBox(page.locator(ready));
@@ -191,23 +276,30 @@ async function measure(browser, viewport, scenario) {
 async function main() {
   const endpoint = process.env.PW_TEST_CONNECT_WS_ENDPOINT;
   const browser = endpoint ? await chromium.connect(endpoint) : await chromium.launch({ channel: "chrome", chromiumSandbox: true });
+  const runs = viewports.flatMap(viewport => scenarios
+    .filter(scenario => !process.argv[3] || scenario.name === process.argv[3])
+    .map(scenario => ({ viewport, scenario })));
   const results = [];
   let errors = 0;
-  try {
-    for (const viewport of viewports) {
-      for (const scenario of scenarios) {
-        if (process.argv[3] && scenario.name !== process.argv[3]) continue;
-        try {
-          const result = await measure(browser, viewport, scenario);
-          results.push(result);
-          await writeFile(process.argv[2], `${JSON.stringify(results, null, 2)}\n`);
-          console.log(result.width, result.path, ...Object.values(result.scores).map(value => value.toFixed(5)));
-        } catch (error) {
-          errors += 1;
-          console.error(`${viewport.width} ${scenario.path} ${String(error).split("\n").slice(0, 3).join(" ")}`);
-        }
+  let next = 0;
+  // Each run has its own browser context, network throttle and clock, so runs
+  // share only the CPU. The throttled network, not the CPU, sets their pace.
+  async function worker() {
+    while (next < runs.length) {
+      const { viewport, scenario } = runs[next++];
+      try {
+        const result = await measure(browser, viewport, scenario);
+        results.push(result);
+        await writeFile(process.argv[2], `${JSON.stringify(results, null, 2)}\n`);
+        console.log(result.width, result.path, ...Object.values(result.scores).map(value => value.toFixed(5)));
+      } catch (error) {
+        errors += 1;
+        console.error(`${viewport.width} ${scenario.path} ${String(error).split("\n").slice(0, 3).join(" ")}`);
       }
     }
+  }
+  try {
+    await Promise.all(Array.from({ length: CONCURRENT_RUNS }, worker));
   } finally {
     await browser.close();
   }
