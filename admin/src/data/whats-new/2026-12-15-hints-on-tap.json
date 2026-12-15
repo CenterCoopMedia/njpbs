@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "fixed",
+  "title": "Button hints stay closed after a tap",
+  "body": "On a phone or tablet, tapping a button or a media card no longer leaves its hint or info card open over the next controls. Hints still appear when you point at a control with a mouse or reach it with the keyboard.",
+  "prs": []
+}

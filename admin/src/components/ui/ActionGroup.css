@@ -1,0 +1,39 @@
+.ui-action-group {
+  display: grid;
+  gap: var(--cms-space-2);
+  margin: var(--cms-space-4);
+  padding: var(--cms-space-3) var(--cms-space-4) var(--cms-space-4);
+  border: var(--cms-border-width, 1px) solid var(--cms-line);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface-content);
+}
+.ui-action-group-heading {
+  margin: 0;
+  color: var(--cms-ink);
+  font-size: var(--cms-font-sm);
+  font-weight: 700;
+}
+.ui-action-group-description {
+  margin: 0;
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
+.ui-action-group[data-layout="row"] > .ui-action-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-2);
+}
+.ui-action-group[data-layout="stack"] > .ui-action-group-actions {
+  display: grid;
+  gap: var(--cms-space-3);
+  justify-items: start;
+}
+/* Delete: last, after Save, with extra space above and the danger line. */
+.ui-danger-zone {
+  margin-top: var(--cms-space-8);
+  border-color: var(--cms-danger-line);
+}
+.ui-danger-zone > .ui-action-group-heading {
+  color: var(--cms-danger);
+}
