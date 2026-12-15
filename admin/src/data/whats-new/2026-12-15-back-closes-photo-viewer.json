@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "Back closes the photo viewer",
+  "body": "In Images, the browser or phone Back button now closes an open photo and returns you to the library, where you were. If you changed a title or other detail without saving, Back asks first. A photo opened from a shared link closes the usual way, and Back leaves the page as before.",
+  "prs": []
+}

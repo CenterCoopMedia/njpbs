@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { HistoryLayersProvider } from "../src/lib/history-layers";
 import { describe, expect, it, vi } from "vitest";
 import { ImageViewer } from "../src/components/media/ImageViewer";
 import type { MediaAssetSummary } from "../src/lib/functions";
@@ -91,6 +93,68 @@ function ViewerHarness({ initial = records[0], getIdToken }: {
     />
   );
 }
+
+function BackHarness() {
+  const [open, setOpen] = useState(true);
+  return (
+    <HistoryLayersProvider>
+      <p>{open ? "viewer open" : "viewer closed"}</p>
+      {open ? (
+        <ImageViewer
+          historyLayer
+          asset={records[0]}
+          steppingOrder={records}
+          categories={[]}
+          canEdit
+          deleteMedia={vi.fn()}
+          onClose={() => setOpen(false)}
+          onDeleted={vi.fn()}
+          onDirtyChange={vi.fn()}
+          onReload={vi.fn()}
+          onSaved={vi.fn()}
+          onSavingChange={vi.fn()}
+          onStep={vi.fn()}
+          saveMetadata={vi.fn()}
+        />
+      ) : null}
+    </HistoryLayersProvider>
+  );
+}
+
+describe("ImageViewer Back", () => {
+  function setup() {
+    const router = createMemoryRouter(
+      [
+        { path: "/list", element: <p>list</p> },
+        { path: "/media", element: <BackHarness /> },
+      ],
+      { initialEntries: ["/list", "/media"], initialIndex: 1 },
+    );
+    render(<RouterProvider router={router} />);
+    return router;
+  }
+
+  it("closes the viewer, then leaves the page", async () => {
+    const router = setup();
+    await act(() => router.navigate(-1));
+    expect(screen.getByText("viewer closed")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/media");
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/list");
+  });
+
+  it("asks first when details are unsaved, and Discard closes it one Back from the page", async () => {
+    const router = setup();
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+    await act(() => router.navigate(-1));
+    expect(screen.getByText("viewer open")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved image changes")).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard changes" })));
+    expect(screen.getByText("viewer closed")).toBeInTheDocument();
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/list");
+  });
+});
 
 describe("ImageViewer", () => {
   it("keeps one dialog mounted while it steps through original images", async () => {

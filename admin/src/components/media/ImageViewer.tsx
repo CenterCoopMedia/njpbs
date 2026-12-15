@@ -12,6 +12,7 @@ import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
 import { InlineMessage } from "../ui/Primitives";
 import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
+import { useHistoryLayer } from "../../lib/history-layers";
 import { formatMediaBytes } from "../../lib/media-display";
 import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
 import type { MediaAssetSummary } from "../../lib/functions";
@@ -33,11 +34,13 @@ export interface ImageViewerProps extends Omit<
   reloadBusy?: boolean;
   reloadError?: string;
   navigationPrompt?: ReactNode;
+  /** Back closes the viewer. Off for a viewer opened from a shared link: Back leaves the page. */
+  historyLayer?: boolean;
 }
 
 export interface ImageViewerBodyProps extends Omit<
   ImageViewerProps,
-  "steppingOrder" | "onStep" | "onClose" | "onDirtyChange" | "onSavingChange" | "favoriteControl"
+  "steppingOrder" | "onStep" | "onClose" | "onDirtyChange" | "onSavingChange" | "favoriteControl" | "historyLayer"
 > {
   comparisonAssets?: readonly MediaAssetSummary[];
   onDirtyChange: (dirty: boolean) => void;
@@ -234,6 +237,7 @@ export function ImageViewer({
   reloadError,
   navigationPrompt,
   favorite,
+  historyLayer = false,
   ...bodyProps
 }: ImageViewerProps) {
   const [dirty, setDirty] = useState(false);
@@ -291,15 +295,19 @@ export function ImageViewer({
     onStep(target);
   }
 
-  function request(action: "close" | StepDirection, opener?: HTMLElement) {
-    if (busy || reloadBusy || navigationPrompt) return;
+  /** True when the action ran; false when it waits (busy, or unsaved changes asked about). */
+  function request(action: "close" | StepDirection, opener?: HTMLElement): boolean {
+    if (busy || reloadBusy || navigationPrompt) return false;
     if (dirty) {
       promptOpener.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       setConfirmAction(action);
-      return;
+      return false;
     }
     finish(action);
+    return true;
   }
+  // Back asks the same as Close: unsaved details keep the viewer open with the prompt.
+  useHistoryLayer("photo-viewer", historyLayer, () => request("close"));
 
   function keepCurrentItem() {
     const opener = promptOpener.current;
