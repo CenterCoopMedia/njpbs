@@ -108,15 +108,24 @@ async function quietFrames() {
     window.publicLayoutShifts().length === shifts && window.scrollX === scroll[0] && window.scrollY === scroll[1];
 }
 
+// A page call that never returns (a font load that stalls, animation frames
+// that stop) ends at the deadline with the fallback, so the settle backstop
+// fails the scenario instead of hanging the run.
+function untilDeadline(call, deadline, fallback) {
+  let stop;
+  const late = new Promise(resolve => { stop = setTimeout(resolve, Math.max(0, deadline - Date.now()), fallback); });
+  return Promise.race([call.catch(() => fallback), late]).finally(() => clearTimeout(stop));
+}
+
 async function settle(page, network) {
   const deadline = Date.now() + SETTLE_GUARD_MS;
   for (;;) {
     const started = network.started;
     // A navigation can replace the document during a check; check again.
-    const quiet = await page.evaluate(quietFrames).catch(() => false);
+    const quiet = await untilDeadline(page.evaluate(quietFrames), deadline, false);
     if (quiet && network.inFlight.size === 0 && network.started === started) return;
     if (Date.now() > deadline) {
-      const timers = await page.evaluate(() => window.publicPendingTimers()).catch(() => "unknown");
+      const timers = await untilDeadline(page.evaluate(() => window.publicPendingTimers()), Date.now() + SETTLE_GUARD_MS, "unknown");
       throw new Error(`Page did not settle within ${SETTLE_GUARD_MS} ms: ${network.inFlight.size} requests in flight, ${timers} timers due within ${SHORT_TIMER_MS} ms`);
     }
   }
