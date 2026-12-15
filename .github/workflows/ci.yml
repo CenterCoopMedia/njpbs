@@ -350,7 +350,7 @@ jobs:
         timeout-minutes: 13 # Hang guard: 3x max 259s (median 207s, p99 249s) (210 successful Site jobs, runs 45175090443-45406212494, Nov. 2026).
         working-directory: site
         # One worker per CPU. Vitest's default leaves one of the 4 runner CPUs to its main process.
-        run: npm test -- --reporter=default --reporter=github-actions --reporter=../.github/scripts/site-resource-reporter.mjs
+        run: npm test -- --maxWorkers=4 --reporter=default --reporter=github-actions --reporter=../.github/scripts/site-resource-reporter.mjs
       - name: Shared preview template input tests
         working-directory: site
         run: npm run test:preview-content -- --reporter=default --reporter=github-actions --reporter=../.github/scripts/site-resource-reporter.mjs
