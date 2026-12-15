@@ -11,5 +11,6 @@ export default defineConfig({
     css: { include: [/design-tokens\.css/] },
     environment: "happy-dom",
     include: ["tests/**/*.test.ts", "../packages/browser-search/*.test.ts"],
+    setupFiles: ["tests/setup-byte-equality.ts"],
   },
 });

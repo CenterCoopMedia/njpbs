@@ -9,7 +9,31 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fingerprintRendererGraph } from "../../scripts/lib/cms-renderer-graph.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const parserRequire = createRequire(new URL("../package.json", import.meta.url));
+const siteRequire = createRequire(new URL("../package.json", import.meta.url));
+// Each case fingerprints a whole commit that differs from the baseline in one
+// file, so the pinned parsers would re-parse the same unchanged sources about
+// 60 times. These wrappers keep the real parsers and reuse a parse only when
+// every argument, source text included, is identical. That halves this file.
+const parses = new Map<string, unknown>();
+const reuse = <T>(key: string, parse: () => T): T => {
+  if (!parses.has(key)) parses.set(key, parse());
+  return parses.get(key) as T;
+};
+const typescript = siteRequire("typescript");
+const astroCompiler = siteRequire("@astrojs/compiler");
+const parsers: Record<string, unknown> = {
+  typescript: Object.create(typescript, {
+    createSourceFile: {
+      value: (...args: unknown[]) =>
+        reuse(JSON.stringify(["typescript", ...args]), () => typescript.createSourceFile(...args)),
+    },
+  }),
+  "@astrojs/compiler": {
+    ...astroCompiler,
+    parse: (...args: unknown[]) => reuse(JSON.stringify(["astro", ...args]), () => astroCompiler.parse(...args)),
+  },
+};
+const parserRequire = Object.assign((id: string) => parsers[id] ?? siteRequire(id), siteRequire);
 let cwd: string, baseline: string, original: Awaited<ReturnType<typeof fingerprintRendererGraph>>;
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
