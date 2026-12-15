@@ -13,8 +13,6 @@ import buildState from "../../functions/lib/publish-build-state.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import ownership from "../../functions/lib/no-build-post-ownership.js";
 import admission from "../../functions/lib/no-build-post-admission.js";
-import firebaseConfig from "../../firebase.json";
-import { resolveFirebaseEmulatorConfig } from "../../scripts/firebase-emulator-config.mjs";
 
 // Handler tests deliver their own events. Keep fixtures outside the project
 // whose live Functions emulator also delivers Firestore withdrawal triggers.
@@ -301,10 +299,8 @@ async function copyRequest(stores) {
 }
 
 beforeAll(() => {
-  const { host, port } =
-    resolveFirebaseEmulatorConfig(firebaseConfig).emulators.firestore;
-  expect(host).toBe("127.0.0.1");
-  expect(process.env.FIRESTORE_EMULATOR_HOST).toBe(`${host}:${port}`);
+  // The emulator run picks its own ports; only a local emulator is accepted.
+  expect(process.env.FIRESTORE_EMULATOR_HOST).toMatch(/^127\.0\.0\.1:\d+$/);
   expect(process.env.GCLOUD_PROJECT).toBe("demo-njpbs");
   app = initializeApp({ projectId: PROJECT }, PROJECT);
   firestore = getFirestore(app);

@@ -281,6 +281,10 @@ export function sanitizedSubprocessEnv(env = process.env, { firestorePort, runti
     safe.XDG_CONFIG_HOME = resolve(runtimeDirectory, "config");
   }
   safe.CI = "true";
+  // The Admin build calls Auth and Functions on these fixed ports, so the
+  // emulator run pins them; the others stay free (#1533).
+  safe.AUTH_EMULATOR_PORT = new URL(ADMIN_E2E_ENDPOINTS.auth).port;
+  safe.FUNCTIONS_EMULATOR_PORT = new URL(ADMIN_E2E_ENDPOINTS.functions).port;
   // Firebase Functions secret parameters first inspect this environment key.
   // Use the fixed, public emulator handshake that the Admin client already
   // sends. This keeps secret resolution offline without changing the server's

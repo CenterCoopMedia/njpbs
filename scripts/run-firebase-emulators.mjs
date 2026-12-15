@@ -10,8 +10,10 @@ import { createRequire } from "node:module";
 import {
   emulatorCliArgs,
   firebaseEmulatorEnv,
+  functionsEmulatorEnv,
   resolveFirebaseEmulatorConfig,
   shouldForwardEmulatorSignal,
+  withFreeEmulatorPorts,
 } from "./firebase-emulator-config.mjs";
 import { prepareEmulatorEnv } from "./prepare-emulator-env.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
@@ -64,7 +66,12 @@ async function run() {
   }
 
   const sourceConfig = JSON.parse(readFileSync(sourceConfigPath, "utf8"));
-  const resolvedConfig = resolveFirebaseEmulatorConfig(sourceConfig);
+  const fixedConfig = resolveFirebaseEmulatorConfig(sourceConfig);
+  // Known race (coordinator ruling, Dec. 14, 2026): a picked port is free only
+  // when probed, so a concurrent run can take it before Firebase binds it.
+  // That run fails loudly with "port taken" (about 0.1% per concurrent pair).
+  // If CI or a worker ever hits it, claim ports host-wide in isolatedEmulatorPorts.
+  const resolvedConfig = requested.mode === "exec" ? await withFreeEmulatorPorts(fixedConfig) : fixedConfig;
   const hasOverride = resolvedConfig !== sourceConfig;
   const generatedConfigPath = hasOverride
     ? join(repoRoot, `.firebase-emulator-${process.pid}-${randomUUID()}.json`)
@@ -83,7 +90,7 @@ async function run() {
 
     const child = spawn(process.execPath, [firebaseEntry, ...emulatorCliArgs({ ...requested, configPath })], {
       cwd: repoRoot,
-      env: firebaseEmulatorEnv(),
+      env: { ...firebaseEmulatorEnv(), ...functionsEmulatorEnv(resolvedConfig) },
       stdio: "inherit",
     });
 
