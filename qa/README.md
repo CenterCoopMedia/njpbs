@@ -23,11 +23,10 @@ npm ci
 - `audit_dist.py` checks built HTML, links, metadata, and the sitemap. Run
   `python3 qa/audit_dist.py site/dist`. Add `--coming-soon` for a
   `PUBLIC_ONLY` build.
-- `axe_scan_browser_test.py` checks emitted routes for console/page errors,
-  full-homepage native scrolling and mobile Menu/Escape behavior, and
+- `axe_scan_browser_test.py` checks full-homepage native scrolling and mobile Menu/Escape behavior, and
   coming-soon scene selection, automatic rotation, pause/resume and reduced
   motion. Run `python3 qa/axe_scan_browser_test.py --base
-  http://127.0.0.1:4321 --mode full --dist site/dist`; use `--mode coming-soon`
+  http://127.0.0.1:4321 --mode full`; use `--mode coming-soon`
   for the `PUBLIC_ONLY=1` build. Timers use Playwright's clock.
 - The browser harness also checks the program and episode pages at phone and
   desktop widths. Use `--mode video-catalog --video-catalog-screenshots <dir>`
@@ -60,10 +59,11 @@ On `/search/`, the scan waits for page load and the visible, mounted keyword
 search form. Background meaning-search downloads do not delay that check.
 Every axe-scanned route then waits for a ready page: fonts loaded, no request
 to the site's own origin in flight, an idle period, and two frames with no DOM
-change. Outside downloads, such as the search model, do not delay it. The console
-sweep waits for load and a 400ms error-observation window, plus the
-mounted search form; external model downloads do not stall it. Streaming PBS embeds
-are outside the top-document checks.
+change. Outside downloads, such as the search model, do not delay it. Console
+errors and uncaught page errors up to that point also fail the scan, except the
+load failures of blocked streaming embeds. Streaming PBS embeds are outside the
+top-document checks. CI runs the scan over both the full and the coming-soon
+build.
 If the search form never mounts, the scan records a blocking error.
 
 `python3 qa/axe_scan_browser_test.py --base http://127.0.0.1:4321` checks this

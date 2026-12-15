@@ -124,7 +124,7 @@ class ScanResult(unittest.TestCase):
     def test_success_keeps_accessibility_findings_in_violations(self):
         violations = [{"id": "image-alt", "impact": "critical", "n": 1}]
 
-        result = successful_scan_result(violations, ["GET /missing.png"])
+        result = successful_scan_result(violations, ["GET /missing.png"], [])
 
         self.assertEqual(result["violations"], violations)
         self.assertIsNone(result["scan_error"])
@@ -132,14 +132,20 @@ class ScanResult(unittest.TestCase):
         self.assertEqual(gate_exit_code({"/": result}), 1)
 
     def test_failure_cannot_look_like_an_accessibility_violation(self):
-        result = failed_scan_result(TimeoutError("navigation timed out"), [])
+        result = failed_scan_result(TimeoutError("navigation timed out"), [], [])
 
         self.assertEqual(result["violations"], [])
         self.assertEqual(result["scan_error"], "navigation timed out")
         self.assertEqual(gate_exit_code({"/": result}), 1)
 
+    def test_a_console_or_page_error_fails_the_gate(self):
+        result = successful_scan_result([], [], ["Uncaught TypeError: x is undefined"])
+
+        self.assertEqual(result["violations"], [])
+        self.assertEqual(gate_exit_code({"/": result}), 1)
+
     def test_clean_scan_keeps_the_gate_green(self):
-        result = successful_scan_result([], [])
+        result = successful_scan_result([], [], [])
 
         self.assertEqual(gate_exit_code({"/": result}), 0)
 

@@ -398,7 +398,8 @@ jobs:
             cat "$RUNNER_TEMP/axe-preview.log"
             exit 1
           fi
-          python3 ../qa/axe_scan_browser_test.py --base http://127.0.0.1:4321 --mode coming-soon --dist dist
+          python3 ../qa/axe_scan_browser_test.py --base http://127.0.0.1:4321 --mode coming-soon
+          python3 ../qa/axe_scan.py --base http://127.0.0.1:4321 --mode coming-soon --dist dist
       - name: Full build
         working-directory: site
         env:
@@ -433,7 +434,7 @@ jobs:
             cat "$RUNNER_TEMP/axe-preview.log"
             exit 1
           fi
-          python3 ../qa/axe_scan_browser_test.py --base http://127.0.0.1:4321 --mode full --dist dist
+          python3 ../qa/axe_scan_browser_test.py --base http://127.0.0.1:4321 --mode full
           python3 ../qa/axe_scan.py \
             --base http://127.0.0.1:4321 \
             --mode full \
