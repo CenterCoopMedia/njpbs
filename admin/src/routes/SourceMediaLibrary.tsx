@@ -274,7 +274,7 @@ export interface VideoPreviewProps {
 export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingOrder" | "onStep" | "onClose"> {
   collapseFeedback?: boolean;
   /** Set by the body: closes the top narrow-width sheet and reports whether one was open. */
-  sheetEscape?: MutableRefObject<(() => boolean) | null>;
+  sheetEscape: MutableRefObject<(() => boolean) | null>;
   closePrompt?: ReactNode;
   deleteConfirmationId: string;
   headerTarget: HTMLDivElement | null;
@@ -379,7 +379,6 @@ export function VideoViewerBody({
   // workspace's key handler closes the sheet, the sheets themselves leave Escape to it; elsewhere
   // in the viewer, such as its header, the viewer frame asks through sheetEscape before it closes.
   useEffect(() => {
-    if (!sheetEscape) return;
     sheetEscape.current = () => {
       if (!sheetsActive || openSheets.length === 0) return false;
       setOpenSheets((open) => open.slice(0, -1));
