@@ -315,6 +315,8 @@ for (const height of [900, 260] as const) {
       }).toPass({ timeout: 2_000 });
 
       const viewOptions = page.getByRole("button", { name: "View options" });
+      // The collapse click was a pointer; the reader now moves to the keyboard, which shows hints.
+      await page.keyboard.press("Shift");
       await viewOptions.focus();
       await expect(page.locator('[role="tooltip"]')).toHaveText("View options");
       await page.keyboard.press("Escape");

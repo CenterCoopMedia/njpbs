@@ -14,7 +14,9 @@
   border-radius: 16px 16px 0 0;
   background: var(--cms-surface-content);
   box-shadow: 0 -12px 32px var(--cms-shadow-strong, rgb(0 0 0 / 0.25));
-  transition: height 200ms var(--cms-ease, ease), transform 200ms var(--cms-ease, ease);
+  transition:
+    height 200ms var(--cms-ease, ease),
+    transform 200ms var(--cms-ease, ease);
   animation: ui-sheet-in 200ms var(--cms-ease, ease);
 }
 .ui-sheet[hidden] {
