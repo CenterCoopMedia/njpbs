@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HoverCard } from "../src/components/ui/HoverCard";
+import { installPointerFocusTracking } from "../src/lib/input-modality";
 
 function renderCard(focusDelay?: number) {
   render(
@@ -19,17 +20,22 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("HoverCard", () => {
-  it("stays closed for a tap: touch has no hover, and the tap's focus does not open it", () => {
-    const trigger = renderCard();
-    fireEvent.pointerEnter(trigger, { pointerType: "touch" });
-    fireEvent.pointerDown(trigger, { pointerType: "touch" });
-    fireEvent.focus(trigger);
-    act(() => vi.advanceTimersByTime(1000));
-    expect(screen.queryByText(/12:34/)).toBeNull();
-    fireEvent.blur(trigger);
-    act(() => vi.advanceTimersByTime(1500));
-    fireEvent.focus(trigger);
-    expect(screen.getByText(/12:34/)).toBeInTheDocument();
+  it("stays closed for a tap and for focus after a pointer; keyboard focus opens it", () => {
+    const stop = installPointerFocusTracking();
+    try {
+      const trigger = renderCard();
+      fireEvent.pointerEnter(trigger, { pointerType: "touch" });
+      fireEvent.pointerDown(trigger, { pointerType: "touch" });
+      fireEvent.focus(trigger);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.queryByText(/12:34/)).toBeNull();
+      fireEvent.blur(trigger);
+      fireEvent.keyDown(document, { key: "Tab" });
+      fireEvent.focus(trigger);
+      expect(screen.getByText(/12:34/)).toBeInTheDocument();
+    } finally {
+      stop();
+    }
   });
 
   it("appears after a hover pause and describes its trigger", () => {

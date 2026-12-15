@@ -15,6 +15,7 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
+import { focusCameFromKeyboard } from "../../lib/input-modality";
 
 type Placement = "auto" | "bottom" | "left" | "right" | "top";
 
@@ -248,6 +249,7 @@ export function Tooltip({
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       originalProps.onFocus?.(event);
+      if (!focusCameFromKeyboard()) return;
       focused.current = true;
       show();
     },
@@ -261,6 +263,8 @@ export function Tooltip({
     },
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       originalProps.onPointerEnter?.(event);
+      // Touch has no hover; the tap's action is the answer, not a hint (#1490).
+      if (event.pointerType === "touch") return;
       triggerHovered.current = true;
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       if (dismissed.current || focused.current) return;

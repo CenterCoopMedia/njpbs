@@ -470,8 +470,5 @@
 /* Sheets sit above the dock so Clip, Transcribe and Details stay reachable to stack a second sheet. */
 .video-viewer-workspace[data-sheets] .ui-sheet {
   bottom: 4.25rem;
-  max-height: calc(94dvh - 4.25rem);
-}
-.video-viewer-workspace[data-sheets] .ui-sheet[data-snap="full"] {
-  height: calc(94dvh - 4.25rem);
+  --ui-sheet-full: calc(100dvh - var(--ui-sheet-top-clearance, 4.5rem) - 4.25rem);
 }

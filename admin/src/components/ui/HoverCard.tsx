@@ -14,6 +14,7 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
+import { focusCameFromKeyboard } from "../../lib/input-modality";
 import { useFloatingPosition, useOverlayRoot } from "./floating";
 import "./HoverCard.css";
 
@@ -22,7 +23,6 @@ interface TriggerProps {
   onBlur?: (event: FocusEvent<HTMLElement>) => void;
   onFocus?: (event: FocusEvent<HTMLElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
-  onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
   onPointerEnter?: (event: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (event: PointerEvent<HTMLElement>) => void;
   ref?: Ref<HTMLElement>;
@@ -46,8 +46,6 @@ const CLOSE_DELAY = 200;
 // A supplemental preview built from data already loaded (WCAG 1.4.13): it opens on hover
 // after a pause, and on focus at once or after focusDelay. It stays while hovered, and Escape
 // dismisses it.
-const TOUCH_FOCUS_WINDOW = 1000;
-
 export function HoverCard({ children, content, delay = 600, focusDelay = 0, label }: HoverCardProps) {
   if (!isValidElement<TriggerProps>(children)) throw new Error("HoverCard requires one element");
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -58,9 +56,6 @@ export function HoverCard({ children, content, delay = 600, focusDelay = 0, labe
   const focusTimer = useRef<number | null>(null);
   const hovered = useRef({ trigger: false, card: false, focus: false });
   const [open, setOpen] = useState(false);
-  // Touch has no hover: a tap opens the item, so the card stays closed for both the tap's
-  // pointer and the focus it brings (#1490). Keyboard focus and a mouse or pen hover still open it.
-  const lastTouch = useRef(0);
   const cardId = useId();
   // The description points at the details, not the labeled card: a referenced element's
   // aria-label would replace its text in the computed description.
@@ -116,7 +111,7 @@ export function HoverCard({ children, content, delay = 600, focusDelay = 0, labe
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       props.onFocus?.(event);
-      if (Date.now() - lastTouch.current < TOUCH_FOCUS_WINDOW) return;
+      if (!focusCameFromKeyboard()) return;
       hovered.current.focus = true;
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       closeTimer.current = null;
@@ -132,16 +127,10 @@ export function HoverCard({ children, content, delay = 600, focusDelay = 0, labe
       clearTimers();
       setOpen(false);
     },
-    onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      props.onPointerDown?.(event);
-      if (event.pointerType === "touch") lastTouch.current = Date.now();
-    },
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       props.onPointerEnter?.(event);
-      if (event.pointerType === "touch") {
-        lastTouch.current = Date.now();
-        return;
-      }
+      // Touch has no hover: a tap opens the item, not its card (#1490).
+      if (event.pointerType === "touch") return;
       hovered.current.trigger = true;
       if (openTimer.current !== null) window.clearTimeout(openTimer.current);
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);

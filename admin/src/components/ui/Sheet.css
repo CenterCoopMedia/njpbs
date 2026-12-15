@@ -1,10 +1,13 @@
+/* A sheet never covers the page or viewer header above it, so its title, Close and toolbar
+   stay reachable at full height (#1490). */
 .ui-sheet {
+  --ui-sheet-full: calc(100dvh - var(--ui-sheet-top-clearance, 4.5rem));
   position: fixed;
   inset: auto 0 0 0;
   z-index: calc(70 + var(--ui-sheet-level, 0) * 2);
   display: flex;
   flex-direction: column;
-  max-height: 94dvh;
+  max-height: var(--ui-sheet-full);
   border-top: var(--cms-border-width, 1px) solid var(--cms-line-strong);
   border-radius: 16px 16px 0 0;
   background: var(--cms-surface-content);
@@ -25,7 +28,7 @@
   height: 58dvh;
 }
 .ui-sheet[data-snap="full"] {
-  height: 94dvh;
+  height: var(--ui-sheet-full);
 }
 .ui-sheet-head {
   display: grid;
