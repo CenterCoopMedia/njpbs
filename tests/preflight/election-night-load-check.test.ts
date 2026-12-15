@@ -18,9 +18,14 @@ it.each([
   "https://staff:editor-2@example.org/posts/election-night/", "https://njpbs.org:444/posts/election-night/",
   "https://njpbs.org/posts/election-night/?bypass=1", "https://njpbs.org/posts/election-night/#entry",
   "https://njpbs.org/contact/", "https://njpbs.org/posts/election-night/../admin/", "https://njpbs.org/posts/a%2fb/",
+  "https://njpbs.org/posts/Election-Night/", "https://njpbs.org/njspotlight/election-night",
 ])("refuses a noncanonical or non-edge target: %s", url => {
   expect(() => planCheck({ postUrl: url })).toThrow();
 });
+it.each(["https://njpbs.org/njspotlight/election-night/", "https://njpbs.org/es/posts/election-night/"])(
+  "accepts a Post in another section: %s", url => {
+    expect(() => planCheck({ postUrl: url })).not.toThrow();
+  });
 it("derives only the exact feed query and refuses unknown/repeated CLI options", () => {
   expect(planCheck({ postUrl }).feedUrl).toBe(`${postUrl}?live-blog=updates`);
   expect(() => parseArgs(["--post-url", postUrl, "--rate", "100"])).toThrow();

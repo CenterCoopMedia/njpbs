@@ -1,4 +1,7 @@
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+
+const { postSlugForPath } = createRequire(import.meta.url)("../functions/lib/post-slug-contract.js");
 
 export const TIERS = Object.freeze({
   first: Object.freeze({ requestsPerSecond: 1, durationSeconds: 60, requestCap: 60 }),
@@ -38,10 +41,10 @@ export function planCheck({ postUrl, secondTier = false }) {
     page.password ||
     page.search ||
     page.hash ||
-    !/^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(page.pathname) ||
+    !postSlugForPath(page.pathname) ||
     typeof secondTier !== "boolean"
   ) {
-    refuse("Use https://njpbs.org/posts/<canonical-slug>/ without credentials, query or fragment.");
+    refuse("Use the canonical https://njpbs.org Post address without credentials, query or fragment.");
   }
   const feed = new URL(page);
   feed.searchParams.set("live-blog", "updates");

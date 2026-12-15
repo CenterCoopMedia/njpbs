@@ -15,6 +15,7 @@ const run = promisify(execFile);
 const require = createRequire(import.meta.url);
 const { projectNoBuildFamilyAdmission } = require("../functions/lib/no-build-family-admission.js");
 const { publicationTarget } = require("../functions/lib/publication-target.js");
+const { postSlugForPath } = require("../functions/lib/post-slug-contract.js");
 const { principalFromUserDoc } = require("../functions/lib/principal.js");
 const { can } = require("../functions/lib/rbac.js");
 const OPERATION = /^[A-Za-z0-9]{20}$/;
@@ -58,7 +59,7 @@ export function assertDevUrl(value) {
     url.password ||
     url.search ||
     url.hash ||
-    !/^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)
+    !postSlugForPath(url.pathname)
   )
     throw new Error("dev_target_required");
   return url.href;

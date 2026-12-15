@@ -108,8 +108,8 @@ export function createNoBuildPostWorker(
       } catch {
         return null;
       }
-      const slug = /^\/posts\/([^/]+)(?:\/(?:index\.html\/?)?)?$/.exec(path)?.[1];
-      if (slug !== post.slug) return null;
+      if (path.replace(/(?:\/index\.html)?\/?$/, "/") !== postPublicPath(post.slug, false)) return null;
+      const slug = post.slug;
       const head = request.method === "HEAD";
       if (!enabled) return unavailable(head, "post-pilot-disabled");
       if (request.method !== "GET" && !head) return refusal(405, false);
@@ -748,7 +748,7 @@ async function serveAuthoritativePost(
     if (path === "/_publication.json" && url.searchParams.get("cms-context") === "code") return null;
     path = path.replace(/\/index\.html\/?$/, "/");
     if (
-      /^\/(?:(?:es\/)?posts|njspotlight)\/[^/]+$/.test(path) ||
+      postSlugForPath(`${path}/`) ||
       /^\/(programs|shows|events)(?:\/[^/]+)?$/.test(path) ||
       (isVideoCatalogPath(path) && !path.endsWith("/"))
     )

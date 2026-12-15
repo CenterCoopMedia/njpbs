@@ -2626,9 +2626,10 @@
     const rows=((prefix==='featured' && editorialData.featuredReporting) || editorialData.reporting[m.id] || []).filter(story=>{
       try {
         const url=new URL(story.href);
+        // The njpbs.org test copies isEnglishPostPath (post-slugs.ts); post-slug-parity.test.ts keeps them equal.
         return !url.username && !url.password && (
           (url.origin==='https://www.njspotlightnews.org' && /^\/\d{4}\/\d{2}\/.+/.test(url.pathname)) ||
-          (url.origin==='https://njpbs.org' && /^\/(?:posts|njspotlight)\/[a-zA-Z0-9_-]+\/$/.test(url.pathname))
+          (url.origin==='https://njpbs.org' && /^\/(?:posts|njspotlight)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname))
         );
       } catch { return false; }
     });

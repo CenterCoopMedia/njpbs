@@ -4,6 +4,7 @@ import type {
   AnalyticsReport,
   AnalyticsSource,
 } from "../../../../packages/content-core/src/analytics";
+import { postSlugForPath } from "../../../../packages/content-core/src/post-slugs";
 
 export const VIEWS = ["overview", "content", "audience", "newsletter", "delivery"] as const;
 export type AnalyticsView = (typeof VIEWS)[number];
@@ -219,7 +220,8 @@ export function engagementPerUser(row: PageRow): number | null {
 export type PageSort = "name" | "views" | "activeUsers" | "engagementSeconds";
 export type PageKind = "all" | "posts" | "service";
 export function isPostPath(name: string): boolean {
-  return /^\/(?:posts|njspotlight)\/[^/?#]+\/?(?:[?#].*)?$/.test(name);
+  const path = name.replace(/[?#].*$/, "");
+  return postSlugForPath(path.endsWith("/") ? path : `${path}/`) !== undefined;
 }
 export function filterPages(
   rows: PageRow[],
