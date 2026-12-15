@@ -54,7 +54,7 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
     expect(geometry.commandsOutsideList && geometry.pagerBelowList).toBe(true);
     expect(geometry.font).toBe("15px");
     if (width >= 1280) {
-      expect(geometry.leftFraction).toBeCloseTo(width >= 1800 ? 0.32 : 0.35, 2);
+      expect(geometry.leftFraction).toBeCloseTo(0.6, 2);
       await expect(page.locator("video")).toBeInViewport();
       expect(geometry.visibleRows).toBeGreaterThanOrEqual(width === 1280 ? 8 : 10);
     } else {
@@ -68,10 +68,15 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
     expect(await page.locator(".video-viewer-reading").evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     if (width >= 1280) {
       expect(await page.locator("video").boundingBox()).toEqual(oldPlayerBox);
-      // The player stays pinned while the left column scrolls under it.
-      await page.locator(".video-viewer-context").evaluate(element => { element.scrollTop = 400; });
+      // The player stays pinned at the top of the left column while it scrolls under it; the
+      // layout controls above the player scroll away.
+      const context = page.locator(".video-viewer-context");
+      await context.evaluate(element => { element.scrollTop = 400; });
       await settle(page);
-      expect((await page.locator("video").boundingBox())!.y).toBeCloseTo(oldPlayerBox!.y, 0);
+      const pinned = await context.evaluate(element => ({ column: element.getBoundingClientRect().top,
+        preview: element.querySelector(".video-viewer-preview")!.getBoundingClientRect().top, scrolled: element.scrollTop }));
+      expect(pinned.scrolled).toBeGreaterThan(0);
+      expect(pinned.preview).toBeCloseTo(pinned.column, 0);
     }
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(page.getByRole("searchbox", { name: "Search loaded transcript" })).toBeFocused();
@@ -637,3 +642,151 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
     expect(fieldBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
   });
 }
+
+test("player size and wide column change the layout without restarting the video, and are remembered", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("layout-test-cleared")) return;
+    sessionStorage.setItem("layout-test-cleared", "1");
+    localStorage.removeItem("cms.video-viewer.context-width");
+    localStorage.removeItem("cms.video-viewer.player");
+  });
+  await openMediaRefinement(page, 1280);
+  await settle(page);
+  const controls = page.getByRole("group", { name: "Viewer layout" });
+  const video = page.locator(".video-viewer-preview video");
+  await video.evaluate(element => { (element as HTMLVideoElement & { layoutProbe?: boolean }).layoutProbe = true; });
+  const sameVideo = () => video.evaluate(element => (element as HTMLVideoElement & { layoutProbe?: boolean }).layoutProbe === true);
+  const playerHeight = () => video.evaluate(element => element.getBoundingClientRect().height);
+  await expect(controls.getByRole("radio", { name: "Large" })).toBeChecked();
+  await expect(controls.getByRole("radio", { name: "Video & details" })).toBeChecked();
+  const large = await playerHeight();
+
+  await controls.getByRole("radio", { name: "Compact" }).click();
+  await expect.poll(playerHeight).toBeLessThan(large);
+  expect(await sameVideo()).toBe(true);
+
+  await controls.getByRole("radio", { name: "Mini" }).click();
+  const preview = page.locator(".video-viewer-preview");
+  await expect(preview).toHaveCSS("position", "fixed");
+  expect(await sameVideo()).toBe(true);
+  // The mini player sits in the bottom-right corner and leaves no pinned room in the column.
+  const corner = await preview.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return { right: innerWidth - box.right, bottom: innerHeight - box.bottom,
+      pinned: getComputedStyle(element.parentElement!).getPropertyValue("--video-viewer-pinned-height").trim() };
+  });
+  expect(corner).toEqual({ right: 24, bottom: 24, pinned: "0px" });
+  const handle = page.getByRole("button", { name: /^Move mini player/ });
+  await handle.focus();
+  await handle.press("ArrowLeft");
+  await handle.press("ArrowUp");
+  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(48);
+  await expect.poll(() => preview.evaluate(element => innerHeight - element.getBoundingClientRect().bottom)).toBe(48);
+  await handle.press("Home");
+  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(24);
+
+  await controls.getByRole("radio", { name: "Transcript" }).click();
+  const fraction = () => page.locator(".video-viewer-context").evaluate(element =>
+    element.getBoundingClientRect().width / element.parentElement!.getBoundingClientRect().width);
+  await expect.poll(fraction).toBeCloseTo(0.34, 2);
+  expect(await page.evaluate(() => localStorage.getItem("cms.video-viewer.context-width"))).toBe("34");
+
+  await openMediaRefinement(page, 1280);
+  await settle(page);
+  await expect(page.locator(".video-viewer-preview")).toHaveCSS("position", "fixed");
+  await expect(controls.getByRole("radio", { name: "Transcript" })).toBeChecked();
+  await expect.poll(fraction).toBeCloseTo(0.34, 2);
+  await page.getByRole("button", { name: "Restore player", exact: true }).click();
+  await expect(controls.getByRole("radio", { name: "Large" })).toBeChecked();
+  await expect(page.locator(".video-viewer-preview")).toHaveCSS("position", "sticky");
+});
+
+test("390px shows no layout controls and keeps the Large player even when Mini is stored", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 24, y: 24 } })));
+  await openMediaRefinement(page, 390);
+  await watch(page);
+  await expect(page.getByRole("group", { name: "Viewer layout" })).toHaveCount(0);
+  await expect(page.locator(".video-viewer-workspace")).toHaveAttribute("data-player", "large");
+  await expect(page.locator(".video-viewer-preview")).not.toHaveAttribute("data-mini");
+});
+
+test("the mini player stays on screen, keeps the correction return and leaves focus reveal under the sticky tabs", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("cms.video-viewer.player")) localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 24, y: 24 } }));
+  });
+  await openMediaRefinement(page, 1280);
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await settle(page);
+  const preview = page.locator(".video-viewer-preview");
+  await expect(preview).toHaveCSS("position", "fixed");
+  // Portrait or short windows: the player is capped, so the whole mini window fits.
+  const box = async () => preview.evaluate(element => { const r = element.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }; });
+  expect((await box()).top).toBeGreaterThanOrEqual(0);
+  expect(await page.locator(".video-viewer-correction-return").evaluate(element => getComputedStyle(element).display)).not.toBe("none");
+  // Moving far up and left stops with the whole window, Restore player included, on screen.
+  const handle = page.getByRole("button", { name: /^Move mini player/ });
+  for (let step = 0; step < 60; step += 1) { await handle.press("ArrowLeft"); await handle.press("ArrowUp"); }
+  await expect.poll(async () => (await box()).left).toBeGreaterThanOrEqual(0);
+  expect((await box()).top).toBeGreaterThanOrEqual(0);
+  await expect(page.getByRole("button", { name: "Restore player", exact: true })).toBeInViewport();
+  await handle.press("Home");
+  // With the player floating, a field parked under the stuck tabs is still revealed when focused.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settle(page);
+  const parkedTop = await page.locator(".video-viewer-context").evaluate(column => {
+    const tabs = column.querySelector<HTMLElement>(".video-context-tabs")!;
+    column.scrollTop = 0;
+    const panel = document.getElementById(tabs.querySelector("[aria-selected='true']")!.getAttribute("aria-controls")!)!;
+    const target = [...panel.querySelectorAll<HTMLElement>(":is(input, select, textarea):not(:disabled)")]
+      .find(element => element.checkVisibility() && element.getBoundingClientRect().top > tabs.getBoundingClientRect().bottom + 40)!;
+    target.dataset.parked = "";
+    column.scrollTop += target.getBoundingClientRect().top - (column.getBoundingClientRect().top + parseFloat(getComputedStyle(tabs).top));
+    return target.getBoundingClientRect().top;
+  });
+  const tabsBox = (await page.locator(".video-context-tabs").boundingBox())!;
+  expect(parkedTop).toBeLessThan(tabsBox.y + tabsBox.height);
+  await page.locator("[data-parked]").focus();
+  expect((await page.locator("[data-parked]").boundingBox())!.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
+  // Focus on the floating player's own controls never scrolls the column, even level with the tabs.
+  const restore = page.getByRole("button", { name: "Restore player", exact: true });
+  const levelWithTabs = async () => {
+    const [button, tabs] = await Promise.all([restore.boundingBox(), page.locator(".video-context-tabs").boundingBox()]);
+    return button!.y > tabs!.y && button!.y < tabs!.y + tabs!.height;
+  };
+  for (let step = 0; step < 60 && !(await levelWithTabs()); step += 1) await handle.press("ArrowUp");
+  expect(await levelWithTabs()).toBe(true);
+  const column = page.locator(".video-viewer-context");
+  const scrolled = await column.evaluate(element => element.scrollTop);
+  await page.getByRole("button", { name: "Restore player", exact: true }).focus();
+  expect(await column.evaluate(element => element.scrollTop)).toBe(scrolled);
+  // A drag starts where the window shows, even when a stored offset lies past the window edge.
+  await page.evaluate(() => localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 5000, y: 24 } })));
+  await openMediaRefinement(page, 1280);
+  const shownRight = await preview.evaluate(element => innerWidth - element.getBoundingClientRect().right);
+  const grip = (await handle.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 10, grip.y + grip.height / 2);
+  await page.mouse.up();
+  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(shownRight - 10);
+});
+
+test("the default split fits a narrow desktop window, and the wide column follows the wider pane", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("cms.video-viewer.context-width"));
+  await openMediaRefinement(page, 800);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await settle(page);
+  const fit = await page.locator(".video-viewer-workspace").evaluate(workspace => ({
+    workspace: workspace.getBoundingClientRect().right,
+    reading: workspace.querySelector(".video-viewer-reading")!.getBoundingClientRect().right }));
+  expect(fit.reading).toBeLessThanOrEqual(fit.workspace + 1);
+  // 49% at 1280 leaves Watch & details wider than the transcript once the separator is counted.
+  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.context-width", "49"));
+  await openMediaRefinement(page, 1280);
+  await settle(page);
+  const panes = await page.locator(".video-viewer-workspace").evaluate(workspace => ({
+    context: workspace.querySelector(".video-viewer-context")!.getBoundingClientRect().width,
+    reading: workspace.querySelector(".video-viewer-reading")!.getBoundingClientRect().width }));
+  expect(panes.context).toBeGreaterThan(panes.reading);
+  await expect(page.getByRole("group", { name: "Viewer layout" }).getByRole("radio", { name: "Video & details" })).toBeChecked();
+});

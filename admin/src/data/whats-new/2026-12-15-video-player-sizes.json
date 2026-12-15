@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "new",
+  "title": "Choose the player size and the wide column in the video viewer",
+  "body": "Above the player in the video viewer, Player switches between Large, Compact and Mini. Mini keeps the video playing in a small window in the corner. Drag it by its handle or move it with the arrow keys, and choose Restore player to bring it back. Wide column gives the room to Video & details or to the Transcript. Boardwalk remembers both choices in this browser, and changing them never restarts the video. The controls show when the two columns sit side by side.",
+  "prs": []
+}

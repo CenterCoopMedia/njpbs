@@ -318,8 +318,10 @@
   display: flex;
   min-height: 0;
 }
+/* Video & details is the wide column by default (#1490); the Wide column control or the separator
+   changes it, and the choice is stored as this width (lib/video-viewer-layout.ts). */
 .video-viewer-workspace {
-  --video-viewer-context-width: 35%;
+  --video-viewer-context-width: 60%;
   display: grid;
   position: relative;
   grid-template-columns: minmax(18rem, var(--video-viewer-context-width)) 44px minmax(18rem, 1fr);
@@ -368,6 +370,80 @@
 }
 .video-viewer-preview .source-video-shortcuts {
   margin-top: var(--cms-space-1);
+}
+/* Player size (#1490): Large is the rule above. Each size is CSS on the same elements, so the
+   video never remounts and playback continues. */
+.video-viewer-layout-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-2) var(--cms-space-4);
+  padding: var(--cms-space-2) var(--cms-space-4);
+  border-bottom: var(--cms-border-width) solid var(--cms-line);
+  background: var(--cms-surface-chrome);
+  font-size: var(--cms-font-sm);
+}
+.video-viewer-layout-label {
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-xs);
+  font-weight: 700;
+}
+.video-viewer-workspace[data-player="compact"] .video-viewer-preview .source-video-player {
+  max-height: 22dvh;
+}
+.video-viewer-workspace[data-player="compact"] .video-viewer-preview .source-video-surface {
+  max-width: 28rem;
+}
+/* Mini: a corner player that keeps playing while staff work in both columns. */
+.video-viewer-preview[data-mini] {
+  position: fixed;
+  /* --mini-width and --mini-height come from usePinnedPreview, so the whole window stays on screen. */
+  top: auto;
+  right: clamp(0px, var(--mini-x, 24px), calc(100vw - var(--mini-width, 22rem)));
+  bottom: clamp(0px, var(--mini-y, 24px), calc(100dvh - var(--mini-height, 16rem)));
+  z-index: 60;
+  width: min(22rem, 40vw);
+  padding: var(--cms-space-2);
+  border: var(--cms-border-width) solid var(--cms-line-strong);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface-content);
+  box-shadow: 0 12px 32px var(--cms-shadow-strong, rgb(0 0 0 / 0.25));
+}
+.video-viewer-preview[data-mini] :is(.source-video-shortcuts, .source-video-ready) {
+  display: none;
+}
+.video-viewer-preview[data-mini] :is(.source-video-surface, .source-video-player) {
+  width: 100%;
+}
+/* A portrait video stays short enough that the handle and Restore player stay on screen. */
+.video-viewer-preview[data-mini] .source-video-player {
+  max-height: 30dvh;
+}
+.video-mini-player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-2);
+  margin-bottom: var(--cms-space-2);
+}
+.video-mini-player-handle {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--cms-control-standard-target, 40px);
+  min-height: var(--cms-control-standard-target, 40px);
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-radius: var(--cms-radius-control);
+  background: var(--cms-surface-soft);
+  color: var(--cms-ink-secondary);
+  cursor: grab;
+  touch-action: none;
+}
+.video-mini-player-handle:active {
+  cursor: grabbing;
+}
+.video-mini-player-handle:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: 2px;
 }
 .video-viewer-correction-return:not(:empty) {
   margin-block-start: var(--cms-space-2);
@@ -544,18 +620,10 @@ section.video-transcript-settings > h3 {
 .video-workspace-tabs {
   display: none;
 }
-@media (min-width: 1800px) {
-  .video-viewer-workspace {
-    --video-viewer-context-width: 32%;
-  }
-}
 @media (max-width: 1100px) {
   .component-editor-dialog[data-framing="media"]:has(.video-viewer-workspace) {
     width: calc(100vw - 16px);
     height: calc(100dvh - 16px);
-  }
-  .video-viewer-workspace {
-    --video-viewer-context-width: 36%;
   }
   .video-viewer-preview {
     padding: var(--cms-space-3);
