@@ -19,6 +19,7 @@ import {
   type CSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
@@ -108,7 +109,7 @@ import { toggleSelection } from "../lib/media-selection";
 import { selectionAnnouncement } from "../lib/media-filters";
 import { availableSelectionActions, type MediaTileActionId } from "../lib/media-tile-actions";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
-import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../lib/media-step";
+import { closesSheet, stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../lib/media-step";
 import type { MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import { videoFilterProperties } from "../components/media/video-filter-properties";
 import { mediaAspect } from "../lib/media-browse-metadata";
@@ -272,6 +273,8 @@ export interface VideoPreviewProps {
 
 export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingOrder" | "onStep" | "onClose"> {
   collapseFeedback?: boolean;
+  /** Set by the body: closes the top narrow-width sheet and reports whether one was open. */
+  sheetEscape?: MutableRefObject<(() => boolean) | null>;
   closePrompt?: ReactNode;
   deleteConfirmationId: string;
   headerTarget: HTMLDivElement | null;
@@ -317,6 +320,7 @@ export function VideoViewerBody({
   factsTarget,
   sourceLabel,
   collapseFeedback,
+  sheetEscape,
 }: VideoViewerBodyProps) {
   const [correctionReturnTarget, setCorrectionReturnTarget] = useState<HTMLDivElement | null>(null);
   const [contextView, setContextView] = useState<VideoContextView>("details");
@@ -370,22 +374,21 @@ export function VideoViewerBody({
     setOpenSheets((open) => open.slice(0, -1));
     return openSheets.length <= 1;
   });
-  // Escape closes only the top sheet; the viewer under it stays open. Inside the workspace the
-  // workspace's own key handler does it, after any control that uses Escape first (a mention list,
-  // a menu, the sheet that holds focus). Elsewhere in the viewer, such as its header, this listener
-  // does it before the viewer frame would close.
+  // Escape closes only the top sheet, in stack order; the viewer under it stays open. A control
+  // that uses Escape first (a mention list, a menu, a popover) keeps it. Inside the workspace the
+  // workspace's key handler closes the sheet, the sheets themselves leave Escape to it; elsewhere
+  // in the viewer, such as its header, the viewer frame asks through sheetEscape before it closes.
   useEffect(() => {
-    if (!sheetsActive || openSheets.length === 0) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || (event.target instanceof Node && workspaceRef.current?.contains(event.target)))
-        return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+    if (!sheetEscape) return;
+    sheetEscape.current = () => {
+      if (!sheetsActive || openSheets.length === 0) return false;
       setOpenSheets((open) => open.slice(0, -1));
+      return true;
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [sheetsActive, openSheets.length]);
+    return () => {
+      sheetEscape.current = null;
+    };
+  });
   function onWorkspaceKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Escape" || event.defaultPrevented || !sheetsActive || openSheets.length === 0) return;
     event.preventDefault();
@@ -419,6 +422,7 @@ export function VideoViewerBody({
     inline: !sheetsActive,
     name,
     focusOnOpen: sheetFocus[name],
+    escapeCloses: false,
   });
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [detailsSaving, setDetailsSaving] = useState(false);
@@ -1308,6 +1312,7 @@ export function VideoPreview({
   const promptOpener = useRef<HTMLElement | null>(null);
   const pendingStepFocus = useRef<StepDirection>();
   const openingAssetId = useRef(asset.id);
+  const sheetEscape = useRef<(() => boolean) | null>(null);
   const orderIds = useMemo(() => steppingOrder?.map((item) => item.id) ?? [], [steppingOrder]);
   const previousId = stepTarget(orderIds, asset.id, "previous");
   const nextId = stepTarget(orderIds, asset.id, "next");
@@ -1418,9 +1423,13 @@ export function VideoPreview({
       headerNavigation={navigation}
       headerFacts={<span ref={setFactsTarget} />}
       headerActions={<div className="media-preview-header-slot" ref={setHeaderTarget} />}
+      onFrameCancel={() => sheetEscape.current?.() ?? false}
       onFrameKeyDown={(event) => {
         const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
         if (keyOwner !== event.currentTarget) return;
+        // Escape closes an open narrow-width sheet before the viewer, also from a region that keeps
+        // its own arrow keys, such as a notice.
+        if (closesSheet(event, sheetEscape.current)) return;
         const action = viewerKeyAction(
           {
             key: event.key,
@@ -1445,6 +1454,7 @@ export function VideoPreview({
           {...bodyProps}
           asset={asset}
           initialConfirmDelete={initialConfirmDelete && openingAssetId.current === asset.id}
+          sheetEscape={sheetEscape}
           initialSeek={openingAssetId.current === asset.id ? initialSeek : 0}
           deleteConfirmationId={deleteConfirmationId}
           headerTarget={headerTarget}

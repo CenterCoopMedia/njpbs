@@ -857,3 +857,47 @@ test("phone sheets follow the player, the dock, nested Escape and a narrowing wi
   await expect(search).toBeInViewport();
   expect(requests.some(endpoint => endpoint.startsWith("cmsRequest"))).toBe(false);
 });
+
+test("phone Escape closes a popover over a sheet first, then the visual top sheet, then nothing under it", async ({ page }) => {
+  await openMediaRefinement(page, 390);
+  const dock = page.locator(".video-viewer-create");
+  const details = page.getByRole("dialog", { name: "Details and comments", exact: true });
+  const clip = page.getByRole("dialog", { name: "Clip, broadcast copy and exports", exact: true });
+  const viewer = page.getByRole("dialog", { name: "Waterfront oral history — interview master", exact: true });
+
+  // A header popover over the Details sheet takes Escape first; the next Escape, from the header,
+  // closes the sheet; the viewer stays open.
+  await dock.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(details).toBeVisible();
+  const bookmarks = page.getByRole("button", { name: "Bookmarks", exact: true });
+  await bookmarks.click();
+  const panel = page.getByRole("dialog", { name: "Video bookmarks", exact: true });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(details).toBeVisible();
+  await expect(bookmarks).toBeFocused();
+  // Focus came back from the keyboard, so the button's hint shows; Escape dismisses the hint first.
+  const hint = page.locator(".tooltip-surface");
+  await expect(hint).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hint).toBeHidden();
+  await expect(details).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(viewer).toBeVisible();
+
+  // Escape from a control in a lower sheet closes the sheet on top of it.
+  await dock.getByRole("button", { name: "Clip", exact: true }).click();
+  await expect(clip).toBeVisible();
+  await clip.getByRole("button", { name: /^Resize Clip, broadcast copy and exports sheet/ }).press("End");
+  await dock.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(details).toBeVisible();
+  await details.getByRole("button", { name: /^Resize Details and comments sheet/ }).press("Home");
+  const inTime = clip.getByRole("textbox", { name: "In time", exact: true });
+  await inTime.focus();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(clip).toBeVisible();
+  await expect(viewer).toBeVisible();
+});

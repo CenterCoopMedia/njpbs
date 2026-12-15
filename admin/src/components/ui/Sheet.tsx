@@ -32,6 +32,8 @@ export interface SheetProps {
   name?: string;
   /** False when the opening action keeps focus where it is, such as a keyboard step on a timeline. */
   focusOnOpen?: boolean;
+  /** False when the caller closes its sheet stack on Escape itself, top sheet first. */
+  escapeCloses?: boolean;
 }
 
 export function Sheet({
@@ -46,6 +48,7 @@ export function Sheet({
   inline = false,
   name,
   focusOnOpen = true,
+  escapeCloses = true,
 }: SheetProps) {
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -121,7 +124,7 @@ export function Sheet({
       data-snap={inline ? undefined : snap}
       hidden={!inline && !open}
       onKeyDown={(event) => {
-        if (inline || event.key !== "Escape") return;
+        if (inline || !escapeCloses || event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
         onClose();

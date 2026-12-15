@@ -456,6 +456,28 @@ describe("private video library", () => {
     expect(within(screen.getByRole("dialog", { name: "Details and comments" })).getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved title");
   });
 
+  it("closes the Details sheet, not the viewer, with Escape from the viewer header or the page at 390px", async () => {
+    setViewport(390);
+    const router = createMemoryRouter([
+      { path: "/media", element: <HistoryLayersProvider><SourceMediaLibrary principal={usersViewer} userId="staff" source={source} getIdToken={getIdToken} /></HistoryLayersProvider> },
+    ], { initialEntries: ["/media"] });
+    render(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
+    const viewer = screen.getByRole("dialog", { name: "News update" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeVisible();
+    const header = within(viewer).getByRole("button", { name: "Close" });
+    fireEvent.keyDown(header, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details and comments" })).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "News update" })).toBe(viewer);
+    // Escape with focus on the page reaches the dialog as cancel; it closes the sheet too.
+    fireEvent.click(within(viewer).getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeVisible();
+    fireEvent(viewer, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details and comments" })).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "News update" })).toBe(viewer);
+  });
+
   it("keeps Back on the top sheet after reordering the stack and leaves no sheet entry after widening", async () => {
     // A matchMedia that can change width while the viewer is open.
     let width = 390;

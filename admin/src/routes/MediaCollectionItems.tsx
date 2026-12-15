@@ -994,6 +994,7 @@ export function MediaCollectionItems({
                   deleteConfirmationId={deleteConfirmationId}
                   headerTarget={context.headerActionsTarget}
                   factsTarget={context.headerFactsTarget}
+                  sheetEscape={context.sheetEscape}
                   closePrompt={context.dirtyPrompt}
                   pageTags={pageVideoTags}
                   recentTags={recentVideoTags}
