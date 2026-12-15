@@ -15,8 +15,10 @@ import { cmsUploadMedia } from "../src/lib/functions";
 import { startVideoUpload } from "../src/lib/source-media-upload";
 
 // The emulator refuses its mandatory reset after a client watch outlives a revoked session, a
-// defect outside this contract. The revocation case serves the profile from this fixture; the
-// watermark case uses the real listener, because the rules' refusal of that read is its subject.
+// defect outside this contract: its DELETE answers HTTP 500 with "Stream is already completed"
+// in its own log (#1538). So signedInWorkspace serves the profile from this fixture by default.
+// Only the watermark case asks for the real listener, because the rules' refusal of that read is
+// its subject, and it revokes nothing in Auth.
 const profileRead = vi.hoisted(() => ({ fixture: null as Record<string, unknown> | null }));
 vi.mock("firebase/firestore", async (importOriginal) => {
   const real = await importOriginal<typeof import("firebase/firestore")>();
@@ -147,10 +149,12 @@ describe.skipIf(process.env.SESSION_ENDED_EMULATORS !== "true")("ended session e
     }
   });
 
-  async function signedInWorkspace(uid: string) {
+  async function signedInWorkspace(uid: string, { realProfileListener = false } = {}) {
     const email = `${uid}@report-roles.invalid`;
+    const profile = { email, active: true, accessTier: "owner" };
+    profileRead.fixture = realProfileListener ? null : profile;
     await clients.auth.createUser({ uid, email, password, emailVerified: true });
-    await clients.firestore.collection("users").doc(uid).set({ email, active: true, accessTier: "owner" });
+    await clients.firestore.collection("users").doc(uid).set(profile);
     render(<AuthProvider><Workspace /></AuthProvider>);
     await act(async () => { await signInWithEmailAndPassword(auth, email, password); });
     await waitFor(() => expect(status()).toBe("signed-in"));
@@ -162,7 +166,6 @@ describe.skipIf(process.env.SESSION_ENDED_EMULATORS !== "true")("ended session e
 
   it("signs out after a real revocation and returns through normal sign-in with browser work", async () => {
     const uid = "report-revoked";
-    profileRead.fixture = { email: `${uid}@report-roles.invalid`, active: true, accessTier: "owner" };
     const email = await signedInWorkspace(uid);
     const token = await auth.currentUser!.getIdToken();
     const work = `njpbs-admin:displaced-work:${uid}:cmsPosts:story`;
@@ -228,7 +231,6 @@ describe.skipIf(process.env.SESSION_ENDED_EMULATORS !== "true")("ended session e
 
   it("keeps browser work when the real SDK signs out a disabled account during refresh", async () => {
     const uid = "report-refresh-disabled";
-    profileRead.fixture = { email: `${uid}@report-roles.invalid`, active: true, accessTier: "owner" };
     await signedInWorkspace(uid);
     const work = `njpbs-admin:displaced-work:${uid}:cmsPosts:story`;
     localStorage.setItem(work, JSON.stringify({
@@ -248,7 +250,7 @@ describe.skipIf(process.env.SESSION_ENDED_EMULATORS !== "true")("ended session e
 
   it("signs out when a real watermark reaches the profile listener, with no request", async () => {
     const uid = "report-watermark";
-    await signedInWorkspace(uid);
+    await signedInWorkspace(uid, { realProfileListener: true });
 
     await clients.firestore.collection("users").doc(uid).update({ tokensValidAfter: Math.floor(Date.now() / 1_000) });
 
