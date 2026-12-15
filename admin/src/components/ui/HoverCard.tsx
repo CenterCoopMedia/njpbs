@@ -14,6 +14,7 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
+import { focusCameFromKeyboard } from "../../lib/input-modality";
 import { useFloatingPosition, useOverlayRoot } from "./floating";
 import "./HoverCard.css";
 
@@ -110,6 +111,7 @@ export function HoverCard({ children, content, delay = 600, focusDelay = 0, labe
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       props.onFocus?.(event);
+      if (!focusCameFromKeyboard()) return;
       hovered.current.focus = true;
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       closeTimer.current = null;
@@ -127,6 +129,8 @@ export function HoverCard({ children, content, delay = 600, focusDelay = 0, labe
     },
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       props.onPointerEnter?.(event);
+      // Touch has no hover: a tap opens the item, not its card (#1490).
+      if (event.pointerType === "touch") return;
       hovered.current.trigger = true;
       if (openTimer.current !== null) window.clearTimeout(openTimer.current);
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);

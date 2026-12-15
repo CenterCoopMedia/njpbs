@@ -1,5 +1,14 @@
 const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]';
 
+let lastInputWasPointer = false;
+
+/** Hover-only surfaces (tooltips, hover cards) open on focus only when focus came from the keyboard.
+ * A tap has no hover, and focus a widget moves after a tap or click (a menu closing, Next file)
+ * is not a request for the hint (#1490). Before any input it counts as keyboard. */
+export function focusCameFromKeyboard(): boolean {
+  return !lastInputWasPointer;
+}
+
 // :focus-visible intentionally still matches some pointer-focused controls, including native
 // selects and text inputs. Track only the control reached by pointer-down so CSS can hide that
 // duplicate ring; the next keyboard event removes the marker and restores the normal ring.
@@ -11,7 +20,13 @@ export function installPointerFocusTracking(root: Document = document): () => vo
     pointerFocused = null;
   }
 
+  function onKeyDown() {
+    lastInputWasPointer = false;
+    clearPointerFocus();
+  }
+
   function onPointerDown(event: PointerEvent) {
+    lastInputWasPointer = true;
     clearPointerFocus();
     const control = event
       .composedPath()
@@ -26,13 +41,14 @@ export function installPointerFocusTracking(root: Document = document): () => vo
   }
 
   root.addEventListener("pointerdown", onPointerDown, true);
-  root.addEventListener("keydown", clearPointerFocus, true);
+  root.addEventListener("keydown", onKeyDown, true);
   root.addEventListener("focusout", onFocusOut, true);
 
   return () => {
     root.removeEventListener("pointerdown", onPointerDown, true);
-    root.removeEventListener("keydown", clearPointerFocus, true);
+    root.removeEventListener("keydown", onKeyDown, true);
     root.removeEventListener("focusout", onFocusOut, true);
     clearPointerFocus();
+    lastInputWasPointer = false;
   };
 }

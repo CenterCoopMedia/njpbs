@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActionControl } from "../src/components/ui/ActionControl";
 import { ControlPresentationProvider } from "../src/context/ControlPresentationContext";
 import { ICON_CONTROL_REGISTRY } from "../src/lib/icon-control-registry";
+import { installPointerFocusTracking } from "../src/lib/input-modality";
 
 afterEach(() => {
   cleanup();
@@ -42,6 +43,36 @@ describe("ActionControl", () => {
     fireEvent.keyDown(button, { key: "Escape" });
     expect(parentKeyDown).not.toHaveBeenCalled();
     expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+  });
+
+  it("shows no help for a tap or for focus returned after a pointer; keyboard focus shows it", () => {
+    const stop = installPointerFocusTracking();
+    try {
+      renderIconControl(<ActionControl action="view-options" />);
+      const button = screen.getByRole("button", { name: "View options" });
+      fireEvent.pointerEnter(button, { pointerType: "touch" });
+      fireEvent.pointerDown(button, { pointerType: "touch" });
+      act(() => button.focus());
+      act(() => button.blur());
+      // A menu or Next file hands focus back to the trigger after the tap.
+      act(() => button.focus());
+      expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+      // A later mouse hover still shows the help while the trigger keeps that focus.
+      vi.useFakeTimers();
+      fireEvent.pointerEnter(button, { pointerType: "mouse" });
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByRole("tooltip", { hidden: true })).toBeVisible();
+      fireEvent.pointerLeave(button, { pointerType: "mouse" });
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+      vi.useRealTimers();
+      act(() => button.blur());
+      fireEvent.keyDown(document, { key: "Tab" });
+      act(() => button.focus());
+      expect(screen.getByRole("tooltip", { hidden: true })).toBeVisible();
+    } finally {
+      stop();
+    }
   });
 
   it("keeps action state and one-tap activation unchanged in icon mode", () => {
