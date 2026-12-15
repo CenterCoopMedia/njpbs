@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   emulatorCliArgs,
   firebaseEmulatorEnv,
+  functionsEmulatorEnv,
   resolveFirebaseEmulatorConfig,
   shouldForwardEmulatorSignal,
+  withFreeEmulatorPorts,
 } from "../../scripts/firebase-emulator-config.mjs";
 import { classifyPath } from "../../.github/scripts/ci-classifier.mjs";
 
@@ -77,6 +79,39 @@ describe("Firebase emulator config", () => {
         FIRESTORE_EMULATOR_PORT: port,
       }),
     ).toThrow(new RegExp(`FIRESTORE_EMULATOR_PORT.*${port}.*${service}`, "i"));
+  });
+});
+
+describe("free emulator ports", () => {
+  const pick = async (count) => Array.from({ length: count }, (_, index) => 21_000 + index);
+
+  it("moves every emulator and support port of a run to a picked port", async () => {
+    const resolved = await withFreeEmulatorPorts(BASE_CONFIG, {}, pick);
+    const { auth, firestore, functions, storage, hub, logging, eventarc, tasks } = resolved.emulators;
+    const ports = [auth.port, firestore.port, functions.port, storage.port, hub.port, logging.port, eventarc.port,
+      tasks.port, firestore.websocketPort];
+    expect(new Set(ports).size).toBe(9);
+    expect(ports.every((port) => port >= 21_000 && port < 21_009)).toBe(true);
+    expect(resolved.emulators.singleProjectMode).toBe(true);
+    expect(BASE_CONFIG.emulators.auth.port).toBe(9099);
+    expect(functionsEmulatorEnv(resolved)).toEqual({ FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${functions.port}` });
+  });
+
+  it("keeps each port a <NAME>_EMULATOR_PORT pins and never picks it for another", async () => {
+    const env = { FIRESTORE_EMULATOR_PORT: "8180", AUTH_EMULATOR_PORT: "21000", FUNCTIONS_EMULATOR_PORT: "5001" };
+    const resolved = await withFreeEmulatorPorts(resolveFirebaseEmulatorConfig(BASE_CONFIG, env), env, pick);
+    const { auth, firestore, functions, storage, hub } = resolved.emulators;
+    expect([firestore.port, auth.port, functions.port]).toEqual([8180, 21000, 5001]);
+    expect([storage.port, hub.port]).not.toContain(21000);
+  });
+
+  it("refuses a pinned port that another emulator uses", () => {
+    expect(() => resolveFirebaseEmulatorConfig(BASE_CONFIG, { AUTH_EMULATOR_PORT: "5001" })).toThrow(
+      /AUTH_EMULATOR_PORT 5001 conflicts with the Functions port/,
+    );
+    expect(() => resolveFirebaseEmulatorConfig(BASE_CONFIG, { STORAGE_EMULATOR_PORT: "x" })).toThrow(
+      /STORAGE_EMULATOR_PORT must be an integer/,
+    );
   });
 });
 

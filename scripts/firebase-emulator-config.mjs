@@ -10,47 +10,78 @@ const FIREBASE_INTERNAL_PORTS = [
   { name: "logging emulator", port: 4500 },
 ];
 
-function firestorePort(env) {
-  const raw = env.FIRESTORE_EMULATOR_PORT;
+// One variable per emulator pins its port: <NAME>_EMULATOR_PORT.
+const PINNABLE = ["auth", "firestore", "functions", "storage"];
+const pinVariable = (name) => `${name.toUpperCase()}_EMULATOR_PORT`;
+const label = (name) => `${name[0].toUpperCase()}${name.slice(1)}`;
+
+function pinnedPort(env, name) {
+  const variable = pinVariable(name);
+  // config-input: AUTH_EMULATOR_PORT, FIRESTORE_EMULATOR_PORT, FUNCTIONS_EMULATOR_PORT, STORAGE_EMULATOR_PORT
+  const raw = env[variable];
   if (raw === undefined || String(raw).trim() === "") return null;
 
   const value = String(raw).trim();
-  if (!/^\d+$/.test(value)) {
-    throw new Error(`FIRESTORE_EMULATOR_PORT must be an integer from ${MIN_PORT} to ${MAX_PORT}.`);
-  }
-
-  const port = Number(value);
-  if (port < MIN_PORT || port > MAX_PORT) {
-    throw new Error(`FIRESTORE_EMULATOR_PORT must be an integer from ${MIN_PORT} to ${MAX_PORT}.`);
+  const port = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(port >= MIN_PORT && port <= MAX_PORT)) {
+    throw new Error(`${variable} must be an integer from ${MIN_PORT} to ${MAX_PORT}.`);
   }
   return port;
 }
 
+const pinnedPorts = (env) =>
+  new Map(PINNABLE.map((name) => [name, pinnedPort(env, name)]).filter(([, port]) => port !== null));
+
+/** firebase.json with each pinned emulator port applied. */
 export function resolveFirebaseEmulatorConfig(config, env = process.env) {
-  const port = firestorePort(env);
-  if (port === null) return config;
+  const pinned = pinnedPorts(env);
+  if (pinned.size === 0) return config;
 
-  const declaredPorts = Object.entries(config?.emulators ?? {})
-    .filter(([name, value]) => name !== "firestore" && typeof value?.port === "number")
-    .map(([name, value]) => ({
-      name: `${name[0].toUpperCase()}${name.slice(1)}`,
-      port: value.port,
-    }));
-  const conflict = [...declaredPorts, ...FIREBASE_INTERNAL_PORTS].find((entry) => entry.port === port);
-  if (conflict) {
-    throw new Error(`FIRESTORE_EMULATOR_PORT ${port} conflicts with the ${conflict.name} port.`);
+  const emulators = { ...config?.emulators };
+  for (const [name, port] of pinned) {
+    const others = [
+      ...Object.entries(emulators)
+        .filter(([other, value]) => other !== name && typeof value?.port === "number")
+        .map(([other, value]) => ({ name: label(other), port: pinned.get(other) ?? value.port })),
+      ...FIREBASE_INTERNAL_PORTS,
+    ];
+    const conflict = others.find((entry) => entry.port === port);
+    if (conflict) throw new Error(`${pinVariable(name)} ${port} conflicts with the ${conflict.name} port.`);
+    emulators[name] = { ...emulators[name], port };
   }
+  return { ...config, emulators };
+}
 
-  return {
-    ...config,
-    emulators: {
-      ...config?.emulators,
-      firestore: {
-        ...config?.emulators?.firestore,
-        port,
-      },
-    },
-  };
+// Ports firebase-tools binds besides each emulator's own: without a config
+// entry it checks a default, then binds later, so two runs can take the same one.
+const SUPPORT_PORTS = [["hub"], ["logging"], ["eventarc"], ["tasks"], ["firestore", "websocketPort"]];
+
+/**
+ * Gives every emulator of an exec run that no <NAME>_EMULATOR_PORT pins its
+ * own free port, so runs on one host never collide (another worker's emulator
+ * held 9099 and 4400 on shitbox, Dec. 14, 2026).
+ */
+export async function withFreeEmulatorPorts(config, env = process.env, pick = isolatedEmulatorPorts) {
+  const pinned = pinnedPorts(env);
+  const slots = [
+    ...Object.entries(config?.emulators ?? {})
+      .filter(([name, value]) => typeof value?.port === "number" && !pinned.has(name))
+      .map(([name]) => [name, "port"]),
+    ...SUPPORT_PORTS.map(([name, key = "port"]) => [name, key]),
+  ];
+  const taken = new Set(pinned.values());
+  const ports = (await pick(slots.length + taken.size)).filter((port) => !taken.has(port));
+  const emulators = structuredClone(config?.emulators ?? {});
+  slots.forEach(([name, key], index) => {
+    emulators[name] = { ...emulators[name], host: "127.0.0.1", [key]: ports[index] };
+  });
+  return { ...config, emulators };
+}
+
+/** FUNCTIONS_EMULATOR_HOST for the child; emulators:exec exports every other emulator host itself. */
+export function functionsEmulatorEnv(config) {
+  const port = config?.emulators?.functions?.port;
+  return typeof port === "number" ? { FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${port}` } : {};
 }
 
 export function shouldForwardEmulatorSignal(platform = process.platform) {
