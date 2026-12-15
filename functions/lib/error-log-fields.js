@@ -28,11 +28,12 @@ function redactSecrets(value) {
 const LONG_RUN = /[A-Za-z0-9_\-.+/=~]{24,}/g;
 // Parsers quote the input they refused (JSON.parse: Unexpected token 'p',
 // "private tr"... is not valid JSON), and that input can be private text such
-// as a transcript. Everything from the first quote to the last goes.
+// as a transcript. Everything from the first quote to the last goes, before
+// the secret patterns can consume a quote.
 const QUOTED = /["'`][\s\S]*["'`]/;
 
 const clean = (text, length) =>
-  redactSecrets(text).replace(QUOTED, "[redacted]").replace(LONG_RUN, "[redacted]").slice(0, length);
+  redactSecrets(text.replace(QUOTED, "[redacted]")).replace(LONG_RUN, "[redacted]").slice(0, length);
 
 function errorLogFields(error) {
   const code = error?.code ?? error?.cause?.code;

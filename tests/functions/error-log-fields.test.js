@@ -32,6 +32,13 @@ it("keeps input that a parser quotes out of the message", () => {
   const { message } = errorLogFields(error);
   expect(message).toMatch(/^Unexpected token \[redacted\].* is not valid JSON$/);
   expect(message).not.toMatch(/private|text/);
+  let tokenShaped;
+  try {
+    JSON.parse("private token=x");
+  } catch (caught) {
+    tokenShaped = caught;
+  }
+  expect(errorLogFields(tokenShaped).message).toBe("Unexpected token [redacted] is not valid JSON");
 });
 
 it("accepts a thrown value that is not an Error", () => {
