@@ -615,5 +615,24 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
       tabsTop: document.querySelector<HTMLElement>(".video-context-tabs")!.getBoundingClientRect().top,
     }));
     expect(tabs.tabsTop).toBeGreaterThanOrEqual(tabs.previewBottom - 1);
+    // A field reached by Tab from below scrolls out from under the sticky tabs (WCAG 2.4.11).
+    const parkedTop = await page.locator(".video-viewer-context").evaluate(column => {
+      const tabs = column.querySelector<HTMLElement>(".video-context-tabs")!;
+      column.scrollTop = 0;
+      const panel = document.getElementById(tabs.querySelector("[aria-selected='true']")!.getAttribute("aria-controls")!)!;
+      const target = [...panel.querySelectorAll<HTMLElement>(":is(input, select, textarea):not(:disabled)")]
+        .find(element => element.checkVisibility() && element.getBoundingClientRect().top > tabs.getBoundingClientRect().bottom + 40)!;
+      target.dataset.parked = "";
+      // Park the field right under the stuck tabs.
+      const stuckTop = column.getBoundingClientRect().top + parseFloat(getComputedStyle(tabs).top);
+      column.scrollTop += target.getBoundingClientRect().top - stuckTop;
+      return target.getBoundingClientRect().top;
+    });
+    const tabsBox = (await page.locator(".video-context-tabs").boundingBox())!;
+    expect(parkedTop).toBeLessThan(tabsBox.y + tabsBox.height);
+    await page.locator("[data-parked]").focus();
+    await expect(page.locator("[data-parked]")).toBeFocused();
+    const fieldBox = (await page.locator("[data-parked]").boundingBox())!;
+    expect(fieldBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
   });
 }
