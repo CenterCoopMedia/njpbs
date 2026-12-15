@@ -15,7 +15,7 @@ const {
   readCmsPublicationRuntimeControlInTransaction,
   cloudCmsPublicationRuntimeControl,
 } = require("./cms-publication-runtime-control");
-const { publicationTarget } = require("./publication-target");
+const { deploymentPublicationTarget } = require("./publication-target");
 const {
   CURRENT_PATH,
   enqueuePublicContextInTransaction,
@@ -54,7 +54,7 @@ async function readRecordWithdrawalPrerequisites({ firestore, transaction }) {
   );
   const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
   const cloud = cloudCmsPublicationRuntimeControl(control);
-  const target = publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production");
+  const target = deploymentPublicationTarget(firestore);
   if (cloud.commitSha !== pointer.activeCommitSha || cloud.serializerId !== target.serializerId) {
     refuse("The active record publication owner changed. Retry this removal shortly.", true);
   }

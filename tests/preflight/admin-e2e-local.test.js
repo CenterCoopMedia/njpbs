@@ -1041,7 +1041,7 @@ describe("Admin E2E fixture and browser contracts", () => {
     expect(() => publicationOutcome(null)).toThrow(/invalid editor snapshot/);
   });
 
-  it("accepts only a published edited Post with a pending serializer queue row and audit", () => {
+  it("accepts only a published edited Post with a pending build-free queue row and audit", () => {
     const fixture = ADMIN_E2E_POST_FIXTURE;
     const receipts = () => ({
       post: {
@@ -1055,7 +1055,7 @@ describe("Admin E2E fixture and browser contracts", () => {
       },
       queue: {
         status: "pending",
-        transport: "serializer",
+        transport: "post-no-build-v1",
         changes: [{ collection: "cmsPosts", id: "admin-e2e-draft", sourceVersion: 3 }],
       },
       auditRows: [
@@ -1066,7 +1066,7 @@ describe("Admin E2E fixture and browser contracts", () => {
     });
     expect(assertPostPublicationReceipts(receipts())).toEqual({
       contentVersion: 3,
-      transport: "serializer",
+      transport: "post-no-build-v1",
       publishSnapshotAuditRecords: 1,
     });
     const mutations = [
@@ -1078,7 +1078,7 @@ describe("Admin E2E fixture and browser contracts", () => {
       [(value) => { delete value.post.publishBuildQueueId; }, /queue receipt/],
       [(value) => { value.queue = null; }, /invalid queue row/],
       [(value) => { value.queue.status = "completed"; }, /invalid queue row/],
-      [(value) => { value.queue.transport = "github"; }, /invalid queue row/],
+      [(value) => { value.queue.transport = "serializer"; }, /invalid queue row/],
       [(value) => { value.queue.changes = [{ collection: "cmsPosts", id: "other" }]; }, /invalid queue row/],
       [(value) => { value.auditRows = value.auditRows.slice(0, 2); }, /publish audit row/],
       [(value) => { value.auditRows[2].target = "cmsPosts/other"; }, /publish audit row/],
