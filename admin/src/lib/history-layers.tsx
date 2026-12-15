@@ -47,6 +47,10 @@ export function HistoryLayersProvider({ children }: { children: ReactNode }) {
   const live = useRef(layers);
   live.current = layers;
   const shown = useRef(new Map<string, number>());
+  // A push waits for the router to show its entry. StrictMode replays effects before that render,
+  // so without this a replayed open would push the same layer twice.
+  const pending = useRef(new Set<string>());
+  for (const name of pending.current) if (layers.includes(name)) pending.current.delete(name);
 
   const show = useCallback((name: string) => {
     shown.current.set(name, (shown.current.get(name) ?? 0) + 1);
@@ -75,8 +79,11 @@ export function HistoryLayersProvider({ children }: { children: ReactNode }) {
       layers,
       key: location.key,
       liveLayers: () => live.current,
-      push: (name) =>
-        navigate(here, { state: { ...base, historyLayers: [...layers.filter((item) => item !== name), name] } }),
+      push: (name) => {
+        if (layers.includes(name) || pending.current.has(name)) return;
+        pending.current.add(name);
+        navigate(here, { state: { ...base, historyLayers: [...layers, name] } });
+      },
       remove: (name) =>
         navigate(here, { replace: true, state: { ...base, historyLayers: layers.filter((item) => item !== name) } }),
       back: (steps) => navigate(-steps),

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { createMemoryRouter, Link, Outlet, RouterProvider, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 import { HistoryLayersProvider, useBaseLocationKey, useHistoryLayer } from "../src/lib/history-layers";
@@ -39,7 +39,7 @@ function Shell() {
   );
 }
 
-function setup(keepOpen = false) {
+function setup(keepOpen = false, strict = false) {
   const router = createMemoryRouter(
     [
       {
@@ -53,7 +53,7 @@ function setup(keepOpen = false) {
     ],
     { initialEntries: ["/list", "/media"], initialIndex: 1 },
   );
-  render(<RouterProvider router={router} />);
+  render(strict ? <StrictMode><RouterProvider router={router} /></StrictMode> : <RouterProvider router={router} />);
   return router;
 }
 
@@ -96,6 +96,10 @@ describe("history layers", () => {
     fireEvent.click(screen.getByText("Open"));
     expect(screen.getByLabelText("page key").textContent).toBe(pageKey);
     expect(screen.getByLabelText("notice scope").textContent).toBe(`under ${pageKey}`);
+    // Closing returns to the same page entry, so notices and their Undo actions stay valid.
+    await act(async () => fireEvent.click(screen.getByText("Close")));
+    expect(screen.getByLabelText("page key").textContent).toBe(pageKey);
+    expect(screen.getByLabelText("notice scope").textContent).toBe("page entry");
   });
 
   it("does not step back when the route leaves with a layer open, and Back skips the stale entry", async () => {
@@ -107,6 +111,16 @@ describe("history layers", () => {
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/media");
     expect(layersOf(router)).toEqual([]);
+    expect(screen.getByText("viewer closed")).toBeTruthy();
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/list");
+  });
+
+  it("pushes one entry under StrictMode's effect replay", async () => {
+    const router = setup(false, true);
+    fireEvent.click(screen.getByText("Open"));
+    expect(layersOf(router)).toEqual(["viewer"]);
+    await act(() => router.navigate(-1));
     expect(screen.getByText("viewer closed")).toBeTruthy();
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/list");

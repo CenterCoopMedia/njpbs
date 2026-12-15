@@ -1,12 +1,13 @@
 import { useRef } from "react";
-import { useLocation } from "react-router";
+import { useBaseLocationKey } from "./history-layers";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { HttpError } from "./functions";
 import type { MediaFavoriteRef } from "./media-favorites";
 import { mediaFavoriteKey, useMediaFavorites } from "./use-media-favorites";
 
 export function useFavoriteUndo(userId: string, favorites: ReturnType<typeof useMediaFavorites>) {
-  const routeKey = useLocation().key;
+  // The page entry, not a viewer layer above it: closing the viewer keeps the Undo valid.
+  const routeKey = useBaseLocationKey();
   const notice = useSuccessNotice();
   const current = useRef({ userId, routeKey });
   current.current = { userId, routeKey };

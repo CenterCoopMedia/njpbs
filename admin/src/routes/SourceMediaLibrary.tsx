@@ -36,6 +36,7 @@ import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
+import { useBaseLocationKey } from "../lib/history-layers";
 import { useMediaQuery } from "../components/ui/floating";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
@@ -1416,7 +1417,7 @@ export function SourceMediaLibrary({
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
   const location = useLocation();
-  const routeKey = location.key;
+  const routeKey = useBaseLocationKey();
   const fromVideoBin = location.state?.fromVideoBin === true;
   useEffect(() => {
     if (fromVideoBin) document.getElementById("video-library-title")?.focus();

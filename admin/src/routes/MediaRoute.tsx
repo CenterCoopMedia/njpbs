@@ -133,6 +133,7 @@ import {
 } from "../lib/media-query";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
+import { useBaseLocationKey } from "../lib/history-layers";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
@@ -241,7 +242,7 @@ export function MediaLibrarySurface({
   const onAllCountChangeRef = useRef(onAllCountChange);
   onAllCountChangeRef.current = onAllCountChange;
   const [searchParams, setSearchParams] = useSearchParams();
-  const routeKey = useLocation().key;
+  const routeKey = useBaseLocationKey();
   const locationKey = searchParams.toString();
   const location = useMemo(() => {
     const parsed = parseMediaLocation(locationKey, audioLibrary);
