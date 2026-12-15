@@ -10,7 +10,7 @@ const { readSelectedNoBuildPageProjection } = require("./lib/no-build-page-sourc
 const { createPostBackgroundOutputs } = require("./lib/post-background-outputs");
 const { createPostBackgroundStorage } = require("./lib/post-background-storage");
 const { readPublicBackgroundContextInTransaction, publicContextDigest } = require("./lib/public-context-revision");
-const { publicationTarget, publicationPostCacheTag } = require("./lib/publication-target");
+const { deploymentPublicationTarget, publicationPostCacheTag } = require("./lib/publication-target");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { app, db } = require("./lib/firebase");
@@ -451,14 +451,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // A manifest reference is only an asset candidate. After every eligible
           // family declines the path, retain the original static asset route.
           if (isBackgroundAssetPath(path) && response.status === 404) return reply(req, res, { kind: "pass" });
-          const environment = process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production";
-          // The documented local emulator uses the production-shaped cache contract.
-          // Never normalize a real project's invalid target into production.
-          const localEmulator =
-            environment === "emulator" &&
-            /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "") &&
-            /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "");
-          const target = publicationTarget(localEmulator ? "production" : environment);
+          const target = deploymentPublicationTarget(firestore);
           if (live && !contentLinkReadFits(live, 2 * 1024 * 1024)) throw new Error("Published Program read too large");
           const withdrawn = response.headers.get(WITHDRAWN_ADDRESSES_HEADER);
           response.headers.delete(WITHDRAWN_ADDRESSES_HEADER);

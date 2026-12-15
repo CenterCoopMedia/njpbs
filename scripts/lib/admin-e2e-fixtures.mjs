@@ -1,9 +1,57 @@
+import { createRequire } from "node:module";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { ADMIN_E2E_PROJECT_ID } from "./admin-e2e-guard.mjs";
 
+const require = createRequire(import.meta.url);
+const { initialPublicDeploymentPointer } = require("../../functions/lib/public-deployment-pointer.js");
+const { CAPABILITY_PATH: NO_BUILD_POST_CAPABILITY_PATH } = require("../../functions/lib/no-build-post-ownership.js");
+const { ADMISSION_PATH: NO_BUILD_ADMISSION_PATH } = require("../../functions/lib/no-build-post-admission.js");
+
 const FIXTURE_TIMESTAMP = "2026-08-23T12:00:00.000Z";
+// The site build the fixture deployment and the build-free Post renderer both name.
+const FIXTURE_COMMIT_SHA = "a".repeat(40);
+
+// Boardwalk publishes Posts only through the build-free path since the full-site build was
+// retired (#1537). These are the operator records that path reads: Post admission, an active
+// public deployment, a serving renderer and a ready publication runtime. No publisher runs in
+// the emulator, so the published Post's queue row stays pending.
+async function seedBuildFreePostPublication(firestore) {
+  await Promise.all([
+    firestore.doc(NO_BUILD_ADMISSION_PATH).set({
+      schemaVersion: 2,
+      revision: 1,
+      enabled: true,
+      families: { posts: { mode: "all" } },
+      backgroundBucket: "admin-e2e-fixture-bucket",
+    }),
+    firestore.doc("system/publicDeployment").set({
+      ...initialPublicDeploymentPointer(),
+      activeGeneration: 1,
+      activeDeploymentId: "11111111-1111-4111-8111-111111111111",
+      activeCommitSha: FIXTURE_COMMIT_SHA,
+      lastReservedGeneration: 1,
+      newestEligibleGeneration: 1,
+      newestEligibleBuildBatchId: "admin-e2e-baseline",
+      mediaLifecycleReady: true,
+    }),
+    firestore.doc(NO_BUILD_POST_CAPABILITY_PATH).set({
+      schemaVersion: 2,
+      rendererSha: FIXTURE_COMMIT_SHA,
+      servingEnabled: true,
+      generation: 1,
+    }),
+    firestore.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 }),
+    firestore.doc("system/cmsPublicationRuntime").set({
+      schemaVersion: 1,
+      phase: "ready",
+      commitSha: FIXTURE_COMMIT_SHA,
+      serializerId: "node-compute-publisher",
+      cloud: { phase: "ready", commitSha: FIXTURE_COMMIT_SHA, serializerId: "cloudflare-publisher" },
+    }),
+  ]);
+}
 
 export const ADMIN_E2E_POST_FIXTURE = Object.freeze({
   collection: "cmsPosts",
@@ -151,6 +199,7 @@ export async function seedFixtureProject({ auth, firestore, password }) {
 
   // Access tiers confer access only after the activation receipt exists.
   await firestore.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
+  await seedBuildFreePostPublication(firestore);
 
   for (const identity of ADMIN_E2E_IDENTITIES) {
     await auth.createUser({
@@ -231,7 +280,7 @@ export function assertPostPublicationReceipts({ post, queue, auditRows }) {
   const changes = Array.isArray(queue?.changes) ? queue.changes : [];
   if (
     queue?.status !== "pending" ||
-    queue?.transport !== "serializer" ||
+    queue?.transport !== "post-no-build-v1" ||
     !changes.some((change) => change?.collection === fixture.collection && change?.id === fixture.documentId)
   ) {
     throw new Error("Admin E2E publish proof has an invalid queue row.");

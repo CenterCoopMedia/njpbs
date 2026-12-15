@@ -33,6 +33,19 @@ function publicationTarget(environment = "production") {
   if (!Object.hasOwn(TARGETS, environment)) throw new Error("Invalid publication environment");
   return TARGETS[environment];
 }
+// The target this Functions deployment publishes to. The local Functions emulator names its
+// environment "emulator", which is no target; a demo database on a loopback emulator uses the
+// production-shaped contract, as the no-build tests do (#1537). A real project's invalid
+// name is never normalized into production.
+// config-input: CMS_DEPLOYMENT_ENVIRONMENT
+function deploymentPublicationTarget(firestore, env = process.env) {
+  const environment = env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production";
+  const localEmulator =
+    environment === "emulator" &&
+    /^demo-[a-z0-9-]+$/.test(firestore?.projectId ?? "") &&
+    /^127\.0\.0\.1:\d+$/.test(env.FIRESTORE_EMULATOR_HOST ?? "");
+  return publicationTarget(localEmulator ? "production" : environment);
+}
 function assertPublicationTarget(value) {
   const expected = publicationTarget(value?.environment);
   if (
@@ -57,4 +70,10 @@ function publicationPostCacheTag(target, slug) {
   const prefix = expected.environment === "development" ? "njpbs-dev" : "njpbs";
   return isSpanishPostSlug(slug) ? `${prefix}-es-post-${slug.slice(3)}` : `${prefix}-post-${slug}`;
 }
-module.exports = { publicationTarget, assertPublicationTarget, assertPublicationDatabase, publicationPostCacheTag };
+module.exports = {
+  publicationTarget,
+  deploymentPublicationTarget,
+  assertPublicationTarget,
+  assertPublicationDatabase,
+  publicationPostCacheTag,
+};

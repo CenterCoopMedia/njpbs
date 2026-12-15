@@ -20,7 +20,7 @@ const {
   assertCmsPublicationCloudAdmission,
   readCmsPublicationRuntimeControlInTransaction,
 } = require("./cms-publication-runtime-control");
-const { publicationTarget } = require("./publication-target");
+const { deploymentPublicationTarget } = require("./publication-target");
 const { OUTPUTS, lastGood } = require("./post-background-outputs");
 const { readPageHomeWithdrawal, preparePageHomeWithdrawalRetry } = require("./no-build-post-home-withdrawal");
 
@@ -274,7 +274,7 @@ async function prepareWithdrawalOutputRetry({ firestore, transaction, postId, so
     const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
     assertCmsPublicationCloudAdmission(control, {
       commitSha: runtime.release,
-      serializerId: publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production").serializerId,
+      serializerId: deploymentPublicationTarget(firestore).serializerId,
     });
   }
   const outputs = await withdrawalOutputs({ firestore, transaction, accepted });

@@ -12,7 +12,7 @@ const {
   readCmsPublicationRuntimeControlInTransaction,
   assertCmsPublicationCloudAdmission,
 } = require("./cms-publication-runtime-control");
-const { publicationTarget } = require("./publication-target");
+const { deploymentPublicationTarget } = require("./publication-target");
 const {
   PUBLIC_CONTEXT_PATH,
   readPublicContextRevisionInTransaction,
@@ -155,7 +155,7 @@ async function readPublicationPrerequisites(firestore, transaction, rootSnapshot
   const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
   assertCmsPublicationCloudAdmission(control, {
     commitSha: pointer.activeCommitSha,
-    serializerId: publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production").serializerId,
+    serializerId: deploymentPublicationTarget(firestore).serializerId,
   });
   const billing = (await transaction.get(firestore.doc("system/billing"))).data();
   if (billing?.disabled === true) refuse("Public publication is paused by the billing control.", ADMISSION_PAUSED);

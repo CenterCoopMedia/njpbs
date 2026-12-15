@@ -28,7 +28,7 @@ const {
 } = require("./background-output-attempt");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
 const {
-  publicationTarget,
+  deploymentPublicationTarget,
   assertPublicationTarget,
   assertPublicationDatabase,
   publicationPostCacheTag,
@@ -467,7 +467,7 @@ async function recoverNoBuildPostDetail({
   purgeConfig,
   operationId,
   now = Date.now,
-  target = publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"),
+  target = deploymentPublicationTarget(firestore),
   headers = {},
 }) {
   target = assertReadbackTarget(firestore, target);
@@ -1120,10 +1120,7 @@ async function verifyNoBuildPostPublicRoute({
   rollout = CANDIDATE_ROLLOUT,
 }) {
   if (!candidate.noBuildPost) return;
-  target = assertReadbackTarget(
-    firestore,
-    target ?? publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"),
-  );
+  target = assertReadbackTarget(firestore, target ?? deploymentPublicationTarget(firestore));
   const readHeaders = publicReadbackHeaders(target, headers);
   const owners = (await listNoBuildPostOwners({ firestore })).filter((owner) => owner.state.operationId);
   if (!owners.length) return;

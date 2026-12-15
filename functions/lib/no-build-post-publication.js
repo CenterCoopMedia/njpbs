@@ -37,7 +37,7 @@ const {
   findNoBuildPostOwnersForSlug,
   CAPABILITY_PATH,
 } = require("./no-build-post-ownership");
-const { publicationTarget, assertPublicationTarget } = require("./publication-target");
+const { deploymentPublicationTarget, assertPublicationTarget } = require("./publication-target");
 const {
   readCmsPublicationRuntimeControlInTransaction,
   assertCmsPublicationCloudAdmission,
@@ -522,9 +522,7 @@ async function prepareNoBuildPostPublication({
     : "cloudflare";
   const runtime = publicationRuntime({ owner: provider, release: state.rendererSha });
   if (provider === "cloudflare") {
-    target = assertPublicationTarget(
-      target ?? publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"),
-    );
+    target = assertPublicationTarget(target ?? deploymentPublicationTarget(firestore));
     const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
     assertCmsPublicationCloudAdmission(control, { commitSha: state.rendererSha, serializerId: target.serializerId });
     if (withdrawal && pointer.activeCommitSha !== state.rendererSha) {

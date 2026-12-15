@@ -95,6 +95,7 @@
   "tests/functions/private-transcript-audio.test.js",
   "tests/functions/private-video-backfill.test.js",
   "tests/functions/private-video-copy.test.js",
+  "tests/functions/publication-target.test.js",
   "tests/functions/public-content-baseline-storage.test.ts",
   "tests/functions/public-content-baseline.test.ts",
   "tests/functions/public-content-last-good-r2.test.ts",
