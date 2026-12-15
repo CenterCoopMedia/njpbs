@@ -53,7 +53,9 @@ async function runChild(args, env) {
 }
 
 async function inside() {
-  const { firestorePort } = assertEmulatorEnvironment();
+  const { authPort, firestorePort, functionsPort } = assertEmulatorEnvironment(process.env, {
+    requireFunctions: true,
+  });
   const sessionEnded = process.argv.includes("--session-ended");
   if (process.argv.includes("--auth-refusals")) {
     const { createFixtureClients, closeFixtureClients, resetFixtureProject, proveFixtureProjectEmpty } =
@@ -96,7 +98,9 @@ async function inside() {
     ],
     {
       ...process.env,
+      VITE_AUTH_EMULATOR_PORT: String(authPort),
       VITE_FIRESTORE_EMULATOR_PORT: String(firestorePort),
+      VITE_FUNCTIONS_EMULATOR_PORT: String(functionsPort),
       ...(sessionEnded ? { SESSION_ENDED_EMULATORS: "true" } : { REPORT_PROBLEM_ROLE_EMULATORS: "true" }),
     },
   );
@@ -112,10 +116,7 @@ async function main() {
   let override;
   try {
     override = createFunctionsSecretOverride(root);
-    const env = sanitizedSubprocessEnv(process.env, {
-      firestorePort: process.env.FIRESTORE_EMULATOR_PORT ?? "8080",
-      runtimeDirectory,
-    });
+    const env = sanitizedSubprocessEnv(process.env, { runtimeDirectory });
     await runChild(
       [
         "scripts/run-firebase-emulators.mjs",

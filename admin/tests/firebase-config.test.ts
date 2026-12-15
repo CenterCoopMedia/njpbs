@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   resolveFirebaseConfig,
-  resolveFirestoreEmulatorPort,
+  resolveEmulatorPort,
   type FirebaseConfigEnv,
 } from "../src/lib/firebase-config";
 
@@ -78,27 +78,31 @@ describe("resolveFirebaseConfig", () => {
   });
 });
 
-describe("resolveFirestoreEmulatorPort", () => {
-  it("uses the port injected by the shared emulator configuration", () => {
-    expect(
-      resolveFirestoreEmulatorPort({
-        VITE_FIRESTORE_EMULATOR_PORT: "8180",
-      }),
-    ).toBe(8180);
+describe("resolveEmulatorPort", () => {
+  it("uses each port injected by the shared emulator configuration", () => {
+    const env = {
+      VITE_AUTH_EMULATOR_PORT: "21099",
+      VITE_FIRESTORE_EMULATOR_PORT: "8180",
+      VITE_FUNCTIONS_EMULATOR_PORT: "21001",
+    };
+    expect(resolveEmulatorPort(env, "auth")).toBe(21099);
+    expect(resolveEmulatorPort(env, "firestore")).toBe(8180);
+    expect(resolveEmulatorPort(env, "functions")).toBe(21001);
   });
 
-  it("defaults to 8080 when no override is injected", () => {
-    expect(resolveFirestoreEmulatorPort({})).toBe(8080);
+  it("defaults to the firebase.json ports when no override is injected", () => {
+    expect(resolveEmulatorPort({}, "auth")).toBe(9099);
+    expect(resolveEmulatorPort({}, "firestore")).toBe(8080);
+    expect(resolveEmulatorPort({}, "functions")).toBe(5001);
   });
 
-  it.each(["0", "65536", "not-a-port"])(
-    "rejects an invalid injected port (%s)",
-    (port) => {
-      expect(() =>
-        resolveFirestoreEmulatorPort({
-          VITE_FIRESTORE_EMULATOR_PORT: port,
-        }),
-      ).toThrow(/VITE_FIRESTORE_EMULATOR_PORT/);
-    },
-  );
+  it.each([
+    ["auth", "VITE_AUTH_EMULATOR_PORT"],
+    ["firestore", "VITE_FIRESTORE_EMULATOR_PORT"],
+    ["functions", "VITE_FUNCTIONS_EMULATOR_PORT"],
+  ] as const)("rejects an invalid injected %s port", (emulator, key) => {
+    for (const port of ["0", "65536", "not-a-port"]) {
+      expect(() => resolveEmulatorPort({ [key]: port }, emulator)).toThrow(key);
+    }
+  });
 });

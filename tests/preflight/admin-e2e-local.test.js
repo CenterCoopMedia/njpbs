@@ -18,11 +18,11 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ADMIN_E2E_PROJECT_ID,
+  adminBuildEmulatorEnv,
   assertEmulatorEnvironment,
   assertFunctionsEmulatorEnvContract,
   assertFunctionsSecretOverride,
   assertIsolatedEmulatorOutput,
-  assertLoopbackHttpUrl,
   assertProductionEndpointsAbsent,
   assertSafeHostEnvironment,
   cleanupFunctionsSecretOverride,
@@ -87,11 +87,10 @@ function emulatorEnvironment(overrides = {}) {
   return {
     GCLOUD_PROJECT: ADMIN_E2E_PROJECT_ID,
     GOOGLE_CLOUD_PROJECT: ADMIN_E2E_PROJECT_ID,
-    FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+    FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:21099",
     FIRESTORE_EMULATOR_HOST: "127.0.0.1:8180",
-    FIRESTORE_EMULATOR_PORT: "8180",
     FUNCTIONS_EMULATOR: "true",
-    FUNCTIONS_EMULATOR_HOST: "127.0.0.1:5001",
+    FUNCTIONS_EMULATOR_HOST: "127.0.0.1:21001",
     ...overrides,
   };
 }
@@ -103,21 +102,6 @@ afterEach(() => {
 });
 
 describe("Admin E2E fail-closed guard", () => {
-  it("accepts only exact loopback HTTP origins", () => {
-    expect(assertLoopbackHttpUrl("http://127.0.0.1:4173", "Admin", 4173)).toBe(
-      "http://127.0.0.1:4173",
-    );
-    for (const value of [
-      "https://127.0.0.1:4173",
-      "http://localhost:4173",
-      "http://0.0.0.0:4173",
-      "http://127.0.0.1:4174",
-      "http://person:secret@127.0.0.1:4173",
-      "http://127.0.0.1:4173/admin",
-    ]) {
-      expect(() => assertLoopbackHttpUrl(value, "Admin", 4173)).toThrow();
-    }
-  });
 
   it("refuses ADC, production config, and pre-existing emulator routing", () => {
     expect(() =>
@@ -146,9 +130,24 @@ describe("Admin E2E fail-closed guard", () => {
     ).toThrow(/project selection/);
   });
 
-  it("requires the fixed demo project and exact loopback emulator hosts", () => {
+  it("requires the fixed demo project and reads each port from its loopback emulator host", () => {
     expect(assertEmulatorEnvironment(emulatorEnvironment())).toEqual({
+      authPort: 21099,
       firestorePort: 8180,
+      functionsPort: 21001,
+    });
+    expect(
+      assertEmulatorEnvironment(emulatorEnvironment({ FUNCTIONS_EMULATOR_HOST: undefined })).functionsPort,
+    ).toBeNull();
+    expect(() =>
+      assertEmulatorEnvironment(emulatorEnvironment({ FUNCTIONS_EMULATOR_HOST: undefined }), {
+        requireFunctions: true,
+      }),
+    ).toThrow(/Functions emulator must be exactly/);
+    expect(adminBuildEmulatorEnv(assertEmulatorEnvironment(emulatorEnvironment()))).toEqual({
+      AUTH_EMULATOR_PORT: "21099",
+      FIRESTORE_EMULATOR_PORT: "8180",
+      FUNCTIONS_EMULATOR_PORT: "21001",
     });
     expect(() =>
       assertEmulatorEnvironment(
@@ -157,7 +156,7 @@ describe("Admin E2E fail-closed guard", () => {
     ).toThrow(/requires project demo-njpbs/);
     expect(() =>
       assertEmulatorEnvironment(
-        emulatorEnvironment({ FIREBASE_AUTH_EMULATOR_HOST: "localhost:9099" }),
+        emulatorEnvironment({ FIREBASE_AUTH_EMULATOR_HOST: "localhost:21099" }),
       ),
     ).toThrow(/Auth emulator must be exactly/);
     expect(() =>
@@ -167,9 +166,14 @@ describe("Admin E2E fail-closed guard", () => {
     ).toThrow(/Firestore emulator must be exactly/);
     expect(() =>
       assertEmulatorEnvironment(
-        emulatorEnvironment({ FUNCTIONS_EMULATOR_HOST: "10.0.0.1:5001" }),
+        emulatorEnvironment({ FUNCTIONS_EMULATOR_HOST: "10.0.0.1:21001" }),
       ),
     ).toThrow(/Functions emulator must be exactly/);
+    expect(() =>
+      assertEmulatorEnvironment(
+        emulatorEnvironment({ FIRESTORE_EMULATOR_HOST: "127.0.0.1:70000" }),
+      ),
+    ).toThrow(/Firestore emulator port must be an integer/);
   });
 
   it("builds a minimal subprocess environment without tokens or production inputs", () => {
@@ -181,13 +185,15 @@ describe("Admin E2E fail-closed guard", () => {
         GITHUB_TOKEN: "secret",
         VITE_FUNCTIONS_BASE_URL: "https://cms-api.njpbs.org",
         GOOGLE_APPLICATION_CREDENTIALS: "/not/read.json",
+        AUTH_EMULATOR_PORT: "9099",
+        FIRESTORE_EMULATOR_PORT: "8080",
+        FUNCTIONS_EMULATOR_PORT: "5001",
       },
-      { firestorePort: 8180, runtimeDirectory: "/tmp/admin-e2e-runtime" },
+      { runtimeDirectory: "/tmp/admin-e2e-runtime" },
     );
     expect(safe).toMatchObject({
       PATH: "/usr/bin",
       HOME: "/tmp/example-home",
-      FIRESTORE_EMULATOR_PORT: "8180",
       ADMIN_E2E_RUNTIME_DIR: "/tmp/admin-e2e-runtime",
       CMS_EDGE_ORIGIN_SECRET: "local-cms-edge-only",
       METADATA_SERVER_DETECTION: "none",
@@ -197,6 +203,10 @@ describe("Admin E2E fail-closed guard", () => {
       "GITHUB_TOKEN",
       "VITE_FUNCTIONS_BASE_URL",
       "GOOGLE_APPLICATION_CREDENTIALS",
+      // No emulator port pin: the emulator run picks a free port for each (#1533).
+      "AUTH_EMULATOR_PORT",
+      "FIRESTORE_EMULATOR_PORT",
+      "FUNCTIONS_EMULATOR_PORT",
     ]) {
       expect(safe).not.toHaveProperty(key);
     }
@@ -912,63 +922,71 @@ describe("Admin E2E fixture and browser contracts", () => {
     }
   });
 
+  // The preview origin this run chose; another run's preview is refused.
+  const previewOrigin = "http://127.0.0.1:21173";
+
   it("requires the representative content record in the Home snapshot", () => {
     expect(() =>
-      assertHomeSnapshot({
-        origin: "http://127.0.0.1:4173",
-        snapshot:
-          'heading "Newsroom home"\nregion "Newsroom banner"\ntext "Loopback newsroom fixture"',
-      }),
+      assertHomeSnapshot(
+        {
+          origin: previewOrigin,
+          snapshot:
+            'heading "Newsroom home"\nregion "Newsroom banner"\ntext "Loopback newsroom fixture"',
+        },
+        { origin: previewOrigin },
+      ),
     ).not.toThrow();
     expect(() =>
       assertHomeSnapshot(
         {
-          origin: "http://127.0.0.1:4173",
+          origin: previewOrigin,
           snapshot: 'link "Loopback newsroom edit"',
         },
-        ADMIN_E2E_POST_FIXTURE.editedTitle,
+        { origin: previewOrigin, expectedTitle: ADMIN_E2E_POST_FIXTURE.editedTitle },
       ),
     ).not.toThrow();
     expect(() =>
-      assertHomeSnapshot({
-        origin: "http://127.0.0.1:4173",
-        snapshot: 'heading "Newsroom home"',
-      }),
+      assertHomeSnapshot(
+        {
+          origin: previewOrigin,
+          snapshot: 'heading "Newsroom home"',
+        },
+        { origin: previewOrigin },
+      ),
     ).toThrow(/fixture record/);
-    expect(() =>
-      assertHomeSnapshot({
-        origin: "https://admin.njpbs.org",
-        snapshot: 'region "Newsroom banner"\ntext "Loopback newsroom fixture"',
-      }),
-    ).toThrow(/loopback Home origin/);
+    for (const origin of ["https://admin.njpbs.org", "http://127.0.0.1:4173"]) {
+      expect(() =>
+        assertHomeSnapshot(
+          {
+            origin,
+            snapshot: 'region "Newsroom banner"\ntext "Loopback newsroom fixture"',
+          },
+          { origin: previewOrigin },
+        ),
+      ).toThrow(/loopback Home origin/);
+    }
   });
 
   it("requires the exact Post editor route, Headline field, and title value", () => {
     const editorSnapshot = {
-      origin: "http://127.0.0.1:4173/content/post/admin-e2e-draft/edit",
+      origin: `${previewOrigin}/content/post/admin-e2e-draft/edit`,
       snapshot: '- textbox "Headline" [ref=e1]: Loopback newsroom fixture',
     };
-    expect(() =>
-      assertPostEditorSnapshot(editorSnapshot, {
-        route: ADMIN_E2E_POST_FIXTURE.route,
-      }),
-    ).not.toThrow();
-    expect(() =>
-      assertPostEditorSnapshot(
-        { ...editorSnapshot, origin: "https://admin.njpbs.org/" },
-        { route: ADMIN_E2E_POST_FIXTURE.route },
-      ),
-    ).toThrow(/loopback Post editor route/);
-    expect(() =>
-      assertPostEditorSnapshot(
-        { ...editorSnapshot, origin: "http://127.0.0.1:4173/" },
-        { route: ADMIN_E2E_POST_FIXTURE.route },
-      ),
-    ).toThrow(/loopback Post editor route/);
+    const expected = { origin: previewOrigin, route: ADMIN_E2E_POST_FIXTURE.route };
+    expect(() => assertPostEditorSnapshot(editorSnapshot, expected)).not.toThrow();
+    for (const origin of [
+      "https://admin.njpbs.org/",
+      `${previewOrigin}/`,
+      "http://127.0.0.1:4173/content/post/admin-e2e-draft/edit",
+    ]) {
+      expect(() => assertPostEditorSnapshot({ ...editorSnapshot, origin }, expected)).toThrow(
+        /loopback Post editor route/,
+      );
+    }
     expect(() =>
       assertPostEditorSnapshot(
         { ...editorSnapshot, snapshot: '- textbox "Post title" [ref=e1]' },
-        { route: ADMIN_E2E_POST_FIXTURE.route },
+        expected,
       ),
     ).toThrow(/editor snapshot is incomplete/);
     expect(() =>

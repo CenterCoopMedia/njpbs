@@ -12,7 +12,10 @@ import { auth } from "../src/lib/firebase";
 const require = createRequire(import.meta.url);
 type FixtureClients = { app: AdminApp; auth: AdminAuth; firestore: Firestore };
 const { assertEmulatorEnvironment } = require("../../scripts/lib/admin-e2e-guard.mjs") as {
-  assertEmulatorEnvironment(): { firestorePort: number };
+  assertEmulatorEnvironment(
+    env: NodeJS.ProcessEnv,
+    options: { requireFunctions: true },
+  ): { authPort: number; firestorePort: number; functionsPort: number };
 };
 const { createFixtureClients, closeFixtureClients, resetFixtureProject, proveFixtureProjectEmpty } =
   require("../../scripts/lib/admin-e2e-fixtures.mjs") as {
@@ -22,7 +25,8 @@ const { createFixtureClients, closeFixtureClients, resetFixtureProject, proveFix
     proveFixtureProjectEmpty(clients: FixtureClients): Promise<unknown>;
   };
 
-const endpoint = "http://127.0.0.1:5001/demo-njpbs/us-central1/cmsSubmitBugReport";
+// Set from the ports the emulator run chose.
+let endpoint = "";
 const roles = [
   { name: "viewer", accessTier: "viewer", reporterRole: "staff" },
   { name: "contributor", accessTier: "contributor", reporterRole: "contributor" },
@@ -69,8 +73,9 @@ describe.skipIf(process.env.REPORT_PROBLEM_ROLE_EMULATORS !== "true")("staff pro
   let intakeResult: { status: number; error?: string } | undefined;
 
   beforeAll(async () => {
-    const { firestorePort } = assertEmulatorEnvironment();
-    const allowed = new Set(["http://127.0.0.1:9099", "http://127.0.0.1:5001", `http://127.0.0.1:${firestorePort}`]);
+    const ports = assertEmulatorEnvironment(process.env, { requireFunctions: true });
+    endpoint = `http://127.0.0.1:${ports.functionsPort}/demo-njpbs/us-central1/cmsSubmitBugReport`;
+    const allowed = new Set([ports.authPort, ports.functionsPort, ports.firestorePort].map((port) => `http://127.0.0.1:${port}`));
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(allowed.has(new URL(input instanceof Request ? input.url : String(input)).origin)).toBe(true);
       if (!(init?.body instanceof FormData)) return nativeFetch(input, init);

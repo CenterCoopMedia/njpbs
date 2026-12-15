@@ -1,5 +1,8 @@
 export interface FirebaseEmulatorEnvironment {
+  AUTH_EMULATOR_PORT?: string;
   FIRESTORE_EMULATOR_PORT?: string;
+  FUNCTIONS_EMULATOR_PORT?: string;
+  STORAGE_EMULATOR_PORT?: string;
 }
 
 export function resolveFirebaseEmulatorConfig<T>(config: T, env?: FirebaseEmulatorEnvironment): T;

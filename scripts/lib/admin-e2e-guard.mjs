@@ -6,12 +6,6 @@ import { relative, resolve } from "node:path";
 export const ADMIN_E2E_PROJECT_ID = "demo-njpbs";
 export const ADMIN_E2E_EDGE_SECRET = "local-cms-edge-only";
 
-export const ADMIN_E2E_ENDPOINTS = Object.freeze({
-  admin: "http://127.0.0.1:4173",
-  auth: "http://127.0.0.1:9099",
-  functions: "http://127.0.0.1:5001",
-});
-
 const CREDENTIAL_ENV_KEYS = Object.freeze([
   "GOOGLE_APPLICATION_CREDENTIALS",
   "GOOGLE_APPLICATION_CREDENTIALS_JSON",
@@ -169,28 +163,9 @@ export function parsePort(value, name = "port") {
   return port;
 }
 
-export function assertLoopbackHttpUrl(value, name, expectedPort) {
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error(`${name} must be a valid loopback URL.`);
-  }
-  if (
-    url.protocol !== "http:" ||
-    url.hostname !== "127.0.0.1" ||
-    url.username !== "" ||
-    url.password !== "" ||
-    url.search !== "" ||
-    url.hash !== "" ||
-    url.pathname !== "/"
-  ) {
-    throw new Error(`${name} must be an exact HTTP origin on 127.0.0.1.`);
-  }
-  if (url.port !== String(expectedPort)) {
-    throw new Error(`${name} must use port ${expectedPort}.`);
-  }
-  return url.origin;
+/** The HTTP origin of a server this run started on 127.0.0.1. */
+export function loopbackOrigin(port) {
+  return `http://127.0.0.1:${parsePort(port)}`;
 }
 
 export function assertSafeHostEnvironment(env = process.env) {
@@ -210,19 +185,17 @@ export function assertSafeHostEnvironment(env = process.env) {
       throw new Error(`Admin E2E refused project selection from ${key}.`);
     }
   }
-
-  assertLoopbackHttpUrl(ADMIN_E2E_ENDPOINTS.admin, "Admin E2E origin", 4173);
-  assertLoopbackHttpUrl(ADMIN_E2E_ENDPOINTS.auth, "Auth emulator origin", 9099);
-  assertLoopbackHttpUrl(ADMIN_E2E_ENDPOINTS.functions, "Functions emulator origin", 5001);
 }
 
-function assertHostPort(value, name, expectedPort) {
-  if (value !== `127.0.0.1:${expectedPort}`) {
-    throw new Error(`${name} must be exactly 127.0.0.1:${expectedPort}.`);
-  }
+// The emulator run picks every port (scripts/run-firebase-emulators.mjs), so a
+// host value is trusted only as 127.0.0.1 and its port is read from it (#1533).
+function loopbackHostPort(value, name) {
+  const match = /^127\.0\.0\.1:(\d+)$/.exec(value ?? "");
+  if (!match) throw new Error(`${name} must be exactly 127.0.0.1:<port>.`);
+  return parsePort(match[1], `${name} port`);
 }
 
-export function assertEmulatorEnvironment(env = process.env) {
+export function assertEmulatorEnvironment(env = process.env, { requireFunctions = false } = {}) {
   refusePresentKeys(env, CREDENTIAL_ENV_KEYS, "credential");
   refusePresentKeys(env, PRODUCTION_CONFIG_ENV_KEYS, "production-config");
   const projectKeys = ["GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"];
@@ -246,19 +219,27 @@ export function assertEmulatorEnvironment(env = process.env) {
   if (selectedProjects.length === 0 || selectedProjects.some((project) => project !== ADMIN_E2E_PROJECT_ID)) {
     throw new Error(`Admin E2E requires project ${ADMIN_E2E_PROJECT_ID}.`);
   }
-  assertHostPort(env.FIREBASE_AUTH_EMULATOR_HOST, "Auth emulator", 9099);
-  // Firebase sets FUNCTIONS_EMULATOR=true for an emulators:exec child but does
-  // not always export FUNCTIONS_EMULATOR_HOST. If it does, it must match the
-  // fixed loopback endpoint compiled into the Admin client.
-  if (present(env.FUNCTIONS_EMULATOR_HOST)) {
-    assertHostPort(env.FUNCTIONS_EMULATOR_HOST, "Functions emulator", 5001);
-  }
-  const firestorePort = parsePort(env.FIRESTORE_EMULATOR_PORT ?? "8080", "FIRESTORE_EMULATOR_PORT");
-  assertHostPort(env.FIRESTORE_EMULATOR_HOST, "Firestore emulator", firestorePort);
-  return { firestorePort };
+  const authPort = loopbackHostPort(env.FIREBASE_AUTH_EMULATOR_HOST, "Auth emulator");
+  const firestorePort = loopbackHostPort(env.FIRESTORE_EMULATOR_HOST, "Firestore emulator");
+  // run-firebase-emulators.mjs exports FUNCTIONS_EMULATOR_HOST for a run with
+  // Functions; a seed against `emulators:start` may run without it.
+  const functionsPort =
+    requireFunctions || present(env.FUNCTIONS_EMULATOR_HOST)
+      ? loopbackHostPort(env.FUNCTIONS_EMULATOR_HOST, "Functions emulator")
+      : null;
+  return { authPort, firestorePort, functionsPort };
 }
 
-export function sanitizedSubprocessEnv(env = process.env, { firestorePort, runtimeDirectory } = {}) {
+/** The variables that hand a run's emulator ports to the Admin build (admin/vite.config.ts). */
+export function adminBuildEmulatorEnv({ authPort, firestorePort, functionsPort }) {
+  return {
+    AUTH_EMULATOR_PORT: String(parsePort(authPort, "Auth emulator port")),
+    FIRESTORE_EMULATOR_PORT: String(parsePort(firestorePort, "Firestore emulator port")),
+    FUNCTIONS_EMULATOR_PORT: String(parsePort(functionsPort, "Functions emulator port")),
+  };
+}
+
+export function sanitizedSubprocessEnv(env = process.env, { runtimeDirectory } = {}) {
   const safe = {};
   for (const key of SAFE_PASSTHROUGH_ENV_KEYS) {
     // config-input: ADMIN_STATUS_MANIFEST_BASE64, CLOUDSDK_AUTH_ACCESS_TOKEN, FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_CLI_TOKEN
@@ -273,18 +254,11 @@ export function sanitizedSubprocessEnv(env = process.env, { firestorePort, runti
   if (!present(safe.PATH)) {
     throw new Error("Admin E2E requires PATH for local tools.");
   }
-  if (firestorePort !== undefined) {
-    safe.FIRESTORE_EMULATOR_PORT = String(parsePort(firestorePort, "FIRESTORE_EMULATOR_PORT"));
-  }
   if (runtimeDirectory !== undefined) {
     safe.ADMIN_E2E_RUNTIME_DIR = resolve(runtimeDirectory);
     safe.XDG_CONFIG_HOME = resolve(runtimeDirectory, "config");
   }
   safe.CI = "true";
-  // The Admin build calls Auth and Functions on these fixed ports, so the
-  // emulator run pins them; the others stay free (#1533).
-  safe.AUTH_EMULATOR_PORT = new URL(ADMIN_E2E_ENDPOINTS.auth).port;
-  safe.FUNCTIONS_EMULATOR_PORT = new URL(ADMIN_E2E_ENDPOINTS.functions).port;
   // Firebase Functions secret parameters first inspect this environment key.
   // Use the fixed, public emulator handshake that the Admin client already
   // sends. This keeps secret resolution offline without changing the server's
