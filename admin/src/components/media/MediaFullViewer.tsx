@@ -1,4 +1,5 @@
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "./MediaViewerNavigation";
+import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import {
   Fragment,
   useEffect,
@@ -12,7 +13,6 @@ import type { MediaAssetRef, R2MediaAssetRef, S3MediaAssetRef } from "../../lib/
 import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
-import { Button, InlineMessage } from "../ui/Primitives";
 import "./MediaFullViewer.css";
 
 interface MediaFullViewerItemBase {
@@ -250,19 +250,18 @@ export function MediaFullViewer({
 
   const dirtyPrompt = confirmAction ? (
     <MediaDialogNotice>
-      <InlineMessage tone="warning" title={`Unsaved ${activeItem.kind} changes`}>
-        <p>
-          {confirmAction === "close"
+      <UnsavedChangesPrompt
+        title={`Unsaved ${activeItem.kind} changes`}
+        question={
+          confirmAction === "close"
             ? "Close without saving your changes?"
-            : `Open the ${confirmAction} item without saving your changes?`}
-        </p>
-        <Button disabled={saving || busy} onClick={() => finish(confirmAction)}>
-          Discard changes
-        </Button>
-        <Button ref={keepEditing} disabled={saving || busy} onClick={keepCurrentItem}>
-          Keep editing
-        </Button>
-      </InlineMessage>
+            : `Open the ${confirmAction} item without saving your changes?`
+        }
+        disabled={saving || busy}
+        keepRef={keepEditing}
+        onKeep={keepCurrentItem}
+        onDiscard={() => finish(confirmAction)}
+      />
     </MediaDialogNotice>
   ) : undefined;
   const navigation = mediaDialogNavigation({

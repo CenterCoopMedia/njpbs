@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { useSearchParams } from "react-router";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import {
@@ -398,25 +399,16 @@ export function DatasetLibraryDialog({
           </p>
         ) : null}
         {discard ? (
-          <InlineMessage tone="warning">
-            <p>Discard unsaved dataset changes?</p>
-            <div className="button-row">
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => {
-                  discardReturnFocus.current = null;
-                  if (discard === "list") void list();
-                  else onClose();
-                }}
-              >
-                Discard changes
-              </Button>
-              <Button disabled={busy} onClick={() => setDiscard(null)}>
-                Keep editing
-              </Button>
-            </div>
-          </InlineMessage>
+          <UnsavedChangesPrompt
+            question="Discard unsaved dataset changes?"
+            disabled={busy}
+            onKeep={() => setDiscard(null)}
+            onDiscard={() => {
+              discardReturnFocus.current = null;
+              if (discard === "list") void list();
+              else onClose();
+            }}
+          />
         ) : null}
         {busy && !editing ? <p role="status">Loading datasets…</p> : null}
         {error && !editing ? (

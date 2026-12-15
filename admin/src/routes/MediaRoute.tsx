@@ -132,6 +132,7 @@ import {
   type MediaLocationState,
 } from "../lib/media-query";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
+import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
@@ -2045,53 +2046,46 @@ export function MediaLibrarySurface({
           reloadError={viewerReloadError}
           navigationPrompt={
             blocker.state === "blocked" ? (
-              <InlineMessage tone="warning" title="Unsaved media changes">
-                <p>Leave this page without saving your changes?</p>
-                <Button
-                  disabled={metadataSaving || viewerReloading}
-                  onClick={() => {
-                    viewerGeneration.current += 1;
-                    setImageViewer(null);
-                    setMetadataDirty(false);
-                    if (viewerNeedsReload.current) {
-                      viewerNeedsReload.current = false;
-                      invalidateMediaLists();
-                      restartList();
-                    }
-                    if (leavingMedia.current) onDiscardVideo?.();
-                    blocker.proceed();
-                  }}
-                >
-                  Discard changes
-                </Button>
-                <Button
-                  ref={viewerNavigationKeep}
-                  onClick={() => {
-                    const opener = viewerNavigationOpener.current;
-                    blocker.reset();
-                    requestAnimationFrame(() => {
-                      const usable =
-                        opener?.isConnected &&
-                        opener !== document.body &&
-                        !(opener instanceof HTMLButtonElement && opener.disabled);
-                      const fallback =
-                        document.querySelector<HTMLElement>(
-                          ".image-viewer-details:not([hidden]) .ui-inspector-section-body:not([hidden]) input:not([disabled])",
-                        ) ??
-                        document.querySelector<HTMLElement>(
-                          '.image-viewer-details:not([hidden]) button[aria-label="Close image details"]',
-                        ) ??
-                        document.querySelector<HTMLElement>(".image-viewer-details-toggle") ??
-                        document.querySelector<HTMLElement>(".image-viewer-settings input:not([disabled])") ??
-                        document.querySelector<HTMLElement>(".image-viewer-settings button:not([disabled])");
-                      if (usable) opener.focus();
-                      else fallback?.focus();
-                    });
-                  }}
-                >
-                  Keep editing
-                </Button>
-              </InlineMessage>
+              <UnsavedChangesPrompt
+                title="Unsaved media changes"
+                question="Leave this page without saving your changes?"
+                discardDisabled={metadataSaving || viewerReloading}
+                keepRef={viewerNavigationKeep}
+                onKeep={() => {
+                  const opener = viewerNavigationOpener.current;
+                  blocker.reset();
+                  requestAnimationFrame(() => {
+                    const usable =
+                      opener?.isConnected &&
+                      opener !== document.body &&
+                      !(opener instanceof HTMLButtonElement && opener.disabled);
+                    const fallback =
+                      document.querySelector<HTMLElement>(
+                        ".image-viewer-details:not([hidden]) .ui-inspector-section-body:not([hidden]) input:not([disabled])",
+                      ) ??
+                      document.querySelector<HTMLElement>(
+                        '.image-viewer-details:not([hidden]) button[aria-label="Close image details"]',
+                      ) ??
+                      document.querySelector<HTMLElement>(".image-viewer-details-toggle") ??
+                      document.querySelector<HTMLElement>(".image-viewer-settings input:not([disabled])") ??
+                      document.querySelector<HTMLElement>(".image-viewer-settings button:not([disabled])");
+                    if (usable) opener.focus();
+                    else fallback?.focus();
+                  });
+                }}
+                onDiscard={() => {
+                  viewerGeneration.current += 1;
+                  setImageViewer(null);
+                  setMetadataDirty(false);
+                  if (viewerNeedsReload.current) {
+                    viewerNeedsReload.current = false;
+                    invalidateMediaLists();
+                    restartList();
+                  }
+                  if (leavingMedia.current) onDiscardVideo?.();
+                  blocker.proceed();
+                }}
+              />
             ) : null
           }
           categories={categories}
