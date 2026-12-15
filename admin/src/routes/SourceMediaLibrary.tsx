@@ -389,7 +389,8 @@ export function VideoViewerBody({
     };
   });
   function onWorkspaceKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Escape" || event.defaultPrevented || !sheetsActive || openSheets.length === 0) return;
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (!sheetsActive || openSheets.length === 0) return;
     event.preventDefault();
     event.stopPropagation();
     setOpenSheets((open) => open.slice(0, -1));

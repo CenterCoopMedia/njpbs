@@ -901,3 +901,25 @@ test("phone Escape closes a popover over a sheet first, then the visual top shee
   await expect(clip).toBeVisible();
   await expect(viewer).toBeVisible();
 });
+
+test("phone Details sheet reveals a focused field from under its sticky tabs", async ({ page }) => {
+  await openMediaRefinement(page, 390);
+  await page.locator(".video-viewer-create").getByRole("button", { name: "Details", exact: true }).click();
+  const details = page.getByRole("dialog", { name: "Details and comments", exact: true });
+  await expect(details).toBeVisible();
+  await details.getByRole("button", { name: /^Resize Details and comments sheet/ }).press("End");
+  const tabs = details.locator(".video-context-tabs");
+  const field = details.getByRole("textbox", { name: "Title", exact: true });
+  await expect(tabs).toBeVisible();
+  // Scroll the sheet body so the field sits under the sticky tabs, then focus it as Shift+Tab would.
+  const [fieldBox, tabsBox] = await Promise.all([field.boundingBox(), tabs.boundingBox()]);
+  await details.locator(".ui-sheet-body").evaluate((body, delta) => { body.scrollTop += delta; }, fieldBox!.y - tabsBox!.y - 4);
+  const covered = async () => {
+    const [f, t] = await Promise.all([field.boundingBox(), tabs.boundingBox()]);
+    return f!.y < t!.y + t!.height - 0.5;
+  };
+  expect(await covered()).toBe(true);
+  await field.focus();
+  await expect.poll(covered).toBe(false);
+  await expect(field).toBeInViewport();
+});

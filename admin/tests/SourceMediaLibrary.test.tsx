@@ -459,12 +459,15 @@ describe("private video library", () => {
   it("closes the Details sheet, not the viewer, with Escape from the viewer header or the page at 390px", async () => {
     setViewport(390);
     const router = createMemoryRouter([
-      { path: "/media", element: <HistoryLayersProvider><SourceMediaLibrary principal={usersViewer} userId="staff" source={source} getIdToken={getIdToken} /></HistoryLayersProvider> },
+      { path: "/media", element: <HistoryLayersProvider><SourceMediaLibrary principal={usersViewer} userId="staff" source={{ ...source, canEditMetadata: true }} getIdToken={getIdToken} /></HistoryLayersProvider> },
     ], { initialEntries: ["/media"] });
     render(<RouterProvider router={router} />);
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
     const viewer = screen.getByRole("dialog", { name: "News update" });
     fireEvent.click(within(viewer).getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeVisible();
+    // Escape that cancels an IME conversion in a sheet field leaves the sheet open.
+    fireEvent.keyDown(within(screen.getByRole("dialog", { name: "Details and comments" })).getByRole("textbox", { name: "Title" }), { key: "Escape", isComposing: true });
     expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeVisible();
     const header = within(viewer).getByRole("button", { name: "Close" });
     fireEvent.keyDown(header, { key: "Escape" });
