@@ -13,7 +13,6 @@ import {
   formatScheduleTime,
   scheduleDayLengthMinutes,
   scheduleLocalHourMinute,
-  scheduleRowHeightPx,
 } from "../lib/schedule-timeline";
 import {
   filterKidsListings,
@@ -32,8 +31,6 @@ const kidsListings = filterKidsListings(kidsDay.entries);
 const hasListings = dayState.kind === "ready" && rows.length > 0;
 const hasKidsListings = kidsListings.length > 0;
 const dateLabel = formatScheduleDateLabel(broadcastDay.date);
-const DESKTOP_PIXELS_PER_MINUTE = 2.4;
-const MOBILE_PIXELS_PER_MINUTE = 2.3;
 const hourMarks = buildScheduleHourMarks(broadcastDay.date);
 const dayLengthMinutes = scheduleDayLengthMinutes(broadcastDay.date);
 const primetimeStartMinute =
@@ -46,6 +43,21 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
   ...(listing.hd ? ["HD"] : []),
   ...(listing.closedCaptions ? ["CC"] : []),
 ].join(" · ");
+
+// Every page carries 31 copies of this panel, about 1,100 program slots in all
+// (#1480). Slots therefore carry minutes only (--start, --length, and --gap to
+// the next start when one follows) and no class names below the button. The
+// NativeSchedule styles turn minutes into desktop and mobile pixels and select
+// the slot parts by position.
+const minutes = (value: number) => String(Math.round(value * 100) / 100);
+const slotStyle = (startMinute: number, durationMinutes: number, nextStartMinute: number | null) =>
+  [
+    `--start:${minutes(startMinute)}`,
+    `--length:${minutes(durationMinutes)}`,
+    ...(nextStartMinute !== null && nextStartMinute > startMinute
+      ? [`--gap:${minutes(nextStartMinute - startMinute)}`]
+      : []),
+  ].join(";");
 ---
 
 <section
@@ -63,7 +75,7 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
     class="schedule-timeline"
     data-schedule-timeline
     aria-label={`NJ PBS schedule timeline for ${dateLabel}`}
-    style={`--schedule-desktop-day-height:${dayLengthMinutes * DESKTOP_PIXELS_PER_MINUTE}px;--schedule-mobile-day-height:${dayLengthMinutes * MOBILE_PIXELS_PER_MINUTE}px`}
+    style={`--day-length:${minutes(dayLengthMinutes)}`}
     hidden={!hasListings}
   >
     <div class="schedule-time-rail" aria-hidden="true">
@@ -71,7 +83,7 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
         hourMarks.map((mark) => (
           <div
             class="schedule-hour-mark"
-            style={`--schedule-desktop-top:${mark.minute * DESKTOP_PIXELS_PER_MINUTE}px;--schedule-mobile-top:${mark.minute * MOBILE_PIXELS_PER_MINUTE}px`}
+            style={`--start:${minutes(mark.minute)}`}
           >
             <span>{mark.label}</span>
           </div>
@@ -83,7 +95,7 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
         class="schedule-primetime-band"
         data-schedule-primetime
         aria-hidden="true"
-        style={`--schedule-desktop-top:${primetimeStartMinute * DESKTOP_PIXELS_PER_MINUTE}px;--schedule-mobile-top:${primetimeStartMinute * MOBILE_PIXELS_PER_MINUTE}px;--schedule-desktop-height:${(primetimeEndMinute - primetimeStartMinute) * DESKTOP_PIXELS_PER_MINUTE}px;--schedule-mobile-height:${(primetimeEndMinute - primetimeStartMinute) * MOBILE_PIXELS_PER_MINUTE}px`}
+        style={`--start:${minutes(primetimeStartMinute)};--length:${minutes(primetimeEndMinute - primetimeStartMinute)}`}
       >
         <span>Primetime</span>
       </div>
@@ -91,27 +103,10 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
         {
           rows.map(({ listing, startMinute, durationMinutes }, index) => {
             const nextStartMinute = rows[index + 1]?.startMinute ?? null;
-            const desktopHeight = scheduleRowHeightPx({
-              startMinute,
-              durationMinutes,
-              nextStartMinute,
-              pixelsPerMinute: DESKTOP_PIXELS_PER_MINUTE,
-              minHeightPx: 68,
-            });
-            const mobileHeight = scheduleRowHeightPx({
-              startMinute,
-              durationMinutes,
-              nextStartMinute,
-              pixelsPerMinute: MOBILE_PIXELS_PER_MINUTE,
-              minHeightPx: 65,
-            });
             const range = formatScheduleRange(listing);
             const meta = programMeta(listing, durationMinutes);
             return (
-              <li
-                class="schedule-program-slot"
-                style={`--schedule-desktop-top:${startMinute * DESKTOP_PIXELS_PER_MINUTE}px;--schedule-mobile-top:${startMinute * MOBILE_PIXELS_PER_MINUTE}px;--schedule-desktop-height:${desktopHeight}px;--schedule-mobile-height:${mobileHeight}px`}
-              >
+              <li style={slotStyle(startMinute, durationMinutes, nextStartMinute)}>
                 <button
                   class="schedule-program"
                   type="button"
@@ -124,21 +119,17 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
                   data-program-episode-description={listing.episodeDescription}
                   aria-label={`Program details for ${listing.title}, ${range}`}
                 >
-                  <span class="schedule-program__time">
+                  <span>
                     <time datetime={listing.startsAt}>{formatScheduleTime(listing.startsAt)}</time>{" "}
-                    <span class="schedule-program__duration">{durationMinutes} min</span>
+                    <span>{durationMinutes} min</span>
                   </span>
-                  {" "}<span class="schedule-program__copy">
-                    <strong class="schedule-program__title">{listing.title}</strong>{" "}
-                    {
-                      listing.episodeTitle && (
-                        <span class="schedule-program__episode">{listing.episodeTitle}</span>
-                      )
-                    }
+                  {" "}<span>
+                    <strong>{listing.title}</strong>{" "}
+                    {listing.episodeTitle && <span>{listing.episodeTitle}</span>}
                   </span>
-                  <span class="schedule-program__flags" aria-label="Program features" data-pagefind-ignore>
-                    {listing.hd && <span class="schedule-flag">HD</span>}
-                    {listing.closedCaptions && <span class="schedule-flag">CC</span>}
+                  <span aria-label="Program features" data-pagefind-ignore>
+                    {listing.hd && <span>HD</span>}
+                    {listing.closedCaptions && <span>CC</span>}
                   </span>
                 </button>
               </li>

@@ -19,14 +19,6 @@ interface ScheduleHourMark {
   readonly label: string;
 }
 
-interface ScheduleRowHeightOptions {
-  readonly startMinute: number;
-  readonly durationMinutes: number;
-  readonly nextStartMinute: number | null;
-  readonly pixelsPerMinute: number;
-  readonly minHeightPx: number;
-}
-
 function scheduleHourMarks(date: string): readonly ScheduleHourMark[] {
   const buildScheduleHourMarks = (
     scheduleTimeline as typeof scheduleTimeline & {
@@ -45,16 +37,6 @@ function scheduleDayLength(date: string): number {
   ).scheduleDayLengthMinutes;
   expect(scheduleDayLengthMinutes).toBeTypeOf("function");
   return scheduleDayLengthMinutes?.(date) ?? Number.NaN;
-}
-
-function scheduleRowHeight(options: ScheduleRowHeightOptions): number {
-  const scheduleRowHeightPx = (
-    scheduleTimeline as typeof scheduleTimeline & {
-      scheduleRowHeightPx?: (value: ScheduleRowHeightOptions) => number;
-    }
-  ).scheduleRowHeightPx;
-  expect(scheduleRowHeightPx).toBeTypeOf("function");
-  return scheduleRowHeightPx?.(options) ?? Number.NaN;
 }
 
 function scheduleTimelineDuration(date: string): number {
@@ -214,30 +196,6 @@ describe("schedule timeline math", () => {
     const nature = listing("Nature", "2026-07-10T20:00:00-04:00", "2026-07-10T20:30:00-04:00");
 
     expect(buildScheduleRows([nature])).toEqual([{ listing: nature, startMinute: 1200, durationMinutes: 30 }]);
-  });
-
-  it("caps a short row height before the next proportional start", () => {
-    expect(
-      scheduleRowHeight({
-        startMinute: 20 * 60,
-        durationMinutes: 26,
-        nextStartMinute: 20 * 60 + 26,
-        pixelsPerMinute: 2.4,
-        minHeightPx: 68,
-      }),
-    ).toBeCloseTo(60.4, 5);
-  });
-
-  it("keeps the minimum row height when the next start leaves room", () => {
-    expect(
-      scheduleRowHeight({
-        startMinute: 20 * 60,
-        durationMinutes: 26,
-        nextStartMinute: 20 * 60 + 45,
-        pixelsPerMinute: 2.4,
-        minHeightPx: 68,
-      }),
-    ).toBe(68);
   });
 
   it("excludes invalid and non-positive intervals", () => {
