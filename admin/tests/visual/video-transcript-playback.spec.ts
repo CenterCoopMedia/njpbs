@@ -20,7 +20,10 @@ for (const width of [1280, 390]) test(`transcript playback and timed comments at
   const current = transcript.locator('[aria-current="true"]');
   await expect(current).toHaveAccessibleName(/^Passage 11:/);
   await expect(search).toBeFocused();
-  await expect(current).toBeInViewport();
+  // At phone width the player and the passages share one scroll; following waits while the player
+  // is in view, so it never scrolls the video away (#1490).
+  if (width === 390) await expect(page.locator("video")).toBeInViewport();
+  else await expect(current).toBeInViewport();
   await transcript.locator(".transcript-passages").dispatchEvent("wheel", { deltaY: -200 });
   await expect(transcript.getByRole("button", { name: "Follow playback", exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.locator("video").evaluate((video: HTMLVideoElement) => { video.currentTime = 1; });
@@ -32,7 +35,6 @@ for (const width of [1280, 390]) test(`transcript playback and timed comments at
   await speakers.selectOption("spk_2");
   await transcript.locator(".transcript-timestamp").first().press("Enter");
   await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeCloseTo(60, 1);
-  if (width === 390) await page.getByRole("tab", { name: "Transcript", exact: true }).click();
   await expect(search).toHaveValue("winter");
   await expect(speakers).toHaveValue("spk_2");
   await expect(transcript.getByRole("button", { name: "Follow playback", exact: true })).toHaveAttribute("aria-pressed", "false");
@@ -48,9 +50,7 @@ for (const width of [1280, 390]) test(`transcript playback and timed comments at
   await timestamp.focus(); await timestamp.press("Enter");
   await expect(page.locator("video")).toBeInViewport();
   await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeCloseTo(8.12, 1);
-  if (width === 390) await page.getByRole("tab", { name: "Transcript", exact: true }).click();
   await expect(transcript.getByRole("button", { name: "Following playback", exact: true })).toHaveAttribute("aria-pressed", "true");
-  if (width === 390) await page.getByRole("tab", { name: "Watch & details", exact: true }).click();
   const seek = page.getByRole("slider", { name: "Review video position", exact: true });
   await seek.focus(); await expect(seek).toHaveValue("8.12"); await seek.press("ArrowRight");
   await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(8.12);
@@ -70,8 +70,6 @@ for (const width of [1280, 390]) test(`transcript playback and timed comments at
   // Keep the resting picture clear by placing the strip below it.
   expect(laneBox.y).toBeGreaterThanOrEqual(videoBox.y + videoBox.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const read = page.getByRole("tab", { name: "Transcript", exact: true });
-  if (await read.isVisible()) await read.click();
   await transcript.getByRole("button", { name: "Open in Comments", exact: true }).click();
   await expect(page.locator(`#media-comment-${point.id}`)).toBeFocused();
   await expect(page.getByRole("tabpanel", { name: "Comments", exact: true })).toBeVisible();

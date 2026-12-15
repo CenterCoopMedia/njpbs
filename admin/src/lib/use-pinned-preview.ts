@@ -7,7 +7,8 @@
 // check moves it out from under them (WCAG 2.4.11).
 // The mini player floats in a corner instead (pinned=false): the column keeps no room for it, only
 // the sticky tabs can cover a focused control, and the player's size is published as --mini-width
-// and --mini-height so CSS keeps the whole mini window on screen.
+// and --mini-height so CSS keeps the whole mini window on screen. At narrow widths (sheets) the
+// player is not pinned either: it scrolls with the transcript in the workspace's one scroll.
 import { useCallback, useRef } from "react";
 
 const MAX_PINNED_SHARE = 0.7;

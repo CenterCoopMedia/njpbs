@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { stubViewportWidth } from "./helpers/layout-stubs";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
@@ -2495,6 +2496,8 @@ describe("MediaRoute", () => {
       onPhase("uploading");
       return new Promise(resolve => { finishTransfer = resolve; });
     });
+    // The video viewer's Title field shows inline at desktop width (#1490: phones use a sheet).
+    stubViewportWidth();
     try {
       renderRoute("/media/favorites");
       const upload = await screen.findByRole("button", { name: "Upload media" });
@@ -2522,6 +2525,7 @@ describe("MediaRoute", () => {
     } finally {
       startUpload.mockRestore();
       transferUpload.mockRestore();
+      vi.unstubAllGlobals();
     }
   });
 

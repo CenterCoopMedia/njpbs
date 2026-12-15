@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubViewportWidth } from "./helpers/layout-stubs";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { SourceMediaLibrary } from "../src/routes/SourceMediaLibrary";
 import { createSourceMediaRead, listSourceMedia, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary, type SourceMediaRead } from "../src/lib/source-media";
@@ -55,6 +56,7 @@ function mediaRead(action: SourceMediaRead["action"], assetId: string): SourceMe
 }
 
 beforeEach(() => {
+  stubViewportWidth();
   clearMediaSessionCache();
   vi.clearAllMocks();
   installMediaFeedbackFetch();

@@ -28,7 +28,7 @@ function Harness({ video = asset, frame = false, workspace = false, seek = false
   onTranscriptRequested?: (assetId: string, settings: TranscriptSettings, ready: boolean) => void;
   onTranscriptObserved?: (assetId: string, settings: TranscriptSettings) => void;
   onTranscriptReady?: (assetId: string, settings: TranscriptSettings) => void;
-  onWorkspacePaneChange?: (pane: "watch" | "transcript") => void;
+  onWorkspacePaneChange?: (pane: "watch" | "transcript" | "clip") => void;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const { actions, content, transcriptPane, downloadItems, editorExportsItem, playbackSeconds, seekPlayback, onTimeUpdate } = useVideoProductionTools({ asset: video, getIdToken, player, principal: staff ? { id: "editor", grants: [{ role: "staff", tier: "viewer" }] } : undefined, canRequest: true, disabled: false, headerControls: frame, workspace, onBusyChange, onSearchContentChanged, onTranscriptRequested, onTranscriptObserved, onTranscriptReady, onWorkspacePaneChange });

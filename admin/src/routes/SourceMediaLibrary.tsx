@@ -38,7 +38,9 @@ import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
-import { useBaseLocationKey } from "../lib/history-layers";
+import { useBaseLocationKey, useHistoryLayer } from "../lib/history-layers";
+import { Sheet, type SheetSnap } from "../components/ui/Sheet";
+import { mediaLabels } from "../lib/media-labels";
 import { useMediaQuery } from "../components/ui/floating";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
@@ -74,7 +76,6 @@ import { MediaContextMenu } from "../components/media/MediaContextMenu";
 import { restoreMediaFocus, type MediaGridHandle, type MediaGridItemContext } from "../components/media/MediaGrid";
 import { MediaRow } from "../components/media/MediaRow";
 import { MediaTile } from "../components/media/MediaTile";
-import { ViewerTabs } from "../components/media/ViewerTabs";
 import {
   VideoDetailsInspector,
   type VideoContextView,
@@ -277,6 +278,8 @@ export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingO
   factsTarget: HTMLSpanElement | null;
 }
 
+type VideoSheetName = "clip" | "details";
+
 export function VideoViewerBody({
   initialSeek = 0,
   initialClipRange,
@@ -315,11 +318,6 @@ export function VideoViewerBody({
   sourceLabel,
   collapseFeedback,
 }: VideoViewerBodyProps) {
-  const [workspaceView, setWorkspaceView] = useState<"watch" | "transcript">(
-    initialConfirmDelete || initialClipRange || initialSeek > 0 || asset.viewingCopy?.state !== "ready"
-      ? "watch"
-      : "transcript",
-  );
   const [correctionReturnTarget, setCorrectionReturnTarget] = useState<HTMLDivElement | null>(null);
   const [contextView, setContextView] = useState<VideoContextView>("details");
   const workspaceId = useId();
@@ -342,6 +340,67 @@ export function VideoViewerBody({
   });
   const contextWidthDrag = useRef<{ x: number; percent: number; workspaceWidth: number } | null>(null);
   const hasTranscriptPane = asset.sourceId === "video-library";
+  // Narrow widths (#1490): the player and the transcript share one scroll, and the clip tools and
+  // the details open as sheets over them from the dock. The same elements render inline when the
+  // columns sit side by side, so crossing the breakpoint never remounts them or loses a draft.
+  const sheetsActive = hasTranscriptPane && !sideBySide;
+  // A menu request to delete opens the viewer at the confirmation, which is in the details.
+  const [openSheets, setOpenSheets] = useState<VideoSheetName[]>(initialConfirmDelete ? ["details"] : []);
+  const [sheetSnaps, setSheetSnaps] = useState<Record<VideoSheetName, SheetSnap>>({ clip: "half", details: "half" });
+  const openSheet = (name: VideoSheetName) => setOpenSheets((open) => [...open.filter((item) => item !== name), name]);
+  const closeSheet = (name: VideoSheetName) => setOpenSheets((open) => open.filter((item) => item !== name));
+  useLayoutEffect(() => {
+    if (!sheetsActive) return setOpenSheets([]);
+    // When the width narrows with focus in the clip tools or the details, their sheet opens in the
+    // same frame, so the focused control stays shown and keeps focus.
+    const active = document.activeElement;
+    const holder = active instanceof Element ? active.closest(".ui-sheet") : null;
+    if (holder && workspaceRef.current?.contains(holder)) {
+      openSheet(holder.closest(".video-viewer-create") ? "clip" : "details");
+    }
+  }, [sheetsActive]);
+  useHistoryLayer("video-clip-sheet", sheetsActive && openSheets.includes("clip"), () => (closeSheet("clip"), true));
+  useHistoryLayer(
+    "video-details-sheet",
+    sheetsActive && openSheets.includes("details"),
+    () => (closeSheet("details"), true),
+  );
+  useEffect(() => {
+    if (!sheetsActive || openSheets.length === 0) return;
+    // Escape closes only the top sheet; the viewer under it stays open.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpenSheets((open) => open.slice(0, -1));
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [sheetsActive, openSheets.length]);
+  // Production tools ask to show a part of the viewer: at narrow widths the clip tools open their
+  // sheet, and the player or the transcript scrolls into view in the shared scroll.
+  function showWorkspacePane(pane: "watch" | "transcript" | "clip") {
+    if (!sheetsActive) return;
+    if (pane === "clip") return openSheet("clip");
+    const target = workspaceRef.current?.querySelector<HTMLElement>(
+      pane === "watch" ? ".video-viewer-preview" : ".video-viewer-transcript-pane",
+    );
+    requestAnimationFrame(() => {
+      // A control the pane already focused, such as a returned correction, stays in view instead.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && target?.contains(active)) {
+        active.scrollIntoView({ block: "nearest", behavior: "instant" });
+      } else target?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  }
+  const sheet = (name: VideoSheetName) => ({
+    open: openSheets.includes(name),
+    snap: sheetSnaps[name],
+    onSnapChange: (snap: SheetSnap) => setSheetSnaps((snaps) => ({ ...snaps, [name]: snap })),
+    onClose: () => closeSheet(name),
+    level: Math.max(0, openSheets.indexOf(name)),
+    inline: !sheetsActive,
+  });
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [detailsSaving, setDetailsSaving] = useState(false);
   const [credentialsDirty, setCredentialsDirty] = useState(false);
@@ -428,6 +487,8 @@ export function VideoViewerBody({
     onOpenComment: (comment) => {
       openComment(comment);
       selectContextView("comments");
+      // At narrow widths the comments are in the Details sheet.
+      if (sheetsActive) openSheet("details");
       requestAnimationFrame(() =>
         document.getElementById(`media-comment-${comment.id}`)?.focus({ preventScroll: true }),
       );
@@ -446,7 +507,7 @@ export function VideoViewerBody({
         ) : null}
       </>
     ),
-    onWorkspacePaneChange: setWorkspaceView,
+    onWorkspacePaneChange: showWorkspacePane,
     principal,
     onCredentialsDirtyChange: setCredentialsDirty,
     onCredentialsBusyChange: setCredentialsBusy,
@@ -589,14 +650,9 @@ export function VideoViewerBody({
     updateContextWidth(contextWidthRef.current ?? measuredContextWidth, true);
   }
 
-  function selectWorkspaceView(view: "watch" | "transcript") {
-    setWorkspaceView(view);
-  }
-
   function selectContextView(view: VideoContextView) {
     // A context tab changes only its own column; Comments never replaces the transcript (#1490).
     setContextView(view);
-    setWorkspaceView("watch");
   }
 
   function rememberPlayback() {
@@ -901,7 +957,7 @@ export function VideoViewerBody({
       storageKey={bookmarksKey}
       getPlayer={() => player.current}
       onSeek={(seconds) => {
-        setWorkspaceView("watch");
+        showWorkspacePane("watch");
         production.seekPlayback(seconds);
         requestAnimationFrame(() => player.current?.focus());
       }}
@@ -1030,7 +1086,7 @@ export function VideoViewerBody({
   // The player size applies only while the columns sit side by side; stacked, the player is Large.
   const playerSize = sideBySide ? playerLayout.size : "large";
   const miniPlayer = playerSize === "mini";
-  const pinPreview = usePinnedPreview(!miniPlayer);
+  const pinPreview = usePinnedPreview(!miniPlayer && !sheetsActive);
   const details = (
     <VideoDetailsInspector
       fileActions={hasTranscriptPane ? replaceAction : undefined}
@@ -1106,8 +1162,7 @@ export function VideoViewerBody({
         <div
           className="video-viewer-workspace"
           data-player={playerSize}
-          data-stacked={!sideBySide || undefined}
-          data-view={workspaceView}
+          data-sheets={sheetsActive || undefined}
           data-transcript
           ref={workspaceRef}
           style={
@@ -1116,25 +1171,7 @@ export function VideoViewerBody({
               : ({ "--video-viewer-context-width": `${contextWidth}%` } as CSSProperties)
           }
         >
-          <ViewerTabs
-            className="video-workspace-tabs viewer-tabs"
-            label="Video workspace"
-            value={workspaceView}
-            items={[
-              { value: "watch", label: "Watch & details", panelId: `${workspaceId}-watch` },
-              { value: "transcript", label: "Transcript", panelId: `${workspaceId}-transcript` },
-            ]}
-            onChange={selectWorkspaceView}
-          />
-          <section
-            className="video-viewer-context"
-            id={`${workspaceId}-watch`}
-            role="tabpanel"
-            aria-label="Watch & details"
-            onFocusCapture={(event) => {
-              if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("watch");
-            }}
-          >
+          <section className="video-viewer-context" id={`${workspaceId}-watch`} aria-label="Watch & details">
             {sideBySide ? (
               <VideoViewerLayoutControls
                 player={playerLayout.size}
@@ -1161,9 +1198,19 @@ export function VideoViewerBody({
               <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
             </div>
             <div className="video-viewer-context-content">
-              <VideoViewerCreateGroups production={production} />
-              {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
-              {details}
+              <VideoViewerCreateGroups
+                production={production}
+                clipSheet={sheet("clip")}
+                details={
+                  sheetsActive
+                    ? { open: openSheets.includes("details"), onOpen: () => openSheet("details") }
+                    : undefined
+                }
+              />
+              <Sheet {...sheet("details")} title={mediaLabels.detailsSheet}>
+                {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
+                {details}
+              </Sheet>
             </div>
           </section>
           <div
@@ -1188,11 +1235,8 @@ export function VideoViewerBody({
             <div
               className="video-viewer-transcript-pane"
               id={`${workspaceId}-transcript`}
-              role="tabpanel"
+              role="region"
               aria-label="Transcript"
-              onFocusCapture={(event) => {
-                if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("transcript");
-              }}
             >
               {production.transcriptPane}
             </div>

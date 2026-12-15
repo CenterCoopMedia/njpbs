@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "The video viewer on a phone keeps the player and the transcript together",
+  "body": "On a phone or a narrow window, the video viewer now shows the player and the transcript in one scroll, with no Watch & details and Transcript tabs. A bar at the bottom opens Clip and Details as sheets over them. Close a sheet with its Close button, Escape or Back. Unsaved edits stay when you close a sheet or widen the window.",
+  "prs": []
+}

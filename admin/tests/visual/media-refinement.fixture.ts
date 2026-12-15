@@ -6,14 +6,7 @@ export async function openMediaRefinement(page: Page, width: number, presentatio
   options: { originalState?: "available" | "archived" | "restoring" | "restored" } = {}) {
   const state: MediaFrameState = { originalState: options.originalState ?? "available", requests: [] };
   await openSpecimen(page, { id: "media-refinement-frame", title: "Media frame", width, presentation }, { normalizeGeneratedIds: false, mediaFrame: state });
-  const pane = page.getByRole("tab", { name: "Transcript", exact: true });
-  if (await pane.isVisible()) {
-    await pane.click();
-    await expect(page.getByRole("region", { name: "Saved video transcript", exact: true })).toBeVisible();
-    await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(1);
-    return state.requests;
-  }
-  // Desktop panes open the saved transcript as part of the workspace.
+  // The workspace opens the saved transcript at every width (#1490).
   if (await page.getByRole("region", { name: "Saved video transcript", exact: true }).isVisible()) {
     await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(1);
     return state.requests;
