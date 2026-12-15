@@ -16,6 +16,8 @@ export function usePinnedPreview() {
     const update = () => {
       const unpinned = preview.offsetHeight > column.clientHeight * MAX_PINNED_SHARE;
       preview.toggleAttribute("data-unpinned", unpinned);
+      // Focus and scrollIntoView stop below the pinned player instead of under it (WCAG 2.4.11).
+      column.style.setProperty("--video-viewer-pinned-height", unpinned ? "0px" : `${preview.offsetHeight}px`);
     };
     observer.current = new ResizeObserver(update);
     observer.current.observe(preview);

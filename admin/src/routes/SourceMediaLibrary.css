@@ -338,6 +338,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-top: var(--video-viewer-pinned-height, 0px);
   border-inline-end: var(--cms-border-width) solid var(--cms-line);
   background: var(--cms-surface-context);
 }
@@ -400,6 +401,7 @@
   background: transparent;
 }
 .video-viewer-context .ui-inspector-docked {
+  position: static;
   width: 100%;
   min-width: 0;
   max-width: none;

@@ -9,6 +9,7 @@ import { HttpError } from "../../lib/functions";
 import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
+import { MediaDialogNotice } from "../../context/MediaDialogContext";
 import { mediaLabels } from "../../lib/media-labels";
 import { mediaVideosPath } from "../../lib/routes";
 import { videoTime } from "../../lib/video-production";
@@ -341,21 +342,29 @@ export function VideoDetailsInspector({
       ) : null}
     </div>
   );
+  const saveResult =
+    saveMessage || conflict ? (
+      <>
+        {saveMessage ? <p role={conflict ? "alert" : "status"}>{saveMessage}</p> : null}
+        {conflict ? (
+          <Button
+            onClick={() => {
+              loadDetails(conflict);
+              onUpdated(conflict);
+              setConflict(undefined);
+              setSaveMessage("");
+            }}
+          >
+            Reload details
+          </Button>
+        ) : null}
+      </>
+    ) : null;
+  // In the viewer the save result shows in the frame's notices, outside both panes, so a result
+  // that arrives after staff move to Comments, Your review or the transcript stays in view.
   const footer = (
     <div className="video-inspector-footer">
-      {saveMessage ? <p role={conflict ? "alert" : "status"}>{saveMessage}</p> : null}
-      {conflict ? (
-        <Button
-          onClick={() => {
-            loadDetails(conflict);
-            onUpdated(conflict);
-            setConflict(undefined);
-            setSaveMessage("");
-          }}
-        >
-          Reload details
-        </Button>
-      ) : null}
+      {contextual ? null : saveResult}
       {actions}
       {canEditMetadata ? null : (
         <InlineMessage title="Read-only media access">Your role can use this video but cannot edit it.</InlineMessage>
@@ -643,6 +652,11 @@ export function VideoDetailsInspector({
 
   return (
     <>
+      {contextual && saveResult ? (
+        <MediaDialogNotice>
+          <InlineMessage title="Video details save">{saveResult}</InlineMessage>
+        </MediaDialogNotice>
+      ) : null}
       <Inspector
         docked
         dirty={detailsDirty}

@@ -475,7 +475,7 @@ test("a dirty-close notice retains the phone transcript view and correction afte
 });
 
 for (const width of [1280, 390]) {
-  test(`metadata conflicts stay visible beside Save details at ${width}px`, async ({ page }) => {
+  test(`metadata conflicts stay visible outside both panes at ${width}px`, async ({ page }) => {
     await openMediaRefinement(page, width);
     await watch(page);
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("A local draft that conflicts");
@@ -491,14 +491,20 @@ for (const width of [1280, 390]) {
       await pending;
       await route.fulfill({ status: 409, json: { error: "The saved video changed", current } });
     });
-    const notices = page.getByRole("region", { name: "Save changes", exact: true });
-    await notices.getByRole("button", { name: "Save details", exact: true }).click();
+    // Save sits in the Save changes group; the result shows in the frame notices, outside both panes.
+    await page.getByRole("region", { name: "Save changes", exact: true }).getByRole("button", { name: "Save details", exact: true }).click();
     await expect.poll(() => requested).toBe(true);
+    await page.getByRole("tab", { name: "Comments", exact: true }).click();
+    await read(page);
     finish();
+    const notices = page.locator(".media-dialog-notices");
     await expect(notices.getByText("This video changed. Reload its current details before saving.", { exact: true })).toBeInViewport();
     const reload = notices.getByRole("button", { name: "Reload details", exact: true });
     await expect(reload).toBeInViewport();
+    if (width === 390) await expect(page.getByRole("tab", { name: "Transcript", exact: true })).toHaveAttribute("aria-selected", "true");
     await reload.click();
+    await watch(page);
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Newer server title");
     await expect(notices.getByRole("button", { name: "Reload details", exact: true })).toHaveCount(0);
   });
@@ -557,7 +563,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test("a valid phone metadata save keeps the Details tab and confirms beside Save", async ({ page }) => {
+test("a valid phone metadata save confirms outside the panes and keeps the active pane and context", async ({ page }) => {
   await openMediaRefinement(page, 390);
   await watch(page);
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Saved from the transcript view");
@@ -567,11 +573,13 @@ test("a valid phone metadata save keeps the Details tab and confirms beside Save
     preview: "browser", tags: ["interview"], rightsStatus: "complete", description: null, license: null, credit: null,
     createdAt: null, updatedAt: null, viewingCopy: { state: "ready", width: 640, height: 360, durationSeconds: 5400, sizeBytes: 1024 },
   } } }));
-  const saveGroup = page.getByRole("region", { name: "Save changes", exact: true });
-  await saveGroup.getByRole("button", { name: "Save details", exact: true }).click();
-  await expect(saveGroup.getByText("Video details saved.", { exact: true })).toBeInViewport();
-  await expect(page.getByRole("tab", { name: "Watch & details", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Details", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("region", { name: "Save changes", exact: true }).getByRole("button", { name: "Save details", exact: true }).click();
+  await page.getByRole("tab", { name: "Comments", exact: true }).click();
+  await read(page);
+  await expect(page.locator(".media-dialog-notices").getByText("Video details saved.", { exact: true })).toBeInViewport();
+  await expect(page.getByRole("tab", { name: "Transcript", exact: true })).toHaveAttribute("aria-selected", "true");
+  await watch(page);
+  await expect(page.getByRole("tab", { name: "Comments", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a phone link to a video time opens the visible player at that moment", async ({ page }) => {
@@ -582,3 +590,22 @@ test("a phone link to a video time opens the visible player at that moment", asy
   await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBe(12);
   expect(requests.some(endpoint => endpoint.startsWith("cmsRequest"))).toBe(false);
 });
+
+for (const [width, height] of [[1280, 800], [1024, 768]]) {
+  test(`${width}px Clip opens its panel below the pinned player, not under it`, async ({ page }) => {
+    await openMediaRefinement(page, width);
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    await page.getByRole("region", { name: "Clip or transcribe", exact: true }).getByRole("button", { name: "Clip", exact: true }).click();
+    await settle(page);
+    const geometry = await page.evaluate(() => {
+      const preview = document.querySelector<HTMLElement>(".video-viewer-preview")!;
+      const focused = document.activeElement as HTMLElement;
+      return { pinned: !preview.hasAttribute("data-unpinned"), previewBottom: preview.getBoundingClientRect().bottom,
+        focusTop: focused.getBoundingClientRect().top, inContext: Boolean(focused.closest(".video-viewer-context")) };
+    });
+    expect(geometry.pinned).toBe(true);
+    expect(geometry.inContext).toBe(true);
+    expect(geometry.focusTop).toBeGreaterThanOrEqual(geometry.previewBottom - 1);
+  });
+}
