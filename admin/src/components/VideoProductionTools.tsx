@@ -1042,9 +1042,10 @@ export function useVideoProductionTools({
           const focusOrigin = document.activeElement;
           requestAnimationFrame(() => {
             if (!mounted.current || document.activeElement !== focusOrigin) return;
-            const target = focusReadySettings
-              ? exportOptions.current?.querySelector<HTMLElement>("summary")
-              : transcriptSection.current?.querySelector<HTMLElement>("h3");
+            // Chosen now, not at the click: a transcript that arrived in between replaces the heading.
+            const target =
+              (focusReadySettings ? null : transcriptSection.current?.querySelector<HTMLElement>("h3[tabindex]")) ??
+              exportOptions.current?.querySelector<HTMLElement>("summary");
             target?.focus();
             target?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
           });
@@ -1527,11 +1528,14 @@ export function useVideoProductionTools({
           className={transcriptLoaded ? "video-transcript-setup" : "video-transcript-empty video-transcript-setup"}
           data-state={transcriptLoaded ? "loaded" : "empty"}
         >
-          {transcriptLoaded ? null : (
+          {transcriptLoaded ? null : transcript || transcriptError || !ready ? (
             <>
               <h3 tabIndex={-1}>No transcript yet</h3>
               <p>{emptyTranscriptMessage} Transcribe it here to search it, correct it and export captions.</p>
             </>
+          ) : (
+            // Still checking: the saved-transcript block above says so.
+            <h3 tabIndex={-1}>Transcript</h3>
           )}
           {transcriptSettingsSection}
           {transcribeButton}

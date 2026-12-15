@@ -173,6 +173,28 @@ describe("shared header downloads", () => {
     const settings = within(pane).getByRole("region", { name: "Transcript settings" });
     expect(settings).toBeVisible();
     expect(within(settings).getByRole("heading", { name: "Transcript settings", level: 3 })).toHaveFocus();
+    // The check has not answered, so the pane does not claim that there is no transcript.
+    expect(within(pane).queryByRole("heading", { name: "No transcript yet" })).not.toBeInTheDocument();
+    expect(within(pane).getAllByRole("status").map(status => status.textContent)).toEqual(["Checking for a saved transcript."]);
+  });
+
+  it("focuses the ready settings when the first transcript answer arrives before the focus frame", async () => {
+    let finish!: (value: unknown) => void;
+    vi.mocked(postFunction).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<Harness frame workspace />); });
+    const pane = view.container.querySelector<HTMLElement>(".video-viewer-transcript")!;
+    const download = screen.getByRole("button", { name: "Download" });
+    download.focus();
+    fireEvent.click(download);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Transcript export settings…" }));
+      finish(response("ready"));
+    });
+    await act(async () => { vi.advanceTimersByTime(50); });
+    expect(document.activeElement).not.toBe(download);
+    expect(pane.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
   });
 
   it("opens workspace transcript export settings in the transcript pane", async () => {
