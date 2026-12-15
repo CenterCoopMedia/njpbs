@@ -64,6 +64,7 @@ describe("ActionControl", () => {
       expect(screen.getByRole("tooltip", { hidden: true })).toBeVisible();
       fireEvent.pointerLeave(button, { pointerType: "mouse" });
       act(() => vi.advanceTimersByTime(200));
+      expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
       vi.useRealTimers();
       act(() => button.blur());
       fireEvent.keyDown(document, { key: "Tab" });

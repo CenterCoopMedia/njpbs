@@ -240,6 +240,8 @@ export function Tooltip({
     onClick: (event: MouseEvent<HTMLElement>) => {
       if (openOnClick) {
         dismissed.current = false;
+        // Help opened on purpose stays while its trigger keeps focus, even after a tap.
+        focused.current = document.activeElement === triggerRef.current;
         show();
       } else {
         dismissed.current = true;
@@ -249,9 +251,11 @@ export function Tooltip({
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       originalProps.onFocus?.(event);
+      // Focus after a tap or click (a menu closing, Next file) is not a request for the hint,
+      // so it neither shows the hint nor holds a hover-opened one open (#1490).
+      if (!focusCameFromKeyboard()) return;
       focused.current = true;
-      // Focus after a tap or click (a menu closing, Next file) is not a request for the hint.
-      if (focusCameFromKeyboard()) show();
+      show();
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       originalProps.onKeyDown?.(event);
@@ -267,8 +271,7 @@ export function Tooltip({
       if (event.pointerType === "touch") return;
       triggerHovered.current = true;
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-      // Focus that brought no hint (after a tap or click) does not block a later hover.
-      if (dismissed.current || (focused.current && open)) return;
+      if (dismissed.current || focused.current) return;
       if (activeTooltipPendingOpenCancel && activeTooltipPendingOpenCancel !== cancelPendingOpen) {
         activeTooltipPendingOpenCancel();
       }

@@ -33,7 +33,7 @@ describe("InfoTooltip", () => {
       const button = screen.getByRole("button", { name: "About search visibility" });
       fireEvent.pointerEnter(button, { pointerType: "touch" });
       fireEvent.pointerDown(button, { pointerType: "touch" });
-      fireEvent.focus(button);
+      act(() => button.focus());
       fireEvent.click(button);
       fireEvent.pointerLeave(button, { pointerType: "touch" });
       act(() => vi.advanceTimersByTime(200));
