@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Required browser interactions, emitted-route errors and search-readiness checks.
+"""Required browser interactions and search-readiness checks.
 
-Run against each served build: --base URL --mode full|coming-soon --dist site/dist.
+Run against each served build: --base URL --mode full|coming-soon.
 Run --mode video-catalog --video-catalog-screenshots DIRECTORY against the
 served PR preview with the synthetic catalog installed as launch content. That
 mode also checks the control specimen's contrast in both reader themes.
@@ -17,8 +17,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 from axe_scan import (
-    AXE_PATH, gate_exit_code, is_blocked_embed, mode_mismatch,
-    routes_from_dist, scan_page,
+    AXE_PATH, gate_exit_code, is_blocked_embed, scan_page,
 )
 
 
@@ -652,52 +651,23 @@ class ControlContrast(BrowserChecks):
                 self.assertFalse(misses, f"{theme} theme, controls below WCAG AA contrast:\n" + "\n".join(misses))
 
 
-class EmittedRoutes(BrowserChecks):
-    def test_emitted_routes_have_no_console_or_page_errors(self):
-        paths = routes_from_dist(DIST)
-        self.assertTrue(paths, f"no emitted HTML under {DIST}")
-        self.assertIsNone(mode_mismatch(paths, MODE))
-        with self.browser.new_context() as context:
-            # Endless third-party player embeds are outside the top-document
-            # contract, as in the axe scan. Fulfill them without an abort error.
-            context.route(is_blocked_embed, lambda route: route.fulfill(status=200, body=""))
-            for path in paths:
-                with self.subTest(route=path):
-                    page = context.new_page()
-                    errors = []
-                    page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
-                    page.on("pageerror", lambda error: errors.append(str(error)))
-                    try:
-                        page.goto(BASE + path, wait_until="load", timeout=20000)
-                        if path == "/search/":
-                            expect(page.get_by_role("search", name="NJ PBS site search", exact=True)).to_be_visible()
-                        # Observe async errors for 400ms, including meta-refresh
-                        # pages changing document.
-                        page.wait_for_timeout(400)
-                        self.assertEqual(errors, [], f"{path}: console/page errors")
-                    finally:
-                        page.close()
-        print(f"Console sweep: {len(paths)} emitted routes ({MODE})")
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
     parser.add_argument("--mode", choices=["full", "coming-soon", "video-catalog"], default="full")
-    parser.add_argument("--dist", default="site/dist")
     parser.add_argument("--video-catalog-screenshots", type=Path)
     args = parser.parse_args()
     BASE = args.base.rstrip("/")
-    MODE, DIST = args.mode, args.dist
+    MODE = args.mode
     VIDEO_CATALOG_SCREENSHOTS = args.video_catalog_screenshots
     if MODE == "video-catalog":
         if VIDEO_CATALOG_SCREENSHOTS is None:
             parser.error("--video-catalog-screenshots is required in video-catalog mode")
         classes = [VideoCatalogInteractions, ControlContrast]
     elif MODE == "full":
-        classes = [EmittedRoutes, SearchReadiness, PublicInteractions]
+        classes = [SearchReadiness, PublicInteractions]
     else:
-        classes = [EmittedRoutes, ComingSoonInteractions]
+        classes = [ComingSoonInteractions]
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(cls) for cls in classes)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(not result.wasSuccessful())

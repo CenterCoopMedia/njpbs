@@ -26,6 +26,8 @@ load (a fetch, a dynamic import, an idle callback) finish before axe runs, and a
 page needs no fixed wait.
 Requests to endless streaming embeds (the PBS live player) are blocked, so they
 cannot stall the scan or fail the gate. All other outside hosts still load.
+Console errors and uncaught page errors up to a ready page also fail the gate,
+so one visit per route checks both.
 """
 from __future__ import annotations
 
@@ -112,31 +114,33 @@ def mode_mismatch(paths: list[str], mode: str) -> str | None:
 
 
 def successful_scan_result(
-    violations: list[dict], failed_requests: list[str]
+    violations: list[dict], failed_requests: list[str], page_errors: list[str]
 ) -> dict[str, object]:
     """Record completed axe output without an infrastructure error."""
     return {
         "violations": violations,
         "scan_error": None,
         "failed_requests": failed_requests,
+        "page_errors": page_errors,
     }
 
 
 def failed_scan_result(
-    error: Exception, failed_requests: list[str]
+    error: Exception, failed_requests: list[str], page_errors: list[str]
 ) -> dict[str, object]:
     """Record an infrastructure failure outside the accessibility findings list."""
     return {
         "violations": [],
         "scan_error": str(error),
         "failed_requests": failed_requests,
+        "page_errors": page_errors,
     }
 
 
 def gate_exit_code(results: dict[str, dict[str, object]]) -> int:
-    """Fail when any page has accessibility findings or a scan failure."""
+    """Fail when any page has accessibility findings, page errors or a scan failure."""
     return int(any(
-        result["violations"] or result["scan_error"] is not None
+        result["violations"] or result["page_errors"] or result["scan_error"] is not None
         for result in results.values()
     ))
 
@@ -201,19 +205,22 @@ def origin_of(url: str) -> tuple[str, str]:
     return parts.scheme, parts.netloc
 
 
-class Requests:
-    """Requests a page has started, the ones still in flight, and the failures."""
+class PageEvents:
+    """A page's requests (started, in flight, failed) and its console and page errors."""
 
     def __init__(self, page, origin: str):
         self.started = 0
         self.in_flight: set[object] = set()
         self.failed: list[str] = []
+        self.errors: list[str] = []
         # Only the site's own requests delay readiness. Outside downloads, such
         # as the meaning-search model, can outlive the scan.
         self.origin = origin
         page.on("request", self._start)
         page.on("requestfinished", self._finish)
         page.on("requestfailed", self._fail)
+        page.on("console", self._console)
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
 
     def _start(self, request) -> None:
         if origin_of(request.url) != self.origin:
@@ -229,11 +236,16 @@ class Requests:
         if not is_blocked_embed(request.url):
             self.failed.append(f"{request.method} {request.url}")
 
+    def _console(self, message) -> None:
+        # A blocked streaming embed logs its own load failure; that is ours.
+        if message.type == "error" and not is_blocked_embed(message.location.get("url", "")):
+            self.errors.append(message.text)
 
-def open_page(page, url: str) -> tuple[Requests, Exception | None]:
-    """Navigate one page; return its requests and any navigation error."""
+
+def open_page(page, url: str) -> tuple[PageEvents, Exception | None]:
+    """Navigate one page; return its events and any navigation error."""
     is_search = urlsplit(url).path == "/search/"
-    requests = Requests(page, origin_of(url))
+    events = PageEvents(page, origin_of(url))
     try:
         deadline = monotonic() + 20
         # Meaning-search downloads can outlive navigation. The keyword form is
@@ -244,24 +256,24 @@ def open_page(page, url: str) -> tuple[Requests, Exception | None]:
                 state="visible", timeout=max(1, (deadline - monotonic()) * 1000),
             )
     except Exception as e:  # noqa: BLE001
-        return requests, e
+        return events, e
     # Network idle already covers the requests started during navigation. Some
     # of them (the favicon, a module served from memory cache) never report a
     # finish, so only requests started after this point count as in flight.
     # /search/ stops at load, so its in-flight requests (the Pagefind index) stay.
     if not is_search:
-        requests.in_flight.clear()
-    return requests, None
+        events.in_flight.clear()
+    return events, None
 
 
-def wait_until_ready(page, requests: Requests) -> None:
+def wait_until_ready(page, events: PageEvents) -> None:
     """Wait for the page ready signal with no site request started or in flight."""
     deadline = monotonic() + READY_GUARD_S
     while True:
-        started = requests.started
+        started = events.started
         remaining_ms = max(1, (deadline - monotonic()) * 1000)
         page.evaluate(PAGE_READY, remaining_ms)
-        if not requests.in_flight and requests.started == started:
+        if not events.in_flight and events.started == started:
             return
         if monotonic() >= deadline:
             raise TimeoutError("page did not become ready: requests still in flight")
@@ -269,16 +281,18 @@ def wait_until_ready(page, requests: Requests) -> None:
 
 def finish_scan(page, opened, axe_src: str) -> dict[str, object]:
     """Scan an opened page once it is ready."""
-    requests, error = opened
+    events, error = opened
     if error is not None:
-        return failed_scan_result(error, requests.failed)
+        return failed_scan_result(error, events.failed, events.errors)
     try:
-        wait_until_ready(page, requests)
+        wait_until_ready(page, events)
+        # Errors up to a ready page belong to the page, not to axe.
+        page_errors = list(events.errors)
         page.evaluate(axe_src)
         violations = page.evaluate(AXE_RUN)
-        return successful_scan_result(violations, requests.failed)
+        return successful_scan_result(violations, events.failed, page_errors)
     except Exception as e:  # noqa: BLE001
-        return failed_scan_result(e, requests.failed)
+        return failed_scan_result(e, events.failed, list(events.errors))
 
 
 def scan_page(page, url: str, axe_src: str) -> dict[str, object]:
@@ -311,6 +325,7 @@ def main():
     results: dict[str, dict] = {}
     pages_with_violations = 0
     pages_with_scan_errors = 0
+    pages_with_page_errors = 0
 
     print(f"=== axe scan: mode={args.mode} base={args.base} (axe {len(axe_src)//1024}KB) ===")
     from playwright.sync_api import sync_playwright
@@ -347,6 +362,11 @@ def main():
                     print(f"      - {v['impact']}: {v['id']} (x{v['n']}) {v['sample']}")
             else:
                 print(f"  [CLEAN]  {path}")
+            if result["page_errors"]:
+                pages_with_page_errors += 1
+                print(f"  [PAGE ERRORS] {path}")
+                for message in result["page_errors"]:
+                    print(f"      - {message}")
         browser.close()
 
     if blocked_hosts:
@@ -357,7 +377,8 @@ def main():
     total = sum(sum(v["n"] for v in r["violations"]) for r in results.values())
     print(
         f"\n=== {args.mode}: {len(paths)} pages, {pages_with_violations} with violations, "
-        f"{pages_with_scan_errors} scan errors, {total} violation nodes -> {out} ==="
+        f"{pages_with_page_errors} with page errors, {pages_with_scan_errors} scan errors, "
+        f"{total} violation nodes -> {out} ==="
     )
     sys.exit(gate_exit_code(results))
 
