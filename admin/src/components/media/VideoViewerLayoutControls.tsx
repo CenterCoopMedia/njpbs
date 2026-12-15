@@ -67,7 +67,14 @@ export function MiniPlayerBar({
     handle.closest(".video-viewer-preview")?.getBoundingClientRect() ?? { width: 120, height: 80 };
   function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY, ox: layout.miniOffset.x, oy: layout.miniOffset.y };
+    // Start from where the window shows, which CSS may have pulled in from a stored offset.
+    const shown = event.currentTarget.closest(".video-viewer-preview")?.getBoundingClientRect();
+    drag.current = {
+      x: event.clientX,
+      y: event.clientY,
+      ox: shown ? innerWidth - shown.right : layout.miniOffset.x,
+      oy: shown ? innerHeight - shown.bottom : layout.miniOffset.y,
+    };
   }
   function onPointerMove(event: PointerEvent<HTMLButtonElement>) {
     const start = drag.current;

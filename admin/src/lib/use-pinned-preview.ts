@@ -34,6 +34,8 @@ export function usePinnedPreview(pinned = true) {
         column.style.setProperty("--video-viewer-pinned-height", unpinned ? "0px" : `${preview.offsetHeight}px`);
       };
       const reveal = (event: FocusEvent) => {
+        // The floating mini player is fixed: scrolling the column cannot move its controls.
+        if (!pinned && preview.contains(event.target as Node)) return;
         const { top, bottom } = (event.target as HTMLElement).getBoundingClientRect();
         const covers = [pinned ? preview : null, column.querySelector<HTMLElement>(".video-context-tabs")]
           .filter((cover): cover is HTMLElement => Boolean(cover) && !cover!.contains(event.target as Node))

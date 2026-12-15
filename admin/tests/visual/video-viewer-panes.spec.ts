@@ -711,7 +711,9 @@ test("390px shows no layout controls and keeps the Large player even when Mini i
 });
 
 test("the mini player stays on screen, keeps the correction return and leaves focus reveal under the sticky tabs", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 24, y: 24 } })));
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("cms.video-viewer.player")) localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 24, y: 24 } }));
+  });
   await openMediaRefinement(page, 1280);
   await page.setViewportSize({ width: 1280, height: 500 });
   await settle(page);
@@ -745,6 +747,28 @@ test("the mini player stays on screen, keeps the correction return and leaves fo
   expect(parkedTop).toBeLessThan(tabsBox.y + tabsBox.height);
   await page.locator("[data-parked]").focus();
   expect((await page.locator("[data-parked]").boundingBox())!.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
+  // Focus on the floating player's own controls never scrolls the column, even level with the tabs.
+  const restore = page.getByRole("button", { name: "Restore player", exact: true });
+  const levelWithTabs = async () => {
+    const [button, tabs] = await Promise.all([restore.boundingBox(), page.locator(".video-context-tabs").boundingBox()]);
+    return button!.y > tabs!.y && button!.y < tabs!.y + tabs!.height;
+  };
+  for (let step = 0; step < 60 && !(await levelWithTabs()); step += 1) await handle.press("ArrowUp");
+  expect(await levelWithTabs()).toBe(true);
+  const column = page.locator(".video-viewer-context");
+  const scrolled = await column.evaluate(element => element.scrollTop);
+  await page.getByRole("button", { name: "Restore player", exact: true }).focus();
+  expect(await column.evaluate(element => element.scrollTop)).toBe(scrolled);
+  // A drag starts where the window shows, even when a stored offset lies past the window edge.
+  await page.evaluate(() => localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 5000, y: 24 } })));
+  await openMediaRefinement(page, 1280);
+  const shownRight = await preview.evaluate(element => innerWidth - element.getBoundingClientRect().right);
+  const grip = (await handle.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 10, grip.y + grip.height / 2);
+  await page.mouse.up();
+  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(shownRight - 10);
 });
 
 test("the default split fits a narrow desktop window, and the wide column follows the wider pane", async ({ page }) => {
