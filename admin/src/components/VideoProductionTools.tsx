@@ -1534,8 +1534,11 @@ export function useVideoProductionTools({
               <p>{emptyTranscriptMessage} Transcribe it here to search it, correct it and export captions.</p>
             </>
           ) : (
-            // Still checking: the saved-transcript block above says so.
-            <h3 tabIndex={-1}>Transcript</h3>
+            <>
+              <h3 tabIndex={-1}>Transcript</h3>
+              {/* The saved-transcript block says this only for videos within the transcription limits. */}
+              {transcriptEligible ? null : <p role="status">Checking for a saved transcript.</p>}
+            </>
           )}
           {transcriptSettingsSection}
           {transcribeButton}

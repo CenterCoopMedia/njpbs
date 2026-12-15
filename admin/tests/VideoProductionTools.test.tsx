@@ -178,6 +178,17 @@ describe("shared header downloads", () => {
     expect(within(pane).getAllByRole("status").map(status => status.textContent)).toEqual(["Checking for a saved transcript."]);
   });
 
+  it("keeps the checking status for a pending check on a video outside the transcription limits", async () => {
+    vi.mocked(postFunction).mockImplementation(() => new Promise(() => {}));
+    const long = { ...asset, viewingCopy: { ...asset.viewingCopy!, durationSeconds: 9000 } } as SourceMediaAssetSummary;
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<Harness frame workspace video={long} />); });
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Transcript export settings…" })); });
+    const pane = view.container.querySelector<HTMLElement>(".video-viewer-transcript")!;
+    expect(within(pane).getAllByRole("status").map(status => status.textContent)).toEqual(["Checking for a saved transcript."]);
+  });
+
   it("focuses the ready settings when the first transcript answer arrives before the focus frame", async () => {
     let finish!: (value: unknown) => void;
     vi.mocked(postFunction).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
