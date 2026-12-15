@@ -9,17 +9,17 @@ it("logs the name, code and message of a Firestore index error", () => {
     { code: 9 },
   );
   expect(errorLogFields(error)).toEqual({
-    name: "Error",
-    code: 9,
-    message: "9 FAILED_PRECONDITION: The query requires an index. You can create it here: https:[redacted]?[redacted]",
+    errorName: "Error",
+    errorCode: 9,
+    errorMessage: "9 FAILED_PRECONDITION: The query requires an index. You can create it here: https:[redacted]?[redacted]",
   });
 });
 
 it("keeps credentials of known and unknown shapes out of the message", () => {
   const secrets = ["Bearer abc.def", "token=hunter2", `ya29.${"a".repeat(40)}`, `bot123456:${"B".repeat(35)}`, "staff@example.org"];
   const fields = errorLogFields(new TypeError(`request failed: ${secrets.join(" ")}`, { cause: { code: "ECONNRESET" } }));
-  expect(fields).toMatchObject({ name: "TypeError", code: "ECONNRESET" });
-  for (const secret of secrets) expect(fields.message).not.toContain(secret.split(/[ =:]/).at(-1));
+  expect(fields).toMatchObject({ errorName: "TypeError", errorCode: "ECONNRESET" });
+  for (const secret of secrets) expect(fields.errorMessage).not.toContain(secret.split(/[ =:]/).at(-1));
 });
 
 it("keeps input that a parser quotes out of the message", () => {
@@ -29,7 +29,7 @@ it("keeps input that a parser quotes out of the message", () => {
   } catch (caught) {
     error = caught;
   }
-  const { message } = errorLogFields(error);
+  const { errorMessage: message } = errorLogFields(error);
   expect(message).toMatch(/^Unexpected token \[redacted\].* is not valid JSON$/);
   expect(message).not.toMatch(/private|text/);
   let tokenShaped;
@@ -38,10 +38,10 @@ it("keeps input that a parser quotes out of the message", () => {
   } catch (caught) {
     tokenShaped = caught;
   }
-  expect(errorLogFields(tokenShaped).message).toBe("Unexpected token [redacted] is not valid JSON");
+  expect(errorLogFields(tokenShaped).errorMessage).toBe("Unexpected token [redacted] is not valid JSON");
 });
 
 it("accepts a thrown value that is not an Error", () => {
-  expect(errorLogFields("text")).toEqual({ name: "string", code: null, message: "" });
-  expect(errorLogFields(undefined)).toEqual({ name: "undefined", code: null, message: "" });
+  expect(errorLogFields("text")).toEqual({ errorName: "string", errorCode: null, errorMessage: "" });
+  expect(errorLogFields(undefined)).toEqual({ errorName: "undefined", errorCode: null, errorMessage: "" });
 });

@@ -37,10 +37,12 @@ const clean = (text, length) =>
 
 function errorLogFields(error) {
   const code = error?.code ?? error?.cause?.code;
+  // Prefixed keys: firebase-functions/logger replaces a structured `message`
+  // with the log line's own text, and callers add their own fields beside these.
   return {
-    name: typeof error?.name === "string" ? clean(error.name, 100) : typeof error,
-    code: typeof code === "number" ? code : typeof code === "string" ? clean(code, 100) : null,
-    message: typeof error?.message === "string" ? clean(error.message, MAX_MESSAGE_LENGTH) : "",
+    errorName: typeof error?.name === "string" ? clean(error.name, 100) : typeof error,
+    errorCode: typeof code === "number" ? code : typeof code === "string" ? clean(code, 100) : null,
+    errorMessage: typeof error?.message === "string" ? clean(error.message, MAX_MESSAGE_LENGTH) : "",
   };
 }
 

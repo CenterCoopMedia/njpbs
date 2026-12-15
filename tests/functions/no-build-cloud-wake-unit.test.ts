@@ -66,7 +66,7 @@ it("keeps accepted work intact and logs the failed delivery without the credenti
   await wakeNoBuildCloud({ firestore, environment: "production", getToken: () => token,
     fetchImpl: async () => { throw new Error(`private provider failure ${token}`); } });
   expect(warning).toHaveBeenCalledExactlyOnceWith("Cloud publication wake failed; minute recovery remains due", {
-    name: "Error", code: null, message: "private provider failure [redacted]",
+    errorName: "Error", errorCode: null, errorMessage: "private provider failure [redacted]",
   });
   expect(JSON.stringify(warning.mock.calls)).not.toContain(token);
 });
@@ -78,7 +78,7 @@ it("reports a control read failure without logging or fetching a credential", as
   const fetchImpl = vi.fn();
   await wakeNoBuildCloud({ firestore, environment: "production", getToken, fetchImpl });
   expect(warning).toHaveBeenCalledExactlyOnceWith("Cloud publication control read failed; minute recovery remains due", {
-    name: "Error", code: null, message: "provider detail [redacted]",
+    errorName: "Error", errorCode: null, errorMessage: "provider detail [redacted]",
   });
   expect(JSON.stringify(warning.mock.calls)).not.toContain(token);
   expect(getToken).not.toHaveBeenCalled();
