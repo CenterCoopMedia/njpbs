@@ -27,14 +27,21 @@ function request(overrides = {}) {
   };
 }
 
-function firestoreWithProfile(profile) {
-  const get = vi.fn(async () => ({
-    exists: profile !== undefined,
-    data: () => profile,
+const ACTIVE_TIERS = { schema: 1, state: "active", cleanScan: true };
+
+// Serves users/staff-1 and the access-level activation receipt; null means no document.
+function firestoreWithProfile(profile, activation = ACTIVE_TIERS) {
+  const stored = { users: profile, system: activation };
+  const doc = vi.fn();
+  const collection = vi.fn((name) => ({
+    doc: (id) => {
+      doc(id);
+      return {
+        get: vi.fn(async () => ({ exists: stored[name] != null, data: () => stored[name] })),
+      };
+    },
   }));
-  const doc = vi.fn(() => ({ get }));
-  const collection = vi.fn(() => ({ doc }));
-  return { firestore: { collection }, collection, doc, get };
+  return { firestore: { collection }, collection, doc };
 }
 
 function verifiedCaller(overrides = {}) {
@@ -51,8 +58,7 @@ describe("registerStaffProfile", () => {
     const harness = firestoreWithProfile({
       email: "person@example.org",
       active: true,
-      role: null,
-      grants: [{ role: "editor" }],
+      accessTier: "editor",
     });
     const recordStaffSignInFn = vi.fn(async () => ({ recorded: true }));
     const handler = createRegisterStaffProfileHandler({
@@ -66,9 +72,8 @@ describe("registerStaffProfile", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ success: true, uid: "staff-1", created: false });
-    expect(harness.collection).toHaveBeenCalledTimes(1);
-    expect(harness.collection).toHaveBeenCalledWith("users");
-    expect(harness.doc).toHaveBeenCalledWith("staff-1");
+    expect(harness.collection.mock.calls).toEqual([["users"], ["system"]]);
+    expect(harness.doc.mock.calls).toEqual([["staff-1"], ["staffAccessActivation"]]);
     expect(recordStaffSignInFn).toHaveBeenCalledWith(
       expect.objectContaining({ admitted: true }),
     );
@@ -78,8 +83,7 @@ describe("registerStaffProfile", () => {
     const harness = firestoreWithProfile({
       email: "person@example.org",
       active: true,
-      role: null,
-      grants: [{ role: "editor" }],
+      accessTier: "editor",
     });
     const recordStaffSignInFn = vi.fn(async () => ({ recorded: false, reason: "write_failed" }));
     const handler = createRegisterStaffProfileHandler({
@@ -113,6 +117,31 @@ describe("registerStaffProfile", () => {
       code: "approval_required",
     });
     expect(harness.collection).toHaveBeenCalledTimes(1);
+    expect(recordStaffSignInFn).toHaveBeenCalledWith(
+      expect.objectContaining({ admitted: false, reason: "approval_required" }),
+    );
+  });
+
+  // Firestore rules refuse these sessions their own profile, so admission must refuse them too.
+  it.each([
+    ["no access level", { email: "person@example.org", active: true }, ACTIVE_TIERS],
+    ["only a stored role grant", { email: "person@example.org", active: true, grants: [{ role: "editor" }] }, ACTIVE_TIERS],
+    ["an unknown access level", { email: "person@example.org", active: true, accessTier: "superuser" }, ACTIVE_TIERS],
+    ["an access level before tier activation", { email: "person@example.org", active: true, accessTier: "editor" }, null],
+  ])("requires approval for a profile with %s", async (_label, profile, activation) => {
+    const harness = firestoreWithProfile(profile, activation);
+    const recordStaffSignInFn = vi.fn(async () => ({ recorded: true }));
+    const handler = createRegisterStaffProfileHandler({
+      firestore: harness.firestore,
+      verifyAuthTokenFn: vi.fn(async () => verifiedCaller()),
+      recordStaffSignInFn,
+    });
+    const res = responseRecorder();
+
+    await handler(request(), res);
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({ error: "Account approval required", code: "approval_required" });
     expect(recordStaffSignInFn).toHaveBeenCalledWith(
       expect.objectContaining({ admitted: false, reason: "approval_required" }),
     );
