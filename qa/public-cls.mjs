@@ -53,13 +53,14 @@ function cls(entries) {
 const base = process.env.PUBLIC_CLS_URL ?? "http://127.0.0.1:4618";
 const origin = new URL(base).origin;
 // A phase ends when the page is quiet, not after a fixed time. Quiet means no
-// same-origin request in flight, fonts loaded, no pending timer of 3 s or less,
+// same-origin request in flight, fonts loaded, no timer due within 3 s,
 // no running finite animation, and two frames with no DOM change, no scroll
 // and no new layout shift. The old fixed waits (2.6 s after load, 1.2 s after
 // the scroll, 2 s after each click) covered timers up to those lengths; 3 s
 // covers them all. A page that never goes quiet fails instead of passing.
-// SHORT_TIMER_MS sorts timers; it ends no wait. The lab pages set no timer of
-// 3 s or less; the shortest was 10,683 ms (one full run on Dec. 15, 2026).
+// SHORT_TIMER_MS sorts timers by the time left, so a long timer counts once
+// it is close to firing; it ends no wait. The lab pages set no timer of 3 s
+// or less; the shortest was 10,683 ms (one full run on Dec. 15, 2026).
 const SHORT_TIMER_MS = 3000;
 // Hang backstop only: settling took a median 107 ms, at most 2,005 ms, over
 // the 80 settles of that run.
@@ -67,27 +68,29 @@ const SETTLE_GUARD_MS = 30_000;
 // Hang backstop only: the scroll started a median 37 ms, at most 83 ms, after
 // the wheel call over the 24 scrolls of that run.
 const SCROLL_START_GUARD_MS = 10_000;
-const CONCURRENT_RUNS = Number(process.env.PUBLIC_CLS_CONCURRENCY ?? 4);
+const CONCURRENT_RUNS = 4;
 
 function trackShortTimers(limit) {
-  const pending = new Set();
+  const due = new Map();
   const set = window.setTimeout;
   const clear = window.clearTimeout;
   window.setTimeout = function (handler, delay = 0, ...args) {
-    if (typeof handler !== "function" || Number(delay) > limit) return set.call(this, handler, delay, ...args);
-    let id;
-    id = set.call(this, (...callArgs) => {
-      pending.delete(id);
+    if (typeof handler !== "function") return set.call(this, handler, delay, ...args);
+    const id = set.call(this, (...callArgs) => {
+      due.delete(id);
       handler(...callArgs);
     }, delay, ...args);
-    pending.add(id);
+    due.set(id, Date.now() + (Number(delay) || 0));
     return id;
   };
   window.clearTimeout = function (id) {
-    pending.delete(id);
+    due.delete(id);
     return clear.call(this, id);
   };
-  window.publicPendingTimers = () => pending.size;
+  window.publicPendingTimers = () => {
+    const soon = Date.now() + limit;
+    return [...due.values()].filter(at => at <= soon).length;
+  };
 }
 
 async function quietFrames() {
@@ -114,7 +117,7 @@ async function settle(page, network) {
     if (quiet && network.inFlight.size === 0 && network.started === started) return;
     if (Date.now() > deadline) {
       const timers = await page.evaluate(() => window.publicPendingTimers()).catch(() => "unknown");
-      throw new Error(`Page did not settle within ${SETTLE_GUARD_MS} ms: ${network.inFlight.size} requests in flight, ${timers} short timers pending`);
+      throw new Error(`Page did not settle within ${SETTLE_GUARD_MS} ms: ${network.inFlight.size} requests in flight, ${timers} timers due within ${SHORT_TIMER_MS} ms`);
     }
   }
 }
