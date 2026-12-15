@@ -172,6 +172,10 @@ export default {
     const wakeUrl = new URL(request.url);
     if (request.method === "POST" && wakeUrl.pathname === "/wake" && !wakeUrl.search) {
       if (!(await authenticatedWake(request, env))) return new Response(null, { status: 403 });
+      // Right after a deploy an edge can still serve the previous version. The
+      // release waits on this answer and stops on a 403 (#1543).
+      if (request.headers.get("x-publication-release") !== env.PUBLICATION_COMMIT_SHA)
+        return new Response(null, { status: 409 });
       await getContainer(env.PUBLISHER, "publication-serializer").check();
       return new Response(null, { status: 204 });
     }
@@ -203,8 +207,7 @@ async function authenticatedWake(request: Request, env: Env): Promise<boolean> {
   }
   if (
     !/^[A-Za-z0-9_-]{32,128}$/.test(env.PUBLICATION_WAKE_TOKEN ?? "") ||
-    request.headers.get("x-publication-target") !== environment ||
-    request.headers.get("x-publication-release") !== env.PUBLICATION_COMMIT_SHA
+    request.headers.get("x-publication-target") !== environment
   )
     return false;
   const authorization = request.headers.get("authorization") ?? "";
