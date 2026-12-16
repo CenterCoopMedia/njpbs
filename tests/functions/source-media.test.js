@@ -228,6 +228,66 @@ describe("source video recycle bin", () => {
       { collection: "cmsPosts", documentId: "live-post", title: "Earlier public rendering", working: false, published: true },
     ] });
   });
+
+  // The delete dialog names a video's posts before the delete (#1490, piece 9b).
+  function usageFixture(asset) {
+    const { firestore, rows } = binFixture();
+    rows.set(key, asset);
+    const video = { type: "video", visible: true, data: { ...requestSource, assetId: "fixture-video" } };
+    const docs = [{ id: "open-post", ref: { parent: { id: "cmsPosts" } },
+      data: () => ({ type: "post", title: "Planning meeting", section: "news", createdBy: "staff-1", blocks: [video] }) }];
+    const collection = firestore.collection;
+    const query = { orderBy: () => query, offset: () => query, select: () => query, limit: () => query };
+    firestore.collection = name => name === "cmsPosts" ? query : collection(name);
+    firestore.runTransaction = fn => fn({ get: ref => ref === query ? { docs } : ref.get() });
+    return { firestore, rows };
+  }
+  const usage = { ...requestSource, action: "usage", assetId: "fixture-video" };
+  const planning = { collection: "cmsPosts", documentId: "open-post", title: "Planning meeting", working: true, published: false };
+
+  it("reads usage for an active video under the same delete authorization", async () => {
+    const { firestore } = usageFixture(storedAsset({ version: 2 }));
+    expect((await call(usage, { firestore })).body).toEqual({
+      success: true, incomplete: false, nextCursor: "cmsPages:0", items: [planning],
+    });
+    // A staff account can browse videos but cannot delete them, so it reads no usage either.
+    const staff = await call(usage, { firestore, requirePrincipal: async () => actor() });
+    expect(staff.statusCode).toBe(403);
+    expect(staff.body.items).toBeUndefined();
+  });
+
+  it("reads usage for a video in the bin as before", async () => {
+    const { firestore } = usageFixture(storedAsset({ lifecycle: "deleted", version: 2, deletedBy: "fixture-editor" }));
+    expect((await call(usage, { firestore })).body.items).toEqual([planning]);
+    expect((await call(usage, { firestore, requirePrincipal: async () => actor() })).statusCode).toBe(403);
+  });
+
+  it("refuses usage for a video from another source, a purged one or a missing one", async () => {
+    for (const asset of [
+      storedAsset({ sourceId: "archive-working" }),
+      storedAsset({ lifecycle: "purged" }),
+      storedAsset({ objectKey: "elsewhere/fixture-video.mp4" }),
+    ]) {
+      const { firestore } = usageFixture(asset);
+      const res = await call(usage, { firestore });
+      expect(res.statusCode).toBe(404);
+      expect(res.body.items).toBeUndefined();
+    }
+    const { firestore, rows } = usageFixture(storedAsset());
+    rows.delete(key);
+    expect((await call(usage, { firestore })).statusCode).toBe(404);
+  });
+
+  it("opens no other bin action for an active video", async () => {
+    const { firestore, rows } = binFixture();
+    const active = storedAsset({ version: 2 });
+    rows.set(key, active);
+    const verifyFiles = vi.fn();
+    expect((await call(restore, { firestore, verifyFiles })).statusCode).toBe(409);
+    expect(verifyFiles).not.toHaveBeenCalled();
+    expect(rows.get(key)).toEqual(active);
+    expect((await call({ ...requestSource, action: "list" }, { firestore })).body.records).toEqual([]);
+  });
 });
 
 describe("source media authorization", () => {
