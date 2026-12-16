@@ -432,7 +432,7 @@ describe("recycle bin", () => {
     bins({ images: [asset("photo", 1)] });
     open();
     expect(await screen.findByRole("button", { name: "Restore photo" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Delete permanently/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete photo permanently" })).toBeNull();
   });
 
   it("keeps a refusal when the item's type fails to load on the recheck", async () => {
