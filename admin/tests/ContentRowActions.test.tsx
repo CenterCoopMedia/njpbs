@@ -70,9 +70,14 @@ function RoutedNotices({ children }: { children: ReactNode }) {
 function MoveOn() {
   const navigate = useNavigate();
   return (
-    <button type="button" onClick={() => navigate("/content?page=2")}>
-      Next page
-    </button>
+    <>
+      <button type="button" onClick={() => navigate("/content?page=2")}>
+        Next page
+      </button>
+      <button type="button" onClick={() => navigate("/settings")}>
+        Leave the list
+      </button>
+    </>
   );
 }
 
@@ -253,7 +258,23 @@ describe("ContentRowActions", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Move to recycle bin" }));
     await screen.findByRole("button", { name: "Undo" });
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await expectNotice(`“${post.title}” is back as a draft.`);
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("reports a failed Undo after the list moves back a page", async () => {
+    const transition = vi
+      .fn<ContentQuickActionsApi["transition"]>()
+      .mockResolvedValueOnce({ id: "post-1", status: "archived", version: 8 })
+      .mockRejectedValueOnce(new Error("Network error"));
+    renderRow({ quick: api({ transition }) });
+    fireEvent.click(within(openMenu()).getByRole("menuitem", { name: "Move to recycle bin" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Move to recycle bin" }));
+    await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await expectNotice("Network error");
   });
 
   it("says Undo brings a live item back as a draft", async () => {
@@ -320,6 +341,21 @@ describe("ContentRowActions", () => {
     fireEvent.click(within(openMenu()).getByRole("menuitem", { name: /^Duplicate/ }));
     await waitFor(() => expect(duplicatePost).toHaveBeenCalledTimes(2));
     expect(duplicatePost.mock.calls[1][2]).toBe(duplicatePost.mock.calls[0][2]);
+  });
+
+  it("does not open a late copy after staff leave the list", async () => {
+    let finish!: (value: Record<string, unknown>) => void;
+    const duplicatePost = vi.fn(
+      () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderRow({ quick: api({ duplicatePost }) });
+    fireEvent.click(within(openMenu()).getByRole("menuitem", { name: /^Duplicate/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave the list" }));
+    await act(async () => finish({ id: "copy-1", version: 1 }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/settings");
   });
 
   it("stays on the page staff moved to when a copy finishes late", async () => {
