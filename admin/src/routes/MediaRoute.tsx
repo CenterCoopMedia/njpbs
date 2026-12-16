@@ -2061,7 +2061,7 @@ export function MediaLibrarySurface({
             );
           }}
           onClose={closeImageViewer}
-          reloadBusy={viewerReloading}
+          reloadBusy={viewerReloading || replaceBusy}
           reloadError={viewerReloadError}
           navigationPrompt={
             blocker.state === "blocked" ? (

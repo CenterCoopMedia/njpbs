@@ -330,6 +330,12 @@
   /* While the details are open the photo is for reference; zoom returns when the sheet closes. */
   display: none;
 }
+/* In the sheet, the sheet body is the one scroll, so the inspector's sticky Save and Cancel pin to
+   the sheet's bottom edge instead of to an inner scroll that grows with the form. */
+.image-viewer-workspace[data-sheets] .image-viewer-details {
+  overflow: visible;
+  border-inline-start: 0;
+}
 /* Narrow widths: Compare and Details share one compact row, and the zoom controls float over the
    photo instead of taking a row of their own. */
 @media (max-width: 780px) {

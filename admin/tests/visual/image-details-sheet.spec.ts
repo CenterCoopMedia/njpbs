@@ -30,3 +30,25 @@ for (const id of ["image-viewer", "media-favorites-viewer-image", "media-collect
     await expect(viewer.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
   });
 }
+
+test("image-viewer phone Details sheet keeps Save pinned while the form scrolls", async ({ page }) => {
+  await openSpecimen(page, { id: "image-viewer", title: "Image details sheet Save", width: 390, presentation: "text" }, { normalizeGeneratedIds: false });
+  await page.setViewportSize({ width: 390, height: 640 });
+  const viewer = page.locator("dialog[open]").first();
+  await viewer.getByRole("button", { name: "Details", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
+  const body = sheet.locator(".ui-sheet-body");
+  const save = sheet.locator(".media-image-inspector-footer").getByRole("button", { name: "Save details", exact: true });
+  await sheet.getByRole("textbox", { name: "Name", exact: true }).fill("Pinned save draft");
+  expect(await body.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  for (const top of [0, 100_000]) {
+    await body.evaluate((element, value) => { element.scrollTop = value; }, top);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const hit = await save.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    });
+    expect(hit).toBe(true);
+  }
+});

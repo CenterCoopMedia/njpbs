@@ -12,6 +12,7 @@ import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches, routedLibra
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
+import { HistoryLayersProvider } from "../src/lib/history-layers";
 import { readRecentTags } from "../src/lib/recent-media-tags";
 import { HttpError, type ListMediaResponse, type MediaAssetSummary, type MediaListQuery } from "../src/lib/functions";
 import type { MediaFavoriteRef } from "../src/lib/media-favorites";
@@ -5999,6 +6000,27 @@ it("closes a dirty image permalink after one discard confirmation", async () => 
   fireEvent.click(within(viewer).getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(router.state.location.search).toBe("");
+});
+
+it("keeps the photo viewer open on Back while its file is being replaced", async () => {
+  let finish!: () => void;
+  mocks.replace.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ success: true, changed: false, asset }); }));
+  const router = createMemoryRouter(
+    [{ path: "/media/*", element: <HistoryLayersProvider><MediaRoute /></HistoryLayersProvider> }],
+    { initialEntries: ["/media/images"] },
+  );
+  render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: /^Studio control room, image/ }));
+  await screen.findByRole("dialog", { name: "Studio control room" });
+  fireEvent.change(await screen.findByLabelText(`Choose a replacement image for ${asset.name}`), {
+    target: { files: [new File(["image"], "new.png", { type: "image/png" })] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
+  await act(async () => { await router.navigate(-1); });
+  expect(screen.getByRole("dialog", { name: "Studio control room" })).toBeInTheDocument();
+  await act(async () => finish());
+  expect(screen.getByRole("dialog", { name: "Studio control room" })).toBeInTheDocument();
 });
 
 describe("image viewer save Undo guards", () => {
