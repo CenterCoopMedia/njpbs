@@ -81,6 +81,7 @@ function postApi(
       version: baseVersion + 1,
       updatedAt: "2026-09-01T15:30:00.000Z",
     })),
+    duplicatePost: vi.fn(async () => ({})),
     transition: vi.fn(async (request) => ({
       id: request.id,
       type: "post",
@@ -121,6 +122,7 @@ describe("ContentQuickEdit", () => {
       };
       const api = postApi({
         loadRecord: vi.fn(async () => document),
+        duplicatePost: vi.fn(async () => ({})),
         transition: vi.fn(async () => ({ ...document, status: "draft", version: 8 })),
       });
       renderQuickEdit(api, { kind, recordId: document.id }, document.title);

@@ -13,7 +13,7 @@ describe("RecycleBin", () => {
     const api: ContentQuickActionsApi = {
       principal: { id: "admin", grants: [{ role: "super_admin" }] },
       loadPage: vi.fn(async () => document), loadRecord: vi.fn(async () => document),
-      savePageMetadata: vi.fn(), saveRecordMetadata: vi.fn(), transition,
+      savePageMetadata: vi.fn(), saveRecordMetadata: vi.fn(), transition, duplicatePost: vi.fn(),
     };
     render(<MemoryRouter><ContentQuickActionsBoundary value={api}>
       <RecycleBin count={1} onRestore={onRestore} loadPage={async () => ({

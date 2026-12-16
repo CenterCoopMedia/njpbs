@@ -78,10 +78,10 @@ test("narrow library titles retain readable space and metadata clears the thumbn
   expect(updated!.x).toBeGreaterThanOrEqual(thumbnail!.x + thumbnail!.width + 9);
   await expect(row.locator(".browse-row-inline")).toBeHidden();
   await row.getByRole("button", { name: "Transit funding explained actions", exact: true }).click();
-  const actions = page.getByRole("dialog", { name: "Transit funding explained actions", exact: true });
-  await expect(actions.getByRole("link", { name: "Edit Transit funding explained", exact: true }))
-    .toHaveAttribute("href", (await title.getAttribute("href"))!);
-  await expect(actions.getByRole("button", { name: "Show details for Transit funding explained", exact: true })).toBeVisible();
+  const actions = page.getByRole("menu", { name: "Transit funding explained actions", exact: true });
+  // The row hides Details at this width, so the menu offers it. Edit stays in the row only.
+  await expect(actions.getByRole("menuitem", { name: "Show details", exact: true })).toBeVisible();
+  await expect(actions.getByRole("menuitem", { name: /^Edit/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
@@ -116,25 +116,24 @@ for (const kind of ["sponsor", "event"]) {
   });
 }
 
-test("row overflow preserves native open destinations and returns focus after real details", async ({ page }) => {
+test("row menu holds only what the row does not show and returns focus", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/gallery.html?embed=browsing-family-shell&family=directory&presentation=icons&guide=1");
   const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Edit page draft: Home", exact: true }) });
-  const nativeHref = await row.getByRole("link", { name: "Edit page draft: Home", exact: true }).getAttribute("href");
   const more = row.getByRole("button", { name: "Home actions", exact: true });
   const before = (await row.boundingBox())!.height;
   await more.click();
-  const actions = page.getByRole("dialog", { name: "Home actions", exact: true });
-  await expect(actions.getByRole("link", { name: "Edit draft", exact: true })).toHaveAttribute("href", nativeHref!);
-  await actions.getByRole("button", { name: "Show details for Home", exact: true }).click();
+  const actions = page.getByRole("menu", { name: "Home actions", exact: true });
+  await expect(actions.getByRole("menuitem", { name: "Version history", exact: true })).toBeVisible();
+  await expect(actions.getByRole("menuitem", { name: "Copy Boardwalk link", exact: true })).toBeVisible();
+  // Edit draft, View live and Details are visible in the row at this width, so the menu omits them.
+  await expect(actions.getByRole("menuitem", { name: /^(Edit|View live|Show details|Hide details)/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(actions).toBeHidden();
   await expect(more).toBeFocused();
+  await row.getByRole("button", { name: "Show details for Home", exact: true }).click();
   await expect(page.getByRole("region", { name: "Home details", exact: true })).toBeVisible();
   expect((await row.boundingBox())!.height).toBe(before);
-  await more.click();
-  await expect(actions.getByRole("button", { name: "Hide details for Home", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(more).toBeFocused();
   await expect(row).not.toHaveAttribute("data-selected");
 });
 
@@ -174,16 +173,11 @@ for (const width of [390, 1280]) {
   });
 }
 
-test("row links preserve native activation and return keyboard focus to More", async ({ page }) => {
+test("row menu opens View live in a new tab and returns keyboard focus to More", async ({ page }) => {
   const mockedPublicRequests = new Set<Request>();
   await page.context().route("https://njpbs.org/**", route => {
     mockedPublicRequests.add(route.request());
     return route.fulfill({ contentType: "text/html", body: "<title>Local public-page fixture</title>" });
-  });
-  let editorNavigationRequests = 0;
-  await page.context().route("**/content/pages/home/edit", route => {
-    editorNavigationRequests++;
-    return route.abort();
   });
   const goto = page.goto.bind(page);
   page.goto = (url, options) => goto(`${url}&family=directory&guide=1`, options);
@@ -192,59 +186,26 @@ test("row links preserve native activation and return keyboard focus to More", a
   } finally { page.goto = goto; }
   const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Edit page draft: Home", exact: true }) });
   const more = row.getByRole("button", { name: "Home actions", exact: true });
-  const actions = page.getByRole("dialog", { name: "Home actions", exact: true });
-  const edit = actions.getByRole("link", { name: "Edit draft", exact: true });
-  const popupRequests: Request[] = [];
-  page.context().on("request", request => {
-    try { if (request.frame().page() === page) return; }
-    catch { /* A new popup's first request can precede its frame. */ }
-    popupRequests.push(request);
-  });
+  const actions = page.getByRole("menu", { name: "Home actions", exact: true });
+  await more.focus();
+  await more.press("Enter");
+  await expect(actions).toBeVisible();
+  // The row hides View live at this width, so the menu offers it.
+  const viewLive = actions.getByRole("menuitem", { name: "View live", exact: true });
+  await expect(viewLive).toBeFocused();
   const newTabTimeoutMs = 5_000;
-  for (const mode of ["live", "modified-edit"]) {
-    await more.focus();
-    await more.press("Enter");
-    await expect(actions).toBeVisible();
-    // Popover moves focus after showing the panel; wait before native activation.
-    await expect(edit).toBeFocused();
-    if (mode === "live") {
-      const [popup] = await Promise.all([
-        page.context().waitForEvent("page", { timeout: newTabTimeoutMs }).catch(cause => {
-          throw new Error(`No new tab opened for ${mode} within ${newTabTimeoutMs} ms`, { cause });
-        }),
-        actions.getByRole("link", { name: "View live: Home (opens in a new tab)", exact: true }).press("Enter"),
-      ]);
-      await expect(popup).toHaveURL("https://njpbs.org/");
-      await popup.close();
-    } else {
-      // Observe after React's handlers, then stop browser navigation. Chromium can load
-      // a background target without reporting its first commit to Playwright (#3639).
-      const activation = await page.evaluateHandle(() => {
-        const result: { defaultPrevented?: boolean; ctrlKey?: boolean; href?: string | null } = {};
-        document.addEventListener("click", event => {
-          result.defaultPrevented = event.defaultPrevented;
-          result.ctrlKey = event.ctrlKey;
-          result.href = (event.target as Element).closest<HTMLAnchorElement>("a[href]")?.href ?? null;
-          event.preventDefault();
-        }, { once: true });
-        return result;
-      });
-      await edit.click({ modifiers: ["Control"] });
-      expect(await activation.jsonValue()).toEqual({
-        defaultPrevented: false, ctrlKey: true, href: new URL("/content/pages/home/edit", page.url()).href,
-      });
-      await activation.dispose();
-    }
-    await expect(actions).toBeHidden();
-    await expect(more).toBeFocused();
-    await expect(row.getByRole("link", { name: "Edit page draft: Home", exact: true })).toBeVisible();
-  }
-  expect(editorNavigationRequests).toBe(0);
-  expect(popupRequests.length).toBeGreaterThanOrEqual(1);
-  const unexpectedOrigins = popupRequests.filter(request => !mockedPublicRequests.has(request))
-    .map(request => new URL(request.url()).hostname)
-    .filter(hostname => hostname !== "127.0.0.1" && hostname !== "localhost");
-  expect(unexpectedOrigins).toEqual([]);
+  const [popup] = await Promise.all([
+    page.context().waitForEvent("page", { timeout: newTabTimeoutMs }).catch(cause => {
+      throw new Error(`No new tab opened within ${newTabTimeoutMs} ms`, { cause });
+    }),
+    viewLive.press("Enter"),
+  ]);
+  await expect(popup).toHaveURL("https://njpbs.org/");
+  expect(mockedPublicRequests.size).toBeGreaterThanOrEqual(1);
+  await popup.close();
+  await expect(actions).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect(row.getByRole("link", { name: "Edit page draft: Home", exact: true })).toBeVisible();
 });
 
 // One rail case on each side of the 720px browse reflow; both return to phone.

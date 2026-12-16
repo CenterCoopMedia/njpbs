@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-16",
+  "kind": "improved",
+  "title": "More actions in the \"...\" menu on each Pages and Posts row",
+  "body": "The \"...\" menu at the end of each row in Pages, Posts and the other content lists no longer repeats the buttons the row already shows. It now has View live, Version history, Copy live link, Copy Boardwalk link, Duplicate for posts, Revert to draft for published content, and Move to recycle bin with Undo. You see only the actions your role allows. On narrow screens, where the row hides Details and View live, the menu includes them.",
+  "prs": []
+}

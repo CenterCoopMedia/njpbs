@@ -1,5 +1,5 @@
 import { WorkspaceBrowseToolbar } from "./WorkspaceActions";
-import { BrowseRowActions } from "./BrowseRowActions";
+import { ContentRowActions } from "./ContentRowActions";
 import { buttonClassName } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { Fragment, useEffect, useId, useMemo, useState } from "react";
@@ -350,8 +350,22 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
                           {displayUpdatedAt(record.updatedAt)}
                         </td>
                         <td data-label="Actions" className="content-index-actions-cell">
-                          <BrowseRowActions
-                            name={record.title}
+                          <ContentRowActions
+                            target={{
+                              collection: "cmsPosts",
+                              id: record.id,
+                              kind,
+                              title: record.title,
+                              status: record.status,
+                              version: record.version,
+                              liveSourceVersion: record.liveSourceVersion,
+                              editorPath,
+                              // List rows do not carry the owner or desk, so only site-wide rights show an action.
+                              resource: {},
+                            }}
+                            details={{ expanded, toggle: () => togglePostDetails(record.id) }}
+                            origin={origin}
+                            onChanged={() => setAttempt((value) => value + 1)}
                             primaryAction={
                               <Link
                                 className={buttonClassName("secondary", "compact", "browse-row-edit")}
@@ -374,7 +388,7 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
                             >
                               {expanded ? "Hide details" : "Details"}
                             </Button>
-                          </BrowseRowActions>
+                          </ContentRowActions>
                         </td>
                       </tr>
                       {openedPostIds.has(record.id) ? (
@@ -475,8 +489,21 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
                       {kind === "event" ? <td data-label="Starts">{displayEventStart(record.startsAt)}</td> : null}
                       <td data-label="Last updated">{displayUpdatedAt(record.updatedAt)}</td>
                       <td data-label="Actions" className="content-index-actions-cell">
-                        <BrowseRowActions
-                          name={record.title}
+                        <ContentRowActions
+                          target={{
+                            collection: "cmsPosts",
+                            id: record.id,
+                            kind,
+                            title: record.title,
+                            status: record.status,
+                            version: record.version,
+                            liveSourceVersion: record.liveSourceVersion,
+                            editorPath,
+                            // List rows do not carry the owner or desk, so only site-wide rights show an action.
+                            resource: {},
+                          }}
+                          origin={origin}
+                          onChanged={() => setAttempt((value) => value + 1)}
                           primaryAction={
                             <Link
                               className={buttonClassName("secondary", "compact", "browse-row-edit")}
@@ -487,7 +514,7 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
                               Edit
                             </Link>
                           }
-                        ></BrowseRowActions>
+                        />
                       </td>
                     </tr>
                   );

@@ -28,6 +28,8 @@ export interface ContentQuickActionsApi {
     baseVersion: number;
     comment?: string;
   }) => Promise<Record<string, unknown>>;
+  /** Copies a saved post into a new unpublished draft. A repeat with the same key returns the same copy. */
+  duplicatePost: (sourceId: string, sourceVersion: number, idempotencyKey: string) => Promise<Record<string, unknown>>;
 }
 
 export interface ContentQuickEditGuardContract {
@@ -237,6 +239,15 @@ export function ContentQuickActionsProvider({ children }: { children: ReactNode 
       transition: async (request) => {
         const idToken = await getIdToken();
         const response = await cmsTransitionContent(idToken, request);
+        return response.document;
+      },
+      duplicatePost: async (sourceId, sourceVersion, idempotencyKey) => {
+        const response = await cmsSaveContent(await getIdToken(), {
+          collection: "cmsPosts",
+          document: { type: "post" },
+          postSource: { id: sourceId, version: sourceVersion },
+          idempotencyKey,
+        });
         return response.document;
       },
     };

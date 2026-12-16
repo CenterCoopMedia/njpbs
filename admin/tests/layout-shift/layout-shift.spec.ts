@@ -28,6 +28,8 @@ type ClickTarget = { role: "button" | "tab" | "link" | "combobox"; name: string 
  */
 const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "analytics": { role: "tab", name: "Content performance" },
+  // The row "..." menu opens over the list; the rows below must not move.
+  "content-library": { role: "button", name: "Transit funding explained actions" },
   "cost-ledger-wide": { role: "tab", name: "History" },
   "guide-unsaved-changes": { role: "button", name: "Save and leave" },
   "media-collections": { role: "button", name: "New collection" },
@@ -38,6 +40,7 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "media-collection-upload": { role: "combobox", name: "Collection" },
   "media-collection-shared-link": { role: "button", name: "Open range for Opening interview" },
   "newsroom-home": { role: "button", name: "Customize Home shortcuts" },
+  "page-directory": { role: "button", name: "Home actions" },
 };
 
 // Buttons the default must not press: they would reload or leave the page.

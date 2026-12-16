@@ -493,8 +493,8 @@
   height: 44px;
 }
 
-/* Title and Edit remain visible; secondary commands stay quiet and are always in overflow.
-   Opacity retains keyboard order: focusing any inline action reveals the group. */
+/* Title and Edit remain visible; inline commands stay quiet and move into the row menu where
+   they are hidden. Opacity retains keyboard order: focusing any inline action reveals the group. */
 .content-index-actions-cell {
   width: 1%;
   white-space: nowrap;
@@ -526,13 +526,6 @@ tr:focus-within .browse-row-inline {
   opacity: 1;
   pointer-events: auto;
 }
-.browse-row-action-list {
-  display: grid;
-  gap: 4px;
-}
-.browse-row-action-list > :is(a, button) {
-  justify-content: flex-start;
-}
 .browse-row-overflow {
   flex: none;
 }
@@ -548,7 +541,7 @@ tr:focus-within .browse-row-inline {
   }
 }
 /* Keep the primary title readable when its cell is narrow, including fine-pointer
-   phone windows. Every secondary action remains in the always-visible overflow. */
+   phone windows. BrowseRowActions shows the hidden inline actions in its menu at these widths. */
 @media (max-width: 1100px) {
   .browse-row-inline {
     display: none;
