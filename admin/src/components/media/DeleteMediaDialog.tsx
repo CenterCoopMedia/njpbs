@@ -166,7 +166,8 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
               <p className="muted">{`Checking which posts use this ${noun}…`}</p>
             ) : shown.length > 0 ? (
               <ul className="delete-media-dialog-posts">{postItems}</ul>
-            ) : usage === "unknown" ? null : (
+            ) : // An unfinished scan with no match proves nothing, so the warning stays alone.
+            usage === "unknown" || usage.more ? null : (
               <p className="muted">{`No posts use this ${noun}.`}</p>
             )}
           </div>

@@ -3090,6 +3090,17 @@ describe("video library grid", () => {
     expect(deleteSourceMedia).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the warning and claims no unused video when the usage scan ends unfinished with no match (9c)", async () => {
+    vi.mocked(listBinnedVideoUsage).mockResolvedValueOnce({ items: [], nextCursor: null, incomplete: true });
+    renderLibraryWithNotices({ ...source, canDelete: true });
+    await screen.findByRole("button", { name: card("News update") });
+    const dialog = deleteFromCard();
+    const usage = within(dialog).getByRole("region", { name: "Posts that use this video" });
+    await waitFor(() => expect(usage).toHaveAttribute("aria-busy", "false"));
+    expect(usage).not.toHaveTextContent("No posts use this video.");
+    expect(dialog).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+  });
+
   it("names the posts that use a video, published first, with a count past five, and still deletes (9c)", async () => {
     const use = (documentId: string, title: string, published: boolean) =>
       ({ collection: "cmsPosts" as const, documentId, title, working: !published, published });
