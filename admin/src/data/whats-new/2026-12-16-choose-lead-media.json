@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-16",
+  "kind": "improved",
+  "title": "Choose lead media in one dialog with the library's own search and cards",
+  "body": "Choosing a post's lead image or lead video now opens one dialog with an Images and Videos switch. It has the same search, filters, sort and saved views as the media library, and the same cards. Every video is listed: a video that cannot be used yet is grey and says why, and each card shows one rights badge. Pick a card, then choose Use as lead media. A photo brings its library focal point with it. Video blocks in the post body open the same dialog on Videos.",
+  "prs": []
+}
