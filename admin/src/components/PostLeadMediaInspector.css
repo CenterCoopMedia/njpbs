@@ -82,3 +82,21 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Phones: Reset, Apply and Cancel share one footer row. Reset keeps its full name for screen readers. */
+@media (max-width: 36rem) {
+  .post-lead-dialog--crop .component-editor-dialog-footer {
+    flex-wrap: nowrap;
+  }
+  .post-lead-dialog--crop .component-editor-dialog-footer > .button {
+    min-width: 0;
+  }
+  .post-lead-dialog__reset-more {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

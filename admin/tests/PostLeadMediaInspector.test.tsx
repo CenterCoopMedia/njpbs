@@ -12,9 +12,10 @@ const libraryImage = { id: "image", name: "The boardwalk", url: "/boardwalk.webp
 const loadMedia = vi.fn(async () => ({ success: true as const, records: [libraryImage], total: 1, allCount: 1, page: 1,
   pageCount: 1, categoryCounts: {}, kindCounts: { image: 1, document: 0 } }));
 const imageLead = (data: Record<string, unknown> = {}) => ({ leadMedia: { kind: "image", data: { assetId: "image", alt: "", ...data } } });
-const editor = ({ part, record, onChange, imagePicker }: LeadEditorRender) => (
-  <PostLeadMediaEditor part={part} record={record} onChange={onChange} imagePicker={imagePicker} fieldId="lead" loadMedia={loadMedia as never} />
+const editorWith = (load: unknown) => ({ part, record, onChange, imagePicker }: LeadEditorRender) => (
+  <PostLeadMediaEditor part={part} record={record} onChange={onChange} imagePicker={imagePicker} fieldId="lead" loadMedia={load as never} />
 );
+const editor = editorWith(loadMedia);
 
 function Harness({ initial, locked = false, onCommit = () => {}, onDirty, load = loadMedia }: {
   initial: Record<string, unknown>; locked?: boolean; onCommit?: (value: unknown) => void;
@@ -25,7 +26,7 @@ function Harness({ initial, locked = false, onCommit = () => {}, onDirty, load =
   return <>
     <PostLeadMediaInspector record={record} loadMedia={load as never} onDirtyChange={onDirty} fieldId="lead"
       onRemove={locked ? undefined : () => change(null)} onChange={locked ? undefined : change}>
-      {locked ? () => <span>Read-only review</span> : editor}
+      {locked ? () => <span>Read-only review</span> : editorWith(load)}
     </PostLeadMediaInspector>
     <output data-testid="record">{JSON.stringify(record)}</output>
   </>;
@@ -207,6 +208,17 @@ describe("Library focal point in the crop dialog (#1490, piece 14b)", () => {
   const pointed = { ...libraryImage, focalPoint: { x: 0.2, y: 0.3 } };
   const loadPointed = vi.fn(async () => ({ success: true as const, records: [pointed], total: 1, allCount: 1, page: 1,
     pageCount: 1, categoryCounts: {}, kindCounts: { image: 1, document: 0 } }));
+
+  it("starts a newly chosen image from its library point, copied into this post", async () => {
+    render(<Harness load={loadPointed} initial={{ leadMedia: null }} />);
+    const choose = screen.getByRole("button", { name: "Choose lead media" });
+    choose.focus();
+    fireEvent.click(choose);
+    fireEvent.click(await screen.findByRole("button", { name: /^The boardwalk/ }));
+    await waitFor(() => expect(stored().leadMedia).toEqual({ kind: "image",
+      data: { assetId: "image", alt: "The boardwalk at dawn", placement: { mode: "focal", x: 0.2, y: 0.3 } } }));
+    expect(await screen.findByText("Crop from the library focal point")).toBeVisible();
+  });
 
   it("reads an existing post with no crop as centered, not as the library point, and leaves it unchanged", async () => {
     const commit = vi.fn();

@@ -272,8 +272,9 @@ function LeadCropDialog({
               disabled={!crop.canReset}
               title={crop.canReset ? undefined : "Available once the library image loads"}
               onClick={crop.resetToLibrary}
+              aria-label="Reset to library"
             >
-              Reset to library
+              Reset<span className="post-lead-dialog__reset-more"> to library</span>
             </Button>
             <Button variant="primary" onClick={crop.apply}>
               Apply
