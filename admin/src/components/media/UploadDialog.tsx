@@ -1049,6 +1049,19 @@ function BatchDetails({
 }) {
   const queue = video.queue;
   const assignment = video.snapshot.assignment;
+  // Details typed while the video queue was not open yet (a failed library lookup) go to it once it opens.
+  useEffect(() => {
+    if (!queue) return;
+    const current = queue.currentAssignment();
+    queue.updateAssignment({
+      ...current,
+      ...(library.batchTitle ? { name: library.batchTitle } : {}),
+      ...(library.batchDescription ? { description: library.batchDescription } : {}),
+      ...(library.batchMetadataRequested ? { metadataUpdateRequested: true } : {}),
+    });
+    // Runs when the queue opens; later edits update it directly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue]);
   return (
     <details className="upload-dialog-batch">
       <summary>Same details for every file</summary>

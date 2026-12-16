@@ -507,6 +507,25 @@ describe("upload dialog", () => {
       expect(listMediaSources).toHaveBeenCalledTimes(2);
     });
 
+    it("gives the videos the batch details typed while their library could not be reached", async () => {
+      vi.mocked(listMediaSources)
+        .mockRejectedValueOnce(new Error("Network unavailable"))
+        .mockResolvedValueOnce(videoLibrary);
+      renderDialog({});
+      act(() => routeChosenFiles([video(), new File(["clip two"], "clip-two.mp4", { type: "video/mp4" })]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      expect((await list.findAllByText(LOOKUP_FAILED)).length).toBe(2);
+      const batch = within(screen.getByRole("group", { name: "Same details for every file" }));
+      fireEvent.change(batch.getByRole("textbox", { name: "Title" }), { target: { value: "Shore batch" } });
+      fireEvent.change(batch.getByRole("textbox", { name: "Description" }), { target: { value: "Storm footage" } });
+
+      fireEvent.click(list.getAllByRole("button", { name: /^Try again for / })[0]);
+      fireEvent.click(await list.findByRole("button", { name: /^clip\.mp4/ }));
+      const details = within(await screen.findByRole("group", { name: "Details for clip.mp4" }));
+      expect(details.getByRole("textbox", { name: "Title" })).toHaveValue("Shore batch");
+      expect(details.getByRole("textbox", { name: "Description" })).toHaveValue("Storm footage");
+    });
+
     it("lets staff remove the video and start the images without it", async () => {
       vi.mocked(listMediaSources).mockRejectedValueOnce(new Error("Network unavailable"));
       renderDialog({});
