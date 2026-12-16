@@ -35,7 +35,7 @@ import {
   subscribeUploadRouter,
   uploadRouterSnapshot,
 } from "../../lib/upload-router";
-import { routedLibraryDraftStore } from "../../lib/upload-batch-store";
+import { reloadLibraryForUpload, routedLibraryDraftStore } from "../../lib/upload-batch-store";
 import { closeUploadDialog, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
 import { useVideoUploadCollections } from "../../lib/use-video-upload-collections";
@@ -164,7 +164,10 @@ export function UploadDialogFrame({ children, onCancel }: { children: ReactNode;
     if (element && !element.open) element.showModal?.();
     return () => {
       element?.close?.();
+      // A trigger that went away while the dialog was open (a tray row's Review details, once its
+      // upload ended) hands focus to the page's Upload control instead.
       if (trigger?.isConnected) trigger.focus();
+      else document.querySelector<HTMLElement>('button[aria-label="Upload media"]:not(:disabled)')?.focus();
     };
   }, []);
   return (
@@ -233,10 +236,17 @@ export function UploadDialogBody({
       closeUploadDialog();
     },
     onDirtyChange: () => {},
-    onUploaded: () => invalidateMediaLists(),
+    onUploaded: () => {
+      invalidateMediaLists();
+      // The dialog closes once a batch runs, so an upload that lands while it is still open means a
+      // file failed its check and kept it open. The library behind it reloads as for a closed form.
+      if (!caller) reloadLibraryForUpload(libraryOwner.current);
+    },
     uploadMedia,
     uploadScope: libraryScope ?? "library",
   });
+  const libraryOwner = useRef(library.owner);
+  libraryOwner.current = library.owner;
   const video = useVideoIntake(
     userId,
     videoSourceId,
@@ -486,16 +496,19 @@ export function UploadDialogBody({
   // details makes it ready again.
   const libraryFailed = libraryItems.some((item) => item.status === "failed");
   useEffect(() => {
-    if (!started || caller || libraryWaiting) return;
-    if (libraryFailed) {
+    if (!started || libraryWaiting) return;
+    // A caller's dialog stays open while its batch runs; once the batch stops with a failure,
+    // Start works again for the edited file.
+    if (libraryFailed && !(caller && working)) {
       starting.current = false;
       setStarted(false);
       return;
     }
+    if (caller) return;
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, caller, libraryWaiting, libraryFailed]);
+  }, [started, caller, libraryWaiting, libraryFailed, working]);
 
   const accept = !caller
     ? universalUploadAccept()

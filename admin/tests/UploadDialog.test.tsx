@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import UploadDialog from "../src/components/media/UploadDialog";
+import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadDialog";
 import type { MediaCategoryDefinition } from "../src/lib/functions";
 import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
-import { resetUploadBatches, uploadBatchRows } from "../src/lib/upload-batch-store";
+import { closedUploadsWaiting, resetUploadBatches, uploadBatchRows } from "../src/lib/upload-batch-store";
 import { closeUploadDialog, openUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { resetUploadRouter, routeChosenFiles } from "../src/lib/upload-router";
 import { cancelVideoUpload } from "../src/lib/source-media-upload";
@@ -313,5 +313,62 @@ describe("upload dialog", () => {
     expect(reload).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(uploadDialogRequest()).toBeNull();
+  });
+
+  it("reloads the library for an upload that lands while a failed file keeps the dialog open", async () => {
+    const asset = { id: "asset-shore", name: "Shore", kind: "image" };
+    vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({ success: true, asset } as never);
+    renderDialog();
+    act(() => routeChosenFiles([pdf(), image()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^agenda\.pdf/ }));
+    const tooMany = Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", ");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Tags" }), { target: { value: tooMany } });
+    expect(closedUploadsWaiting()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    // The library behind the dialog gets the same reload signal as after a closed form's upload.
+    await waitFor(() => expect(closedUploadsWaiting()).toBe(true));
+    expect(uploadDialogRequest()).not.toBeNull();
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(list.getByText("Use 20 tags or fewer.")).toBeVisible();
+  });
+
+  it("returns focus to the Upload control when the control that opened the dialog is gone", () => {
+    const upload = document.createElement("button");
+    upload.setAttribute("aria-label", "Upload media");
+    const review = document.createElement("button");
+    review.textContent = "Review details";
+    document.body.append(upload, review);
+    review.focus();
+    const view = render(
+      <UploadDialogFrame onCancel={() => {}}>
+        <p>Files</p>
+      </UploadDialogFrame>,
+    );
+    // The tray row that opened the dialog leaves when its upload ends.
+    review.remove();
+    view.unmount();
+    expect(upload).toHaveFocus();
+    upload.remove();
+  });
+
+  it("lets a caller start again after its upload fails and the file is edited", async () => {
+    const onUploaded = vi.fn();
+    vi.mocked(uploadMediaReusingDuplicates).mockRejectedValueOnce(new Error("The connection dropped."));
+    renderDialog({ caller: { scope: "image", onUploaded } });
+    act(() => routeChosenFiles([image()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText("The connection dropped.")).toBeVisible();
+    expect(uploadDialogRequest()).not.toBeNull();
+
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(list.getByRole("button", { name: /^shore\.png/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Shore at dawn" } });
+    const start = screen.getByRole("button", { name: /^Start upload \(1 file\)/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(2));
   });
 });
