@@ -236,13 +236,16 @@ export function settledMenuActions(actions: MediaTileAction[], favoriteSettled: 
   return favoriteSettled ? actions : actions.filter((action) => action.id !== "favorite");
 }
 
-/** Why a menu's actions wait while details or an upload hold unsaved work. */
-export const LOCKED_MENU_REASON = "Save or discard your changes first.";
+/**
+ * Why a locked menu's actions wait. The lock covers unsaved details or uploads and saves still in
+ * progress, and callers pass only the flag, so the reason names both.
+ */
+export const LOCKED_MENU_REASON = "Wait for the current save to finish, or save or discard your edits.";
 
 /**
- * A menu's actions while details or an upload hold unsaved work: Open stays, which the leave
- * prompt then guards. Selecting, favoriting, collecting, copying and deleting wait until the form
- * is saved or discarded (the images page's dirty-form guard); the menu lists them with the reason.
+ * A menu's actions while details or an upload hold unsaved work, or a change is still saving:
+ * Open stays, which the leave prompt then guards. Selecting, favoriting, collecting, copying and
+ * deleting wait (the images page's dirty-form guard); the menu lists them with the reason.
  */
 export function lockedMenuActions(actions: MediaTileAction[], locked: boolean): MediaTileAction[] {
   return locked

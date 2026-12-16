@@ -1,3 +1,4 @@
+import { LOCKED_MENU_REASON } from "../src/lib/media-tile-actions";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stubViewportWidth } from "./helpers/layout-stubs";
@@ -538,7 +539,7 @@ function expectLockedMenu(items: HTMLElement[]) {
   expect(items.length).toBeGreaterThan(1);
   for (const item of items.slice(1)) {
     expect(item).toHaveAttribute("aria-disabled", "true");
-    expect(item).toHaveTextContent("Save or discard your changes first.");
+    expect(item).toHaveTextContent(LOCKED_MENU_REASON);
   }
 }
 
