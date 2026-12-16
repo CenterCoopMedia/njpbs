@@ -31,7 +31,15 @@ export async function readMediaUsage(
 }
 
 /** The dialog's error text for a failed delete. */
-export function deleteFailureMessage(failure: unknown, item: "image" | "audio file" | "video"): string {
+/**
+ * The delete dialog's kind for a library asset. Documents have no recycle bin: the server keeps the
+ * original for audit but cannot restore it, so their delete offers no Undo or bin.
+ */
+export function deleteKindFor(asset: { kind: string }): "image" | "audio" | "document" {
+  return asset.kind === "audio" ? "audio" : asset.kind === "document" ? "document" : "image";
+}
+
+export function deleteFailureMessage(failure: unknown, item: "image" | "audio file" | "video" | "document"): string {
   // A photo or audio delete reports a version conflict as 412; its 409s are other refusals (still
   // in use, a replacement running) whose server text says what to do. A video's 409 is its
   // version conflict.

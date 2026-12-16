@@ -21,7 +21,7 @@ export interface MediaUsageSummary {
 
 export interface DeleteMediaDialogProps {
   name: string;
-  kind: "image" | "audio" | "video";
+  kind: "image" | "audio" | "video" | "document";
   /** Reads the posts that use the item. Omitted, or a failed read, shows the general warning only. */
   loadUsage?: (signal: AbortSignal) => Promise<MediaUsageSummary>;
   /** Sends the delete. Rejects with an Error whose message the dialog shows. */
@@ -120,7 +120,9 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
               ? "It moves to the recycle bin for 30 days. You can restore it from there."
               : kind === "audio"
                 ? "It moves to the audio recycle bin. You can restore it from there."
-                : "It moves to the video recycle bin. You can restore it from there."}
+                : kind === "document"
+                  ? "Staff can no longer choose it for new content. Documents cannot be restored; the original file is kept for audit."
+                  : "It moves to the video recycle bin. You can restore it from there."}
           </p>
         )}
         {shown.length > 0 ? (

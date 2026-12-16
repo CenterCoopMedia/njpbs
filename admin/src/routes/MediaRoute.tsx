@@ -75,7 +75,7 @@ import { MediaTabs } from "../components/media/MediaTabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { DeleteMediaDialog, type MediaUsageSummary } from "../components/media/DeleteMediaDialog";
-import { deleteFailureMessage, logDeleteUsageError, readMediaUsage } from "../lib/media-delete";
+import { deleteFailureMessage, deleteKindFor, logDeleteUsageError, readMediaUsage } from "../lib/media-delete";
 import { useNoticeChain } from "../lib/use-notice-chain";
 import { useFavoriteUndo } from "../lib/use-favorite-undo";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
@@ -829,7 +829,9 @@ export function MediaLibrarySurface({
     );
     setMetadataDirty(false);
     // A delete from details closes them, which changes the URL; a card's delete does not.
-    offerImageDeleteUndo(asset, response, Boolean(location.selectedId));
+    if (deleteKindFor(asset) === "document")
+      notice.show(`${asset.name} deleted.`, { preserveOnNextRoute: Boolean(location.selectedId) });
+    else offerImageDeleteUndo(asset, response, Boolean(location.selectedId));
     if (location.selectedId) {
       clearingSelection.current = location.selectedId;
       writeLocation({ ...location, selectedId: null });
@@ -1841,7 +1843,7 @@ export function MediaLibrarySurface({
 
       {deleteTarget ? (
         <DeleteMediaDialog
-          kind={deleteTarget.kind === "audio" ? "audio" : "image"}
+          kind={deleteKindFor(deleteTarget)}
           name={deleteTarget.name}
           loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(deleteTarget, signal) : undefined}
           onUsageError={logDeleteUsageError}
@@ -1852,7 +1854,8 @@ export function MediaLibrarySurface({
             try {
               response = await deleteMedia(asset);
             } catch (failure) {
-              throw new Error(deleteFailureMessage(failure, asset.kind === "audio" ? "audio file" : "image"));
+              const kind = deleteKindFor(asset);
+              throw new Error(deleteFailureMessage(failure, kind === "audio" ? "audio file" : kind));
             }
             finishDelete(asset, response);
           }}

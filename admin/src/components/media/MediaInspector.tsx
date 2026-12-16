@@ -21,7 +21,7 @@ import { InfoTooltip } from "../ui/InfoTooltip";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import { DangerZone } from "../ui/ActionGroup";
 import { DeleteMediaDialog, type MediaUsageSummary } from "./DeleteMediaDialog";
-import { deleteFailureMessage, logDeleteUsageError } from "../../lib/media-delete";
+import { deleteFailureMessage, deleteKindFor, logDeleteUsageError } from "../../lib/media-delete";
 import { mediaLabels } from "../../lib/media-labels";
 import "./MediaViewerFrame.css";
 import type { Token } from "../ui/TokenInput";
@@ -468,7 +468,8 @@ function MediaInspectorContent({
         setDeleteConflict(true);
         setDeleteError(`This ${asset.kind === "audio" ? "audio file" : "asset"} changed. Reload it before deleting.`);
       }
-      throw new Error(deleteFailureMessage(deleteFailure, asset.kind === "audio" ? "audio file" : "image"));
+      const kind = deleteKindFor(asset);
+      throw new Error(deleteFailureMessage(deleteFailure, kind === "audio" ? "audio file" : kind));
     } finally {
       setDeleting(false);
     }
@@ -999,7 +1000,7 @@ function MediaInspectorContent({
               </Button>
               {confirmingDelete ? (
                 <DeleteMediaDialog
-                  kind={asset.kind === "audio" ? "audio" : "image"}
+                  kind={deleteKindFor(asset)}
                   name={asset.name}
                   loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
                   onUsageError={logDeleteUsageError}
