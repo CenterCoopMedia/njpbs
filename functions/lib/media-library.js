@@ -380,7 +380,9 @@ function isMediaFocalPoint(value) {
   if (!plainObject(value)) return false;
   const keys = Object.keys(value);
   if (keys.length !== 2 || !keys.includes("x") || !keys.includes("y")) return false;
-  return [value.x, value.y].every((part) => typeof part === "number" && Number.isFinite(part) && part >= 0 && part <= 1);
+  return [value.x, value.y].every(
+    (part) => typeof part === "number" && Number.isFinite(part) && part >= 0 && part <= 1,
+  );
 }
 
 function mediaFocalPoint(value) {
@@ -448,7 +450,9 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     metadataUpdateRequested: data.metadataUpdateRequested === true,
     license: data.license?.trim() ? data.license : null,
     credit: nullableString(data.credit),
-    ...(data.kind === "image" && mediaFocalPoint(data.focalPoint) ? { focalPoint: mediaFocalPoint(data.focalPoint) } : {}),
+    ...(data.kind === "image" && mediaFocalPoint(data.focalPoint)
+      ? { focalPoint: mediaFocalPoint(data.focalPoint) }
+      : {}),
     mimeType: data.mimeType,
     kind: data.kind,
     sizeBytes: data.sizeBytes,

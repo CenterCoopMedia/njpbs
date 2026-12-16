@@ -15,7 +15,6 @@ const imageLead = (data: Record<string, unknown> = {}) => ({ leadMedia: { kind: 
 const editorWith = (load: unknown) => ({ part, record, onChange, imagePicker }: LeadEditorRender) => (
   <PostLeadMediaEditor part={part} record={record} onChange={onChange} imagePicker={imagePicker} fieldId="lead" loadMedia={load as never} />
 );
-const editor = editorWith(loadMedia);
 
 function Harness({ initial, locked = false, onCommit = () => {}, onDirty, load = loadMedia }: {
   initial: Record<string, unknown>; locked?: boolean; onCommit?: (value: unknown) => void;
