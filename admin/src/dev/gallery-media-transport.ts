@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { MediaAssetSummary } from "../lib/functions";
+import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
 import type { MediaCollectionItemPage, MediaCollectionPage, MediaCollectionSummary } from "../lib/media-collections";
 import type { SourceMediaAssetSummary } from "../lib/source-media";
@@ -227,6 +227,40 @@ const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
   ],
 };
 
+const GALLERY_BIN_NOW = Date.parse("2026-12-15T15:00:00.000Z");
+function galleryBinDate(daysAgo: number, hour = 0) {
+  return new Date(GALLERY_BIN_NOW - daysAgo * 86_400_000 - hour * 3_600_000).toISOString();
+}
+
+function galleryBinnedMedia(): BinnedMediaAsset[] {
+  const image = (id: string, name: string, daysAgo: number, by: string | null): BinnedMediaAsset => ({
+    ...GALLERY_MIXED_IMAGE,
+    id,
+    name,
+    lifecycle: "tombstoned",
+    tombstonedAt: galleryBinDate(daysAgo, 2),
+    purgeAfter: new Date(Date.parse(galleryBinDate(daysAgo, 2)) + 30 * 86_400_000).toISOString(),
+    tombstonedByName: by,
+  });
+  return [
+    image("binned-marsh", "Marsh grass and solar array at dusk", 1, "Sam Ortiz"),
+    image("binned-boardwalk", "Asbury Park boardwalk, winter", 12, null),
+    {
+      ...image("binned-voice", "Weekend weather promo, take 2", 4, "Jordan Avery"),
+      kind: "audio",
+      mimeType: "audio/wav",
+      purgeAfter: null,
+    },
+  ];
+}
+
+function galleryBinnedVideos() {
+  return [
+    { id: "binned-shore-erosion", name: "Shore erosion b-roll, Sea Bright", version: 4, deletedAt: galleryBinDate(0, 1) },
+    { id: "binned-council", name: "Trenton council meeting, full", version: 2, deletedAt: galleryBinDate(13, 5) },
+  ];
+}
+
 export function galleryJsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -379,6 +413,10 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         },
       },
     ];
+    // Recycle bin fixtures: ?binEmpty shows an empty bin. Restores remove the local row.
+    const binEmpty = new URLSearchParams(window.location.search).has("binEmpty");
+    const binnedMedia = binEmpty ? [] : galleryBinnedMedia();
+    const binnedVideos = binEmpty ? [] : galleryBinnedVideos();
     const fixtureFetch: typeof window.fetch = async (input, init) => {
       const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const url = new URL(rawUrl, window.location.href);
@@ -655,6 +693,32 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return collection
           ? galleryJsonResponse({ ...GALLERY_COLLECTION_ITEMS_PAGE, collection, items: [] })
           : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
+      }
+      if (endpoint === "cmsListBinnedMedia") {
+        const records = binnedMedia.filter((asset) => asset.kind === (request.kind === "audio" ? "audio" : "image"));
+        return galleryJsonResponse({ success: true, canDeletePermanently: true, records, total: records.length, page: 1, pageCount: 1 });
+      }
+      if (endpoint === "cmsRestoreMedia") {
+        const index = binnedMedia.findIndex((asset) => asset.id === request.assetId);
+        if (index < 0) return galleryJsonResponse({ error: "This media asset changed since you opened it." }, 412);
+        binnedMedia.splice(index, 1);
+        return galleryJsonResponse({ success: true, changed: true, asset: { id: request.assetId, lifecycle: "active", version: 3, etag: '"gallery.3"' } });
+      }
+      if (endpoint === "cmsSourceVideoBin" && request.action === "list")
+        return galleryJsonResponse({ records: binnedVideos, nextCursor: null });
+      if (endpoint === "cmsSourceVideoBin" && request.action === "usage")
+        return galleryJsonResponse({
+          items: request.assetId === "binned-shore-erosion"
+            ? [{ collection: "cmsPosts", documentId: "gallery-post", title: "Shore towns brace for winter storms", working: true, published: true }]
+            : [],
+          nextCursor: null,
+          incomplete: false,
+        });
+      if (endpoint === "cmsSourceVideoBin" && request.action === "restore") {
+        const index = binnedVideos.findIndex((video) => video.id === request.assetId);
+        if (index < 0) return galleryJsonResponse({ error: "This video changed. Reload and try again." }, 409);
+        binnedVideos.splice(index, 1);
+        return galleryJsonResponse({});
       }
       if (endpoint === "cmsListMediaSources")
         return galleryJsonResponse({

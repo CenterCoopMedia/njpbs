@@ -4,7 +4,7 @@ import { downloadMediaAsset, downloadMediaSet, imageDownloadVariant, mediaTileDo
 import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { MediaMeaningResults, clearMediaMeaningSession } from "../components/MediaMeaningResults";
-import { can, hasCapability } from "../../../packages/content-core/src/rbac";
+import { can, hasCapability, type Principal } from "../../../packages/content-core/src/rbac";
 import { clearFilterChips, filterChips, selectionAnnouncement } from "../lib/media-filters";
 import { useMediaDisplay } from "../lib/use-media-display";
 import { MediaToolbar, type MediaToolbarHandle } from "../components/media/MediaToolbar";
@@ -83,8 +83,8 @@ import { currentMediaTabId, mediaTabs } from "../lib/media-tabs";
 
 // Secondary workspaces and infrequent actions share one deferred boundary so
 // the Images library does not download them on entry.
-const MediaRecycleBin = lazyPage(async () => ({
-  default: (await import("../components/MediaRecycleBin")).MediaRecycleBin,
+const RecycleBin = lazyPage(async () => ({
+  default: (await import("../components/media/RecycleBin")).RecycleBin,
 }));
 const MediaReplaceButton = lazyPage(async () => ({
   default: (await import("../components/media/MediaReplaceButton")).MediaReplaceButton,
@@ -176,10 +176,12 @@ import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import {
   mediaCollectionsPath,
   mediaImagesPath,
+  mediaRecycleBinPath,
   mediaLibraryPath,
   mediaVideosPath,
   mediaVoiceoversPath,
   parseMediaWorkspacePath,
+  type MediaWorkspaceRoute,
 } from "../lib/routes";
 import { DeferredMediaTransferGuard, RoutedVideoLeaveGuard } from "./MediaRouteLeaveGuards";
 import { createMediaSecondarySurface, type MediaSecondaryLoader } from "./MediaRouteLoading";
@@ -262,7 +264,6 @@ export function MediaLibrarySurface({
     };
   }, [locationKey, audioLibrary]);
   const libraryLabel = audioLibrary ? "Audio" : "Images";
-  const libraryPath = audioLibrary ? mediaVoiceoversPath() : mediaImagesPath();
   const permalink = parseMediaPermalink(searchParams);
   const permalinkId = permalink.assetId;
   const prepareFilterUndo = useClearFilterUndo(routeKey, locationKey, (before) => {
@@ -510,9 +511,7 @@ export function MediaLibrarySurface({
       if (current.toString() === next.toString()) return false;
     }
     if (replaceBusy || (inspectorDirty && !viewerInternalNavigation.current)) return true;
-    const opensRecycleBin =
-      (kind === "images" || kind === "voiceovers") && new URLSearchParams(nextLocation.search).get("bin") === "1";
-    if (uploadDirty && (kind !== (audioLibrary ? "voiceovers" : "images") || opensRecycleBin)) return true;
+    if (uploadDirty && kind !== (audioLibrary ? "voiceovers" : "images")) return true;
     if (!videoActiveRef.current) return false;
     return leavingMedia.current;
   });
@@ -796,7 +795,6 @@ export function MediaLibrarySurface({
         <MediaReplaceButton
           asset={asset}
           principal={principal}
-          librarySearch={searchParams.toString()}
           getIdToken={getIdToken}
           disabled={metadataDirty || metadataSaving}
           onReplaced={onReplaced}
@@ -1757,11 +1755,7 @@ export function MediaLibrarySurface({
         onStateChange={(next) => writeLocation({ ...next, view: undefined })}
         onOpenRecycleBin={
           hasCapability(principal, "media.manage") && !cardsLocked
-            ? () => {
-                const params = new URLSearchParams(searchParams);
-                params.set("bin", "1");
-                navigate(`${libraryPath}?${params}`);
-              }
+            ? () => navigate(mediaRecycleBinPath({ show: audioLibrary ? "audio" : "images" }))
             : undefined
         }
         onUpload={() => openUploadRef.current()}
@@ -2334,7 +2328,6 @@ function ImageMediaRoute({
 }) {
   const { principal, user } = useShell();
   const { getIdToken } = useAuth();
-  const [searchParams] = useSearchParams();
   const { state: categoryRegistry } = useMediaCategories();
   const loadCorpus = useCallback(
     async (request: MediaCorpusRequest) => cmsListMediaCorpus(await getIdToken(), request),
@@ -2399,23 +2392,7 @@ function ImageMediaRoute({
           Labels will use category ids until the registry is available.
         </InlineMessage>
       ) : null}
-      {searchParams.get("bin") === "1" ? (
-        <RequireCapability
-          allowed={(principal) => hasCapability(principal, "media.manage")}
-          notice="The recycle bin is not available for your account."
-        >
-          <Suspense fallback={<LoadingIndicator label="Loading the recycle bin" />}>
-            <MediaRecycleBin
-              key={`${audioLibrary}:${user.uid}:${JSON.stringify(principal)}`}
-              getIdToken={getIdToken}
-              categories={categoryRegistry.categories}
-              kind={audioLibrary ? "audio" : "image"}
-              targetId={audioLibrary ? null : searchParams.get("binAsset")}
-            />
-          </Suspense>
-        </RequireCapability>
-      ) : (
-        <MediaLibrarySurface
+      <MediaLibrarySurface
           key={`${audioLibrary}:${user.uid}:${JSON.stringify(principal)}`}
           audioLibrary={audioLibrary}
           principal={principal}
@@ -2432,9 +2409,23 @@ function ImageMediaRoute({
           videoTransferActive={videoTransferActive}
           onDiscardVideo={onDiscardVideo}
         />
-      )}
     </RequireCapability>
   );
+}
+
+/** The bin tab shows for image managers and for anyone who may delete in a loaded video source. */
+function canUseRecycleBin(principal: Principal, sources: readonly MediaSourceSummary[]) {
+  return hasCapability(principal, "media.manage") || sources.some((source) => source.canDelete);
+}
+
+/** Old bin links (`?bin=1` on Images, Audio or a video source) open the recycle bin tab. */
+function legacyRecycleBinPath(route: MediaWorkspaceRoute, search: string): string | null {
+  const params = new URLSearchParams(search);
+  if (params.get("bin") !== "1") return null;
+  if (route.kind === "images") return mediaRecycleBinPath({ show: "images", asset: params.get("binAsset") ?? undefined });
+  if (route.kind === "voiceovers") return mediaRecycleBinPath({ show: "audio" });
+  if (route.kind === "videos") return mediaRecycleBinPath({ show: "videos" });
+  return null;
 }
 
 export function MediaRoute({
@@ -2478,12 +2469,16 @@ export function MediaRoute({
   const [loading, setLoading] = useState(false);
   const [sourcesResolved, setSourcesResolved] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const needsVideoSources = mediaRoute.kind === "videos";
+  const needsVideoSources = mediaRoute.kind === "videos" || mediaRoute.kind === "recycle-bin";
+  // Only image and audio rows in the bin show a category, so only their managers load the registry.
+  const { state: binCategories } = useMediaCategories(
+    mediaRoute.kind === "recycle-bin" && hasCapability(principal, "media.manage"),
+  );
   const routedUploads = useSyncExternalStore(subscribeUploadRouter, uploadRouterSnapshot);
   const uploadWorkHeld = useSyncExternalStore(subscribeUploadBatches, hasUnsavedUploadWork);
-  // The Recycle bin belongs to Images. It opens over a routed upload, whose draft waits in the
-  // upload store until the bin closes.
-  const libraryBinOpen = mediaRoute.kind === "images" && new URLSearchParams(location.search).get("bin") === "1";
+  // The Recycle bin opens over a routed upload, whose draft waits in the upload store until
+  // the bin closes.
+  const libraryBinOpen = mediaRoute.kind === "recycle-bin";
   const routedLibraryShown = routedUploads.librarySession && !libraryBinOpen;
   const [routedVideoActive, setRoutedVideoActive] = useState(false);
   const [routedVideoListRevision, setRoutedVideoListRevision] = useState({ sourceId: "", revision: 0 });
@@ -2564,6 +2559,8 @@ export function MediaRoute({
   if (mediaRoute.kind === "not-found") {
     return <Navigate to={mediaLibraryPath()} replace />;
   }
+  const legacyBinPath = legacyRecycleBinPath(mediaRoute, location.search);
+  if (legacyBinPath) return <Navigate to={legacyBinPath} replace />;
   if (mediaRoute.kind === "images" && !canUseMediaLibrary(principal)) {
     if (new URLSearchParams(location.search).has("asset")) {
       return (
@@ -2581,6 +2578,7 @@ export function MediaRoute({
   const tabs = mediaTabs({
     canUseImages: canUseMediaLibrary(principal),
     canReviewSubmissions: canReviewUgcSubmissions(principal),
+    canUseRecycleBin: canUseRecycleBin(principal, sources),
     sources,
     counts: {
       ...tabCounts.sources,
@@ -2674,7 +2672,15 @@ export function MediaRoute({
             </>
           }
         >
-          {routedLibraryShown && mediaRoute.kind === "images" ? null : mediaRoute.kind === "submissions" ? (
+          {routedLibraryShown && mediaRoute.kind === "images" ? null : mediaRoute.kind === "recycle-bin" ? (
+            <RecycleBin
+              key={`${user.uid}:${principalKey}`}
+              getIdToken={getIdToken}
+              categories={binCategories.categories}
+              canManageImages={hasCapability(principal, "media.manage")}
+              videoSources={sourcesResolved ? sources.filter((item) => item.canDelete) : sourceError ? [] : null}
+            />
+          ) : mediaRoute.kind === "submissions" ? (
             <DeferredMediaSecondarySurface kind="submissions" />
           ) : mediaRoute.kind === "favorites" ? (
             <DeferredMediaSecondarySurface
@@ -2737,6 +2743,7 @@ export function MediaRoute({
         mediaRoute.kind === "collections" ||
         mediaRoute.kind === "voiceovers" ||
         mediaRoute.kind === "submissions" ||
+        mediaRoute.kind === "recycle-bin" ||
         (mediaRoute.kind === "videos" && Boolean(source) && !sourceError && !loading)
       ) ? (
         <RoutedVideoLeaveGuard />

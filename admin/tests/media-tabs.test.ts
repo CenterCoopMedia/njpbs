@@ -31,6 +31,13 @@ describe("media tabs", () => {
     ]);
   });
 
+  it("puts the recycle bin last, apart from the libraries, only for users who may restore", () => {
+    const tabs = mediaTabs({ canUseImages: true, canUseRecycleBin: true, sources });
+    expect(tabs.at(-1)).toEqual({ id: "recycle-bin", label: "Recycle bin", icon: "trash", path: "/media/recycle-bin", end: true });
+    expect(mediaTabs({ canUseImages: true, sources }).some((tab) => tab.id === "recycle-bin")).toBe(false);
+    expect(currentMediaTabId({ kind: "recycle-bin" }, sources)).toBe("recycle-bin");
+  });
+
   it("omits Images without media library access", () => {
     expect(mediaTabs({ canUseImages: false, sources }).map((tab) => tab.id)[0]).toBe("video-library");
   });

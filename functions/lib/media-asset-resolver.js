@@ -72,6 +72,35 @@ async function sourceAccessById({ firestore, actor, refs, registry, authorizeFn 
   return new Map(entries);
 }
 
+/** Names of deleted videos the actor may restore, keyed by canonical ref. Restore needs delete access to the source. */
+async function binnedVideoNames({ firestore, actor, snapshotsByRef, readableRefs, accessBySource, authorizeFn }) {
+  const candidates = readableRefs.flatMap((ref) => {
+    if (ref.backend !== "s3") return [];
+    const snapshot = snapshotsByRef.get(canonicalMediaAssetRef(ref));
+    const stored = snapshot?.exists ? snapshot.data() : null;
+    const source = accessBySource.get(ref.sourceId);
+    if (stored?.lifecycle !== "deleted" || !source || stored.sourceId !== source.id) return [];
+    if (!objectKeyWithinSource(source, stored.objectKey)) return [];
+    const asset = parseSourceMediaAsset(snapshot.id, { ...stored, lifecycle: "active" });
+    return asset ? [{ ref, source, name: asset.name }] : [];
+  });
+  const sources = [...new Map(candidates.map(({ source }) => [source.id, source])).values()];
+  const deletable = new Set();
+  await Promise.all(
+    sources.map(async (source) => {
+      try {
+        await authorizeFn({ firestore, actor, source, operation: "delete", isApprovedActiveAccountFn: alreadyApprovedAccount });
+        deletable.add(source.id);
+      } catch (error) {
+        if (!isMediaSourceDenial(error)) throw error;
+      }
+    }),
+  );
+  return new Map(
+    candidates.filter(({ source }) => deletable.has(source.id)).map(({ ref, name }) => [canonicalMediaAssetRef(ref), name]),
+  );
+}
+
 async function resolveMediaAssets({
   firestore,
   actor,
@@ -105,16 +134,24 @@ async function resolveMediaAssets({
   const snapshotsByRef = new Map(readableRefs.map((ref, index) => [canonicalMediaAssetRef(ref), snapshots[index]]));
   const canViewUsers = hasCapability(actor.principal, "users.view");
   const audioReadAdmitted = isAudioReadAdmitted(actor);
+  const binnedVideos = await binnedVideoNames({ firestore, actor, snapshotsByRef, readableRefs, accessBySource, authorizeFn });
+  const canManageImages = hasCapability(actor.principal, "media.manage");
   const resolved = parsedRefs.map((ref) => {
     const snapshot = snapshotsByRef.get(canonicalMediaAssetRef(ref));
     if (!snapshot?.exists) return { ref, available: false };
     if (ref.backend === "r2") {
       const summary = mediaAssetSummary(snapshot.id, snapshot.data());
-      return summary && mayUseMedia(actor.principal, summary.category, summary.kind, audioReadAdmitted)
-        ? { ref, available: true, summary }
+      if (summary && mayUseMedia(actor.principal, summary.category, summary.kind, audioReadAdmitted))
+        return { ref, available: true, summary };
+      const stored = snapshot.data();
+      // Only a user who may restore it learns that a missing item waits in the recycle bin.
+      return canManageImages && stored?.lifecycle === "tombstoned" && typeof stored.name === "string" && stored.name
+        ? { ref, available: false, binned: { name: stored.name } }
         : { ref, available: false };
     }
     const source = accessBySource.get(ref.sourceId);
+    const binnedName = binnedVideos.get(canonicalMediaAssetRef(ref));
+    if (binnedName) return { ref, available: false, binned: { name: binnedName } };
     const asset = parseSourceMediaAsset(snapshot.id, snapshot.data());
     if (!source || !asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey))
       return { ref, available: false };

@@ -1,20 +1,37 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MediaRecycleBin, removalCountdown } from "../src/components/MediaRecycleBin";
+import { deletedOnText, RecycleBin, removalText, type RecycleBinVideoSource } from "../src/components/media/RecycleBin";
 import { HttpError, type BinnedMediaAsset } from "../src/lib/functions";
-import { spoken } from "./helpers/announcement";
+import type { BinnedVideo, BinnedVideoPage } from "../src/lib/source-media";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), restore: vi.fn(), purge: vi.fn(), token: vi.fn() }));
-vi.mock("../src/lib/functions", async original => ({
-  ...await original<typeof import("../src/lib/functions")>(),
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  restore: vi.fn(),
+  purge: vi.fn(),
+  listVideos: vi.fn(),
+  restoreVideo: vi.fn(),
+  videoUsage: vi.fn(),
+  token: vi.fn(),
+}));
+vi.mock("../src/lib/functions", async (original) => ({
+  ...(await original<typeof import("../src/lib/functions")>()),
   cmsListBinnedMedia: mocks.list,
   cmsRestoreMedia: mocks.restore,
   cmsPurgeBinnedImage: mocks.purge,
 }));
+vi.mock("../src/lib/source-media", async (original) => ({
+  ...(await original<typeof import("../src/lib/source-media")>()),
+  listBinnedVideos: mocks.listVideos,
+  restoreBinnedVideo: mocks.restoreVideo,
+  listBinnedVideoUsage: mocks.videoUsage,
+}));
 
 const now = Date.parse("2026-09-25T12:00:00Z");
-function asset(id = "photo", days = 2): BinnedMediaAsset {
+const day = 86_400_000;
+const library: RecycleBinVideoSource = { id: "video-library", label: "Videos" };
+
+function asset(id: string, deletedDaysAgo: number, overrides: Partial<BinnedMediaAsset> = {}): BinnedMediaAsset {
   return {
     id, name: id, originalName: `${id}.png`, category: "news", categories: ["news"], tags: [],
     description: null, altText: null, license: null, credit: null, mimeType: "image/png", kind: "image",
@@ -22,224 +39,254 @@ function asset(id = "photo", days = 2): BinnedMediaAsset {
     thumbnails: [{ url: `https://media.example/${id}-thumb.webp`, width: 96, height: 96 }],
     lifecycle: "tombstoned", version: 2, etag: `"media.${id}.2"`,
     createdAt: null, createdBy: null, updatedAt: null, updatedBy: null,
-    purgeAfter: new Date(now + days * 86_400_000).toISOString(), tombstonedAt: "2026-09-24T12:00:00Z", tombstonedByName: "Pat Editor",
+    purgeAfter: new Date(now - deletedDaysAgo * day + 30 * day).toISOString(),
+    tombstonedAt: new Date(now - deletedDaysAgo * day).toISOString(),
+    tombstonedByName: "Pat Editor",
+    ...overrides,
   };
+}
+function video(id: string, deletedDaysAgo: number): BinnedVideo {
+  return { id, name: id, version: 3, deletedAt: new Date(now - deletedDaysAgo * day).toISOString() };
 }
 function page(records: BinnedMediaAsset[], current = 1, pageCount = 1) {
   return { success: true, records, total: records.length, page: current, pageCount };
 }
-function open(targetId?: string) {
-  return render(<MemoryRouter><MediaRecycleBin getIdToken={mocks.token} categories={[]} targetId={targetId} /></MemoryRouter>);
+function bins({
+  images = [] as BinnedMediaAsset[],
+  audio = [] as BinnedMediaAsset[],
+  videos = [] as BinnedVideoPage[],
+  canDeletePermanently = false,
+} = {}) {
+  mocks.list.mockImplementation(async (_token: string, body: { kind?: string }) =>
+    body.kind === "audio" ? page(audio) : { ...page(images), canDeletePermanently },
+  );
+  mocks.listVideos.mockImplementation(async (_token: string, _source: string, cursor?: string) =>
+    videos[cursor ? Number(cursor) : 0] ?? { records: [], nextCursor: null },
+  );
 }
+function open(search = "", { canManageImages = true, videoSources = [library] as RecycleBinVideoSource[] | null } = {}) {
+  return render(
+    <MemoryRouter initialEntries={[`/media/recycle-bin${search}`]}>
+      <RecycleBin getIdToken={mocks.token} categories={[{ id: "news", label: "News" }]} canManageImages={canManageImages} videoSources={videoSources} />
+    </MemoryRouter>,
+  );
+}
+async function rowNames() {
+  const table = await screen.findByRole("table");
+  return within(table).getAllByRole("row").slice(1).map((row) => row.getAttribute("aria-label"));
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(Date, "now").mockReturnValue(now);
   mocks.token.mockResolvedValue("token");
-  mocks.list.mockResolvedValue(page([asset()]));
   mocks.restore.mockResolvedValue({ success: true });
+  mocks.restoreVideo.mockResolvedValue({});
+  mocks.videoUsage.mockResolvedValue({ items: [], nextCursor: null, incomplete: false });
+  bins();
 });
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
-
-describe("removal countdown", () => {
-  it.each([
-    [30 * 86_400_000, "Removed in 30 days"],
-    [86_400_001, "Removed in 2 days"],
-    [86_400_000, "Removed in 1 day"],
-    [1, "Removed in 1 day"], [0, "Due for removal"], [-1, "Due for removal"],
-  ])("handles %i milliseconds left", (remaining, expected) => {
-    expect(removalCountdown(new Date(now + remaining).toISOString(), now)).toBe(expected);
-  });
-  it("does not show NaN for a missing deadline", () => expect(removalCountdown("", now)).toBe("Removal date unavailable"));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
-describe("image recycle bin", () => {
-  it("lists thumbnails, deletion details and deadlines in ascending order", async () => {
-    mocks.list.mockResolvedValue(page([asset("later", 30), asset("sooner", 1)]));
-    open();
-    const list = await screen.findByRole("list", { name: "Binned images" });
-    const rows = within(list).getAllByRole("listitem");
-    expect(rows.map(row => row.getAttribute("aria-label"))).toEqual(["sooner", "later"]);
-    expect(within(rows[0]).getByText("news")).toBeVisible();
-    expect(within(rows[0]).getByText("Pat Editor")).toBeVisible();
-    expect(rows[0].querySelector("time")).toHaveAttribute("datetime", "2026-09-24T12:00:00Z");
-    expect(rows[0].querySelector("img")).toHaveAttribute("src", "https://media.example/sooner-thumb.webp");
-    expect(within(rows[0]).getByText("Removed in 1 day")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Back to Images" })).toHaveAttribute("href", "/media/images");
+describe("removal text", () => {
+  it("counts image days and keeps videos and audio until restored", () => {
+    const image = { key: "image:a", kind: "image" as const, name: "a", deletedAt: "", asset: asset("a", 28) };
+    expect(removalText(image, now)).toBe("2 days");
+    expect(removalText({ ...image, asset: asset("a", 29) }, now)).toBe("1 day");
+    expect(removalText({ ...image, asset: asset("a", 31) }, now)).toBe("Due for removal");
+    expect(removalText({ ...image, asset: asset("a", 1, { purgeAfter: null }) }, now)).toBe("Date unavailable");
+    expect(removalText({ ...image, asset: asset("a", 1, { lifecycle: "purging" }) }, now)).toBe("Being removed");
+    expect(removalText({ ...image, kind: "audio" }, now)).toBe("Kept until restored");
+    expect(removalText({ key: "v", kind: "video", name: "v", deletedAt: "", asset: video("v", 1), source: library }, now)).toBe(
+      "Kept until restored",
+    );
   });
-  it.each([null, "", "   "])("uses a neutral deletion actor for %s", async name => {
-    mocks.list.mockResolvedValue(page([{ ...asset(), ...{ tombstonedBy: "private-uid" }, tombstonedByName: name }]));
-    open();
-    expect(await screen.findByText("A staff member")).toBeVisible();
-    expect(screen.queryByText("private-uid")).not.toBeInTheDocument();
-  });
-  it("announces the busy restore state and clears success on refresh", async () => {
-    let finish!: () => void;
-    mocks.restore.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
-    open();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore photo" }));
-    expect(await screen.findByRole("button", { name: "Restoring photo" })).toBeDisabled();
-    await act(async () => finish());
-    await waitFor(() => expect(spoken()).toContain("Restored"));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh bin" }));
-    await screen.findByRole("button", { name: "Restore photo" });
-    expect(spoken()).toBe("");
-  });
-  it("clears success when paging or changing the target list", async () => {
-    mocks.list.mockResolvedValue(page([asset()], 1, 2));
-    const view = open();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore photo" }));
-    await waitFor(() => expect(spoken()).not.toBe(""));
-    await screen.findByRole("button", { name: "Next bin page" });
-    mocks.list.mockResolvedValue(page([asset("next")], 2, 2));
-    fireEvent.click(screen.getByRole("button", { name: "Next bin page" }));
-    const restoreNext = await screen.findByRole("button", { name: "Restore next" });
-    expect(spoken()).toBe("");
-    fireEvent.click(restoreNext);
-    await waitFor(() => expect(spoken()).not.toBe(""));
-    await screen.findByRole("button", { name: "Restore next" });
-    view.rerender(<MemoryRouter><MediaRecycleBin getIdToken={mocks.token} categories={[]} targetId="next" /></MemoryRouter>);
-    await screen.findByRole("button", { name: "Restore next" });
-    expect(spoken()).toBe("");
-  });
-  it("shows no action for an image being removed", async () => {
-    mocks.list.mockResolvedValue({ ...page([{ ...asset(), lifecycle: "purging" }]), canDeletePermanently: true });
-    open();
-    expect(await screen.findByText("Being removed")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Restore / })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Delete.*permanently/ })).not.toBeInTheDocument();
-  });
-  it("offers permanent deletion only with delegation and confirms the selected version", async () => {
-    const selected = asset("first");
-    const neighbor = asset("second");
-    mocks.list.mockResolvedValue(page([selected, neighbor]));
-    open();
-    await screen.findByRole("button", { name: "Restore first" });
-    expect(screen.queryByRole("button", { name: "Delete first permanently" })).not.toBeInTheDocument();
-    mocks.list.mockResolvedValue({ ...page([selected, neighbor]), canDeletePermanently: true });
-    fireEvent.click(screen.getByRole("button", { name: "Refresh bin" }));
-    const deleteFirst = await screen.findByRole("button", { name: "Delete first permanently" });
-    fireEvent.click(deleteFirst);
-    const confirm = await screen.findByRole("group", { name: "Confirm permanent deletion of first" });
-    expect(confirm).toHaveFocus();
-    fireEvent.click(within(confirm).getByRole("button", { name: "Keep image" }));
-    await waitFor(() => expect(deleteFirst).toHaveFocus());
-    expect(mocks.purge).not.toHaveBeenCalled();
+});
 
-    mocks.purge.mockResolvedValue({ success: true, outcome: "purged" });
-    mocks.list.mockResolvedValue({ ...page([neighbor]), canDeletePermanently: true });
-    fireEvent.click(deleteFirst);
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm permanent deletion" }));
-    await waitFor(() => expect(spoken()).toContain("Permanently deleted"));
-    expect(mocks.purge).toHaveBeenCalledExactlyOnceWith("token", selected);
-    expect(await screen.findByRole("button", { name: "Restore second" })).toBeEnabled();
-    expect(screen.queryByRole("listitem", { name: "first" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Recycle bin" })).toHaveFocus();
+describe("deleted date", () => {
+  it("uses newsroom month style", () => {
+    expect(deletedOnText("2026-09-14T19:02:00")).toBe("Sept. 14, 7:02 PM");
+    expect(deletedOnText("2026-03-02T09:05:00")).toBe("March 2, 9:05 AM");
+    expect(deletedOnText("")).toBe("Unknown");
   });
-  it("says when a confirmed deletion will finish later and keeps Restore", async () => {
-    const row = asset();
-    mocks.list.mockResolvedValue({ ...page([row]), canDeletePermanently: true });
+});
+
+describe("recycle bin", () => {
+  it("merges images, videos and audio newest first with who deleted each and when", async () => {
+    bins({
+      images: [asset("old-image", 9), asset("new-image", 1, { tombstonedByName: null })],
+      audio: [asset("voice", 3, { kind: "audio" })],
+      videos: [{ records: [video("clip", 2)], nextCursor: null }],
+    });
     open();
-    fireEvent.click(await screen.findByRole("button", { name: "Delete photo permanently" }));
-    mocks.purge.mockResolvedValue({ success: true, outcome: "scheduled" });
-    mocks.list.mockResolvedValue({ ...page([asset("photo", 0)]), canDeletePermanently: true });
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm permanent deletion" }));
-    await waitFor(() => expect(spoken()).toContain("“photo” will be deleted permanently once nothing on the site uses it, usually within a day. Until then you can still restore it."));
-    expect(await screen.findByText("Due for removal")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Restore photo" })).toBeEnabled();
+    expect(await rowNames()).toEqual(["new-image", "clip", "voice", "old-image"]);
+    const newest = screen.getByRole("row", { name: "new-image" });
+    expect(within(newest).getByText("A staff member")).toBeInTheDocument();
+    expect(within(newest).getByText("29 days")).toBeInTheDocument();
+    expect(within(newest).getByText("Image · News")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: "clip" })).getByText("Kept until restored")).toBeInTheDocument();
+    expect(screen.getByText("4 items · newest first")).toBeInTheDocument();
+    expect(mocks.list).toHaveBeenCalledWith("token", { page: 1, pageSize: 100 }, expect.any(AbortSignal));
+    expect(mocks.listVideos).toHaveBeenCalledWith("token", "video-library", undefined, expect.any(AbortSignal));
   });
-  it("restores using the listed asset and announces success with stable focus", async () => {
-    const row = asset();
+
+  it("filters by type and by the search in the address", async () => {
+    bins({
+      images: [asset("harbor-photo", 1)],
+      audio: [asset("harbor-voice", 2, { kind: "audio" })],
+      videos: [{ records: [video("storm", 3)], nextCursor: null }],
+    });
+    open("?q=harbor");
+    expect(await rowNames()).toEqual(["harbor-photo", "harbor-voice"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Audio" }));
+    expect(await rowNames()).toEqual(["harbor-voice"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Videos" }));
+    expect(await screen.findByText("Nothing in the recycle bin matches this search")).toBeInTheDocument();
+  });
+
+  it("shows only the types the user may restore", async () => {
+    bins({ videos: [{ records: [video("clip", 1)], nextCursor: null }] });
+    open("", { canManageImages: false });
+    expect(await rowNames()).toEqual(["clip"]);
+    expect(mocks.list).not.toHaveBeenCalled();
+    expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+  });
+
+  it("waits for video sources before the first read", async () => {
+    const view = open("", { videoSources: null });
+    expect(screen.getByLabelText("Loading the recycle bin")).toBeInTheDocument();
+    expect(mocks.list).not.toHaveBeenCalled();
+    view.rerender(
+      <MemoryRouter initialEntries={["/media/recycle-bin"]}>
+        <RecycleBin getIdToken={mocks.token} categories={[]} canManageImages videoSources={[]} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("The recycle bin is empty")).toBeInTheDocument();
+  });
+
+  it("keeps the merged order across video pages until Show more", async () => {
+    bins({
+      images: [asset("old-image", 10)],
+      videos: [
+        { records: [video("clip-1", 1), video("clip-2", 2)], nextCursor: "1" },
+        { records: [video("clip-3", 20)], nextCursor: null },
+      ],
+    });
+    open();
+    expect(await rowNames()).toEqual(["clip-1", "clip-2"]);
+    expect(screen.getByText("2 items so far · newest first")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(async () => expect(await rowNames()).toEqual(["clip-1", "clip-2", "old-image", "clip-3"]));
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("restores an image once on a double click and removes its row", async () => {
+    bins({ images: [asset("photo", 1)] });
+    let finish!: (value: unknown) => void;
+    mocks.restore.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    open();
+    const button = await screen.findByRole("button", { name: "Restore photo" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Restoring photo" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Restoring photo" }));
+    await act(async () => finish({ success: true }));
+    expect(mocks.restore).toHaveBeenCalledTimes(1);
+    expect(mocks.restore).toHaveBeenCalledWith("token", expect.objectContaining({ id: "photo", etag: '"media.photo.2"' }));
+    expect(await screen.findByText("Restored “photo” to Images.")).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: "photo" })).toBeNull();
+  });
+
+  it("restores two items at once, each with its own version check", async () => {
+    bins({ images: [asset("photo", 1)], videos: [{ records: [video("clip", 2)], nextCursor: null }] });
+    const pending: ((value: unknown) => void)[] = [];
+    mocks.restore.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    mocks.restoreVideo.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore clip" }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(mocks.restoreVideo).toHaveBeenCalledWith("token", "video-library", expect.objectContaining({ id: "clip", version: 3 }));
+    await act(async () => pending.forEach((resolve) => resolve({})));
+    await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+    expect(screen.getByText("The recycle bin is empty")).toBeInTheDocument();
+  });
+
+  it("reports an item someone else restored first", async () => {
+    bins({ images: [asset("photo", 1)] });
     open();
     const restore = await screen.findByRole("button", { name: "Restore photo" });
-    restore.focus();
-    expect(restore).toHaveFocus();
-    expect(restore.tagName).toBe("BUTTON"); // Native Enter/Space activation, no custom keyboard handler.
-    mocks.list.mockResolvedValue(page([]));
+    bins();
+    mocks.restore.mockRejectedValue(new HttpError(412, "This media asset changed since you opened it."));
     fireEvent.click(restore);
-    await waitFor(() => expect(spoken()).toContain("Restored “photo” to the image library."));
-    expect(mocks.restore).toHaveBeenCalledWith("token", row);
-    expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Recycle bin" })).toHaveFocus();
+    expect(
+      await screen.findByText("“photo” is no longer in the recycle bin. Someone else may have restored it."),
+    ).toBeInTheDocument();
+    expect(mocks.list).toHaveBeenCalledTimes(4);
   });
-  it.each([
-    [409, "This image is being removed or has already been removed.", "being removed or has already been removed"],
-    [409, "Restore the image's primary and assigned categories before restoring this image.", "Restore the image's primary and assigned categories"],
-    [409, "The active media library is full.", "active media library is full"],
-    [412, "This media asset changed since you opened it. Reload before saving.", "Use Refresh bin"],
-    [409, "The stored media object cannot be verified.", "stored media object cannot be verified"],
-    [404, "Not found", "Not found"],
-  ])("explains a %i restore refusal: %s", async (status, message, expected) => {
-    mocks.restore.mockRejectedValue(new HttpError(status, message));
+
+  it("keeps a row and shows the refusal when a version conflict leaves it in the bin", async () => {
+    bins({ videos: [{ records: [video("clip", 1)], nextCursor: null }] });
+    mocks.restoreVideo.mockRejectedValue(new HttpError(409, "This video changed. Reload and try again."));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore clip" }));
+    expect(await screen.findByText("This video changed. Reload and try again.")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "clip" })).toBeInTheDocument();
+    expect(mocks.listVideos).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a permission refusal without reloading", async () => {
+    bins({ images: [asset("photo", 1)] });
+    mocks.restore.mockRejectedValue(new HttpError(403, "Your role cannot restore media."));
     open();
     fireEvent.click(await screen.findByRole("button", { name: "Restore photo" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
-    if (status === 412) expect(screen.getByRole("alert").textContent?.match(/refresh/gi)).toHaveLength(1);
-    expect(screen.queryByText(/Restored “/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh bin" })).toBeEnabled();
-  });
-  it("loads only on mount, reports load errors and allows retry", async () => {
-    mocks.list.mockRejectedValueOnce(new Error("Connection failed"));
-    open();
-    expect(screen.getByText("Loading recycle bin")).toBeVisible();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Connection failed");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh bin" }));
-    expect(await screen.findByRole("button", { name: "Restore photo" })).toBeVisible();
+    expect(await screen.findByText("Your role cannot restore media.")).toBeInTheDocument();
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
-  it("locates and focuses a duplicate on a later page, then allows paging back", async () => {
-    mocks.list.mockResolvedValueOnce(page([asset("other")], 1, 2)).mockResolvedValueOnce(page([asset()], 2, 2)).mockResolvedValue(page([asset("other")], 1, 2));
-    open("photo");
-    expect(await screen.findByRole("button", { name: "Restore photo" })).toBeVisible();
-    await waitFor(() => expect(screen.getByRole("listitem", { name: "photo" })).toHaveFocus());
-    expect(mocks.list).toHaveBeenNthCalledWith(2, "token", { page: 2 }, expect.any(AbortSignal));
-    fireEvent.click(screen.getByRole("button", { name: "Previous bin page" }));
-    expect(await screen.findByRole("button", { name: "Restore other" })).toBeVisible();
-    expect(mocks.list).toHaveBeenCalledTimes(3);
+
+  it("focuses the item an upload conflict points at, or says it is gone", async () => {
+    bins({ images: [asset("photo", 1), asset("binned-image", 2)] });
+    open("?show=images&asset=binned-image");
+    const row = await screen.findByRole("row", { name: "binned-image" });
+    await waitFor(() => expect(row).toHaveFocus());
   });
-  it("explains an unavailable duplicate without claiming it can be restored", async () => {
-    mocks.list.mockResolvedValueOnce(page([asset("first")], 1, 2)).mockResolvedValueOnce(page([asset("last")], 2, 2));
-    open("missing");
-    expect(await screen.findByText(/The matching image is no longer in this bin/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Restore first" })).toBeVisible();
-    expect(screen.getByText("Page 1 of 2")).toBeVisible();
+
+  it("says when the pointed item is no longer in the bin", async () => {
+    bins({ images: [asset("photo", 1)] });
+    open("?asset=missing");
+    expect(await screen.findByText("The matching item is no longer in the recycle bin.")).toBeInTheDocument();
   });
-  it("keeps focus on the heading after restoring another row beside a duplicate target", async () => {
-    mocks.list.mockResolvedValue(page([asset("target"), asset("other")]));
-    open("target");
-    await screen.findByRole("button", { name: "Restore other" });
-    expect(screen.getByRole("listitem", { name: "target" })).toHaveFocus();
-    mocks.list.mockResolvedValue(page([asset("target")]));
-    fireEvent.click(screen.getByRole("button", { name: "Restore other" }));
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Recycle bin" })).toHaveFocus());
-  });
-  it("uses the server's clamped page after restoring the last row on the last page", async () => {
-    mocks.list.mockResolvedValueOnce(page([asset("first")], 1, 2)).mockResolvedValueOnce(page([asset("last")], 2, 2)).mockResolvedValue(page([asset("first")], 1, 1));
-    open("last");
-    fireEvent.click(await screen.findByRole("button", { name: "Restore last" }));
-    expect(await screen.findByRole("button", { name: "Restore first" })).toBeVisible();
-    expect(mocks.list).toHaveBeenNthCalledWith(3, "token", { page: 2 }, expect.any(AbortSignal));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh bin" }));
-    await waitFor(() => expect(mocks.list).toHaveBeenNthCalledWith(4, "token", { page: 1 }, expect.any(AbortSignal)));
-  });
-  it("clears a refusal when refreshing the image's current state", async () => {
-    mocks.restore.mockRejectedValue(new HttpError(409, "This image is being removed or has already been removed."));
+
+  it("confirms a permanent image deletion before calling the server", async () => {
+    bins({ images: [asset("photo", 1)], canDeletePermanently: true });
+    mocks.purge.mockResolvedValue({ success: true, outcome: "scheduled" });
     open();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore photo" }));
-    await screen.findByRole("alert");
-    mocks.list.mockResolvedValue(page([{ ...asset(), lifecycle: "purging" }]));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh bin" }));
-    expect(await screen.findByText("Being removed")).toBeVisible();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Restore photo" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete photo permanently" }));
+    const confirm = screen.getByRole("group", { name: "Confirm permanent deletion of photo" });
+    await waitFor(() => expect(confirm).toHaveFocus());
+    fireEvent.click(within(confirm).getByRole("button", { name: "Keep image" }));
+    expect(mocks.purge).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo permanently" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm permanent deletion" }));
+    expect(await screen.findByText(/will be deleted permanently once nothing on the site uses it/)).toBeInTheDocument();
+    expect(mocks.purge).toHaveBeenCalledTimes(1);
   });
-  it("updates the countdown without another list request", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const view = open();
-    await act(async () => {});
-    vi.mocked(Date.now).mockReturnValue(now + 86_400_000);
-    act(() => { vi.advanceTimersByTime(60_000); });
-    expect(within(view.container).getByText("Removed in 1 day")).toBeVisible();
-    expect(mocks.list).toHaveBeenCalledTimes(1);
+
+  it("hides restore for an image being removed", async () => {
+    bins({ images: [asset("photo", 1, { lifecycle: "purging" })] });
+    open();
+    const row = await screen.findByRole("row", { name: "photo" });
+    expect(within(row).getByText("Being removed")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /Restore/ })).toBeNull();
+  });
+
+  it("offers a retry when the bin cannot load", async () => {
+    mocks.list.mockRejectedValueOnce(new Error("Network down"));
+    open();
+    expect(await screen.findByText("Network down")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("The recycle bin is empty")).toBeInTheDocument();
   });
 });

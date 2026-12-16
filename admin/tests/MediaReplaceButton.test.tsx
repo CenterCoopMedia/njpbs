@@ -102,15 +102,14 @@ describe("MediaReplaceButton", () => {
     replace.mockRejectedValue(new HttpError(409, "This file is already in the media library.", { duplicateAssetId: "unavailable-image" }));
     vi.mocked(cmsListMedia).mockResolvedValue({ success: true, records: [], total: 0, allCount: 0, page: 1, pageCount: 0, categoryCounts: {}, kindCounts: { image: 0, document: 0 } });
     const onBusyChange = vi.fn();
-    show({ onBusyChange, principal: { id: "staff", grants: [{ role: canOpenBin ? "editor" : "contributor", sections: ["news"], registeredMediaSections: ["news"] }] },
-      librarySearch: "category=news&q=studio&binAsset=old-pointer" }); choose();
+    show({ onBusyChange, principal: { id: "staff", grants: [{ role: canOpenBin ? "editor" : "contributor", sections: ["news"], registeredMediaSections: ["news"] }] } }); choose();
     fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
     await waitFor(() => expect(onBusyChange.mock.calls).toEqual([[true], [false]]));
     expect(screen.getByRole("alert")).toHaveTextContent("The matching image may be in the Recycle bin.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     if (canOpenBin) {
       const link = screen.getByRole("link", { name: "Find it in the Recycle bin" });
-      const target = "/media/images?category=news&q=studio&bin=1&binAsset=unavailable-image";
+      const target = "/media/recycle-bin?show=images&asset=unavailable-image";
       expect(link).toHaveAttribute("href", target);
       fireEvent.click(link);
       expect(screen.getByLabelText("Current location")).toHaveTextContent(target);
@@ -138,7 +137,7 @@ describe("MediaReplaceButton", () => {
     await act(async () => finish({ success: true, records: [], total: 0, allCount: 0, page: 1, pageCount: 0, categoryCounts: {}, kindCounts: { image: 0, document: 0 } }));
     expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
     fireEvent.click(screen.getByRole("link", { name: "Find it in the Recycle bin" }));
-    expect(screen.getByLabelText("Current location")).toHaveTextContent("/media/images?bin=1&binAsset=binned-image");
+    expect(screen.getByLabelText("Current location")).toHaveTextContent("/media/recycle-bin?show=images&asset=binned-image");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

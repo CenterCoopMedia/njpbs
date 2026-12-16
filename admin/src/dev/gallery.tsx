@@ -49,6 +49,7 @@ import {
 import { MediaToolbarSpecimen } from "./MediaToolbarSpecimen";
 import { MediaTabsSpecimen } from "./MediaTabsSpecimen";
 import { MediaTabs } from "../components/media/MediaTabs";
+import { RecycleBin } from "../components/media/RecycleBin";
 import { mediaTabs } from "../lib/media-tabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { MediaToolbarPartsSpecimen } from "./MediaToolbarPartsSpecimen";
@@ -2007,6 +2008,8 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
   const panel =
     tab === "videos" ? (
       <SourceMediaLibrary principal={editor} userId="gallery" source={source} getIdToken={getIdToken} />
+    ) : tab === "recycle-bin" ? (
+      <RecycleBin getIdToken={getIdToken} categories={GALLERY_MEDIA_CATEGORIES} canManageImages videoSources={[source]} />
     ) : tab === "favorites" ? (
       <MediaFavoritesLibrary
         principal={editor}
@@ -2046,6 +2049,8 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
         <MediaTabs
           tabs={mediaTabs({
             canUseImages: true,
+            // Existing media specimens keep their tab strip; the bin specimens add the bin tab.
+            canUseRecycleBin: tab === "recycle-bin" || new URLSearchParams(window.location.search).has("binTab"),
             sources: [source],
             counts: { images: 3, voiceovers: 2, favorites: 4 },
           })}
@@ -2831,7 +2836,22 @@ const GALLERY_FAVORITES_PAGE: MediaFavoritePage = {
   nextCursor: null,
   hasMore: false,
 };
-const galleryFavorites = async () => GALLERY_FAVORITES_PAGE;
+// ?favorites=binned adds a favorite whose video waits in the recycle bin.
+const galleryFavorites = async () =>
+  new URLSearchParams(window.location.search).get("favorites") === "binned"
+    ? {
+        ...GALLERY_FAVORITES_PAGE,
+        records: [
+          ...GALLERY_FAVORITES_PAGE.records,
+          {
+            ref: { backend: "s3" as const, sourceId: "archive", id: "binned-shore-erosion" },
+            createdAt: "2026-08-20T08:00:00.000Z",
+            available: false as const,
+            binned: { name: "Shore erosion b-roll, Sea Bright" },
+          },
+        ],
+      }
+    : GALLERY_FAVORITES_PAGE;
 const galleryFavoriteSources = async () => ({
   success: true as const,
   sources: [

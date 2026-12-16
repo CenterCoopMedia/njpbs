@@ -444,3 +444,20 @@
     outline-offset: -2px;
   }
 }
+
+/* A favorite whose item is in the recycle bin links to it there. */
+.media-row-restore {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cms-control-height);
+  padding: 0 var(--cms-space-2);
+  border-radius: var(--cms-radius-control);
+  color: var(--cms-link, var(--cms-brand-ink));
+  font-size: var(--cms-font-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.favorite-media-unavailable > .media-row-restore {
+  justify-self: start;
+  padding: 0;
+}

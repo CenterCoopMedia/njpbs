@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "One recycle bin for images, videos and audio",
+  "body": "The Media library has one Recycle bin, the last tab in the tab row. It lists deleted images, videos and audio together, newest first, with who deleted each item, when, how long it stays and where it is used. Show All, Videos, Images or Audio, or search by name, and restore with one click. Images are still removed for good 30 days after they were deleted; videos and audio stay until someone restores them. A favorite whose item is in the recycle bin now shows its name with a Restore link instead of \"Unavailable favorite\".",
+  "prs": []
+}

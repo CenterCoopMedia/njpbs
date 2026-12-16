@@ -2394,17 +2394,17 @@ describe("private video library", () => {
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
   });
 
-  it("opens the image recycle bin without stopping a routed video", async () => {
+  it("opens the recycle bin without stopping a routed video", async () => {
     const onDiscardVideo = vi.fn();
     const router = createMemoryRouter([
       { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={source} getIdToken={getIdToken}
         routedVideoActive onDiscardVideo={onDiscardVideo} /> },
-      { path: "/media/images", element: <h1>Recycle bin</h1> },
+      { path: "/media/recycle-bin", element: <h1>Recycle bin</h1> },
     ], { initialEntries: ["/media/videos"] });
     render(<RouterProvider router={router} />);
     await screen.findByRole("button", { name: card("News update") });
 
-    await act(async () => { await router.navigate("/media/images?bin=1"); });
+    await act(async () => { await router.navigate("/media/recycle-bin"); });
 
     expect(await screen.findByRole("heading", { name: "Recycle bin" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();

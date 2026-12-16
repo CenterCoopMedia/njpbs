@@ -220,7 +220,7 @@ describe("MediaUploadForm batch queue", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Batch license default" }), { target: { value: "Owned" } });
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
     const pointer = await screen.findByRole("link", { name: "Find it in the Recycle bin" });
-    expect(pointer).toHaveAttribute("href", "/media/images?q=harbor&category=news&bin=1&binAsset=binned-image");
+    expect(pointer).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
     pointer.focus();
     expect(pointer).toHaveFocus();
     expect(screen.getByRole("alert")).toHaveTextContent("may be in the Recycle bin");

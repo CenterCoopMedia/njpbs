@@ -207,6 +207,29 @@ describe("MediaFavoritesLibrary", () => {
     expect(unavailable).toHaveAttribute("aria-selected", "true");
   });
 
+  it("shows a favorite in the recycle bin by name with a Restore link to it", async () => {
+    mocks.list.mockResolvedValueOnce({ success: true, records: [
+      { ref: { backend: "s3", sourceId: "archive", id: "binned-clip" }, createdAt: "2026-09-22T10:00:00.000Z", available: false,
+        binned: { name: "Storm surge b-roll" } },
+      { ref: { backend: "r2", id: "binned-photo" }, createdAt: "2026-09-22T09:00:00.000Z", available: false,
+        binned: { name: "Harbor at dusk" } },
+    ], nextCursor: null, hasMore: false });
+    for (const layout of ["list", "grid"]) {
+      localStorage.setItem(mediaDisplayStorageKey("favorites"), JSON.stringify({ layout }));
+      const view = renderLibrary();
+      const restore = await screen.findByRole("link", { name: "Restore Storm surge b-roll from the recycle bin" });
+      expect(restore).toHaveAttribute("href", "/media/recycle-bin?show=videos&asset=binned-clip");
+      expect(screen.getByRole("link", { name: "Restore Harbor at dusk from the recycle bin" }))
+        .toHaveAttribute("href", "/media/recycle-bin?asset=binned-photo");
+      expect(screen.getAllByText("In the recycle bin")).toHaveLength(2);
+      expect(screen.getByRole("checkbox", { name: "Select Storm surge b-roll" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Remove from favorites: Storm surge b-roll" })).toBeInTheDocument();
+      expect(screen.queryByText("Unavailable favorite")).toBeNull();
+      view.unmount();
+      mocks.list.mockResolvedValueOnce(await mocks.list.mock.results[0]!.value);
+    }
+  });
+
   it("steps Quick Look across backends and reads a ready video poster only on demand", async () => {
     mocks.list.mockResolvedValueOnce({ success: true, records: [
       { ref: { backend: "r2", id: "same-id" }, createdAt: r2Asset.createdAt, available: true, asset: r2Asset },

@@ -1,0 +1,136 @@
+.recycle-bin {
+  /* The first paint reserves the table's opening height so the list does not push the page. */
+  min-height: 320px;
+}
+
+.recycle-bin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-3);
+  width: 100%;
+}
+
+.recycle-bin-toolbar .media-search-field {
+  margin-left: auto;
+}
+
+.recycle-bin-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cms-space-2) var(--cms-space-4);
+  margin: 0 0 var(--cms-space-3);
+  color: var(--cms-ink);
+  font-size: var(--cms-font-control);
+  font-weight: 600;
+}
+
+.recycle-bin-hint {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+  font-weight: 400;
+}
+
+.recycle-bin-scroll {
+  overflow-x: auto;
+}
+
+.recycle-bin-table {
+  width: 100%;
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-collapse: collapse;
+  background: var(--cms-surface-content);
+  font-size: var(--cms-font-control);
+}
+
+.recycle-bin-table th,
+.recycle-bin-table td {
+  padding: var(--cms-space-2) var(--cms-space-3);
+  border-bottom: var(--cms-border-width) solid var(--cms-line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.recycle-bin-table th {
+  background: var(--cms-surface-chrome);
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+  font-weight: 600;
+}
+
+.recycle-bin-table tr[data-target] {
+  outline: 2px solid var(--cms-brand);
+  outline-offset: -2px;
+}
+
+.recycle-bin-item {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
+  min-width: 14rem;
+}
+
+.recycle-bin-item > span:last-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.recycle-bin-item img,
+.recycle-bin-thumb {
+  flex: none;
+  width: 96px;
+  height: 54px;
+  border-radius: var(--cms-radius-small);
+  object-fit: cover;
+  background: var(--cms-surface-chrome);
+}
+
+.recycle-bin-thumb {
+  display: grid;
+  place-items: center;
+  color: var(--cms-ink-muted);
+}
+
+.recycle-bin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cms-space-2);
+}
+
+.recycle-bin-usage ul {
+  margin: var(--cms-space-2) 0;
+  padding-left: var(--cms-space-4);
+}
+
+.recycle-bin-usage p {
+  margin: var(--cms-space-2) 0;
+}
+
+.recycle-bin-confirm p {
+  margin: 0 0 var(--cms-space-2);
+}
+
+.recycle-bin-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--cms-space-4);
+}
+
+/* Phones drop the Deleted by column, as in the prototype. */
+@media (max-width: 640px) {
+  .recycle-bin-wide {
+    display: none;
+  }
+
+  .recycle-bin-item {
+    min-width: 10rem;
+  }
+
+  .recycle-bin-item img,
+  .recycle-bin-thumb {
+    width: 64px;
+    height: 36px;
+  }
+}

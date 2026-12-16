@@ -72,7 +72,7 @@ export function MediaTabs({ currentId, tabs }: MediaTabsProps) {
           return (
             <Link
               aria-current={current ? "page" : undefined}
-              className="media-tab"
+              className={tab.end ? "media-tab media-tab-end" : "media-tab"}
               key={tab.id}
               onClick={(event) => {
                 // Only a plain click on the page already shown does nothing, so its query stays.

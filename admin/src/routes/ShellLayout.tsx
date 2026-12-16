@@ -342,7 +342,9 @@ function ShellLayoutContents() {
               ? "Audio"
               : mediaPath.kind === "submissions"
                 ? "Public submissions"
-                : "Media library";
+                : mediaPath.kind === "recycle-bin"
+                  ? "Recycle bin"
+                  : "Media library";
   const routeLoading = navigation.state === "loading";
   const showRouteProgress = useDelayedFlag(routeLoading, ROUTE_PROGRESS_DELAY_MS);
   // The menu belongs to the page it opened on, so a destination never inherits an open drawer.
