@@ -446,6 +446,7 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
                                 </div>
                               </dl>
                               <ContentQuickEdit
+                                rowVersion={record.version}
                                 label={record.title}
                                 persistentEditorDirty={persistentEditorDirty}
                                 target={{ kind: "post", recordId: record.id }}

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import type { ReactNode } from "react";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import { ContentRowActions, type ContentRowTarget } from "../src/components/ContentRowActions";
@@ -58,7 +59,21 @@ const post: ContentRowTarget = {
 
 function Where() {
   const location = useLocation();
-  return <p data-testid="where">{`${location.pathname}${location.hash}`}</p>;
+  return <p data-testid="where">{`${location.pathname}${location.search}${location.hash}`}</p>;
+}
+
+function RoutedNotices({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  return <SuccessNoticeProvider routeKey={`${location.pathname}${location.search}`}>{children}</SuccessNoticeProvider>;
+}
+
+function MoveOn() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate("/content?page=2")}>
+      Next page
+    </button>
+  );
 }
 
 function DirtyQuickEdit() {
@@ -88,7 +103,7 @@ function renderRow({
 } = {}) {
   render(
     <MemoryRouter initialEntries={["/content"]}>
-      <SuccessNoticeProvider routeKey="content">
+      <RoutedNotices>
         <ContentQuickActionsBoundary value={quick}>
           <Routes>
             <Route
@@ -96,6 +111,7 @@ function renderRow({
               element={
                 <>
                   {quickEditDirty ? <DirtyQuickEdit /> : null}
+                  <MoveOn />
                   <ContentRowActions
                     target={target}
                     details={details}
@@ -109,7 +125,7 @@ function renderRow({
             <Route path="*" element={<Where />} />
           </Routes>
         </ContentQuickActionsBoundary>
-      </SuccessNoticeProvider>
+      </RoutedNotices>
     </MemoryRouter>,
   );
   return { quick, onChanged };
@@ -188,6 +204,12 @@ describe("ContentRowActions", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/content/post/post-1/edit#history");
   });
 
+  it("keeps the editor query when it opens version history", () => {
+    renderRow({ target: { ...post, editorPath: "/content/post/post-1/edit?figure=f2" } });
+    fireEvent.click(within(openMenu()).getByRole("menuitem", { name: "Version history" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/content/post/post-1/edit?figure=f2#history");
+  });
+
   it("copies the Boardwalk link of the row", async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -223,6 +245,15 @@ describe("ContentRowActions", () => {
       }),
     );
     await expectNotice(`“${post.title}” is back as a draft.`);
+  });
+
+  it("keeps Undo when the list moves back a page after the move", async () => {
+    renderRow();
+    fireEvent.click(within(openMenu()).getByRole("menuitem", { name: "Move to recycle bin" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Move to recycle bin" }));
+    await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
   });
 
   it("says Undo brings a live item back as a draft", async () => {
@@ -289,5 +320,22 @@ describe("ContentRowActions", () => {
     fireEvent.click(within(openMenu()).getByRole("menuitem", { name: /^Duplicate/ }));
     await waitFor(() => expect(duplicatePost).toHaveBeenCalledTimes(2));
     expect(duplicatePost.mock.calls[1][2]).toBe(duplicatePost.mock.calls[0][2]);
+  });
+
+  it("stays on the page staff moved to when a copy finishes late", async () => {
+    let finish!: (value: Record<string, unknown>) => void;
+    const duplicatePost = vi.fn(
+      () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { onChanged } = renderRow({ quick: api({ duplicatePost }) });
+    fireEvent.click(within(openMenu()).getByRole("menuitem", { name: /^Duplicate/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await act(async () => finish({ id: "copy-1", version: 1 }));
+    expect(screen.getByRole("button", { name: `${post.title} actions` })).toBeInTheDocument();
+    expect(screen.queryByTestId("where")).not.toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalledTimes(1);
   });
 });

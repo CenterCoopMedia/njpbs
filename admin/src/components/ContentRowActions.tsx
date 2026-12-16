@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useHref, useNavigate } from "react-router";
+import { useHref, useLocation, useNavigate } from "react-router";
 import { can, type Resource } from "../../../packages/content-core/src/rbac";
 import { useContentQuickActions, useContentQuickEditGuard } from "../context/ContentQuickActionsContext";
 import { usePublicContentRoute } from "../context/PublicContentStatusContext";
@@ -94,6 +94,9 @@ export function ContentRowActions({
   const notice = useSuccessNotice();
   const navigate = useNavigate();
   const editorHref = useHref(target.editorPath);
+  const location = useLocation();
+  const currentLocation = useRef(location.key);
+  currentLocation.current = location.key;
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const busy = useRef(false);
   const duplicateKeys = useRef(new Map<string, string>());
@@ -141,6 +144,7 @@ export function ContentRowActions({
     // One key per saved version: a second press, or a retry after a lost response, returns the
     // first copy instead of making another.
     const sourceKey = `${target.id}:${version}`;
+    const startedAt = currentLocation.current;
     const key = duplicateKeys.current.get(sourceKey) ?? globalThis.crypto.randomUUID();
     duplicateKeys.current.set(sourceKey, key);
     try {
@@ -148,8 +152,15 @@ export function ContentRowActions({
       duplicateKeys.current.delete(sourceKey);
       const copyId = readString(copyDocument.id);
       if (!copyId) throw new Error("The copy was made but did not report its id. Find it at the top of Posts.");
+      const copyPath = editRecordPath("post", copyId);
+      if (currentLocation.current !== startedAt) {
+        // Staff moved on while the copy was made. Do not pull them away; the notice region also
+        // refuses late reports on a new screen, so the reloaded list is where the copy shows.
+        onChanged();
+        return;
+      }
       notice.show(`Draft copy of “${target.title}” created.`, { preserveOnNextRoute: true });
-      navigate(editRecordPath("post", copyId), { state: origin });
+      navigate(copyPath, { state: origin });
     } catch (error) {
       // The server explains its refusals, such as a Spanish edition that cannot be copied.
       const reason = error instanceof Error && error.message ? error.message : "Try again.";
@@ -200,6 +211,8 @@ export function ContentRowActions({
         const leftSite = publiclyVisible || target.status === "scheduled";
         notice.show(`“${target.title}” moved to recycle bin.${leftSite ? " Undo brings it back as a draft." : ""}`, {
           action: { label: "Undo", onClick: () => void restore(result) },
+          // The reload can move a list that lost its last row back one page, which is a route change.
+          preserveOnNextRoute: true,
         });
       } else {
         notice.show(`“${target.title}” is a draft again. The public site updates shortly.`);
@@ -247,7 +260,8 @@ export function ContentRowActions({
       label: "Version history",
       icon: "history",
       group: "open",
-      onSelect: () => navigate({ pathname: target.editorPath, hash: "history" }, { state: origin }),
+      // The editor path can carry a query (?figure=), so the hash is appended to the whole path.
+      onSelect: () => navigate(`${target.editorPath}#history`, { state: origin }),
     },
     {
       key: "copy-live",

@@ -866,6 +866,7 @@ function PagesDirectoryContent({
                             <details className="pages-directory-quick-edit">
                               <summary>Quick edit and lifecycle</summary>
                               <ContentQuickEdit
+                                rowVersion={page.version}
                                 label={page.title}
                                 persistentEditorDirty={persistentEditorDirty}
                                 target={{ kind: "page", pageId: page.id as PublicPageId }}
