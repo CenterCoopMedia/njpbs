@@ -30,7 +30,6 @@ import { useVideoProductionTools } from "../components/VideoProductionTools";
 import { MediaDialogNotice } from "../context/MediaDialogContext";
 import { VideoMeaningSearch } from "../components/VideoMeaningSearch";
 import { useSourceMediaBulkEditing } from "../components/SourceMediaBulkEditor";
-import { VideoUploadPanel } from "../components/VideoUploadPanel";
 import { VideoReplaceButton } from "../components/media/VideoReplaceButton";
 import { VideoViewerCreateGroups } from "../components/media/VideoViewerCreateGroups";
 import { MiniPlayerBar, VideoViewerLayoutControls } from "../components/media/VideoViewerLayoutControls";
@@ -149,8 +148,9 @@ import {
 } from "../lib/media-display";
 import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { mediaShortcutBlocked } from "../lib/media-search";
-import { splitUploadFiles, videoUploadCompletionMessage } from "../lib/upload-destination";
 import { routeChosenFiles } from "../lib/upload-router";
+import { openUploadDialog } from "../lib/upload-dialog-store";
+import { subscribeVideoTransfers, videoTransferReceipts, type VideoTransferReceipt } from "../lib/video-transfer-store";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useFavoriteUndo } from "../lib/use-favorite-undo";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
@@ -1470,11 +1470,7 @@ export function SourceMediaLibrary({
   userId,
   onExitRiskChange,
   onDiscardVideo,
-  routedLibraryActive = false,
-  routedRejectedFiles,
-  routedUploadRevision = 0,
   routedVideoActive = false,
-  suppressUpload = false,
 }: {
   principal?: Principal;
   source: MediaSourceSummary;
@@ -1482,14 +1478,8 @@ export function SourceMediaLibrary({
   userId: string;
   onExitRiskChange?: (active: boolean) => void;
   onDiscardVideo?: () => void;
-  routedLibraryActive?: boolean;
-  routedRejectedFiles?: readonly string[];
-  /** Reload this source in place after a routed video lands here. */
-  routedUploadRevision?: number;
   /** A routed video is running on this read-only source and would lose its file if replaced. */
   routedVideoActive?: boolean;
-  /** A routed transfer already owns the single video handler. */
-  suppressUpload?: boolean;
 }) {
   if (principal) setMediaCachePrincipal(userId, JSON.stringify(principal));
   else setMediaCacheUser(userId);
@@ -1601,9 +1591,6 @@ export function SourceMediaLibrary({
       searchDraft.current = searchDraft.current.trim();
     }
   }
-  function resetFilters() {
-    if (writeVideoQuery(clearVideoFilterChips(videoLocation).query)) searchDraft.current = "";
-  }
   function clearFilters() {
     const next = clearVideoFilterChips(videoLocation).query;
     if (!prepareFilterUndo(videoParams(videoQuery, videoLocation.view).toString(), videoParams(next).toString()))
@@ -1706,12 +1693,23 @@ export function SourceMediaLibrary({
     window.addEventListener(SOURCE_MEDIA_FILE_CHANGED_EVENT, fileChanged);
     return () => window.removeEventListener(SOURCE_MEDIA_FILE_CHANGED_EVENT, fileChanged);
   }, [source.id]);
-  const lastRoutedUploadRevision = useRef(routedUploadRevision);
+  // A video upload runs in the shell Uploads tray. When one lands in this source, the list
+  // reloads in place, keeping the filters and the page.
   useEffect(() => {
-    if (lastRoutedUploadRevision.current === routedUploadRevision) return;
-    lastRoutedUploadRevision.current = routedUploadRevision;
-    setAttempt((value) => value + 1);
-  }, [routedUploadRevision]);
+    const landed = (receipt: VideoTransferReceipt) => receipt.sourceId === source.id && !receipt.error;
+    const seen = new Set(
+      videoTransferReceipts()
+        .filter(landed)
+        .map((receipt) => receipt.id),
+    );
+    return subscribeVideoTransfers(() => {
+      const added = videoTransferReceipts().filter((receipt) => landed(receipt) && !seen.has(receipt.id));
+      if (added.length === 0) return;
+      for (const receipt of added) seen.add(receipt.id);
+      setMediaSourceCount(source.id, null);
+      setAttempt((value) => value + 1);
+    });
+  }, [source.id]);
   const [searchRevision, setSearchRevision] = useState(0);
   // Remounting search replaces its results. Hold the remount while a viewer is open,
   // so a result that opened the viewer is still there to take focus on close.
@@ -1789,13 +1787,7 @@ export function SourceMediaLibrary({
   const [viewerBusy, setViewerBusy] = useState(false);
   const viewerBusyRef = useRef(viewerBusy);
   viewerBusyRef.current = viewerBusy;
-  const [transfersActive, setTransfersActive] = useState(false);
-  const [uploadDefaultsDirty, setUploadDefaultsDirty] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const visibleUploadOpen = uploadOpen && !routedLibraryActive;
-  const [uploadCanIntake, setUploadCanIntake] = useState(false);
   const [uploadFocusRequest, setUploadFocusRequest] = useState(0);
-  const [uploadTrayTarget, setUploadTrayTarget] = useState<HTMLElement | null>(null);
   const libraryRef = useRef<HTMLElement>(null);
   const resultSummaryRef = useRef<HTMLParagraphElement>(null);
   const gridRef = useRef<MediaGridHandle>(null);
@@ -1930,7 +1922,7 @@ export function SourceMediaLibrary({
     pageTags: pageVideoTags,
     recentTags: recentVideoTags,
     onTagsSaved: rememberVideoTags,
-    disabled: Boolean(selected) || loading || Boolean(error) || metadataDirty || metadataSaving || visibleUploadOpen,
+    disabled: Boolean(selected) || loading || Boolean(error) || metadataDirty || metadataSaving,
     onRefresh: () => {
       invalidateVideoSearchCorpus(source.id);
       setSearchRevision((value) => value + 1);
@@ -1942,10 +1934,10 @@ export function SourceMediaLibrary({
     onDownload: (assets) =>
       void downloads.run(assets.length, (start) => downloadSourceVideoSet(assets, getIdToken, start)),
   });
-  const contentLocked = metadataDirty || metadataSaving || transfersActive || bulk.dirty || bulk.saving;
+  const contentLocked = metadataDirty || metadataSaving || bulk.dirty || bulk.saving;
   // A video transfer continues in the shell upload tray, so leaving asks only about unsaved details.
   // The shell's reload and sign-out warnings count transfers.
-  const ownExitRisk = metadataDirty || metadataSaving || bulk.dirty || bulk.saving || uploadDefaultsDirty;
+  const ownExitRisk = metadataDirty || metadataSaving || bulk.dirty || bulk.saving;
   const exitRisk = ownExitRisk || routedVideoActive;
   const discardVideoForNavigation = useRef(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
@@ -1976,7 +1968,7 @@ export function SourceMediaLibrary({
   contentLockedRef.current = contentLocked;
   const hasExitRisk = useCallback(() => exitRiskRef.current || routedVideoRef.current, []);
   useRegisterExitGuard(
-    selected || uploadDefaultsDirty || bulk.open || bulk.saving || routedVideoActive
+    selected || bulk.open || bulk.saving || routedVideoActive
       ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk }
       : null,
   );
@@ -2130,9 +2122,8 @@ export function SourceMediaLibrary({
   const navigationBlocked = blocker.state === "blocked" && !metadataSaving && !bulk.saving;
   // Selecting, favoriting or collecting from a card waits while the viewer, the batch editor or
   // the collection picker is open, or while details hold unsaved work (the images page's guard).
-  const uploadOpenBlockedReason = routedLibraryActive
-    ? "Finish the current Images upload first."
-    : metadataDirty || metadataSaving
+  const uploadOpenBlockedReason =
+    metadataDirty || metadataSaving
       ? "Save or discard video details first."
       : bulk.open
         ? "Finish the current bulk edit first."
@@ -2141,44 +2132,24 @@ export function SourceMediaLibrary({
           : quickLook
             ? "Close Quick Look first."
             : undefined;
-  // The tray unmounts while the sheet is open, so its opener cannot take focus back.
-  // Return focus to the remounted tray instead when the sheet was opened from it.
-  const openedFromTray = useRef(false);
-  const [trayFocusRequest, setTrayFocusRequest] = useState(0);
-  useEffect(() => {
-    if (!trayFocusRequest) return;
-    const target = uploadTrayTarget?.querySelector<HTMLElement>(
-      "[data-upload-tray-focus], .media-upload-tray-pill, .media-upload-tray button:not([disabled])",
-    );
-    if (target) target.focus();
-    else setUploadFocusRequest((value) => value + 1);
-  }, [trayFocusRequest, uploadTrayTarget]);
   function showVideoUpload() {
     if (uploadOpenBlockedReason) return;
-    // Read the live focus, not a captured tray element: the shortcut handler can hold an older closure.
-    openedFromTray.current = Boolean(document.activeElement?.closest(".source-video-upload-tray"));
-    setUploadOpen(true);
+    openUploadDialog({ videoSourceId: source.id });
   }
   function routeVideoDrop(files: readonly File[]) {
-    if (!uploadCanIntake || uploadOpenBlockedReason || visibleUploadOpen) return;
-    const split = splitUploadFiles(files);
-    routeChosenFiles(files);
-    if (split.video.length > 0 && split.library.length === 0) setUploadOpen(true);
+    if (!source.canUpload || uploadOpenBlockedReason) return;
+    routeChosenFiles(files, { videoSourceId: source.id });
   }
   function handleWorkspaceDragOver(event: ReactDragEvent<HTMLElement>) {
     if (event.defaultPrevented || !Array.from(event.dataTransfer.types).includes("Files")) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = uploadCanIntake && !uploadOpenBlockedReason && !visibleUploadOpen ? "copy" : "none";
+    event.dataTransfer.dropEffect = source.canUpload && !uploadOpenBlockedReason ? "copy" : "none";
   }
   function handleWorkspaceDrop(event: ReactDragEvent<HTMLElement>) {
     if (event.defaultPrevented || !Array.from(event.dataTransfer.types).includes("Files")) return;
     event.preventDefault();
     routeVideoDrop(Array.from(event.dataTransfer.files));
   }
-  useEffect(() => {
-    if (source.canUpload && !suppressUpload && !routedLibraryActive) return;
-    setUploadOpen(false);
-  }, [routedLibraryActive, source.canUpload, suppressUpload]);
   useEffect(() => {
     function openFromShortcut(event: KeyboardEvent) {
       if (
@@ -2187,7 +2158,6 @@ export function SourceMediaLibrary({
         !(event.metaKey || event.ctrlKey) ||
         event.key.toLowerCase() !== "u" ||
         !source.canUpload ||
-        suppressUpload ||
         mediaShortcutBlocked(event)
       )
         return;
@@ -2200,11 +2170,10 @@ export function SourceMediaLibrary({
     }
     window.addEventListener("keydown", openFromShortcut);
     return () => window.removeEventListener("keydown", openFromShortcut);
-  }, [quickLook, selected, source.canUpload, suppressUpload, uploadOpenBlockedReason]);
-  const cardsLocked = bulk.locked || metadataDirty || metadataSaving || visibleUploadOpen;
+  }, [quickLook, selected, source.canUpload, uploadOpenBlockedReason]);
+  const cardsLocked = bulk.locked || metadataDirty || metadataSaving;
   function openVideo(asset: SourceMediaAssetSummary, { seek = 0 } = {}) {
     if (bulk.selectionBusy) return;
-    setUploadOpen(false);
     viewerHasGridCard.current = page?.records.some((record) => record.id === asset.id) ?? false;
     const openingPage = viewerHasGridCard.current ? (page?.records ?? [asset]) : [asset];
     viewerNeedsReload.current = false;
@@ -2691,17 +2660,16 @@ export function SourceMediaLibrary({
         applyDraftQuery({ limit: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize });
       },
     },
-    upload:
-      source.canUpload && !suppressUpload
-        ? {
-            buttonLabel: "Upload",
-            accessibleLabel: "Upload media",
-            title: "Upload images, PDFs, WAV audio, or videos",
-            onUpload: showVideoUpload,
-            focusRequest: uploadFocusRequest,
-            lockedReason: uploadOpenBlockedReason,
-          }
-        : null,
+    upload: source.canUpload
+      ? {
+          buttonLabel: "Upload",
+          accessibleLabel: "Upload media",
+          title: "Upload images, PDFs, WAV audio, or videos",
+          onUpload: showVideoUpload,
+          focusRequest: uploadFocusRequest,
+          lockedReason: uploadOpenBlockedReason,
+        }
+      : null,
     moreItems: [
       {
         key: "select-page",
@@ -2814,20 +2782,6 @@ export function SourceMediaLibrary({
         searchError={searchError}
         linkError={linkError}
         downloadNotice={downloads.notice}
-        originals={{
-          sourceId: source.id,
-          getIdToken,
-          onDismissed: () => document.getElementById("video-library-title")?.focus(),
-          onOpen: (assetId) => {
-            void getIdToken()
-              .then((token) => listSourceMedia(token, { sourceId: source.id, assetId }))
-              .then((result) => {
-                if (result.records[0]) openVideo(result.records[0]);
-                else setLinkError("This video is no longer available.");
-              })
-              .catch(() => setLinkError("This video could not be opened. Try again."));
-          },
-        }}
         related={
           source.id === "video-library" ? (
             <VideoMeaningSearch
@@ -2837,10 +2791,10 @@ export function SourceMediaLibrary({
               query={search}
               getIdToken={getIdToken}
               filters={activeFilter}
-              disabled={contentLocked || !!selected || bulk.open || visibleUploadOpen}
+              disabled={contentLocked || !!selected || bulk.open}
               renderPoster={(asset) => <VideoPoster asset={asset} getIdToken={getIdToken} />}
               onOpen={(asset, seconds) => {
-                if (!contentLockedRef.current && !selectedRef.current && !bulk.open && !visibleUploadOpen)
+                if (!contentLockedRef.current && !selectedRef.current && !bulk.open)
                   openVideo(asset, { seek: seconds });
               }}
             />
@@ -2862,16 +2816,7 @@ export function SourceMediaLibrary({
         }
         drop={{
           blocked: metadataDirty,
-          canUpload:
-            source.canUpload &&
-            !suppressUpload &&
-            uploadCanIntake &&
-            !metadataSaving &&
-            !bulk.open &&
-            (!selected || metadataDirty) &&
-            !quickLook &&
-            !visibleUploadOpen &&
-            !routedLibraryActive,
+          canUpload: source.canUpload && !metadataSaving && !bulk.open && (!selected || metadataDirty) && !quickLook,
           destination: source.label,
           onFiles: routeVideoDrop,
         }}
@@ -2942,49 +2887,6 @@ export function SourceMediaLibrary({
         bulkNotice={bulk.notice}
         bulkInspector={bulk.inspector}
         bulkBar={bulk.bar}
-        setUploadTrayTarget={setUploadTrayTarget}
-        upload={
-          source.canUpload && !suppressUpload
-            ? {
-                sheet: {
-                  heading: `Upload to ${source.label}`,
-                  onFocusFallback: () => {
-                    if (openedFromTray.current) setTrayFocusRequest((value) => value + 1);
-                    else setUploadFocusRequest((value) => value + 1);
-                    openedFromTray.current = false;
-                  },
-                  onRequestClose: () => setUploadOpen(false),
-                  open: visibleUploadOpen,
-                },
-                panel: (
-                  <VideoUploadPanel
-                    key={`${userId}:${source.id}`}
-                    sourceId={source.id}
-                    userId={userId}
-                    getIdToken={getIdToken}
-                    onActiveChange={setTransfersActive}
-                    onDefaultsDirtyChange={setUploadDefaultsDirty}
-                    onAdmissionFailed={(message) => notice.show(message, { tone: "error" })}
-                    onCanceled={(message) => notice.show(message)}
-                    onIntakeChange={setUploadCanIntake}
-                    onOpenSheet={showVideoUpload}
-                    onTrayEmptyFocus={() => setUploadFocusRequest((value) => value + 1)}
-                    onTransferStarted={() => setUploadOpen(false)}
-                    openSheetBlockedReason={uploadOpenBlockedReason}
-                    presentation="sheet"
-                    rejectedFiles={routedRejectedFiles}
-                    trayTarget={visibleUploadOpen ? null : uploadTrayTarget}
-                    onUploaded={(asset) => {
-                      notice.show(videoUploadCompletionMessage(asset), { preserveOnNextRoute: true });
-                      setMediaSourceCount(source.id, null);
-                      resetFilters();
-                      setAttempt((value) => value + 1);
-                    }}
-                  />
-                ),
-              }
-            : null
-        }
       />
 
       {quickLook && quickLookAsset ? (

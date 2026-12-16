@@ -3,9 +3,6 @@ import {
   sourceMediaOriginal,
   originalStatusLabel,
   originalAvailableUntil,
-  originalRestoreNotices,
-  dismissOriginalRestoreNotice,
-  type OriginalRestoreNotice,
   type OriginalAvailability,
 } from "../../lib/video-original";
 import type { SourceMediaAssetSummary } from "../../lib/source-media";
@@ -132,8 +129,7 @@ export function VideoOriginalStatus({ controls }: { controls: ReturnType<typeof 
       {restoring ? (
         <p>
           Restore is in progress. Standard retrieval can take up to 12 hours. A restored original stays ready for at
-          least 7 days. If you requested this restore in Boardwalk, a notice will appear on your next visit to Videos
-          after it finishes. The viewing copy and saved transcripts remain available.
+          least 7 days. The viewing copy and saved transcripts remain available.
         </p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
@@ -146,90 +142,5 @@ export function VideoOriginalStatus({ controls }: { controls: ReturnType<typeof 
         {busy && pendingAction === "status" ? "Checking original" : "Check original status"}
       </Button>
     </InlineMessage>
-  );
-}
-
-export function VideoOriginalNotices({
-  sourceId,
-  getIdToken,
-  onOpen,
-  onDismissed,
-}: {
-  sourceId: string;
-  getIdToken: () => Promise<string>;
-  onOpen: (assetId: string) => void;
-  onDismissed?: () => void;
-}) {
-  const region = useRef<HTMLDivElement>(null);
-  const returnFocus = useRef(false);
-  const [notices, setNotices] = useState<OriginalRestoreNotice[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState<string>();
-  useEffect(() => {
-    let current = true;
-    setNotices([]);
-    async function check() {
-      try {
-        const result = await originalRestoreNotices(await getIdToken(), sourceId);
-        if (current) setNotices(result.notices);
-      } catch {
-        /* The original controls still provide a manual status check. */
-      }
-    }
-    void check();
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      current = false;
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [sourceId, getIdToken]);
-  useEffect(() => {
-    if (!busy && returnFocus.current) {
-      returnFocus.current = false;
-      const next = region.current?.querySelector<HTMLButtonElement>("button");
-      if (next) next.focus();
-      else onDismissed?.();
-    }
-  }, [busy, notices, onDismissed]);
-  async function dismiss(id: string) {
-    setBusy(id);
-    setError("");
-    try {
-      await dismissOriginalRestoreNotice(await getIdToken(), sourceId, id);
-      returnFocus.current = true;
-      setNotices((previous) => previous.filter((notice) => notice.id !== id));
-    } catch {
-      setError("The notice could not be dismissed. Try again.");
-    } finally {
-      setBusy(undefined);
-    }
-  }
-  return (
-    <div ref={region}>
-      {notices.map((notice) => (
-        <InlineMessage
-          key={notice.id}
-          tone={notice.outcome === "restored" ? "success" : "warning"}
-          title={notice.outcome === "restored" ? "Original restored" : "Original restore needs attention"}
-        >
-          <p>
-            {notice.name}:{" "}
-            {notice.outcome === "restored"
-              ? "The original is ready to use."
-              : notice.outcome === "stale"
-                ? "The video changed or was removed during restore. Reopen it to check its current original."
-                : "Restore was not confirmed. Check the original status or ask a CMS administrator for help."}
-          </p>
-          <Button onClick={() => onOpen(notice.assetId)}>Open video</Button>
-          <Button disabled={busy === notice.id} onClick={() => void dismiss(notice.id)}>
-            Dismiss
-          </Button>
-        </InlineMessage>
-      ))}
-      {error ? <p role="alert">{error}</p> : null}
-    </div>
   );
 }

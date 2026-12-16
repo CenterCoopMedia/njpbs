@@ -23,7 +23,8 @@ import {
   uploadMediaReusingDuplicates,
 } from "../../lib/media-upload";
 import { listMediaSources, uploadableSharedVideoSource } from "../../lib/source-media";
-import { universalUploadAccept, UNSUPPORTED_UPLOAD_MESSAGE } from "../../lib/upload-destination";
+import { universalUploadAccept, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
+import type { VideoUploadResult } from "../../lib/source-media-upload";
 import {
   clearRejectedUploads,
   finishLibraryUpload,
@@ -87,8 +88,9 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
   const { getIdToken } = useAuth();
   const { state: categoryRegistry } = useMediaCategories();
   const caller = request.caller;
+  const takesVideo = !caller || caller.scope === "video";
   const [videoSource, setVideoSource] = useState<{ id: string } | "loading" | "unavailable">(
-    caller ? "unavailable" : request.videoSourceId ? { id: request.videoSourceId } : "loading",
+    !takesVideo ? "unavailable" : request.videoSourceId ? { id: request.videoSourceId } : "loading",
   );
   useEffect(() => {
     const element = dialog.current;
@@ -193,7 +195,8 @@ function UploadDialogBody({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [started, setStarted] = useState(false);
   const starting = useRef(false);
-  const libraryAllowed = defaultCategory !== "";
+  const libraryScope = caller?.scope === "video" ? null : (caller?.scope ?? "library");
+  const libraryAllowed = defaultCategory !== "" && libraryScope !== null;
   const uploadMedia = useCallback(
     async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) =>
       uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal),
@@ -206,16 +209,27 @@ function UploadDialogBody({
     draftStore: caller ? undefined : routedLibraryDraftStore,
     onBatchComplete: (receipt) => {
       invalidateMediaLists();
-      if (!caller) return;
+      if (!caller || caller.scope === "video") return;
       caller.onUploaded(receipt.succeeded);
       closeUploadDialog();
     },
     onDirtyChange: () => {},
     onUploaded: () => invalidateMediaLists(),
     uploadMedia,
-    uploadScope: caller?.scope ?? "library",
+    uploadScope: libraryScope ?? "library",
   });
-  const video = useVideoIntake(userId, videoSourceId, getIdToken, setNotice);
+  const video = useVideoIntake(
+    userId,
+    videoSourceId,
+    getIdToken,
+    setNotice,
+    caller?.scope === "video"
+      ? (assets) => {
+          caller.onUploaded(assets);
+          closeUploadDialog();
+        }
+      : undefined,
+  );
   const router = useSyncExternalStore(subscribeUploadRouter, uploadRouterSnapshot);
 
   // The router hands chosen and dropped files to the dialog. Files chosen before a queue is ready
@@ -227,7 +241,10 @@ function UploadDialogBody({
       registerLibraryUpload((files) => {
         if (!libraryAllowed) {
           libraryRef.current.setIntakeErrors(
-            files.map((file) => ({ fileName: file.name, message: "Your account cannot upload these files." })),
+            files.map((file) => ({
+              fileName: file.name,
+              message: libraryScope ? "Your account cannot upload these files." : "Choose a video file.",
+            })),
           );
           return;
         }
@@ -376,12 +393,18 @@ function UploadDialogBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started, caller, libraryWaiting]);
 
-  const accept = caller ? SCOPED_UPLOAD_ACCEPT[caller.scope] : universalUploadAccept();
-  const hint = caller
-    ? caller.scope === "image"
-      ? "Images go to Images."
-      : "PDFs go to Images."
-    : "Videos, images, PDFs and WAV audio. Each file goes to its own tab.";
+  const accept = !caller
+    ? universalUploadAccept()
+    : caller.scope === "video"
+      ? VIDEO_UPLOAD_ACCEPT
+      : SCOPED_UPLOAD_ACCEPT[caller.scope];
+  const hint = !caller
+    ? "Videos, images, PDFs and WAV audio. Each file goes to its own tab."
+    : caller.scope === "video"
+      ? "Videos go to Videos."
+      : caller.scope === "image"
+        ? "Images go to Images."
+        : "PDFs go to Images.";
   return (
     <section
       className="upload-dialog-frame"
@@ -510,9 +533,11 @@ function UploadDialogBody({
       </div>
       <footer className="upload-dialog-foot">
         <span className="upload-dialog-hint" role="status">
-          {library.busy
-            ? "Starting the upload…"
-            : `${plural(readyCount, "file")} ready${attentionCount ? ` · ${attentionCount} needs attention` : ""}`}
+          {started && caller
+            ? "Uploading. This closes when the upload finishes."
+            : library.busy
+              ? "Starting the upload…"
+              : `${plural(readyCount, "file")} ready${attentionCount ? ` · ${attentionCount} needs attention` : ""}`}
         </span>
         <Button disabled={working} onClick={close}>
           Cancel
@@ -544,6 +569,8 @@ function useVideoIntake(
   sourceId: string | null,
   getIdToken: () => Promise<string>,
   onNotice: (message: string) => void,
+  /** A caller's dialog gets the batch back once no transfer is left. */
+  onBatchDone?: (assets: readonly VideoUploadResult[]) => void,
 ): { queue: VideoTransferQueue | null; snapshot: VideoTransferSnapshot; prepared: readonly Transfer[] } {
   const queue = sourceId ? videoTransferQueue(userId, sourceId) : null;
   const empty = useRef<VideoTransferSnapshot>({
@@ -560,12 +587,27 @@ function useVideoIntake(
   });
   const snapshot = useSyncExternalStore(queue?.subscribe ?? noSubscribe, queue?.getSnapshot ?? (() => empty.current));
   const view = useRef<VideoTransferView>(null!);
+  const moreWork = useRef(false);
+  const uploaded = useRef<VideoUploadResult[]>([]);
   view.current = {
     getIdToken,
     presentation: "sheet",
     onAdmissionFailed: onNotice,
-    onUploaded: () => {
+    onMoreWork: (more) => {
+      moreWork.current = more;
+    },
+    onUploaded: (asset) => {
       if (sourceId) setMediaSourceCount(sourceId, null);
+      uploaded.current.push(asset);
+      if (moreWork.current || !onBatchDone) return;
+      onBatchDone(uploaded.current);
+      uploaded.current = [];
+    },
+    onTransferStopped: (note) => {
+      if (note) onNotice(note);
+      if (moreWork.current || !onBatchDone || uploaded.current.length === 0) return;
+      onBatchDone(uploaded.current);
+      uploaded.current = [];
     },
   };
   useEffect(() => queue?.attach(view), [queue]);

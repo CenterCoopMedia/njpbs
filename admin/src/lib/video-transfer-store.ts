@@ -18,8 +18,8 @@ import { connectVideoTransfers, uploadWorkChanged } from "./upload-batch-store";
 
 // One video transfer queue for each staff account and video source (#282). The queue runs the
 // transfers: it holds the chosen files, the abort controllers, the upload slots and the browser
-// lock that lets one tab own the queue. VideoUploadPanel shows the queue and its forms; while no
-// panel shows it, the shell upload tray does. A queue outlives its panel while it holds files or
+// lock that lets one tab own the queue. The upload dialog shows the queue and its forms; while no
+// dialog shows it, the shell upload tray does. A queue outlives the dialog while it holds files or
 // runs a transfer, so leaving Media does not stop a transfer. Then it ends and frees the lock for
 // other tabs; what staff still need to see moves to the receipts below.
 // Queue rows persist in localStorage; file bytes stay in this tab's memory, so a reload or

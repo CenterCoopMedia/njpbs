@@ -8,6 +8,7 @@ import {
   routeChosenFiles,
   uploadRouterSnapshot,
 } from "../src/lib/upload-router";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { authorizedMediaUploadCategory } from "../src/lib/media-upload";
 import { uploadableSharedVideoSource } from "../src/lib/source-media";
 import type { Principal } from "../../packages/content-core/src/rbac";
@@ -17,20 +18,24 @@ function file(name: string, type: string) {
 }
 
 describe("upload router", () => {
-  it("keeps a routed library batch mounted after the form takes the files", () => {
+  it("opens the upload dialog and holds library files until the dialog takes them", () => {
     resetUploadRouter();
+    closeUploadDialog();
     const seen: string[][] = [];
-    routeChosenFiles([file("shore.jpg", "image/jpeg")]);
-    expect(uploadRouterSnapshot().librarySession).toBe(true);
+    routeChosenFiles([file("shore.jpg", "image/jpeg")], { videoSourceId: "spotlight" });
+    expect(uploadDialogRequest()).toEqual({ videoSourceId: "spotlight" });
+    expect(uploadRouterSnapshot().library.map((item) => item.name)).toEqual(["shore.jpg"]);
     const stop = registerLibraryUpload((files) => {
       seen.push(files.map((item) => item.name));
     });
     expect(seen).toEqual([["shore.jpg"]]);
     expect(uploadRouterSnapshot().library).toEqual([]);
-    expect(uploadRouterSnapshot().librarySession).toBe(true);
-    finishLibraryUpload();
-    expect(uploadRouterSnapshot().librarySession).toBe(false);
     stop();
+    routeChosenFiles([file("later.jpg", "image/jpeg")]);
+    expect(uploadRouterSnapshot().library.map((item) => item.name)).toEqual(["later.jpg"]);
+    finishLibraryUpload();
+    expect(uploadRouterSnapshot().library).toEqual([]);
+    closeUploadDialog();
   });
 
   it("routes a mixed batch and keeps an unsupported file from stopping the others", () => {
@@ -52,8 +57,8 @@ describe("upload router", () => {
     expect(library).toEqual(["shore.jpg", "brief.pdf"]);
     expect(video).toEqual(["clip.mp4"]);
     expect(uploadRouterSnapshot().rejected).toEqual(["notes.txt"]);
-    expect(uploadRouterSnapshot().librarySession).toBe(false);
-    expect(uploadRouterSnapshot().videoSession).toBe(false);
+    expect(uploadRouterSnapshot().library).toEqual([]);
+    expect(uploadRouterSnapshot().video).toEqual([]);
     stopLibrary();
     stopVideo();
   });
@@ -62,7 +67,7 @@ describe("upload router", () => {
     resetUploadRouter();
     routeChosenFiles([file("notes.txt", "text/plain"), file("clip.mp4", "video/mp4")]);
     expect(uploadRouterSnapshot().rejected).toEqual(["notes.txt"]);
-    expect(uploadRouterSnapshot().videoSession).toBe(true);
+    expect(uploadRouterSnapshot().video.map((item) => item.name)).toEqual(["clip.mp4"]);
     clearRejectedUploads();
     expect(uploadRouterSnapshot().rejected).toEqual([]);
     routeChosenFiles([file("other.txt", "text/plain")]);
@@ -71,8 +76,6 @@ describe("upload router", () => {
       library: [],
       video: [],
       rejected: [],
-      librarySession: false,
-      videoSession: false,
     });
   });
 });

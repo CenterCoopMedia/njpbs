@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { useVideoOriginalStatus, VideoOriginalNotices, VideoOriginalStatus as OriginalControls } from "../src/components/media/VideoOriginalStatus";
+import { useVideoOriginalStatus, VideoOriginalStatus as OriginalControls } from "../src/components/media/VideoOriginalStatus";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 const asset: SourceMediaAssetSummary = { id: "video-1", sourceId: "video-library", name: "News master", originalName: "news.mxf",
   description: null, mimeType: "application/mxf", kind: "video", sizeBytes: 1000, preview: "download_only",
@@ -109,14 +109,4 @@ it("does not apply an old file's delayed status to another video", async () => {
   await screen.findByText("Original available");
   await act(async () => resolveOld!(json({ success: true, original: original("archived") })));
   expect(screen.queryByRole("button", { name: "Restore original" })).not.toBeInTheDocument();
-});
-it("shows a saved requester notice and supports Open video and explicit dismissal", async () => {
-  const open = vi.fn();
-  vi.stubGlobal("fetch", vi.fn(async (_input, init) => JSON.parse(init.body).action === "notices"
-    ? json({ success: true, notices: [{ id: "a".repeat(64), assetId: asset.id, sourceId: asset.sourceId, name: asset.name, outcome: "restored" }] }) : json({ success: true })));
-  render(<VideoOriginalNotices sourceId={asset.sourceId} getIdToken={getIdToken} onOpen={open} />);
-  await screen.findByText("Original restored");
-  fireEvent.click(screen.getByRole("button", { name: "Open video" })); expect(open).toHaveBeenCalledWith(asset.id);
-  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-  await waitFor(() => expect(screen.queryByText("Original restored")).not.toBeInTheDocument());
 });

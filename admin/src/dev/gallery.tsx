@@ -69,7 +69,7 @@ import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
 import { ImageViewerSpecimen } from "./ImageViewerSpecimen";
 import { MediaFullViewerSpecimen } from "./MediaFullViewerSpecimen";
 import { MediaRefinementSpecimen } from "./MediaRefinementSpecimen";
-import { MediaDropOverlayGallery, MediaUploadSheetGallery, MediaUploadTrayGallery } from "./GalleryUploadSpecimens";
+import { MediaDropOverlayGallery, MediaUploadTrayGallery } from "./GalleryUploadSpecimens";
 import { analyticsFixture } from "./analytics-fixture";
 const loadAnalyticsFixture = async () => analyticsFixture;
 const loadAnalyticsPartial = async () => ({
@@ -282,8 +282,6 @@ import { clearMediaSessionCache } from "../lib/media-session-cache";
 import { MediaFavoritesLibrary } from "../routes/MediaFavoritesLibrary";
 import type { MediaFavoritePage } from "../lib/media-favorites";
 import { MediaCollectionPicker } from "../components/MediaCollectionPicker";
-import { VideoUploadPanel } from "../components/VideoUploadPanel";
-import { routeChosenFiles } from "../lib/upload-router";
 import { MediaCollectionsLibrary } from "../routes/MediaCollectionsLibrary";
 import { parseMediaCollectionPins, setMediaCollectionPinned } from "../lib/media-collection-pins";
 import { GALLERY_MEDIA, GALLERY_MEDIA_CATEGORIES, guideCapture } from "./gallery-media-fixtures";
@@ -298,10 +296,9 @@ import {
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { SourceMediaLibrary } from "../routes/SourceMediaLibrary";
 import { MediaUploadForm } from "../components/MediaUploadForm";
-import { cmsListMedia, cmsUploadMedia } from "../lib/functions";
+import { cmsListMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
 import "../routes/VoiceoverLibraryRoute.css";
-import type { MediaUploadInitialState } from "../components/media/useMediaUploadQueue";
 import { ActivitySurface } from "../routes/ActivityRoute";
 import { MediaPickerDialog, type MediaPickerLoader } from "../components/MediaPickerDialog";
 import { FieldRenderer } from "../components/FieldRenderer";
@@ -2045,7 +2042,6 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
         }
         loadCorpus={galleryMediaCorpusLoader(loadEditorGalleryMedia)}
         saveMetadata={saveGalleryMedia}
-        uploadMedia={uploadGalleryMedia}
       />
     );
   return (
@@ -2624,12 +2620,10 @@ function ContentLibraryGallery({ delayed = false, posts = false }: { delayed?: b
 function MediaLibraryGallery({
   initialEntry = "/media/images",
   loadMedia = loadEditorGalleryMedia,
-  initialUploadState,
   principal = editor,
 }: {
   initialEntry?: string;
   loadMedia?: (query: MediaListQuery) => Promise<ListMediaResponse>;
-  initialUploadState?: MediaUploadInitialState;
   principal?: Principal;
 }) {
   const fixtureToken = useGalleryMediaTransport();
@@ -2652,8 +2646,6 @@ function MediaLibraryGallery({
               loadMedia={loadMedia}
               loadCorpus={galleryMediaCorpusLoader(loadMedia)}
               saveMetadata={saveGalleryMedia}
-              uploadMedia={uploadGalleryMedia}
-              initialUploadState={initialUploadState}
             />
           ),
         },
@@ -2926,7 +2918,6 @@ function AudioLibraryGallery() {
               loadCorpus={async () => ({ success: true, records: [], nextCursor: null })}
               saveMetadata={saveGalleryMedia}
               deleteMedia={deleteGalleryMedia}
-              uploadMedia={async (file, metadata, signal) => cmsUploadMedia(await getIdToken(), file, metadata, signal)}
             />
           ),
         },
@@ -2983,23 +2974,6 @@ function MediaCollectionPickerGallery() {
           onFocusFallback={() => opener.current?.focus()}
         />
       ) : null}
-    </main>
-  );
-}
-
-function VideoUploadCollectionGallery() {
-  const getIdToken = useGalleryMediaTransport();
-  useEffect(() => {
-    routeChosenFiles([new File(["sample"], "studio-interview.mp4", { type: "video/mp4" })]);
-  }, []);
-  return (
-    <main>
-      <VideoUploadPanel
-        sourceId="video-library"
-        userId="gallery-collection-upload"
-        getIdToken={getIdToken}
-        onUploaded={() => {}}
-      />
     </main>
   );
 }
@@ -4555,13 +4529,6 @@ export const SHOTS: Shot[] = [
     render: () => <MediaCollectionPickerGallery />,
   },
   {
-    id: "media-collection-upload",
-    title: "Choose a collection for a video upload",
-    note: "A synthetic video waits for its upload details.",
-    isolateDocument: true,
-    render: () => <VideoUploadCollectionGallery />,
-  },
-  {
     id: "media-collection-shared-link",
     title: "Open a collection shared with view access",
     note: "A shared link shows the recipient's access and a saved video range.",
@@ -4627,43 +4594,11 @@ export const SHOTS: Shot[] = [
     render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />,
   },
   {
-    id: "media-upload-running",
-    title: "Media library — active upload queue",
-    note: "The real Images surface and upload form with a local file in the uploading state. No transfer or staff data is used.",
-    isolateDocument: true,
-    render: () => (
-      <MediaLibraryGallery
-        initialUploadState={{
-          file: new File(
-            [
-              Uint8Array.from(
-                atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII="),
-                (char) => char.charCodeAt(0),
-              ),
-            ],
-            "news-desk.png",
-            { type: "image/png" },
-          ),
-          name: "News desk",
-          license: "NJ PBS owned",
-          uploading: true,
-        }}
-      />
-    ),
-  },
-  {
     id: "media-upload-progress",
     title: "Media library — upload tray",
     note: "The controlled tray shows active image, completed, failed and paused video rows. Image Stop, Retry, Clear and View asset plus video Resume and Cancel call only the local fixture owner. Under 62rem it becomes the upload summary pill.",
     isolateDocument: true,
     render: () => <MediaUploadTrayGallery />,
-  },
-  {
-    id: "media-upload-sheet",
-    title: "Media library — upload sheet",
-    note: "The shared fixed-width Inspector hosts a controlled paused video row. Closing hides the sheet while preserving its transfer owner and returns focus through the shared Inspector behavior. The fixture acquires no lock and makes no request.",
-    isolateDocument: true,
-    render: () => <MediaUploadSheetGallery />,
   },
   {
     id: "media-drop-overlay",

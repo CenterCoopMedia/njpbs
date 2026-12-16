@@ -95,7 +95,6 @@ export const VISUAL_SPECIMEN_IDS: readonly string[] = [
   "media-context-menu", // card context menu: one card in menu order, and a titled multi-selection
   "media-quick-look", // loaded-page image preview, PDF fallback and video-poster stepping
   "media-upload-progress", // controlled image and video rows, full tray at desktop and summary pill on phones
-  "media-upload-sheet", // fixed inspector slot and full-height phone sheet with a controlled paused video
   "media-drop-overlay", // allowed and blocked file-drag states over deterministic local results
   "image-viewer", // original image with loaded-page stepping and the docked details inspector
   "media-full-viewer-image", // mixed full-view shell with the image body and tools

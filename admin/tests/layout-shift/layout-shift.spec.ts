@@ -35,7 +35,6 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "media-collections-filter": { role: "button", name: "Status" },
   "media-collections-detail": { role: "button", name: "Pin Statehouse reporting package" },
   "media-collection-picker": { role: "button", name: "Cancel" },
-  "media-collection-upload": { role: "combobox", name: "Collection" },
   "media-collection-shared-link": { role: "button", name: "Open range for Opening interview" },
   "newsroom-home": { role: "button", name: "Customize Home shortcuts" },
 };

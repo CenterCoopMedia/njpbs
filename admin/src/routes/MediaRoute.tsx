@@ -17,8 +17,6 @@ import { MediaRow } from "../components/media/MediaRow";
 import { MediaTile } from "../components/media/MediaTile";
 import { SelectionBar } from "../components/media/SelectionBar";
 import { DropOverlay } from "../components/media/DropOverlay";
-import { UploadSheet } from "../components/media/UploadSheet";
-import { UploadTray, type UploadTrayRow } from "../components/media/UploadTray";
 import {
   emptySelection,
   offPageCount,
@@ -43,32 +41,17 @@ import {
   publishFavoritesChange,
   setMediaCachePrincipal,
   setMediaImagesCount,
-  setMediaSourceCount,
   subscribeFavoritesChange,
   subscribeMediaTabCounts,
 } from "../lib/media-session-cache";
 import { withMediaTabCounts } from "../lib/media-tab-counts";
 import { mediaShortcutBlocked } from "../lib/media-search";
-import { routedBatchNotice, UNSUPPORTED_UPLOAD_MESSAGE, videoUploadCompletionMessage } from "../lib/upload-destination";
-import type { VideoUploadResult } from "../lib/source-media-upload";
-import {
-  clearRejectedUploads,
-  currentLibraryEpoch,
-  finishLibraryUpload,
-  finishVideoUpload,
-  registerLibraryUpload,
-  routeChosenFiles,
-  subscribeUploadRouter,
-  uploadRouterSnapshot,
-} from "../lib/upload-router";
+import { finishVideoUpload, routeChosenFiles, subscribeUploadRouter, uploadRouterSnapshot } from "../lib/upload-router";
+import { openUploadDialog } from "../lib/upload-dialog-store";
 import {
   closedUploadsWaiting,
-  closeRoutedLibrary as closeRoutedLibraryUpload,
   hasUnsavedUploadWork,
   markClosedUploadsHandled,
-  routedLibraryDraftStore,
-  routedLibraryFiles,
-  setRoutedLibraryFiles,
   subscribeUploadBatches,
 } from "../lib/upload-batch-store";
 import { MediaTabs } from "../components/media/MediaTabs";
@@ -124,7 +107,6 @@ import {
   type MediaListQuery,
   type MediaCategoryDefinition,
   type MediaAssetSummary,
-  type UploadMediaMetadata,
   type UpdateMediaMetadata,
   type UpdateMediaMetadataResponse,
 } from "../lib/functions";
@@ -143,14 +125,10 @@ import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { RequireCapability } from "./RequireCapability";
 import { useShell } from "./ShellContext";
-import { MediaUploadForm } from "../components/MediaUploadForm";
-import { partialUploadReceipt, type MediaUploadBatchReceipt, type MediaUploadBatchReuse, type MediaUploadQueueProjection, type MediaUploader, type MediaUploadInitialState } from "../components/media/useMediaUploadQueue";
-import { authorizedMediaUploadCategory, reusedUploadMessage, uploadMediaReusingDuplicates } from "../lib/media-upload";
+import { authorizedMediaUploadCategory } from "../lib/media-upload";
 import { mediaCategoryLabel, useMediaCategories } from "../lib/use-media-categories";
 import "./MediaRoute.css";
-import { VideoUploadPanel } from "../components/VideoUploadPanel";
-import { VideoUploadResults } from "../components/media/VideoUploadResults";
-import { listMediaSources, uploadableSharedVideoSource, type MediaSourceSummary } from "../lib/source-media";
+import { listMediaSources, type MediaSourceSummary } from "../lib/source-media";
 import { MediaFavoriteButton } from "../components/MediaFavoriteButton";
 import { MediaCollectionPicker } from "../components/MediaCollectionPicker";
 import { useMediaFavorites } from "../lib/use-media-favorites";
@@ -203,8 +181,6 @@ export function MediaLibrarySurface({
   saveMetadata,
   deleteMedia,
   loadDeleteUsage,
-  uploadMedia,
-  initialUploadState,
   onAllCountChange,
   videoTransferActive = false,
   onDiscardVideo,
@@ -224,8 +200,6 @@ export function MediaLibrarySurface({
   deleteMedia: (asset: MediaAssetSummary) => Promise<DeleteMediaResponse>;
   /** Reads what uses an asset for the delete dialog. Omitted, the dialog names no content. */
   loadDeleteUsage?: (asset: MediaAssetSummary, signal: AbortSignal) => Promise<MediaUsageSummary>;
-  uploadMedia: MediaUploader;
-  initialUploadState?: MediaUploadInitialState;
   /**
    * Reports the unfiltered total from a list already in hand, with the list revision it belongs
    * to, or null after a failed load. It never starts a request.
@@ -332,31 +306,10 @@ export function MediaLibrarySurface({
   currentUserId.current = userId;
   const [metadataSaving, setMetadataSaving] = useState(false);
   const [replaceBusy, setReplaceBusy] = useState(false);
-  const [uploadDirty, setUploadDirty] = useState(false);
-  const [uploadQueue, setUploadQueue] = useState<readonly MediaUploadQueueProjection[]>([]);
-  const [uploadFormGeneration, setUploadFormGeneration] = useState(0);
-  const [uploadTrayCollapsed, setUploadTrayCollapsed] = useState(false);
   const uploadCategory = authorizedMediaUploadCategory(principal, categories);
   const mayUpload = canUploadMedia(principal) && uploadCategory !== "";
-  const previousMayUpload = useRef(mayUpload);
-  const [incomingLibrary, setIncomingLibrary] = useState<readonly File[] | null>(null);
-  const uploadOpener = useRef<HTMLElement | null>(null);
-  const openUploadRef = useRef<(files?: readonly File[]) => void>(() => {});
-  openUploadRef.current = openUpload;
-  const receiveLibraryRef = useRef<(files: readonly File[]) => void>(() => {});
-  receiveLibraryRef.current = (files) => {
-    openUploadRef.current(files);
-  };
-  useEffect(() => {
-    if (mayUpload) return registerLibraryUpload((files) => receiveLibraryRef.current(files));
-  }, [mayUpload]);
-  const [showUpload, setShowUpload] = useState(Boolean(initialUploadState) && canUploadMedia(principal));
-  const [confirmCloseUpload, setConfirmCloseUpload] = useState(false);
-  // Each increment moves focus to the toolbar's Upload, such as after the upload form closes.
+  // Each increment moves focus to the toolbar's Upload, such as after Cmd/Ctrl+U while details are locked.
   const [uploadFocusRequest, setUploadFocusRequest] = useState(0);
-  const [uploadReceipt, setUploadReceipt] = useState<MediaUploadBatchReceipt | null>(null);
-  const [activeUploadedAssets, setActiveUploadedAssets] = useState<MediaAssetSummary[]>([]);
-  const [activeReused, setActiveReused] = useState<MediaUploadBatchReuse[]>([]);
   const [collectionSelection, setCollectionSelection] = useState<MediaSelection<MediaAssetSummary>>(emptySelection);
   const [bulkSession, setBulkSession] = useState<{
     assets: readonly MediaAssetSummary[];
@@ -423,27 +376,11 @@ export function MediaLibrarySurface({
   const [copyResult, setCopyResult] = useState<{ status: "copied" | "failed"; name: string; url: string } | null>(null);
   const downloads = useMediaDownloads();
   const gridRef = useRef<MediaGridHandle>(null);
-  const uploadReceiptRef = useRef<HTMLDivElement>(null);
-  const uploadReceiptFocusPending = useRef(false);
-  const uploadReloadRef = useRef<string | null>(null);
-  const uploadController = useRef<AbortController | null>(null);
   const inspectorDirty =
     metadataDirty || Boolean(bulkSession && (bulkSession.reviewing ? bulkReviewDirty : bulkInspectorDirty));
-  const dirty = inspectorDirty || uploadDirty;
   const videoActiveRef = useRef(videoTransferActive);
   const leavingMedia = useRef(false);
   videoActiveRef.current = videoTransferActive;
-
-  useEffect(() => {
-    const permissionLost = previousMayUpload.current && !mayUpload;
-    previousMayUpload.current = mayUpload;
-    if (!permissionLost) return;
-    uploadController.current?.abort();
-    setUploadQueue([]);
-    setUploadDirty(false);
-    setIncomingLibrary(null);
-    setShowUpload(false);
-  }, [mayUpload]);
 
   useEffect(() => {
     setCollectionSelection(emptySelection());
@@ -503,7 +440,6 @@ export function MediaLibrarySurface({
       if (current.toString() === next.toString()) return false;
     }
     if (replaceBusy || (inspectorDirty && !viewerInternalNavigation.current)) return true;
-    if (uploadDirty && kind !== (audioLibrary ? "voiceovers" : "images")) return true;
     if (!videoActiveRef.current) return false;
     return leavingMedia.current;
   });
@@ -533,18 +469,17 @@ export function MediaLibrarySurface({
   }, [batchOpen, blocker, bulkReviewDirty, bulkSaving, bulkSession]);
 
   useBeforeUnload((event) => {
-    if (!dirty && !replaceBusy && !videoTransferActive) return;
+    if (!inspectorDirty && !replaceBusy && !videoTransferActive) return;
     event.preventDefault();
     event.returnValue = "";
   });
 
   // The media surface joins the shell's one exit contract (#1032). Its blocker already holds route
-  // changes and the unload handler covers a reload, but sign-out is neither, so an open upload form
-  // or an unsaved metadata edit used to disappear with the session and no question asked. There is
-  // no save to offer here: the upload and the metadata form each own their own commit, so the
-  // prompt keeps its two answers.
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
+  // changes and the unload handler covers a reload, but sign-out is neither, so an unsaved metadata
+  // edit used to disappear with the session and no question asked. There is no save to offer here:
+  // the metadata form owns its commit, so the prompt keeps its two answers.
+  const dirtyRef = useRef(inspectorDirty);
+  dirtyRef.current = inspectorDirty;
   const mediaHasUnsavedWork = useCallback(() => dirtyRef.current || videoActiveRef.current, []);
   useRegisterExitGuard({
     saving: metadataSaving || bulkSaving || replaceBusy,
@@ -563,15 +498,15 @@ export function MediaLibrarySurface({
       )
         return;
       event.preventDefault();
-      if (inspectorDirty || metadataSaving || replaceBusy || bulkSession || showUpload) {
-        if (!showUpload) setUploadFocusRequest((value) => value + 1);
+      if (inspectorDirty || metadataSaving || replaceBusy || bulkSession) {
+        setUploadFocusRequest((value) => value + 1);
         return;
       }
-      openUploadRef.current();
+      openUploadDialog();
     }
     window.addEventListener("keydown", openFromShortcut);
     return () => window.removeEventListener("keydown", openFromShortcut);
-  }, [bulkSession, inspectorDirty, mayUpload, metadataSaving, replaceBusy, showUpload]);
+  }, [bulkSession, inspectorDirty, mayUpload, metadataSaving, replaceBusy]);
 
   // A change the leave prompt holds from inside a Filter, Sort or Display popover loses its
   // control when the prompt takes focus and the popover closes. Remember the popover's trigger
@@ -594,37 +529,6 @@ export function MediaLibrarySurface({
     if (!trigger?.isConnected || (active && active !== document.body && active.isConnected)) return;
     trigger.focus();
   }, [blocker.state]);
-
-  useEffect(() => {
-    if (
-      !uploadReceipt ||
-      !uploadReceiptFocusPending.current ||
-      uploadReloadRef.current ||
-      inspectorDirty ||
-      metadataSaving ||
-      replaceBusy ||
-      state.status !== "ready" ||
-      updating
-    )
-      return;
-    uploadReceiptFocusPending.current = false;
-    const frame = requestAnimationFrame(() => uploadReceiptRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [inspectorDirty, metadataSaving, replaceBusy, state.status, updating, uploadReceipt]);
-
-  useEffect(() => {
-    if (!uploadReceipt || uploadDirty || inspectorDirty || metadataSaving || replaceBusy || !uploadReloadRef.current)
-      return;
-    const uploadedAssetId = uploadReloadRef.current;
-    const uploadLocation = encodeMediaLocation({ ...DEFAULT_MEDIA_QUERY }, uploadedAssetId);
-    setState({ status: "loading" });
-    if (locationKey !== uploadLocation.toString()) {
-      setSearchParams(uploadLocation, { replace: true });
-      return;
-    }
-    uploadReloadRef.current = null;
-    restartList();
-  }, [inspectorDirty, locationKey, metadataSaving, replaceBusy, setSearchParams, uploadDirty, uploadReceipt]);
 
   const { favoriteSeed, awaitingFavoriteSeed } = useMediaLibraryList({
     attempt,
@@ -1069,12 +973,11 @@ export function MediaLibrarySurface({
   // Selecting from a card waits while details or an upload hold unsaved work or while a
   // metadata write is in flight.
   const cardsLocked =
-    dirty ||
+    inspectorDirty ||
     metadataSaving ||
     bulkSaving ||
     favoritesSaving ||
     collectionPickerOpen ||
-    showUpload ||
     bulkSession !== null ||
     batchOpen ||
     activeImageViewer !== null;
@@ -1084,7 +987,6 @@ export function MediaLibrarySurface({
     bulkSaving ||
     favoritesSaving ||
     collectionPickerOpen ||
-    showUpload ||
     bulkSession !== null ||
     activeImageViewer !== null;
   const selectionBusy = favoritesSaving || collectionPickerOpen || bulkSession !== null || batchOpen;
@@ -1101,99 +1003,13 @@ export function MediaLibrarySurface({
     setState({ status: "loading" });
     restartList();
   }, [closedUploadReloadWaiting, closedUploadReloadHeld, restartList]);
-  const allowBulkTransition =
-    metadataDirty && !bulkSession && !metadataSaving && !uploadDirty && !showUpload
-      ? ("edit-tags" as const)
-      : undefined;
+  const allowBulkTransition = metadataDirty && !bulkSession && !metadataSaving ? ("edit-tags" as const) : undefined;
   function changeCollectionSelection(next: MediaSelection<MediaAssetSummary>) {
     if (cardsLocked) return;
     setCollectionSelection(next);
     setCollectionSuccess("");
   }
   const categoryLabel = useCallback((id: string) => mediaCategoryLabel(categories, id), [categories]);
-
-  function recordUploadedAsset(asset: MediaAssetSummary, reuse?: MediaUploadBatchReuse) {
-    invalidateMediaLists();
-    setActiveUploadedAssets((current) =>
-      current.some((candidate) => candidate.id === asset.id) ? current : [...current, asset],
-    );
-    if (reuse) setActiveReused((current) => [...current, reuse]);
-  }
-
-  function finishUploadBatch(receipt: MediaUploadBatchReceipt) {
-    uploadReloadRef.current = receipt.succeeded.at(-1)?.id ?? null;
-    uploadReceiptFocusPending.current = true;
-    setUploadDirty(false);
-    setShowUpload(false);
-    setIncomingLibrary(null);
-    setActiveUploadedAssets([]);
-    setActiveReused([]);
-    setUploadReceipt(receipt);
-  }
-
-  function openUpload(files?: readonly File[]) {
-    const continuing = uploadDirty || uploadQueue.some((item) => item.status !== "succeeded");
-    if (!continuing) {
-      if (uploadQueue.length > 0) {
-        setUploadQueue([]);
-        setUploadFormGeneration((value) => value + 1);
-      }
-      setUploadReceipt(null);
-      setActiveUploadedAssets([]);
-      setActiveReused([]);
-      setIncomingLibrary(files ?? null);
-    }
-    if (continuing && files) setIncomingLibrary(files);
-    showUploadSheet();
-  }
-
-  function showUploadSheet() {
-    if (!showUpload) {
-      const active = document.activeElement;
-      uploadOpener.current = active instanceof HTMLElement && active !== document.body ? active : null;
-    }
-    setShowUpload(true);
-  }
-
-  function hideUpload() {
-    setShowUpload(false);
-  }
-
-  // The upload panel hides on a click outside it in the capture phase, and React applies that
-  // before the card's own click. The card still treats that click as one made with the panel open.
-  const uploadDismissedByClick = useRef(false);
-  function dismissUpload() {
-    uploadDismissedByClick.current = true;
-    window.setTimeout(() => {
-      uploadDismissedByClick.current = false;
-    }, 0);
-    hideUpload();
-  }
-
-  function requestCloseUpload() {
-    if (uploadQueue.some((item) => item.status === "uploading")) {
-      hideUpload();
-    } else if (uploadDirty) {
-      setConfirmCloseUpload(true);
-    } else {
-      hideUpload();
-    }
-  }
-
-  function discardUpload() {
-    if (activeUploadedAssets.length > 0) {
-      uploadReloadRef.current = activeUploadedAssets.at(-1)?.id ?? null;
-      uploadReceiptFocusPending.current = true;
-      setUploadReceipt(partialUploadReceipt(activeUploadedAssets, activeReused));
-    }
-    setActiveUploadedAssets([]);
-    setActiveReused([]);
-    setUploadDirty(false);
-    setUploadQueue([]);
-    setUploadFormGeneration((value) => value + 1);
-    setIncomingLibrary(null);
-    hideUpload();
-  }
 
   function focusSearch() {
     document.getElementById("media-search-input")?.focus();
@@ -1216,7 +1032,7 @@ export function MediaLibrarySurface({
       if (!selectionBusy) clearCollectionSelection();
       return;
     }
-    if (selectedAsset && !showUpload) {
+    if (selectedAsset) {
       selectAsset(null);
       return;
     }
@@ -1227,11 +1043,10 @@ export function MediaLibrarySurface({
   function openAsset(asset: MediaAssetSummary) {
     if (bulkSession) return;
     // #1490: a photo opens in the same full viewer frame as a video.
-    if (!audioLibrary && asset.kind === "image" && !showUpload && !uploadDismissedByClick.current) {
+    if (!audioLibrary && asset.kind === "image") {
       openFullSize(asset);
       return;
     }
-    hideUpload();
     if (asset.id !== location.selectedId) selectAsset(asset.id);
   }
 
@@ -1279,7 +1094,7 @@ export function MediaLibrarySurface({
   }
 
   function openFullSize(asset: MediaAssetSummary) {
-    if (bulkSession || showUpload || metadataSaving || activeImageViewer) return;
+    if (bulkSession || metadataSaving || activeImageViewer) return;
     const order = pageAssets.some((item) => item.id === asset.id) ? [...pageAssets] : [asset];
     const session = { order, id: asset.id, userId, queryKey };
     viewerGeneration.current += 1;
@@ -1478,7 +1293,7 @@ export function MediaLibrarySurface({
       return;
     }
     if (id === "clear-selection" && !selectionBusy) clearCollectionSelection();
-    if (id === "collect" && !dirty && !metadataSaving && !showUpload) {
+    if (id === "collect" && !inspectorDirty && !metadataSaving) {
       setPickerTarget({ assets: collectionAssets, bulk: true, opener: document.activeElement });
     }
     if (id === "download" && collectionAssets.length > 0) {
@@ -1492,7 +1307,6 @@ export function MediaLibrarySurface({
       collectionAssets.length <= MAX_BULK_IMAGES &&
       !bulkSession &&
       !metadataSaving &&
-      !showUpload &&
       !collectionPickerOpen
     ) {
       if (mediaBatch.batch?.status === "active") {
@@ -1503,7 +1317,7 @@ export function MediaLibrarySurface({
       if (location.selectedId) {
         setPendingBulkOpen(assets);
         selectAsset(null);
-      } else if (!dirty) {
+      } else if (!inspectorDirty) {
         setBulkSession({ assets, reviewing: false, focusRequest: 0 });
       }
     }
@@ -1670,37 +1484,6 @@ export function MediaLibrarySurface({
   const resultQuery = state.status === "ready" ? state.query : location.query;
   const quickLookAsset = quickLook?.order.find((item) => item.id === quickLook.id);
   const quickLookDisplay = quickLookAsset ? quickLookImage(quickLookAsset) : null;
-  const uploadTrayStarted = uploadQueue.some((item) => item.status !== "pending");
-  const uploadedCount = uploadQueue.filter((item) => item.status === "succeeded").length;
-  const failedUploadCount = uploadQueue.filter((item) => item.status === "failed").length;
-  const activeUploadIndex = uploadQueue.findIndex((item) => item.status === "uploading");
-  const uploadSummary =
-    activeUploadIndex >= 0
-      ? `Uploading ${activeUploadIndex + 1} of ${uploadQueue.length}`
-      : failedUploadCount > 0
-        ? `${failedUploadCount} of ${uploadQueue.length} failed`
-        : `Uploaded ${uploadedCount} of ${uploadQueue.length}`;
-  const uploadTrayRows: readonly UploadTrayRow[] = uploadQueue.map((item) => ({
-    id: item.id,
-    name: item.name,
-    status: item.status === "pending" ? "waiting" : item.status,
-    message: item.message,
-    ...(item.status === "uploading" ? { onStop: () => uploadController.current?.abort() } : {}),
-    ...(item.asset
-      ? {
-          onViewAsset: () => {
-            setShowUpload(false);
-            setUploadReceipt(null);
-            setRelatedSelection({ context: selectionContext, asset: item.asset! });
-            selectAsset(item.asset!.id);
-          },
-        }
-      : {}),
-  }));
-  const projectUploadQueue = useCallback((queue: readonly MediaUploadQueueProjection[]) => {
-    setUploadQueue(queue);
-    if (queue.some((item) => item.status === "pending")) setUploadReceipt(null);
-  }, []);
 
   return (
     <section
@@ -1750,7 +1533,7 @@ export function MediaLibrarySurface({
             ? () => navigate(mediaRecycleBinPath({ show: audioLibrary ? "audio" : "images" }))
             : undefined
         }
-        onUpload={() => openUploadRef.current()}
+        onUpload={() => openUploadDialog()}
         result={result}
         savedViews={{
           userId,
@@ -1763,69 +1546,9 @@ export function MediaLibrarySurface({
           onResetFilters: resetSavedViewDefaults,
         }}
         state={location}
-        uploadDraftCount={uploadDirty && !uploadTrayStarted ? uploadQueue.length : undefined}
         uploadFocusRequest={uploadFocusRequest}
-        uploadOpen={showUpload}
       />
       <MediaSearchAll getIdToken={getIdToken} principal={principal} query={location.query.q} />
-
-      {uploadReceipt ? (
-        <div ref={uploadReceiptRef} tabIndex={-1}>
-          <InlineMessage
-            tone={
-              uploadReceipt.succeeded.length > 0 ? (uploadReceipt.failed.length > 0 ? "warning" : "success") : "error"
-            }
-            title={
-              uploadReceipt.failed.length > 0
-                ? "Media batch finished with failures"
-                : uploadReceipt.succeeded.length === 1
-                  ? "Media uploaded"
-                  : "Media batch uploaded"
-            }
-          >
-            {uploadReceipt.succeeded.length > 0 ? (
-              <ul className="media-upload-receipt-list">
-                {uploadReceipt.succeeded.map((asset) => (
-                  <li key={asset.id}>
-                    <span>{asset.name} is ready to use.</span>
-                    <Button
-                      variant="ghost"
-                      aria-label={`View ${asset.name}`}
-                      onClick={() => {
-                        // A reused file can be older than the first page, so
-                        // open it from the receipt's own copy.
-                        setUploadReceipt(null);
-                        setRelatedSelection({ context: selectionContext, asset });
-                        selectAsset(asset.id);
-                      }}
-                    >
-                      View asset
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {uploadReceipt.failed.length > 0 ? (
-              <ul className="media-upload-receipt-list">
-                {uploadReceipt.failed.map((failure, index) => (
-                  <li key={`${failure.fileName}-${index}`}>
-                    <strong>{failure.fileName}</strong>: {failure.message}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </InlineMessage>
-          {uploadReceipt.reused?.length ? (
-            <InlineMessage tone="warning" title="Existing files were used">
-              <ul className="media-upload-receipt-list">
-                {uploadReceipt.reused.map((reuse, index) => (
-                  <li key={`${reuse.fileName}-${index}`}>{reusedUploadMessage(reuse.fileName, reuse.asset.name)}</li>
-                ))}
-              </ul>
-            </InlineMessage>
-          ) : null}
-        </div>
-      ) : null}
 
       {deleteTarget ? (
         <DeleteMediaDialog
@@ -1845,16 +1568,6 @@ export function MediaLibrarySurface({
             }
             finishDelete(asset, response);
           }}
-        />
-      ) : null}
-
-      {confirmCloseUpload ? (
-        <LeaveGuardDialog
-          onConfirm={() => {
-            setConfirmCloseUpload(false);
-            discardUpload();
-          }}
-          onCancel={() => setConfirmCloseUpload(false)}
         />
       ) : null}
 
@@ -1929,9 +1642,9 @@ export function MediaLibrarySurface({
                 query={location.query}
                 loadMedia={loadMedia}
                 loadCorpus={loadCorpus}
-                disabled={inspectorDirty || metadataSaving || showUpload || bulkSession !== null}
+                disabled={inspectorDirty || metadataSaving || bulkSession !== null}
                 onSelect={(asset) => {
-                  if (inspectorDirty || metadataSaving || showUpload || bulkSession) return;
+                  if (inspectorDirty || metadataSaving || bulkSession) return;
                   setRelatedSelection({ context: selectionContext, asset });
                   selectAsset(asset.id);
                 }}
@@ -2001,7 +1714,7 @@ export function MediaLibrarySurface({
             <SelectionBar
               actions={mediaBarActions(imageSelectionActions())}
               actionsDisabled={
-                dirty || metadataSaving || bulkSaving || favoritesSaving || showUpload || bulkSession !== null
+                inspectorDirty || metadataSaving || bulkSaving || favoritesSaving || bulkSession !== null
               }
               allowActionWhileDisabled={allowBulkTransition}
               clearDisabled={selectionBusy}
@@ -2017,50 +1730,8 @@ export function MediaLibrarySurface({
               pageDisabled={pageAssets.length === 0 || cardsLocked}
               pageState={pageSelectionState(collectionAssets, pageAssets)}
             />
-            {mayUpload && uploadTrayStarted ? (
-              <UploadTray
-                announcement={uploadSummary}
-                collapsed={uploadTrayCollapsed}
-                onCollapsedChange={setUploadTrayCollapsed}
-                onOpen={showUploadSheet}
-                rows={uploadTrayRows}
-                summary={uploadSummary}
-              />
-            ) : null}
           </div>
         </DropOverlay>
-
-        {mayUpload ? (
-          <UploadSheet
-            dirty={uploadDirty}
-            focusReturn={uploadOpener.current}
-            heading={audioLibrary ? "Upload audio" : "Upload images and documents"}
-            onFocusFallback={() => setUploadFocusRequest((value) => value + 1)}
-            onDismiss={dismissUpload}
-            onRequestClose={requestCloseUpload}
-            open={showUpload}
-          >
-            <MediaUploadForm
-              autoFocusFileInput={false}
-              key={`${userId}:${uploadFormGeneration}`}
-              uploadScope={audioLibrary ? "audio" : "images-and-documents"}
-              defaultCategory={uploadCategory}
-              canOpenRecycleBin={hasCapability(principal, "media.manage")}
-              librarySearch={searchParams.toString()}
-              categories={categories}
-              canUploadCategory={(category) => canUploadMedia(principal, category)}
-              onBatchComplete={finishUploadBatch}
-              onCancel={requestCloseUpload}
-              onDirtyChange={setUploadDirty}
-              onQueueChange={projectUploadQueue}
-              incomingFiles={incomingLibrary}
-              onUploaded={recordUploadedAsset}
-              uploadMedia={uploadMedia}
-              uploadController={uploadController}
-              initialState={uploadFormGeneration === 0 ? initialUploadState : undefined}
-            />
-          </UploadSheet>
-        ) : null}
 
         {bulkSession ? (
           <MediaBulkInspector
@@ -2078,7 +1749,7 @@ export function MediaLibrarySurface({
               setBulkSession((previous) => (previous ? { ...previous, draft, reviewing: true } : null))
             }
           />
-        ) : selectedAsset && !showUpload ? (
+        ) : selectedAsset ? (
           <MediaInspector
             key={selectedAsset.id}
             asset={selectedAsset}
@@ -2245,7 +1916,6 @@ export function MediaLibrarySurface({
             setBulkInspectorDirty(false);
             setBulkReviewDirty(false);
             if (bulkSession) setBulkSession(null);
-            discardUpload();
             if (leavingMedia.current) onDiscardVideo?.();
             blocker.proceed();
           }}
@@ -2355,13 +2025,6 @@ function ImageMediaRoute({
     },
     [getIdToken],
   );
-  const uploadMedia = useCallback(
-    async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) => {
-      const token = await getIdToken();
-      return uploadMediaReusingDuplicates(token, file, metadata, signal);
-    },
-    [getIdToken],
-  );
   const deleteMedia = useCallback(
     async (asset: MediaAssetSummary) => {
       const token = await getIdToken();
@@ -2396,7 +2059,6 @@ function ImageMediaRoute({
         loadMedia={loadMedia}
         loadCorpus={loadCorpus}
         saveMetadata={saveMetadata}
-        uploadMedia={uploadMedia}
         onAllCountChange={audioLibrary ? undefined : setMediaImagesCount}
         videoTransferActive={videoTransferActive}
         onDiscardVideo={onDiscardVideo}
@@ -2428,7 +2090,6 @@ export function MediaRoute({
   loadSecondaryModule?: MediaSecondaryLoader;
   reloadDocument?: () => void;
 } = {}) {
-  const notice = useSuccessNotice();
   const { principal, user, userDoc } = useShell();
   const { getIdToken } = useAuth();
   const location = useLocation();
@@ -2467,33 +2128,13 @@ export function MediaRoute({
   const { state: binCategories } = useMediaCategories(
     mediaRoute.kind === "recycle-bin" && hasCapability(principal, "media.manage"),
   );
-  const routedUploads = useSyncExternalStore(subscribeUploadRouter, uploadRouterSnapshot);
+  // Videos the router holds until the upload dialog's transfer queue takes them.
+  const routedVideoHeld = useSyncExternalStore(subscribeUploadRouter, () => uploadRouterSnapshot().video.length > 0);
   const uploadWorkHeld = useSyncExternalStore(subscribeUploadBatches, hasUnsavedUploadWork);
-  // The Recycle bin opens over a routed upload, whose draft waits in the upload store until
-  // the bin closes.
-  const libraryBinOpen = mediaRoute.kind === "recycle-bin";
-  const routedLibraryShown = routedUploads.librarySession && !libraryBinOpen;
-  const [routedVideoActive, setRoutedVideoActive] = useState(false);
-  const [routedVideoListRevision, setRoutedVideoListRevision] = useState({ sourceId: "", revision: 0 });
   const DeferredMediaSecondarySurface = useMemo(
     () => createMediaSecondarySurface(loadSecondaryModule),
     [loadSecondaryModule],
   );
-  const workspaceUploadRef = useRef<HTMLButtonElement>(null);
-  const restoreUploadFocus = useRef(false);
-  const focusWorkspaceUpload = useCallback(() => {
-    restoreUploadFocus.current = true;
-  }, []);
-  useEffect(() => {
-    if (routedUploads.librarySession || !restoreUploadFocus.current) return;
-    restoreUploadFocus.current = false;
-    requestAnimationFrame(() => {
-      const upload =
-        workspaceUploadRef.current ??
-        document.querySelector<HTMLButtonElement>('.media-workspace button[aria-label="Upload media"]:not([disabled])');
-      upload?.focus();
-    });
-  }, [mediaRoute.kind, routedUploads.librarySession]);
   // Tab counts live in the session cache. They arrive only on the Images list or video sources
   // call this page already makes, and an account change clears them before this render reads.
   const principalKey = JSON.stringify(principal);
@@ -2582,15 +2223,14 @@ export function MediaRoute({
   });
   // Images and an uploadable video source already have an upload control. Other tabs use
   // the shared control. It stays hidden while a video source list is still loading, so the
-  // page does not flash a second button before the video panel arrives.
+  // page does not flash a second button before the video toolbar arrives.
   const videoPagePending = mediaRoute.kind === "videos" && !sourceError && (loading || !sourcesResolved);
-  const videoUploadOnPage = mediaRoute.kind === "videos" && Boolean(source?.canUpload) && !routedUploads.videoSession;
+  const videoUploadOnPage = mediaRoute.kind === "videos" && Boolean(source?.canUpload);
   const showWorkspaceUpload =
     hasCapability(principal, "media.upload") &&
     mediaRoute.kind !== "images" &&
     mediaRoute.kind !== "voiceovers" &&
     mediaRoute.kind !== "submissions" &&
-    !routedUploads.videoSession &&
     !videoUploadOnPage &&
     !videoPagePending &&
     !(mediaRoute.kind === "videos" && Boolean(sourceError));
@@ -2598,42 +2238,13 @@ export function MediaRoute({
     mediaRoute.kind === "videos" ? `videos:${mediaRoute.sourceId ?? "default"}` : mediaRoute.kind;
   // A routed video that a transfer queue took keeps going in the shell upload tray. Leaving
   // Media loses only videos the router still holds for a queue that has not opened yet.
-  const routedVideoHeld = routedUploads.video.length > 0;
   const deferredGuardProps = {
     videoActive: routedVideoHeld,
     onDiscardVideo: () => finishVideoUpload(),
   };
   const secondaryReloadBlocked = deferredGuardProps.videoActive || uploadWorkHeld;
   const workspaceContent = (
-    <VideoUploadResults key={user.uid} userId={user.uid} getIdToken={getIdToken}>
-      {routedUploads.rejected.length > 0 ? (
-        <InlineMessage tone="error" title="Some files were not added">
-          <ul className="media-upload-intake-errors">
-            {routedUploads.rejected.map((name, index) => (
-              <li key={`${name}-${index}`}>
-                <strong>{name}</strong>: <span>{UNSUPPORTED_UPLOAD_MESSAGE}</span>
-              </li>
-            ))}
-          </ul>
-          <Button onClick={clearRejectedUploads}>Dismiss</Button>
-        </InlineMessage>
-      ) : null}
-      {routedLibraryShown ? <RoutedLibraryUpload onClose={focusWorkspaceUpload} /> : null}
-      {routedUploads.videoSession && !videoUploadOnPage ? (
-        <RoutedVideoUpload
-          onActiveChange={setRoutedVideoActive}
-          onDestinationUpdated={(sourceId) => {
-            setRoutedVideoListRevision((previous) => ({
-              sourceId,
-              revision: previous.sourceId === sourceId ? previous.revision + 1 : 1,
-            }));
-          }}
-          onAdmissionFailed={(message) => {
-            notice.show(message, { tone: "error" });
-            if (!routedVideoActive) finishVideoUpload();
-          }}
-        />
-      ) : null}
+    <>
       {sourceError && needsVideoSources ? (
         <InlineMessage tone="error" title="Video sources unavailable">
           {sourceError}
@@ -2665,7 +2276,7 @@ export function MediaRoute({
             </>
           }
         >
-          {routedLibraryShown && mediaRoute.kind === "images" ? null : mediaRoute.kind === "recycle-bin" ? (
+          {mediaRoute.kind === "recycle-bin" ? (
             <RecycleBin
               key={`${user.uid}:${principalKey}`}
               getIdToken={getIdToken}
@@ -2710,13 +2321,7 @@ export function MediaRoute({
               source={source}
               getIdToken={getIdToken}
               userId={user.uid}
-              routedLibraryActive={routedUploads.librarySession}
-              routedRejectedFiles={routedUploads.rejected}
-              routedUploadRevision={
-                routedVideoListRevision.sourceId === source.id ? routedVideoListRevision.revision : 0
-              }
               routedVideoActive={routedVideoHeld}
-              suppressUpload={routedUploads.videoSession}
               onDiscardVideo={() => finishVideoUpload()}
             />
           ) : loading ? (
@@ -2740,7 +2345,7 @@ export function MediaRoute({
       ) ? (
         <RoutedVideoLeaveGuard />
       ) : null}
-    </VideoUploadResults>
+    </>
   );
   return (
     <RequireCapability
@@ -2750,232 +2355,11 @@ export function MediaRoute({
       <div className="media-workspace">
         <div className="media-workspace-bar">
           <MediaTabs tabs={tabs} currentId={currentMediaTabId(mediaRoute, sources)} />
-          {showWorkspaceUpload ? (
-            <WorkspaceUploadButton buttonRef={workspaceUploadRef} secondary={mediaRoute.kind === "collections"} />
-          ) : null}
+          {showWorkspaceUpload ? <WorkspaceUploadButton secondary={mediaRoute.kind === "collections"} /> : null}
         </div>
         {workspaceContent}
       </div>
     </RequireCapability>
-  );
-}
-
-function RoutedLibraryUpload({ onClose }: { onClose: () => void }) {
-  const [searchParams] = useSearchParams();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const notice = useSuccessNotice();
-  const locationRef = useRef(location);
-  const noticeRef = useRef(notice);
-  locationRef.current = location;
-  noticeRef.current = notice;
-  const { principal } = useShell();
-  const { getIdToken } = useAuth();
-  const { state: categoryRegistry } = useMediaCategories();
-  // The files and the form's draft live in the upload store, so leaving Media keeps them.
-  const incoming = useSyncExternalStore(subscribeUploadBatches, routedLibraryFiles);
-  const [uploadDirty, setUploadDirty] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
-  useEffect(() => registerLibraryUpload(setRoutedLibraryFiles), []);
-  const uploadMedia = useCallback(
-    async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) => {
-      return uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal);
-    },
-    [getIdToken],
-  );
-  function closeRoutedLibrary() {
-    closeRoutedLibraryUpload();
-    setUploadDirty(false);
-    finishLibraryUpload();
-    onClose();
-  }
-  if (categoryRegistry.status === "loading") return <LoadingIndicator label="Opening media uploads" />;
-  if (categoryRegistry.status === "error") {
-    return (
-      <InlineMessage tone="error" title="Media files were not routed">
-        The media categories could not be loaded. <Button onClick={closeRoutedLibrary}>Dismiss</Button>
-      </InlineMessage>
-    );
-  }
-  if (!incoming?.length) return null;
-  const uploadCategory = authorizedMediaUploadCategory(principal, categoryRegistry.categories);
-  if (!uploadCategory) {
-    return (
-      <InlineMessage tone="warning" title="Media files were not routed">
-        Your account cannot upload media files. <Button onClick={closeRoutedLibrary}>Dismiss</Button>
-      </InlineMessage>
-    );
-  }
-  return (
-    <>
-      <MediaUploadForm
-        categories={categoryRegistry.categories}
-        canOpenRecycleBin={hasCapability(principal, "media.manage")}
-        librarySearch={parseMediaWorkspacePath(location.pathname).kind === "images" ? searchParams.toString() : ""}
-        canUploadCategory={(category) => canUploadMedia(principal, category)}
-        defaultCategory={uploadCategory}
-        incomingFiles={incoming}
-        onCancel={() => {
-          if (uploadDirty) setConfirmClose(true);
-          else closeRoutedLibrary();
-        }}
-        onDirtyChange={setUploadDirty}
-        draftStore={routedLibraryDraftStore}
-        onBatchComplete={(receipt) => {
-          invalidateMediaLists();
-          if (parseMediaWorkspacePath(locationRef.current.pathname).kind === "images") return;
-          const audioOnly = receipt.succeeded.every((asset) => asset.kind === "audio");
-          const mixed = !audioOnly && receipt.succeeded.some((asset) => asset.kind === "audio");
-          const destination = audioOnly ? "Audio" : mixed ? "Images and Audio" : "Images";
-          const path = audioOnly ? mediaVoiceoversPath() : mediaImagesPath();
-          const message = routedBatchNotice(
-            destination,
-            "file",
-            receipt.succeeded.map((asset) => ({ name: asset.name, outcome: "ready" as const })),
-          );
-          if (!message) return;
-          const token = currentLibraryEpoch();
-          noticeRef.current.show(message, {
-            action: {
-              label: `Open ${audioOnly ? "Audio" : "Images"}`,
-              onClick: () => {
-                navigate(path);
-                if (currentLibraryEpoch() !== token) return;
-                closeRoutedLibraryUpload();
-                finishLibraryUpload();
-              },
-            },
-          });
-        }}
-        onUploaded={() => {
-          invalidateMediaLists();
-        }}
-        uploadMedia={uploadMedia}
-      />
-      {confirmClose ? (
-        <LeaveGuardDialog onConfirm={closeRoutedLibrary} onCancel={() => setConfirmClose(false)} />
-      ) : null}
-    </>
-  );
-}
-
-function RoutedVideoUpload({
-  onActiveChange,
-  onAdmissionFailed,
-  onDestinationUpdated,
-}: {
-  onActiveChange: (active: boolean) => void;
-  onAdmissionFailed: (message: string) => void;
-  onDestinationUpdated: (sourceId: string) => void;
-}) {
-  const navigate = useNavigate();
-  const notice = useSuccessNotice();
-  const { user } = useShell();
-  const { getIdToken } = useAuth();
-  const [destination, setDestination] = useState<{ id: string; label: string } | null>(null);
-  const [error, setError] = useState("");
-  const [discoveryAttempt, setDiscoveryAttempt] = useState(0);
-  const moreWork = useRef(false);
-  const completed = useRef<VideoUploadResult[]>([]);
-  function completedBatchMessage(assets: VideoUploadResult[], label: string) {
-    if (assets.length === 1) return videoUploadCompletionMessage(assets[0]);
-    const summary = `${assets.length} videos uploaded to ${label}.`;
-    return assets.some((asset) => asset.collectionPlacement === "unavailable")
-      ? `${summary} Some selected collections became unavailable. Choose new collections from Videos.`
-      : summary;
-  }
-  useEffect(() => () => onActiveChange(false), [onActiveChange]);
-  // Leaving Media ends the routed session. Videos the queue took continue in the shell upload tray.
-  useEffect(
-    () => () => {
-      if (uploadRouterSnapshot().video.length === 0) finishVideoUpload();
-    },
-    [],
-  );
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      try {
-        const result = await listMediaSources(await getIdToken());
-        if (!alive) return;
-        const source = uploadableSharedVideoSource(result.sources);
-        if (!source) setError("Video uploads are not available.");
-        else setDestination({ id: source.id, label: source.label });
-      } catch {
-        if (alive) setError("Video upload could not find a library.");
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [getIdToken, discoveryAttempt]);
-  if (error)
-    return (
-      <InlineMessage tone="error" title="Video was not routed">
-        {error}{" "}
-        <Button
-          onClick={() => {
-            setError("");
-            setDiscoveryAttempt((attempt) => attempt + 1);
-          }}
-        >
-          Retry
-        </Button>{" "}
-        <Button onClick={finishVideoUpload}>Dismiss</Button>
-      </InlineMessage>
-    );
-  if (!destination) return <LoadingIndicator label="Opening Videos" />;
-  return (
-    <VideoUploadPanel
-      sourceId={destination.id}
-      userId={user.uid}
-      getIdToken={getIdToken}
-      onActiveChange={onActiveChange}
-      onAdmissionFailed={onAdmissionFailed}
-      onOwnershipUnavailable={() =>
-        setError("Uploads are unavailable in this browser. The selected video was not added.")
-      }
-      onMoreWork={(more) => {
-        moreWork.current = more;
-      }}
-      onTransferStopped={(note) => {
-        if (moreWork.current) return;
-        const assets = completed.current;
-        completed.current = [];
-        if (assets.length === 0) {
-          if (note) notice.show(note, { tone: "error" });
-          finishVideoUpload();
-          return;
-        }
-        const summary = completedBatchMessage(assets, destination.label);
-        const message = note ? `${summary} ${note}` : summary;
-        notice.show(message, {
-          action: {
-            label: `Open ${destination.label}`,
-            onClick: () => navigate(mediaVideosPath(destination.id)),
-          },
-        });
-        finishVideoUpload();
-      }}
-      onUploaded={(asset) => {
-        setMediaSourceCount(destination.id, null);
-        onDestinationUpdated(destination.id);
-        completed.current.push(asset);
-        if (moreWork.current) {
-          notice.show(videoUploadCompletionMessage(asset));
-          return;
-        }
-        const message = completedBatchMessage(completed.current, destination.label);
-        completed.current = [];
-        notice.show(message, {
-          action: {
-            label: `Open ${destination.label}`,
-            onClick: () => navigate(mediaVideosPath(destination.id)),
-          },
-        });
-        finishVideoUpload();
-      }}
-    />
   );
 }
 

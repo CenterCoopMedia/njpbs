@@ -5,10 +5,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { MediaRoute } from "../src/routes/MediaRoute";
+import { ShellUploadDialog } from "../src/components/media/ShellUploadDialog";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { resetMediaCategoryRegistry } from "../src/lib/use-media-categories";
 import { cachedMediaList, clearMediaSessionCache, invalidateMediaLists } from "../src/lib/media-session-cache";
 import { resetUploadRouter, routeChosenFiles, uploadRouterSnapshot } from "../src/lib/upload-router";
-import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches, routedLibraryFiles, uploadBatchRows } from "../src/lib/upload-batch-store";
+import { hasActiveUploads, resetUploadBatches, uploadBatchRows } from "../src/lib/upload-batch-store";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
@@ -19,7 +21,7 @@ import type { MediaFavoriteRef } from "../src/lib/media-favorites";
 import { installTestLockManager } from "./helpers/web-locks";
 import { DEFAULT_MEDIA_QUERY } from "../src/lib/media-query";
 import { DEFAULT_MEDIA_DISPLAY, MEDIA_DISPLAY_STORAGE_KEY } from "../src/lib/media-display";
-import { listSourceMedia, type SourceMediaAssetSummary } from "../src/lib/source-media";
+import { listSourceMedia } from "../src/lib/source-media";
 import * as sourceMediaUpload from "../src/lib/source-media-upload";
 
 const mocks = vi.hoisted(() => ({
@@ -329,6 +331,29 @@ function renderRoute(path = "/media/images", shellData = shell) {
   };
 }
 
+// The shell mounts the one upload dialog. These tests mount it beside the route.
+function renderRouteWithUploadDialog(path = "/media/images") {
+  const router = createMemoryRouter(
+    [{ path: "/media/*", element: <><MediaRoute /><ShellUploadDialog /></> }, { path: "/away", element: <h1>Away</h1> }],
+    { initialEntries: [path] },
+  );
+  return {
+    router,
+    ...render(
+      <ShellProvider value={shell}>
+        <RouterProvider router={router} />
+      </ShellProvider>,
+    ),
+  };
+}
+
+// Starts one file from the upload dialog. The dialog closes once the upload runs.
+async function startDialogUpload(file: File) {
+  act(() => routeChosenFiles([file]));
+  fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
+  await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+}
+
 function MediaRouteWithNotices() {
   const location = useLocation();
   return (
@@ -386,6 +411,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  closeUploadDialog();
   resetUploadRouter();
   // Video queues outlive their panel; end the last test's the way sign-out does.
   resetUploadBatches();
@@ -556,72 +582,6 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?q=harbor&view=bin"));
     expect(screen.queryByRole("heading", { name: "Recycle bin" })).not.toBeInTheDocument();
   });
-  it("keeps a routed duplicate while its bin pointer opens with only image filters", async () => {
-    mocks.upload.mockRejectedValue(new HttpError(409, "This file is already in the media library", { duplicateAssetId: "binned-image" }));
-    mocks.list.mockImplementation(async (_token: string, query: { assetIds?: string[] }) => query.assetIds ? selection([]) : selection());
-    mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
-    renderRoute("/media/videos?q=harbor");
-    await screen.findByRole("heading", { name: "Videos" }, { timeout: 5_000 });
-    act(() => routeChosenFiles([new File(["image"], "duplicate.png", { type: "image/png" })]));
-    await screen.findByText("duplicate.png");
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
-    await act(async () => {});
-    fireEvent.click(screen.getByRole("link", { name: "Find it in the Recycle bin" }));
-    expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-    expect(screen.queryByText("duplicate.png")).not.toBeInTheDocument();
-    expect(hasUnsavedUploadWork()).toBe(true);
-
-    fireEvent.click(screen.getByRole("link", { name: /^Images/ }));
-    expect(await screen.findByText("duplicate.png")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "License" })).toHaveValue("Owned");
-  });
-  it("guards a duplicate pointer from the Images upload form with only image filters", async () => {
-    mocks.upload.mockRejectedValue(new HttpError(409, "This file is already in the media library", { duplicateAssetId: "binned-image" }));
-    mocks.list.mockImplementation(async (_token: string, query: { assetIds?: string[] }) => query.assetIds ? selection([]) : selection());
-    mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
-    renderRoute("/media/images?q=harbor&view=bin");
-    await screen.findByRole("heading", { name: "Images" }, { timeout: 5_000 });
-    act(() => routeChosenFiles([new File(["image"], "duplicate.png", { type: "image/png" })]));
-    await screen.findByText("duplicate.png");
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
-    // The failed file becomes unsaved work again once the upload settles; let the route's
-    // navigation guard take that state before the click.
-    await act(async () => {});
-    fireEvent.click(screen.getByRole("link", { name: "Find it in the Recycle bin" }));
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeVisible();
-    expect(mocks.listBin).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
-    expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
-    expect(screen.queryByText("duplicate.png")).not.toBeInTheDocument();
-  });
-  it("asks once when unsaved image work follows the media root link", async () => {
-    mocks.list.mockImplementation(async (_token: string, query: { assetIds?: string[] }) => query.assetIds ? selection([]) : selection());
-    const { router } = renderRoute("/media/images");
-    await screen.findByRole("heading", { name: "Images" });
-    act(() => routeChosenFiles([new File(["image"], "draft.png", { type: "image/png" })]));
-    await screen.findByText("draft.png");
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
-    act(() => { void router.navigate("/media"); });
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-  });
-  it("points the inline library upload's bin link at the matching image", async () => {
-    mocks.upload.mockRejectedValue(new HttpError(409, "Duplicate file", { duplicateAssetId: "binned-image" }));
-    mocks.list.mockImplementation(async (_token: string, query: { assetIds?: string[] }) => query.assetIds ? selection([]) : selection());
-    renderRoute("/media/images?q=harbor&view=bin");
-    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/Files/), { target: { files: [new File(["image"], "duplicate.png", { type: "image/png" })] } });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
-  });
   it("opens Videos from the media root when this browser has no last tab", async () => {
     const { router } = renderRoute("/media");
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/videos"));
@@ -638,99 +598,22 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
     expect(router.state.location.search).toBe("?q=harbor");
   });
-  it("keeps a routed image upload open when switching media tabs", async () => {
+  it("keeps routed image files for the upload dialog when switching media tabs", async () => {
     const { router } = renderRoute("/media/videos");
     act(() => routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]));
-    expect(await screen.findByText("routed.png")).toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({});
 
     fireEvent.click(screen.getByRole("link", { name: /^Images/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
-    expect(screen.getByText("routed.png")).toBeInTheDocument();
 
     await act(async () => { await router.navigate("/media"); });
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-    expect(screen.getByText("routed.png")).toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({});
+    expect(uploadRouterSnapshot().library.map((file) => file.name)).toEqual(["routed.png"]);
   });
 
-  it("ends a routed library session when Media closes during its upload", async () => {
-    mocks.upload.mockImplementation(() => new Promise(() => {}));
-    const router = createMemoryRouter(
-      [{ path: "/media/*", element: <MediaRoute /> }, { path: "/content", element: <p>Content workspace</p> }],
-      { initialEntries: ["/media/videos"] },
-    );
-    render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
-    await screen.findByRole("heading", { name: "Videos" }, { timeout: 5_000 });
-    act(() => routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]));
-    expect(await screen.findByText("routed.png")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    await waitFor(() => expect(hasActiveUploads()).toBe(true));
-    await act(async () => {});
-
-    await act(async () => { await router.navigate("/content"); });
-    expect(await screen.findByText("Content workspace")).toBeInTheDocument();
-    await waitFor(() => expect(uploadRouterSnapshot().librarySession).toBe(false));
-    expect(hasActiveUploads()).toBe(true);
-
-    await act(async () => { await router.navigate("/media/images"); });
-    expect(await screen.findByRole("button", { name: "Upload media" }, { timeout: 5_000 })).toBeInTheDocument();
-  });
-
-  it("keeps routed files when Media closes while the media categories load", async () => {
-    mocks.listCategories.mockImplementation(() => new Promise(() => {}));
-    resetMediaCategoryRegistry();
-    const router = createMemoryRouter(
-      [{ path: "/media/*", element: <MediaRoute /> }, { path: "/content", element: <p>Content workspace</p> }],
-      { initialEntries: ["/media/videos"] },
-    );
-    render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
-    await screen.findByRole("heading", { name: "Videos" }, { timeout: 5_000 });
-    act(() => routeChosenFiles([new File(["image"], "waiting.png", { type: "image/png" })]));
-    expect(await screen.findByText("Opening media uploads")).toBeInTheDocument();
-    expect(uploadRouterSnapshot().library).toEqual([]);
-    await act(async () => {});
-
-    await act(async () => { await router.navigate("/content"); });
-    expect(await screen.findByText("Content workspace")).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-    expect(routedLibraryFiles()?.map((file) => file.name)).toEqual(["waiting.png"]);
-    expect(hasUnsavedUploadWork()).toBe(true);
-  });
-
-  it("restores a routed upload draft after staff leave Media and return", async () => {
-    const router = createMemoryRouter(
-      [{ path: "/media/*", element: <MediaRoute /> }, { path: "/content", element: <p>Content workspace</p> }],
-      { initialEntries: ["/media/videos"] },
-    );
-    render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
-    await screen.findByRole("heading", { name: "Videos" }, { timeout: 5_000 });
-    act(() => routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]));
-    expect(await screen.findByText("routed.png")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
-
-    await act(async () => { await router.navigate("/content"); });
-    expect(await screen.findByText("Content workspace")).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-    expect(hasUnsavedUploadWork()).toBe(true);
-
-    await act(async () => { await router.navigate("/media/images"); });
-    expect(await screen.findByText("routed.png", {}, { timeout: 5_000 })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "License" })).toHaveValue("Owned");
-  });
-
-  it("does not open a routed library upload without the upload capability", async () => {
-    const noImageCategory: ShellData = {
-      ...shell,
-      principal: { id: "video-editor", grants: [{ role: "staff", sections: ["watch"], registeredMediaSections: ["watch"] }] },
-    };
-    renderRoute("/media/images", noImageCategory);
-    act(() => routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]));
-    expect(await screen.findByText("Your account cannot upload media files.")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Upload media" })).toBeNull();
-  });
-
-  it("asks before signing out with a routed image queue open", async () => {
+  it("asks before signing out while routed image files wait for the upload dialog", async () => {
     const signedOut = vi.fn();
     function SignOutButton() {
       const requestExit = useExitGuard();
@@ -744,7 +627,7 @@ describe("MediaRoute", () => {
       <RouterProvider router={router} />
     </ShellProvider></ExitGuardProvider>);
     act(() => routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]));
-    expect(await screen.findByText("routed.png")).toBeInTheDocument();
+    expect(uploadRouterSnapshot().library.map((file) => file.name)).toEqual(["routed.png"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
@@ -752,7 +635,7 @@ describe("MediaRoute", () => {
     expect(screen.queryByRole("button", { name: "Save and leave" })).not.toBeInTheDocument();
     expect(signedOut).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    expect(screen.getByText("routed.png")).toBeInTheDocument();
+    expect(uploadRouterSnapshot().library.map((file) => file.name)).toEqual(["routed.png"]);
   });
 
   it("loads video source controls again when the access level changes", async () => {
@@ -761,35 +644,17 @@ describe("MediaRoute", () => {
     const router = createMemoryRouter([{ path: "/media/*", element: <MediaRoute /> }], { initialEntries: ["/media/videos"] });
     const view = render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
     await waitFor(() => expect(document.querySelector(".source-media-library")).not.toBeNull());
-    expect(document.querySelector(".video-upload-panel")).toBeNull();
+    // A source that cannot upload shows the shared workspace control instead of its own.
+    await waitFor(() => expect(document.querySelector(".media-workspace-upload-button")).not.toBeNull());
     expect(mocks.listSources).toHaveBeenCalledTimes(1);
 
     mocks.listSources.mockResolvedValueOnce({ sources: [{ ...summary, canUpload: true }] });
     view.rerender(<ShellProvider value={{ ...shell, principal: { ...shell.principal, grants: [{ role: "admin" }] } }}>
       <RouterProvider router={router} /></ShellProvider>);
 
-    await waitFor(() => expect(document.querySelector(".video-upload-panel")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".media-workspace-upload-button")).toBeNull());
+    expect(await screen.findByRole("button", { name: "Upload media" })).toBeInTheDocument();
     expect(mocks.listSources).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps the video transfer panel mounted while routing an image", async () => {
-    mocks.listSources.mockResolvedValue({
-      sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-    });
-    const { router } = renderRoute("/media/videos");
-    await screen.findByRole("button", { name: "Upload media" });
-    const transfers = document.querySelector(".video-upload-panel");
-    expect(transfers).not.toBeNull();
-
-    act(() => routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]));
-    expect(await screen.findByText("routed.png")).toBeInTheDocument();
-    expect(document.querySelector(".video-upload-panel")).toBe(transfers);
-
-    localStorage.setItem("njpbs-admin:media-last-tab:editor-1", "/media/images");
-    await act(async () => { await router.navigate("/media"); });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-    expect(screen.getByText("routed.png")).toBeInTheDocument();
   });
 
   it("keeps an active video transfer running across a deferred workspace failure and a page change", async () => {
@@ -816,24 +681,23 @@ describe("MediaRoute", () => {
     try {
       const router = createMemoryRouter(
         [
-          { path: "/media/*", element: <MediaRoute loadSecondaryModule={loadSecondaryModule} reloadDocument={reloadDocument} /> },
+          {
+            path: "/media/*",
+            element: <><MediaRoute loadSecondaryModule={loadSecondaryModule} reloadDocument={reloadDocument} /><ShellUploadDialog /></>,
+          },
           { path: "/away", element: <h1>Away</h1> },
         ],
         { initialEntries: ["/media/images"] },
       );
       render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
       await screen.findByRole("heading", { name: "Images" });
-      act(() => routeChosenFiles([new File(["video"], "clip.mp4", { type: "video/mp4" })]));
-      expect(startUpload).not.toHaveBeenCalled();
-      fireEvent.click(await screen.findByRole("button", { name: "Start upload clip.mp4" }));
+      await startDialogUpload(new File(["video"], "clip.mp4", { type: "video/mp4" }));
       await waitFor(() => expect(startUpload).toHaveBeenCalledOnce());
       await waitFor(() => expect(transferSignal).toBeDefined());
-      const transfers = await screen.findByRole("region", { name: "Video transfers" });
 
       await act(async () => { await router.navigate("/media/favorites"); });
       const failure = await screen.findByRole("alert");
       expect(failure).toHaveTextContent("Boardwalk was updated");
-      expect(screen.getByRole("region", { name: "Video transfers" })).toBe(transfers);
       expect(transferSignal?.aborted).toBe(false);
 
       expect(failure).toHaveTextContent("Finish or cancel the current upload before reloading this page.");
@@ -842,7 +706,6 @@ describe("MediaRoute", () => {
       fireEvent.click(reload);
       expect(reloadDocument).not.toHaveBeenCalled();
       expect(loadSecondaryModule).toHaveBeenCalledOnce();
-      expect(screen.getByRole("region", { name: "Video transfers" })).toBe(transfers);
       expect(transferSignal?.aborted).toBe(false);
 
       // Leaving Media does not ask: the transfer continues in the shell upload tray.
@@ -851,7 +714,7 @@ describe("MediaRoute", () => {
       expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
       expect(transferSignal?.aborted).toBe(false);
       expect(hasActiveUploads()).toBe(true);
-      expect(uploadRouterSnapshot().videoSession).toBe(false);
+      expect(uploadRouterSnapshot().video).toEqual([]);
     } finally {
       consoleError.mockRestore();
       startUpload.mockRestore();
@@ -1827,452 +1690,6 @@ describe("MediaRoute", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens library details while an upload runs and preserves the hidden queue", async () => {
-    mocks.upload.mockReturnValue(new Promise(() => {}));
-    renderRoute();
-    const card = await screen.findByRole("button", { name: /^Studio control room/ });
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: { files: [new File(["image"], "news-desk.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledOnce());
-    const signal = mocks.upload.mock.calls[0][3] as AbortSignal;
-    fireEvent.click(card);
-    expect(await detailsHeading("Studio control room")).toBeInTheDocument();
-    expect(screen.queryByRole("complementary", { name: "Upload media" })).toBeNull();
-    expect(signal.aborted).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    const sheet = screen.getByRole("complementary", { name: "Upload media" });
-    expect(within(sheet).getByRole("textbox", { name: "License" })).toHaveValue("NJ PBS owned");
-    expect(within(sheet).getByRole("button", { name: /^.+: Uploading…$/ })).toBeInTheDocument();
-  });
-
-  it("uploads one validated file with a batch license and reloads it in the library", async () => {
-    const uploaded = {
-      ...asset,
-      id: "asset-two",
-      name: "News desk",
-      originalName: "news-desk.png",
-      version: 1,
-      etag: '"media.YXNzZXQtdHdv.1"',
-    };
-    let resolveUpload: (value: { success: true; asset: MediaAssetSummary }) => void =
-      () => {};
-    mocks.upload.mockReturnValue(
-      new Promise((resolve) => {
-        resolveUpload = resolve;
-      }),
-    );
-    const { router } = renderRoute("/media?q=old&kind=document&page=3");
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    fireEvent.change(screen.getByRole("textbox", { name: "Batch license default" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    const file = new File(["image bytes"], "news-desk.png", {
-      type: "image/png",
-    });
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: { files: [file] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
-      target: { value: "News desk" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.change(screen.getByRole("combobox", { name: "Tags" }), {
-      target: { value: "news, studio, News" },
-    });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Arts" }));
-    mocks.list.mockResolvedValue(selection([uploaded, asset]));
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
-    );
-
-    await waitFor(() => {
-      expect(mocks.upload).toHaveBeenCalledWith(
-        "id-token",
-        file,
-        {
-          name: "News desk",
-          metadataUpdateRequested: false,
-          category: "news",
-          categories: ["news", "arts"],
-          description: undefined,
-          altText: undefined,
-          license: "NJ PBS owned",
-          credit: undefined,
-          tags: ["news", "studio"],
-          imageProcessing: "webp",
-        },
-        expect.any(AbortSignal),
-      );
-    });
-    const uploading = screen.getByRole("button", { name: /^.+: Uploading…$/ });
-    expect(uploading).toHaveAttribute("aria-busy", "true");
-    expect(uploading.querySelector(".activity-indicator")).toBeInTheDocument();
-    await act(async () => {
-      resolveUpload({ success: true, asset: uploaded });
-    });
-    expect(await screen.findByText("Media uploaded")).toBeInTheDocument();
-    await waitFor(() => {
-      expect(router.state.location.search).not.toContain("q=");
-      expect(router.state.location.search).not.toContain("kind=");
-      expect(router.state.location.search).toContain("selected=asset-two");
-    });
-    await waitFor(() => {
-      expect(mocks.list).toHaveBeenLastCalledWith("id-token", {
-        q: "",
-        categories: [],
-        kinds: [],
-        sort: "updatedAt",
-        direction: "desc",
-        page: 1,
-        paging: "cursor",
-      }, undefined, expect.objectContaining({ favorites: true }));
-    });
-    expect(
-      await screen.findByRole("button", { name: /^News desk/ }),
-    ).toBeInTheDocument();
-    // The upload tray's View asset opens the uploaded file's details.
-    const tray = screen.getByRole("region", { name: "Upload progress" });
-    fireEvent.click(within(tray).getByRole("button", { name: "View asset news-desk.png" }));
-    expect(await detailsHeading("News desk")).toBeInTheDocument();
-  });
-
-  it("uploads a sequential batch, reloads once, and keeps its receipt", async () => {
-    const firstUploaded = {
-      ...asset,
-      id: "asset-batch-one",
-      name: "Batch one",
-      originalName: "batch-one.png",
-      etag: '"media.YXNzZXQtYmF0Y2gtb25l.1"',
-    };
-    const secondUploaded = {
-      ...asset,
-      id: "asset-batch-two",
-      name: "Batch two",
-      originalName: "batch-two.png",
-      etag: '"media.YXNzZXQtYmF0Y2gtdHdv.1"',
-    };
-    mocks.upload
-      .mockResolvedValueOnce({ success: true, asset: firstUploaded })
-      .mockResolvedValueOnce({ success: true, asset: secondUploaded });
-    const { router } = renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    const callsBeforeBatch = mocks.list.mock.calls.length;
-    mocks.list.mockResolvedValue(
-      selection([secondUploaded, firstUploaded, asset]),
-    );
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: {
-        files: [
-          new File(["one"], "batch-one.png", { type: "image/png" }),
-          new File(["two"], "batch-two.png", { type: "image/png" }),
-        ],
-      },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
-    expect(await screen.findByText("File 2 of 2")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
-
-    expect(await screen.findByText("Media batch uploaded")).toBeInTheDocument();
-    expect(screen.getByText("Batch one is ready to use.")).toBeInTheDocument();
-    expect(screen.getByText("Batch two is ready to use.")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(router.state.location.search).toContain("selected=asset-batch-two"),
-    );
-    await waitFor(() =>
-      expect(mocks.list).toHaveBeenCalledTimes(callsBeforeBatch + 1),
-    );
-    expect(mocks.upload).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    expect(screen.queryByText("batch-one.png")).toBeNull();
-    expect(screen.queryByText("batch-two.png")).toBeNull();
-  });
-
-  it("uses the existing file with a warning when an upload is a duplicate", async () => {
-    const existing = { ...asset, id: "asset-existing", name: "Harbor at dawn" };
-    mocks.upload.mockRejectedValueOnce(
-      new HttpError(409, "This file is already in the media library", {
-        duplicateAssetId: "asset-existing",
-      }),
-    );
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    // The existing file is older than the reloaded first page.
-    mocks.list.mockImplementation(async (_token: string, query: { assetIds?: string[] }) =>
-      query.assetIds ? selection([existing]) : selection([asset]),
-    );
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: { files: [new File(["one"], "harbor.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-
-    expect(await screen.findByText("Existing files were used")).toBeInTheDocument();
-    expect(
-      screen.getByText(/harbor\.png is already in the media library as "Harbor at dawn"/),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Harbor at dawn is ready to use.")).toBeInTheDocument();
-    expect(mocks.list).toHaveBeenCalledWith(
-      expect.anything(),
-      { assetIds: ["asset-existing"] },
-      expect.any(AbortSignal),
-    );
-    expect(screen.queryByText("Media was not uploaded")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "View Harbor at dawn" }));
-    expect(
-      await detailsHeading("Harbor at dawn"),
-    ).toBeInTheDocument();
-  });
-
-  it("keeps the duplicate warning when a batch is closed early", async () => {
-    const existing = { ...asset, id: "asset-existing", name: "Harbor at dawn" };
-    mocks.upload.mockRejectedValueOnce(
-      new HttpError(409, "This file is already in the media library", {
-        duplicateAssetId: "asset-existing",
-      }),
-    );
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    mocks.list.mockResolvedValue(selection([existing, asset]));
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: {
-        files: [
-          new File(["one"], "harbor.png", { type: "image/png" }),
-          new File(["two"], "later.png", { type: "image/png" }),
-        ],
-      },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
-    expect(await screen.findByText("File 2 of 2")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Discard and leave" }),
-    );
-
-    expect(await screen.findByText("Existing files were used")).toBeInTheDocument();
-    expect(screen.getByText(/harbor\.png is already in the media library/)).toBeInTheDocument();
-  });
-
-  it("explains a duplicate the uploader may not open", async () => {
-    mocks.upload.mockRejectedValueOnce(
-      new HttpError(409, "This file is already in the media library", {
-        duplicateAssetId: null,
-      }),
-    );
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: { files: [new File(["one"], "harbor.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-
-    expect(
-      await screen.findByText(/in a category you cannot open/),
-    ).toBeInTheDocument();
-  });
-
-  it("can keep the original JPEG or PNG when optimization is turned off", async () => {
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    const file = new File(["image bytes"], "news-desk.png", {
-      type: "image/png",
-    });
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: { files: [file] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: "Optimize JPEG and PNG files and convert them to WebP",
-      }),
-    );
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
-    );
-
-    await waitFor(() => {
-      expect(mocks.upload).toHaveBeenCalledWith(
-        "id-token",
-        file,
-        expect.objectContaining({ imageProcessing: undefined }),
-        expect.any(AbortSignal),
-      );
-    });
-  });
-
-  it("uses an authorized section as the default upload category", async () => {
-    renderRoute("/media/images", {
-      ...shell,
-      principal: {
-        id: "editor-1",
-        grants: [
-          { role: "contributor" },
-          { role: "editor", sections: ["news"], registeredMediaSections: ["news"] },
-        ],
-      },
-    });
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-
-    expect(screen.getByRole("combobox", { name: "Category" })).toHaveValue(
-      "news",
-    );
-    expect(screen.getByRole("option", { name: "Newsroom — News reporting" })).toBeVisible();
-  });
-
-  it("does not offer an upload category outside the current grant", async () => {
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    const category = screen.getByRole("combobox", { name: "Category" });
-    expect(category.querySelector('option[value="news"]')).toBeVisible();
-    expect(category.querySelector('option[value="arts"]')).not.toBeInTheDocument();
-  });
-
-  it("refuses unsupported and oversized files before upload", async () => {
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    const fileInput = screen.getByLabelText(/File/);
-    fireEvent.change(fileInput, {
-      target: {
-        files: [new File(["text"], "notes.txt", { type: "text/plain" })],
-      },
-    });
-    expect(await screen.findByText("notes.txt")).toBeInTheDocument();
-    expect(screen.getByText("Choose an image, PDF, WAV audio file, or video.")).toBeInTheDocument();
-
-    fireEvent.change(fileInput, {
-      target: {
-        files: [
-          new File([new Uint8Array(25 * 1024 * 1024 + 1)], "large.png", {
-            type: "image/png",
-          }),
-        ],
-      },
-    });
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
-    );
-    expect(
-      await screen.findByText("Choose a file that is 25 MB or smaller."),
-    ).toBeInTheDocument();
-    expect(mocks.upload).not.toHaveBeenCalled();
-  });
-
-  it("keeps the Audio upload sheet limited to WAV files", async () => {
-    renderRoute("/media/voiceovers");
-    await screen.findByRole("heading", { name: "Audio" });
-    act(() => routeChosenFiles([
-      new File(["image"], "portrait.jpg", { type: "image/jpeg" }),
-    ]));
-    const sheet = screen.getByRole("complementary", { name: "Upload media" });
-    expect(within(sheet).getByRole("heading", { name: "Upload audio" })).toBeInTheDocument();
-    expect(within(sheet).getByRole("heading", { name: "Choose WAV audio" })).toBeInTheDocument();
-    const input = sheet.querySelector<HTMLInputElement>('input[type="file"]');
-    if (!input) throw new Error("The upload sheet has no file input.");
-    expect(input.getAttribute("accept")).toContain("audio/wav");
-    expect(input.getAttribute("accept")).not.toContain("image/");
-    expect(within(sheet).getByRole("alert")).toHaveTextContent(
-      "portrait.jpg: Upload images and PDFs from Images.",
-    );
-    expect(within(sheet).queryByRole("button", { name: /portrait\.jpg/ })).not.toBeInTheDocument();
-    fireEvent.change(input, {
-      target: { files: [new File(["video"], "clip.mp4", { type: "video/mp4" })] },
-    });
-    expect(await screen.findByText("Video uploads are not available.")).toBeInTheDocument();
-  });
-
-  it("keeps the Images upload sheet limited to images and documents", async () => {
-    renderRoute("/media/images");
-    await screen.findByRole("button", { name: /^Studio control room/ });
-    act(() => routeChosenFiles([
-      new File(["document"], "brief.pdf", { type: "application/pdf" }),
-      new File(["PCM audio"], "interview.wav", { type: "audio/wav" }),
-    ]));
-    const sheet = screen.getByRole("complementary", { name: "Upload media" });
-    expect(within(sheet).getByRole("heading", { name: "Upload images and documents" })).toBeInTheDocument();
-    expect(within(sheet).getByRole("heading", { name: "Choose images or PDFs" })).toBeInTheDocument();
-    const input = sheet.querySelector<HTMLInputElement>('input[type="file"]');
-    if (!input) throw new Error("The upload sheet has no file input.");
-    expect(input.getAttribute("accept")).toContain("application/pdf");
-    expect(input.getAttribute("accept")).not.toContain("audio/");
-    expect(within(sheet).getByRole("button", { name: /brief\.pdf/ })).toBeVisible();
-    expect(within(sheet).getByRole("alert")).toHaveTextContent(
-      "interview.wav: Upload WAV files from Audio.",
-    );
-    expect(within(sheet).queryByRole("button", { name: /interview\.wav/ })).not.toBeInTheDocument();
-  });
-
-  it("sends a global WAV upload to Audio without leaving the current tab", async () => {
-    mocks.upload.mockResolvedValue({
-      success: true,
-      asset: {
-        ...asset,
-        kind: "audio",
-        mimeType: "audio/wav",
-        originalName: "interview.wav",
-        width: null,
-        height: null,
-      },
-    });
-    const { router } = renderRouteWithNotices("/media/favorites");
-    const upload = await screen.findByRole("button", { name: "Upload media" });
-    const input = upload.parentElement?.querySelector("input[type=file]");
-    if (!(input instanceof HTMLInputElement)) throw new Error("The upload control has no file input.");
-    fireEvent.change(input, {
-      target: { files: [new File(["PCM audio"], "interview.wav", { type: "audio/x-wav" })] },
-    });
-    expect(await screen.findByRole("button", { name: /interview\.wav/ })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-
-    const notice = await screen.findByRole("region", { name: "Notifications" });
-    expect(notice).toHaveTextContent("Studio control room is in Audio.");
-    expect(router.state.location.pathname).toBe("/media/favorites");
-    fireEvent.click(within(notice).getByRole("button", { name: "Open Audio" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/media/voiceovers"));
-  });
-
   it.each([
     ["/media/favorites", "Upload images, PDFs, WAV audio, or videos"],
     ["/media/collections", "Upload images, PDFs, WAV audio, or videos"],
@@ -2300,574 +1717,59 @@ describe("MediaRoute", () => {
     expect(screen.getAllByRole("button", { name: "Upload media" })).toHaveLength(1);
   });
 
-  it("keeps Favorites mounted while an image upload is open", async () => {
+  it("keeps Favorites mounted while routed image files open the upload dialog", async () => {
     renderRoute("/media/favorites");
     expect(await screen.findByRole("heading", { name: "Favorites" })).toBeInTheDocument();
     act(() => routeChosenFiles([new File(["image"], "shore.png", { type: "image/png" })]));
-    expect(await screen.findByText("shore.png")).toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({});
     expect(screen.getByRole("heading", { name: "Favorites" })).toBeInTheDocument();
   });
 
-  it("protects a routed image and returns focus to Upload after it is discarded", async () => {
+  it("opens the upload dialog from the workspace Upload control", async () => {
     renderRoute("/media/favorites");
     const upload = await screen.findByRole("button", { name: "Upload media" });
-    const input = upload.parentElement?.querySelector("input[type=file]");
-    if (!(input instanceof HTMLInputElement)) throw new Error("The upload control has no file input.");
-    fireEvent.change(input, {
-      target: { files: [new File(["image"], "shore.png", { type: "image/png" })] },
-    });
-    expect(await screen.findByText("shore.png")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Upload media" })).toHaveFocus());
+    expect(upload.parentElement?.querySelector("input[type=file]")).toBeNull();
+    fireEvent.click(upload);
+    expect(uploadDialogRequest()).toEqual({});
   });
 
-  it("returns focus to the Images upload control after a routed image is discarded", async () => {
-    renderRoute("/media/images");
-    await screen.findByRole("button", { name: /^Studio control room/ });
-    act(() => routeChosenFiles([new File(["image"], "shore.png", { type: "image/png" })]));
-    expect(await screen.findByText("shore.png")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Upload media" })).toHaveFocus());
-  });
-
-  it("returns focus to a video source upload control after a routed image is discarded", async () => {
-    installTestLockManager();
-    mocks.listSources.mockResolvedValue({
-      sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-    });
-    renderRoute("/media/videos");
-    const upload = await screen.findByRole("button", { name: "Upload media" });
-    act(() => routeChosenFiles([new File(["image"], "shore.png", { type: "image/png" })]));
-    expect(await screen.findByText("shore.png")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
-    await waitFor(() => expect(upload).toHaveFocus());
-  });
-
-  it("shows rejected files and closes the phone video sheet when an image routes", async () => {
-    const previousMatchMedia = window.matchMedia;
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      value: (query: string) => {
-        const max = /max-width:\s*([\d.]+)rem/.exec(query);
-        return {
-          matches: max ? 390 <= Number(max[1]) * 16 : false,
-          media: query,
-          addEventListener: vi.fn(),
-          removeEventListener: vi.fn(),
-          addListener: vi.fn(),
-          removeListener: vi.fn(),
-        };
-      },
-    });
-    try {
-      installTestLockManager();
-      mocks.listSources.mockResolvedValue({
-        sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-      });
-      renderRoute("/media/videos");
-      fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-      const videoSheet = screen.getByRole("dialog", { name: "Upload media" });
-      expect(within(videoSheet).getByRole("heading", { name: "Upload to Videos" })).toBeInTheDocument();
-      fireEvent.drop(within(videoSheet).getByRole("region", { name: "Video transfers" }), {
-        dataTransfer: { files: [new File(["unsupported"], "reject.exe")], types: ["Files"] },
-      });
-      expect(await within(videoSheet).findByText("reject.exe")).toBeInTheDocument();
-      expect(within(videoSheet).getByText(/Choose an image, PDF, WAV audio file, or video\./)).toBeInTheDocument();
-      fireEvent.click(within(videoSheet).getByRole("button", { name: "Dismiss" }));
-      const input = videoSheet.querySelector<HTMLInputElement>('input[type="file"]');
-      if (!input) throw new Error("The video upload sheet has no file input.");
-
-      fireEvent.change(input, {
-        target: { files: [new File(["image"], "shore.png", { type: "image/png" })] },
-      });
-
-      expect(await screen.findByText("shore.png")).toBeInTheDocument();
-      expect(videoSheet).toHaveAttribute("hidden");
-      const sourceUpload = screen.getByRole("button", { name: "Upload media" });
-      expect(sourceUpload).toHaveAttribute("aria-disabled", "true");
-      expect(sourceUpload).toHaveAccessibleDescription("Finish the current Images upload first.");
-    } finally {
-      Object.defineProperty(window, "matchMedia", { configurable: true, value: previousMatchMedia });
-    }
-  });
-
-  it("shows a mixed video admission failure after the image form hides the sheet", async () => {
-    installTestLockManager();
-    localStorage.setItem("boardwalk-video-transfers:editor-1:video-library", JSON.stringify(
-      Array.from({ length: 19 }, (_, index) => ({ id: `saved-${index}`, name: `saved-${index}.mp4`, size: 4, lastModified: 42 })),
-    ));
-    mocks.listSources.mockResolvedValue({
-      sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-    });
-    const router = createMemoryRouter([{ path: "/media/*", element: <SuccessNoticeProvider routeKey="media"><MediaRoute /></SuccessNoticeProvider> }],
-      { initialEntries: ["/media/videos"] });
-    render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
+  it("keeps one upload control while a routed video waits for the upload dialog", async () => {
+    renderRoute("/media/favorites");
     await screen.findByRole("button", { name: "Upload media" });
-    await waitFor(() => expect(document.querySelector(".video-upload-panel")).not.toHaveAttribute("data-disabled"));
-
-    act(() => routeChosenFiles([
-      new File(["image"], "shore.png", { type: "image/png" }),
-      new File(["video"], "first.mp4", { type: "video/mp4" }),
-      new File(["video"], "second.mp4", { type: "video/mp4" }),
-    ]));
-
-    expect(await screen.findByText("shore.png")).toBeInTheDocument();
-    expect(await screen.findByRole("region", { name: "Notifications" })).toHaveTextContent("Add up to 1 more files to this transfer list.");
-    expect(document.querySelector(".media-upload-sheet")).toHaveAttribute("hidden");
-  });
-
-  it("keeps one upload control while a routed video is open", async () => {
-    installTestLockManager();
-    mocks.listSources.mockResolvedValue({
-      sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-    });
-    renderRoute("/media/favorites");
-    const upload = await screen.findByRole("button", { name: "Upload media" });
-    const input = upload.parentElement?.querySelector("input[type=file]");
-    if (!(input instanceof HTMLInputElement)) throw new Error("The upload control has no file input.");
-    fireEvent.change(input, {
-      target: { files: [new File(["video"], "clip.mp4", { type: "video/mp4" })] },
-    });
-
-    expect(await screen.findByRole("region", { name: "Video transfers" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Upload media" })).toHaveLength(1);
-  });
-
-  it("tracks mixed viewing-copy outcomes after routed transfers close and opens the failed video", async () => {
-    installTestLockManager();
-    mocks.listSources.mockResolvedValue({
-      sources: [{ id: "video-library", label: "Videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-    });
-    const sourceId = "video-library";
-    const readyId = "ready-clip";
-    const failedId = "failed-clip";
-    vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => ({
-      success: true,
-      records: "pendingIds" in query ? [
-        { id: readyId, fileVersion: "original-1", viewingCopy: { state: "ready" } },
-        { id: failedId, fileVersion: "original-1", viewingCopy: { state: "failed" } },
-      ] as SourceMediaAssetSummary[] : [],
-      total: null, hasMore: false, nextCursor: null,
-    }));
-    const files = [
-      new File(["data"], "ready.mp4", { type: "video/mp4" }),
-      new File(["data"], "failed.mp4", { type: "video/mp4" }),
-    ];
-    const ids = [readyId, failedId];
-    const startUpload = vi.spyOn(sourceMediaUpload, "startVideoUpload")
-      .mockImplementation(async (_token, _source, file) => {
-        const id = ids[files.findIndex(candidate => candidate.name === file.name)];
-        return { success: true, upload: { sessionId: id, assetId: id,
-          partSize: 4, totalParts: 1, expiresAt: "2026-12-01T00:00:00Z", version: 1 } };
-      });
-    const finishing = new Map<string, (asset: sourceMediaUpload.VideoUploadResult) => void>();
-    const transferUpload = vi.spyOn(sourceMediaUpload, "transferVideo").mockImplementation(({ session }) =>
-      new Promise(resolve => { finishing.set(session.assetId, resolve); }));
-    try {
-      const { router } = renderRoute("/media/favorites");
-      act(() => routeChosenFiles(files));
-      fireEvent.click(await screen.findByRole("button", { name: "Start all uploads" }));
-      await waitFor(() => expect(finishing.size).toBe(2));
-
-      vi.useFakeTimers();
-      await act(async () => {
-        ids.forEach((id, index) => finishing.get(id)?.({
-          id, sourceId, name: files[index].name, fileVersion: "original-1",
-          viewingCopy: { state: "processing" }, collectionPlacement: "added",
-        } as sourceMediaUpload.VideoUploadResult));
-      });
-      expect(uploadRouterSnapshot().videoSession).toBe(false);
-      const uploads = within(screen.getByRole("list", { name: "Completed video uploads" }));
-      expect(uploads.getAllByRole("status")).toHaveLength(2);
-      expect(uploads.getAllByText(/Viewing copy processing/)).toHaveLength(2);
-
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-      expect(listSourceMedia).toHaveBeenCalledWith("id-token", { sourceId, pendingIds: [failedId, readyId] });
-      expect(uploads.getByText(/Ready to view/)).toHaveTextContent(/ready\.mp4.*Ready to view/);
-      expect(uploads.getByText(/Viewing copy failed/)).toHaveTextContent(/failed\.mp4.*Viewing copy failed/);
-      expect(uploads.getByText(/Viewing copy failed/)).toHaveTextContent("Added to the selected collection");
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-      expect(listSourceMedia).toHaveBeenCalledTimes(1);
-
-      await act(async () => { fireEvent.click(uploads.getByRole("button", { name: "View asset failed.mp4" })); });
-      expect(router.state.location.pathname).toBe("/media/videos/video-library");
-      expect(router.state.location.search).toBe("?asset=failed-clip");
-      expect(screen.getByRole("list", { name: "Completed video uploads" })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-      startUpload.mockRestore();
-      transferUpload.mockRestore();
-    }
-  });
-
-  it("reloads the open destination library after a routed video finishes", async () => {
-    installTestLockManager();
-    mocks.listSources.mockResolvedValue({
-      sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true, canEditMetadata: true }],
-    });
-    const existingVideo = {
-      id: "video-existing",
-      sourceId: "video-library",
-      name: "Existing clip",
-      description: null,
-      originalName: "existing.mp4",
-      mimeType: "video/mp4",
-      kind: "video",
-      sizeBytes: 5,
-      preview: "browser",
-      license: null,
-      credit: null,
-      tags: [],
-      rightsStatus: "pending",
-      version: 1,
-      createdAt: null,
-      updatedAt: null,
-    } as SourceMediaAssetSummary;
-    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [existingVideo], total: 1, hasMore: false, nextCursor: null });
-    let finishTransfer: (asset: SourceMediaAssetSummary) => void = () => {};
-    const startUpload = vi.spyOn(sourceMediaUpload, "startVideoUpload").mockResolvedValue({
-      success: true,
-      upload: { sessionId: "session", assetId: "video-new", partSize: 4, totalParts: 1, expiresAt: "2026-09-27T00:00:00Z", version: 1 },
-    });
-    const transferUpload = vi.spyOn(sourceMediaUpload, "transferVideo").mockImplementation(({ onPhase }) => {
-      onPhase("uploading");
-      return new Promise(resolve => { finishTransfer = resolve; });
-    });
-    // The video viewer's Title field shows inline at desktop width (#1490: phones use a sheet).
-    stubViewportWidth();
-    try {
-      renderRoute("/media/favorites");
-      const upload = await screen.findByRole("button", { name: "Upload media" });
-      const input = upload.parentElement?.querySelector("input[type=file]");
-      if (!(input instanceof HTMLInputElement)) throw new Error("The upload control has no file input.");
-      fireEvent.change(input, {
-        target: { files: [new File(["video"], "clip.mp4", { type: "video/mp4" })] },
-      });
-      expect(startUpload).not.toHaveBeenCalled();
-      fireEvent.click(await screen.findByRole("button", { name: "Start upload clip.mp4" }));
-      await waitFor(() => expect(startUpload).toHaveBeenCalledOnce());
-      fireEvent.click(screen.getByRole("link", { name: /^Videos/ }));
-      expect(await screen.findByRole("heading", { name: "Videos" })).toBeInTheDocument();
-      fireEvent.click(await screen.findByRole("button", { name: /^Existing clip, video/ }));
-      const title = await screen.findByRole("textbox", { name: "Title" });
-      fireEvent.change(title, { target: { value: "Unsaved title" } });
-      const callsBeforeFinish = vi.mocked(listSourceMedia).mock.calls.length;
-
-      await act(async () => {
-        finishTransfer({ id: "video-new", sourceId: "video-library", name: "clip.mp4" } as SourceMediaAssetSummary);
-      });
-
-      await waitFor(() => expect(vi.mocked(listSourceMedia).mock.calls.length).toBeGreaterThan(callsBeforeFinish));
-      expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved title");
-    } finally {
-      startUpload.mockRestore();
-      transferUpload.mockRestore();
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("lets staff dismiss a routed video when queue ownership is unavailable", async () => {
-    const restoreLocks = disableWebLocks();
-    try {
-      mocks.listSources.mockResolvedValue({
-        sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-      });
-      renderRoute("/media/favorites");
-      act(() => routeChosenFiles([new File(["video"], "clip.mp4", { type: "video/mp4" })]));
-
-      expect(await screen.findByText("Uploads are unavailable in this browser. The selected video was not added.")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-      await waitFor(() => expect(screen.queryByText("Uploads are unavailable in this browser. The selected video was not added.")).toBeNull());
-      expect(uploadRouterSnapshot().videoSession).toBe(false);
-      expect(screen.getByRole("button", { name: "Upload media" })).toBeInTheDocument();
-    } finally {
-      restoreLocks();
-    }
-  });
-
-  it("restores the workspace upload control after a routed batch exceeds the saved queue", async () => {
-    installTestLockManager();
-    localStorage.setItem("boardwalk-video-transfers:editor-1:video-library", JSON.stringify(
-      Array.from({ length: 19 }, (_, index) => ({ id: `saved-${index}`, name: `saved-${index}.mp4`, size: 4, lastModified: 42 })),
-    ));
-    mocks.listSources.mockResolvedValue({
-      sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-    });
-    renderRoute("/media/favorites");
-    act(() => routeChosenFiles(["one.mp4", "two.mp4"].map(name => new File(["video"], name, { type: "video/mp4" }))));
-
-    await waitFor(() => expect(uploadRouterSnapshot().videoSession).toBe(false));
-    expect(screen.getByRole("button", { name: "Upload media" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Video transfers" })).not.toBeInTheDocument();
-  });
-
-  it.each(["token", "source list"])("retries %s discovery without losing the routed video", async failure => {
-    installTestLockManager();
-    const videoSources = {
-      sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
-    };
-    mocks.listSources.mockResolvedValue(videoSources);
-    renderRoute("/media/favorites");
-    await waitFor(() => expect(mocks.listFavorites).toHaveBeenCalledOnce());
-    if (failure === "token") mocks.getIdToken.mockRejectedValueOnce(new Error("Token failed"));
-    else mocks.listSources.mockRejectedValueOnce(new Error("Source list failed"));
     act(() => routeChosenFiles([new File(["video"], "clip.mp4", { type: "video/mp4" })]));
 
-    expect(await screen.findByText("Video upload could not find a library.")).toBeInTheDocument();
-    expect(uploadRouterSnapshot().videoSession).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-
-    expect(await screen.findByRole("region", { name: "Video transfers" })).toBeInTheDocument();
-    expect(screen.getByText("clip.mp4")).toBeInTheDocument();
-    expect(uploadRouterSnapshot().videoSession).toBe(true);
+    expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
+    expect(screen.getAllByRole("button", { name: "Upload media" })).toHaveLength(1);
   });
 
   it("keeps a routed video when the Media link reopens Images", async () => {
     const { router } = renderRoute("/media/videos");
     act(() => routeChosenFiles([new File(["video"], "clip.mp4", { type: "video/mp4" })]));
-    expect(await screen.findByText("Video uploads are not available.")).toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({});
 
     localStorage.setItem("njpbs-admin:media-last-tab:editor-1", "/media/images");
     await act(async () => { await router.navigate("/media"); });
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-    expect(uploadRouterSnapshot().videoSession).toBe(true);
-    expect(screen.getByText("Video uploads are not available.")).toBeInTheDocument();
+    expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
   });
 
   it("routes a mixed batch from Favorites and stays on that tab", async () => {
     const { router } = renderRoute("/media/favorites");
-    const upload = await screen.findByRole("button", { name: "Upload media" });
-    const input = upload.parentElement?.querySelector("input[type=file]");
-    if (!(input instanceof HTMLInputElement)) throw new Error("The upload control has no file input.");
-    fireEvent.change(input, {
-      target: {
-        files: [
-          new File(["image"], "shore.png", { type: "image/png" }),
-          new File(["text"], "notes.txt", { type: "text/plain" }),
-          new File(["video"], "clip.mp4", { type: "video/mp4" }),
-        ],
-      },
-    });
+    await screen.findByRole("button", { name: "Upload media" });
+    act(() => routeChosenFiles([
+      new File(["image"], "shore.png", { type: "image/png" }),
+      new File(["text"], "notes.txt", { type: "text/plain" }),
+      new File(["video"], "clip.mp4", { type: "video/mp4" }),
+    ]));
 
-    expect(await screen.findByText("shore.png")).toBeInTheDocument();
-    expect(screen.getByText("notes.txt")).toBeInTheDocument();
-    expect(screen.getByText("Choose an image, PDF, WAV audio file, or video.")).toBeInTheDocument();
-    expect(await screen.findByText("Video uploads are not available.")).toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({});
+    expect(uploadRouterSnapshot().library.map((file) => file.name)).toEqual(["shore.png"]);
+    expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
+    expect(uploadRouterSnapshot().rejected).toEqual(["notes.txt"]);
     expect(router.state.location.pathname).toBe("/media/favorites");
     expect(mocks.upload).not.toHaveBeenCalled();
-  });
-
-  it("shows a video chosen on a source that cannot upload instead of holding it silently", async () => {
-    installTestLockManager();
-    mocks.listSources.mockResolvedValue({
-      sources: [
-        { id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true },
-        { id: "archive", label: "Archive", description: "Closed archive", mediaKind: "video", canBrowse: true, canUpload: false },
-      ],
-    });
-    const { router } = renderRoute("/media/videos/archive");
-    const upload = await screen.findByRole("button", { name: "Upload media" });
-    const input = upload.parentElement?.querySelector("input[type=file]");
-    if (!(input instanceof HTMLInputElement)) throw new Error("The upload control has no file input.");
-    fireEvent.change(input, {
-      target: { files: [new File(["video"], "clip.mp4", { type: "video/mp4" })] },
-    });
-
-    expect(await screen.findByRole("region", { name: "Video transfers" })).toBeInTheDocument();
-    expect(screen.getByText("clip.mp4")).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/media/videos/archive");
-  });
-
-  it("names the image library after an upload from another tab and does not switch tabs", async () => {
-    const router = createMemoryRouter(
-      [{
-        path: "/media/*",
-        element: <SuccessNoticeProvider routeKey="media"><MediaRoute /></SuccessNoticeProvider>,
-      }],
-      { initialEntries: ["/media/favorites"] },
-    );
-    render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
-    const upload = await screen.findByRole("button", { name: "Upload media" });
-    const input = upload.parentElement?.querySelector("input[type=file]");
-    if (!(input instanceof HTMLInputElement)) throw new Error("The upload control has no file input.");
-    fireEvent.change(input, {
-      target: { files: [new File(["image"], "shore.png", { type: "image/png" })] },
-    });
-    expect(await screen.findByText("shore.png")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^Upload$/ }));
-
-    const notice = await screen.findByRole("region", { name: "Notifications" });
-    expect(notice).toHaveTextContent("Studio control room is in Images.");
-    expect(router.state.location.pathname).toBe("/media/favorites");
-    fireEvent.click(screen.getByRole("button", { name: "Open Images" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
-    expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Upload media" })).toBeNull();
-  });
-
-  it("protects upload details when the form closes", async () => {
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
-      target: { value: "Unsaved upload" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(
-      await screen.findByRole("dialog", {
-        name: "Leave with unsaved changes?",
-      }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
-      "Unsaved upload",
-    );
-  });
-
-  it("protects dirty upload details before browser unload", async () => {
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
-      target: { value: "Unsaved upload" },
-    });
-
-    const unload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(unload);
-
-    expect(unload.defaultPrevented).toBe(true);
-  });
-
-  it("stops an active upload", async () => {
-    mocks.upload.mockImplementation(
-      async (
-        _token: string,
-        _file: File,
-        _metadata: unknown,
-        signal: AbortSignal,
-      ) =>
-        new Promise((_resolve, reject) => {
-          signal.addEventListener(
-            "abort",
-            () => reject(new Error("The upload was canceled.")),
-            { once: true },
-          );
-        }),
-    );
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: {
-        files: [new File(["image bytes"], "studio.png", { type: "image/png" })],
-      },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
-    );
-
-    fireEvent.click(await screen.findByRole("button", { name: "Stop upload" }));
-
-    expect(
-      await screen.findByText("The upload was canceled."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
-  });
-
-  it("keeps the active uploader mounted when the sheet closes and stops it from the tray", async () => {
-    let uploadSignal: AbortSignal | null = null;
-    let uploadAborted = false;
-    mocks.upload.mockImplementation(
-      async (
-        _token: string,
-        _file: File,
-        _metadata: unknown,
-        signal: AbortSignal,
-      ) => {
-        uploadSignal = signal;
-        return new Promise((_resolve, reject) => {
-          signal.addEventListener("abort", () => {
-            uploadAborted = true;
-            reject(new Error("The upload was canceled."));
-          }, { once: true });
-        });
-      },
-    );
-    const { router } = renderRoute();
-    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    const fileInput = screen.getByLabelText(/File/);
-    fireEvent.change(fileInput, {
-      target: { files: [new File(["image bytes"], "tray-stop.png", { type: "image/png" })] },
-    });
-    fireEvent.submit(screen.getByRole("button", { name: "Upload" }).closest("form")!);
-    await waitFor(() => expect(uploadSignal).not.toBeNull());
-
-    const sheet = screen.getByRole("complementary", { name: "Upload media" });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close upload" }));
-
-    expect(sheet).toHaveAttribute("hidden");
-    expect(uploadAborted).toBe(false);
-    expect(sheet.querySelector('input[type="file"]')).toBe(fileInput);
-    const tray = screen.getByRole("region", { name: "Upload progress" });
-    expect(within(tray).getByRole("status")).toHaveTextContent("Uploading 1 of 1");
-
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search media" }), { target: { value: "studio" } });
-    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("q")).toBe("studio"));
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Upload progress" })).toBe(tray);
-
-    const card = await screen.findByRole("button", { name: /^Studio control room, image/ });
-    fireEvent.keyDown(card, { key: "y", metaKey: true });
-    const quickLook = await screen.findByRole("dialog", { name: "Quick Look: Studio control room" });
-    expect(screen.getByRole("region", { name: "Upload progress" })).toBe(tray);
-    fireEvent.keyDown(quickLook, { key: "Escape" });
-    fireEvent.click(card);
-    expect(await detailsHeading("Studio control room")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Upload progress" })).toBe(tray);
-
-    fireEvent.click(within(tray).getByRole("button", { name: "Stop tray-stop.png" }));
-    await waitFor(() => expect(uploadAborted).toBe(true));
-    expect(await within(tray).findByText("The upload was canceled.")).toBeInTheDocument();
-    expect(within(tray).getByRole("status")).toHaveTextContent("1 of 1 failed");
-  });
-
-  it("reports the active queue position after an earlier file fails", async () => {
-    mocks.upload
-      .mockRejectedValueOnce(new Error("The first upload failed."))
-      .mockImplementationOnce(async () => new Promise(() => undefined));
-    renderRoute();
-    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: { files: [
-        new File(["one"], "first.png", { type: "image/png" }),
-        new File(["two"], "second.png", { type: "image/png" }),
-      ] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Batch license default" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Continue with remaining files" }));
-    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
-
-    const tray = screen.getByRole("region", { name: "Upload progress" });
-    expect(within(tray).getByRole("status")).toHaveTextContent("Uploading 2 of 2");
   });
 
   it("keeps an in-flight upload running when a source route opens", async () => {
@@ -2889,21 +1791,9 @@ describe("MediaRoute", () => {
         });
       },
     );
-    const { router } = renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload media" }),
-    );
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: {
-        files: [new File(["image bytes"], "studio.png", { type: "image/png" })],
-      },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
-    );
+    const { router } = renderRouteWithUploadDialog();
+    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
+    await startDialogUpload(new File(["image bytes"], "studio.png", { type: "image/png" }));
     await waitFor(() => expect(uploadSignal).not.toBeNull());
 
     fireEvent.click(screen.getByRole("link", { name: /^Videos/ }));
@@ -2920,16 +1810,12 @@ describe("MediaRoute", () => {
     expect(hasActiveUploads()).toBe(true);
   });
 
-  it("reloads a returned Images list when an upload finishes after its form closed", async () => {
+  it("reloads a returned Images list when an upload finishes after the dialog closed", async () => {
     let finish: (value: { success: true; asset: MediaAssetSummary }) => void = () => {};
     mocks.upload.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    renderRoute();
+    renderRouteWithUploadDialog();
     fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: { files: [new File(["image bytes"], "studio.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
-    fireEvent.submit(screen.getByRole("button", { name: "Upload" }).closest("form")!);
+    await startDialogUpload(new File(["image bytes"], "studio.png", { type: "image/png" }));
     await waitFor(() => expect(hasActiveUploads()).toBe(true));
 
     fireEvent.click(screen.getByRole("link", { name: /^Videos/ }));
@@ -2950,16 +1836,12 @@ describe("MediaRoute", () => {
     expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
   });
 
-  it("waits to reload the Images list for a closed form's upload while an asset is open", async () => {
+  it("waits to reload the Images list for a finished upload while an asset is open", async () => {
     let finish: (value: { success: true; asset: MediaAssetSummary }) => void = () => {};
     mocks.upload.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    const { router } = renderRoute();
+    const { router } = renderRouteWithUploadDialog();
     fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: { files: [new File(["image bytes"], "studio.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
-    fireEvent.submit(screen.getByRole("button", { name: "Upload" }).closest("form")!);
+    await startDialogUpload(new File(["image bytes"], "studio.png", { type: "image/png" }));
     await waitFor(() => expect(hasActiveUploads()).toBe(true));
 
     fireEvent.click(screen.getByRole("link", { name: /^Videos/ }));
@@ -2977,16 +1859,12 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(listCalls));
   });
 
-  it("reloads Images on return when a closed form's upload finished elsewhere", async () => {
+  it("reloads Images on return when an upload finished elsewhere", async () => {
     let finish: (value: { success: true; asset: MediaAssetSummary }) => void = () => {};
     mocks.upload.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    renderRoute();
+    renderRouteWithUploadDialog();
     fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: { files: [new File(["image bytes"], "studio.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
-    fireEvent.submit(screen.getByRole("button", { name: "Upload" }).closest("form")!);
+    await startDialogUpload(new File(["image bytes"], "studio.png", { type: "image/png" }));
     await waitFor(() => expect(hasActiveUploads()).toBe(true));
     fireEvent.click(screen.getByRole("link", { name: /^Videos/ }));
     expect(await screen.findByRole("heading", { name: "Videos" })).toBeInTheDocument();
@@ -3391,7 +2269,7 @@ describe("MediaRoute", () => {
     expect(upload).toHaveAttribute("aria-disabled", "true");
     expect(upload).toHaveAccessibleDescription("Save or discard details first.");
     fireEvent.click(upload);
-    expect(document.querySelector(".media-upload-sheet")).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toBeNull();
 
     const dropTarget = document.querySelector<HTMLElement>(".media-drop-target");
     if (!dropTarget) throw new Error("The media drop target is missing.");
@@ -3399,42 +2277,43 @@ describe("MediaRoute", () => {
     fireEvent.dragEnter(dropTarget, { dataTransfer: { files: [blockedFile], types: ["Files"] } });
     expect(document.querySelector(".media-drop-overlay")).toHaveTextContent("Save or discard details first");
     fireEvent.drop(dropTarget, { dataTransfer: { files: [blockedFile], types: ["Files"] } });
-    expect(screen.queryByText("blocked.png")).not.toBeInTheDocument();
+    expect(uploadRouterSnapshot().library).toEqual([]);
+    expect(uploadDialogRequest()).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel changes" }));
     expect(screen.getByRole("button", { name: "Upload media" })).not.toHaveAttribute("aria-disabled");
     expect(screen.getByRole("button", { name: "Upload media" })).toBeEnabled();
   });
 
-  it("opens the upload sheet from Command-U and routes an allowed file drop", async () => {
+  it("opens the upload dialog from Upload and Command-U and routes an allowed file drop", async () => {
     renderRoute("/media/images");
     const card = await screen.findByRole("button", { name: /^Studio control room/ });
     const search = screen.getByRole("searchbox", { name: "Search media" });
-    const sheet = document.querySelector<HTMLElement>(".media-upload-sheet");
-    if (!sheet) throw new Error("The upload sheet is missing.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    expect(uploadDialogRequest()).toEqual({});
+    act(() => closeUploadDialog());
 
     search.focus();
     fireEvent.keyDown(search, { key: "u", metaKey: true });
-    expect(sheet).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toBeNull();
 
     card.focus();
     fireEvent.keyDown(card, { key: "u", metaKey: true });
-    expect(screen.getByRole("complementary", { name: "Upload media" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(card).toHaveFocus());
+    expect(uploadDialogRequest()).toEqual({});
+    act(() => closeUploadDialog());
 
     fireEvent.keyDown(card, { key: "y", metaKey: true });
     const quickLook = await screen.findByRole("dialog", { name: "Quick Look: Studio control room" });
     fireEvent.keyDown(quickLook, { key: "u", metaKey: true });
-    expect(sheet).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toBeNull();
     fireEvent.keyDown(quickLook, { key: "Escape" });
     await waitFor(() => expect(quickLook).not.toBeInTheDocument());
 
     card.blur();
     fireEvent.keyDown(window, { key: "u", metaKey: true });
-    expect(screen.getByRole("complementary", { name: "Upload media" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Upload media" })).toHaveFocus());
+    expect(uploadDialogRequest()).toEqual({});
+    act(() => closeUploadDialog());
 
     const dropTarget = document.querySelector<HTMLElement>(".media-drop-target");
     if (!dropTarget) throw new Error("The media drop target is missing.");
@@ -3443,70 +2322,10 @@ describe("MediaRoute", () => {
     expect(document.querySelector(".media-drop-overlay")).toHaveTextContent("Drop to upload to Images");
     fireEvent.drop(dropTarget, { dataTransfer: { files: [file], types: ["Files"] } });
 
-    expect(screen.getByRole("complementary", { name: "Upload media" })).toBeVisible();
-    expect(screen.getByText("dropped.png")).toBeInTheDocument();
-  });
-
-  it("reopens a completed queue from the compact upload tray", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width: 61.99rem"),
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-    }));
-    try {
-      const compactAsset = { ...asset, id: "asset-compact", name: "Compact asset", originalName: "compact.png" };
-      const nextAsset = { ...asset, id: "asset-next", name: "Next asset", originalName: "next.png" };
-      mocks.upload
-        .mockResolvedValueOnce({ success: true, asset: compactAsset })
-        .mockResolvedValueOnce({ success: true, asset: nextAsset });
-      mocks.list.mockResolvedValue(selection([nextAsset, compactAsset, asset]));
-      renderRoute("/media/images");
-      fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-      fireEvent.change(screen.getByLabelText(/Files/), {
-        target: { files: [new File(["image"], "compact.png", { type: "image/png" })] },
-      });
-      fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-        target: { value: "NJ PBS owned" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-      const pill = await screen.findByRole("button", { name: "Open upload details, Uploaded 1 of 1" });
-
-      fireEvent.click(pill);
-
-      const sheet = screen.getByRole("dialog", { name: "Upload media" });
-      expect(within(sheet).getByText("compact.png")).toBeInTheDocument();
-      expect(screen.getByRole("region", { name: "Upload progress" })).toBeInTheDocument();
-
-      fireEvent.change(within(sheet).getByLabelText(/Add files/), {
-        target: { files: [new File(["next"], "next.png", { type: "image/png" })] },
-      });
-      await waitFor(() => expect(screen.queryByText("Media uploaded")).not.toBeInTheDocument());
-      expect(within(sheet).queryByText("compact.png")).not.toBeInTheDocument();
-      const pendingUnload = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(pendingUnload);
-      expect(pendingUnload.defaultPrevented).toBe(true);
-      fireEvent.click(within(sheet).getByRole("button", { name: "Upload" }));
-
-      expect(await screen.findByText("Next asset is ready to use.")).toBeInTheDocument();
-      expect(screen.queryByText("Compact asset is ready to use.")).not.toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("hides media details while an upload is open", async () => {
-    renderRoute("/media/images?selected=asset-one");
-    expect(await screen.findByRole("textbox", { name: "Title" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-
-    expect(screen.getByLabelText(/File/)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Save details" }),
-    ).not.toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({});
+    expect(uploadRouterSnapshot().library).toEqual([file]);
+    // The page keeps no upload surface of its own.
+    expect(screen.queryByRole("complementary", { name: "Upload media" })).not.toBeInTheDocument();
   });
 
   it("reloads the current filtered page after a metadata save", async () => {
@@ -3746,37 +2565,14 @@ describe("MediaRoute images page messages", () => {
     expect(screen.queryByRole("menuitem", { name: /Upload/ })).toBeNull();
   });
 
-  it("keeps tile details available with a receipt and opens its uploaded asset", async () => {
-    const uploaded = { ...asset, id: "asset-two", name: "News desk", originalName: "news-desk.png", etag: '"media.YXNzZXQtdHdv.1"' };
-    mocks.upload.mockResolvedValue({ success: true, asset: uploaded });
-    renderRoute("/media/images");
-    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    mocks.list.mockResolvedValue(selection([uploaded, asset]));
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: { files: [new File(["bytes"], "news-desk.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    const title = await screen.findByText("Media uploaded");
-    await waitFor(() => expect(title.closest("[tabindex='-1']")).toHaveFocus());
-    fireEvent.click(screen.getByRole("button", { name: /^Studio control room, image/ }));
-    expect(await detailsHeading("Studio control room")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "View News desk" }));
-    expect(await detailsHeading("News desk")).toBeInTheDocument();
-  });
-
-  it("waits to reload a finished upload until dirty asset details are discarded", async () => {
+  it("waits to reload a finished upload until the open asset closes, and selects nothing by itself", async () => {
     const uploaded = { ...asset, id: "asset-two", name: "News desk", originalName: "news-desk.png" };
     let resolveUpload: (value: { success: true; asset: MediaAssetSummary }) => void = () => {};
     mocks.upload.mockReturnValue(new Promise(resolve => { resolveUpload = resolve; }));
-    const { router } = renderRoute("/media/images");
+    const { router } = renderRouteWithUploadDialog("/media/images");
     fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: { files: [new File(["bytes"], "news-desk.png", { type: "image/png" })] },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    await screen.findByRole("button", { name: /^.+: Uploading…$/ });
-    fireEvent.click(screen.getByRole("button", { name: "Close upload" }));
+    await startDialogUpload(new File(["bytes"], "news-desk.png", { type: "image/png" }));
+    await waitFor(() => expect(hasActiveUploads()).toBe(true));
 
     await act(async () => { await router.navigate("/media/images?selected=asset-one"); });
     await detailsHeading("Studio control room");
@@ -3793,8 +2589,13 @@ describe("MediaRoute images page messages", () => {
     expect(mocks.list).toHaveBeenCalledTimes(callsBeforeFinish);
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel changes" }));
+    expect(mocks.list).toHaveBeenCalledTimes(callsBeforeFinish);
+    await act(async () => { await router.navigate("/media/images"); });
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(callsBeforeFinish));
-    await waitFor(() => expect(router.state.location.search).toContain("selected=asset-two"));
+    expect(await screen.findByRole("button", { name: /^News desk/ })).toBeInTheDocument();
+    // The list does not jump to the uploaded file or open it.
+    expect(router.state.location.search).toBe("");
+    expect(screen.queryByRole("complementary", { name: "Asset details" })).not.toBeInTheDocument();
   });
 });
 
@@ -4163,7 +2964,7 @@ describe("MediaRoute images toolbar", () => {
     expect(screen.getByRole("dialog", { name: "Display" })).toBeInTheDocument();
   });
 
-  it("clears a valid view id on a filter change and preserves an explicit view until upload", async () => {
+  it("clears a valid view id on a filter change and preserves an explicit view", async () => {
     const weekly = { id: "weekly", name: "Weekly", surface: "images" as const, query: "" };
     mocks.loadSavedViews.mockResolvedValueOnce([weekly]);
     mocks.list.mockImplementation(cursorPagedList(2));
@@ -4220,19 +3021,6 @@ describe("MediaRoute images toolbar", () => {
     await act(async () => { await router.navigate("/media/images?view=weekly&selected=missing-asset"); });
     await waitFor(() => expect(params(router).get("selected")).toBeNull());
     expect(params(router).get("view")).toBe("weekly");
-
-    const uploaded = { ...asset, id: "asset-two", name: "News desk", originalName: "news-desk.png", etag: '"media.YXNzZXQtdHdv.1"' };
-    mocks.upload.mockResolvedValue({ success: true, asset: uploaded });
-    mocks.list.mockResolvedValue(selection([uploaded, asset]));
-    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByLabelText(/Files/), {
-      target: { files: [new File(["bytes"], "news-desk.png", { type: "image/png" })] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
-    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    await screen.findByText("Media uploaded");
-    await waitFor(() => expect(params(router).get("selected")).toBe("asset-two"));
-    expect(params(router).get("view")).toBeNull();
   });
 
   it("keeps cursor history in memory, clears the selection and leaves cursors out of the URL", async () => {
@@ -4382,20 +3170,6 @@ describe("MediaRoute images toolbar", () => {
     expect(more).toHaveFocus();
   });
 
-  it("keeps selection blocked for unsaved upload details after More hides the panel", async () => {
-    renderRoute("/media/images");
-    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Queued details" } });
-    fireEvent.click(within(screen.getByRole("toolbar", { name: "Library controls" })).getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("complementary", { name: "Upload media" })).toBeNull();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Keyboard shortcuts"]);
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    const resume = screen.getByRole("button", { name: "Continue upload (0)" });
-    expect(resume).toHaveTextContent("Continue upload (0)");
-    fireEvent.click(resume);
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Queued details");
-  });
-
   it("puts Related results at the top of the results, before the grid", async () => {
     mocks.meaningAsset = { ...asset, id: "related-asset", name: "Verified related photo" };
     renderRoute("/media/images?q=studio");
@@ -4460,18 +3234,7 @@ describe("MediaRoute images toolbar", () => {
     expect(empty.compareDocumentPosition(resultStatus()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("hides Upload while the upload form is open and returns focus to Upload after it closes", async () => {
-    renderRoute("/media/images");
-    await screen.findByRole("button", { name: /^Studio control room/ });
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    expect(screen.getByLabelText(/Files/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Upload media" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Upload media" })).toHaveFocus());
-    expect(document.querySelector(".media-upload-sheet")).toHaveAttribute("hidden");
-  });
-
-  it.each([1280, 390])("adds no local mocked CMS request for sheet open or file intake at %ipx", async (width) => {
+  it.each([1280, 390])("adds no local mocked CMS request for upload dialog open or file intake at %ipx", async (width) => {
     vi.stubGlobal("matchMedia", (query: string) => {
       const max = /max-width:\s*([\d.]+)rem/.exec(query);
       return {
@@ -4491,9 +3254,8 @@ describe("MediaRoute images toolbar", () => {
         .map((mock) => mock.mock.calls.length);
 
       fireEvent.keyDown(window, { key: "u", metaKey: true });
-      fireEvent.change(screen.getByLabelText(/Files/), {
-        target: { files: [new File(["image"], `intake-${width}.png`, { type: "image/png" })] },
-      });
+      expect(uploadDialogRequest()).toEqual({});
+      act(() => routeChosenFiles([new File(["image"], `intake-${width}.png`, { type: "image/png" })]));
 
       expect([mocks.list, mocks.listFavoriteStates, mocks.listCollections, mocks.upload]
         .map((mock) => mock.mock.calls.length)).toEqual(requests);
@@ -4768,7 +3530,7 @@ describe("MediaRoute images grid", () => {
       const { router } = renderRoute("/media/images");
       await screen.findByRole("grid", { name: "Images" });
       act(() => routeChosenFiles([new File(["video"], "clip.mp4", { type: "video/mp4" })]));
-      await screen.findByText("Uploads are unavailable in this browser. The selected video was not added.");
+      expect(uploadRouterSnapshot().video).toHaveLength(1);
       fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
       fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
       const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
@@ -4776,7 +3538,7 @@ describe("MediaRoute images grid", () => {
       await act(async () => { await router.navigate("/media/unknown"); });
       fireEvent.click(within(viewer).getByRole("button", { name: "Discard changes" }));
 
-      await waitFor(() => expect(uploadRouterSnapshot().videoSession).toBe(false));
+      await waitFor(() => expect(uploadRouterSnapshot().video).toEqual([]));
       await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
     } finally {
       restoreLocks();
@@ -5299,12 +4061,12 @@ describe("MediaRoute images grid", () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
       fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
       act(() => routeChosenFiles([new File(["video"], "clip.mp4", { type: "video/mp4" })]));
-      await screen.findByText("Uploads are unavailable in this browser. The selected video was not added.");
+      expect(uploadRouterSnapshot().video).toHaveLength(1);
 
       await act(async () => { await router.navigate("/media/unknown"); });
       fireEvent.click(await screen.findByRole("button", { name: "Leave without saving" }));
 
-      await waitFor(() => expect(uploadRouterSnapshot().videoSession).toBe(false));
+      await waitFor(() => expect(uploadRouterSnapshot().video).toEqual([]));
       await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
     } finally {
       restoreLocks();
