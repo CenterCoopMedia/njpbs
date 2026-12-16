@@ -12,7 +12,9 @@ import {
 import { MemoryRouter } from "react-router";
 import type { ComponentProps } from "react";
 import { ContentTab as ProductionContentTab } from "../src/components/ContentTab";
-import { HttpError } from "../src/lib/functions";
+import { HttpError, type MediaAssetSummary } from "../src/lib/functions";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import type { PreviewSessionResult } from "../src/lib/staff-site";
 import { createBlock, type AdminBlock } from "../src/lib/block-factory";
 import { editorWorkRecoveryKey } from "../src/lib/editor-work-recovery";
@@ -213,6 +215,13 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
 // scoped-grant denial belongs in the dedicated access tests.
 const editor: Principal = { id: "e", grants: [{ role: "editor" }] };
 const siteWideEditor: Principal = { id: "e", grants: [{ role: "editor" }] };
+const editorShell: ShellData = {
+  principal: siteWideEditor,
+  user: { uid: "e", email: "editor@example.org", displayName: "Editor" },
+  userDoc: null,
+  signOut: () => {},
+  getIdToken: async () => "id-token",
+};
 const adminPrincipal: Principal = { id: "a", grants: [{ role: "admin" }] };
 const siteWideContributor: Principal = {
   id: "c",
@@ -304,7 +313,7 @@ function mockMissingContent() {
   });
 }
 
-afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
+afterEach(() => { cleanup(); closeUploadDialog(); vi.unstubAllEnvs(); });
 
 describe("ContentTab", () => {
   beforeEach(() => {
@@ -2490,7 +2499,7 @@ describe("ContentTab records (cmsPosts)", () => {
     expect(functionsMocks.cmsListMedia).not.toHaveBeenCalled();
   });
 
-  it("uploads a Post body image through the authenticated media boundary", async () => {
+  it("selects a Post body image uploaded through the shared upload dialog without saving the Post", async () => {
     const bodyImage: AdminBlock = {
       id: "image-1",
       type: "image",
@@ -2503,11 +2512,12 @@ describe("ContentTab records (cmsPosts)", () => {
         caption: "Unsaved caption",
       },
     };
-    const asset = {
+    const asset: MediaAssetSummary = {
       id: "asset-field-report",
       name: "Field report",
       originalName: "field-report.png",
       category: "news",
+      categories: ["news"],
       tags: [],
       description: null,
       altText: "A reporter interviewing a guest outdoors",
@@ -2546,17 +2556,14 @@ describe("ContentTab records (cmsPosts)", () => {
       categoryCounts: { news: 1 },
       kindCounts: { image: 1, document: 0 },
     });
-    functionsMocks.cmsUploadMedia.mockResolvedValue({
-      success: true,
-      asset,
-    });
-
     render(
       <MemoryRouter>
-        <ContentTab
-          principal={siteWideEditor}
-          surface={{ kind: "record", record: "post", id: "post-1" }}
-        />
+        <ShellProvider value={editorShell}>
+          <ContentTab
+            principal={siteWideEditor}
+            surface={{ kind: "record", record: "post", id: "post-1" }}
+          />
+        </ShellProvider>
       </MemoryRouter>,
     );
 
@@ -2575,30 +2582,15 @@ describe("ContentTab records (cmsPosts)", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Upload image" }),
     );
-    const file = new File(["image bytes"], "field-report.png", {
-      type: "image/png",
-    });
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: { files: [file] },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
+    const request = uploadDialogRequest();
+    expect(request?.caller?.scope).toBe("image");
+    act(() =>
+      (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([asset], { reused: [] }),
     );
 
     expect(await screen.findByDisplayValue("Field report")).toBeVisible();
     expect(screen.getByDisplayValue("Unsaved caption")).toBeVisible();
-    expect(functionsMocks.cmsUploadMedia).toHaveBeenCalledWith(
-      "id-token",
-      file,
-      expect.objectContaining({
-        category: "news",
-        license: "NJ PBS owned",
-      }),
-      expect.any(AbortSignal),
-    );
+    expect(functionsMocks.cmsSaveContent).not.toHaveBeenCalled();
   });
 
   it("shows event times without discarding stored instants on an unrelated save", async () => {

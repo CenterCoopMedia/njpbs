@@ -77,4 +77,50 @@
   .media-chooser-grid {
     --media-grid-thumb: 9.5rem;
   }
+
+  /* With large text the title, toolbar and footer must leave the cards room: the close button
+     sits beside the title, search and Upload wrap onto two lines, the footer buttons share a
+     row, and the cards keep a minimum height while the dialog itself scrolls. */
+  .component-editor-dialog.media-chooser-dialog .component-editor-dialog-header {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .component-editor-dialog.media-chooser-dialog .component-editor-dialog-header > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* On a phone the toolbar scrolls away with the cards, so it never covers the card in use. */
+  .media-chooser-body > .media-chrome {
+    position: static;
+  }
+
+  .media-chooser-body .ui-overflow-toolbar-trailing {
+    flex-wrap: wrap;
+    min-width: 0;
+    row-gap: var(--space-2);
+  }
+
+  .media-chooser-body .ui-overflow-toolbar-search {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  .media-chooser-dialog .component-editor-dialog-body {
+    min-height: 12rem;
+  }
+
+  .media-chooser-dialog .component-editor-dialog-footer {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .media-chooser-dialog .component-editor-dialog-footer > .media-chooser-selected {
+    flex: 1 0 100%;
+  }
 }

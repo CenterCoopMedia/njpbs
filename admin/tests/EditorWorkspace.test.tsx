@@ -17,6 +17,8 @@ import {
 } from "../src/components/EditorWorkspace";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { PublicContentStatusProvider } from "../src/context/PublicContentStatusContext";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import type { AdminBlock } from "../src/lib/block-factory";
 import type {
   RecordKind,
@@ -43,7 +45,10 @@ import {
 // These flows include modal editing, save receipts, and surface navigation.
 vi.setConfig({ testTimeout: 10_000 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  closeUploadDialog();
+});
 
 // A deterministic id generator so the page editor does not depend on crypto.randomUUID.
 function counterIds() {
@@ -130,6 +135,13 @@ function deferred<T>() {
 // site-wide grants. Use that real boundary for general editor behavior and reserve the scoped
 // fixture for tests that deliberately prove an unsectioned resource is denied.
 const editor: Principal = { id: "e", grants: [{ role: "editor" }] };
+const editorShell: ShellData = {
+  principal: editor,
+  user: { uid: "e", email: "editor@example.org", displayName: "Editor" },
+  userDoc: null,
+  signOut: () => {},
+  getIdToken: async () => "id-token",
+};
 const scopedEditor: Principal = {
   id: "e",
   grants: [{ role: "editor", sections: ["news"] }],
@@ -1094,7 +1106,7 @@ describe("EditorWorkspace surfaces", () => {
     ));
   });
 
-  it("offers the existing upload flow in Page block and metadata image pickers", async () => {
+  it("opens the shared image upload dialog from Page block and metadata image pickers", async () => {
     const loadMedia = vi.fn(async () => ({
       success: true as const,
       records: [],
@@ -1106,6 +1118,7 @@ describe("EditorWorkspace surfaces", () => {
       kindCounts: { image: 0, document: 0 },
     }));
     render(
+      <ShellProvider value={editorShell}>
       <EditorWorkspace
         principal={editor}
         loadPage={async () => ({
@@ -1114,7 +1127,6 @@ describe("EditorWorkspace surfaces", () => {
           version: 1,
         })}
         loadMedia={loadMedia}
-        uploadMedia={vi.fn()}
         mediaCategories={[
           {
             id: "newsroom",
@@ -1133,18 +1145,17 @@ describe("EditorWorkspace surfaces", () => {
             updatedBy: null,
           },
         ]}
-        defaultUploadCategory="newsroom"
-        canUploadCategory={(category) => category === "newsroom"}
         newId={counterIds()}
-      />,
+      />
+      </ShellProvider>,
     );
 
     await screen.findByRole("button", { name: /^Add (?:block|content): position 1$/ });
     addBlock("image");
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    expect(
-      await screen.findByRole("button", { name: "Upload image" }),
-    ).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "Upload image" }));
+    expect(uploadDialogRequest()?.caller?.scope).toBe("image");
+    act(() => closeUploadDialog());
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Choose an image" })).toBeNull(),
@@ -1154,9 +1165,8 @@ describe("EditorWorkspace surfaces", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Choose social image" }),
     );
-    expect(
-      await screen.findByRole("button", { name: "Upload image" }),
-    ).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "Upload image" }));
+    expect(uploadDialogRequest()?.caller?.scope).toBe("image");
   });
 
   it("does not claim page metadata was saved when metadata persistence is absent", async () => {

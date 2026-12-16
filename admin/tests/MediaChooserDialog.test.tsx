@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 
 // Only the network boundary is faked. Video list pages answer in order; any other request
 // (favorites, saved views) gets an empty success.
@@ -158,5 +159,77 @@ describe("choosing a video", () => {
     await card(/^First clip/);
     expect(screen.queryByRole("button", { name: /^Later clip/ })).toBeNull();
     expect(within(document.body).getByText("Nothing selected")).toBeTruthy();
+  });
+});
+
+describe("choosing an image", () => {
+  const image = (id: string, name: string) =>
+    ({ id, name, kind: "image", tags: [], sizeBytes: 1000, url: `/${id}.webp`, width: 1600, height: 900 }) as never;
+  const loader = (records: unknown[]) =>
+    vi.fn(async () => ({
+      success: true as const,
+      records,
+      total: records.length,
+      allCount: records.length,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: {},
+      kindCounts: { image: records.length, document: 0 },
+    })) as never;
+  function imageChooser(loadMedia: never, onChoose = vi.fn(), currentId?: string, principal = shell.principal) {
+    return (
+      <ShellProvider value={{ ...shell, principal }}>
+        <MediaChooserDialog
+          open
+          title="Choose an image"
+          confirmLabel="Use this image"
+          types={["image"]}
+          currentId={currentId}
+          loadMedia={loadMedia}
+          onClose={() => {}}
+          onChoose={onChoose}
+        />
+      </ShellProvider>
+    );
+  }
+  afterEach(() => closeUploadDialog());
+
+  it("asks for images only and returns the chosen one", async () => {
+    stubVideoPages([]);
+    const garden = image("garden", "Garden State newsroom");
+    const loadMedia = loader([garden]);
+    const onChoose = vi.fn();
+    render(imageChooser(loadMedia, onChoose));
+    fireEvent.click(await card(/^Garden State newsroom, image/));
+    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "image", asset: garden });
+    expect((loadMedia as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ kinds: ["image"] });
+  });
+
+  it("starts with the caller's current image selected", async () => {
+    stubVideoPages([]);
+    render(imageChooser(loader([image("one", "First"), image("two", "Second")]), vi.fn(), "two"));
+    expect(await screen.findByText("Selected: Second")).toBeTruthy();
+  });
+
+  it("uploads through the shared upload dialog and selects the first upload in a fresh list", async () => {
+    stubVideoPages([]);
+    const fresh = image("fresh", "Fresh upload");
+    const loadMedia = loader([image("one", "First")]);
+    render(imageChooser(loadMedia));
+    await card(/^First, image/);
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    const request = uploadDialogRequest();
+    expect(request?.caller?.scope).toBe("image");
+    act(() => (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded([fresh], { reused: [] }));
+    expect(screen.getByText("Selected: Fresh upload")).toBeTruthy();
+    await waitFor(() => expect((loadMedia as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(2));
+  });
+
+  it("offers no upload to someone who may not upload", async () => {
+    stubVideoPages([]);
+    render(imageChooser(loader([image("one", "First")]), vi.fn(), undefined, { id: "viewer", grants: [{ role: "viewer" }] } as never));
+    await card(/^First, image/);
+    expect(screen.queryByRole("button", { name: "Upload media" })).toBeNull();
   });
 });

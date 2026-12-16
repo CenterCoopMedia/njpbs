@@ -82,13 +82,7 @@ const time = (value: string | null) =>
   value ? new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", timeZoneName: "short" }) : "Not yet";
 type MediaProps = Pick<
   ComponentProps<typeof FieldRenderer>,
-  | "loadMedia"
-  | "mediaPickerUnavailable"
-  | "uploadMedia"
-  | "mediaCategories"
-  | "defaultUploadCategory"
-  | "canUploadCategory"
-  | "onMediaPickerDirtyChange"
+  "loadMedia" | "mediaPickerUnavailable" | "mediaCategories"
 >;
 
 /** Owned by the shared election editor; its host sits outside manual lifecycle locks. */

@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createPortal } from "react-dom";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { MediaPickerDialog } from "../src/components/MediaPickerDialog";
+import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
 import { ComponentEditorDialog, useOverlayOwner } from "../src/components/ComponentEditorDialog";
 
 
@@ -51,10 +51,10 @@ describe("component editor dialog", () => {
       const [picker, setPicker] = useState(false);
       return <ComponentEditorDialog open onClose={() => {}} title="Image">
         <button onClick={() => setPicker(true)}>Choose image</button>
-        {picker ? <MediaPickerDialog currentAssetId="" loadMedia={async () => ({
+        {picker ? <MediaChooserDialog open title="Choose an image" confirmLabel="Use this image" types={["image"]} loadMedia={async () => ({
           success: true, records: [], total: 0, allCount: 0, page: 1, pageCount: 1,
           categoryCounts: {}, kindCounts: { image: 0, document: 0 },
-        })} onClose={() => setPicker(false)} onSelect={() => {}} /> : null}
+        })} onClose={() => setPicker(false)} onChoose={() => {}} /> : null}
       </ComponentEditorDialog>;
     }
     render(<PickerHost />);
@@ -62,8 +62,8 @@ describe("component editor dialog", () => {
     const modal = screen.getByRole("dialog", { name: "Image" });
     const picker = (await screen.findAllByRole("dialog")).find(node => node !== modal)!;
     expect(modal).toContainElement(picker);
-    fireEvent.keyDown(picker, { key: "Escape" });
-    expect(picker).not.toBeInTheDocument();
+    fireEvent(picker, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(picker).not.toBeInTheDocument());
     expect(modal).toHaveAttribute("open");
   });
 

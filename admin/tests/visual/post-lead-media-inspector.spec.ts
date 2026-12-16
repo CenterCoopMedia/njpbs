@@ -15,7 +15,7 @@ for (const width of [390, 1280]) {
     await expect(change).toHaveAccessibleDescription("Library video · The New Jersey boardwalk");
     await change.click();
     await page.getByRole("button", { name: "Choose a different video", exact: true }).click();
-    const chooser = page.getByRole("dialog", { name: "Choose a video", exact: true });
+    const chooser = page.getByRole("dialog", { name: "Choose lead media", exact: true });
     const pending = chooser.locator(".media-tile", { hasText: "Rights pending" });
     await expect(pending.getByText("Needs review", { exact: true })).toHaveCount(1);
     const processing = chooser.locator(".media-tile", { hasText: "Still processing" });

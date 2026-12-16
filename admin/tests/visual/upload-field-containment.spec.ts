@@ -1,59 +1,60 @@
-import { expect, test, type Locator } from "./fixtures";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
 
-const image = { name: "auth-statehouse.jpg", mimeType: "image/jpeg",
-  buffer: readFileSync(fileURLToPath(new URL("../../public/brand/auth-statehouse.jpg", import.meta.url))) };
+// The image picker fits narrow screens and large text, and using it inside a Post never
+// submits the Post's native form. Uploading happens in the shell's shared upload dialog;
+// the picker only offers the Upload button.
 
-async function expectFieldsFit(picker: Locator) {
-  for (const selector of [".media-upload-panel", ".media-upload-fields", ".media-category-assignments > div"]) {
+async function expectPickerFits(page: Page, picker: Locator) {
+  const width = page.viewportSize()!.width;
+  const box = (await picker.boundingBox())!;
+  expect(box.x, "the picker starts inside the viewport").toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width, "the picker ends inside the viewport").toBeLessThanOrEqual(width + 1);
+  for (const selector of [".media-picker-heading", ".media-picker-search", ".media-picker-grid"]) {
     const container = picker.locator(selector);
     const geometry = await container.evaluate(element => ({ width: element.clientWidth, scroll: element.scrollWidth }));
     expect(geometry.scroll, `${selector} stays within its available width`).toBeLessThanOrEqual(geometry.width + 1);
   }
-  const fields = picker.locator(".media-upload-fields");
-  expect(await fields.evaluate(element => {
+  expect(await picker.evaluate(element => {
     const bounds = element.getBoundingClientRect();
-    return [...element.querySelectorAll("input, select")].every(field => {
-      const box = field.getBoundingClientRect();
-      return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+    return [...element.querySelectorAll("input, button")].filter(control => control.getClientRects().length).every(control => {
+      const rect = control.getBoundingClientRect();
+      return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
     });
-  })).toBe(true);
+  }), "every control sits inside the picker's width").toBe(true);
 }
 
 for (const [width, text] of [[1280, 100], [1920, 100], [390, 100], [320, 100], [390, 200], [320, 200]]) {
-  test(`routed Post upload fields fit and preserve native save at ${width}px, ${text}% text`, async ({ page }) => {
+  test(`routed Post image picker fits and preserves native save at ${width}px, ${text}% text`, async ({ page }) => {
     await openSpecimen(page, { id: "shell-post-mobile-draft", title: "Draft Post", width, presentation: "text" }, { normalizeGeneratedIds: false });
     const headline = page.getByRole("textbox", { name: "Headline", exact: true });
-    await headline.fill("Retained upload draft");
+    await headline.fill("Retained picker draft");
     const save = page.getByRole("button", { name: "Save draft", exact: true });
     await save.evaluate(button => {
       const form = (button as HTMLButtonElement).form!;
-      form.dataset.uploadTestSubmissions = "0";
-      form.addEventListener("submit", () => { form.dataset.uploadTestSubmissions = String(Number(form.dataset.uploadTestSubmissions) + 1); });
+      form.dataset.pickerTestSubmissions = "0";
+      form.addEventListener("submit", () => { form.dataset.pickerTestSubmissions = String(Number(form.dataset.pickerTestSubmissions) + 1); });
     });
-    const submissions = () => save.evaluate(button => (button as HTMLButtonElement).form!.dataset.uploadTestSubmissions);
+    const submissions = () => save.evaluate(button => (button as HTMLButtonElement).form!.dataset.pickerTestSubmissions);
     await page.getByRole("button", { name: /^Edit image / }).click();
     await page.locator("#editor-details-selection-panel").getByRole("button", { name: "Change image", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
-    await picker.getByRole("button", { name: "Upload image", exact: true }).click();
-    await picker.locator('input[type="file"]').setInputFiles(image);
+    await expect(picker.locator(".media-picker-card").first()).toBeVisible();
     await page.addStyleTag({ content: `html { font-size: ${text}%; }` });
     await page.evaluate(async () => { await document.fonts.ready; await new Promise(requestAnimationFrame); });
-    await expectFieldsFit(picker);
-    const license = picker.getByRole("textbox", { name: "Batch license default", exact: true });
-    await license.focus();
-    await expect(license).toBeFocused();
-    await expect(license).toBeInViewport({ ratio: 1 });
-    expect(await license.evaluate(element => (element as HTMLInputElement).form === null)).toBe(true);
-    await license.fill("NJ PBS owned");
-    await license.press("Enter");
+    await expectPickerFits(page, picker);
+    const search = picker.getByRole("searchbox", { name: "Search images", exact: true });
+    await search.focus();
+    await expect(search).toBeFocused();
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await search.fill("Spotlight");
+    await search.press("Enter");
+    await expect(picker).toBeVisible();
     expect(await submissions()).toBe("0");
-    await picker.getByRole("button", { name: "Upload", exact: true }).click();
+    await picker.locator(".media-picker-card").filter({ hasText: "NJ Spotlight News" }).click();
     await expect(picker).toBeHidden();
     expect(await submissions()).toBe("0");
-    await expect(headline).toHaveValue("Retained upload draft");
+    await expect(headline).toHaveValue("Retained picker draft");
     await expect(page.getByText("Draft saved.", { exact: true })).toHaveCount(0);
     if (width < 780) await page.getByRole("button", { name: "Close details", exact: true }).click();
     await save.click();
@@ -62,12 +63,12 @@ for (const [width, text] of [[1280, 100], [1920, 100], [390, 100], [320, 100], [
   });
 }
 
-test("standalone picker upload fields fit at the reported 320px and 200% text boundary", async ({ page }) => {
-  await openSpecimen(page, { id: "media-picker-upload", title: "Picker", width: 320, presentation: "icons" }, { normalizeGeneratedIds: false });
+test("standalone image picker fits at the reported 320px and 200% text boundary", async ({ page }) => {
+  await openSpecimen(page, { id: "media-picker", title: "Picker", width: 320, presentation: "icons" }, { normalizeGeneratedIds: false });
   await page.getByRole("button", { name: "Choose image", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
-  await picker.getByRole("button", { name: "Upload image", exact: true }).click();
-  await picker.locator('input[type="file"]').setInputFiles(image);
+  await expect(picker.locator(".media-picker-card").first()).toBeVisible();
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
-  await expectFieldsFit(picker);
+  await page.evaluate(async () => { await document.fonts.ready; await new Promise(requestAnimationFrame); });
+  await expectPickerFits(page, picker);
 });

@@ -267,8 +267,6 @@ import type {
   MediaListQuery,
   ListMediaResponse,
   MediaAssetSummary,
-  UploadMediaMetadata,
-  UploadMediaResponse,
   UpdateMediaMetadata,
   UpdateMediaMetadataResponse,
 } from "../lib/functions";
@@ -1806,30 +1804,6 @@ const deleteGalleryMedia = async (asset: MediaAssetSummary): Promise<DeleteMedia
   },
 });
 
-const uploadGalleryMedia = async (file: File, metadata: UploadMediaMetadata): Promise<UploadMediaResponse> => ({
-  success: true,
-  asset: {
-    ...GALLERY_MEDIA[1],
-    id: "media-upload-preview",
-    name: metadata.name ?? file.name,
-    originalName: file.name,
-    category: metadata.category,
-    categories: metadata.categories ?? [metadata.category],
-    tags: metadata.tags ?? [],
-    description: metadata.description ?? null,
-    altText: metadata.altText ?? null,
-    license: metadata.license ?? null,
-    credit: metadata.credit ?? null,
-    mimeType: file.type,
-    kind: file.type === "audio/wav" ? "audio" : file.type === "application/pdf" ? "document" : "image",
-    sizeBytes: file.size,
-    version: 1,
-    etag: '"media.bWVkaWEtdXBsb2FkLXByZXZpZXc.1"',
-    createdAt: "2026-08-13T12:30:00.000Z",
-    updatedAt: "2026-08-13T12:30:00.000Z",
-  },
-});
-
 let idCounter = 0;
 const galleryIds = () => `gx${++idCounter}`;
 
@@ -2145,9 +2119,7 @@ function ShellSpecimen({
   navigationShares,
   loadRecord,
   loadMedia,
-  uploadMedia,
   mediaCategories,
-  canUploadCategory,
   pageId = "home",
   principal = superAdmin,
   profileRole = "super_admin",
@@ -2180,9 +2152,7 @@ function ShellSpecimen({
   navigationShares?: readonly NavigationShare[];
   loadRecord?: ComponentProps<typeof EditorWorkspace>["loadRecord"];
   loadMedia?: ComponentProps<typeof EditorWorkspace>["loadMedia"];
-  uploadMedia?: ComponentProps<typeof EditorWorkspace>["uploadMedia"];
   mediaCategories?: ComponentProps<typeof EditorWorkspace>["mediaCategories"];
-  canUploadCategory?: ComponentProps<typeof EditorWorkspace>["canUploadCategory"];
   pageId?: PublicPageId;
   principal?: Principal;
   profileRole?: "admin" | "super_admin" | null;
@@ -2252,9 +2222,7 @@ function ShellSpecimen({
                   pageDirectoryApi={pageDirectoryApi}
                   loadRecord={loadRecord}
                   loadMedia={loadMedia}
-                  uploadMedia={uploadMedia}
                   mediaCategories={mediaCategories}
-                  canUploadCategory={canUploadCategory}
                   savePage={savePage}
                   savePageMetadata={savePageMetadata}
                   saveRecord={saveRecord}
@@ -2694,10 +2662,8 @@ function MediaLibraryGallery({
 
 function MediaPickerGallery({
   loadMedia = loadGalleryMedia,
-  upload = false,
 }: {
   loadMedia?: (query: MediaListQuery) => Promise<ListMediaResponse>;
-  upload?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const shell: ShellData = {
@@ -2721,10 +2687,6 @@ function MediaPickerGallery({
           <MediaPickerDialog
             currentAssetId="media-garden-state"
             loadMedia={loadMedia}
-            uploadMedia={uploadGalleryMedia}
-            defaultUploadCategory="general"
-            canUploadCategory={() => true}
-            categories={upload ? GALLERY_MEDIA_CATEGORIES : undefined}
             onClose={() => setOpen(false)}
             onSelect={() => setOpen(false)}
           />
@@ -3740,9 +3702,7 @@ export const SHOTS: Shot[] = [
           record: { ...GALLERY_POST_RECORD, status: "draft", blocks: MOBILE_POST_BLOCKS },
         })}
         loadMedia={loadGalleryMedia}
-        uploadMedia={uploadGalleryMedia}
         mediaCategories={GALLERY_MEDIA_CATEGORIES}
-        canUploadCategory={() => true}
         saveRecord={saveSponsor}
         surface={{ kind: "record", record: "post", id: "post-station-update" }}
       />
@@ -3772,9 +3732,7 @@ export const SHOTS: Shot[] = [
           },
         })}
         loadMedia={loadGalleryMedia}
-        uploadMedia={uploadGalleryMedia}
         mediaCategories={GALLERY_MEDIA_CATEGORIES}
-        canUploadCategory={() => true}
         saveRecord={saveSponsor}
         surface={{ kind: "record", record: "post", id: "post-station-update" }}
       />
@@ -4937,12 +4895,6 @@ export const SHOTS: Shot[] = [
     title: "Post editor — image picker",
     note: "The compact station-image picker used by image and gallery blocks. An authorized Post editor can upload a local image here; selection still returns an asset id while alt text stays contextual to the Post.",
     render: () => <MediaPickerGallery />,
-  },
-  {
-    id: "media-picker-upload",
-    title: "Image picker — upload metadata",
-    note: "Managed local categories enable the picker upload flow; fixture saves only.",
-    render: () => <MediaPickerGallery upload />,
   },
   {
     id: "record-list",

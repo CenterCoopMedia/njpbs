@@ -28,13 +28,7 @@ import "./LiveBlogEditor.css";
 
 type EntryMediaProps = Pick<
   ComponentProps<typeof PostLeadMediaEditor>,
-  | "loadMedia"
-  | "mediaPickerUnavailable"
-  | "uploadMedia"
-  | "mediaCategories"
-  | "defaultUploadCategory"
-  | "canUploadCategory"
-  | "onMediaPickerDirtyChange"
+  "loadMedia" | "mediaPickerUnavailable" | "mediaCategories" | "onMediaPickerDirtyChange"
 >;
 
 export function LiveBlogEditor({

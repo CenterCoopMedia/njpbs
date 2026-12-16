@@ -205,7 +205,8 @@ describe("live updates within the Post editor", () => {
     const onSave = vi.fn(async record => ({ ...record, version: 4 }));
     render(<RecordForm kind="post" initial={{ title: "Coverage", blocks: [], tags: [], liveBlog: draft() }} canSave allowIncomplete loadMedia={loadMedia} onSave={onSave} />);
     fireEvent.click(screen.getByRole("button", { name: "Choose update image" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Polling place/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Polling place, image/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use as update media" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Update image alt text" }), { target: { value: "People entering the polling place" } });
     fireEvent.change(screen.getByLabelText("Coverage branding"), { target: { value: "nj-decides-2026" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

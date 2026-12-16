@@ -14,14 +14,8 @@ import "./PostLeadMediaEditor.css";
 
 type MediaProps = Pick<
   ComponentProps<typeof FieldRenderer>,
-  | "loadMedia"
-  | "mediaPickerUnavailable"
-  | "uploadMedia"
-  | "mediaCategories"
-  | "defaultUploadCategory"
-  | "canUploadCategory"
-  | "onMediaPickerDirtyChange"
->;
+  "loadMedia" | "mediaPickerUnavailable" | "mediaCategories"
+> & { onMediaPickerDirtyChange?: (dirty: boolean) => void };
 type Draft = { kind: string; data: Record<string, unknown>; posterAssetId?: string };
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -352,6 +346,7 @@ export function PostLeadMediaEditor({
         confirmLabel={`Use as ${mediaLabel.toLowerCase()}`}
         types={["image", "video"]}
         initialType={kind === "library-video" ? "video" : "image"}
+        currentId={string(data.assetId) || undefined}
         loadMedia={media.loadMedia}
         categories={media.mediaCategories}
         onClose={() => chooser.onOpenChange(false)}

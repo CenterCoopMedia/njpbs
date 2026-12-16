@@ -11,7 +11,6 @@ import { listItemName } from "../lib/destructive-actions";
 import { mintCollectionItemId } from "../lib/collection-item-keys";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { Button, TextInput, Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import "./DocumentListEditor.css";
@@ -20,21 +19,13 @@ export function DocumentListEditor({
   block,
   readOnly = false,
   loadMedia,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   onChange,
 }: {
   block: AdminBlock;
   readOnly?: boolean;
   loadMedia?: MediaPickerLoader;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
 }) {
   const labelId = useId();
@@ -186,11 +177,7 @@ export function DocumentListEditor({
           destination="meeting notices"
           currentAssetId={documents.find((item) => item.itemId === target)?.assetId ?? ""}
           loadMedia={loadMedia}
-          uploadMedia={uploadMedia}
           categories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onDirtyChange={onMediaPickerDirtyChange}
           onClose={() => setTarget(undefined)}
           onSelect={choose}
         />

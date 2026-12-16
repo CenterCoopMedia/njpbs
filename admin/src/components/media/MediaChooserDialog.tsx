@@ -24,11 +24,15 @@ import { clearVideoFilterChips } from "../../lib/media-filters";
 import { mediaTileActions } from "../../lib/media-tile-actions";
 import { DEFAULT_MEDIA_DISPLAY } from "../../lib/media-display";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
+import { canUploadMedia } from "../../lib/access";
+import { openUploadDialog } from "../../lib/upload-dialog-store";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../../packages/content-core/src/video-block";
 import { listSourceMedia, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { useMediaFavorites } from "../../lib/use-media-favorites";
 import { useOptionalShell } from "../../routes/ShellContext";
-import { ComponentEditorDialog } from "../ComponentEditorDialog";
+import { ComponentEditorDialog, useOverlayOwner } from "../ComponentEditorDialog";
+import { RetainedEditorHost } from "../RetainedEditorHost";
+import { useEditorWorkspaceView } from "../../context/EditorWorkspaceView";
 import { Icon } from "../ui/Icon";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { Button, EmptyState, InlineMessage } from "../ui/Primitives";
@@ -40,14 +44,23 @@ import { MediaToolbar } from "./MediaToolbar";
 import { videoListRequest, videoToolbarControls } from "./video-filter-properties";
 import "./MediaChooserDialog.css";
 
-export type MediaChoiceType = "image" | "video";
+export type MediaChoiceType = "image" | "document" | "video";
+type LibraryKind = Exclude<MediaChoiceType, "video">;
 export type MediaChoice =
-  { type: "image"; asset: MediaAssetSummary } | { type: "video"; asset: SourceMediaAssetSummary };
-export type MediaChooserLoader = (query: MediaListQuery) => Promise<ListMediaResponse>;
+  { type: LibraryKind; asset: MediaAssetSummary } | { type: "video"; asset: SourceMediaAssetSummary };
+export type MediaChooserLoader = (
+  query: MediaListQuery,
+  options?: { signal?: AbortSignal },
+) => Promise<ListMediaResponse>;
 
 type Shell = ReturnType<typeof useOptionalShell>;
 const noToken = async () => null;
-const IMAGE_QUERY: MediaListQuery = { ...DEFAULT_MEDIA_QUERY, kinds: ["image"] };
+const libraryQuery = (kind: LibraryKind): MediaListQuery => ({ ...DEFAULT_MEDIA_QUERY, kinds: [kind] });
+const TYPE_LABEL: Record<MediaChoiceType, { plural: string; one: string }> = {
+  image: { plural: "Images", one: "image" },
+  document: { plural: "PDFs", one: "PDF" },
+  video: { plural: "Videos", one: "video" },
+};
 
 /** Why a video cannot be chosen yet, in plain words, or null when it can. */
 export function videoUnavailableReason(video: SourceMediaAssetSummary): string | null {
@@ -125,9 +138,9 @@ function useCursors(key: string) {
   };
 }
 
-function useImageList(loadMedia: MediaChooserLoader | undefined, enabled: boolean) {
-  const [location, setLocation] = useState<MediaLocationState>({ query: IMAGE_QUERY, selectedId: null });
-  const query: MediaListQuery = { ...location.query, kinds: ["image"] };
+function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: LibraryKind, enabled: boolean) {
+  const [location, setLocation] = useState<MediaLocationState>({ query: libraryQuery(kind), selectedId: null });
+  const query: MediaListQuery = { ...location.query, kinds: [kind] };
   const key = JSON.stringify({ ...query, page: 1 });
   const cursors = useCursors(key);
   const list = usePageLoad(
@@ -144,7 +157,7 @@ function useImageList(loadMedia: MediaChooserLoader | undefined, enabled: boolea
     pager = (
       <MediaPaging
         mode="cursor"
-        label="Image pages"
+        label={`${TYPE_LABEL[kind].one} pages`}
         page={cursors.page}
         isLastPage={!result.nextCursor}
         loading={updating}
@@ -157,7 +170,7 @@ function useImageList(loadMedia: MediaChooserLoader | undefined, enabled: boolea
     pager = (
       <MediaPaging
         mode="numbered"
-        label="Image pages"
+        label={`${TYPE_LABEL[kind].one} pages`}
         page={result.page}
         pageCount={result.pageCount}
         loading={updating}
@@ -167,12 +180,13 @@ function useImageList(loadMedia: MediaChooserLoader | undefined, enabled: boolea
   return { location, setLocation, list, pager, restart: cursors.first, total: result?.total ?? null };
 }
 
-function useVideoList(shell: Shell, enabled: boolean) {
+function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
   const userId = shell?.user.uid ?? "";
   const canFilterUploader = Boolean(shell?.principal && hasCapability(shell.principal, "users.view"));
   const [query, setQuery] = useState<VideoMediaLocationQuery>(DEFAULT_VIDEO_MEDIA_QUERY);
   const [view, setView] = useState<string>();
   const searchDraft = useRef(query.q);
+  const searchId = useId();
   const [tagInput, setTagInput] = useState("");
   const [tagError, setTagError] = useState("");
   const key = JSON.stringify(query);
@@ -235,10 +249,22 @@ function useVideoList(shell: Shell, enabled: boolean) {
               : [],
           ),
           onClearAll: () => apply(clearVideoFilterChips({ query, selectedId: null }).query),
-          searchId: "media-chooser-video-search",
+          searchId,
         }),
         display: null,
-        upload: null,
+        // A new video joins the list grey until its web copy is ready.
+        upload: canUpload
+          ? {
+              buttonLabel: "Upload",
+              accessibleLabel: "Upload videos",
+              title: "Upload videos to the library",
+              onUpload: () =>
+                openUploadDialog({
+                  videoSourceId: VIDEO_BLOCK_SOURCE_ID,
+                  caller: { scope: "video", onUploaded: () => list.retry() },
+                }),
+            }
+          : null,
         moreItems: [],
         shortcuts: null,
       }}
@@ -338,7 +364,7 @@ function ChoiceGrid<T extends { id: string }>({
 }
 
 function ResultLine({ type, total, notReady }: { type: MediaChoiceType; total: number | null; notReady: number }) {
-  const noun = type === "image" ? "image" : "video";
+  const noun = TYPE_LABEL[type].one;
   const count = total === null ? null : `${total.toLocaleString("en-US")} ${noun}${total === 1 ? "" : "s"}`;
   const waiting =
     notReady > 0 ? `${notReady} on this page ${notReady === 1 ? "is" : "are"} not ready to use yet` : null;
@@ -349,9 +375,11 @@ function ResultLine({ type, total, notReady }: { type: MediaChoiceType; total: n
 function ChooserSession({
   open,
   title,
+  description,
   confirmLabel,
   types,
   initialType = types[0],
+  currentId,
   loadMedia,
   categories = [],
   onClose,
@@ -359,28 +387,55 @@ function ChooserSession({
 }: {
   open: boolean;
   title: string;
+  /** Where the choice goes, for example "For Profile photo." */
+  description?: string;
   confirmLabel: string;
   types: readonly MediaChoiceType[];
   initialType?: MediaChoiceType;
-  /** The images list; required when types include "image". */
+  /** The item the caller holds now; it starts selected when it is on the page. */
+  currentId?: string;
+  /** The images and PDFs list; required when types include "image" or "document". */
   loadMedia?: MediaChooserLoader;
   categories?: readonly MediaCategoryDefinition[];
   onClose: () => void;
   onChoose: (choice: MediaChoice) => void;
 }) {
   const shell = useOptionalShell();
+  const overlayOwner = useOverlayOwner();
+  const workspace = useEditorWorkspaceView();
+  const workspaceKind = workspace?.kind;
+  const retainPane = workspace?.retainPane;
+  // An open chooser keeps the editor's Details pane open when the layout moves between phone and
+  // desktop, so the pane does not close under it.
+  useEffect(
+    () => (open && workspaceKind && retainPane ? retainPane("details") : undefined),
+    [open, workspaceKind, retainPane],
+  );
   const userId = shell?.user.uid ?? "";
   const selectedId = useId();
   const [type, setType] = useState<MediaChoiceType>(initialType);
   const [chosen, setChosen] = useState<MediaChoice | null>(null);
-  const images = useImageList(loadMedia, open && type === "image");
-  const videos = useVideoList(shell, open && type === "video");
+  const canUpload = Boolean(shell?.principal && canUploadMedia(shell.principal));
+  const kind: LibraryKind = type === "document" ? "document" : "image";
+  const library = useLibraryList(loadMedia, kind, open && type !== "video");
+  const videos = useVideoList(shell, open && type === "video", canUpload);
 
-  const shown = type === "image" ? images.list.load : videos.list.load;
+  const shown = type === "video" ? videos.list.load : library.list.load;
+  // The caller's current item starts selected once, when its page first shows it.
+  const currentShown = useRef(false);
+  useEffect(() => {
+    if (currentShown.current || !currentId || shown.status !== "ready") return;
+    const record = (shown.records as readonly (MediaAssetSummary | SourceMediaAssetSummary)[]).find(
+      (item) => item.id === currentId,
+    );
+    if (!record) return;
+    currentShown.current = true;
+    setChosen((previous) => previous ?? ({ type, asset: record } as MediaChoice));
+  }, [currentId, shown, type]);
   const favoriteRefs: MediaFavoriteRef[] =
     shown.status !== "ready"
       ? []
-      : type === "image"
+      : type !== "video"
         ? shown.records.map((asset) => ({ backend: "r2", id: asset.id }))
         : (shown.records as SourceMediaAssetSummary[]).map((asset) => ({
             backend: "s3",
@@ -412,12 +467,25 @@ function ChooserSession({
     onSelectChange: choose,
   });
 
+  // An upload made here comes back chosen: the first uploaded item is selected in the refreshed list.
+  const uploadToLibrary = () =>
+    openUploadDialog({
+      caller: {
+        scope: kind,
+        onUploaded: (assets) => {
+          if (assets[0]) setChosen({ type: kind, asset: assets[0] });
+          library.list.retry();
+        },
+      },
+    });
   const imageToolbar = (
     <MediaToolbar
-      pickerKind="image"
-      state={images.location}
-      onStateChange={(next) => images.setLocation({ ...next, view: undefined })}
-      result={images.list.page}
+      pickerKind={kind}
+      mayUpload={canUpload}
+      onUpload={uploadToLibrary}
+      state={library.location}
+      onStateChange={(next) => library.setLocation({ ...next, view: undefined })}
+      result={library.list.page}
       categoryLabel={categoryLabel}
       categoryIds={categories.filter((category) => category.active).map((category) => category.id)}
       display={DEFAULT_MEDIA_DISPLAY}
@@ -428,140 +496,152 @@ function ChooserSession({
           ? {
               userId,
               surface: "images",
-              query: encodeMediaLocation({ ...images.location.query, page: 1 }, null).toString(),
-              currentViewId: images.location.view,
+              query: encodeMediaLocation({ ...library.location.query, page: 1 }, null).toString(),
+              currentViewId: library.location.view,
               onApply: (view) =>
-                images.setLocation({
-                  query: { ...parseMediaLocation(view.query).query, kinds: ["image"], page: 1 },
+                library.setLocation({
+                  query: { ...parseMediaLocation(view.query).query, kinds: [kind], page: 1 },
                   selectedId: null,
                   view: view.id,
                 }),
-              onMissing: () => images.setLocation((current) => ({ ...current, view: undefined })),
-              onResetFilters: () => images.setLocation({ query: IMAGE_QUERY, selectedId: null }),
+              onMissing: () => library.setLocation((current) => ({ ...current, view: undefined })),
+              onResetFilters: () => library.setLocation({ query: libraryQuery(kind), selectedId: null }),
             }
           : undefined
       }
     />
   );
 
+  // Rendered outside the caller's form and layout, so a record form never sees its submits and a
+  // pane that changes between phone and desktop layouts keeps the dialog, its search and focus.
   return (
-    <ComponentEditorDialog
-      open={open}
-      onClose={onClose}
-      title={title}
-      className="media-chooser-dialog"
-      footerNote={null}
-      closeLabel="Cancel"
-      headerActions={
-        types.length > 1 ? (
-          <SegmentedControl<MediaChoiceType>
-            label="Media type"
-            value={type}
-            onChange={(next) => {
-              setType(next);
-              setChosen(null);
-            }}
-            options={[
-              { value: "image", label: "Images", icon: "image" },
-              { value: "video", label: "Videos", icon: "video" },
-            ]}
-          />
-        ) : null
-      }
-      footerActions={
-        <>
-          <p className="media-chooser-selected" id={selectedId} aria-live="polite">
-            {chosen ? `Selected: ${chosen.asset.name}` : "Nothing selected"}
-          </p>
-          <Button
-            variant="primary"
-            disabled={!chosen}
-            aria-describedby={selectedId}
-            onClick={() => {
-              if (!chosen) return;
-              onChoose(chosen);
-              onClose();
+    <RetainedEditorHost target={overlayOwner ?? document.body} overlayOwner={overlayOwner} associateForm={false}>
+      <ComponentEditorDialog
+        open={open}
+        onClose={onClose}
+        title={title}
+        description={description}
+        className="media-chooser-dialog"
+        footerNote={null}
+        closeLabel="Cancel"
+        headerActions={
+          types.length > 1 ? (
+            <SegmentedControl<MediaChoiceType>
+              label="Media type"
+              value={type}
+              onChange={(next) => {
+                setType(next);
+                setChosen(null);
+              }}
+              options={types.map((value) => ({
+                value,
+                label: TYPE_LABEL[value].plural,
+                icon: value === "document" ? "file" : value,
+              }))}
+            />
+          ) : null
+        }
+        footerActions={
+          <>
+            <p className="media-chooser-selected" id={selectedId} aria-live="polite">
+              {chosen ? `Selected: ${chosen.asset.name}` : "Nothing selected"}
+            </p>
+            <Button
+              variant="primary"
+              disabled={!chosen}
+              aria-describedby={selectedId}
+              onClick={() => {
+                if (!chosen) return;
+                onChoose(chosen);
+                onClose();
+              }}
+            >
+              {confirmLabel}
+            </Button>
+          </>
+        }
+        body={
+          // The toolbar's search and popovers are forms. Their submits stop here, so they never
+          // reach the post editor's form around this dialog and save the post.
+          <div
+            className="media-chooser-body"
+            onSubmit={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
             }}
           >
-            {confirmLabel}
-          </Button>
-        </>
-      }
-      body={
-        // The toolbar's search and popovers are forms. Their submits stop here, so they never
-        // reach the post editor's form around this dialog and save the post.
-        <div className="media-chooser-body" onSubmit={(event) => event.stopPropagation()}>
-          {type === "image" ? imageToolbar : videos.toolbar}
-          <ResultLine
-            type={type}
-            total={type === "image" ? images.total : videos.total}
-            notReady={type === "video" ? videos.notReady : 0}
-          />
-          <div className="media-chooser-content">
-            {type === "image" ? (
-              <ChoiceGrid<MediaAssetSummary>
-                label="Images"
-                load={images.list.load}
-                chosen={chosen?.type === "image" ? chosen.asset : null}
-                onChoose={(asset) => setChosen(asset ? { type: "image", asset } : null)}
-                unavailable={() => null}
-                pager={images.pager}
-                onRetry={images.list.retry}
-                onRestart={images.restart}
-                renderTile={(asset, tile) => (
-                  <MediaTile
-                    surface="images"
-                    asset={asset}
-                    fields={DEFAULT_MEDIA_DISPLAY.fields}
-                    categoryLabel={categoryLabel}
-                    tabbable={tile.tabbable}
-                    {...tileProps({ backend: "r2", id: asset.id }, asset.name, tile.selected, tile.choose)}
-                  />
-                )}
-              />
-            ) : (
-              <ChoiceGrid<SourceMediaAssetSummary>
-                label="Videos"
-                load={videos.list.load}
-                chosen={chosen?.type === "video" ? chosen.asset : null}
-                onChoose={(asset) => setChosen(asset ? { type: "video", asset } : null)}
-                unavailable={videoUnavailableReason}
-                pager={videos.pager}
-                onRetry={videos.list.retry}
-                onRestart={videos.restart}
-                renderTile={(asset, tile) => {
-                  const poster = videos.posters.get(asset.id);
-                  return (
+            {type === "video" ? videos.toolbar : imageToolbar}
+            <ResultLine
+              type={type}
+              total={type === "video" ? videos.total : library.total}
+              notReady={type === "video" ? videos.notReady : 0}
+            />
+            <div className="media-chooser-content">
+              {type !== "video" ? (
+                <ChoiceGrid<MediaAssetSummary>
+                  label={TYPE_LABEL[kind].plural}
+                  load={library.list.load}
+                  chosen={chosen?.type === kind ? chosen.asset : null}
+                  onChoose={(asset) => setChosen(asset ? { type: kind, asset } : null)}
+                  unavailable={() => null}
+                  pager={library.pager}
+                  onRetry={library.list.retry}
+                  onRestart={library.restart}
+                  renderTile={(asset, tile) => (
                     <MediaTile
-                      surface="video"
+                      surface="images"
                       asset={asset}
-                      thumbnail={
-                        poster ? (
-                          <img src={poster} alt="" loading="lazy" decoding="async" />
-                        ) : (
-                          <span className="media-tile-placeholder">
-                            <Icon name="video" />
-                          </span>
-                        )
-                      }
-                      unavailableReason={videoUnavailableReason(asset) ?? undefined}
-                      showUploaderFilter={false}
+                      fields={DEFAULT_MEDIA_DISPLAY.fields}
+                      categoryLabel={categoryLabel}
                       tabbable={tile.tabbable}
-                      {...tileProps(
-                        { backend: "s3", sourceId: asset.sourceId, id: asset.id },
-                        asset.name,
-                        tile.selected,
-                        tile.choose,
-                      )}
+                      {...tileProps({ backend: "r2", id: asset.id }, asset.name, tile.selected, tile.choose)}
                     />
-                  );
-                }}
-              />
-            )}
+                  )}
+                />
+              ) : (
+                <ChoiceGrid<SourceMediaAssetSummary>
+                  label="Videos"
+                  load={videos.list.load}
+                  chosen={chosen?.type === "video" ? chosen.asset : null}
+                  onChoose={(asset) => setChosen(asset ? { type: "video", asset } : null)}
+                  unavailable={videoUnavailableReason}
+                  pager={videos.pager}
+                  onRetry={videos.list.retry}
+                  onRestart={videos.restart}
+                  renderTile={(asset, tile) => {
+                    const poster = videos.posters.get(asset.id);
+                    return (
+                      <MediaTile
+                        surface="video"
+                        asset={asset}
+                        thumbnail={
+                          poster ? (
+                            <img src={poster} alt="" loading="lazy" decoding="async" />
+                          ) : (
+                            <span className="media-tile-placeholder">
+                              <Icon name="video" />
+                            </span>
+                          )
+                        }
+                        unavailableReason={videoUnavailableReason(asset) ?? undefined}
+                        showUploaderFilter={false}
+                        tabbable={tile.tabbable}
+                        {...tileProps(
+                          { backend: "s3", sourceId: asset.sourceId, id: asset.id },
+                          asset.name,
+                          tile.selected,
+                          tile.choose,
+                        )}
+                      />
+                    );
+                  }}
+                />
+              )}
+            </div>
           </div>
-        </div>
-      }
-    />
+        }
+      />
+    </RetainedEditorHost>
   );
 }
 

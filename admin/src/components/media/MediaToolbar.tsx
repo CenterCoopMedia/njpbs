@@ -496,9 +496,11 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
           accessibleLabel: "Upload media",
           title: detailsDirty
             ? "Save or discard details first."
-            : props.audioLibrary
-              ? "Upload WAV audio or videos"
-              : "Upload images, PDFs, or videos",
+            : props.pickerKind
+              ? `Upload ${props.pickerKind === "document" ? "PDFs" : "images"} to the library`
+              : props.audioLibrary
+                ? "Upload WAV audio or videos"
+                : "Upload images, PDFs, or videos",
           onUpload: () => onUpload?.(),
           onFiles: onPickFiles,
           accept: universalUploadAccept(),

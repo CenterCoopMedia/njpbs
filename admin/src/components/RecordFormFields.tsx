@@ -59,10 +59,8 @@ type RecordFormFieldInputs = Pick<
   | "bylineAuthors"
   | "bylineAuthorsUnavailable"
   | "canSave"
-  | "canUploadCategory"
   | "dataHubReportingFigure"
   | "dataHubReportingTarget"
-  | "defaultUploadCategory"
   | "electionSourceHost"
   | "homeHeroTarget"
   | "kind"
@@ -76,7 +74,6 @@ type RecordFormFieldInputs = Pick<
   | "postInspector"
   | "reportingTransport"
   | "saveDisabledReason"
-  | "uploadMedia"
   | "writingTarget"
 >;
 
@@ -151,7 +148,6 @@ export function RecordFormFields({
   canManageAuthorProfiles,
   canManageSettings,
   canSave,
-  canUploadCategory,
   changeCoverageLabel,
   changeField,
   changeLiveBlog,
@@ -161,7 +157,6 @@ export function RecordFormFields({
   coverageRegistryMissing,
   dataHubReportingFigure,
   dataHubReportingTarget,
-  defaultUploadCategory,
   editorView,
   electionSourceHost,
   errors,
@@ -217,7 +212,6 @@ export function RecordFormFields({
   startLiveBlog,
   startLiveBlogRef,
   submitPortalledForm,
-  uploadMedia,
   writingTarget,
 }: RecordFormFieldsProps) {
   const isPageWritingField = (field: EditorField): boolean =>
@@ -263,10 +257,7 @@ export function RecordFormFields({
             onChange={editor.onChange ?? changeLead}
             loadMedia={loadMedia}
             mediaPickerUnavailable={mediaPickerUnavailable}
-            uploadMedia={uploadMedia}
             mediaCategories={mediaCategories}
-            defaultUploadCategory={defaultUploadCategory}
-            canUploadCategory={canUploadCategory}
             onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           />
         );
@@ -404,11 +395,7 @@ export function RecordFormFields({
           warning={recommendedFieldWarning(field, value, { siblings: record })}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={uploadMedia}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           onAssetSelect={field.kind === "asset" ? (asset) => selectAsset(field, asset) : undefined}
           suggestion={suggestion}
           onUseSuggestion={suggestion ? () => setField(field, suggestion) : undefined}
@@ -660,10 +647,7 @@ export function RecordFormFields({
                     commandLabel="Post editing commands"
                     loadMedia={loadMedia}
                     mediaPickerUnavailable={mediaPickerUnavailable}
-                    uploadMedia={uploadMedia}
                     mediaCategories={mediaCategories}
-                    defaultUploadCategory={defaultUploadCategory}
-                    canUploadCategory={canUploadCategory}
                     onMediaPickerDirtyChange={onMediaPickerDirtyChange}
                   />
                 </BioCatalogProvider>
@@ -717,10 +701,7 @@ export function RecordFormFields({
                     media={{
                       loadMedia,
                       mediaPickerUnavailable,
-                      uploadMedia,
                       mediaCategories,
-                      defaultUploadCategory,
-                      canUploadCategory,
                       onMediaPickerDirtyChange,
                     }}
                   />
@@ -863,11 +844,7 @@ export function RecordFormFields({
             }
             loadMedia={loadMedia}
             mediaPickerUnavailable={mediaPickerUnavailable}
-            uploadMedia={uploadMedia}
             mediaCategories={mediaCategories}
-            defaultUploadCategory={defaultUploadCategory}
-            canUploadCategory={canUploadCategory}
-            onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           />
           {homeHeroTarget
             ? groups
