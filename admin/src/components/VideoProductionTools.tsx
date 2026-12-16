@@ -1678,6 +1678,72 @@ export function useVideoProductionTools({
                 Preview selection
               </Button>
             </div>
+            {/* Export and download sit with the range and settings they use (#1490 prototype). */}
+            <div className="video-production-buttons video-clip-actions">
+              {canRequest ? (
+                <Button
+                  disabled={!validRange || !validClipSettings || controlsDisabled}
+                  onClick={() => void exportClip()}
+                >
+                  {clipAction === "request" ? "Sending clip request" : "Export clip"}
+                </Button>
+              ) : null}
+              {clip?.state === "ready" ? (
+                <>
+                  <Button disabled={clipBusy} onClick={() => void downloadClip()}>
+                    {clipAction === "download" ? "Preparing download" : "Download clip"}
+                  </Button>
+                  {canRegisterClip && clip.attemptId ? (
+                    <RegisterClipButton
+                      key={`${asset.id}/${clip.id}/${clip.attemptId}`}
+                      identity={identity}
+                      clipId={clip.id}
+                      attemptId={clip.attemptId}
+                      getIdToken={getIdToken}
+                      disabled={clipBusy || disabled}
+                      onRegistered={onClipRegistered}
+                    />
+                  ) : null}
+                  {clip.matchesCurrentFile === false ? (
+                    <p>This clip uses a previous video file. Its transcript is unavailable here.</p>
+                  ) : transcriptState === "ready" ? (
+                    <>
+                      <label>
+                        Clip transcript format
+                        <Select
+                          value={clipTranscriptFormat}
+                          disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
+                          onChange={(event) => setClipTranscriptFormat(event.target.value as ClipTranscriptFormat)}
+                        >
+                          <option value="txt">Text</option>
+                          <option value="vtt">Captions (VTT)</option>
+                          <option value="srt">Captions (SRT)</option>
+                          <option value="tsv">Soundbite log (TSV)</option>
+                        </Select>
+                      </label>
+                      <Button
+                        aria-busy={clipAction === "transcript" || undefined}
+                        disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
+                        onClick={() => void downloadMatchingTranscript()}
+                      >
+                        {clipAction === "transcript" ? "Preparing transcript" : "Download clip transcript"}
+                      </Button>
+                      <p>
+                        Uses this saved clip’s range and the selected saved transcript. Timestamps use the clip’s
+                        frame-rounded beginning as zero.
+                      </p>
+                    </>
+                  ) : (
+                    <p>Open a saved transcript to download the matching section for this clip.</p>
+                  )}
+                </>
+              ) : null}
+              {clip?.state === "failed" && clip.canRetry && canRequest ? (
+                <Button disabled={clipBusy || clipChecking || disabled} onClick={() => void exportClip(true)}>
+                  Retry clip
+                </Button>
+              ) : null}
+            </div>
             {clip ? (
               <div>
                 <p>
@@ -1868,70 +1934,6 @@ export function useVideoProductionTools({
       ) : null}
       {workspace ? null : <div ref={setPaidActionTarget} />}
       {workspace ? null : clipHeaderAction}
-      {clipOpen && ready && duration > 0 ? (
-        <>
-          {canRequest ? (
-            <Button disabled={!validRange || !validClipSettings || controlsDisabled} onClick={() => void exportClip()}>
-              {clipAction === "request" ? "Sending clip request" : "Export clip"}
-            </Button>
-          ) : null}
-          {clip?.state === "ready" ? (
-            <>
-              <Button disabled={clipBusy} onClick={() => void downloadClip()}>
-                {clipAction === "download" ? "Preparing download" : "Download clip"}
-              </Button>
-              {canRegisterClip && clip.attemptId ? (
-                <RegisterClipButton
-                  key={`${asset.id}/${clip.id}/${clip.attemptId}`}
-                  identity={identity}
-                  clipId={clip.id}
-                  attemptId={clip.attemptId}
-                  getIdToken={getIdToken}
-                  disabled={clipBusy || disabled}
-                  onRegistered={onClipRegistered}
-                />
-              ) : null}
-              {clip.matchesCurrentFile === false ? (
-                <p>This clip uses a previous video file. Its transcript is unavailable here.</p>
-              ) : transcriptState === "ready" ? (
-                <>
-                  <label>
-                    Clip transcript format
-                    <Select
-                      value={clipTranscriptFormat}
-                      disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
-                      onChange={(event) => setClipTranscriptFormat(event.target.value as ClipTranscriptFormat)}
-                    >
-                      <option value="txt">Text</option>
-                      <option value="vtt">Captions (VTT)</option>
-                      <option value="srt">Captions (SRT)</option>
-                      <option value="tsv">Soundbite log (TSV)</option>
-                    </Select>
-                  </label>
-                  <Button
-                    aria-busy={clipAction === "transcript" || undefined}
-                    disabled={clipBusy || transcriptBusy || transcriptLocked || disabled}
-                    onClick={() => void downloadMatchingTranscript()}
-                  >
-                    {clipAction === "transcript" ? "Preparing transcript" : "Download clip transcript"}
-                  </Button>
-                  <p>
-                    Uses this saved clip’s range and the selected saved transcript. Timestamps use the clip’s
-                    frame-rounded beginning as zero.
-                  </p>
-                </>
-              ) : (
-                <p>Open a saved transcript to download the matching section for this clip.</p>
-              )}
-            </>
-          ) : null}
-          {clip?.state === "failed" && clip.canRetry && canRequest ? (
-            <Button disabled={clipBusy || clipChecking || disabled} onClick={() => void exportClip(true)}>
-              Retry clip
-            </Button>
-          ) : null}
-        </>
-      ) : null}
     </div>
   );
   const editorExportsItem: MenuItem = {

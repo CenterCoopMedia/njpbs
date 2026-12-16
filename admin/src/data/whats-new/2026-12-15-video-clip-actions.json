@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "Export clip sits with the clip settings",
+  "body": "In the video viewer, Export clip, Download clip and the clip transcript download are now under Create a clip, right below the clip's In and Out times, size and quality. Before, they were at the end of the transcript.",
+  "prs": []
+}

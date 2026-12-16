@@ -574,6 +574,10 @@ describe("controlled request errors", () => {
     render(<Harness />); await openClip();
     fireEvent.change(screen.getByRole("textbox", { name: "In time" }), { target: { value: "1" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Out time" }), { target: { value: "5" } });
+    // Export sits in the clip section with the range it uses, not after the transcript downloads.
+    expect(screen.getByRole("button", { name: "Export clip" }).closest("details")).toBe(
+      screen.getByRole("textbox", { name: "Out time" }).closest("details"),
+    );
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Export clip" })); });
     expect(screen.getByRole("alert")).toHaveTextContent(message);
     expect(screen.getByRole("textbox", { name: "In time" })).toHaveValue("1");
