@@ -1,6 +1,9 @@
 .recycle-bin {
   /* The first paint reserves the table's opening height so the list does not push the page. */
   min-height: 320px;
+  /* Only the table scrolls sideways on a phone; the page keeps the screen width. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .recycle-bin-toolbar {
@@ -33,6 +36,7 @@
 }
 
 .recycle-bin-scroll {
+  max-width: 100%;
   overflow-x: auto;
 }
 

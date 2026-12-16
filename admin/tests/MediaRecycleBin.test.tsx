@@ -260,7 +260,7 @@ describe("recycle bin", () => {
   });
 
   it("confirms a permanent image deletion before calling the server", async () => {
-    bins({ images: [asset("photo", 1)], canDeletePermanently: true });
+    bins({ images: [asset("photo", 1), asset("neighbor", 2)], canDeletePermanently: true });
     mocks.purge.mockResolvedValue({ success: true, outcome: "scheduled" });
     open();
     fireEvent.click(await screen.findByRole("button", { name: "Delete photo permanently" }));
@@ -271,7 +271,71 @@ describe("recycle bin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete photo permanently" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm permanent deletion" }));
     expect(await screen.findByText(/will be deleted permanently once nothing on the site uses it/)).toBeInTheDocument();
-    expect(mocks.purge).toHaveBeenCalledTimes(1);
+    expect(mocks.purge).toHaveBeenCalledExactlyOnceWith("token", expect.objectContaining({ id: "photo", etag: '"media.photo.2"' }));
+  });
+
+  it("cancels a confirmation whose row a filter hides, so Restore still works", async () => {
+    bins({ images: [asset("photo", 1)], videos: [{ records: [video("clip", 2)], nextCursor: null }], canDeletePermanently: true });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete photo permanently" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Videos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore clip" }));
+    await waitFor(() => expect(mocks.restoreVideo).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    expect(screen.queryByRole("group", { name: "Confirm permanent deletion of photo" })).toBeNull();
+  });
+
+  it("moves focus to the bin heading when the restored row leaves", async () => {
+    bins({ images: [asset("photo", 1), asset("other", 2)] });
+    open();
+    const button = await screen.findByRole("button", { name: "Restore photo" });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Recycle bin" })).toHaveFocus());
+  });
+
+  it("shows the types that loaded when another endpoint fails", async () => {
+    bins({ images: [asset("photo", 1)] });
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string }) => {
+      if (body.kind === "audio") throw new HttpError(503, "Audio is unavailable.");
+      return page([asset("photo", 1)]);
+    });
+    open("?show=images");
+    expect(await rowNames()).toEqual(["photo"]);
+    expect(screen.getByText("Part of the recycle bin could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText(/Audio did not load/)).toBeInTheDocument();
+  });
+
+  it("keeps a refusal for an item on a later video page after the reload", async () => {
+    bins({
+      videos: [
+        { records: [video("clip-1", 1)], nextCursor: "1" },
+        { records: [video("clip-2", 5)], nextCursor: null },
+      ],
+    });
+    mocks.restoreVideo.mockRejectedValue(new HttpError(409, "The retained original is unavailable."));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore clip-2" }));
+    expect(await screen.findByText("The retained original is unavailable.")).toBeInTheDocument();
+    expect(screen.queryByText(/Someone else may have restored it/)).toBeNull();
+  });
+
+  it("keeps a restored row removed when Show more finishes later", async () => {
+    let finishPage!: (value: BinnedVideoPage) => void;
+    bins({ images: [asset("photo", 1)], videos: [{ records: [video("clip-1", 0)], nextCursor: "1" }] });
+    const first = mocks.listVideos.getMockImplementation()!;
+    mocks.listVideos.mockImplementation(async (token: string, source: string, cursor?: string, signal?: AbortSignal) =>
+      cursor ? new Promise((resolve) => (finishPage = resolve)) : first(token, source, cursor, signal),
+    );
+    open();
+    await screen.findByRole("button", { name: "Restore clip-1" });
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(finishPage).toBeTypeOf("function"));
+    fireEvent.click(screen.getByRole("button", { name: "Restore clip-1" }));
+    await waitFor(() => expect(screen.queryByRole("row", { name: "clip-1" })).toBeNull());
+    await act(async () => finishPage({ records: [video("clip-2", 9)], nextCursor: null }));
+    expect(await rowNames()).toEqual(["photo", "clip-2"]);
   });
 
   it("hides restore for an image being removed", async () => {
@@ -283,7 +347,8 @@ describe("recycle bin", () => {
   });
 
   it("offers a retry when the bin cannot load", async () => {
-    mocks.list.mockRejectedValueOnce(new Error("Network down"));
+    mocks.list.mockRejectedValueOnce(new Error("Network down")).mockRejectedValueOnce(new Error("Network down"));
+    mocks.listVideos.mockRejectedValueOnce(new Error("Network down"));
     open();
     expect(await screen.findByText("Network down")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

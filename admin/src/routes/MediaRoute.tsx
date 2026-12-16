@@ -2743,7 +2743,6 @@ export function MediaRoute({
         mediaRoute.kind === "collections" ||
         mediaRoute.kind === "voiceovers" ||
         mediaRoute.kind === "submissions" ||
-        mediaRoute.kind === "recycle-bin" ||
         (mediaRoute.kind === "videos" && Boolean(source) && !sourceError && !loading)
       ) ? (
         <RoutedVideoLeaveGuard />

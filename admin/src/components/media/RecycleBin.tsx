@@ -45,9 +45,15 @@ type BinRow =
 type StreamNext = { kind: "audio"; page: number } | { kind: "video"; source: RecycleBinVideoSource; cursor: string };
 
 interface Stream {
+  /** "image", "audio" or "video:<source id>". */
+  id: string;
   kind: BinRow["kind"];
   rows: BinRow[];
   next: StreamNext | null;
+}
+
+function streamIdOf(row: BinRow) {
+  return row.kind === "video" ? `video:${row.source.id}` : row.kind;
 }
 
 const IMAGE_PAGE_SIZE = 100;
@@ -240,13 +246,18 @@ export function RecycleBin({
   const [canDeletePermanently, setCanDeletePermanently] = useState(false);
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState("");
+  // Types that did not load; the others stay usable.
+  const [failedParts, setFailedParts] = useState<string[]>([]);
+  const revisionRef = useRef(revision);
+  revisionRef.current = revision;
+  const heading = useRef<HTMLHeadingElement>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [success, setSuccess] = useState("");
   const [failure, setFailure] = useState<{ title: string; message: string } | null>(null);
   const [restoring, setRestoring] = useState<ReadonlySet<string>>(new Set());
   const inFlight = useRef(new Set<string>());
   // A restore that failed on a version check: after the reload, say whether the item is still here.
-  const recheck = useRef<{ key: string; name: string; message: string } | null>(null);
+  const recheck = useRef<{ key: string; streamId: string; name: string; message: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
@@ -259,9 +270,6 @@ export function RecycleBin({
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (confirming) confirmGroup.current?.focus();
-  }, [confirming]);
 
   useEffect(() => {
     if (videoSources === null) return;
@@ -272,25 +280,55 @@ export function RecycleBin({
       try {
         const token = await getIdToken();
         if (signal.aborted) return;
-        const [images, audio, ...videos] = await Promise.all([
-          canManageImages ? loadImages(token, signal) : null,
-          canManageImages ? loadNext(token, { kind: "audio", page: 1 }, signal) : null,
-          ...(videoSources ?? []).map((source) => loadNext(token, { kind: "video", source, cursor: "" }, signal)),
-        ]);
+        // Each type loads on its own, so one failing endpoint does not hide the others.
+        const parts: { id: string; label: string; load: () => Promise<Stream & { canDelete?: boolean }> }[] = [];
+        if (canManageImages) {
+          parts.push({
+            id: "image",
+            label: "Images",
+            load: async () => {
+              const images = await loadImages(token, signal);
+              const rows = images.records.map((asset) => mediaRow("image", asset));
+              return { id: "image", kind: "image", rows, next: null, canDelete: images.canDeletePermanently };
+            },
+          });
+          parts.push({
+            id: "audio",
+            label: "Audio",
+            load: async () => ({ id: "audio", kind: "audio", ...(await loadNext(token, { kind: "audio", page: 1 }, signal)) }),
+          });
+        }
+        for (const source of videoSources ?? []) {
+          parts.push({
+            id: `video:${source.id}`,
+            label: source.label,
+            load: async () => ({
+              id: `video:${source.id}`,
+              kind: "video",
+              ...(await loadNext(token, { kind: "video", source, cursor: "" }, signal)),
+            }),
+          });
+        }
+        const settled = await Promise.allSettled(parts.map((part) => part.load()));
         if (signal.aborted) return;
-        const loaded: Stream[] = [];
-        if (images) loaded.push({ kind: "image", rows: images.records.map((asset) => mediaRow("image", asset)), next: null });
-        if (audio) loaded.push({ kind: "audio", ...audio });
-        for (const video of videos) if (video) loaded.push({ kind: "video", ...video });
-        setCanDeletePermanently(images?.canDeletePermanently ?? false);
-        setStreams(loaded);
+        const loaded = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+        const failed = parts.filter((_, index) => settled[index]!.status === "rejected");
+        if (parts.length > 0 && loaded.length === 0) {
+          const first = settled.find((result) => result.status === "rejected") as PromiseRejectedResult;
+          throw first.reason;
+        }
+        setFailedParts(failed.map((part) => part.label));
+        setCanDeletePermanently(loaded.find((stream) => stream.id === "image")?.canDelete ?? false);
+        setStreams(loaded.map(({ canDelete: _canDelete, ...stream }) => stream));
         setNow(Date.now());
         const pending = recheck.current;
         recheck.current = null;
         if (pending) {
-          const present = loaded.some((stream) => stream.rows.some((row) => row.key === pending.key));
-          if (present) setFailure({ title: `“${pending.name}” was not restored`, message: pending.message });
-          else setSuccess(`“${pending.name}” is no longer in the recycle bin. Someone else may have restored it.`);
+          const stream = loaded.find((item) => item.id === pending.streamId);
+          // Gone only when its whole list loaded without it; a later page or a failed read proves nothing.
+          const gone = stream && !stream.next && !stream.rows.some((row) => row.key === pending.key);
+          if (gone) setSuccess(`“${pending.name}” is no longer in the recycle bin. Someone else may have restored it.`);
+          else setFailure({ title: `“${pending.name}” was not restored`, message: pending.message });
         }
       } catch (error) {
         if (!signal.aborted) setLoadError(error instanceof Error ? error.message : "The recycle bin could not be loaded.");
@@ -316,12 +354,18 @@ export function RecycleBin({
     .filter((row) => (horizon === null || row.deletedAt >= horizon) && (!needle || row.name.toLowerCase().includes(needle)))
     .sort((left, right) => right.deletedAt.localeCompare(left.deletedAt) || left.key.localeCompare(right.key));
   const hasMore = shownStreams.some((stream) => stream.next);
+  // A confirmation whose row a filter or search hides is cancelled, so Restore stays usable.
+  const activeConfirm = confirming && rows.some((row) => row.key === confirming) ? confirming : null;
   const targetFound = Boolean(targetId && rows.some((row) => row.asset.id === targetId));
   const targetMissing = Boolean(streams && targetId && !targetFound);
 
   useEffect(() => {
     if (targetFound) targetRow.current?.focus();
   }, [targetFound]);
+  useEffect(() => {
+    if (activeConfirm) confirmGroup.current?.focus();
+    else if (confirming) setConfirming(null);
+  }, [activeConfirm, confirming]);
 
   function setParam(name: string, value: string | null) {
     setSearchParams(
@@ -338,17 +382,28 @@ export function RecycleBin({
   async function showMore() {
     if (loadingMore || !streams) return;
     setLoadingMore(true);
+    const startedAt = revisionRef.current;
     try {
       const token = await getIdToken();
       const controller = new AbortController();
-      const updated = await Promise.all(
-        streams.map(async (stream) =>
-          stream.next && shownStreams.includes(stream)
-            ? { ...stream, ...(await loadNext(token, stream.next, controller.signal).then((page) => ({ rows: [...stream.rows, ...page.rows], next: page.next }))) }
-            : stream,
+      const pages = new Map(
+        await Promise.all(
+          shownStreams.flatMap((stream) =>
+            stream.next ? [loadNext(token, stream.next, controller.signal).then((page) => [stream.id, page] as const)] : [],
+          ),
         ),
       );
-      setStreams(updated);
+      // Merge into the current rows, so a restore that finished meanwhile stays removed. A
+      // reload that started meanwhile already holds newer pages.
+      if (revisionRef.current !== startedAt) return;
+      setStreams((current) =>
+        current?.map((stream) => {
+          const page = pages.get(stream.id);
+          if (!page) return stream;
+          const known = new Set(stream.rows.map((row) => row.key));
+          return { ...stream, rows: [...stream.rows, ...page.rows.filter((row) => !known.has(row.key))], next: page.next };
+        }) ?? current,
+      );
     } catch (error) {
       setFailure({ title: "More items could not be loaded", message: error instanceof Error ? error.message : "Try again." });
     } finally {
@@ -358,7 +413,7 @@ export function RecycleBin({
 
   async function restore(row: BinRow) {
     // A ref, not state: a double click lands before React renders the disabled button.
-    if (inFlight.current.has(row.key) || confirming) return;
+    if (inFlight.current.has(row.key) || activeConfirm) return;
     inFlight.current.add(row.key);
     setRestoring(new Set(inFlight.current));
     setSuccess("");
@@ -385,12 +440,16 @@ export function RecycleBin({
       setStreams((current) =>
         current?.map((stream) => ({ ...stream, rows: stream.rows.filter((item) => item.key !== row.key) })) ?? current,
       );
+      // The focused Restore button leaves with its row; focus moves to the bin heading.
+      requestAnimationFrame(() => {
+        if (!document.activeElement || document.activeElement === document.body) heading.current?.focus();
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "The item could not be restored. Try again.";
       // A version conflict means the item changed, often because someone restored it first. A
       // lost response may hide a committed restore. Both reload the bin before another try.
       if (!(error instanceof HttpError) || error.status >= 500 || error.status === 409 || error.status === 412) {
-        recheck.current = { key: row.key, name: row.name, message };
+        recheck.current = { key: row.key, streamId: streamIdOf(row), name: row.name, message };
         setRevision((value) => value + 1);
       } else {
         setFailure({ title: `“${row.name}” was not restored`, message });
@@ -432,7 +491,7 @@ export function RecycleBin({
   const total = rows.length;
   return (
     <section className="recycle-bin" aria-labelledby="recycle-bin-heading" aria-busy={streams === null || undefined}>
-      <h2 id="recycle-bin-heading" className="sr-only">
+      <h2 id="recycle-bin-heading" className="sr-only" tabIndex={-1} ref={heading}>
         Recycle bin
       </h2>
       <WorkspaceBrowseToolbar media>
@@ -490,6 +549,14 @@ export function RecycleBin({
         <LoadingIndicator label="Loading the recycle bin" />
       ) : (
         <>
+          {failedParts.length ? (
+            <InlineMessage tone="warning" title="Part of the recycle bin could not be loaded">
+              {failedParts.join(", ")} did not load. The other items are shown.{" "}
+              <Button size="compact" onClick={() => setRevision((value) => value + 1)}>
+                Try again
+              </Button>
+            </InlineMessage>
+          ) : null}
           {targetMissing ? (
             <InlineMessage tone="warning">
               {hasMore
@@ -572,7 +639,7 @@ export function RecycleBin({
                               <span className="recycle-bin-actions">
                                 <Button
                                   size="compact"
-                                  aria-disabled={busy || confirming !== null || undefined}
+                                  aria-disabled={busy || activeConfirm !== null || undefined}
                                   aria-label={`${busy ? "Restoring" : "Restore"} ${row.name}`}
                                   onClick={() => void restore(row)}
                                 >
@@ -582,7 +649,7 @@ export function RecycleBin({
                                   <Button
                                     size="compact"
                                     variant="ghost"
-                                    disabled={anyBusy || confirming !== null}
+                                    disabled={anyBusy || activeConfirm !== null}
                                     aria-label={`Delete ${row.name} permanently`}
                                     onClick={(event) => {
                                       deleteTrigger.current = event.currentTarget;
@@ -596,7 +663,7 @@ export function RecycleBin({
                             ) : null}
                           </td>
                         </tr>
-                        {confirming === row.key && row.kind === "image" ? (
+                        {activeConfirm === row.key && row.kind === "image" ? (
                           <tr className="recycle-bin-confirm-row">
                             <td colSpan={6}>
                               <div
