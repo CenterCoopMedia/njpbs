@@ -1,4 +1,4 @@
-import { connectUploadRouter } from "./upload-batch-store";
+import { connectUploadRouter, uploadWorkChanged } from "./upload-batch-store";
 import { splitUploadFiles } from "./upload-destination";
 import { openUploadDialog, type UploadDialogRequest } from "./upload-dialog-store";
 
@@ -16,6 +16,8 @@ let snapshot = { library: heldLibrary, video: heldVideo, rejected: rejectedNames
 function emit() {
   snapshot = { library: heldLibrary, video: heldVideo, rejected: rejectedNames };
   for (const listener of listeners) listener();
+  // Held files count as unsaved work, so the reload and sign-out warnings check again.
+  uploadWorkChanged();
 }
 
 export function subscribeUploadRouter(listener: Listener) {
@@ -71,6 +73,13 @@ export function finishVideoUpload() {
   emit();
 }
 
+/** Staff removed a video that waits here (its library could not be found). */
+export function removeHeldVideo(file: File) {
+  if (!heldVideo.includes(file)) return;
+  heldVideo = heldVideo.filter((held) => held !== file);
+  emit();
+}
+
 export function resetUploadRouter() {
   heldLibrary = [];
   heldVideo = [];
@@ -105,4 +114,8 @@ export function routeChosenFiles(files: Iterable<File>, request?: UploadDialogRe
   openUploadDialog(request);
 }
 
-connectUploadRouter({ holdsLibraryFiles: () => heldLibrary.length > 0, finishLibrary: finishLibraryUpload });
+// A video waits here while its library cannot be reached, so held videos count as unsaved work too.
+connectUploadRouter({
+  holdsFiles: () => heldLibrary.length > 0 || heldVideo.length > 0,
+  finishLibrary: finishLibraryUpload,
+});

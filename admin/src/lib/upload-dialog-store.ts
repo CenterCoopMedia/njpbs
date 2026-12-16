@@ -3,14 +3,37 @@
 import type { MediaAssetSummary } from "./functions";
 import type { VideoUploadResult } from "./source-media-upload";
 
+/** A file that matched an asset already in the library, so that asset was used. */
+export interface UploadDialogReuse {
+  assetId: string;
+  fileName: string;
+  /**
+   * Whether the credit, license and alt text typed for this file are on the existing asset: saved
+   * there through the media metadata save, or nothing new was typed. False when the save failed;
+   * the dialog's tray row says so, so nothing typed is dropped without a word.
+   */
+  savedDetails: boolean;
+}
+
+export interface UploadDialogResult {
+  /** Files that matched an existing asset. Their assets are also in `assets`. */
+  reused: readonly UploadDialogReuse[];
+}
+
 /**
- * A surface that needs the uploaded files back, such as a post editor picker. The dialog stays
- * open until the batch ends, then returns what uploaded and closes. Each scope takes one kind of
- * file and refuses the rest.
+ * A surface that needs the uploaded files back, such as a post editor picker. Each scope takes one
+ * kind of file and refuses the rest. The dialog stays open until the batch ends. `onUploaded` is
+ * called once, with every asset that uploaded: when the whole batch has uploaded, or, after a
+ * partial batch, when staff close the dialog (discarding the files that failed). A reused asset
+ * carries the details typed for its file, when they could be saved. Its files count as unsaved
+ * work until they upload, so leaving the page warns.
  */
 export type UploadDialogCaller =
-  | { scope: "image" | "document"; onUploaded: (assets: readonly MediaAssetSummary[]) => void }
-  | { scope: "video"; onUploaded: (assets: readonly VideoUploadResult[]) => void };
+  | {
+      scope: "image" | "document";
+      onUploaded: (assets: readonly MediaAssetSummary[], result: UploadDialogResult) => void;
+    }
+  | { scope: "video"; onUploaded: (assets: readonly VideoUploadResult[], result: UploadDialogResult) => void };
 
 export interface UploadDialogRequest {
   /** The video library that videos go to. Defaults to the shared video library. */
