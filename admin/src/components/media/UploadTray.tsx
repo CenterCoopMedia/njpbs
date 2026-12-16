@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { useMediaQuery } from "../ui/floating";
-import { Button, StatusBadge, type StatusTone } from "../ui/Primitives";
+import { Icon, type IconName } from "../ui/Icon";
+import { Button } from "../ui/Primitives";
 import "./UploadTrayDock.css";
 import "./UploadTray.css";
 
@@ -51,18 +52,18 @@ const STATUS_LABELS: Record<UploadTrayRowStatus, string> = {
   uploading: "Uploading",
   paused: "Paused",
   succeeded: "Uploaded",
-  failed: "Failed",
+  failed: "Not uploaded",
   cancelled: "Canceled",
 };
 
-const STATUS_TONES: Record<UploadTrayRowStatus, StatusTone> = {
-  ready: "neutral",
-  waiting: "pending",
-  uploading: "publishing",
-  paused: "neutral",
-  succeeded: "success",
-  failed: "failed",
-  cancelled: "cancelled",
+const STATUS_ICONS: Record<UploadTrayRowStatus, IconName> = {
+  ready: "upload",
+  waiting: "upload",
+  uploading: "upload",
+  paused: "pause",
+  succeeded: "check",
+  failed: "info",
+  cancelled: "info",
 };
 
 function safeProgress(value: number | undefined): number | undefined {
@@ -86,17 +87,18 @@ function UploadTrayRowView({
   };
   return (
     <li className="media-upload-tray-row" data-status={row.status} data-upload-row-index={index}>
-      <div className="media-upload-tray-row-head">
+      <Icon name={STATUS_ICONS[row.status]} />
+      <div className="media-upload-tray-row-body">
         <strong>{row.name}</strong>
-        <StatusBadge tone={STATUS_TONES[row.status]}>{STATUS_LABELS[row.status]}</StatusBadge>
-      </div>
-      {showProgress ? <progress aria-label={`${row.name} upload progress`} max={100} value={progress} /> : null}
-      {row.message ? (
+        {showProgress ? <progress aria-label={`${row.name} upload progress`} max={100} value={progress} /> : null}
         <p role={row.announceMessage ? "status" : undefined}>
           {row.announceMessage ? <span className="sr-only">{row.name}. </span> : null}
-          {row.message}
+          {row.message ??
+            (row.status === "uploading" && progress !== undefined
+              ? `Uploading ${progress}%`
+              : STATUS_LABELS[row.status])}
         </p>
-      ) : null}
+      </div>
       {row.onStop || row.onPause || row.onResume || row.onRetry || row.onCancel || row.onClear || row.onViewAsset ? (
         <div className="media-upload-tray-actions">
           {row.onStop ? (
@@ -139,8 +141,8 @@ function UploadTrayRowView({
             </Button>
           ) : null}
           {row.onViewAsset ? (
-            <Button aria-label={`View asset ${row.name}`} variant="ghost" onClick={() => run(row.onViewAsset!)}>
-              View asset
+            <Button aria-label={`Open ${row.name}`} variant="ghost" onClick={() => run(row.onViewAsset!)}>
+              Open
             </Button>
           ) : null}
         </div>
@@ -286,7 +288,7 @@ export function UploadTray({
                     onCollapsedChange(true);
                   }}
                 >
-                  Collapse
+                  <Icon name="chevron-down" />
                 </Button>
               ) : null}
             </header>

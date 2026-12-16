@@ -1,5 +1,6 @@
 import { mediaVideosPath } from "../../lib/routes";
-import { videoUploadCompletionMessage } from "../../lib/upload-destination";
+import { openUploadDialog } from "../../lib/upload-dialog-store";
+import { VIDEO_UPLOAD_ACCEPT, videoUploadCompletionMessage } from "../../lib/upload-destination";
 import {
   clearVideoTransferReceipt,
   MAX_ACTIVE_TRANSFERS,
@@ -10,10 +11,21 @@ import {
 import type { UploadTrayRow } from "./UploadTray";
 
 /**
- * Shell tray rows for video queues whose panel has closed (#282). Staff can pause, resume, retry
- * and cancel here. A row that needs the Videos page (details to review, or a file to select
- * again after the tab lost it) opens that page, where the panel takes over the queue.
+ * Shell tray rows for video queues whose upload dialog has closed (#282, #1490). Staff can pause,
+ * resume, retry and cancel here. Details to review open the upload dialog; a file the tab lost
+ * (after a reload) is chosen again from the row.
  */
+function chooseFileAgain(queue: VideoTransferQueue, id: string) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = VIDEO_UPLOAD_ACCEPT;
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (file) queue.resumeWithFile(id, file);
+  });
+  input.click();
+}
+
 export function shellVideoRows(
   queues: readonly VideoTransferQueue[],
   receipts: readonly VideoTransferReceipt[],
@@ -23,7 +35,6 @@ export function shellVideoRows(
     .filter((queue) => !queue.panelOpen)
     .flatMap((queue) => {
       const { transfers, states, active, cancelingIds, isClearing, ownsQueue } = queue.getSnapshot();
-      const videosPage = mediaVideosPath(queue.sourceId);
       const slotsFull = active.length >= MAX_ACTIVE_TRANSFERS;
       const rows = transfers.map((row): UploadTrayRow => {
         const state = states[row.id];
@@ -35,11 +46,18 @@ export function shellVideoRows(
         const queued = !row.session && row.startRequested === false && Boolean(row.queued);
         const disabled = !ownsQueue || isClearing || canceling;
         const cancel = { onCancel: () => queue.startCancel(row), cancelDisabled: disabled };
-        const openVideos = {
-          onResume: () => open(videosPage),
-          resumeLabel: prepared ? `Review details for ${row.name}` : `Open Videos to select ${row.name} again`,
-          resumeText: prepared ? "Review details" : "Open Videos",
-        };
+        const openVideos = queue.hasFile(row.id)
+          ? {
+              onResume: () => openUploadDialog({ videoSourceId: queue.sourceId }),
+              resumeLabel: `Review details for ${row.name}`,
+              resumeText: "Review details",
+            }
+          : {
+              onResume: () => chooseFileAgain(queue, row.id),
+              resumeDisabled: disabled,
+              resumeLabel: `Choose ${row.name} again to resume`,
+              resumeText: "Choose file",
+            };
         let actions: Partial<UploadTrayRow>;
         if (legacy) {
           actions = {

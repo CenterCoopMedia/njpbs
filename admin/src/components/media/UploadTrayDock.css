@@ -1,9 +1,13 @@
 /* The shell loads this file itself, so its notice floats even when the tray's chunk cannot load. */
 /* The shell's video notice and tray share this dock and stack in it, so neither covers the other. */
+/* The dock floats at the bottom right of the window (#1490): it never takes a grid column or page
+   space, and short results stack above it (--shell-upload-dock-height, set by ShellUploadTray). */
 .shell-upload-dock {
-  position: sticky;
+  position: fixed;
   z-index: var(--cms-z-selection-bar);
+  right: var(--cms-space-4);
   bottom: var(--cms-space-4);
+  width: min(23.75rem, calc(100vw - 2 * var(--cms-space-4)));
   display: flex;
   flex-direction: column;
   gap: var(--cms-space-2);
@@ -68,4 +72,9 @@
   overflow: auto;
   box-shadow: var(--cms-shadow-menu);
   pointer-events: auto;
+}
+
+/* A focused card scrolls clear of the dock instead of under it. */
+html {
+  scroll-padding-block-end: var(--shell-upload-dock-height, 0px);
 }

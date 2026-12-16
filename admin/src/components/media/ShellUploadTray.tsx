@@ -1,8 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
-import { useBeforeUnload, useLocation, useNavigate, useNavigationType } from "react-router";
+import { useBeforeUnload, useNavigate } from "react-router";
 import { mediaImagesPath, mediaVideosPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
   clearUploadRow,
@@ -81,16 +81,22 @@ export function ShellUploadTray() {
   const [videoRows, setVideoRows] = useState<readonly UploadTrayRow[]>([]);
   const navigate = useNavigate();
   const openPath = useCallback((path: string) => navigate(path), [navigate]);
-  const location = useLocation();
-  const navigationType = useNavigationType();
-  // Retry names its row in the navigation, and the file goes out once Media shows that tab, so
-  // the tab staff leave never takes it. A blocked navigation, Back or a reload hands over nothing.
+  // Short results stack above the dock, and a focused card scrolls clear of it.
+  const dock = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const retry = (location.state as { retryUpload?: { owner: string; id: string } } | null)?.retryUpload;
-    if (!retry || navigationType === "POP") return;
-    const file = retryKeptUpload(retry.owner, retry.id);
-    if (file) routeChosenFiles([file]);
-  }, [location, navigationType]);
+    const element = dock.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      const height = element.getBoundingClientRect().height;
+      root.style.setProperty("--shell-upload-dock-height", height > 0 ? `${height + 8}px` : "0px");
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--shell-upload-dock-height");
+    };
+  }, []);
   // Files live in memory, so a reload loses every held file, including those in an open form.
   useBeforeUnload(
     useCallback((event: BeforeUnloadEvent) => {
@@ -111,7 +117,7 @@ export function ShellUploadTray() {
   // shape whether or not the tray shows, so the video rows and their poll stay mounted.
   if (closed.length === 0 && videoRows.length === 0)
     return (
-      <div className="shell-upload-dock">
+      <div className="shell-upload-dock" ref={dock}>
         {videoSource}
         {null}
       </div>
@@ -121,19 +127,24 @@ export function ShellUploadTray() {
     id: `${row.owner}:${row.id}`,
     name: row.name,
     status: row.status === "pending" ? "waiting" : row.status,
-    message: row.message,
+    message:
+      row.message ??
+      (row.status === "succeeded" && row.asset
+        ? `Uploaded to ${row.asset.kind === "audio" ? "Audio" : "Images"}`
+        : row.status === "failed" || row.status === "cancelled"
+          ? "Not uploaded."
+          : undefined),
     ...(row.status === "uploading" ? { onStop: () => stopUploadOwner(row.owner) } : {}),
     ...(row.status !== "uploading" && row.status !== "pending"
       ? { onClear: () => clearUploadRow(row.owner, row.id) }
       : {}),
-    // Retry opens Media's upload form with the file and the details staff entered for it. The
-    // Images form refuses WAV files, so those open in Audio.
+    // Retry opens the upload dialog with the file and the details staff entered for it.
     ...(row.retryIn && (row.status === "failed" || row.status === "cancelled")
       ? {
-          onRetry: () =>
-            navigate(row.retryIn === "audio" ? mediaVoiceoversPath() : mediaImagesPath(), {
-              state: { retryUpload: { owner: row.owner, id: row.id } },
-            }),
+          onRetry: () => {
+            const file = retryKeptUpload(row.owner, row.id);
+            if (file) routeChosenFiles([file]);
+          },
         }
       : {}),
     ...(row.asset
@@ -154,16 +165,12 @@ export function ShellUploadTray() {
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
   const summary =
-    activeIndex >= 0
-      ? `Uploading ${activeIndex + 1} of ${total}`
-      : trayRows.some((row) => row.status === "waiting" || row.status === "ready" || row.status === "paused")
-        ? `Uploaded ${uploaded} of ${total}`
-        : failedRows.length > 0
-          ? `${failedRows.length} of ${total} not uploaded`
-          : `Uploaded ${uploaded} of ${total}`;
+    failedRows.length > 0 && uploaded + failedRows.length === total
+      ? `${failedRows.length} of ${total} not uploaded`
+      : `${uploaded} of ${total} done`;
 
   return (
-    <div className="shell-upload-dock">
+    <div className="shell-upload-dock" ref={dock}>
       {videoSource}
       {
         <PageFileBoundary

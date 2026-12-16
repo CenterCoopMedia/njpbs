@@ -9819,14 +9819,15 @@
   text-align: center;
 }
 
-/* Completed routine actions use one fixed notice, so feedback does not move the work beneath it. */
+/* Completed routine actions use one fixed notice, so feedback does not move the work beneath it.
+   It shares the bottom-right dock with the Uploads tray and stacks above it (#1490). */
 .success-notice-region {
   position: fixed;
   z-index: 40;
-  inset-block-end: var(--space-4);
+  inset-block-end: calc(var(--space-4) + var(--shell-upload-dock-height, 0px));
   inset-inline-end: var(--space-4);
   display: grid;
-  width: min(26rem, calc(100vw - (2 * var(--space-4))));
+  width: min(23.75rem, calc(100vw - (2 * var(--space-4))));
   pointer-events: none;
 }
 
@@ -9884,7 +9885,7 @@
 
 @media (max-width: 30rem) {
   .success-notice-region {
-    inset-block-end: var(--space-2);
+    inset-block-end: calc(var(--space-2) + var(--shell-upload-dock-height, 0px));
     inset-inline: var(--space-2);
     width: auto;
   }

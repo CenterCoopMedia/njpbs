@@ -1,6 +1,6 @@
 .media-upload-tray {
   display: grid;
-  width: min(22rem, 100%);
+  width: 100%;
   max-height: min(28rem, calc(100dvh - var(--cms-space-8)));
   overflow: auto;
   border: var(--cms-border-width) solid var(--cms-line);
@@ -19,7 +19,6 @@
 }
 
 .media-upload-tray-header,
-.media-upload-tray-row-head,
 .media-upload-tray-actions {
   display: flex;
   align-items: center;
@@ -50,24 +49,45 @@
 }
 
 .media-upload-tray-row {
-  display: grid;
-  gap: var(--cms-space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
   min-width: 0;
-  padding: var(--cms-space-3);
+  padding: var(--cms-space-2) var(--cms-space-3);
+}
+
+.media-upload-tray-row > svg {
+  flex: none;
+}
+
+.media-upload-tray-row[data-status="failed"],
+.media-upload-tray-row[data-status="cancelled"] {
+  background: var(--cms-danger-soft);
+}
+
+.media-upload-tray-row[data-status="failed"] > svg,
+.media-upload-tray-row[data-status="cancelled"] > svg {
+  color: var(--cms-danger);
+}
+
+.media-upload-tray-row-body {
+  flex: 1;
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
 }
 
 .media-upload-tray-row + .media-upload-tray-row {
   border-top: var(--cms-border-width) solid var(--cms-line);
 }
 
-.media-upload-tray-row-head strong {
-  flex: 1 1 auto;
-  min-width: 0;
+.media-upload-tray-row-body strong {
   overflow-wrap: anywhere;
 }
 
 .media-upload-tray-row progress {
   width: 100%;
+  height: 4px;
   accent-color: var(--cms-brand);
 }
 
@@ -79,6 +99,7 @@
 }
 
 .media-upload-tray-actions {
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -95,18 +116,4 @@
   font-size: var(--cms-font-control);
   font-weight: 700;
   white-space: nowrap;
-}
-
-/* The selection dock owns the floating bottom edge when both controls are present. */
-:is(.media-results, .source-video-results):has(.media-selection-dock) .media-upload-tray-dock {
-  position: static;
-}
-
-/* A focused result must stay physically clear even when the expanded tray is taller than
-   the remaining viewport. Let the tray return to normal flow until focus leaves results. */
-:is(.media-results, .source-video-results):has(:focus):not(:has(.media-upload-tray-dock :focus)):not(
-    :has(.media-selection-dock :focus)
-  )
-  .media-upload-tray-dock {
-  position: static;
 }
