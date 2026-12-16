@@ -17,12 +17,7 @@ import {
   reusedUploadMessage,
   validateMediaUploadFile,
 } from "../../lib/media-upload";
-import {
-  splitUploadFiles,
-  universalUploadAccept,
-  UNSUPPORTED_UPLOAD_MESSAGE,
-  VIDEO_UPLOAD_ACCEPT,
-} from "../../lib/upload-destination";
+import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import { routeChosenFiles } from "../../lib/upload-router";
 import {
   attachUploadOwner,

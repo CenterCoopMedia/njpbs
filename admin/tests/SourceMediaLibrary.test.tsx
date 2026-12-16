@@ -2202,9 +2202,44 @@ describe("private video library", () => {
     expect(within(uploads).queryByRole("button")).not.toBeInTheDocument();
     expect(within(uploads).queryByRole("checkbox")).not.toBeInTheDocument();
 
-    act(() => transferStore.setQueues([]));
-    expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument();
+    // A landed video keeps its card, marked Uploaded, until the reload that brings it lands.
+    let finishList: (value: Awaited<ReturnType<typeof listSourceMedia>>) => void = () => {};
+    vi.mocked(listSourceMedia).mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }));
+    const requests = vi.mocked(listSourceMedia).mock.calls.length;
+    act(() => {
+      transferStore.setQueues([]);
+      transferStore.add({ id: "a", fileName: "storm.mp4", sourceId: "video-library", asset: asset as never });
+    });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(requests + 1));
+    // The reload runs in the background: the grid stays.
+    expect(screen.getByRole("grid", { name: "Videos" })).toBeInTheDocument();
+    const held = screen.getByRole("row", { name: "Uploads in progress" });
+    expect(within(held).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["storm.mp4"]);
+    expect(within(held).getByText("Uploaded")).toBeInTheDocument();
+    await act(async () => {
+      finishList({ success: true, records: [asset], nextCursor: null, hasMore: false, total: 1 } as never);
+    });
+    await waitFor(() => expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: card("News update") })).toBeInTheDocument();
+  });
+
+  it("shows upload cards above the empty state of an empty video library", async () => {
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [], nextCursor: null, hasMore: false, total: 0 });
+    renderLibrary({ ...source, canUpload: true });
+    await screen.findByText("No videos found");
+    act(() => transferStore.setQueues([{
+      key: "staff:video-library",
+      sourceId: "video-library",
+      getSnapshot: () => ({
+        transfers: [{ id: "a", name: "first.mp4", size: 100, lastModified: 1 }],
+        states: { a: { phase: "uploading", bytes: 10 } },
+        active: ["a"],
+        cancelingIds: [],
+      }),
+    }]));
+    const uploads = screen.getByRole("row", { name: "Uploads in progress" });
+    expect(within(uploads).getByText("Uploading 10%")).toBeInTheDocument();
+    expect(uploads.compareDocumentPosition(screen.getByText("No videos found")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("opens the recycle bin without stopping a routed video", async () => {

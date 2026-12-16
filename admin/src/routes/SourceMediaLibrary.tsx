@@ -1673,6 +1673,7 @@ export function SourceMediaLibrary({
   }
 
   const [page, setPage] = useState<SourceMediaPage>();
+  const uploadCards = useVideoUploadCards(source.id, page);
   const [sizeSortFallback, setSizeSortFallback] = useState(false);
   const [loadedPageKey, setLoadedPageKey] = useState<string>();
   const loadedCursor = loadedPageKey ? (JSON.parse(loadedPageKey) as SourceMediaQuery).cursor : undefined;
@@ -1683,6 +1684,8 @@ export function SourceMediaLibrary({
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const completionRefresh = useRef<string | null>(null);
+  const pageRefreshKey = useRef("");
+  pageRefreshKey.current = `${userId}:${queryKey}`;
   const [refreshingCompletion, setRefreshingCompletion] = useState(false);
   useEffect(() => {
     const fileChanged = (event: Event) => {
@@ -1695,7 +1698,8 @@ export function SourceMediaLibrary({
     return () => window.removeEventListener(SOURCE_MEDIA_FILE_CHANGED_EVENT, fileChanged);
   }, [source.id]);
   // A video upload runs in the shell Uploads tray. When one lands in this source, the list
-  // reloads in place, keeping the filters and the page.
+  // reloads in place in the background, keeping the filters, the page and the grid, so the
+  // upload's card is swapped for its video in one step (#1490).
   useEffect(() => {
     const landed = (receipt: VideoTransferReceipt) => receipt.sourceId === source.id && !receipt.error;
     const seen = new Set(
@@ -1708,6 +1712,7 @@ export function SourceMediaLibrary({
       if (added.length === 0) return;
       for (const receipt of added) seen.add(receipt.id);
       setMediaSourceCount(source.id, null);
+      completionRefresh.current = pageRefreshKey.current;
       setAttempt((value) => value + 1);
     });
   }, [source.id]);
@@ -1792,7 +1797,6 @@ export function SourceMediaLibrary({
   const libraryRef = useRef<HTMLElement>(null);
   const resultSummaryRef = useRef<HTMLParagraphElement>(null);
   const gridRef = useRef<MediaGridHandle>(null);
-  const uploadCards = useVideoUploadCards(source.id);
   const pageVideoTags = useMemo(() => page?.records.flatMap((record) => record.tags) ?? [], [page]);
   const recentVideoTags = useMemo(() => readRecentTags("video", userId), [recentTagsVersion, userId]);
   function rememberVideoTags(tags: readonly string[]) {
@@ -2841,7 +2845,7 @@ export function SourceMediaLibrary({
           inert: bulk.open,
           label: "Videos",
           layout: view,
-          leading: <UploadProgressCards cards={uploadCards} />,
+          leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,
           onEscape: escapeResults,
           onOpen: (asset) => openVideo(asset),
           onQuickLook: cardsLocked ? undefined : openQuickLook,

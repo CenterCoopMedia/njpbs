@@ -39,12 +39,13 @@ vi.mock("../src/lib/source-media-upload", () => ({
   cancelVideoUpload: vi.fn(async () => ({ success: true, canceled: true })),
 }));
 
+const CALLER_VIDEO_MESSAGE = "Choose an image file. Videos upload from Videos.";
 const image = () => new File(["shore"], "shore.png", { type: "image/png" });
 const video = () => new File(["clip"], "clip.mp4", { type: "video/mp4", lastModified: 42 });
 const emptyVideo = () => new File([], "empty-clip.mp4", { type: "video/mp4" });
 
-function renderDialog() {
-  openUploadDialog({ videoSourceId: "video-library" });
+function renderDialog(request: Parameters<typeof openUploadDialog>[0] = { videoSourceId: "video-library" }) {
+  openUploadDialog(request);
   render(
     <MemoryRouter>
       <UploadDialog request={uploadDialogRequest()!} />
@@ -100,6 +101,31 @@ describe("upload dialog", () => {
     // The dialog closes once the uploads run; progress moves to the shell tray.
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
     expect(uploadBatchRows()).toEqual([expect.objectContaining({ name: "shore.png", status: "uploading" })]);
+  });
+
+  it("returns a caller's uploaded image once, closes, and refuses a video", async () => {
+    const onUploaded = vi.fn();
+    const uploaded = { id: "asset-shore", name: "Shore", kind: "image" };
+    let finish: (value: unknown) => void = () => {};
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+      () => new Promise((resolve) => { finish = resolve as (value: unknown) => void; }),
+    );
+    renderDialog({ caller: { scope: "image", onUploaded } });
+    act(() => routeChosenFiles([image(), video()]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText(/clip\.mp4/)).toBeVisible();
+    const refused = list.getByText(/clip\.mp4/).closest("li")!;
+    expect(within(refused).getByText(CALLER_VIDEO_MESSAGE)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: /Start upload \(1 file\)/ }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    expect(transferVideo).not.toHaveBeenCalled();
+    // A caller's dialog stays open until its batch ends, then hands the assets back once.
+    expect(uploadDialogRequest()).not.toBeNull();
+    await act(async () => { finish({ success: true, asset: uploaded }); });
+    await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    expect(onUploaded).toHaveBeenCalledOnce();
+    expect(onUploaded).toHaveBeenCalledWith([expect.objectContaining({ id: "asset-shore" })]);
   });
 
   it("shows the selected file's details and keeps them per file", async () => {

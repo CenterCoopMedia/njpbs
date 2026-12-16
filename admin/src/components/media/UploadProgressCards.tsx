@@ -1,6 +1,6 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import { subscribeUploadBatches, uploadBatchRows } from "../../lib/upload-batch-store";
-import { subscribeVideoTransfers, videoTransferQueues } from "../../lib/video-transfer-store";
+import { subscribeVideoTransfers, videoTransferQueues, videoTransferReceipts } from "../../lib/video-transfer-store";
 import { Icon } from "../ui/Icon";
 import "./UploadProgressCards.css";
 
@@ -11,11 +11,15 @@ export interface UploadProgressCard {
   /** Whole percent sent; absent when the upload reports no byte progress. */
   percent?: number;
   waiting?: boolean;
+  /** Uploaded: the card holds its place until the list that holds the real item lands. */
+  done?: boolean;
 }
 
 // Uploads into the library on screen show as the grid's first cards while they run (#1490). The
 // row joins the media grid's layout (rows are display: contents), but the cards are not media
-// items: no tab stop, no selection and no viewer. The tray keeps the actions.
+// items: no tab stop, no selection and no viewer. The tray keeps the actions. A finished card
+// stays, marked Uploaded, until the caller's list changes (the reload that brings the item), so
+// the grid swaps the card for the item in one step. The list is the signal, not a clock.
 export function UploadProgressCards({ cards }: { cards: readonly UploadProgressCard[] }) {
   if (cards.length === 0) return null;
   return (
@@ -35,6 +39,11 @@ export function UploadProgressCards({ cards }: { cards: readonly UploadProgressC
               <span className="media-tile-status">
                 {card.waiting ? (
                   "Waiting to upload"
+                ) : card.done ? (
+                  <>
+                    <progress aria-label={`${card.name} upload progress`} max={100} value={100} />
+                    Uploaded
+                  </>
                 ) : (
                   <>
                     <progress aria-label={`${card.name} upload progress`} max={100} value={card.percent} />
@@ -55,10 +64,33 @@ export function UploadProgressCards({ cards }: { cards: readonly UploadProgressC
   );
 }
 
-/** Videos sending to this source, and those queued to start by themselves. */
-export function useVideoUploadCards(sourceId: string): readonly UploadProgressCard[] {
+const BEFORE_MOUNT = Symbol("before mount");
+
+/**
+ * Which finished uploads still hold a card: those that finished while `list` was on screen. An
+ * upload that finished before this grid mounted is already in its list.
+ */
+function useHeldUntilListChanges(finished: readonly string[], list: unknown): (id: string) => boolean {
+  const seen = useRef<Map<string, unknown> | null>(null);
+  if (seen.current === null) seen.current = new Map(finished.map((id) => [id, BEFORE_MOUNT]));
+  const map = seen.current;
+  for (const id of finished) if (!map.has(id)) map.set(id, list);
+  return (id) => map.get(id) === list;
+}
+
+/**
+ * Videos sending to this source, those queued to start by themselves, and those that landed
+ * until `list` (the loaded page) is replaced.
+ */
+export function useVideoUploadCards(sourceId: string, list: unknown): readonly UploadProgressCard[] {
   const queues = useSyncExternalStore(subscribeVideoTransfers, videoTransferQueues);
-  return useMemo(
+  const receipts = useSyncExternalStore(subscribeVideoTransfers, videoTransferReceipts);
+  const landed = receipts.filter((receipt) => receipt.sourceId === sourceId && !receipt.error);
+  const held = useHeldUntilListChanges(
+    landed.map((receipt) => receipt.id),
+    list,
+  );
+  const running = useMemo(
     () =>
       queues
         .filter((queue) => queue.sourceId === sourceId)
@@ -67,29 +99,42 @@ export function useVideoUploadCards(sourceId: string): readonly UploadProgressCa
           return transfers
             .filter((row) => (active.includes(row.id) && !cancelingIds.includes(row.id)) || row.queued)
             .map((row): UploadProgressCard => {
-              const running = active.includes(row.id);
+              const sending = active.includes(row.id);
               const bytes = states[row.id]?.bytes ?? 0;
               return {
-                id: `${queue.key}:${row.id}`,
+                id: row.id,
                 name: row.draft?.name || row.name,
                 kind: "video",
-                waiting: !running,
-                percent: running && row.size > 0 ? Math.min(100, Math.floor((bytes / row.size) * 100)) : undefined,
+                waiting: !sending,
+                percent: sending && row.size > 0 ? Math.min(100, Math.floor((bytes / row.size) * 100)) : undefined,
               };
             });
         }),
     [queues, sourceId],
   );
+  const finished = landed
+    .filter((receipt) => held(receipt.id) && !running.some((card) => card.id === receipt.id))
+    .map((receipt): UploadProgressCard => ({ id: receipt.id, name: receipt.fileName, kind: "video", done: true }));
+  return [...finished, ...running];
 }
 
-/** The library file sending to this Media tab. Library uploads report no byte progress. */
-export function useLibraryUploadCards(tab: "images" | "audio"): readonly UploadProgressCard[] {
+/**
+ * The library file sending to this Media tab, and those that finished until `list` is replaced.
+ * Library uploads report no byte progress.
+ */
+export function useLibraryUploadCards(tab: "images" | "audio", list: unknown): readonly UploadProgressCard[] {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
-  return useMemo(
-    () =>
-      rows
-        .filter((row) => row.status === "uploading" && row.tab === tab)
-        .map((row) => ({ id: `${row.owner}:${row.id}`, name: row.name, kind: tab === "audio" ? "audio" : "image" })),
-    [rows, tab],
+  const key = (row: { owner: string; id: string }) => `${row.owner}:${row.id}`;
+  const held = useHeldUntilListChanges(
+    rows.filter((row) => row.tab === tab && row.status === "succeeded").map(key),
+    list,
   );
+  return rows
+    .filter((row) => row.tab === tab && (row.status === "uploading" || (row.status === "succeeded" && held(key(row)))))
+    .map((row) => ({
+      id: key(row),
+      name: row.name,
+      kind: tab === "audio" ? "audio" : "image",
+      done: row.status === "succeeded",
+    }));
 }

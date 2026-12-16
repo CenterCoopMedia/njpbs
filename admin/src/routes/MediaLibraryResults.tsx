@@ -51,9 +51,10 @@ export function MediaLibraryResults({
       {loading ? <MediaLoading /> : null}
       {result ? (
         <>
-          {result.records.length > 0 ? (
+          {result.records.length > 0 || grid.leading ? (
             <MediaGrid {...grid} items={result.records} header={<MediaRowHeader {...rowHeader} />} />
-          ) : result.paging === "cursor" && result.nextCursor ? (
+          ) : null}
+          {result.records.length > 0 ? null : result.paging === "cursor" && result.nextCursor ? (
             <EmptyState title="Search continues" description="Choose Next to check more items." />
           ) : result.paging === "cursor" && (result.page > 1 || (result.total ?? 0) > 0) ? (
             <EmptyState title="No matches on this page" description="Return to a previous page." />

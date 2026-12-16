@@ -302,7 +302,13 @@ function UploadDialogBody({
       name,
       icon: "info" as const,
       meta: "",
-      error: videoSourceId ? EMPTY_FILE_MESSAGE : "Video uploads are not available to your account.",
+      error: videoSourceId
+        ? EMPTY_FILE_MESSAGE
+        : caller?.scope === "image"
+          ? "Choose an image file. Videos upload from Videos."
+          : caller?.scope === "document"
+            ? "Choose a PDF file. Videos upload from Videos."
+            : "Video uploads are not available to your account.",
       selection: null,
       onRemove: () => setEmptyVideos((names) => names.filter((_, other) => other !== index)),
     })),

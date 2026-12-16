@@ -143,6 +143,9 @@ export function SourceMediaLibraryBrowse({
               ) : (
                 page && (
                   <>
+                    {page.records.length > 0 || grid.leading ? (
+                      <MediaGrid {...grid} items={page.records} header={<MediaRowHeader {...rowHeader} />} />
+                    ) : null}
                     {page.records.length === 0 ? (
                       page.hasMore ? (
                         <EmptyState title="Search continues" description="Choose Next to check more videos." />
@@ -156,9 +159,7 @@ export function SourceMediaLibraryBrowse({
                           }
                         />
                       )
-                    ) : (
-                      <MediaGrid {...grid} items={page.records} header={<MediaRowHeader {...rowHeader} />} />
-                    )}
+                    ) : null}
                   </>
                 )
               )}

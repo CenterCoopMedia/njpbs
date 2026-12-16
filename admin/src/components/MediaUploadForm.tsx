@@ -4,7 +4,7 @@ import { uploadMediaTagsText } from "../lib/media-tags";
 import { Link } from "react-router";
 import { mediaRecycleBinPath } from "../lib/routes";
 import { useId } from "react";
-import { AUDIO_UPLOAD_MIME_TYPE, MAX_MEDIA_UPLOAD_BATCH_FILES } from "../lib/media-upload";
+import { MAX_MEDIA_UPLOAD_BATCH_FILES } from "../lib/media-upload";
 import { universalUploadAccept } from "../lib/upload-destination";
 import {
   queueStatusLabel,
@@ -47,7 +47,6 @@ export function MediaUploadForm(
   const {
     acceptsFiles,
     activeFileNumber,
-    addFiles,
     batchDescription,
     batchLicense,
     batchMetadataRequested,
@@ -55,20 +54,16 @@ export function MediaUploadForm(
     busy,
     canEditCurrent,
     completeBatch,
-    completedQueue,
     continueBatch,
     current,
     currentIndex,
     currentIsAudio,
     currentIsDocument,
-    dirty,
-    discard,
     draggingFiles,
     failed,
     intakeErrors,
     items,
     nextPendingIndex,
-    owner,
     pending,
     pendingIncoming,
     previewUrl,

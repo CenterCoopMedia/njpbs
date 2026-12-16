@@ -295,7 +295,6 @@ import {
 } from "./gallery-media-transport";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { SourceMediaLibrary } from "../routes/SourceMediaLibrary";
-import { MediaUploadForm } from "../components/MediaUploadForm";
 import { cmsListMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
 import "../routes/VoiceoverLibraryRoute.css";

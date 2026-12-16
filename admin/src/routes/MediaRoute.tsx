@@ -271,6 +271,7 @@ export function MediaLibrarySurface({
     return cached ? { status: "ready", result: cached, query: requestQuery } : { status: "loading" };
   });
   const [updating, setUpdating] = useState(false);
+  const [uploadReload, setUploadReload] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [cursorRestartRequired, setCursorRestartRequired] = useState(false);
   const restartList = useCallback(() => {
@@ -377,7 +378,6 @@ export function MediaLibrarySurface({
   const [copyResult, setCopyResult] = useState<{ status: "copied" | "failed"; name: string; url: string } | null>(null);
   const downloads = useMediaDownloads();
   const gridRef = useRef<MediaGridHandle>(null);
-  const uploadCards = useLibraryUploadCards(audioLibrary ? "audio" : "images");
   const inspectorDirty =
     metadataDirty || Boolean(bulkSession && (bulkSession.reviewing ? bulkReviewDirty : bulkInspectorDirty));
   const videoActiveRef = useRef(videoTransferActive);
@@ -549,6 +549,7 @@ export function MediaLibrarySurface({
       (state.status === "ready" && Boolean(location.selectedId)) || inspectorDirty || metadataSaving || replaceBusy,
     onCountChange: (count, revision) => onAllCountChangeRef.current?.(count, revision),
     onLoaded: (result) => {
+      setUploadReload(false);
       const focusRequest = pendingViewerFocus.current;
       if (focusRequest?.queryKey === queryKey) {
         pendingViewerFocus.current = null;
@@ -556,6 +557,7 @@ export function MediaLibrarySurface({
       } else if (focusRequest) pendingViewerFocus.current = null;
     },
     onFailed: () => {
+      setUploadReload(false);
       pendingViewerFocus.current = null;
     },
     onCorrectPage: (result) => {
@@ -791,6 +793,7 @@ export function MediaLibrarySurface({
   const loadError = state.status === "error" ? state.message : state.status === "ready" ? state.error : undefined;
   const requestPending = updating || (state.status === "ready" && JSON.stringify(state.query) !== requestKey);
   const result = state.status === "ready" && (state.result.records.length > 0 || !loadError) ? state.result : null;
+  const uploadCards = useLibraryUploadCards(audioLibrary ? "audio" : "images", result);
   const selectedAsset =
     (relatedSelection?.context === selectionContext && relatedSelection.asset.id === location.selectedId
       ? relatedSelection.asset
@@ -994,15 +997,16 @@ export function MediaLibrarySurface({
   const selectionBusy = favoritesSaving || collectionPickerOpen || bulkSession !== null || batchOpen;
   // An upload that finishes after its form closed has no host to reload this list. The cache
   // is cleared and the list reloads to page one only here, while no asset is open and the cards
-  // are free, so no list request can drop an open asset. The list shows its loading state until
-  // the request returns, so no asset can open over a page the reload replaces.
+  // are free, so no list request can drop an open asset. The page stays in place, inert, until
+  // the request returns, so no asset can open over a page the reload replaces and the upload's
+  // card is swapped for its item in one step (#1490).
   const closedUploadReloadWaiting = useSyncExternalStore(subscribeUploadBatches, closedUploadsWaiting);
   const closedUploadReloadHeld = cardsLocked || replaceBusy || Boolean(location.selectedId);
   useEffect(() => {
     if (!closedUploadReloadWaiting || closedUploadReloadHeld) return;
     markClosedUploadsHandled();
     invalidateMediaLists();
-    setState({ status: "loading" });
+    setUploadReload(true);
     restartList();
   }, [closedUploadReloadWaiting, closedUploadReloadHeld, restartList]);
   const allowBulkTransition = metadataDirty && !bulkSession && !metadataSaving ? ("edit-tags" as const) : undefined;
@@ -1668,10 +1672,10 @@ export function MediaLibrarySurface({
               clearFilters={clearFilters}
               grid={{
                 handleRef: gridRef,
-                inert: bulkSession !== null || activeImageViewer !== null,
+                inert: bulkSession !== null || activeImageViewer !== null || uploadReload,
                 label: libraryLabel,
                 layout: display.layout,
-                leading: <UploadProgressCards cards={uploadCards} />,
+                leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,
                 onEscape: escapeResults,
                 onOpen: openAsset,
                 onQuickLook: quickLookLocked ? undefined : openQuickLook,

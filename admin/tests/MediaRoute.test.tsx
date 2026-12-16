@@ -1826,8 +1826,27 @@ describe("MediaRoute", () => {
     expect(within(uploads).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("grid", { name: "Images" }).firstElementChild).toBe(uploads);
 
+    // The finished card holds its place until the reload that brings the item lands.
+    let finishList: (value: ReturnType<typeof selection>) => void = () => {};
+    mocks.list.mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }));
     await act(async () => { finish({ success: true, asset: { ...asset, id: "asset-new", name: "Studio" } }); });
+    expect(await within(uploads).findByText("Uploaded")).toBeInTheDocument();
+    await act(async () => { finishList(selection()); });
     await waitFor(() => expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument());
+  });
+
+  it("shows upload cards and the hint above the empty state of an empty library", async () => {
+    mocks.list.mockResolvedValue(selection([]));
+    mocks.upload.mockReturnValue(new Promise(() => {}));
+    renderRouteWithUploadDialog();
+    expect(await screen.findByText("No media found")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    await startDialogUpload(new File(["image bytes"], "studio.png", { type: "image/png" }));
+
+    const uploads = await screen.findByRole("row", { name: "Uploads in progress" });
+    expect(within(uploads).getByText("New uploads appear first while they process.")).toBeInTheDocument();
+    expect(within(uploads).getByRole("heading", { name: "studio.png" })).toBeInTheDocument();
+    expect(uploads.compareDocumentPosition(screen.getByText("No media found")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("reloads a returned Images list when an upload finishes after the dialog closed", async () => {
@@ -1849,11 +1868,17 @@ describe("MediaRoute", () => {
     mocks.list.mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }));
     await act(async () => { finish({ success: true, asset: { ...asset, id: "asset-new", name: "Studio" } }); });
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(listCalls));
-    // No asset can open over the page the reload replaces.
-    expect(screen.getByText("Loading media library")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Studio control room/ })).not.toBeInTheDocument();
+    // The page stays in place but inert, so no asset can open over the page the reload replaces,
+    // and the finished upload holds its card until the reload lands.
+    const grid = screen.getByRole("grid", { name: "Images" });
+    expect(grid).toHaveAttribute("inert");
+    const uploads = within(grid).getByRole("row", { name: "Uploads in progress" });
+    expect(within(uploads).getByText("Uploaded")).toBeInTheDocument();
+    expect(within(uploads).getByRole("progressbar", { name: "studio.png upload progress" })).toHaveAttribute("value", "100");
     await act(async () => { finishList(selection()); });
     expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Images" })).not.toHaveAttribute("inert");
   });
 
   it("waits to reload the Images list for a finished upload while an asset is open", async () => {
