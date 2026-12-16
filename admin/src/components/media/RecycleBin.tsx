@@ -299,12 +299,21 @@ export function RecycleBin({
   revisionRef.current = revision;
   // Restores in finish order. A read that started before a restore finished can still hold its
   // row, so every reload drops the rows restored after it began.
-  const restored = useRef<string[]>([]);
+  const restored = useRef<{ key: string; stream: string }[]>([]);
   const audioReloads = useRef(0);
   const withoutLaterRestores = (rows: BinRow[], seen: number) => {
-    const later = new Set(restored.current.slice(seen));
+    const later = new Set(restored.current.slice(seen).map((entry) => entry.key));
     return later.size ? rows.filter((row) => !later.has(row.key)) : rows;
   };
+  // Images and audio page by number. A restore of the same type during a multi-page read shifts
+  // the later pages on the server and the read would skip an item, so it starts again at page 1.
+  async function readNumberedPages<T>(stream: string, signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+    for (;;) {
+      const seen = restored.current.length;
+      const value = await read();
+      if (signal.aborted || !restored.current.slice(seen).some((entry) => entry.stream === stream)) return value;
+    }
+  }
   const heading = useRef<HTMLHeadingElement>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [success, setSuccess] = useState("");
@@ -349,7 +358,7 @@ export function RecycleBin({
             label: "Images",
             kind: "image",
             load: async () => {
-              const images = await loadImages(token, signal);
+              const images = await readNumberedPages("image", signal, () => loadImages(token, signal));
               const rows = images.records.map((asset) => mediaRow("image", asset));
               return { id: "image", kind: "image", rows, next: null, canDelete: images.canDeletePermanently };
             },
@@ -510,13 +519,16 @@ export function RecycleBin({
     try {
       const token = await getIdToken();
       const controller = new AbortController();
-      const rows: BinRow[] = [];
-      let next: StreamNext | null = { kind: "audio", page: 1 };
-      while (next?.kind === "audio" && next.page <= pagesRead) {
-        const page: Pick<Stream, "rows" | "next"> = await loadNext(token, next, controller.signal);
-        rows.push(...page.rows);
-        next = page.next;
-      }
+      const { rows, next } = await readNumberedPages("audio", controller.signal, async () => {
+        const rows: BinRow[] = [];
+        let next: StreamNext | null = { kind: "audio", page: 1 };
+        while (next?.kind === "audio" && next.page <= pagesRead) {
+          const page: Pick<Stream, "rows" | "next"> = await loadNext(token, next, controller.signal);
+          rows.push(...page.rows);
+          next = page.next;
+        }
+        return { rows, next };
+      });
       if (revisionRef.current !== startedAt || audioReloads.current !== audioAt) return;
       setStreams(
         (current) =>
@@ -555,7 +567,7 @@ export function RecycleBin({
         await cmsRestoreMedia(token, row.asset);
         setSuccess(`Restored “${row.name}” to ${row.kind === "audio" ? "Audio" : "Images"}.`);
       }
-      restored.current.push(row.key);
+      restored.current.push({ key: row.key, stream: streamIdOf(row) });
       setStreams(
         (current) =>
           current?.map((stream) => ({ ...stream, rows: stream.rows.filter((item) => item.key !== row.key) })) ??
