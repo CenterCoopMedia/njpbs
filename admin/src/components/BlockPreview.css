@@ -29,17 +29,26 @@
   margin: 0;
 }
 
-.block-preview-image img {
-  display: block;
+/* The image, its loading state and its fallback share this frame, so none of them moves the
+   blocks below. */
+.block-preview-image-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  max-width: 100%;
   max-height: 24rem;
-  height: auto;
   aspect-ratio: 16 / 9;
-  object-fit: contain;
-  object-position: center;
+  overflow: hidden;
   background: var(--cms-editor-header-surface);
   border-radius: var(--cms-editor-frame-radius);
+}
+
+.block-preview-image-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
 }
 
 .block-preview-image figcaption {
@@ -100,7 +109,7 @@
   margin: var(--space-3) 0 0;
 }
 
-.block-preview-collection .block-preview-image img {
+.block-preview-collection .block-preview-image-frame {
   max-height: 12rem;
 }
 
@@ -235,11 +244,10 @@
   height: 13px;
   flex-shrink: 0;
 }
-[data-editor-frame="post"] .block-preview-image img {
-  aspect-ratio: auto;
+/* A post shows the image in its own proportions, known once the asset resolves. */
+[data-editor-frame="post"] .block-preview-image-frame {
+  aspect-ratio: var(--block-preview-image-ratio, 16 / 9);
   max-height: none;
-  object-fit: initial;
-  background: transparent;
   border-radius: 0;
 }
 [data-editor-frame="post"] .block-preview-image figcaption {

@@ -3110,7 +3110,7 @@ function EditorWorkspaceContent({
           showSaveAction={recordSurface.record !== "post" || !["approved", "scheduled"].includes(String(recordStatus))}
         />
         {recordSurface.record === "post" && persistedRecordId ? (
-          <LivePostAction documentId={persistedRecordId} />
+          <LivePostAction documentId={persistedRecordId} expectLive={recordLiveSourceVersion !== null} />
         ) : null}
         {recordSurface.record === "event" ? recordPreview : null}
         {recordSurface.id !== null && loadRevisions && loadRevision ? (

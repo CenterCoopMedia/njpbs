@@ -131,6 +131,20 @@ describe("block preview", () => {
     expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(["First passage", "Second passage", "Third passageVideo: Flood walk · Hoboken"]);
   });
 
+  it("keeps the image, its loading state and its fallback in one frame that takes the asset's proportions", async () => {
+    const request = deferred();
+    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const block: AdminBlock = { id: "image", type: "image", order: 0, visible: true, data: { assetId: shelfImage.id, caption: "Studio" } };
+    const view = render(<BlockPreview block={block} loadMedia={loader} />);
+    const frame = view.container.querySelector(".block-preview-image-frame") as HTMLElement;
+    expect(frame).toHaveTextContent("Image preview unavailable");
+    expect(frame.style.getPropertyValue("--block-preview-image-ratio")).toBe("");
+    await act(async () => request.resolve(result([shelfImage])));
+    expect(view.container.querySelector(".block-preview-image-frame")).toBe(frame);
+    expect(frame.querySelector("img")).toHaveAttribute("src", shelfImage.url);
+    expect(frame.style.getPropertyValue("--block-preview-image-ratio")).toBe("800 / 450");
+  });
+
   it("uses the authoritative asset URL and clears it when loader authority changes", async () => {
     const request = deferred();
     const loader = vi.fn<MediaPickerLoader>(() => request.promise);
