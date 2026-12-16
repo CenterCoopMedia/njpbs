@@ -27,6 +27,15 @@
   flex-wrap: wrap;
   gap: var(--cms-space-2);
 }
+/* The clip's own actions, under its range and settings, set off by a rule (#1490 prototype). */
+.video-clip-actions {
+  align-items: center;
+  padding-block-start: var(--cms-space-2);
+  border-block-start: var(--cms-border-width) solid var(--cms-line);
+}
+.video-clip-actions:empty {
+  display: none;
+}
 .video-transcript {
   margin-block-start: var(--cms-space-5);
   border-block-start: var(--border-width) solid var(--cms-line);
