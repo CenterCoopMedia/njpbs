@@ -64,7 +64,14 @@ function mediaRow(kind: "image" | "audio", asset: BinnedMediaAsset): BinRow {
 }
 
 function videoRow(source: RecycleBinVideoSource, asset: BinnedVideo): BinRow {
-  return { key: `video:${source.id}:${asset.id}`, kind: "video", name: asset.name, deletedAt: asset.deletedAt, asset, source };
+  return {
+    key: `video:${source.id}:${asset.id}`,
+    kind: "video",
+    name: asset.name,
+    deletedAt: asset.deletedAt,
+    asset,
+    source,
+  };
 }
 
 /** All binned images. The server scans a bounded set and sorts it, so every page is read once. */
@@ -79,7 +86,11 @@ async function loadImages(token: string, signal: AbortSignal) {
 
 async function loadNext(token: string, next: StreamNext, signal: AbortSignal): Promise<Pick<Stream, "rows" | "next">> {
   if (next.kind === "audio") {
-    const response = await cmsListBinnedMedia(token, { kind: "audio", page: next.page, pageSize: IMAGE_PAGE_SIZE }, signal);
+    const response = await cmsListBinnedMedia(
+      token,
+      { kind: "audio", page: next.page, pageSize: IMAGE_PAGE_SIZE },
+      signal,
+    );
     return {
       rows: response.records.map((asset) => mediaRow("audio", asset)),
       next: response.page < response.pageCount ? { kind: "audio", page: response.page + 1 } : null,
@@ -110,12 +121,28 @@ export function deletedOnText(value: string): string {
   return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${time}`;
 }
 
+// The stacked phone row shows the date only, so the time sits in its own span.
 function deletedOn(value: string) {
   const text = deletedOnText(value);
-  return text === "Unknown" ? text : <time dateTime={value}>{text}</time>;
+  if (text === "Unknown") return text;
+  const [day, time] = text.split(", ");
+  return (
+    <time dateTime={value}>
+      {day}
+      <span className="recycle-bin-time">, {time}</span>
+    </time>
+  );
 }
 
-function VideoUsage({ source, asset, getIdToken }: { source: RecycleBinVideoSource; asset: BinnedVideo; getIdToken: () => Promise<string> }) {
+function VideoUsage({
+  source,
+  asset,
+  getIdToken,
+}: {
+  source: RecycleBinVideoSource;
+  asset: BinnedVideo;
+  getIdToken: () => Promise<string>;
+}) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<BinnedVideoUsagePage["items"]>([]);
@@ -142,7 +169,8 @@ function VideoUsage({ source, asset, getIdToken }: { source: RecycleBinVideoSour
         setNextCursor(page.nextCursor);
         setIncomplete((previous) => previous || page.incomplete);
       } catch (failure) {
-        if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Try again to load video usage.");
+        if (!controller.signal.aborted)
+          setError(failure instanceof Error ? failure.message : "Try again to load video usage.");
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -177,14 +205,21 @@ function VideoUsage({ source, asset, getIdToken }: { source: RecycleBinVideoSour
                         : undefined;
                   return (
                     <li key={`${item.collection}/${item.documentId}`}>
-                      {path ? <Link to={path}>{item.title}</Link> : item.title}{" "}
-                      ({item.working && item.published ? "Working and published" : item.working ? "Working" : "Published"})
+                      {path ? <Link to={path}>{item.title}</Link> : item.title} (
+                      {item.working && item.published
+                        ? "Working and published"
+                        : item.working
+                          ? "Working"
+                          : "Published"}
+                      )
                     </li>
                   );
                 })}
               </ul>
             ) : !loading && !error ? (
-              <p role="status">{nextCursor || incomplete ? "No references found so far." : "Not used in posts or pages."}</p>
+              <p role="status">
+                {nextCursor || incomplete ? "No references found so far." : "Not used in posts or pages."}
+              </p>
             ) : null}
             {incomplete ? <p role="status">Some content is outside the usage search limit.</p> : null}
             {error ? (
@@ -195,7 +230,10 @@ function VideoUsage({ source, asset, getIdToken }: { source: RecycleBinVideoSour
             {loading ? (
               <LoadingIndicator label="Checking video usage" />
             ) : error || nextCursor ? (
-              <Button size="compact" onClick={() => setRequest(error ? { ...request } : { cursor: nextCursor ?? undefined })}>
+              <Button
+                size="compact"
+                onClick={() => setRequest(error ? { ...request } : { cursor: nextCursor ?? undefined })}
+              >
                 {error ? "Retry usage" : "Continue checking"}
               </Button>
             ) : null}
@@ -206,8 +244,17 @@ function VideoUsage({ source, asset, getIdToken }: { source: RecycleBinVideoSour
   );
 }
 
-const FILTER_LABELS: Record<RecycleBinFilter, string> = { all: "All", videos: "Videos", images: "Images", audio: "Audio" };
-const FILTER_KIND: Record<Exclude<RecycleBinFilter, "all">, BinRow["kind"]> = { videos: "video", images: "image", audio: "audio" };
+const FILTER_LABELS: Record<RecycleBinFilter, string> = {
+  all: "All",
+  videos: "Videos",
+  images: "Images",
+  audio: "Audio",
+};
+const FILTER_KIND: Record<Exclude<RecycleBinFilter, "all">, BinRow["kind"]> = {
+  videos: "video",
+  images: "image",
+  audio: "audio",
+};
 
 export function RecycleBin({
   getIdToken,
@@ -302,7 +349,11 @@ export function RecycleBin({
             id: "audio",
             label: "Audio",
             kind: "audio",
-            load: async () => ({ id: "audio", kind: "audio", ...(await loadNext(token, { kind: "audio", page: 1 }, signal)) }),
+            load: async () => ({
+              id: "audio",
+              kind: "audio",
+              ...(await loadNext(token, { kind: "audio", page: 1 }, signal)),
+            }),
           });
         }
         for (const source of videoSources ?? []) {
@@ -339,7 +390,8 @@ export function RecycleBin({
           else setFailure({ title: `“${pending.name}” was not restored`, message: pending.message });
         }
       } catch (error) {
-        if (!signal.aborted) setLoadError(error instanceof Error ? error.message : "The recycle bin could not be loaded.");
+        if (!signal.aborted)
+          setLoadError(error instanceof Error ? error.message : "The recycle bin could not be loaded.");
       }
     }
     void load();
@@ -359,7 +411,9 @@ export function RecycleBin({
   const needle = query.toLowerCase();
   const rows = shownStreams
     .flatMap((stream) => stream.rows)
-    .filter((row) => (horizon === null || row.deletedAt >= horizon) && (!needle || row.name.toLowerCase().includes(needle)))
+    .filter(
+      (row) => (horizon === null || row.deletedAt >= horizon) && (!needle || row.name.toLowerCase().includes(needle)),
+    )
     .sort((left, right) => right.deletedAt.localeCompare(left.deletedAt) || left.key.localeCompare(right.key));
   const hasMore = shownStreams.some((stream) => stream.next);
   // One rule for every empty or missing message: a type that failed to load is unknown, never empty.
@@ -401,23 +455,33 @@ export function RecycleBin({
       const pages = new Map(
         await Promise.all(
           shownStreams.flatMap((stream) =>
-            stream.next ? [loadNext(token, stream.next, controller.signal).then((page) => [stream.id, page] as const)] : [],
+            stream.next
+              ? [loadNext(token, stream.next, controller.signal).then((page) => [stream.id, page] as const)]
+              : [],
           ),
         ),
       );
       // Merge into the current rows, so a restore that finished meanwhile stays removed. A
       // reload that started meanwhile already holds newer pages.
       if (revisionRef.current !== startedAt) return;
-      setStreams((current) =>
-        current?.map((stream) => {
-          const page = pages.get(stream.id);
-          if (!page) return stream;
-          const known = new Set(stream.rows.map((row) => row.key));
-          return { ...stream, rows: [...stream.rows, ...page.rows.filter((row) => !known.has(row.key))], next: page.next };
-        }) ?? current,
+      setStreams(
+        (current) =>
+          current?.map((stream) => {
+            const page = pages.get(stream.id);
+            if (!page) return stream;
+            const known = new Set(stream.rows.map((row) => row.key));
+            return {
+              ...stream,
+              rows: [...stream.rows, ...page.rows.filter((row) => !known.has(row.key))],
+              next: page.next,
+            };
+          }) ?? current,
       );
     } catch (error) {
-      setFailure({ title: "More items could not be loaded", message: error instanceof Error ? error.message : "Try again." });
+      setFailure({
+        title: "More items could not be loaded",
+        message: error instanceof Error ? error.message : "Try again.",
+      });
     } finally {
       setLoadingMore(false);
     }
@@ -449,8 +513,10 @@ export function RecycleBin({
         await cmsRestoreMedia(token, row.asset);
         setSuccess(`Restored “${row.name}” to ${row.kind === "audio" ? "Audio" : "Images"}.`);
       }
-      setStreams((current) =>
-        current?.map((stream) => ({ ...stream, rows: stream.rows.filter((item) => item.key !== row.key) })) ?? current,
+      setStreams(
+        (current) =>
+          current?.map((stream) => ({ ...stream, rows: stream.rows.filter((item) => item.key !== row.key) })) ??
+          current,
       );
       // The focused Restore button leaves with its row; focus moves to the bin heading.
       requestAnimationFrame(() => {
@@ -533,7 +599,9 @@ export function RecycleBin({
       </WorkspaceBrowseToolbar>
       <p className="recycle-bin-result">
         <span>
-          {streams === null ? "Loading" : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}${incomplete ? " so far" : ""}`}{" "}
+          {streams === null
+            ? "Loading"
+            : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}${incomplete ? " so far" : ""}`}{" "}
           · newest first
         </span>
         <span className="recycle-bin-hint">
@@ -582,7 +650,9 @@ export function RecycleBin({
           {rows.length === 0 && unread.length > 0 ? null : rows.length === 0 ? (
             <EmptyState
               title={query ? "Nothing in the recycle bin matches this search" : "The recycle bin is empty"}
-              description={query ? "Clear the search to see every deleted item." : "Deleted media you can restore appears here."}
+              description={
+                query ? "Clear the search to see every deleted item." : "Deleted media you can restore appears here."
+              }
             />
           ) : (
             <div className="recycle-bin-scroll">
@@ -606,6 +676,7 @@ export function RecycleBin({
                     const isTarget = targetId !== null && row.asset.id === targetId;
                     const restorable = row.kind === "video" || row.asset.lifecycle === "tombstoned";
                     const busy = restoring.has(row.key);
+                    const removal = removalText(row, now);
                     return (
                       <Fragment key={row.key}>
                         <tr
@@ -617,7 +688,13 @@ export function RecycleBin({
                           <td>
                             <span className="recycle-bin-item">
                               {row.kind === "image" ? (
-                                <img src={mediaDisplayUrl(row.asset, 96)} alt="" width={96} height={54} loading="lazy" />
+                                <img
+                                  src={mediaDisplayUrl(row.asset, 96)}
+                                  alt=""
+                                  width={96}
+                                  height={54}
+                                  loading="lazy"
+                                />
                               ) : (
                                 <span className="recycle-bin-thumb" aria-hidden="true">
                                   <Icon name={row.kind === "video" ? "video" : "microphone"} />
@@ -636,11 +713,19 @@ export function RecycleBin({
                             </span>
                           </td>
                           <td className="recycle-bin-wide">
-                            {row.kind === "video" ? "Not recorded" : row.asset.tombstonedByName?.trim() || "A staff member"}
+                            {row.kind === "video"
+                              ? "Not recorded"
+                              : row.asset.tombstonedByName?.trim() || "A staff member"}
                           </td>
-                          <td>{deletedOn(row.deletedAt)}</td>
-                          <td>{removalText(row, now)}</td>
-                          <td>
+                          <td className="recycle-bin-deleted">
+                            <span className="recycle-bin-stack-label">Deleted </span>
+                            {deletedOn(row.deletedAt)}
+                          </td>
+                          <td className="recycle-bin-removal">
+                            {/^\d/.test(removal) ? <span className="recycle-bin-stack-label">Removed in </span> : null}
+                            {removal}
+                          </td>
+                          <td className="recycle-bin-usage-cell">
                             {row.kind === "video" ? (
                               <VideoUsage source={row.source} asset={row.asset} getIdToken={getIdToken} />
                             ) : row.kind === "audio" ? (
@@ -649,7 +734,7 @@ export function RecycleBin({
                               <span className="recycle-bin-hint">Checked before removal</span>
                             )}
                           </td>
-                          <td>
+                          <td className="recycle-bin-actions-cell">
                             {restorable ? (
                               <span className="recycle-bin-actions">
                                 <Button
@@ -700,7 +785,12 @@ export function RecycleBin({
                                   >
                                     Keep image
                                   </Button>
-                                  <Button size="compact" variant="danger" disabled={deleting} onClick={() => void deletePermanently(row)}>
+                                  <Button
+                                    size="compact"
+                                    variant="danger"
+                                    disabled={deleting}
+                                    onClick={() => void deletePermanently(row)}
+                                  >
                                     {deleting ? "Deleting…" : "Confirm permanent deletion"}
                                   </Button>
                                 </span>
@@ -727,4 +817,3 @@ export function RecycleBin({
     </section>
   );
 }
-

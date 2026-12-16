@@ -1,7 +1,10 @@
+/* Below the width where the full table fits, each item becomes a stacked row (picture, name and type;
+   one date line; Restore; usage). The DOM and actions stay the same, and nothing scrolls sideways.
+   The breakpoint is on the bin's own width because the sidebar changes the space at a given screen width. */
 .recycle-bin {
+  container-type: inline-size;
   /* The first paint reserves the table's opening height so the list does not push the page. */
   min-height: 320px;
-  /* Only the table scrolls sideways on a phone; the page keeps the screen width. */
   min-width: 0;
   max-width: 100%;
 }
@@ -103,6 +106,19 @@
   gap: var(--cms-space-2);
 }
 
+/* The ghost View usage button lines its text up with the column heading and the image rows' hint. */
+.recycle-bin-usage-cell .button[aria-expanded] {
+  margin-inline-start: calc(-1 * (var(--cms-control-padding-inline) + var(--cms-border-width)));
+}
+
+.recycle-bin-stack-label {
+  display: none;
+}
+
+.recycle-bin-deleted {
+  white-space: nowrap;
+}
+
 .recycle-bin-usage ul {
   margin: var(--cms-space-2) 0;
   padding-left: var(--cms-space-4);
@@ -122,19 +138,64 @@
   margin-top: var(--cms-space-4);
 }
 
-/* Phones drop the Deleted by column, as in the prototype. */
-@media (max-width: 640px) {
-  .recycle-bin-wide {
+@container (max-width: 699px) {
+  .recycle-bin-table,
+  .recycle-bin-table tbody,
+  .recycle-bin-table tr,
+  .recycle-bin-table td {
+    display: block;
+  }
+
+  .recycle-bin-table thead,
+  .recycle-bin-table .recycle-bin-wide,
+  .recycle-bin-time {
     display: none;
   }
 
-  .recycle-bin-item {
-    min-width: 10rem;
+  .recycle-bin-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cms-space-2) 0;
+    padding: var(--cms-space-3);
+    border-bottom: var(--cms-border-width) solid var(--cms-line);
   }
 
-  .recycle-bin-item img,
-  .recycle-bin-thumb {
-    width: 64px;
-    height: 36px;
+  .recycle-bin-table td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .recycle-bin-table td:first-child,
+  .recycle-bin-actions-cell,
+  .recycle-bin-usage-cell {
+    flex: 1 0 100%;
+  }
+
+  /* Restore, the main action, comes right after the date line; usage and its panel follow. */
+  .recycle-bin-actions-cell {
+    order: 1;
+  }
+
+  .recycle-bin-usage-cell {
+    order: 2;
+  }
+
+  .recycle-bin-item {
+    min-width: 0;
+  }
+
+  .recycle-bin-stack-label {
+    display: inline;
+  }
+
+  .recycle-bin-deleted,
+  .recycle-bin-removal {
+    color: var(--cms-ink-secondary);
+    font-size: var(--cms-font-sm);
+  }
+
+  .recycle-bin-removal::before {
+    content: "\00a0·\00a0" / "";
   }
 }
