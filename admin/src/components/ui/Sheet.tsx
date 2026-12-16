@@ -124,7 +124,7 @@ export function Sheet({
       data-snap={inline ? undefined : snap}
       hidden={!inline && !open}
       onKeyDown={(event) => {
-        if (inline || !escapeCloses || event.key !== "Escape") return;
+        if (inline || !escapeCloses || event.key !== "Escape" || event.nativeEvent.isComposing) return;
         event.preventDefault();
         event.stopPropagation();
         onClose();

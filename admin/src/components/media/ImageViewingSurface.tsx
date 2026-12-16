@@ -1,5 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import type { MediaAssetSummary } from "../../lib/functions";
+import { useHistoryLayer } from "../../lib/history-layers";
+import { mediaLabels } from "../../lib/media-labels";
+import { useMediaQuery } from "../ui/floating";
+import { Sheet, type SheetSnap } from "../ui/Sheet";
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
 import { Button, InlineMessage } from "../ui/Primitives";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
@@ -153,18 +157,93 @@ export function ImageViewingSurface({
   asset,
   inspector,
   comparisonAssets = [],
+  sheetEscape,
 }: {
   asset: MediaAssetSummary;
   inspector: ReactNode;
   comparisonAssets?: readonly MediaAssetSummary[];
+  /** The viewer frame calls this on Escape; it closes the Details sheet if one is open. */
+  sheetEscape?: MutableRefObject<(() => boolean) | null>;
 }) {
   const detailsId = useId();
+  const narrowViewer = useMediaQuery("(max-width: 780px)");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const closeDetailsButton = useRef<HTMLButtonElement>(null);
   const returnToDetails = useRef(false);
   const invalidField = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 780);
   const [comparisonId, setComparisonId] = useState("");
+  // Narrow widths (#1490): Details opens as a sheet over the photo instead of replacing it, and
+  // Back or Escape closes the sheet first. The inspector stays in one tree at every width, so an
+  // unsaved draft survives a resize.
+  const sheetActive = narrowViewer;
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
+  useHistoryLayer("photo-details", sheetActive && detailsOpen, () => (setDetailsOpen(false), true));
+  // Crossing the breakpoint keeps focus where it is. Narrowing opens the sheet only if focus is in
+  // Details, so the sheet never covers or takes focus from the photo; widening brings back the
+  // desktop Details state from before.
+  const desktopDetailsOpen = useRef(detailsOpen);
+  const detailsOpenNow = useRef(detailsOpen);
+  detailsOpenNow.current = detailsOpen;
+  const firstLayout = useRef(true);
+  useLayoutEffect(() => {
+    if (firstLayout.current) {
+      firstLayout.current = false;
+      return;
+    }
+    if (sheetActive) {
+      desktopDetailsOpen.current = detailsOpenNow.current;
+      const active = document.activeElement;
+      const focusInDetails = Boolean(active && document.getElementById(detailsId)?.contains(active));
+      if (!focusInDetails) setDetailsOpen(false);
+    } else if (desktopDetailsOpen.current) setDetailsOpen(true);
+  }, [sheetActive, detailsId]);
+  // The photo fits the space the open sheet leaves above it. It is measured, because the header
+  // and the browser chrome differ by device.
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    if (!sheetActive || !detailsOpen) {
+      workspace.style.removeProperty("--image-sheet-overlap");
+      return;
+    }
+    const sheet = workspace.querySelector<HTMLElement>(".ui-sheet");
+    const panes = workspace.querySelector<HTMLElement>(".image-viewer-panes");
+    if (!sheet || !panes) return;
+    const measure = () => {
+      // The sheet's resting top, not its live rect: it slides in with a transform.
+      const bottom = parseFloat(getComputedStyle(sheet).bottom) || 0;
+      const restingTop = window.innerHeight - bottom - sheet.offsetHeight;
+      const overlap = panes.getBoundingClientRect().bottom - restingTop;
+      workspace.style.setProperty("--image-sheet-overlap", `${Math.max(0, Math.round(overlap))}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(sheet);
+    observer?.observe(panes);
+    window.addEventListener("resize", measure);
+    sheet.addEventListener("transitionend", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      sheet.removeEventListener("transitionend", measure);
+    };
+  }, [sheetActive, detailsOpen, sheetSnap]);
+  // Escape closes the sheet only; the viewer under it stays open. A control that uses Escape first
+  // (a tag list, a popover, a hint) keeps it. Inside the workspace its key handler closes the sheet;
+  // elsewhere in the viewer, such as its header, the viewer frame asks through sheetEscape first.
+  useEffect(() => {
+    if (!sheetEscape) return;
+    sheetEscape.current = () => {
+      if (!sheetActive || !detailsOpen) return false;
+      setDetailsOpen(false);
+      return true;
+    };
+    return () => {
+      sheetEscape.current = null;
+    };
+  });
   const choices = comparisonAssets.filter(
     (item) => item.id !== asset.id && item.kind === "image" && item.lifecycle === "active",
   );
@@ -175,28 +254,28 @@ export function ImageViewingSurface({
       const field = invalidField.current;
       invalidField.current = null;
       field.reportValidity();
-    } else if (detailsOpen && window.innerWidth <= 780) closeDetailsButton.current?.focus();
+    }
     if (!detailsOpen && returnToDetails.current) {
       returnToDetails.current = false;
       detailsButton.current?.focus();
     }
   }, [detailsOpen]);
-  useEffect(() => {
-    function restoreVisibleFocus() {
-      const active = document.activeElement;
-      if (
-        detailsOpen &&
-        window.innerWidth <= 780 &&
-        (active === document.body || (active instanceof HTMLElement && !active.getClientRects().length))
-      )
-        closeDetailsButton.current?.focus();
-    }
-    window.addEventListener("resize", restoreVisibleFocus);
-    return () => window.removeEventListener("resize", restoreVisibleFocus);
-  }, [detailsOpen]);
 
   return (
-    <div className="image-viewer-workspace" data-details-open={detailsOpen}>
+    <div
+      ref={workspaceRef}
+      className="image-viewer-workspace"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        if (!sheetActive || !detailsOpen) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setDetailsOpen(false);
+      }}
+      data-details-open={sheetActive ? false : detailsOpen}
+      data-sheets={sheetActive || undefined}
+      data-sheet-snap={sheetActive && detailsOpen ? sheetSnap : undefined}
+    >
       <div
         className="image-viewer-workspace-controls"
         role="group"
@@ -207,7 +286,7 @@ export function ImageViewingSurface({
       >
         {choices.length ? (
           <label className="image-viewer-compare-control">
-            Compare with
+            <span className="image-viewer-compare-label">Compare with</span>
             <select value={comparison?.id ?? ""} onChange={(event) => setComparisonId(event.target.value)}>
               <option value="">None</option>
               {choices.map((item) => (
@@ -245,43 +324,54 @@ export function ImageViewingSurface({
       <p className="image-viewer-preview-note">
         Viewing controls keep the file unchanged. 100% shows the preview at its pixel size.
       </p>
-      <aside
-        className="image-viewer-details"
-        id={detailsId}
-        hidden={!detailsOpen}
-        role="none"
-        onSubmitCapture={() => setDetailsOpen(true)}
-        onInvalidCapture={(event) => {
-          if (detailsOpen) return;
-          event.preventDefault();
-          const field = event.target;
-          if (
-            !invalidField.current &&
-            (field instanceof HTMLInputElement ||
-              field instanceof HTMLTextAreaElement ||
-              field instanceof HTMLSelectElement)
-          )
-            invalidField.current = field;
-          setDetailsOpen(true);
-        }}
+      <Sheet
+        inline={!sheetActive}
+        open={detailsOpen}
+        title={mediaLabels.photoDetails}
+        snap={sheetSnap}
+        onSnapChange={setSheetSnap}
+        onClose={() => setDetailsOpen(false)}
       >
-        <div className="image-viewer-details-heading">
-          <h3>Image details</h3>
-          <Button
-            ref={closeDetailsButton}
-            variant="ghost"
-            aria-label="Close image details"
-            title="Close image details"
-            onClick={() => {
-              returnToDetails.current = true;
-              setDetailsOpen(false);
-            }}
-          >
-            <Icon name="close" />
-          </Button>
-        </div>
-        {inspector}
-      </aside>
+        <aside
+          className="image-viewer-details"
+          id={detailsId}
+          hidden={!sheetActive && !detailsOpen}
+          role="none"
+          onSubmitCapture={() => setDetailsOpen(true)}
+          onInvalidCapture={(event) => {
+            if (detailsOpen) return;
+            event.preventDefault();
+            const field = event.target;
+            if (
+              !invalidField.current &&
+              (field instanceof HTMLInputElement ||
+                field instanceof HTMLTextAreaElement ||
+                field instanceof HTMLSelectElement)
+            )
+              invalidField.current = field;
+            setDetailsOpen(true);
+          }}
+        >
+          {sheetActive ? null : (
+            <div className="image-viewer-details-heading">
+              <h3>{mediaLabels.photoDetails}</h3>
+              <Button
+                ref={closeDetailsButton}
+                variant="ghost"
+                aria-label="Close image details"
+                title="Close image details"
+                onClick={() => {
+                  returnToDetails.current = true;
+                  setDetailsOpen(false);
+                }}
+              >
+                <Icon name="close" />
+              </Button>
+            </div>
+          )}
+          {inspector}
+        </aside>
+      </Sheet>
     </div>
   );
 }

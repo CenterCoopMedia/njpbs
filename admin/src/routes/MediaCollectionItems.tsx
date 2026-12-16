@@ -952,6 +952,7 @@ export function MediaCollectionItems({
                     key={mediaFullViewerKey(record.ref)}
                     asset={record.asset}
                     comparisonAssets={viewerOrder.filter(isR2Item).map((item) => item.asset)}
+                    sheetEscape={context.sheetEscape}
                     categories={categories}
                     canEdit={canManageMediaMetadata(principal, record.asset.category)}
                     deleteMedia={async (asset) => cmsDeleteMedia(await getIdToken(), asset)}

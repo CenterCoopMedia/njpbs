@@ -14,4 +14,6 @@ export const mediaLabels = {
   productionGroup: "Clip, broadcast copy and exports",
   /** Title of the narrow-width sheet that holds the video details, comments and review. */
   detailsSheet: "Details and comments",
+  /** Heading of the photo viewer's details, and the title of its narrow-width sheet. */
+  photoDetails: "Image details",
 } as const;

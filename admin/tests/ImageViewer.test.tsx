@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { HistoryLayersProvider } from "../src/lib/history-layers";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImageViewer } from "../src/components/media/ImageViewer";
 import type { MediaAssetSummary } from "../src/lib/functions";
+import { stubViewportWidth } from "./helpers/layout-stubs";
 
 const downloads = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("../src/lib/functions", async (importOriginal) => ({
@@ -153,6 +154,55 @@ describe("ImageViewer Back", () => {
     expect(screen.getByText("viewer closed")).toBeInTheDocument();
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/list");
+  });
+});
+
+describe("ImageViewer Details sheet at 390px", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  function setup() {
+    stubViewportWidth(390);
+    vi.stubGlobal("innerWidth", 390);
+    const router = createMemoryRouter(
+      [
+        { path: "/list", element: <p>list</p> },
+        { path: "/media", element: <BackHarness /> },
+      ],
+      { initialEntries: ["/list", "/media"], initialIndex: 1 },
+    );
+    render(<RouterProvider router={router} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    return router;
+  }
+  const sheet = () => screen.queryByRole("dialog", { name: "Image details" });
+
+  it("closes the sheet with Back, keeps the viewer and its draft, then Back asks about the draft", async () => {
+    const router = setup();
+    expect(sheet()).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    expect(screen.getByText("viewer open")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/media");
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved name");
+  });
+
+  it("closes the sheet, not the viewer, with Escape from the header, the workspace or the page", async () => {
+    setup();
+    const viewer = screen.getAllByRole("dialog")[0];
+    fireEvent.keyDown(within(viewer).getByRole("button", { name: "Close" }), { key: "Escape" });
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    expect(screen.getByText("viewer open")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(sheet()).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Name" }), { key: "Escape", isComposing: true });
+    expect(sheet()).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Name" }), { key: "Escape" });
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    fireEvent(viewer, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument());
+    expect(screen.getByText("viewer open")).toBeInTheDocument();
   });
 });
 

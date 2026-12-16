@@ -1588,6 +1588,7 @@ export function MediaFavoritesLibrary({
                   key={mediaFavoriteKey(record.ref)}
                   asset={record.asset}
                   comparisonAssets={viewerOrder.filter(isR2Favorite).map((item) => item.asset)}
+                  sheetEscape={context.sheetEscape}
                   categories={categoryRegistry.categories}
                   canEdit={
                     canManageMediaMetadata(principal, record.asset.category) &&

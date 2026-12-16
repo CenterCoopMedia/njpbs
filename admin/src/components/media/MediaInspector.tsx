@@ -342,9 +342,20 @@ function MediaInspectorContent({
     };
   }
 
+  // A second press can arrive before the saving state renders, while the review saves first, so a
+  // ref holds the submit until it settles: one press sends one save.
+  const submitting = useRef(false);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!maySave || saving || feedback.pending) return;
+    if (submitting.current || !maySave || saving || feedback.pending) return;
+    submitting.current = true;
+    try {
+      await submit();
+    } finally {
+      submitting.current = false;
+    }
+  }
+  async function submit() {
     if (!dirty || !canEdit) {
       if (!(await feedback.saveReview())) return;
       setReviewOnlySaved(true);
