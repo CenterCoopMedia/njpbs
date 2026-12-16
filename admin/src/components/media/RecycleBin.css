@@ -1,5 +1,5 @@
 /* Below the width where the full table fits, each item becomes a stacked row (picture, name and type;
-   one date line; Restore; usage). The DOM and actions stay the same, and nothing scrolls sideways.
+   one date line; Restore and View usage on one line). The DOM and actions stay the same, and nothing scrolls sideways.
    The breakpoint is on the bin's own width because the sidebar changes the space at a given screen width. */
 .recycle-bin {
   container-type: inline-size;
@@ -166,19 +166,44 @@
     border-bottom: 0;
   }
 
-  .recycle-bin-table td:first-child,
-  .recycle-bin-actions-cell,
-  .recycle-bin-usage-cell {
+  .recycle-bin-table td:first-child {
     flex: 1 0 100%;
   }
 
-  /* Restore, the main action, comes right after the date line; usage and its panel follow. */
-  .recycle-bin-actions-cell {
+  /* Restore, the main action, comes right after the date line. View usage (or the image hint)
+     follows it on the same line, and an open usage panel takes the full width below. The
+     zero-height ::after item ends the date line; its negative margin cancels the extra row gap. */
+  .recycle-bin-table tr::after {
+    content: "";
     order: 1;
+    flex: 1 0 100%;
+    margin-block-start: calc(-1 * var(--cms-space-2));
   }
 
-  .recycle-bin-usage-cell {
+  .recycle-bin-actions-cell {
     order: 2;
+  }
+
+  .recycle-bin-table .recycle-bin-usage-cell {
+    display: contents;
+  }
+
+  .recycle-bin-usage-cell > :first-child {
+    order: 3;
+    margin-inline-start: var(--cms-space-2);
+  }
+
+  .recycle-bin-usage-cell .button[aria-expanded] {
+    margin-inline-start: 0;
+  }
+
+  .recycle-bin-usage-cell > .button[aria-expanded] {
+    margin-inline-start: var(--cms-space-2);
+  }
+
+  .recycle-bin-usage-cell > :not(:first-child) {
+    order: 4;
+    flex: 1 0 100%;
   }
 
   .recycle-bin-item {

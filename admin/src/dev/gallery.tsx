@@ -2057,7 +2057,7 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
             // Existing media specimens keep their tab strip; the bin specimens add the bin tab.
             canUseRecycleBin: tab === "recycle-bin" || new URLSearchParams(window.location.search).has("binTab"),
             sources: [source],
-            counts: { images: 3, voiceovers: 2, favorites: 4 },
+            counts: { images: 3, voiceovers: 2, favorites: galleryFavoritePage().records.length },
           })}
           currentId={tab === "videos" ? source.id : tab}
         />
@@ -2841,8 +2841,9 @@ const GALLERY_FAVORITES_PAGE: MediaFavoritePage = {
   nextCursor: null,
   hasMore: false,
 };
-// ?favorites=binned adds a favorite whose video waits in the recycle bin.
-const galleryFavorites = async () =>
+// ?favorites=binned adds a favorite whose video waits in the recycle bin. The Favorites tab
+// count reads this same page, so the tab and the page always agree.
+const galleryFavoritePage = (): MediaFavoritePage =>
   new URLSearchParams(window.location.search).get("favorites") === "binned"
     ? {
         ...GALLERY_FAVORITES_PAGE,
@@ -2857,6 +2858,7 @@ const galleryFavorites = async () =>
         ],
       }
     : GALLERY_FAVORITES_PAGE;
+const galleryFavorites = async () => galleryFavoritePage();
 const galleryFavoriteSources = async () => ({
   success: true as const,
   sources: [

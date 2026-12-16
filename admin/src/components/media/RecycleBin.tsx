@@ -518,10 +518,14 @@ export function RecycleBin({
           current?.map((stream) => ({ ...stream, rows: stream.rows.filter((item) => item.key !== row.key) })) ??
           current,
       );
-      // The focused Restore button leaves with its row; focus moves to the bin heading.
-      requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) heading.current?.focus();
-      });
+      // Audio pages by number, so a row removed before an unread page shifts that page on the
+      // server and Show more would skip an item. Such a stream reloads; cursor pages (videos)
+      // and fully read lists need nothing more.
+      const streamId = streamIdOf(row);
+      if (streams?.some((stream) => stream.id === streamId && stream.next?.kind === "audio")) {
+        setRevision((value) => value + 1);
+      }
+      focusHeadingIfLost();
     } catch (error) {
       const message = error instanceof Error ? error.message : "The item could not be restored. Try again.";
       // A version conflict means the item changed, often because someone restored it first. A
@@ -561,7 +565,15 @@ export function RecycleBin({
       setConfirming(null);
       setDeleting(false);
       setRevision((value) => value + 1);
+      focusHeadingIfLost();
     }
+  }
+
+  // A focused button that leaves with its row or confirmation hands focus to the bin heading.
+  function focusHeadingIfLost() {
+    requestAnimationFrame(() => {
+      if (!document.activeElement || document.activeElement === document.body) heading.current?.focus();
+    });
   }
 
   const categoryLabel = (id: string) => categories.find((category) => category.id === id)?.label ?? id;
