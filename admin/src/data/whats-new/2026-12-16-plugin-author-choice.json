@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-16",
+  "kind": "improved",
+  "title": "Say who wrote a plugin when you install it",
+  "body": "When an admin installs a plugin, Boardwalk now asks who wrote its code: Claude, OpenAI, or another tool or person. The code review of each later version uses an AI from another company. When the author is not known, two reviews run.",
+  "prs": []
+}

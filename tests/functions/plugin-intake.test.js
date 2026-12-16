@@ -143,7 +143,7 @@ describe("plugin host intake", () => {
     const sha = commit();
     const pluginWorkflow = { repository: REPOSITORY, repository_id: "4343", workflow_ref: `${REPOSITORY}/.github/workflows/plugin-intake.yml@refs/heads/main` };
     for (const claims of [pluginWorkflow, { ...pluginWorkflow, event_name: "repository_dispatch" }, { event_name: "push" }, { ref: "refs/heads/feature" },
-      { job_workflow_ref: `${REPOSITORY}/.github/workflows/build.yml@refs/heads/main` }]) {
+      { job_workflow_ref: `${REPOSITORY}/.github/workflows/build.yml@refs/heads/main` }, { run_id: undefined }, { run_id: "0" }]) {
       expect((await send(sha, archive(), { token: intakeToken(claims) })).status).toBe(403);
     }
     expect((await send(sha, archive(), { token: intakeToken({ aud: "boardwalk-plugin-nudge" }) })).status).toBe(401);
@@ -219,7 +219,11 @@ describe("plugin host intake", () => {
     expect(marked.body, marked.body.error).toMatchObject({ passed: true });
     const jobs = await call({ action: "reviewJobs" }, reviewer);
     expect(jobs.status, jobs.body.error).toBe(200);
-    expect(jobs.body.jobs).toContainEqual(expect.objectContaining({ commit: sha, baseCommit: BASE, digest: sha256(bytes), repository: REPOSITORY }));
+    // The job names its intake run, and an install from before the author choice reads as unknown.
+    expect(jobs.body.jobs).toContainEqual(expect.objectContaining({ commit: sha, baseCommit: BASE, digest: sha256(bytes), repository: REPOSITORY,
+      runId: "9001", authorProvider: "unknown" }));
+    await db.doc(`cmsPlugins/${PLUGIN}`).update({ authorProvider: "openai" });
+    expect((await call({ action: "reviewJobs" }, reviewer)).body.jobs).toContainEqual(expect.objectContaining({ commit: sha, authorProvider: "openai" }));
     const { jobId } = await resultFor(sha);
     const fetched = await call({ action: "reviewArchive", jobId }, reviewer);
     expect(Buffer.from(fetched.body.archive, "base64").equals(bytes)).toBe(true);
@@ -308,7 +312,7 @@ describe("plugin host intake", () => {
     const pinned = commit();
     github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/boardwalk-plugin.json`] = manifest();
     github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/schemas/electricity.json`] = schema;
-    const reinstall = await call({ action: "install", repository: REPOSITORY, commit: pinned, repositoryId: 4343, screenAudience: "admin", baseVersion: rolled.body.plugin.version });
+    const reinstall = await call({ action: "install", repository: REPOSITORY, commit: pinned, repositoryId: 4343, screenAudience: "admin", authorProvider: "claude", baseVersion: rolled.body.plugin.version });
     expect(reinstall.status).toBe(409);
     expect((await plugin()).activeVersionId).toBe(before.activeVersionId);
   });

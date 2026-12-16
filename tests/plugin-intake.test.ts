@@ -195,12 +195,17 @@ describe("plugin archive", () => {
 describe("plugin review jobs", () => {
   const now = new Date("2026-12-03T15:00:00Z");
   const job = () => newPluginReviewJob({ id: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
-    baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64) }, now);
-  const result = (patch: Partial<PluginReviewResult> = {}): PluginReviewResult => ({ jobId: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
+    baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64), runId: "9001" }, now);
+  const result =(patch: Partial<PluginReviewResult> = {}): PluginReviewResult => ({ jobId: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
     baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64), verdict: "pass", blockingFindings: 0, ...patch });
 
   it("opens a job that ends 48 hours later", () => {
-    expect(job()).toMatchObject({ state: "open", createdAt: "2026-12-03T15:00:00.000Z", expiresAt: "2026-12-05T15:00:00.000Z" });
+    expect(job()).toMatchObject({ state: "open", runId: "9001", createdAt: "2026-12-03T15:00:00.000Z", expiresAt: "2026-12-05T15:00:00.000Z" });
+  });
+  it("names the intake run that built the candidate", () => {
+    const open = (runId: string) => newPluginReviewJob({ id: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
+      baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64), runId }, now);
+    for (const runId of ["", "0", "12a", "1".repeat(21)]) expect(() => open(runId)).toThrow(/runId/);
   });
   it("closes the job with the verdict, one time", () => {
     const closed = acceptPluginReviewResult(job(), result(), now);
