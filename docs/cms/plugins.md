@@ -164,8 +164,13 @@ The builder does not control the build or the review that Boardwalk trusts.
   cross-provider review script. The njpbs repository holds no model credential,
   and a version adds no spend beyond the existing plans.
 - Boardwalk creates a review job when the build record arrives. The job names
-  the plugin, base commit (the active version's), commit and digest, and has a
-  random id and an end time. A newer build of the same commit replaces the
+  the plugin, base commit (the active version's), commit, digest and the
+  GitHub Actions run ID of the intake build (`runId`, from the token's
+  `run_id` claim, which intake requires) and the install's `authorProvider`
+  when the build arrived, and has a random id and an end time. A later
+  reinstall does not change an open job's provider. The fleet uses these to
+  match a finished intake run to its job and to pick a reviewer from another
+  provider (#1270). A newer build of the same commit replaces the
   job. One dedicated review identity, a Boardwalk agent account created for
   this purpose only, may read jobs and post results. Its uid is the Functions
   parameter `PLUGIN_REVIEW_UID`, and it must also carry the automation account
@@ -358,7 +363,12 @@ plugin screens with the existing menu preferences
 address (`navigation-preferences.ts:12`). "Pin" uses the existing `order` list
 (inferred: no separate pin field exists). `install` requires `screenAudience`;
 the install dialog offers each access level and defaults to Admin, and the
-plugin's detail view shows it as "Screens seen by".
+plugin's detail view shows it as "Screens seen by". `install` also requires
+`authorProvider`, who wrote the plugin's code: `claude`, `openai` or
+`unknown` (`plugin-review.ts`). The dialog asks "Who wrote its code" and
+defaults to not known. The fleet review uses a reviewer from another
+provider, and runs one Codex and one Claude review for `unknown`. Installs from
+before this field have none, and their review jobs record `unknown`.
 
 "Ask an admin" writes one request row that admins see on the plugin page. A
 staff member who can open the page (`datasets.approve`) sends the `request`

@@ -17,6 +17,7 @@ const {
 } = require("./lib/plugins");
 const {
   PluginError: ReviewError,
+  PLUGIN_AUTHOR_PROVIDERS,
   acceptPluginReviewResult,
   validatePluginReviewResult,
 } = require("./lib/plugin-review");
@@ -71,7 +72,7 @@ const REQUEST_FIELDS = Object.freeze({
   status: ["pluginId"],
   icon: ["pluginId"],
   preview: ["repository", "commit"],
-  install: ["repository", "repositoryId", "commit", "screenAudience", "baseVersion"],
+  install: ["repository", "repositoryId", "commit", "screenAudience", "authorProvider", "baseVersion"],
   // Older open Boardwalk tabs still call reviewInstall and require a preview or an HTTP error.
   // checkInstall also returns the files that need work. The update actions use a separate review.
   reviewInstall: ["link"],
@@ -111,6 +112,10 @@ const FIELD_CHECKS = Object.freeze({
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
   screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
+  authorProvider: [
+    (value) => PLUGIN_AUTHOR_PROVIDERS.some((provider) => provider === value),
+    "Choose who wrote the plugin's code.",
+  ],
   pendingDigest: [matches(/^[a-f0-9]{64}$/), "Reload the plugin before approving its feed."],
   repositoryId: [
     (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0,
@@ -280,6 +285,7 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
       previousVersionId: null,
       requireVersionApproval: false,
       screenAudience: request.screenAudience,
+      authorProvider: request.authorProvider,
       version: 1,
       installedAt: now,
       installedBy: actor.uid,
@@ -311,6 +317,7 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
           activeVersionId: after.activeVersionId,
           commit: request.commit,
           screenAudience: after.screenAudience,
+          authorProvider: after.authorProvider,
         },
       }),
     );

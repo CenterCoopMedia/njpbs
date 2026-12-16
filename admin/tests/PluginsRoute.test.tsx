@@ -173,9 +173,14 @@ describe("plugin library", () => {
     const audience = within(dialog).getByLabelText(/Who sees its screens/);
     expect(audience).toHaveValue("admin");
     fireEvent.change(audience, { target: { value: "publisher" } });
+    // Who wrote the code picks the reviewer of later versions; not known is the default and gets two reviews.
+    const author = within(dialog).getByLabelText(/Who wrote its code/);
+    expect(author).toHaveValue("unknown");
+    fireEvent.change(author, { target: { value: "openai" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
     expect(await screen.findByRole("heading", { name: "Data Hub" })).toBeInTheDocument();
-    expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, screenAudience: "publisher", baseVersion: 0 });
+    expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, screenAudience: "publisher",
+      authorProvider: "openai", baseVersion: 0 });
   });
 
   it("lists the file repairs for a repository that cannot install yet", async () => {

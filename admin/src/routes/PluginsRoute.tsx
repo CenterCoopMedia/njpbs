@@ -31,6 +31,7 @@ import {
 } from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
+import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
 import { contentPagesPath, datasetLibraryPath, pluginsPath } from "../lib/routes";
 import {
   Button,
@@ -62,6 +63,11 @@ const audienceLabel = (tier: AccessTier | undefined) =>
     : tier === "owner"
       ? "Owners only"
       : `${ACCESS_TIER_TEXT[tier].name}s and above`;
+const AUTHOR_PROVIDER_LABELS: Record<PluginAuthorProvider, string> = {
+  claude: "Claude",
+  openai: "OpenAI (Codex or ChatGPT)",
+  unknown: "Another tool, a person or not known",
+};
 const iconData = (icon: { contentType: string; data: string }) => `data:${icon.contentType};base64,${icon.data}`;
 
 type OverviewState = ReturnType<typeof pluginState> | "Paused" | "Waiting for first feed";
@@ -408,6 +414,7 @@ function InstallDialog({
     repositoryId: number;
     commit: string;
     screenAudience: AccessTier;
+    authorProvider: PluginAuthorProvider;
   }) => Promise<void>;
 }) {
   const dialog = useModal(open);
@@ -422,6 +429,7 @@ function InstallDialog({
   // Each read of another release takes a ticket; an answer for an older ticket is dropped unseen.
   const ticket = useRef(0);
   const [audience, setAudience] = useState<AccessTier>("admin");
+  const [author, setAuthor] = useState<PluginAuthorProvider>("unknown");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -431,6 +439,7 @@ function InstallDialog({
       setReading(false);
       setError("");
       setAudience("admin");
+      setAuthor("unknown");
     }
   }, [open]);
   async function submit(event: FormEvent) {
@@ -489,6 +498,7 @@ function InstallDialog({
         repositoryId: preview.repositoryId,
         commit: selection.commit,
         screenAudience: audience,
+        authorProvider: author,
       });
       setLink("");
       onClose();
@@ -573,6 +583,24 @@ function InstallDialog({
                   {hasScreens
                     ? "Staff below this access level do not see the plugin's screens."
                     : "This version has no screens. The choice applies when a later version adds them."}
+                </span>
+              </label>
+              <label>
+                Who wrote its code
+                <Select
+                  value={author}
+                  onChange={(event) => setAuthor(event.target.value as PluginAuthorProvider)}
+                  disabled={busy}
+                >
+                  {PLUGIN_AUTHOR_PROVIDERS.map((provider) => (
+                    <option key={provider} value={provider}>
+                      {AUTHOR_PROVIDER_LABELS[provider]}
+                    </option>
+                  ))}
+                </Select>
+                <span className="plugins-muted">
+                  Code reviews of later versions use an AI from another company. When the author is not known, two
+                  reviews run.
                 </span>
               </label>
               <p>
@@ -2020,6 +2048,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     repositoryId: number;
     commit: string;
     screenAudience: AccessTier;
+    authorProvider: PluginAuthorProvider;
   }) {
     const plugin = await api.install(input);
     setSearchParams({ plugin: plugin.id });

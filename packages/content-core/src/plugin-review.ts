@@ -9,6 +9,12 @@ export { PluginError };
 /** A review that has not answered in two days is stale; intake issues a new job for the version. */
 export const PLUGIN_REVIEW_JOB_MS = 48 * 60 * 60 * 1000;
 export const PLUGIN_REVIEW_VERDICTS = ["pass", "fail"] as const;
+/**
+ * Who wrote a plugin's code, chosen at install. The fleet review picks a reviewer from another provider;
+ * "unknown" gets one review from each.
+ */
+export const PLUGIN_AUTHOR_PROVIDERS = ["claude", "openai", "unknown"] as const;
+export type PluginAuthorProvider = (typeof PLUGIN_AUTHOR_PROVIDERS)[number];
 
 export interface PluginReviewJob {
   id: string;
@@ -16,6 +22,10 @@ export interface PluginReviewJob {
   baseCommit: string;
   commit: string;
   digest: string;
+  /** The GitHub Actions run of the intake build, so the fleet can match a finished run to its job. */
+  runId: string;
+  /** The install's author choice when intake built the candidate; a later reinstall does not change it. */
+  authorProvider: PluginAuthorProvider;
   createdAt: string;
   expiresAt: string;
   state: "open" | "closed";
@@ -46,16 +56,27 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const JOB_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const RUN_ID = /^[1-9][0-9]{0,19}$/;
 
 function fail(path: string, message: string): never {
   throw new PluginError(`${path}: ${message}`);
 }
 
 export function newPluginReviewJob(
-  input: { id: string; plugin: string; baseCommit: string; commit: string; digest: string },
+  input: {
+    id: string;
+    plugin: string;
+    baseCommit: string;
+    commit: string;
+    digest: string;
+    runId: string;
+    authorProvider: PluginAuthorProvider;
+  },
   now: Date,
 ): PluginReviewJob {
   if (!JOB_ID.test(input.id)) fail("id", "Use a random job id of 20 to 64 characters.");
+  if (!RUN_ID.test(input.runId)) fail("runId", "Use the GitHub Actions run ID.");
+  if (!PLUGIN_AUTHOR_PROVIDERS.includes(input.authorProvider)) fail("authorProvider", "Use claude, openai or unknown.");
   if (!COMMIT.test(input.baseCommit) || !COMMIT.test(input.commit))
     fail("commit", "Use full 40-character commit SHAs.");
   if (!DIGEST.test(input.digest)) fail("digest", "Use a SHA-256 hex digest.");

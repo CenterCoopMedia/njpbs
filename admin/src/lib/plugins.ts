@@ -1,6 +1,7 @@
 import { postFunction } from "./functions";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import type { PluginPermission } from "../../../packages/content-core/src/plugins";
+import type { PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
 
 // The plugin page's calls to cmsPlugins (docs/cms/plugins.md). The server checks every role:
 // listing, connecting and approving need datasets.approve; install, the off switch and the update
@@ -197,6 +198,7 @@ export interface PluginApi {
     repositoryId: number;
     commit: string;
     screenAudience: AccessTier;
+    authorProvider: PluginAuthorProvider;
   }): Promise<PluginRecord>;
   checkUpdate(pluginId: string): Promise<PluginUpdateCheck>;
   reviewUpdate(input: { pluginId: string; tag: string; commit: string }): Promise<PluginUpdateReview>;

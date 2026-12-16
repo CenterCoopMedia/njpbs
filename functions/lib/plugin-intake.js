@@ -85,7 +85,9 @@ function checkIntakeClaims(claims) {
     claims.ref !== "refs/heads/main" ||
     !["workflow_dispatch", "repository_dispatch"].includes(claims.event_name) ||
     claims.workflow_ref !== workflow ||
-    (claims.job_workflow_ref !== undefined && claims.job_workflow_ref !== workflow);
+    (claims.job_workflow_ref !== undefined && claims.job_workflow_ref !== workflow) ||
+    // The review job names the run, so the fleet can match a finished intake run to its job.
+    !/^[1-9][0-9]{0,19}$/.test(claims.run_id ?? "");
   if (refused) fail("Only the Boardwalk plugin intake workflow on main can send a build.", 403);
 }
 
@@ -303,6 +305,9 @@ async function writeBuild({
             baseCommit: active.commit,
             commit: build.commit,
             digest: build.digest,
+            runId: claims.run_id,
+            // Installs from before the install-time choice have none, so their reviews take both reviewers.
+            authorProvider: current.authorProvider ?? "unknown",
           },
           new Date(now),
         )
@@ -325,7 +330,7 @@ async function writeBuild({
         problems: boundedProblems(checked.problems),
         accessIncrease: checked.accessIncrease,
         baseVersionId: plugin.activeVersionId,
-        runId: String(claims.run_id ?? ""),
+        runId: claims.run_id,
         workflowSha: String(claims.sha ?? ""),
         receivedAt: now,
       },

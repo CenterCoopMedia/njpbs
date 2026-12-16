@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { checkPluginArchive, readPluginTar } from "../packages/content-core/src/plugin-archive";
 import { pluginContentPolicy, pluginResponseHeaders, type PluginFrameKind } from "../packages/content-core/src/plugin-headers";
 import { acceptPluginReviewResult, manualPluginActivation, newPluginReviewJob, pluginActivation, validatePluginReviewResult,
-  type PluginReviewResult } from "../packages/content-core/src/plugin-review";
+  type PluginAuthorProvider, type PluginReviewResult } from "../packages/content-core/src/plugin-review";
 import { PluginError, type PluginManifest } from "../packages/content-core/src/plugins";
 
 const raw = (name: string) => readFileSync(new URL(`./fixtures/plugins/${name}.json`, import.meta.url), "utf8");
@@ -195,12 +195,19 @@ describe("plugin archive", () => {
 describe("plugin review jobs", () => {
   const now = new Date("2026-12-03T15:00:00Z");
   const job = () => newPluginReviewJob({ id: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
-    baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64) }, now);
-  const result = (patch: Partial<PluginReviewResult> = {}): PluginReviewResult => ({ jobId: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
+    baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64), runId: "9001", authorProvider: "claude" }, now);
+  const result =(patch: Partial<PluginReviewResult> = {}): PluginReviewResult => ({ jobId: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
     baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64), verdict: "pass", blockingFindings: 0, ...patch });
 
   it("opens a job that ends 48 hours later", () => {
-    expect(job()).toMatchObject({ state: "open", createdAt: "2026-12-03T15:00:00.000Z", expiresAt: "2026-12-05T15:00:00.000Z" });
+    expect(job()).toMatchObject({ state: "open", runId: "9001", createdAt: "2026-12-03T15:00:00.000Z", expiresAt: "2026-12-05T15:00:00.000Z" });
+  });
+  it("names the intake run that built the candidate and who wrote the plugin", () => {
+    const open = (runId: string, authorProvider = "claude") => newPluginReviewJob({ id: "job_abcdefghijklmnopqrstu", plugin: "data-hub",
+      baseCommit: "a".repeat(40), commit: "b".repeat(40), digest: "c".repeat(64), runId, authorProvider: authorProvider as PluginAuthorProvider }, now);
+    for (const runId of ["", "0", "12a", "1".repeat(21)]) expect(() => open(runId)).toThrow(/runId/);
+    expect(() => open("9001", "gemini")).toThrow(/authorProvider/);
+    expect(open("9001", "unknown")).toMatchObject({ runId: "9001", authorProvider: "unknown" });
   });
   it("closes the job with the verdict, one time", () => {
     const closed = acceptPluginReviewResult(job(), result(), now);
