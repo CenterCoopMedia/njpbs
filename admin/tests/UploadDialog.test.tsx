@@ -11,6 +11,7 @@ import {
   closedUploadsWaiting,
   hasUnsavedUploadWork,
   resetUploadBatches,
+  subscribeUploadBatches,
   uploadBatchRows,
 } from "../src/lib/upload-batch-store";
 import {
@@ -531,6 +532,61 @@ describe("upload dialog", () => {
       expect(uploadDialogRequest()).not.toBeNull();
       expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
     });
+
+    it("counts the kept video as unsaved work, so reload and sign-out warn until it is removed", async () => {
+      vi.mocked(listMediaSources).mockRejectedValueOnce(new Error("Network unavailable"));
+      const changed = vi.fn();
+      const unsubscribe = subscribeUploadBatches(changed);
+      renderDialog({});
+      act(() => routeChosenFiles([video()]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
+      expect(hasUnsavedUploadWork()).toBe(true);
+      changed.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Remove clip.mp4" }));
+      expect(changed).toHaveBeenCalled();
+      expect(hasUnsavedUploadWork()).toBe(false);
+      unsubscribe();
+    });
+
+    it("keeps a finished upload and its warning in the dialog, and in the shell tray after it closes", async () => {
+      vi.mocked(listMediaSources).mockRejectedValueOnce(new Error("Network unavailable"));
+      vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
+        success: true,
+        asset: { id: "asset-shore", name: "Shore", kind: "image" },
+        reusedDuplicate: true,
+      } as never);
+      const warning = 'shore.png is already in the media library as "Shore".';
+      render(
+        <MemoryRouter>
+          <ShellUploadTray />
+        </MemoryRouter>,
+      );
+      openUploadDialog({});
+      const dialog = render(
+        <MemoryRouter>
+          <UploadDialog request={uploadDialogRequest()!} />
+        </MemoryRouter>,
+      );
+      act(() => routeChosenFiles([image(), video()]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+
+      // The video keeps the dialog open; the image that finished stays listed with its warning.
+      const note = await list.findByText((text) => text.startsWith(warning));
+      expect(within(note.closest("li")!).getByText("shore.png")).toBeVisible();
+      expect(uploadDialogRequest()).not.toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Remove clip.mp4" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+      dialog.unmount();
+      expect(uploadBatchRows()).toEqual([
+        expect.objectContaining({ name: "shore.png", status: "succeeded", message: expect.stringContaining(warning) }),
+      ]);
+      expect(await screen.findByText((text) => text.startsWith(warning))).toBeInTheDocument();
+    });
   });
 
   it("refuses a video in plain words when the browser cannot hold the video queue, and starts the images", async () => {
@@ -631,6 +687,44 @@ describe("upload dialog", () => {
       });
       expect(uploadBatchRows()).toEqual([
         expect.objectContaining({ name: "shore.png", message: expect.stringContaining("could not be saved to it") }),
+      ]);
+    });
+
+    it("save once per reused asset when two files have the same bytes, the later file's details winning", async () => {
+      const updated = { ...existing, credit: "Beach desk", etag: '"shore.2"' };
+      vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
+        success: true,
+        asset: existing,
+        reusedDuplicate: true,
+      } as never);
+      vi.mocked(cmsUpdateMediaMetadata).mockResolvedValue({ success: true, changed: true, asset: updated } as never);
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([image(), new File(["shore"], "shore-copy.png", { type: "image/png" })]));
+      const first = within(await screen.findByRole("group", { name: "Details for shore.png" }));
+      fireEvent.change(first.getByRole("textbox", { name: "Credit" }), { target: { value: "Shore desk" } });
+      fireEvent.click(screen.getByRole("button", { name: /^shore-copy\.png/ }));
+      const second = within(await screen.findByRole("group", { name: "Details for shore-copy.png" }));
+      fireEvent.change(second.getByRole("textbox", { name: "Credit" }), { target: { value: "Beach desk" } });
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      expect(cmsUpdateMediaMetadata).toHaveBeenCalledOnce();
+      expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", existing, { credit: "Beach desk" });
+      expect(onUploaded).toHaveBeenCalledWith([updated], {
+        reused: [
+          { assetId: "asset-shore", fileName: "shore.png", savedDetails: true },
+          { assetId: "asset-shore", fileName: "shore-copy.png", savedDetails: true },
+        ],
+      });
+      expect(uploadBatchRows()).toEqual([
+        expect.objectContaining({
+          name: "shore.png",
+          message: expect.stringContaining(
+            "The credit you entered for it was replaced by the one entered for shore-copy.png.",
+          ),
+        }),
+        expect.objectContaining({ name: "shore-copy.png", message: expect.stringContaining("were saved to it") }),
       ]);
     });
 

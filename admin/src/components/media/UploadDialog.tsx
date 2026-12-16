@@ -43,10 +43,13 @@ import {
   uploadRouterSnapshot,
 } from "../../lib/upload-router";
 import {
+  keepFinishedUploads,
   reloadLibraryForUpload,
   routedLibraryDraftStore,
   setUploadOwnerDirty,
+  subscribeUploadBatches,
   updateUploadRow,
+  uploadBatchRows,
 } from "../../lib/upload-batch-store";
 import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
@@ -291,6 +294,9 @@ export function UploadDialogBody({
   });
   const libraryOwner = useRef(library.owner);
   libraryOwner.current = library.owner;
+  // Uploads can finish while a waiting file keeps the dialog open. Their rows, and any warning on
+  // them, go to the shell tray when it closes; a caller gets its assets back, so only warnings go.
+  useEffect(() => keepFinishedUploads(library.owner, caller ? "notes" : "all"), [library.owner, caller]);
   const [callerBatchDone, setCallerBatchDone] = useState(false);
   const delivered = useRef(false);
   /**
@@ -304,15 +310,21 @@ export function UploadDialogBody({
     delivered.current = true;
     const owner = libraryOwner.current;
     const onUploaded = caller.onUploaded;
-    void Promise.all(
-      done.map((item) =>
-        item.reused ? keepTypedDetails(item, owner, getIdToken) : Promise.resolve({ asset: item.asset!, reuse: null }),
-      ),
-    ).then((results) =>
-      onUploaded(
-        results.map((result) => result.asset),
-        { reused: results.flatMap((result) => (result.reuse ? [result.reuse] : [])) },
-      ),
+    // Files with the same bytes reuse one asset: save its details once and hand it over once.
+    const reusedByAsset = new Map<string, (typeof done)[number][]>();
+    for (const item of done) {
+      if (!item.reused) continue;
+      const group = reusedByAsset.get(item.asset!.id) ?? [];
+      group.push(item);
+      reusedByAsset.set(item.asset!.id, group);
+    }
+    void Promise.all([...reusedByAsset.values()].map((group) => keepTypedDetails(group, owner, getIdToken))).then(
+      (kept) => {
+        const assets = new Map<string, MediaAssetSummary>();
+        for (const item of done) if (!assets.has(item.asset!.id)) assets.set(item.asset!.id, item.asset!);
+        for (const result of kept) assets.set(result.asset.id, result.asset);
+        onUploaded([...assets.values()], { reused: kept.flatMap((result) => result.reuse) });
+      },
     );
   }
   useEffect(() => {
@@ -391,6 +403,9 @@ export function UploadDialogBody({
   const lookupVideos = videoLookup || queueRefused ? router.video : [];
 
   const libraryItems = library.items.filter((item) => item.file && item.status !== "succeeded");
+  // Uploads that finished while the dialog stays open, with the note their tray row carries.
+  const batchRows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
+  const finishedItems = library.items.filter((item) => item.file && item.status === "succeeded");
   const videoRows = video.prepared;
   const waitingVideos = videoSourceId && !queueRefused ? waiting.videos : [];
   const waitingLibrary = libraryAllowed ? waiting.library : [];
@@ -519,6 +534,17 @@ export function UploadDialogBody({
         error: item.status === "failed" ? (item.error ?? undefined) : undefined,
         selection: { kind: "library" as const, id: item.id },
         onRemove: () => library.removeItem(item.id),
+      };
+    }),
+    ...finishedItems.map((item) => {
+      const kind = libraryFileKind(item.file!);
+      const note = batchRows.find((row) => row.owner === library.owner && row.id === item.id)?.message;
+      return {
+        key: `finished-${item.id}`,
+        name: item.file!.name,
+        icon: "check" as const,
+        meta: note ?? `${kind.label} · uploaded to ${kind.destination}`,
+        selection: null,
       };
     }),
     ...waitingLibrary.map((file, index) => {
@@ -824,35 +850,68 @@ export function UploadDialogBody({
  * for it are saved onto that asset through the media metadata save, and its tray row says how
  * that went, so nothing typed is dropped without a word.
  */
+const TYPED_FIELDS = [
+  ["credit", "credit"],
+  ["license", "license"],
+  ["altText", "alt text"],
+] as const;
+
+/**
+ * Saves the details typed for files that all reused one asset, once. Files with the same bytes
+ * share the asset, so their details merge in the order the files were added: a later file's value
+ * replaces an earlier one, and the earlier file's tray row says so.
+ */
 async function keepTypedDetails(
-  item: MediaUploadQueue["items"][number],
+  items: readonly MediaUploadQueue["items"][number][],
   owner: string,
   getIdToken: () => Promise<string>,
-): Promise<{ asset: MediaAssetSummary; reuse: UploadDialogReuse }> {
-  const asset = item.asset!;
-  const fileName = item.file?.name ?? item.name;
+): Promise<{ asset: MediaAssetSummary; reuse: UploadDialogReuse[] }> {
+  const asset = items[0].asset!;
+  const fileName = (item: MediaUploadQueue["items"][number]) => item.file?.name ?? item.name;
+  const merged: Partial<Record<(typeof TYPED_FIELDS)[number][0], { value: string; from: string }>> = {};
+  const replaced = new Map<string, string[]>();
+  for (const item of items) {
+    for (const [field, label] of TYPED_FIELDS) {
+      const value = item[field].trim();
+      if (!value) continue;
+      const earlier = merged[field];
+      if (earlier && earlier.value !== value) {
+        const notes = replaced.get(earlier.from) ?? [];
+        notes.push(`The ${label} you entered for it was replaced by the one entered for ${fileName(item)}.`);
+        replaced.set(earlier.from, notes);
+      }
+      merged[field] = { value, from: item.id };
+    }
+  }
   const typed: UpdateMediaMetadata = {};
-  const credit = item.credit.trim();
-  const license = item.license.trim();
-  const altText = item.altText.trim();
-  if (credit && credit !== (asset.credit ?? "")) typed.credit = credit;
-  if (license && license !== (asset.license ?? "")) typed.license = license;
-  if (altText && altText !== (asset.altText ?? "")) typed.altText = altText;
-  const reuse = (savedDetails: boolean) => ({ assetId: asset.id, fileName, savedDetails });
-  if (Object.keys(typed).length === 0) return { asset, reuse: reuse(true) };
-  const used = `${fileName} is already in the media library as "${asset.name}", so the existing file was used`;
+  for (const [field] of TYPED_FIELDS) {
+    const value = merged[field]?.value;
+    if (value && value !== (asset[field] ?? "")) typed[field] = value;
+  }
+  const reuse = (savedDetails: boolean) =>
+    items.map((item) => ({ assetId: asset.id, fileName: fileName(item), savedDetails }));
+  if (Object.keys(typed).length === 0 && replaced.size === 0) return { asset, reuse: reuse(true) };
+  const tell = (outcome: string, saved?: MediaAssetSummary) => {
+    for (const item of items) {
+      const used = `${fileName(item)} is already in the media library as "${asset.name}", so the existing file was used`;
+      const notes = replaced.get(item.id) ?? [];
+      updateUploadRow(owner, item.id, {
+        message: [`${used}.${outcome}`, ...notes].join(" "),
+        ...(saved ? { asset: saved } : {}),
+      });
+    }
+  };
+  if (Object.keys(typed).length === 0) {
+    tell("");
+    return { asset, reuse: reuse(true) };
+  }
   try {
     const saved = await cmsUpdateMediaMetadata(await getIdToken(), asset, typed);
-    updateUploadRow(owner, item.id, {
-      message: `${used}. The details you entered were saved to it.`,
-      asset: saved.asset,
-    });
+    tell(" The details you entered were saved to it.", saved.asset);
     return { asset: saved.asset, reuse: reuse(true) };
   } catch (error) {
     const reason = error instanceof Error && error.message ? ` ${error.message}` : "";
-    updateUploadRow(owner, item.id, {
-      message: `${used}. The details you entered could not be saved to it.${reason} Add them to the existing file.`,
-    });
+    tell(` The details you entered could not be saved to it.${reason} Add them to the existing file.`);
     return { asset, reuse: reuse(false) };
   }
 }
