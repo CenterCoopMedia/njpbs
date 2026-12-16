@@ -50,18 +50,18 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
 
     await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
     const tray = page.getByRole("region", { name: "Upload progress in the background" });
-    await expect(tray.getByRole("status")).toHaveText("Uploading 1 of 1");
+    await expect(tray.getByRole("status")).toHaveText("0 of 1 done");
     expect(await heading.boundingBox()).toEqual(workspaceBefore);
     await page.screenshot({ path: testInfo.outputPath(`after-${width}.png`) });
 
     // A second video waits for its details review; the tray grows without moving the page.
     await leaveVideosWithTransfers(page, ["council-meeting.mp4"]);
-    await expect(tray.getByRole("status")).toHaveText("Uploading 1 of 2");
+    await expect(tray.getByRole("status")).toHaveText("0 of 2 done");
     expect(await heading.boundingBox()).toEqual(workspaceBefore);
 
     // Narrow screens list the rows in a drawer that opens from the tray.
     const compact = width < 992;
-    if (compact) await tray.getByRole("button", { name: "Open upload details, Uploading 1 of 2" }).click();
+    if (compact) await tray.getByRole("button", { name: "Open upload details, 0 of 2 done" }).click();
     const rows = compact ? page.getByRole("list", { name: "Uploads" }) : tray;
     await expect(rows.getByRole("button", { name: "Pause harbor-interview.mp4" })).toBeEnabled();
     await expect(rows.getByRole("button", { name: "Cancel harbor-interview.mp4" })).toBeEnabled();

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { loadPageFile } from "../../lib/page-file-load";
 import { closeUploadDialog, subscribeUploadDialog, uploadDialogRequest } from "../../lib/upload-dialog-store";
+import { useShell } from "../../routes/ShellContext";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
 
@@ -10,6 +11,7 @@ const UploadDialog = lazy(() => loadPageFile(() => import("./UploadDialog")));
 
 export function ShellUploadDialog() {
   const request = useSyncExternalStore(subscribeUploadDialog, uploadDialogRequest);
+  const Dialog = useShell().uploadDialog ?? UploadDialog;
   if (!request) return null;
   return (
     <PageFileBoundary
@@ -21,7 +23,7 @@ export function ShellUploadDialog() {
       )}
     >
       <Suspense fallback={null}>
-        <UploadDialog request={request} />
+        <Dialog request={request} />
       </Suspense>
     </PageFileBoundary>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { DropOverlay } from "../components/media/DropOverlay";
@@ -9,7 +9,14 @@ import type { MediaCategoryDefinition } from "../lib/functions";
 import { authorizedMediaUploadCategory } from "../lib/media-upload";
 import { keepFailedUpload, newUploadOwner, publishUploadQueue, resetUploadBatches } from "../lib/upload-batch-store";
 import { resetUploadRouter, routeChosenFiles } from "../lib/upload-router";
-import { GALLERY_MEDIA } from "./gallery-media-fixtures";
+import {
+  closeUploadDialog,
+  subscribeUploadDialog,
+  uploadDialogRequest,
+  type UploadDialogRequest,
+} from "../lib/upload-dialog-store";
+import { useShell } from "../routes/ShellContext";
+import { GALLERY_MEDIA, GALLERY_MEDIA_CATEGORIES } from "./gallery-media-fixtures";
 import { useGalleryMediaTransport } from "./gallery-media-transport";
 
 // The tray specimen seeds the real upload store with rows from a closed upload, as the shell sees
@@ -158,4 +165,51 @@ export function MediaDropOverlayGallery() {
       <GalleryDropOverlay blocked />
     </main>
   );
+}
+
+/**
+ * The shell's upload dialog for gallery specimens. The shell's own loader reads the signed-in
+ * session and the category registry, which the gallery does not have, so this one supplies the
+ * gallery's categories and fixture transport to the same frame and body.
+ */
+function GalleryUploadDialog({
+  request,
+  principal,
+  userId,
+}: {
+  request: UploadDialogRequest;
+  principal: Principal;
+  userId: string;
+}) {
+  const getIdToken = useGalleryMediaTransport();
+  const [requestClose, setRequestClose] = useState<() => void>(() => () => closeUploadDialog());
+  const caller = request.caller;
+  const takesVideo = !caller || caller.scope === "video";
+  return (
+    <UploadDialogFrame onCancel={() => requestClose()}>
+      <UploadDialogBody
+        caller={caller}
+        categories={GALLERY_MEDIA_CATEGORIES}
+        canOpenRecycleBin={false}
+        canUploadCategory={(category) => canUploadMedia(principal, category)}
+        defaultCategory={authorizedMediaUploadCategory(principal, GALLERY_MEDIA_CATEGORIES) ?? ""}
+        getIdToken={getIdToken}
+        onCloseRequestChange={setRequestClose}
+        userId={userId}
+        videoSourceId={takesVideo ? (request.videoSourceId ?? "video-library") : null}
+      />
+    </UploadDialogFrame>
+  );
+}
+
+/** ShellData.uploadDialog for a specimen that mounts the real ShellLayout. */
+export function ShellGalleryUploadDialog({ request }: { request: UploadDialogRequest }) {
+  const { principal, user } = useShell();
+  return <GalleryUploadDialog request={request} principal={principal} userId={user.uid} />;
+}
+
+/** For a library specimen without the shell: opens the dialog when its Upload is pressed. */
+export function GalleryUploadDialogHost({ principal, userId }: { principal: Principal; userId: string }) {
+  const request = useSyncExternalStore(subscribeUploadDialog, uploadDialogRequest);
+  return request ? <GalleryUploadDialog request={request} principal={principal} userId={userId} /> : null;
 }

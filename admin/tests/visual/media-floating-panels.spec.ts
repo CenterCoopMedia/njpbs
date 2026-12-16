@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
 
-// #1490 piece 12: at 62rem to 1200px the media library panels float over the results. The
-// upload panel keeps its own top (no in-flow alignment margin), and a card keyboard focus reaches
-// under a panel paints above it.
+// #1490 piece 12: at 62rem to 1200px the media library panels float over the results, and a card
+// keyboard focus reaches under a panel paints above it. Upload no longer opens a panel (piece 11):
+// it opens the upload dialog over the library.
 const records = ["County interview", "Evening report", "Budget hearing", "Shore b-roll", "School board", "Port cranes"].map(
   (name, index) => ({
     id: `video-${index + 1}`, sourceId: "video-library", name, description: "Synthetic video fixture.",
@@ -26,18 +26,19 @@ async function openVideoLibrary(page: Page) {
   await expect(page.getByRole("checkbox", { name: "Select County interview", exact: true })).toBeVisible();
 }
 
-test("1024px upload panel floats at its own top, with no alignment margin", async ({ page }) => {
+test("1024px Upload on Videos opens the upload dialog over the library, inside the viewport", async ({ page }) => {
   await openVideoLibrary(page);
   await page.getByRole("button", { name: "Upload media", exact: true }).click();
-  const panel = page.locator(".source-media-library-layout > .ui-inspector:not([hidden])");
-  await expect(panel).toBeVisible();
-  const placement = await panel.evaluate((element) => ({
-    position: getComputedStyle(element).position,
-    margin: getComputedStyle(element).marginBlockStart,
-    top: Math.round(element.getBoundingClientRect().top),
-    cssTop: Math.round(Number.parseFloat(getComputedStyle(element).top)),
-  }));
-  expect(placement).toEqual({ position: "fixed", margin: "0px", top: placement.cssTop, cssTop: placement.cssTop });
+  const dialog = page.getByRole("dialog", { name: "Upload media", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Videos, images, PDFs and WAV audio. Each file goes to its own tab.")).toBeVisible();
+  await expect(page.locator(".source-media-library-layout > .ui-inspector:not([hidden])")).toHaveCount(0);
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1024);
+  expect(box.y + box.height).toBeLessThanOrEqual(768);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
 });
 
 test("1024px keyboard focus on a card under the details panel stays visible", async ({ page }) => {

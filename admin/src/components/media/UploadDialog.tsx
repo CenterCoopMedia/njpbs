@@ -90,7 +90,7 @@ function plural(count: number, noun: string) {
 export default function UploadDialog({ request }: { request: UploadDialogRequest }) {
   const { user, principal } = useShell();
   const { getIdToken } = useAuth();
-  const { state: categoryRegistry } = useMediaCategories();
+  const { state: categoryRegistry, reload: reloadCategories } = useMediaCategories();
   const caller = request.caller;
   const takesVideo = !caller || caller.scope === "video";
   const [videoSource, setVideoSource] = useState<{ id: string } | "loading" | "unavailable">(
@@ -123,9 +123,18 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
   } else if (categoryRegistry.status === "error") {
     body = (
       <div className="upload-dialog-loading">
+        <h2 id="upload-dialog-title" className="sr-only">
+          Upload media
+        </h2>
         <InlineMessage tone="error" title="Uploads could not open">
-          The media categories could not be loaded. Close this dialog and try again.
+          The media categories could not be loaded. Try again, or close this dialog.
         </InlineMessage>
+        <div className="upload-dialog-loading-actions">
+          <Button onClick={() => closeUploadDialog()}>Close</Button>
+          <Button variant="primary" onClick={reloadCategories}>
+            Try again
+          </Button>
+        </div>
       </div>
     );
   } else {
@@ -657,9 +666,13 @@ export function UploadDialogBody({
                     .filter(Boolean)
                     .join(" · ")}
         </span>
-        <Button disabled={working} onClick={close}>
-          Cancel
-        </Button>
+        {working ? (
+          // A batch that runs while the dialog is open (a file failed its check, or a caller waits)
+          // can be stopped here. Files that did not finish, and their details, stay in the dialog.
+          <Button onClick={library.stop}>Stop upload</Button>
+        ) : (
+          <Button onClick={close}>Cancel</Button>
+        )}
         <Button variant="primary" disabled={blocked || working || started} onClick={start}>
           <Icon name="upload" /> {`Start upload (${plural(readyCount, "file")})`}
         </Button>

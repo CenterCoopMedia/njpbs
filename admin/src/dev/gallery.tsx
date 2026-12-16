@@ -69,7 +69,13 @@ import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
 import { ImageViewerSpecimen } from "./ImageViewerSpecimen";
 import { MediaFullViewerSpecimen } from "./MediaFullViewerSpecimen";
 import { MediaRefinementSpecimen } from "./MediaRefinementSpecimen";
-import { MediaDropOverlayGallery, MediaUploadDialogGallery, MediaUploadTrayGallery } from "./GalleryUploadSpecimens";
+import {
+  GalleryUploadDialogHost,
+  MediaDropOverlayGallery,
+  MediaUploadDialogGallery,
+  MediaUploadTrayGallery,
+  ShellGalleryUploadDialog,
+} from "./GalleryUploadSpecimens";
 import { analyticsFixture } from "./analytics-fixture";
 const loadAnalyticsFixture = async () => analyticsFixture;
 const loadAnalyticsPartial = async () => ({
@@ -1979,6 +1985,7 @@ function BrowsingFamilyShellSpecimen() {
     },
     signOut: () => {},
     navigationShares: [],
+    uploadDialog: ShellGalleryUploadDialog,
   };
   return (
     <ShellProvider value={shell}>
@@ -2339,6 +2346,7 @@ function ShellSpecimen({
     signOut: () => {},
     getIdToken,
     navigationShares,
+    uploadDialog: ShellGalleryUploadDialog,
   };
   return (
     <ShellProvider value={shell}>
@@ -2651,6 +2659,7 @@ function MediaLibraryGallery({
                 saveMetadata={saveGalleryMedia}
               />
               {overlay}
+              <GalleryUploadDialogHost principal={principal} userId="gallery" />
             </>
           ),
         },
@@ -2755,22 +2764,25 @@ function SourceMediaLibraryGallery() {
         {
           path: "*",
           element: (
-            <SourceMediaLibrary
-              principal={superAdmin}
-              userId="gallery"
-              source={{
-                id: "video-library",
-                label: "Video library",
-                description: "Browse private staff videos.",
-                mediaKind: "video",
-                canBrowse: true,
-                canUpload: true,
-                canEditMetadata: true,
-                canReplace: true,
-                canRequestProduction: true,
-              }}
-              getIdToken={async () => "local-gallery-fixture"}
-            />
+            <>
+              <GalleryUploadDialogHost principal={superAdmin} userId="gallery" />
+              <SourceMediaLibrary
+                principal={superAdmin}
+                userId="gallery"
+                source={{
+                  id: "video-library",
+                  label: "Video library",
+                  description: "Browse private staff videos.",
+                  mediaKind: "video",
+                  canBrowse: true,
+                  canUpload: true,
+                  canEditMetadata: true,
+                  canReplace: true,
+                  canRequestProduction: true,
+                }}
+                getIdToken={async () => "local-gallery-fixture"}
+              />
+            </>
           ),
         },
       ],
@@ -2908,22 +2920,25 @@ function AudioLibraryGallery() {
         {
           path: "/media/voiceovers",
           element: (
-            <MediaLibrarySurface
-              audioLibrary
-              principal={editor}
-              userId="gallery-audio"
-              getIdToken={getIdToken}
-              categories={GALLERY_MEDIA_CATEGORIES}
-              loadMedia={async (query, options) =>
-                cmsListMedia(await getIdToken(), query, undefined, {
-                  counts: Boolean(options?.tabCounts),
-                  favorites: Boolean(options?.tabCounts),
-                })
-              }
-              loadCorpus={async () => ({ success: true, records: [], nextCursor: null })}
-              saveMetadata={saveGalleryMedia}
-              deleteMedia={deleteGalleryMedia}
-            />
+            <>
+              <GalleryUploadDialogHost principal={editor} userId="gallery-audio" />
+              <MediaLibrarySurface
+                audioLibrary
+                principal={editor}
+                userId="gallery-audio"
+                getIdToken={getIdToken}
+                categories={GALLERY_MEDIA_CATEGORIES}
+                loadMedia={async (query, options) =>
+                  cmsListMedia(await getIdToken(), query, undefined, {
+                    counts: Boolean(options?.tabCounts),
+                    favorites: Boolean(options?.tabCounts),
+                  })
+                }
+                loadCorpus={async () => ({ success: true, records: [], nextCursor: null })}
+                saveMetadata={saveGalleryMedia}
+                deleteMedia={deleteGalleryMedia}
+              />
+            </>
           ),
         },
       ],

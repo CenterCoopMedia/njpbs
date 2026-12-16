@@ -20,8 +20,12 @@ vi.mock("../src/routes/ShellContext", () => ({
   useShell: () => ({ user: { uid: "staff" }, principal: { uid: "staff", roles: ["admin"] } }),
 }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "token" }) }));
+const categoryLoad = vi.hoisted(() => ({ failed: false, reload: () => {} }));
 vi.mock("../src/lib/use-media-categories", () => ({
-  useMediaCategories: () => ({ state: { status: "ready", categories } }),
+  useMediaCategories: () => ({
+    state: categoryLoad.failed ? { status: "error", categories: [] } : { status: "ready", categories },
+    reload: categoryLoad.reload,
+  }),
 }));
 vi.mock("../src/lib/access", () => ({ canUploadMedia: () => true }));
 vi.mock("../src/lib/media-collections", () => ({
@@ -77,6 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  categoryLoad.failed = false;
   cleanup();
   closeUploadDialog();
   resetUploadRouter();
@@ -266,5 +271,47 @@ describe("upload dialog", () => {
     await waitFor(() =>
       expect(videoTransferReceipts()).toEqual([expect.objectContaining({ fileName: "clip.mp4", asset })]),
     );
+  });
+
+  it("keeps Stop upload working when one file failed its check and the next is uploading", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+      (_token, _file, _metadata, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(new DOMException("The user aborted a request.", "AbortError")), { once: true }),
+        ),
+    );
+    renderDialog();
+    act(() => routeChosenFiles([pdf(), image()]));
+    const tooMany = Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", ");
+    fireEvent.click(await screen.findByRole("button", { name: /^agenda\.pdf/ }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Tags" }), { target: { value: tooMany } });
+    fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(list.getByText("Use 20 tags or fewer.")).toBeVisible();
+    const stop = screen.getByRole("button", { name: "Stop upload" });
+    expect(stop).toBeEnabled();
+    fireEvent.click(stop);
+
+    // Both files stay, each with what stopped it, and the dialog can close again.
+    await waitFor(() => expect(list.getByText("shore.png").closest("li")).toHaveClass("is-error"));
+    expect(list.getByText("Use 20 tags or fewer.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    fireEvent.click(list.getByRole("button", { name: /^agenda\.pdf/ }));
+    expect(screen.getByRole("textbox", { name: "Tags" })).toHaveValue(tooMany);
+    expect(uploadDialogRequest()).not.toBeNull();
+  });
+
+  it("offers Close and Try again when the upload categories cannot load", async () => {
+    categoryLoad.failed = true;
+    const reload = vi.fn();
+    categoryLoad.reload = reload;
+    renderDialog();
+    expect(await screen.findByText("Uploads could not open")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(uploadDialogRequest()).toBeNull();
   });
 });

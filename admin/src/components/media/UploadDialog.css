@@ -38,6 +38,14 @@
   padding: var(--cms-space-5);
 }
 
+.upload-dialog-loading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--cms-space-2);
+  margin-top: var(--cms-space-3);
+}
+
 .upload-dialog-frame[data-dragging] .upload-dialog-drop {
   border-color: var(--cms-brand);
   background: var(--cms-surface-muted);

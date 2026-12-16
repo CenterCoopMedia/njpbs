@@ -1,4 +1,4 @@
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
 import { VideoTransferQueue } from "../src/lib/video-transfer-store";
@@ -148,5 +148,42 @@ describe("video transfer queue lock handoff", () => {
     await waitFor(() => expect(second.getSnapshot().ownsQueue).toBe(true));
     expect(second.getSnapshot().transfers).toEqual([]);
     expect(localStorage.getItem(STORAGE_KEY)).toBe("[]");
+  });
+});
+
+describe("video transfer queue batch", () => {
+  it("starts a reviewed batch and advances approved files as slots open", async () => {
+    let rejectFirst!: (reason: Error) => void;
+    vi.mocked(transferVideo).mockImplementation(({ file, signal, onPhase }) => {
+      onPhase("uploading");
+      if (file.name === "one.mp4") return new Promise((_resolve, reject) => (rejectFirst = reject));
+      return pausedOnAbort(signal);
+    });
+    const onTransferStarted = vi.fn();
+    const queue = new VideoTransferQueue("staff", "video-library");
+    queue.attach({ current: { getIdToken, presentation: "sheet", onTransferStarted } });
+    tabs.push(queue);
+    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
+    queue.addFiles(
+      ["one.mp4", "two.mp4", "three.mp4"].map(
+        (name) => new File(["data"], name, { type: "video/mp4", lastModified: 42 }),
+      ),
+    );
+
+    queue.startPreparedBatch();
+
+    // Two transfers run at once; the third waits for a slot.
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(2));
+    expect(onTransferStarted).toHaveBeenCalledOnce();
+    expect(vi.mocked(startVideoUpload).mock.calls.map((call) => call[2].name)).toEqual(["one.mp4", "two.mp4"]);
+    await act(async () => rejectFirst(new Error("First transfer stopped")));
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(3));
+    expect(onTransferStarted).toHaveBeenCalledOnce();
+    expect(vi.mocked(startVideoUpload).mock.calls.map((call) => call[2].name)).toEqual([
+      "one.mp4",
+      "two.mp4",
+      "three.mp4",
+    ]);
+    expect(queue.getSnapshot().active).toHaveLength(2);
   });
 });

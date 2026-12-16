@@ -1,4 +1,4 @@
-import { expect, shownText, test, type Locator, type Page } from "./fixtures";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 function wav(channels = 1, sampleRate = 48_000, bits = 16) {
@@ -58,18 +58,27 @@ for (const width of [390, 1280]) {
     await details.getByRole("button", { name: "Close details" }).click();
     await expect(grid.getByRole("button", { name: /^Station interview, audio.*favorite$/ })).toBeVisible();
 
+    // Upload opens the shell's upload dialog; a WAV file goes to Audio.
     await page.getByRole("button", { name: "Upload media", exact: true }).click();
-    await page.getByLabel(/Files \(25 MB/).setInputFiles({
+    const dialog = page.getByRole("dialog", { name: "Upload media" });
+    const chooser = page.waitForEvent("filechooser");
+    await dialog.getByRole("button", { name: "Choose files" }).click();
+    await (await chooser).setFiles({
       name: "desk-interview.wav",
       mimeType: "audio/wav",
       buffer: wav(2, 44_100, 24),
     });
-    await expect(page.getByLabel("Alt-text suggestion")).toHaveCount(0);
-    await expect(shownText(page, "You can upload without a license.", { exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    const files = dialog.getByRole("list", { name: "Files to upload" });
+    await expect(files.getByText(/^WAV audio · .* · goes to Audio$/)).toBeVisible();
+    // Audio has no alt text.
+    await expect(dialog.getByRole("textbox", { name: "Alt text" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Start upload (1 file)" }).click();
+    await expect(dialog).toBeHidden();
+    const uploaded = grid.getByRole("button", { name: /^desk-interview\.wav, audio/ });
+    await expect(uploaded).toBeVisible();
+    await uploaded.click();
     details = assetDetails(page, width);
     await expect(details.getByRole("heading", { name: "desk-interview.wav" })).toBeVisible();
-    await expect(grid.getByRole("button", { name: /^desk-interview\.wav, audio/ })).toBeVisible();
     await expect(details.getByLabel("Play desk-interview.wav")).toHaveAttribute("preload", "none");
     await expect(details.getByText("No license entered", { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);
