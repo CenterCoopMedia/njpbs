@@ -1,5 +1,6 @@
 import { connectUploadRouter } from "./upload-batch-store";
 import { splitUploadFiles } from "./upload-destination";
+import { openUploadDialog, type UploadDialogRequest } from "./upload-dialog-store";
 
 type FileHandler = (files: readonly File[]) => void;
 type Listener = () => void;
@@ -9,26 +10,11 @@ let videoHandler: FileHandler | null = null;
 let heldLibrary: readonly File[] = [];
 let heldVideo: readonly File[] = [];
 let rejectedNames: readonly string[] = [];
-let librarySession = false;
-let videoSession = false;
 const listeners = new Set<Listener>();
-let libraryEpoch = 0;
-let snapshot = {
-  library: heldLibrary,
-  video: heldVideo,
-  rejected: rejectedNames,
-  librarySession,
-  videoSession,
-};
+let snapshot = { library: heldLibrary, video: heldVideo, rejected: rejectedNames };
 
 function emit() {
-  snapshot = {
-    library: heldLibrary,
-    video: heldVideo,
-    rejected: rejectedNames,
-    librarySession,
-    videoSession,
-  };
+  snapshot = { library: heldLibrary, video: heldVideo, rejected: rejectedNames };
   for (const listener of listeners) listener();
 }
 
@@ -74,15 +60,13 @@ export function clearRejectedUploads() {
 }
 
 export function finishLibraryUpload() {
-  if (!librarySession && heldLibrary.length === 0) return;
-  librarySession = false;
+  if (heldLibrary.length === 0) return;
   heldLibrary = [];
   emit();
 }
 
 export function finishVideoUpload() {
-  if (!videoSession && heldVideo.length === 0) return;
-  videoSession = false;
+  if (heldVideo.length === 0) return;
   heldVideo = [];
   emit();
 }
@@ -91,24 +75,17 @@ export function resetUploadRouter() {
   heldLibrary = [];
   heldVideo = [];
   rejectedNames = [];
-  librarySession = false;
-  videoSession = false;
   emit();
 }
 
-export function currentLibraryEpoch() {
-  return libraryEpoch;
-}
-
-export function routeChosenFiles(files: Iterable<File>) {
+/** Files from any picker or drop. They wait for the upload dialog, which this opens. */
+export function routeChosenFiles(files: Iterable<File>, request?: UploadDialogRequest) {
   const split = splitUploadFiles(files);
-  if (split.library.length > 0) libraryEpoch += 1;
   let changed = false;
   if (split.library.length > 0) {
     if (libraryHandler) libraryHandler(split.library);
     else {
       heldLibrary = [...heldLibrary, ...split.library];
-      librarySession = true;
       changed = true;
     }
   }
@@ -116,7 +93,6 @@ export function routeChosenFiles(files: Iterable<File>) {
     if (videoHandler) videoHandler(split.video);
     else {
       heldVideo = [...heldVideo, ...split.video];
-      videoSession = true;
       changed = true;
     }
   }
@@ -124,7 +100,9 @@ export function routeChosenFiles(files: Iterable<File>) {
     rejectedNames = [...rejectedNames, ...split.unsupported.map((file) => file.name)];
     changed = true;
   }
-  if (changed) emit();
+  if (!changed) return;
+  emit();
+  openUploadDialog(request);
 }
 
 connectUploadRouter({ holdsLibraryFiles: () => heldLibrary.length > 0, finishLibrary: finishLibraryUpload });

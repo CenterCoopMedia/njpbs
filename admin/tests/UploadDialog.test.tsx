@@ -1,0 +1,440 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
+import { useSyncExternalStore } from "react";
+import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
+import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadDialog";
+import type { MediaCategoryDefinition } from "../src/lib/functions";
+import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
+import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
+import { closedUploadsWaiting, resetUploadBatches, uploadBatchRows } from "../src/lib/upload-batch-store";
+import {
+  closeUploadDialog,
+  openUploadDialog,
+  subscribeUploadDialog,
+  uploadDialogRequest,
+} from "../src/lib/upload-dialog-store";
+import { resetUploadRouter, routeChosenFiles } from "../src/lib/upload-router";
+import { cancelVideoUpload } from "../src/lib/source-media-upload";
+import { videoTransferQueue, videoTransferReceipts } from "../src/lib/video-transfer-store";
+import { installTestLockManager } from "./helpers/web-locks";
+
+const categories = [
+  { id: "news", label: "News", description: "", order: 1, active: true, reserved: false, canUpload: true },
+] as MediaCategoryDefinition[];
+
+vi.mock("../src/routes/ShellContext", () => ({
+  useShell: () => ({ user: { uid: "staff" }, principal: { uid: "staff", roles: ["admin"] } }),
+}));
+vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "token" }) }));
+const categoryLoad = vi.hoisted(() => ({ failed: false, reload: () => {} }));
+vi.mock("../src/lib/use-media-categories", () => ({
+  useMediaCategories: () => ({
+    state: categoryLoad.failed ? { status: "error", categories: [] } : { status: "ready", categories },
+    reload: categoryLoad.reload,
+  }),
+}));
+vi.mock("../src/lib/access", () => ({ canUploadMedia: () => true }));
+vi.mock("../src/lib/media-collections", () => ({
+  listMediaCollections: vi.fn(async () => ({ success: true, collections: [], nextCursor: null, hasMore: false })),
+}));
+vi.mock("../src/lib/media-upload", async (original) => ({
+  ...(await original<typeof import("../src/lib/media-upload")>()),
+  authorizedMediaUploadCategory: () => "news",
+  uploadMediaReusingDuplicates: vi.fn(),
+}));
+vi.mock("../src/lib/source-media-upload", () => ({
+  UploadFileMismatchError: class extends Error {},
+  VideoUploadValidationError: class extends Error {},
+  startVideoUpload: vi.fn(),
+  findVideoUploadSession: vi.fn(),
+  transferVideo: vi.fn(),
+  cancelVideoUpload: vi.fn(async () => ({ success: true, canceled: true })),
+}));
+
+const CALLER_VIDEO_MESSAGE = "Choose an image file. Videos upload from Videos.";
+const image = () => new File(["shore"], "shore.png", { type: "image/png" });
+const video = () => new File(["clip"], "clip.mp4", { type: "video/mp4", lastModified: 42 });
+const emptyVideo = () => new File([], "empty-clip.mp4", { type: "video/mp4" });
+const pdf = () => new File(["%PDF"], "agenda.pdf", { type: "application/pdf" });
+const SAVED_TRANSFERS = "boardwalk-video-transfers:staff:video-library";
+const savedSession = { sessionId: "saved", assetId: "asset", partSize: 4, totalParts: 1, expiresAt: "2026-12-30T00:00:00Z", version: 1 };
+
+function renderDialog(request: Parameters<typeof openUploadDialog>[0] = { videoSourceId: "video-library" }) {
+  openUploadDialog(request);
+  render(
+    <MemoryRouter>
+      <UploadDialog request={uploadDialogRequest()!} />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  installTestLockManager();
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  vi.mocked(startVideoUpload).mockResolvedValue({
+    success: true,
+    upload: { sessionId: "session", assetId: "asset", partSize: 4, totalParts: 1, expiresAt: "2026-12-30T00:00:00Z", version: 1 },
+  });
+  vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
+    onPhase("uploading");
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new DOMException("Paused", "AbortError")));
+    });
+  });
+  vi.mocked(uploadMediaReusingDuplicates).mockImplementation(() => new Promise(() => {}));
+});
+
+afterEach(() => {
+  categoryLoad.failed = false;
+  cleanup();
+  closeUploadDialog();
+  resetUploadRouter();
+  resetUploadBatches();
+  vi.clearAllMocks();
+});
+
+describe("upload dialog", () => {
+  it("lists an image and a video with where each goes, flags an empty file, and starts both once", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([image(), video(), emptyVideo()]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText(/Video · .* · goes to Videos/)).toBeVisible();
+    expect(list.getByText(/Image · .* · goes to Images/)).toBeVisible();
+    expect(
+      await list.findByText("This file is empty (0 bytes). Export it again from the source, then add it."),
+    ).toBeVisible();
+    expect(screen.getByText("2 files ready · 1 needs attention")).toBeVisible();
+    // More than one file: the batch details fold away.
+    expect(screen.getByText("Same details for every file", { selector: "summary" })).toBeVisible();
+
+    const start = screen.getByRole("button", { name: /Start upload \(2 files\)/ });
+    fireEvent.click(start);
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
+    // The dialog closes once the uploads run; progress moves to the shell tray.
+    await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    expect(uploadBatchRows()).toEqual([expect.objectContaining({ name: "shore.png", status: "uploading" })]);
+  });
+
+  it("returns a caller's uploaded image once, closes, and refuses a video", async () => {
+    const onUploaded = vi.fn();
+    const uploaded = { id: "asset-shore", name: "Shore", kind: "image" };
+    let finish: (value: unknown) => void = () => {};
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+      () => new Promise((resolve) => { finish = resolve as (value: unknown) => void; }),
+    );
+    renderDialog({ caller: { scope: "image", onUploaded } });
+    act(() => routeChosenFiles([image(), video()]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText(/clip\.mp4/)).toBeVisible();
+    const refused = list.getByText(/clip\.mp4/).closest("li")!;
+    expect(within(refused).getByText(CALLER_VIDEO_MESSAGE)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: /Start upload \(1 file\)/ }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    expect(transferVideo).not.toHaveBeenCalled();
+    // A caller's dialog stays open until its batch ends, then hands the assets back once.
+    expect(uploadDialogRequest()).not.toBeNull();
+    await act(async () => { finish({ success: true, asset: uploaded }); });
+    await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    expect(onUploaded).toHaveBeenCalledOnce();
+    expect(onUploaded).toHaveBeenCalledWith([expect.objectContaining({ id: "asset-shore" })]);
+  });
+
+  it("says files are preparing and holds Start until their queue lists them", async () => {
+    // The video queue is not this tab's yet, so the chosen video waits for it.
+    const request = installTestLockManager();
+    const grant = request.getMockImplementation()!;
+    let own = () => {};
+    const owned = new Promise<void>((resolve) => (own = resolve));
+    request.mockImplementation((name, options, callback) =>
+      grant(name, options, async (lock) => {
+        await owned;
+        return callback(lock);
+      }),
+    );
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(list.getByText("clip.mp4")).toBeVisible();
+    expect(await screen.findByText("Preparing 1 file…")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Start upload/ })).toBeDisabled();
+
+    await act(async () => own());
+    expect(await screen.findByText("2 files ready")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Start upload \(2 files\)/ })).toBeEnabled();
+  });
+
+  it("names a video without a title as what holds Start", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^clip\.mp4/ }));
+    fireEvent.change(screen.getByDisplayValue("clip"), { target: { value: "" } });
+
+    expect(await screen.findByText("1 file ready · 1 video needs a title")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Start upload/ })).toBeDisabled();
+  });
+
+  it("shows the selected file's details and keeps them per file", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^shore\.png/ }));
+    const titleOf = (name: string) =>
+      within(screen.getByRole("group", { name: `Details for ${name}` })).getByRole("textbox", { name: "Title" });
+    fireEvent.change(titleOf("shore.png"), { target: { value: "Shore at dawn" } });
+    fireEvent.click(screen.getByRole("button", { name: /^clip\.mp4/ }));
+    expect(screen.getByRole("heading", { name: "clip.mp4" })).toBeVisible();
+    expect(titleOf("clip.mp4")).toHaveValue("clip");
+    fireEvent.click(screen.getByRole("button", { name: /^shore\.png/ }));
+    expect(titleOf("shore.png")).toHaveValue("Shore at dawn");
+  });
+
+  it("asks before Cancel discards files that are not uploaded", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([image()]));
+    await screen.findByRole("button", { name: /^shore\.png/ });
+    // One file: no batch details.
+    expect(screen.queryByText("Same details for every file", { selector: "summary" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(uploadDialogRequest()).not.toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Discard files" }));
+    expect(uploadDialogRequest()).toBeNull();
+    expect(uploadMediaReusingDuplicates).not.toHaveBeenCalled();
+  });
+
+  it("closes without a prompt when nothing was added", async () => {
+    renderDialog();
+    await screen.findByText("Choose files to add their details.");
+    expect(screen.getByRole("button", { name: /Start upload/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(uploadDialogRequest()).toBeNull();
+  });
+
+  it("keeps the dialog open with the error when a file's details fail their check before it uploads", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([pdf()]));
+    const tags = await screen.findByRole("textbox", { name: "Tags" });
+    fireEvent.change(tags, { target: { value: Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", ") } });
+    fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText("Use 20 tags or fewer.")).toBeVisible();
+    expect(uploadDialogRequest()).not.toBeNull();
+    expect(uploadMediaReusingDuplicates).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Tags" })).toHaveValue(
+      Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", "),
+    );
+
+    // Fixing the details makes the file ready again.
+    fireEvent.change(screen.getByRole("textbox", { name: "Tags" }), { target: { value: "budget, hearing" } });
+    const start = screen.getByRole("button", { name: /^Start upload \(1 file\)/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+  });
+
+  it("offers a saved video transfer whose file a reload lost: choose the file again, or cancel it", async () => {
+    localStorage.setItem(
+      SAVED_TRANSFERS,
+      JSON.stringify([
+        { id: "kept", name: "kept.mp4", size: 4, lastModified: 42, session: { ...savedSession, sessionId: "kept" } },
+        { id: "gone", name: "gone.mp4", size: 4, lastModified: 42, session: { ...savedSession, sessionId: "gone" } },
+      ]),
+    );
+    renderDialog();
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText("kept.mp4")).toBeVisible();
+    expect(list.getByText("gone.mp4")).toBeVisible();
+    const choose = await screen.findByRole("button", { name: "Choose kept.mp4 again to resume" });
+    await waitFor(() => expect(choose).toBeEnabled());
+
+    const picked = new File(["data"], "kept.mp4", { type: "video/mp4", lastModified: 42 });
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+      Object.defineProperty(this, "files", { configurable: true, value: [picked] });
+      this.dispatchEvent(new Event("change"));
+    });
+    fireEvent.click(choose);
+    click.mockRestore();
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
+    expect(vi.mocked(transferVideo).mock.calls[0]![0].file).toBe(picked);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel gone.mp4" }));
+    await waitFor(() => expect(list.queryByText("gone.mp4")).not.toBeInTheDocument());
+    expect(cancelVideoUpload).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem(SAVED_TRANSFERS)!).map((row: { id: string }) => row.id)).toEqual(["kept"]);
+  });
+
+  it("leaves a shell receipt for a video that finishes while the dialog is open", async () => {
+    const asset = { id: "asset", sourceId: "video-library", name: "clip", viewingCopy: { state: "processing" } };
+    vi.mocked(transferVideo).mockResolvedValueOnce(asset as Awaited<ReturnType<typeof transferVideo>>);
+    renderDialog();
+    act(() => routeChosenFiles([video()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
+    // The dialog view stays attached here, as when staff reopen Upload during a transfer.
+    await waitFor(() =>
+      expect(videoTransferReceipts()).toEqual([expect.objectContaining({ fileName: "clip.mp4", asset })]),
+    );
+  });
+
+  it("keeps Stop upload working when one file failed its check and the next is uploading", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+      (_token, _file, _metadata, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(new DOMException("The user aborted a request.", "AbortError")), { once: true }),
+        ),
+    );
+    renderDialog();
+    act(() => routeChosenFiles([pdf(), image()]));
+    const tooMany = Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", ");
+    fireEvent.click(await screen.findByRole("button", { name: /^agenda\.pdf/ }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Tags" }), { target: { value: tooMany } });
+    fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(list.getByText("Use 20 tags or fewer.")).toBeVisible();
+    const stop = screen.getByRole("button", { name: "Stop upload" });
+    expect(stop).toBeEnabled();
+    fireEvent.click(stop);
+
+    // Both files stay, each with what stopped it, and the dialog can close again.
+    await waitFor(() => expect(list.getByText("shore.png").closest("li")).toHaveClass("is-error"));
+    expect(list.getByText("Use 20 tags or fewer.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    fireEvent.click(list.getByRole("button", { name: /^agenda\.pdf/ }));
+    expect(screen.getByRole("textbox", { name: "Tags" })).toHaveValue(tooMany);
+    expect(uploadDialogRequest()).not.toBeNull();
+  });
+
+  it("offers Close and Try again when the upload categories cannot load", async () => {
+    categoryLoad.failed = true;
+    const reload = vi.fn();
+    categoryLoad.reload = reload;
+    renderDialog();
+    expect(await screen.findByText("Uploads could not open")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(uploadDialogRequest()).toBeNull();
+  });
+
+  it("reloads the library for an upload that lands while a failed file keeps the dialog open", async () => {
+    const asset = { id: "asset-shore", name: "Shore", kind: "image" };
+    vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({ success: true, asset } as never);
+    renderDialog();
+    act(() => routeChosenFiles([pdf(), image()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^agenda\.pdf/ }));
+    const tooMany = Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", ");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Tags" }), { target: { value: tooMany } });
+    expect(closedUploadsWaiting()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    // The library behind the dialog gets the same reload signal as after a closed form's upload.
+    await waitFor(() => expect(closedUploadsWaiting()).toBe(true));
+    expect(uploadDialogRequest()).not.toBeNull();
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(list.getByText("Use 20 tags or fewer.")).toBeVisible();
+  });
+
+  it("returns focus to the Upload control when the control that opened the dialog is gone", () => {
+    const upload = document.createElement("button");
+    upload.setAttribute("aria-label", "Upload media");
+    const review = document.createElement("button");
+    review.textContent = "Review details";
+    document.body.append(upload, review);
+    review.focus();
+    const view = render(
+      <UploadDialogFrame onCancel={() => {}}>
+        <p>Files</p>
+      </UploadDialogFrame>,
+    );
+    // The tray row that opened the dialog leaves when its upload ends.
+    review.remove();
+    view.unmount();
+    expect(upload).toHaveFocus();
+    upload.remove();
+  });
+
+  it("lets a caller start again after its upload fails and the file is edited", async () => {
+    const onUploaded = vi.fn();
+    vi.mocked(uploadMediaReusingDuplicates).mockRejectedValueOnce(new Error("The connection dropped."));
+    renderDialog({ caller: { scope: "image", onUploaded } });
+    act(() => routeChosenFiles([image()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText("The connection dropped.")).toBeVisible();
+    expect(uploadDialogRequest()).not.toBeNull();
+
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(list.getByRole("button", { name: /^shore\.png/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Shore at dawn" } });
+    const start = screen.getByRole("button", { name: /^Start upload \(1 file\)/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(2));
+  });
+
+  it("returns focus to the shell's Uploads tray after Review details from a workspace without Upload", async () => {
+    function ShellDialog() {
+      const request = useSyncExternalStore(subscribeUploadDialog, uploadDialogRequest);
+      return request ? <UploadDialog request={request} /> : null;
+    }
+    render(
+      <MemoryRouter>
+        <main tabIndex={-1}>Settings</main>
+        <ShellUploadTray />
+        <ShellDialog />
+      </MemoryRouter>,
+    );
+    // A video whose details staff have not reviewed waits in the tray, on a workspace with no Upload.
+    const queue = videoTransferQueue("staff", "video-library");
+    const detach = queue.attach({ current: { getIdToken: async () => "token", presentation: "sheet" } });
+    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
+    act(() => queue.addFiles([video()]));
+    act(detach);
+    const review = await screen.findByRole("button", { name: "Review details for clip.mp4" });
+    review.focus();
+    fireEvent.click(review);
+
+    // The dialog takes the row from the tray; starting closes the dialog and the tray lists it again.
+    const start = await screen.findByRole("button", { name: /^Start upload \(1 file\)/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(review).not.toBeInTheDocument();
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Upload progress in the background" })).toHaveFocus(),
+    );
+  });
+
+  it("lets a caller start again after a stopped batch that left a file pending", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+      (_token, _file, _metadata, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")), { once: true }),
+        ),
+    );
+    renderDialog({ caller: { scope: "image", onUploaded: vi.fn() } });
+    const dune = new File(["dune"], "dune.png", { type: "image/png" });
+    act(() => routeChosenFiles([image(), dune]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(2 files\)/ }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Stop upload" }));
+
+    // The stopped file fails; the batch never reached dune.png, which is still waiting.
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    await waitFor(() => expect(list.getByText("shore.png").closest("li")).toHaveClass("is-error"));
+    fireEvent.click(list.getByRole("button", { name: /^shore\.png/ }));
+    const details = screen.getByRole("group", { name: "Details for shore.png" });
+    fireEvent.change(within(details).getByRole("textbox", { name: "Title" }), { target: { value: "Shore at dawn" } });
+    const start = screen.getByRole("button", { name: /^Start upload \(2 files\)/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(2));
+  });
+});

@@ -79,8 +79,6 @@ export interface MediaToolbarProps {
   categoryIds?: readonly string[];
   detailsDirty?: boolean;
   mayUpload?: boolean;
-  uploadOpen?: boolean;
-  uploadDraftCount?: number;
   onUpload?: () => void;
   onPickFiles?: (files: File[]) => void;
   uploadFocusRequest?: number;
@@ -362,9 +360,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
     onUpload,
     result,
     state,
-    uploadDraftCount,
     uploadFocusRequest,
-    uploadOpen = false,
     savedViews,
   } = props;
   const stateRef = useRef(state);
@@ -442,7 +438,6 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
     }),
   ];
   const chips = filterChips(state.query, categoryLabel);
-  const uploadDraftLabel = uploadDraftCount === undefined ? undefined : `Continue upload (${uploadDraftCount})`;
   const configuration: MediaToolbarSurfaceConfiguration = {
     surface: "images",
     search: {
@@ -490,26 +485,23 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       onSortChange: changeSort,
       sort: state.query.sort,
     }),
-    upload:
-      mayUpload && !uploadOpen
-        ? {
-            buttonLabel: uploadDraftLabel ?? "Upload",
-            accessibleLabel: uploadDraftLabel ?? "Upload media",
-            title: detailsDirty
-              ? "Save or discard details first."
-              : uploadDraftLabel
-                ? "Continue this upload with its queued files and details."
-                : props.audioLibrary
-                  ? "Upload WAV audio or videos"
-                  : "Upload images, PDFs, or videos",
-            onUpload: () => onUpload?.(),
-            onFiles: onPickFiles,
-            accept: universalUploadAccept(),
-            multiple: true,
-            focusRequest: uploadFocusRequest,
-            lockedReason: detailsDirty ? "Save or discard details first." : undefined,
-          }
-        : null,
+    upload: mayUpload
+      ? {
+          buttonLabel: "Upload",
+          accessibleLabel: "Upload media",
+          title: detailsDirty
+            ? "Save or discard details first."
+            : props.audioLibrary
+              ? "Upload WAV audio or videos"
+              : "Upload images, PDFs, or videos",
+          onUpload: () => onUpload?.(),
+          onFiles: onPickFiles,
+          accept: universalUploadAccept(),
+          multiple: true,
+          focusRequest: uploadFocusRequest,
+          lockedReason: detailsDirty ? "Save or discard details first." : undefined,
+        }
+      : null,
     moreItems: onSelectPage
       ? [
           {

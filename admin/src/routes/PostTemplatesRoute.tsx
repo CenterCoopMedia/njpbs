@@ -40,7 +40,7 @@ import { PostLeadMediaEditor } from "../components/PostLeadMediaEditor";
 import { PostLeadMediaReview } from "../components/PostLeadMediaReview";
 import { recommendedFieldWarning } from "../lib/field-validation";
 import type { MediaPickerLoader } from "../components/MediaPickerDialog";
-import type { MediaUploader } from "../components/MediaUploadForm";
+import type { MediaUploader } from "../components/media/useMediaUploadQueue";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
   AsyncActionButton,

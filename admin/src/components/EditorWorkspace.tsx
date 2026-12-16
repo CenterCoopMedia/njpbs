@@ -148,7 +148,7 @@ import {
 } from "../../../packages/content-core/src/content-model";
 import type { SavedContentView, SavedContentViewMutation } from "../lib/saved-content-views";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { contentStatusTone, displayContentStatus, livePublishedSourceVersion } from "../lib/content-status";
 
 const ACTIVE_DRAFT_RECONCILE_MS = 250;

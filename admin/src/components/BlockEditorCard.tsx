@@ -27,7 +27,7 @@ import { blockHasSettings } from "../lib/block-settings";
 import type { RemovalPrompt } from "../lib/destructive-actions";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
 import { Button, InlineMessage, Panel } from "./ui/Primitives";

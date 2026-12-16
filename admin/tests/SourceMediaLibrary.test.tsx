@@ -11,7 +11,8 @@ import { installTestLockManager } from "./helpers/web-locks";
 import { cachedPoster, clearMediaSessionCache, invalidateMediaLists } from "../src/lib/media-session-cache";
 import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
-import { videoTransferQueues, videoTransferReceipts } from "../src/lib/video-transfer-store";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import type { VideoTransferReceipt } from "../src/lib/video-transfer-store";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import type { MediaFavoriteRef } from "../src/lib/media-favorites";
 import type { Principal } from "../../packages/content-core/src/rbac";
@@ -30,6 +31,35 @@ const { getIdToken, listFavoriteStates, setFavorite, productionTranscriptReads, 
   productionClipReads: vi.fn(),
   loadSavedViews: vi.fn(),
   mutateSavedViews: vi.fn(),
+}));
+// Finished video uploads reach the page only as transfer receipts. This stand-in lets a test add one.
+const transferStore = vi.hoisted(() => {
+  let receipts: readonly Omit<VideoTransferReceipt, "getIdToken">[] = [];
+  let queues: readonly object[] = [];
+  const listeners = new Set<() => void>();
+  return {
+    receipts: () => receipts,
+    queues: () => queues,
+    setQueues: (next: readonly object[]) => {
+      queues = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    add: (receipt: Omit<VideoTransferReceipt, "getIdToken">) => {
+      receipts = [...receipts.filter(item => item.id !== receipt.id), receipt];
+      for (const listener of listeners) listener();
+    },
+    reset: () => { receipts = []; queues = []; },
+  };
+});
+vi.mock("../src/lib/video-transfer-store", async importOriginal => ({
+  ...(await importOriginal<typeof import("../src/lib/video-transfer-store")>()),
+  subscribeVideoTransfers: transferStore.subscribe,
+  videoTransferReceipts: transferStore.receipts,
+  videoTransferQueues: transferStore.queues,
 }));
 vi.mock("../src/lib/source-media", () => ({ createSourceMediaRead: vi.fn(), deleteSourceMedia: vi.fn(), listBinnedVideoUsage: vi.fn(), listSourceMedia: vi.fn(), restoreBinnedVideo: vi.fn(), updateSourceMediaMetadata: vi.fn() }));
 vi.mock("../src/lib/client-error-reports", async (actual) => ({ ...(await actual<typeof import("../src/lib/client-error-reports")>()), reportClientError: vi.fn() }));
@@ -206,21 +236,6 @@ function videoDropTarget() {
   return target;
 }
 
-async function waitForVideoIntake() {
-  await waitFor(() => expect(document.querySelector(".video-upload-panel")).not.toHaveAttribute("data-disabled"));
-}
-
-async function trayPause(name: string) {
-  const tray = await screen.findByRole("region", { name: "Upload progress" });
-  return within(tray).getByRole("button", { name: `Pause ${name}` });
-}
-
-function startPreparedVideo(name: string) {
-  const sheet = document.querySelector<HTMLElement>(".media-upload-sheet");
-  if (!sheet) throw new Error("The video upload sheet is missing.");
-  fireEvent.click(within(sheet).getByRole("button", { name: `Start upload ${name}` }));
-}
-
 function openVideoFilter(property: "Tag" | "Rights review" | "Uploader") {
   fireEvent.click(screen.getByRole("button", { name: /^Filter(?:, \d+ applied)?$/ }));
   const dialog = screen.getByRole("dialog", { name: "Filter" });
@@ -260,6 +275,8 @@ beforeEach(() => {
   getIdToken.mockResolvedValue("staff-token");
   localStorage.clear();
   resetUploadRouter();
+  closeUploadDialog();
+  transferStore.reset();
   setViewport(1280);
   installTestLockManager();
   vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [asset], nextCursor: null, hasMore: false, total: 1 });
@@ -294,37 +311,6 @@ afterEach(() => {
 });
 
 describe("private video library", () => {
-  it.each([
-    ["returns no video", "This video is no longer available."],
-    ["fails", "This video could not be opened. Try again."],
-  ])("keeps browsing when the original notice lookup %s", async (outcome, message) => {
-    const retiredId = "notice-video";
-    const mediaFeedbackFetch = globalThis.fetch;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (!String(input).endsWith("/cmsSourceMediaOriginal")) return mediaFeedbackFetch(input, init);
-      return new Response(JSON.stringify({
-        success: true,
-        notices: [{ id: "a".repeat(64), assetId: retiredId, sourceId: source.id, name: "Archived master", outcome: "restored" }],
-      }), { headers: { "Content-Type": "application/json" } });
-    }));
-    const list = vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
-      if (query.assetId === retiredId) {
-        if (outcome === "fails") throw new Error("Lookup interrupted");
-        return { success: true, records: [], nextCursor: null, hasMore: false, total: 0 };
-      }
-      return { success: true, records: [asset], nextCursor: null, hasMore: false, total: 1 };
-    });
-    const router = renderLibrary();
-    await screen.findByRole("button", { name: card("News update") });
-    fireEvent.click(await screen.findByRole("button", { name: "Open video" }));
-
-    expect(await screen.findByText(message)).toBeVisible();
-    expect(list).toHaveBeenCalledWith("staff-token", { sourceId: source.id, assetId: retiredId });
-    expect(screen.getByRole("button", { name: card("News update") })).toBeVisible();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(router.state.location.search).toBe("");
-  });
-
   it("uses a list-signed poster in Quick Look without another read", async () => {
     const ready = { ...asset, viewingCopy: { state: "ready" as const } };
     vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [ready], nextCursor: null, hasMore: false, total: 1,
@@ -2007,126 +1993,35 @@ describe("private video library", () => {
     expect(screen.queryByRole("navigation", { name: "Video pages" })).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["Batch title default", "Assignment"],
-    ["Batch description default", "Coverage"],
-    ["Request metadata update for the batch", true],
-  ] as const)("guards unload and navigation when only %s is set", async (label, value) => {
-    const router = createMemoryRouter([
-      { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} /> },
-      { path: "/media/images", element: <h1>Images</h1> },
-    ], { initialEntries: ["/media/videos"] });
-    render(<RouterProvider router={router} />);
-    await waitForVideoIntake();
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    const field = screen.getByLabelText(label);
-    const cleanUnload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(cleanUnload);
-    expect(cleanUnload.defaultPrevented).toBe(false);
-
-    if (typeof value === "string") fireEvent.change(field, { target: { value } });
-    else fireEvent.click(field);
-    expect(startVideoUpload).not.toHaveBeenCalled();
-    const dirtyUnload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(dirtyUnload);
-    expect(dirtyUnload.defaultPrevented).toBe(true);
-
-    await act(async () => { void router.navigate("/media/images"); });
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument());
-    expect(router.state.location.pathname).toBe("/media/videos");
-
-    if (typeof value === "string") {
-      expect(field).toHaveValue(value);
-      fireEvent.change(field, { target: { value: "" } });
-    } else {
-      expect(field).toBeChecked();
-      fireEvent.click(field);
-    }
-    const clearedUnload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(clearedUnload);
-    expect(clearedUnload.defaultPrevented).toBe(false);
-    await act(async () => { await router.navigate("/media/images"); });
-    expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
-  });
-
-  it("keeps a video transfer running when staff leave the video library", async () => {
-    const router = renderLibrary({ ...source, canUpload: true });
-    await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
-    fireEvent.drop(videoDropTarget(), {
-      dataTransfer: { files: [new File(["data"], "news.mp4", { type: "video/mp4", lastModified: 42 })], types: ["Files"] },
-    });
-    startPreparedVideo("news.mp4");
-    expect(await trayPause("news.mp4")).toBeEnabled();
-
-    const unload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(unload);
-    expect(unload.defaultPrevented).toBe(true);
-
-    await act(async () => { void router.navigate("/away"); });
-    expect(await screen.findByRole("heading", { name: "Away" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
-    expect(vi.mocked(transferVideo).mock.calls[0][0].signal.aborted).toBe(false);
-    const [queue] = videoTransferQueues();
-    expect(queue.panelOpen).toBe(false);
-    expect(queue.getSnapshot().active).toHaveLength(1);
-  });
-
-  it("opens one video upload sheet from the toolbar, shortcut, and shared drop target", async () => {
+  it("opens the upload dialog for this source from the toolbar and the shortcut, and routes a drop to it", async () => {
     renderLibrary({ ...source, canUpload: true });
     const cardControl = await screen.findByRole("button", { name: card("News update") });
-    const sheet = document.querySelector<HTMLElement>(".media-upload-sheet");
-    if (!sheet) throw new Error("The video upload sheet is missing.");
-    expect(sheet).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    expect(sheet).not.toHaveAttribute("hidden");
-    expect(within(sheet).getByRole("heading", { name: "Upload to Video library" })).toBeInTheDocument();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close upload" }));
-    expect(sheet).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toEqual({ videoSourceId: "video-library" });
+    act(() => closeUploadDialog());
 
     fireEvent.keyDown(videoSearch(), { key: "u", metaKey: true });
-    expect(sheet).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toBeNull();
     fireEvent.keyDown(cardControl, { key: "u", metaKey: true });
-    expect(sheet).not.toHaveAttribute("hidden");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close upload" }));
+    expect(uploadDialogRequest()).toEqual({ videoSourceId: "video-library" });
+    act(() => closeUploadDialog());
 
-    await waitForVideoIntake();
     fireEvent.drop(videoDropTarget(), {
       dataTransfer: { files: [new File(["video"], "studio.mp4", { type: "video/mp4", lastModified: 42 })], types: ["Files"] },
     });
-    expect(sheet).not.toHaveAttribute("hidden");
-    expect(within(sheet).getByText("studio.mp4")).toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({ videoSourceId: "video-library" });
+    expect(uploadRouterSnapshot().video.map(file => file.name)).toEqual(["studio.mp4"]);
     expect(startVideoUpload).not.toHaveBeenCalled();
-    // The open sheet already lists the queue, so the page shows no second copy in the tray.
+    // The page keeps no upload surface of its own.
+    expect(screen.queryByRole("complementary", { name: "Upload media" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Upload progress" })).not.toBeInTheDocument();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close upload" }));
-    const review = within(screen.getByRole("region", { name: "Upload progress" }))
-      .getByRole("button", { name: "Review details for studio.mp4" });
-    expect(review).toBeEnabled();
-    // Opening the sheet from the tray removes the tray; closing the sheet returns focus to it.
-    review.focus();
-    fireEvent.click(review);
-    expect(sheet).not.toHaveAttribute("hidden");
-    expect(screen.queryByRole("region", { name: "Upload progress" })).not.toBeInTheDocument();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close upload" }));
-    await waitFor(() => expect(screen.getByRole("region", { name: "Upload progress" })).toContainElement(document.activeElement as HTMLElement));
-    // The upload shortcut from a tray control also returns focus to the tray.
-    const trayControl = within(screen.getByRole("region", { name: "Upload progress" }))
-      .getByRole("button", { name: "Review details for studio.mp4" });
-    trayControl.focus();
-    fireEvent.keyDown(trayControl, { key: "u", metaKey: true });
-    expect(sheet).not.toHaveAttribute("hidden");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close upload" }));
-    await waitFor(() => expect(screen.getByRole("region", { name: "Upload progress" })).toContainElement(document.activeElement as HTMLElement));
   });
 
   it("routes a video dropped on the library toolbar instead of letting the browser open it", async () => {
     renderLibrary({ ...source, canUpload: true });
     await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
     const toolbar = screen.getByRole("toolbar", { name: "Library controls" });
     const file = new File(["video"], "toolbar.mp4", { type: "video/mp4", lastModified: 42 });
     const dragOverTransfer = { types: ["Files"], dropEffect: "none" };
@@ -2143,42 +2038,9 @@ describe("private video library", () => {
     expect(dragOver.defaultPrevented).toBe(true);
     expect(dragOverTransfer.dropEffect).toBe("copy");
     expect(drop.defaultPrevented).toBe(true);
-    const sheet = screen.getByRole("complementary", { name: "Upload media" });
-    expect(sheet).toBeVisible();
-    expect(within(sheet).getByText("toolbar.mp4")).toBeInTheDocument();
+    expect(uploadDialogRequest()).toEqual({ videoSourceId: "video-library" });
+    expect(uploadRouterSnapshot().video).toEqual([file]);
     expect(startVideoUpload).not.toHaveBeenCalled();
-  });
-
-  it("reviews video details before upload and returns control to the library while it runs", async () => {
-    renderLibrary({ ...source, canUpload: true });
-    const cardControl = await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    const sheet = screen.getByRole("complementary", { name: "Upload media" });
-    const panel = within(sheet).getByRole("region", { name: "Video transfers" });
-    const dataTransfer = { files: [new File(["video"], "sheet.mp4", { type: "video/mp4" })], types: ["Files"], dropEffect: "none" };
-
-    expect(fireEvent.dragOver(panel, { dataTransfer })).toBe(false);
-    expect(dataTransfer.dropEffect).toBe("copy");
-    expect(fireEvent.drop(panel, { dataTransfer })).toBe(false);
-    expect(startVideoUpload).not.toHaveBeenCalled();
-    fireEvent.change(within(sheet).getByRole("textbox", { name: "Title" }), {
-      target: { value: "Field interview" },
-    });
-    startPreparedVideo("sheet.mp4");
-
-    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
-    expect(startVideoUpload).toHaveBeenCalledWith(
-      expect.any(Function),
-      "video-library",
-      expect.objectContaining({ name: "sheet.mp4" }),
-      expect.objectContaining({ name: "Field interview", rightsStatus: "pending" }),
-      expect.objectContaining({ requestId: expect.any(String) }),
-    );
-    expect(sheet).toHaveAttribute("hidden");
-    expect(cardControl).toBeEnabled();
-    fireEvent.click(cardControl);
-    expect(await screen.findByRole("dialog", { name: "News update" })).toBeInTheDocument();
   });
 
   it("explains why upload is locked while video details or Quick Look is open", async () => {
@@ -2189,7 +2051,7 @@ describe("private video library", () => {
     expect(upload).toHaveAttribute("aria-disabled", "true");
     expect(upload).toHaveAccessibleDescription("Close video details first.");
     fireEvent.keyDown(window, { key: "u", metaKey: true });
-    expect(document.querySelector(".media-upload-sheet")).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toBeNull();
     const closePreview = within(details).getAllByRole("button", { name: "Close" })
       .find(button => button.getAttribute("aria-label") === "Close");
     if (!closePreview) throw new Error("The video preview has no Close control.");
@@ -2204,34 +2066,29 @@ describe("private video library", () => {
   });
 
   it("keeps blocked Ctrl+U in the media page and focuses the reason", async () => {
-    const router = createMemoryRouter([{ path: "/media", element: <SourceMediaLibrary
-      principal={usersViewer} userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} routedLibraryActive /> }],
-    { initialEntries: ["/media"] });
-    render(<RouterProvider router={router} />);
-    const upload = await screen.findByRole("button", { name: "Upload media" });
-    expect(upload).toHaveAccessibleDescription("Finish the current Images upload first.");
+    renderLibrary({ ...source, canUpload: true, canEditMetadata: true });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select News update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit selected" }));
+    const upload = screen.getByRole("button", { name: "Upload media" });
+    expect(upload).toHaveAccessibleDescription("Finish the current bulk edit first.");
     const blockedShortcut = new KeyboardEvent("keydown", { key: "u", ctrlKey: true, bubbles: true, cancelable: true });
 
     window.dispatchEvent(blockedShortcut);
 
     expect(blockedShortcut.defaultPrevented).toBe(true);
     await waitFor(() => expect(upload).toHaveFocus());
-    expect(document.querySelector(".media-upload-sheet")).toHaveAttribute("hidden");
+    expect(uploadDialogRequest()).toBeNull();
   });
 
-  it("routes an image-only drop without opening the video sheet", async () => {
+  it("routes an image-only drop to the upload dialog without a video transfer", async () => {
     renderLibrary({ ...source, canUpload: true });
     await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
-    const sheet = document.querySelector<HTMLElement>(".media-upload-sheet");
-    if (!sheet) throw new Error("The video upload sheet is missing.");
 
     fireEvent.drop(videoDropTarget(), {
       dataTransfer: { files: [new File(["image"], "still.png", { type: "image/png" })], types: ["Files"] },
     });
 
-    expect(sheet).toHaveAttribute("hidden");
-    expect(uploadRouterSnapshot().librarySession).toBe(true);
+    expect(uploadDialogRequest()).toEqual({ videoSourceId: "video-library" });
     expect(uploadRouterSnapshot().library.map(file => file.name)).toEqual(["still.png"]);
     expect(transferVideo).not.toHaveBeenCalled();
   });
@@ -2247,7 +2104,6 @@ describe("private video library", () => {
     const router = createMemoryRouter([{ path: "/media", element: <PermissionHarness /> }], { initialEntries: ["/media"] });
     render(<RouterProvider router={router} />);
     await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
     fireEvent.dragEnter(videoDropTarget(), { dataTransfer: { files: [], types: ["Files"] } });
     expect(screen.getByText("Drop to upload to Video library")).toBeInTheDocument();
 
@@ -2272,130 +2128,118 @@ describe("private video library", () => {
     expect(blockedDragOverTransfer.dropEffect).toBe("none");
     expect(blockedDrop.defaultPrevented).toBe(true);
     expect(uploadRouterSnapshot().video).toEqual([]);
+    expect(uploadDialogRequest()).toBeNull();
     expect(transferVideo).not.toHaveBeenCalled();
   });
 
-  it("opens a full saved video queue even though it cannot accept another file", async () => {
-    localStorage.setItem("boardwalk-video-transfers:staff:video-library", JSON.stringify(
-      Array.from({ length: 20 }, (_, index) => ({ id: `saved-${index}`, name: `saved-${index}.mp4`, size: 4, lastModified: 42 })),
-    ));
-    renderLibrary({ ...source, canUpload: true });
-    await screen.findByRole("button", { name: card("News update") });
-    const upload = screen.getByRole("button", { name: "Upload media" });
-    expect(upload).not.toHaveAttribute("aria-disabled");
-
-    fireEvent.click(upload);
-
-    const sheet = screen.getByRole("complementary", { name: "Upload media" });
-    expect(within(sheet).getByText("saved-0.mp4")).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Upload media" })).toBeDisabled();
-    expect(screen.queryByRole("region", { name: "Upload progress" })).not.toBeInTheDocument();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close upload" }));
-    expect(screen.getByRole("region", { name: "Upload progress" })).toHaveTextContent("20 video transfers");
-  });
-
-  it("keeps the transfer owner mounted when its sheet closes and projects its actions into the tray", async () => {
-    renderLibrary({ ...source, canUpload: true });
-    await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
-    fireEvent.drop(videoDropTarget(), {
-      dataTransfer: { files: [new File(["video"], "active.mp4", { type: "video/mp4", lastModified: 42 })], types: ["Files"] },
-    });
-    const sheet = await screen.findByRole("complementary", { name: "Upload media" });
-    const panel = sheet.querySelector(".video-upload-panel");
-    startPreparedVideo("active.mp4");
-    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
-    const firstSignal = vi.mocked(transferVideo).mock.calls[0][0].signal;
-
-    expect(sheet).toHaveAttribute("hidden");
-    expect(sheet.querySelector(".video-upload-panel")).toBe(panel);
-    expect(firstSignal.aborted).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    expect(sheet).not.toHaveAttribute("hidden");
-    expect(screen.getByRole("grid", { name: "Videos" })).not.toHaveAttribute("inert");
-    fireEvent.click(screen.getByRole("button", { name: card("News update") }));
-    const details = await screen.findByRole("complementary", { name: "Video details" });
-    expect(within(details).getByRole("heading", { name: "News update" })).toBeInTheDocument();
-    expect(sheet).toHaveAttribute("hidden");
-    expect(firstSignal.aborted).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    const tray = screen.getByRole("region", { name: "Upload progress" });
-    expect(fireEvent.drop(tray, { dataTransfer: { files: [new File(["video"], "tray-drop.mp4", { type: "video/mp4" })], types: ["Files"] } })).toBe(false);
-    expect(within(tray).queryByText("tray-drop.mp4")).not.toBeInTheDocument();
-    expect(transferVideo).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(tray).getByRole("button", { name: "Pause active.mp4" }));
-    await waitFor(() => expect(within(tray).getByRole("button", { name: "Resume active.mp4" })).toBeEnabled());
-    expect(firstSignal.aborted).toBe(true);
-
-    fireEvent.click(within(tray).getByRole("button", { name: "Resume active.mp4" }));
-    await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(2));
-    fireEvent.click(within(tray).getByRole("button", { name: "Cancel active.mp4" }));
-    await waitFor(() => expect(within(tray).queryByText("active.mp4")).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Upload media" })).toHaveFocus());
-  });
-
-  it("announces the final completed transfer after its tray disappears", async () => {
-    let completeTransfer: (asset: SourceMediaAssetSummary) => void = () => undefined;
-    vi.mocked(transferVideo).mockImplementation(({ onPhase }) => {
-      onPhase("uploading");
-      return new Promise(resolve => { completeTransfer = resolve; });
-    });
-    const router = createMemoryRouter([{ path: "/media", element: <SuccessNoticeProvider routeKey="media"><SourceMediaLibrary
-      principal={usersViewer} userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} />
-    </SuccessNoticeProvider> }], { initialEntries: ["/media"] });
-    render(<RouterProvider router={router} />);
-    await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
-    fireEvent.drop(videoDropTarget(), {
-      dataTransfer: { files: [new File(["video"], "final.mp4", { type: "video/mp4" })], types: ["Files"] },
-    });
-    startPreparedVideo("final.mp4");
-    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
-
-    await act(async () => completeTransfer({
-      id: "final", sourceId: source.id, name: "final.mp4", viewingCopy: { state: "processing" },
-    } as SourceMediaAssetSummary));
-
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Upload progress" })).not.toBeInTheDocument());
-    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent("final.mp4 uploaded. Its viewing copy is processing.");
-  });
-
-  it.each([1280, 390])("adds no local mocked library request for video sheet open or intake at %ipx", async (width) => {
+  it.each([1280, 390])("adds no local mocked library request for upload dialog open or a drop at %ipx", async (width) => {
     setViewport(width);
     renderLibrary({ ...source, canUpload: true });
     await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
     const requestCount = vi.mocked(listSourceMedia).mock.calls.length;
     expect(requestCount).toBe(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close upload" }));
+    act(() => closeUploadDialog());
     fireEvent.drop(videoDropTarget(), {
       dataTransfer: { files: [new File(["video"], `request-${width}.mp4`, { type: "video/mp4" })], types: ["Files"] },
     });
-    startPreparedVideo(`request-${width}.mp4`);
 
-    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
+    expect(uploadRouterSnapshot().video.map(file => file.name)).toEqual([`request-${width}.mp4`]);
     expect(listSourceMedia).toHaveBeenCalledTimes(requestCount);
     expect(createSourceMediaRead).not.toHaveBeenCalled();
   });
 
-  it("moves to another media tab without asking while a video transfer runs", async () => {
-    const router = createMemoryRouter([
-      { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} /> },
-      { path: "/media/images", element: <h1>Images</h1> },
-    ], { initialEntries: ["/media/videos"] });
-    render(<RouterProvider router={router} />);
-    await waitForVideoIntake();
-    fireEvent.drop(videoDropTarget(), {
-      dataTransfer: { files: [new File(["data"], "news.mp4", { type: "video/mp4", lastModified: 42 })], types: ["Files"] },
-    });
-    startPreparedVideo("news.mp4");
-    expect(await trayPause("news.mp4")).toBeEnabled();
+  it("reloads the list in place once when a video upload lands in this source", async () => {
+    const router = renderLibrary({ ...source, canUpload: true }, "/media?tag=newsroom");
+    await screen.findByRole("button", { name: card("News update") });
+    const requestCount = vi.mocked(listSourceMedia).mock.calls.length;
+    const search = router.state.location.search;
 
-    await act(async () => { await router.navigate("/media/images"); });
-    expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
+    act(() => transferStore.add({ id: "other-source", fileName: "other.mp4", sourceId: "spotlight", asset: asset as never }));
+    act(() => transferStore.add({ id: "failed", fileName: "failed.mp4", sourceId: "video-library", error: "The upload failed." }));
+    expect(listSourceMedia).toHaveBeenCalledTimes(requestCount);
+
+    act(() => transferStore.add({ id: "landed", fileName: "news.mp4", sourceId: "video-library", asset: asset as never }));
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(requestCount + 1));
+    expect(vi.mocked(listSourceMedia).mock.lastCall?.[1]).toEqual(expect.objectContaining({ tag: "newsroom" }));
+    // A processing poll that updates the same receipt is not a second upload.
+    act(() => transferStore.add({ id: "landed", fileName: "news.mp4", sourceId: "video-library", asset: asset as never }));
+    expect(router.state.location.search).toBe(search);
+    await screen.findByRole("button", { name: card("News update") });
+    expect(listSourceMedia).toHaveBeenCalledTimes(requestCount + 1);
+  });
+
+  it("shows this source's running and queued uploads as the first cards until they finish", async () => {
+    renderLibrary({ ...source, canUpload: true });
+    await screen.findByRole("button", { name: card("News update") });
+    const queue = (sourceId: string, bytes: number) => ({
+      key: `staff:${sourceId}`,
+      sourceId,
+      getSnapshot: () => ({
+        transfers: [
+          { id: "a", name: "storm.mp4", size: 200, lastModified: 1 },
+          { id: "b", name: "pier.mp4", size: 100, lastModified: 1, queued: true },
+          { id: "c", name: "draft.mp4", size: 100, lastModified: 1 },
+        ],
+        states: { a: { phase: "uploading", bytes } },
+        active: ["a"],
+        cancelingIds: [],
+      }),
+    });
+
+    act(() => transferStore.setQueues([queue("spotlight", 50), queue("video-library", 128)]));
+    const uploads = screen.getByRole("row", { name: "Uploads in progress" });
+    expect(within(uploads).getByText("New uploads appear first while they process.")).toBeInTheDocument();
+    expect(within(uploads).getByRole("progressbar", { name: "storm.mp4 upload progress" })).toHaveAttribute("value", "64");
+    expect(within(uploads).getByText("Uploading 64%")).toBeInTheDocument();
+    expect(within(uploads).getByText("Waiting to upload")).toBeInTheDocument();
+    // Another source's upload and a file still waiting for its details are not cards.
+    expect(within(uploads).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["storm.mp4", "pier.mp4"]);
+    // The cards come before the videos and hold no control, so selection and the viewer skip them.
+    const grid = screen.getByRole("grid", { name: "Videos" });
+    expect(grid.firstElementChild).toBe(uploads);
+    expect(within(uploads).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(uploads).queryByRole("checkbox")).not.toBeInTheDocument();
+
+    // A landed video keeps its card, marked Uploaded, until the reload that brings it lands.
+    let finishList: (value: Awaited<ReturnType<typeof listSourceMedia>>) => void = () => {};
+    vi.mocked(listSourceMedia).mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }));
+    const requests = vi.mocked(listSourceMedia).mock.calls.length;
+    act(() => {
+      transferStore.setQueues([]);
+      transferStore.add({ id: "a", fileName: "storm.mp4", sourceId: "video-library", asset: asset as never });
+    });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(requests + 1));
+    // The reload runs in the background: the grid stays.
+    expect(screen.getByRole("grid", { name: "Videos" })).toBeInTheDocument();
+    const held = screen.getByRole("row", { name: "Uploads in progress" });
+    expect(within(held).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["storm.mp4"]);
+    expect(within(held).getByText("Uploaded")).toBeInTheDocument();
+    await act(async () => {
+      finishList({ success: true, records: [asset], nextCursor: null, hasMore: false, total: 1 } as never);
+    });
+    await waitFor(() => expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: card("News update") })).toBeInTheDocument();
+  });
+
+  it("shows upload cards above the empty state of an empty video library", async () => {
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [], nextCursor: null, hasMore: false, total: 0 });
+    renderLibrary({ ...source, canUpload: true });
+    await screen.findByText("No videos found");
+    act(() => transferStore.setQueues([{
+      key: "staff:video-library",
+      sourceId: "video-library",
+      getSnapshot: () => ({
+        transfers: [{ id: "a", name: "first.mp4", size: 100, lastModified: 1 }],
+        states: { a: { phase: "uploading", bytes: 10 } },
+        active: ["a"],
+        cancelingIds: [],
+      }),
+    }]));
+    const uploads = screen.getByRole("row", { name: "Uploads in progress" });
+    expect(within(uploads).getByText("Uploading 10%")).toBeInTheDocument();
+    expect(uploads.compareDocumentPosition(screen.getByText("No videos found")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("opens the recycle bin without stopping a routed video", async () => {
@@ -2413,31 +2257,6 @@ describe("private video library", () => {
     expect(await screen.findByRole("heading", { name: "Recycle bin" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
     expect(onDiscardVideo).not.toHaveBeenCalled();
-  });
-
-  it("keeps the result of a video transfer that finishes after staff leave Videos", async () => {
-    let finishTransfer!: (value: SourceMediaAssetSummary) => void;
-    vi.mocked(transferVideo).mockReturnValue(new Promise(resolve => { finishTransfer = resolve; }));
-    const router = createMemoryRouter([
-      { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} /> },
-      { path: "/media/images", element: <h1>Images</h1> },
-    ], { initialEntries: ["/media/videos"] });
-    render(<RouterProvider router={router} />);
-    await waitForVideoIntake();
-    fireEvent.drop(videoDropTarget(), {
-      dataTransfer: { files: [new File(["data"], "news.mp4", { type: "video/mp4", lastModified: 42 })], types: ["Files"] },
-    });
-    startPreparedVideo("news.mp4");
-    expect(await trayPause("news.mp4")).toBeEnabled();
-
-    await act(async () => { await router.navigate("/media/images"); });
-    expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
-    await act(async () => { finishTransfer(asset); });
-    await waitFor(() => expect(videoTransferReceipts()).toEqual([
-      expect.objectContaining({ fileName: "news.mp4", asset: expect.objectContaining({ id: asset.id }) }),
-    ]));
-    // Nothing is left to transfer, so the queue ended and freed the lock.
-    expect(videoTransferQueues()).toEqual([]);
   });
 });
 
@@ -2539,40 +2358,6 @@ describe("video library organization", () => {
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
       sourceId: "video-library", q: "News report", limit: 24, posters: true,
     });
-  });
-
-  it("lets staff change video filters and search while a transfer is active", async () => {
-    const router = renderLibrary({ ...source, canUpload: true });
-    await screen.findByRole("button", { name: card("News update") });
-    await waitForVideoIntake();
-    fireEvent.drop(videoDropTarget(), {
-      dataTransfer: { files: [new File(["data"], "news.mp4", { type: "video/mp4", lastModified: 42 })], types: ["Files"] },
-    });
-    startPreparedVideo("news.mp4");
-    expect(await trayPause("news.mp4")).toBeEnabled();
-    chooseVideoFilter("Rights review", "Needs review");
-    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "", limit: 24, rightsStatus: "pending", posters: true,
-    }));
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
-
-    expect(videoSearch()).toBeEnabled();
-    fireEvent.change(videoSearch(), { target: { value: "News" } });
-    fireEvent.submit(screen.getByRole("search", { name: "Video search" }));
-    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News", limit: 24, rightsStatus: "pending", posters: true,
-    }));
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
-
-    // Back and Forward do not ask: the transfer keeps running either way.
-    await act(async () => { void router.navigate(-1); });
-    await waitFor(() => expect(router.state.location.search).not.toContain("q=News"));
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
-    expect(await trayPause("news.mp4")).toBeEnabled();
-    await act(async () => { void router.navigate(1); });
-    await waitFor(() => expect(router.state.location.search).toContain("q=News"));
-    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
-    expect(await trayPause("news.mp4")).toBeEnabled();
   });
 
   it("restores a direct URL and follows Back and Forward across structured filters", async () => {

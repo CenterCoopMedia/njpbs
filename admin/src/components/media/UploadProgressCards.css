@@ -1,0 +1,34 @@
+/* Uploads in progress: the grid's first cards, with the hint on its own line above them. */
+.media-upload-cards-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
+.media-upload-card .media-tile-status progress {
+  flex: 1 1 100%;
+  width: 100%;
+  height: 4px;
+  accent-color: var(--cms-brand);
+}
+
+.media-upload-card .media-tile-name {
+  overflow-wrap: anywhere;
+}
+
+/* The list layout: one row per upload, without the placeholder picture. */
+.media-grid[data-layout="list"] .media-upload-cards-hint {
+  padding: var(--cms-space-2) var(--cms-space-3);
+  border-bottom: var(--cms-border-width) solid var(--cms-line);
+}
+
+.media-grid[data-layout="list"] .media-upload-card {
+  border: 0;
+  border-bottom: var(--cms-border-width) solid var(--cms-line);
+  border-radius: 0;
+}
+
+.media-grid[data-layout="list"] .media-upload-card .media-tile-thumb {
+  display: none;
+}

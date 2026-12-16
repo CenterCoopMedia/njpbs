@@ -148,7 +148,7 @@ describe("upload batch store", () => {
 
   it("ends a routed session when its form closes clean, unless the form opens again at once", async () => {
     routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]);
-    expect(uploadRouterSnapshot().librarySession).toBe(true);
+    expect(uploadRouterSnapshot().library.map((file) => file.name)).toEqual(["routed.png"]);
     setRoutedLibraryFiles(uploadRouterSnapshot().library);
     routedLibraryDraftStore.claim();
 
@@ -160,6 +160,6 @@ describe("upload batch store", () => {
     routedLibraryDraftStore.release(null);
     await Promise.resolve();
     expect(routedLibraryFiles()).toBeNull();
-    expect(uploadRouterSnapshot().librarySession).toBe(false);
+    expect(uploadRouterSnapshot().library).toEqual([]);
   });
 });

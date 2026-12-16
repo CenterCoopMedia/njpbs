@@ -82,7 +82,7 @@ import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { Icon } from "./ui/Icon";
 import { ActionControl } from "./ui/ActionControl";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { readLayoutDisclosure, writeLayoutDisclosure } from "../lib/layout-preferences";
 import { deferEditor } from "./DeferredEditor";
 import { WorkspaceActions, WorkspaceSecondaryActions } from "./WorkspaceActions";

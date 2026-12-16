@@ -23,13 +23,13 @@ import {
   type MediaCategoryDefinition,
 } from "../lib/functions";
 import { ActionControl } from "./ui/ActionControl";
+import { MediaUploadForm } from "./MediaUploadForm";
 import {
-  MediaUploadForm,
   partialUploadReceipt,
   type MediaUploadBatchReceipt,
   type MediaUploadBatchReuse,
   type MediaUploader,
-} from "./MediaUploadForm";
+} from "./media/useMediaUploadQueue";
 import { Button, EmptyState, InlineMessage } from "./ui/Primitives";
 import { mediaEmptyMessage } from "../lib/media-filters";
 import { LoadingIndicator, Spinner } from "./ui/LoadingIndicator";

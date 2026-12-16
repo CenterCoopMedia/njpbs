@@ -191,14 +191,10 @@
 }
 
 /* Deterministic local gallery hosts for the shared upload parts. */
-.media-upload-gallery-canvas,
-.media-upload-gallery-form {
+.media-upload-gallery-canvas {
   display: grid;
   gap: var(--cms-space-4);
   min-width: 0;
-}
-
-.media-upload-gallery-canvas {
   min-height: 24rem;
   padding: var(--cms-space-6);
 }
@@ -212,24 +208,6 @@
 
 .media-upload-gallery-results span {
   color: var(--cms-ink-muted);
-}
-
-.media-upload-gallery-form {
-  padding: var(--cms-space-4);
-}
-
-.media-upload-gallery-form label {
-  display: grid;
-  gap: var(--cms-space-1);
-  font-size: var(--cms-font-sm);
-  font-weight: 700;
-}
-
-.media-upload-gallery-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--cms-space-2);
 }
 
 .media-upload-overlay-gallery {

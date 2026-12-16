@@ -30,7 +30,7 @@ import {
 } from "../lib/functions";
 import { FieldRenderer } from "./FieldRenderer";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { ActionControl } from "./ui/ActionControl";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";

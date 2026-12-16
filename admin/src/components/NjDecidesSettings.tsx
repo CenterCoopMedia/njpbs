@@ -27,7 +27,7 @@ import {
   type SaveSettingsRequest,
 } from "../lib/functions";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { FieldRenderer } from "./FieldRenderer";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { LoadingIndicator } from "./ui/LoadingIndicator";

@@ -34,13 +34,16 @@ describe("UploadTray", () => {
     expect(within(region).getByRole("progressbar", { name: "studio.png upload progress" }))
       .toHaveAttribute("value", "42");
     expect(within(region).getByText("Upload did not finish.")).toBeVisible();
+    // A row without its own message says its state in plain words.
+    expect(within(region).getByText("Uploading 42%")).toBeVisible();
+    expect(within(region).getByText("Uploaded")).toBeVisible();
     expect(within(region).getByRole("status")).toHaveTextContent("One of three files uploaded.");
     const stopButton = within(region).getByRole("button", { name: "Stop studio.png" });
     const retryButton = within(region).getByRole("button", { name: "Retry report.pdf" });
     const clearButton = within(region).getByRole("button", { name: "Clear report.pdf" });
-    const viewButton = within(region).getByRole("button", { name: "View asset bumper.png" });
+    const viewButton = within(region).getByRole("button", { name: "Open bumper.png" });
     expect([stopButton, retryButton, clearButton, viewButton].map(button => button.textContent))
-      .toEqual(["Stop", "Retry", "Clear", "View asset"]);
+      .toEqual(["Stop", "Retry", "Clear", "Open"]);
 
     fireEvent.click(stopButton);
     fireEvent.click(retryButton);
@@ -89,7 +92,7 @@ describe("UploadTray", () => {
     clear.focus();
     fireEvent.click(clear);
     expect(screen.queryByText("report.pdf")).toBeNull();
-    expect(screen.getByRole("button", { name: "View asset bumper.png" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Open bumper.png" })).toHaveFocus();
   });
 
   it("uses the compact pill below 62rem and opens the owner sheet", () => {

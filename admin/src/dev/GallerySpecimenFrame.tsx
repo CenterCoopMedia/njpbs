@@ -7,7 +7,6 @@ import mediaRouteStylesText from "../routes/MediaRoute.css?inline";
 import contentScanFlowStylesText from "../content-scan-flow.css?inline";
 import workspaceStylesText from "../cms-workspace.css?inline";
 import dropOverlayStylesText from "../components/media/DropOverlay.css?inline";
-import uploadSheetStylesText from "../components/media/UploadSheet.css?inline";
 import uploadTrayStylesText from "../components/media/UploadTray.css?inline";
 
 export interface Shot {
@@ -48,7 +47,7 @@ export function ShadowScope({ children }: { children: ReactNode }) {
     // The admin class rules, plus the document-body base the specimen would otherwise inherit
     // from `body` -- which does not exist inside a shadow tree. The token values come from the
     // document root by inheritance.
-    style.textContent = `${stylesText}\n${mediaRouteStylesText}\n${contentScanFlowStylesText}\n${workspaceStylesText}\n${dropOverlayStylesText}\n${uploadSheetStylesText}\n${uploadTrayStylesText}\n.gx-specimen{--studio-control-height:var(--target-comfortable);--studio-icon-control:var(--target-comfortable);color:var(--color-ink);font-family:var(--font-sans);font-size:var(--font-size-base);line-height:var(--line-height-copy);}`;
+    style.textContent = `${stylesText}\n${mediaRouteStylesText}\n${contentScanFlowStylesText}\n${workspaceStylesText}\n${dropOverlayStylesText}\n${uploadTrayStylesText}\n.gx-specimen{--studio-control-height:var(--target-comfortable);--studio-icon-control:var(--target-comfortable);color:var(--color-ink);font-family:var(--font-sans);font-size:var(--font-size-base);line-height:var(--line-height-copy);}`;
     shadow.appendChild(style);
     const container = document.createElement("div");
     container.className = "gx-specimen";

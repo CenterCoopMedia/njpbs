@@ -11,6 +11,7 @@ import {
 import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { HttpError } from "../../lib/functions";
 import { Button, InlineMessage, StatusBadge } from "../ui/Primitives";
+import { useSuccessNotice } from "../ui/SuccessNoticeRegion";
 
 export function useVideoOriginalStatus(
   asset: SourceMediaAssetSummary,
@@ -149,22 +150,32 @@ export function VideoOriginalStatus({ controls }: { controls: ReturnType<typeof 
   );
 }
 
+function restoreNoticeMessage(notice: OriginalRestoreNotice) {
+  return notice.outcome === "restored"
+    ? `Original restored. ${notice.name}: The original is ready to use.`
+    : notice.outcome === "stale"
+      ? `Original restore needs attention. ${notice.name}: The video changed or was removed during restore. Reopen it to check its current original.`
+      : `Original restore needs attention. ${notice.name}: Restore was not confirmed. Check the original status or ask a CMS administrator for help.`;
+}
+
+/**
+ * Saved outcomes of the restores this person requested, each shown once as a notice in the
+ * bottom-right dock. Dismiss clears its saved record; a notice that timed out shows again on a later
+ * visit. One notice shows at a time; the next follows Dismiss, or the next check when one timed out.
+ */
 export function VideoOriginalNotices({
   sourceId,
   getIdToken,
   onOpen,
-  onDismissed,
 }: {
   sourceId: string;
   getIdToken: () => Promise<string>;
   onOpen: (assetId: string) => void;
-  onDismissed?: () => void;
 }) {
-  const region = useRef<HTMLDivElement>(null);
-  const returnFocus = useRef(false);
+  const toast = useSuccessNotice();
   const [notices, setNotices] = useState<OriginalRestoreNotice[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState<string>();
+  const shown = useRef(new Set<string>());
+  const showing = useRef<number | undefined>(undefined);
   useEffect(() => {
     let current = true;
     setNotices([]);
@@ -186,50 +197,26 @@ export function VideoOriginalNotices({
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [sourceId, getIdToken]);
+  const next = notices.find((notice) => !shown.current.has(notice.id));
   useEffect(() => {
-    if (!busy && returnFocus.current) {
-      returnFocus.current = false;
-      const next = region.current?.querySelector<HTMLButtonElement>("button");
-      if (next) next.focus();
-      else onDismissed?.();
-    }
-  }, [busy, notices, onDismissed]);
-  async function dismiss(id: string) {
-    setBusy(id);
-    setError("");
-    try {
-      await dismissOriginalRestoreNotice(await getIdToken(), sourceId, id);
-      returnFocus.current = true;
-      setNotices((previous) => previous.filter((notice) => notice.id !== id));
-    } catch {
-      setError("The notice could not be dismissed. Try again.");
-    } finally {
-      setBusy(undefined);
-    }
-  }
-  return (
-    <div ref={region}>
-      {notices.map((notice) => (
-        <InlineMessage
-          key={notice.id}
-          tone={notice.outcome === "restored" ? "success" : "warning"}
-          title={notice.outcome === "restored" ? "Original restored" : "Original restore needs attention"}
-        >
-          <p>
-            {notice.name}:{" "}
-            {notice.outcome === "restored"
-              ? "The original is ready to use."
-              : notice.outcome === "stale"
-                ? "The video changed or was removed during restore. Reopen it to check its current original."
-                : "Restore was not confirmed. Check the original status or ask a CMS administrator for help."}
-          </p>
-          <Button onClick={() => onOpen(notice.assetId)}>Open video</Button>
-          <Button disabled={busy === notice.id} onClick={() => void dismiss(notice.id)}>
-            Dismiss
-          </Button>
-        </InlineMessage>
-      ))}
-      {error ? <p role="alert">{error}</p> : null}
-    </div>
-  );
+    if (!next || (showing.current !== undefined && toast.isShowing(showing.current))) return;
+    shown.current.add(next.id);
+    showing.current = toast.show(restoreNoticeMessage(next), {
+      ...(next.outcome === "restored" ? {} : { tone: "error" as const }),
+      action: { label: "Open video", onClick: () => onOpen(next.assetId) },
+      onDismiss: () => {
+        showing.current = undefined;
+        setNotices((previous) => previous.filter((notice) => notice.id !== next.id));
+        void getIdToken()
+          .then((token) => dismissOriginalRestoreNotice(token, sourceId, next.id))
+          .catch(() => {
+            // The record stays, so the notice shows again on a later visit.
+            shown.current.delete(next.id);
+          });
+      },
+    });
+    // The notice list and the shown set decide; the callbacks are read when a notice shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [next, notices]);
+  return null;
 }

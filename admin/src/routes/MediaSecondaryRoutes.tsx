@@ -36,11 +36,7 @@ type MediaSecondarySurfaceProps =
       source: MediaSourceSummary;
       userId: string;
       getIdToken: () => Promise<string>;
-      routedLibraryActive: boolean;
-      routedRejectedFiles: readonly string[];
-      routedUploadRevision: number;
       routedVideoActive: boolean;
-      suppressUpload: boolean;
     } & ExitRiskProps);
 
 function FavoritesMediaRoute({
@@ -95,11 +91,7 @@ function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "so
       source={props.source}
       getIdToken={props.getIdToken}
       userId={props.userId}
-      routedLibraryActive={props.routedLibraryActive}
-      routedRejectedFiles={props.routedRejectedFiles}
-      routedUploadRevision={props.routedUploadRevision}
       routedVideoActive={props.routedVideoActive}
-      suppressUpload={props.suppressUpload}
       onDiscardVideo={props.onDiscardVideo}
     />
   );

@@ -18,6 +18,8 @@ export interface UploadBatchRow {
   status: UploadBatchRowStatus;
   message?: string;
   asset: MediaAssetSummary | null;
+  /** What the file is. Audio goes to the Audio tab, the rest to Images; that grid shows it while it sends. */
+  kind?: "image" | "document" | "audio";
   /** A closed form kept the file and its details: the Media tab whose form takes a retry. */
   retryIn?: "images" | "audio";
 }
@@ -28,6 +30,7 @@ export interface UploadBatchQueueRow {
   status: Exclude<UploadBatchRowStatus, "cancelled">;
   message?: string;
   asset: MediaAssetSummary | null;
+  kind?: "image" | "document" | "audio";
 }
 
 interface OwnerState {
@@ -128,11 +131,22 @@ export function publishUploadQueue(owner: string, queue: readonly UploadBatchQue
   emit();
 }
 
+function markUploadLanded(owner: string) {
+  closedUploadPending = true;
+  closedUploadOwners.add(owner);
+}
+
+/**
+ * An upload finished in a form that stays open but does not show its result (the upload dialog
+ * after a file failed its check), so the library reloads as it does for a closed form.
+ */
+export function reloadLibraryForUpload(owner: string) {
+  markUploadLanded(owner);
+  emit();
+}
+
 export function updateUploadRow(owner: string, id: string, patch: Partial<Omit<UploadBatchRow, "owner" | "id">>) {
-  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) {
-    closedUploadPending = true;
-    closedUploadOwners.add(owner);
-  }
+  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) markUploadLanded(owner);
   let changed = false;
   rows = rows.map((row) => {
     if (row.owner !== owner || row.id !== id) return row;

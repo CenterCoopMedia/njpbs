@@ -1,185 +1,137 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { MemoryRouter } from "react-router";
+import type { Principal } from "../../../packages/content-core/src/rbac";
 import { DropOverlay } from "../components/media/DropOverlay";
-import { SelectionBar } from "../components/media/SelectionBar";
-import { UploadSheet } from "../components/media/UploadSheet";
-import { UploadTray, UploadTrayRows, type UploadTrayRow } from "../components/media/UploadTray";
-import { Button } from "../components/ui/Primitives";
+import { ShellUploadTray } from "../components/media/ShellUploadTray";
+import { UploadDialogBody, UploadDialogFrame } from "../components/media/UploadDialog";
+import { canUploadMedia } from "../lib/access";
+import type { MediaCategoryDefinition } from "../lib/functions";
+import { authorizedMediaUploadCategory } from "../lib/media-upload";
+import { keepFailedUpload, newUploadOwner, publishUploadQueue, resetUploadBatches } from "../lib/upload-batch-store";
+import { resetUploadRouter, routeChosenFiles } from "../lib/upload-router";
+import {
+  closeUploadDialog,
+  subscribeUploadDialog,
+  uploadDialogRequest,
+  type UploadDialogRequest,
+} from "../lib/upload-dialog-store";
+import { useShell } from "../routes/ShellContext";
+import { GALLERY_MEDIA, GALLERY_MEDIA_CATEGORIES } from "./gallery-media-fixtures";
+import { useGalleryMediaTransport } from "./gallery-media-transport";
 
-const UPLOAD_TRAY_ROWS: readonly UploadTrayRow[] = [
-  { id: "active", name: "news-desk.png", status: "uploading", progress: 62 },
-  { id: "complete", name: "station-id.png", status: "succeeded" },
-  { id: "failed", name: "field-briefing.pdf", status: "failed", message: "The upload did not finish." },
-  {
-    id: "video",
-    name: "studio-interview.mp4",
-    status: "paused",
-    progress: 41,
-    message: "Paused. Resume with the original file.",
-  },
-];
-
-export function MediaUploadTrayGallery() {
-  const [collapsed, setCollapsed] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [rows, setRows] = useState(UPLOAD_TRAY_ROWS);
-  const [announcement, setAnnouncement] = useState("news-desk.png is uploading.");
-  const change = (id: string, next: Partial<UploadTrayRow>) => {
-    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...next } : row)));
-  };
-  const remove = (id: string) => setRows((current) => current.filter((row) => row.id !== id));
-  const controlled = rows.map((row) => ({
-    ...row,
-    ...(row.status === "uploading" && row.id !== "video"
-      ? {
-          onStop: () => {
-            change(row.id, { status: "failed", progress: undefined, message: "The upload was stopped." });
-            setAnnouncement(`${row.name} was stopped.`);
-          },
-        }
-      : {}),
-    ...(row.status === "uploading" && row.id === "video"
-      ? {
-          onPause: () => {
-            change(row.id, { status: "paused", message: "Paused. Resume with the original file." });
-            setAnnouncement(`${row.name} was paused.`);
-          },
-          onCancel: () => {
-            remove(row.id);
-            setAnnouncement(`${row.name} was canceled.`);
-          },
-        }
-      : {}),
-    ...(row.status === "paused" && row.id === "video"
-      ? {
-          onResume: () => {
-            change(row.id, { status: "uploading", message: undefined });
-            setAnnouncement(`${row.name} is uploading again.`);
-          },
-          onCancel: () => {
-            remove(row.id);
-            setAnnouncement(`${row.name} was canceled.`);
-          },
-        }
-      : {}),
-    ...(row.status === "failed"
-      ? {
-          onRetry: () => {
-            change(row.id, { status: "uploading", progress: 0, message: undefined });
-            setAnnouncement(`${row.name} is uploading again.`);
-          },
-        }
-      : {}),
-    ...(row.status === "succeeded" ? { onViewAsset: () => setAnnouncement(`Opening ${row.name}.`) } : {}),
-    ...(row.status !== "uploading" && row.id !== "video"
-      ? {
-          onClear: () => {
-            remove(row.id);
-            setAnnouncement(`${row.name} was cleared.`);
-          },
-        }
-      : {}),
-  }));
-  return (
-    <main className="media-upload-gallery-canvas media-library">
-      <div className="media-library-layout">
-        <div className="media-results">
-          <div className="panel media-upload-gallery-results">
-            <strong>Media results remain available</strong>
-            <span>The tray reads only the supplied local fixture.</span>
-            <div className="media-upload-gallery-actions">
-              <Button onClick={() => setSheetOpen(true)}>Open upload</Button>
-              <Button variant="ghost" onClick={() => undefined}>
-                Focus result control
-              </Button>
-            </div>
-          </div>
-          <SelectionBar
-            actions={[]}
-            count={3}
-            label="Image selection"
-            offPage={0}
-            onAction={() => undefined}
-            onClear={() => undefined}
-            onPageChange={() => undefined}
-            pageState="some"
-          />
-          <UploadTray
-            announcement={announcement}
-            collapsed={collapsed}
-            onCollapsedChange={setCollapsed}
-            onOpen={() => setSheetOpen(true)}
-            rows={controlled}
-            summary={`Uploading ${controlled.filter((row) => row.status === "uploading").length} of ${controlled.length}`}
-          />
-        </div>
-        <UploadSheet heading="Upload images and documents" onRequestClose={() => setSheetOpen(false)} open={sheetOpen}>
-          <div className="media-upload-gallery-form">
-            <p>The route-owned upload draft remains mounted while this sheet is closed.</p>
-            <label>
-              Batch name
-              <input className="field-control" defaultValue="News desk batch" />
-            </label>
-            <UploadTrayRows label="Current uploads" rows={controlled} />
-          </div>
-        </UploadSheet>
-      </div>
-    </main>
-  );
-}
-
-export function MediaUploadSheetGallery() {
-  const [open, setOpen] = useState(true);
-  const [rows, setRows] = useState<readonly UploadTrayRow[]>([
+// The tray specimen seeds the real upload store with rows from a closed upload, as the shell sees
+// them after the dialog closes: one image sending, two uploaded and one failed with its file kept.
+// The real shell tray and the real library grid read the store, so the grid shows its progress
+// card first. Everything is local; nothing is sent.
+function seedUploadTray() {
+  resetUploadBatches();
+  const owner = newUploadOwner();
+  const audio = GALLERY_MEDIA.find((asset) => asset.kind === "document") ?? GALLERY_MEDIA[1];
+  publishUploadQueue(owner, [
+    { id: "sending", name: "news-desk.png", status: "uploading", asset: null, kind: "image" },
+    { id: "station", name: "station-id.png", status: "succeeded", asset: GALLERY_MEDIA[0], kind: "image" },
     {
-      id: "video-sheet",
-      name: "studio-interview.mp4",
-      status: "paused",
-      progress: 41,
-      message: "Paused. Resume with the original file.",
+      id: "tide",
+      name: "tide-report.wav",
+      status: "succeeded",
+      asset: { ...audio, id: "gallery-tide-report", name: "Tide report", kind: "audio", mimeType: "audio/wav" },
+      kind: "audio",
+    },
+    {
+      id: "briefing",
+      name: "field-briefing.pdf",
+      status: "failed",
+      message: "The upload did not finish.",
+      asset: null,
+      kind: "document",
     },
   ]);
-  const controlled = rows.map((row) => ({
-    ...row,
-    ...(row.status === "paused"
-      ? {
-          onResume: () =>
-            setRows((current) =>
-              current.map((item) => (item.id === row.id ? { ...item, status: "uploading", message: undefined } : item)),
-            ),
-        }
-      : {}),
-    onCancel: () => setRows((current) => current.filter((item) => item.id !== row.id)),
-  }));
+  keepFailedUpload(owner, "briefing", pdf("field-briefing.pdf"), {});
+  return owner;
+}
+
+/** The library with the shell's Uploads tray over it. `library` renders the page around the tray. */
+export function MediaUploadTrayGallery({ library }: { library: (tray: ReactNode) => ReactNode }) {
+  // The library reads favorites; the fixture transport answers them, so no request leaves the page.
+  const installTransport = useGalleryMediaTransport();
+  useState(() => void installTransport());
+  useState(seedUploadTray);
+  return library(<ShellUploadTray />);
+}
+
+const PNG_BYTES = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAAX0lEQVR42u3QMQ0AAAgDsGnAClbwrwUHfHxNqqCpHg5RIEiQIEGCBAkShCBBggQJEiRIEIIECRIkSJAgQQgSJEiQIEGCBAlCkCBBggQJEiQIQYIECRIkSJAgBAkS9GsBv4Ia9f77rWsAAAAASUVORK5CYII=",
+  ),
+  (character) => character.charCodeAt(0),
+);
+
+function pdf(name: string) {
+  return new File(["%PDF-1.4\n", " ".repeat(412_000), "%%EOF\n"], name, { type: "application/pdf", lastModified: 1 });
+}
+
+/** A 16-bit mono WAV of 4 s of silence at 44.1 kHz. */
+function wav(name: string) {
+  const samples = 4 * 44_100;
+  const view = new DataView(new ArrayBuffer(44 + samples * 2));
+  const text = (offset: number, value: string) =>
+    [...value].forEach((character, index) => view.setUint8(offset + index, character.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 44_100, true);
+  view.setUint32(28, 88_200, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples * 2, true);
+  return new File([view.buffer], name, { type: "audio/wav", lastModified: 1 });
+}
+
+// Files a staff member chose at once: an image, a video, a PDF, a WAV and an empty clip. They are
+// routed before the dialog mounts, as a drop is, so the list renders with the dialog.
+function routeGalleryFiles() {
+  resetUploadRouter();
+  routeChosenFiles([
+    // The picture, then padding after its end chunk, so the row shows a realistic size.
+    new File([PNG_BYTES, new Uint8Array(1_840_000)], "statehouse-briefing.png", { type: "image/png", lastModified: 1 }),
+    new File([new Uint8Array(2_400_000)], "storm-surge-long-branch.mp4", { type: "video/mp4", lastModified: 1 }),
+    pdf("budget-hearing-agenda.pdf"),
+    wav("tide-report.wav"),
+    new File([], "empty-clip.mp4", { type: "video/mp4", lastModified: 1 }),
+  ]);
+}
+
+/** The real dialog body in its real frame, with the gallery's categories and fixture transport. */
+export function MediaUploadDialogGallery({
+  categories,
+  principal,
+}: {
+  categories: readonly MediaCategoryDefinition[];
+  principal: Principal;
+}) {
+  const getIdToken = useGalleryMediaTransport();
+  useState(routeGalleryFiles);
   return (
-    <main className="media-upload-gallery-canvas media-library">
-      <Button onClick={() => setOpen(true)}>Open upload</Button>
-      {!open ? <p role="status">The upload sheet is closed. Its transfer owner remains available.</p> : null}
-      <div className="media-library-layout">
-        <div className="media-results">
-          <div className="panel media-upload-gallery-results">
-            <strong>Media results</strong>
-            <span>The fixed sheet uses the shared inspector column.</span>
-          </div>
-        </div>
-        <UploadSheet heading="Upload to Video library" onRequestClose={() => setOpen(false)} open={open}>
-          <div className="media-upload-gallery-form">
-            <div className="media-upload-gallery-actions">
-              <Button variant="danger-quiet" onClick={() => setRows([])}>
-                Clear queue
-              </Button>
-              <Button variant="primary" onClick={() => undefined}>
-                Upload media
-              </Button>
-            </div>
-            <p>
-              Choose images, PDFs, or videos. Each file goes to the matching library. After reopening Boardwalk, select
-              the original video to resume a transfer.
-            </p>
-            <UploadTrayRows label="Video transfers" rows={controlled} />
-          </div>
-        </UploadSheet>
-      </div>
-    </main>
+    <MemoryRouter>
+      <main className="media-upload-gallery-canvas" />
+      <UploadDialogFrame onCancel={() => undefined}>
+        <UploadDialogBody
+          caller={undefined}
+          categories={categories}
+          canOpenRecycleBin={false}
+          canUploadCategory={(category) => canUploadMedia(principal, category)}
+          defaultCategory={authorizedMediaUploadCategory(principal, categories) ?? ""}
+          getIdToken={getIdToken}
+          onCloseRequestChange={() => undefined}
+          userId="gallery"
+          videoSourceId="video-library"
+        />
+      </UploadDialogFrame>
+    </MemoryRouter>
   );
 }
 
@@ -213,4 +165,51 @@ export function MediaDropOverlayGallery() {
       <GalleryDropOverlay blocked />
     </main>
   );
+}
+
+/**
+ * The shell's upload dialog for gallery specimens. The shell's own loader reads the signed-in
+ * session and the category registry, which the gallery does not have, so this one supplies the
+ * gallery's categories and fixture transport to the same frame and body.
+ */
+function GalleryUploadDialog({
+  request,
+  principal,
+  userId,
+}: {
+  request: UploadDialogRequest;
+  principal: Principal;
+  userId: string;
+}) {
+  const getIdToken = useGalleryMediaTransport();
+  const [requestClose, setRequestClose] = useState<() => void>(() => () => closeUploadDialog());
+  const caller = request.caller;
+  const takesVideo = !caller || caller.scope === "video";
+  return (
+    <UploadDialogFrame onCancel={() => requestClose()}>
+      <UploadDialogBody
+        caller={caller}
+        categories={GALLERY_MEDIA_CATEGORIES}
+        canOpenRecycleBin={false}
+        canUploadCategory={(category) => canUploadMedia(principal, category)}
+        defaultCategory={authorizedMediaUploadCategory(principal, GALLERY_MEDIA_CATEGORIES) ?? ""}
+        getIdToken={getIdToken}
+        onCloseRequestChange={setRequestClose}
+        userId={userId}
+        videoSourceId={takesVideo ? (request.videoSourceId ?? "video-library") : null}
+      />
+    </UploadDialogFrame>
+  );
+}
+
+/** ShellData.uploadDialog for a specimen that mounts the real ShellLayout. */
+export function ShellGalleryUploadDialog({ request }: { request: UploadDialogRequest }) {
+  const { principal, user } = useShell();
+  return <GalleryUploadDialog request={request} principal={principal} userId={user.uid} />;
+}
+
+/** For a library specimen without the shell: opens the dialog when its Upload is pressed. */
+export function GalleryUploadDialogHost({ principal, userId }: { principal: Principal; userId: string }) {
+  const request = useSyncExternalStore(subscribeUploadDialog, uploadDialogRequest);
+  return request ? <GalleryUploadDialog request={request} principal={principal} userId={userId} /> : null;
 }

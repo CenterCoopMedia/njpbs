@@ -69,7 +69,13 @@ import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
 import { ImageViewerSpecimen } from "./ImageViewerSpecimen";
 import { MediaFullViewerSpecimen } from "./MediaFullViewerSpecimen";
 import { MediaRefinementSpecimen } from "./MediaRefinementSpecimen";
-import { MediaDropOverlayGallery, MediaUploadSheetGallery, MediaUploadTrayGallery } from "./GalleryUploadSpecimens";
+import {
+  GalleryUploadDialogHost,
+  MediaDropOverlayGallery,
+  MediaUploadDialogGallery,
+  MediaUploadTrayGallery,
+  ShellGalleryUploadDialog,
+} from "./GalleryUploadSpecimens";
 import { analyticsFixture } from "./analytics-fixture";
 const loadAnalyticsFixture = async () => analyticsFixture;
 const loadAnalyticsPartial = async () => ({
@@ -282,8 +288,6 @@ import { clearMediaSessionCache } from "../lib/media-session-cache";
 import { MediaFavoritesLibrary } from "../routes/MediaFavoritesLibrary";
 import type { MediaFavoritePage } from "../lib/media-favorites";
 import { MediaCollectionPicker } from "../components/MediaCollectionPicker";
-import { VideoUploadPanel } from "../components/VideoUploadPanel";
-import { routeChosenFiles } from "../lib/upload-router";
 import { MediaCollectionsLibrary } from "../routes/MediaCollectionsLibrary";
 import { parseMediaCollectionPins, setMediaCollectionPinned } from "../lib/media-collection-pins";
 import { GALLERY_MEDIA, GALLERY_MEDIA_CATEGORIES, guideCapture } from "./gallery-media-fixtures";
@@ -297,11 +301,9 @@ import {
 } from "./gallery-media-transport";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { SourceMediaLibrary } from "../routes/SourceMediaLibrary";
-import { MediaUploadForm } from "../components/MediaUploadForm";
-import { cmsListMedia, cmsUploadMedia } from "../lib/functions";
+import { cmsListMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
 import "../routes/VoiceoverLibraryRoute.css";
-import type { MediaUploadInitialState } from "../components/MediaUploadForm";
 import { ActivitySurface } from "../routes/ActivityRoute";
 import { MediaPickerDialog, type MediaPickerLoader } from "../components/MediaPickerDialog";
 import { FieldRenderer } from "../components/FieldRenderer";
@@ -1983,6 +1985,7 @@ function BrowsingFamilyShellSpecimen() {
     },
     signOut: () => {},
     navigationShares: [],
+    uploadDialog: ShellGalleryUploadDialog,
   };
   return (
     <ShellProvider value={shell}>
@@ -2045,7 +2048,6 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
         }
         loadCorpus={galleryMediaCorpusLoader(loadEditorGalleryMedia)}
         saveMetadata={saveGalleryMedia}
-        uploadMedia={uploadGalleryMedia}
       />
     );
   return (
@@ -2344,6 +2346,7 @@ function ShellSpecimen({
     signOut: () => {},
     getIdToken,
     navigationShares,
+    uploadDialog: ShellGalleryUploadDialog,
   };
   return (
     <ShellProvider value={shell}>
@@ -2624,13 +2627,14 @@ function ContentLibraryGallery({ delayed = false, posts = false }: { delayed?: b
 function MediaLibraryGallery({
   initialEntry = "/media/images",
   loadMedia = loadEditorGalleryMedia,
-  initialUploadState,
   principal = editor,
+  overlay,
 }: {
   initialEntry?: string;
   loadMedia?: (query: MediaListQuery) => Promise<ListMediaResponse>;
-  initialUploadState?: MediaUploadInitialState;
   principal?: Principal;
+  /** Shell parts that float over the page, such as the Uploads tray. */
+  overlay?: ReactNode;
 }) {
   const fixtureToken = useGalleryMediaTransport();
   const throttled = new URLSearchParams(window.location.search).has("delay");
@@ -2643,18 +2647,20 @@ function MediaLibraryGallery({
         {
           path: "/media/images",
           element: (
-            <MediaLibrarySurface
-              principal={principal}
-              userId="gallery"
-              getIdToken={throttled ? fixtureToken : async () => "local-gallery-fixture"}
-              categories={GALLERY_MEDIA_CATEGORIES}
-              deleteMedia={deleteGalleryMedia}
-              loadMedia={loadMedia}
-              loadCorpus={galleryMediaCorpusLoader(loadMedia)}
-              saveMetadata={saveGalleryMedia}
-              uploadMedia={uploadGalleryMedia}
-              initialUploadState={initialUploadState}
-            />
+            <>
+              <MediaLibrarySurface
+                principal={principal}
+                userId="gallery"
+                getIdToken={throttled ? fixtureToken : async () => "local-gallery-fixture"}
+                categories={GALLERY_MEDIA_CATEGORIES}
+                deleteMedia={deleteGalleryMedia}
+                loadMedia={loadMedia}
+                loadCorpus={galleryMediaCorpusLoader(loadMedia)}
+                saveMetadata={saveGalleryMedia}
+              />
+              {overlay}
+              <GalleryUploadDialogHost principal={principal} userId="gallery" />
+            </>
           ),
         },
       ],
@@ -2758,22 +2764,25 @@ function SourceMediaLibraryGallery() {
         {
           path: "*",
           element: (
-            <SourceMediaLibrary
-              principal={superAdmin}
-              userId="gallery"
-              source={{
-                id: "video-library",
-                label: "Video library",
-                description: "Browse private staff videos.",
-                mediaKind: "video",
-                canBrowse: true,
-                canUpload: true,
-                canEditMetadata: true,
-                canReplace: true,
-                canRequestProduction: true,
-              }}
-              getIdToken={async () => "local-gallery-fixture"}
-            />
+            <>
+              <GalleryUploadDialogHost principal={superAdmin} userId="gallery" />
+              <SourceMediaLibrary
+                principal={superAdmin}
+                userId="gallery"
+                source={{
+                  id: "video-library",
+                  label: "Video library",
+                  description: "Browse private staff videos.",
+                  mediaKind: "video",
+                  canBrowse: true,
+                  canUpload: true,
+                  canEditMetadata: true,
+                  canReplace: true,
+                  canRequestProduction: true,
+                }}
+                getIdToken={async () => "local-gallery-fixture"}
+              />
+            </>
           ),
         },
       ],
@@ -2911,23 +2920,25 @@ function AudioLibraryGallery() {
         {
           path: "/media/voiceovers",
           element: (
-            <MediaLibrarySurface
-              audioLibrary
-              principal={editor}
-              userId="gallery-audio"
-              getIdToken={getIdToken}
-              categories={GALLERY_MEDIA_CATEGORIES}
-              loadMedia={async (query, options) =>
-                cmsListMedia(await getIdToken(), query, undefined, {
-                  counts: Boolean(options?.tabCounts),
-                  favorites: Boolean(options?.tabCounts),
-                })
-              }
-              loadCorpus={async () => ({ success: true, records: [], nextCursor: null })}
-              saveMetadata={saveGalleryMedia}
-              deleteMedia={deleteGalleryMedia}
-              uploadMedia={async (file, metadata, signal) => cmsUploadMedia(await getIdToken(), file, metadata, signal)}
-            />
+            <>
+              <GalleryUploadDialogHost principal={editor} userId="gallery-audio" />
+              <MediaLibrarySurface
+                audioLibrary
+                principal={editor}
+                userId="gallery-audio"
+                getIdToken={getIdToken}
+                categories={GALLERY_MEDIA_CATEGORIES}
+                loadMedia={async (query, options) =>
+                  cmsListMedia(await getIdToken(), query, undefined, {
+                    counts: Boolean(options?.tabCounts),
+                    favorites: Boolean(options?.tabCounts),
+                  })
+                }
+                loadCorpus={async () => ({ success: true, records: [], nextCursor: null })}
+                saveMetadata={saveGalleryMedia}
+                deleteMedia={deleteGalleryMedia}
+              />
+            </>
           ),
         },
       ],
@@ -2983,23 +2994,6 @@ function MediaCollectionPickerGallery() {
           onFocusFallback={() => opener.current?.focus()}
         />
       ) : null}
-    </main>
-  );
-}
-
-function VideoUploadCollectionGallery() {
-  const getIdToken = useGalleryMediaTransport();
-  useEffect(() => {
-    routeChosenFiles([new File(["sample"], "studio-interview.mp4", { type: "video/mp4" })]);
-  }, []);
-  return (
-    <main>
-      <VideoUploadPanel
-        sourceId="video-library"
-        userId="gallery-collection-upload"
-        getIdToken={getIdToken}
-        onUploaded={() => {}}
-      />
     </main>
   );
 }
@@ -4555,13 +4549,6 @@ export const SHOTS: Shot[] = [
     render: () => <MediaCollectionPickerGallery />,
   },
   {
-    id: "media-collection-upload",
-    title: "Choose a collection for a video upload",
-    note: "A synthetic video waits for its upload details.",
-    isolateDocument: true,
-    render: () => <VideoUploadCollectionGallery />,
-  },
-  {
     id: "media-collection-shared-link",
     title: "Open a collection shared with view access",
     note: "A shared link shows the recipient's access and a saved video range.",
@@ -4627,43 +4614,18 @@ export const SHOTS: Shot[] = [
     render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />,
   },
   {
-    id: "media-upload-running",
-    title: "Media library — active upload queue",
-    note: "The real Images surface and upload form with a local file in the uploading state. No transfer or staff data is used.",
-    isolateDocument: true,
-    render: () => (
-      <MediaLibraryGallery
-        initialUploadState={{
-          file: new File(
-            [
-              Uint8Array.from(
-                atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII="),
-                (char) => char.charCodeAt(0),
-              ),
-            ],
-            "news-desk.png",
-            { type: "image/png" },
-          ),
-          name: "News desk",
-          license: "NJ PBS owned",
-          uploading: true,
-        }}
-      />
-    ),
-  },
-  {
     id: "media-upload-progress",
-    title: "Media library — upload tray",
-    note: "The controlled tray shows active image, completed, failed and paused video rows. Image Stop, Retry, Clear and View asset plus video Resume and Cancel call only the local fixture owner. Under 62rem it becomes the upload summary pill.",
+    title: "Media library — Uploads tray",
+    note: "The real Images library with the shell's Uploads tray docked bottom right over it, after the upload dialog closed: one image sending, two uploaded (Open) and one failed with its file kept (Retry, Remove). The image that is sending is the grid's first card, with its progress. At 1024 the tray floats over the grid, which keeps three columns. Local store rows and fixture lists only; nothing is sent.",
     isolateDocument: true,
-    render: () => <MediaUploadTrayGallery />,
+    render: () => <MediaUploadTrayGallery library={(tray) => <MediaLibraryGallery overlay={tray} />} />,
   },
   {
-    id: "media-upload-sheet",
-    title: "Media library — upload sheet",
-    note: "The shared fixed-width Inspector hosts a controlled paused video row. Closing hides the sheet while preserving its transfer owner and returns focus through the shared Inspector behavior. The fixture acquires no lock and makes no request.",
+    id: "media-upload-dialog",
+    title: "Media library — upload dialog",
+    note: "The one upload dialog with a mixed choice: an image, a video, a PDF, a WAV and an empty clip flagged in plain words. The first ready file is selected and its details sit beside the list; the footer starts every ready file at once. The real dialog body in its real frame, with the gallery's categories and fixture transport; nothing is sent.",
     isolateDocument: true,
-    render: () => <MediaUploadSheetGallery />,
+    render: () => <MediaUploadDialogGallery categories={GALLERY_MEDIA_CATEGORIES} principal={editor} />,
   },
   {
     id: "media-drop-overlay",

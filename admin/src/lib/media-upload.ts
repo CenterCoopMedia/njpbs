@@ -14,6 +14,8 @@ export const AUDIO_UPLOAD_MIME_TYPE = "audio/wav";
 
 export const MEDIA_UPLOAD_MIME_TYPES = new Set([...IMAGE_UPLOAD_MIME_TYPES, "application/pdf", AUDIO_UPLOAD_MIME_TYPE]);
 
+export const EMPTY_FILE_MESSAGE = "This file is empty (0 bytes). Export it again from the source, then add it.";
+
 export function validateMediaUploadFile(file: File, imagesOnly = false): string | null {
   const fileName = file.name.trim();
   if (fileName.length === 0) return "Choose a file with a name.";
@@ -33,7 +35,7 @@ export function validateMediaUploadFile(file: File, imagesOnly = false): string 
       ? "Choose a JPEG, PNG, WebP, GIF, or AVIF file."
       : "Choose a JPEG, PNG, WebP, GIF, AVIF, PDF, or WAV file.";
   }
-  if (file.size < 1) return "Choose a non-empty file.";
+  if (file.size < 1) return EMPTY_FILE_MESSAGE;
   if (file.type === AUDIO_UPLOAD_MIME_TYPE && file.size > MAX_AUDIO_UPLOAD_BYTES) {
     return "Choose a WAV file that is 10 MiB or smaller.";
   }

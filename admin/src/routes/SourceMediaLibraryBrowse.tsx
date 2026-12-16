@@ -2,10 +2,8 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 import { MediaToolbar } from "../components/media/MediaToolbar";
 import { MediaPaging, type MediaPagingProps } from "../components/media/MediaPaging";
 import { DropOverlay } from "../components/media/DropOverlay";
-import { UploadSheet } from "../components/media/UploadSheet";
 import { MediaGrid, type MediaGridProps } from "../components/media/MediaGrid";
 import { MediaRowHeader, type MediaRowHeaderProps } from "../components/media/MediaRow";
-import { VideoOriginalNotices } from "../components/media/VideoOriginalStatus";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import type { SourceMediaAssetSummary, SourceMediaPage } from "../lib/source-media";
@@ -20,7 +18,6 @@ interface SourceMediaLibraryBrowseProps {
   linkError: string;
   /** The list's download note or failures (useMediaDownloads). */
   downloadNotice: ReactNode;
-  originals: ComponentProps<typeof VideoOriginalNotices>;
   related: ReactNode;
   favoriteError: string;
   onRetryFavorites?: () => void;
@@ -44,11 +41,6 @@ interface SourceMediaLibraryBrowseProps {
   bulkNotice: ReactNode;
   bulkInspector: ReactNode;
   bulkBar: ReactNode;
-  setUploadTrayTarget: Ref<HTMLDivElement>;
-  upload: {
-    sheet: Omit<ComponentProps<typeof UploadSheet>, "children">;
-    panel: ReactNode;
-  } | null;
 }
 
 export function SourceMediaLibraryBrowse({
@@ -59,7 +51,6 @@ export function SourceMediaLibraryBrowse({
   searchError,
   linkError,
   downloadNotice,
-  originals,
   related,
   favoriteError,
   onRetryFavorites,
@@ -83,8 +74,6 @@ export function SourceMediaLibraryBrowse({
   bulkNotice,
   bulkInspector,
   bulkBar,
-  setUploadTrayTarget,
-  upload,
 }: SourceMediaLibraryBrowseProps) {
   const resultSummary =
     page && !loading && !error
@@ -105,7 +94,6 @@ export function SourceMediaLibraryBrowse({
           <MediaToolbar {...toolbar} />
           {searchAll}
           {searchError ? <p role="alert">{searchError}</p> : null}
-          <VideoOriginalNotices {...originals} />
           {linkError ? (
             <InlineMessage tone="warning" title="Media link">
               {linkError}
@@ -155,6 +143,9 @@ export function SourceMediaLibraryBrowse({
               ) : (
                 page && (
                   <>
+                    {page.records.length > 0 || grid.leading ? (
+                      <MediaGrid {...grid} items={page.records} header={<MediaRowHeader {...rowHeader} />} />
+                    ) : null}
                     {page.records.length === 0 ? (
                       page.hasMore ? (
                         <EmptyState title="Search continues" description="Choose Next to check more videos." />
@@ -168,9 +159,7 @@ export function SourceMediaLibraryBrowse({
                           }
                         />
                       )
-                    ) : (
-                      <MediaGrid {...grid} items={page.records} header={<MediaRowHeader {...rowHeader} />} />
-                    )}
+                    ) : null}
                   </>
                 )
               )}
@@ -179,11 +168,9 @@ export function SourceMediaLibraryBrowse({
                 images page, so selecting never moves the grid under the pointer. */}
               {bulkInspector}
               {bulkBar}
-              <div className="source-video-upload-tray" ref={setUploadTrayTarget} />
             </div>
           </DropOverlay>
         </div>
-        {upload ? <UploadSheet {...upload.sheet}>{upload.panel}</UploadSheet> : null}
       </div>
     </>
   );

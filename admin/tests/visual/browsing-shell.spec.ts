@@ -407,23 +407,28 @@ test("successful local saved view returns to the enabled sticky trigger", async 
   await expect(trigger).toBeFocused();
 });
 
-test("local upload receipt focus clears the measured shared media bars", async ({ page }) => {
+test("an upload from the scrolled media bars returns focus to Upload media in view", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto("/gallery.html?embed=browsing-family-shell&family=media&presentation=text&guide=1");
-  await expect(page.getByRole("grid", { name: "Images", exact: true })).toBeVisible();
+  const grid = page.getByRole("grid", { name: "Images", exact: true });
+  await expect(grid).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 500));
-  await page.getByRole("button", { name: "Upload media", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Upload media", exact: true });
-  await sheet.getByLabel(/^Files \(25 MB maximum each\)/).setInputFiles({
+  const upload = page.getByRole("button", { name: "Upload media", exact: true });
+  await upload.click();
+  const dialog = page.getByRole("dialog", { name: "Upload media", exact: true });
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Choose files" }).click();
+  await (await chooser).setFiles({
     name: "local-receipt.png", mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6S2kAAAAASUVORK5CYII=", "base64"),
   });
-  await sheet.getByRole("textbox", { name: "License", exact: true }).fill("NJ PBS owned");
-  await sheet.getByRole("button", { name: "Upload", exact: true }).click();
-  const receipt = page.getByText("Media uploaded", { exact: true }).locator("xpath=ancestor::div[@tabindex='-1'][1]");
-  await expect(receipt).toBeFocused();
-  await expect.poll(async () => (await receipt.boundingBox())!.y)
-    .toBeGreaterThanOrEqual((await page.locator(".workspace-chrome").boundingBox())!.height);
+  await dialog.getByRole("textbox", { name: "License", exact: true }).fill("NJ PBS owned");
+  await dialog.getByRole("button", { name: "Start upload (1 file)" }).click();
+  await expect(dialog).toBeHidden();
+  // The dialog hands focus back to Upload media, in view below nothing that covers it.
+  await expect(upload).toBeFocused();
+  await expect(upload).toBeInViewport();
+  await upload.click({ trial: true });
 });
 
 test("Finder keeps the same open query across phone and rail placement changes", async ({ page }) => {

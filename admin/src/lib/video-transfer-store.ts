@@ -18,8 +18,8 @@ import { connectVideoTransfers, uploadWorkChanged } from "./upload-batch-store";
 
 // One video transfer queue for each staff account and video source (#282). The queue runs the
 // transfers: it holds the chosen files, the abort controllers, the upload slots and the browser
-// lock that lets one tab own the queue. VideoUploadPanel shows the queue and its forms; while no
-// panel shows it, the shell upload tray does. A queue outlives its panel while it holds files or
+// lock that lets one tab own the queue. The upload dialog shows the queue and its forms; while no
+// dialog shows it, the shell upload tray does. A queue outlives the dialog while it holds files or
 // runs a transfer, so leaving Media does not stop a transfer. Then it ends and frees the lock for
 // other tabs; what staff still need to see moves to the receipts below.
 // Queue rows persist in localStorage; file bytes stay in this tab's memory, so a reload or
@@ -200,6 +200,8 @@ export interface VideoTransferView {
   getIdToken: () => Promise<string>;
   presentation: "inline" | "sheet";
   recordUpload?: ((fileName: string, asset: VideoUploadResult) => void) | null;
+  /** The view does not show finished transfers, so they become shell receipts as with no view. */
+  receiptsWhileOpen?: boolean;
   onUploaded?: (asset: VideoUploadResult) => void;
   onMoreWork?: (more: boolean) => void;
   onTransferStarted?: () => void;
@@ -564,7 +566,7 @@ export class VideoTransferQueue {
       this.files.delete(row.id);
       this.routedIds.delete(row.id);
       this.view?.onMoreWork?.(this.routedLeft(row.id));
-      if (this.alive && !this.panel) {
+      if (this.alive && (!this.panel || this.view?.receiptsWhileOpen)) {
         setMediaSourceCount(this.sourceId, null);
         addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, asset });
       } else if (this.alive) {
@@ -680,7 +682,7 @@ export class VideoTransferQueue {
       (row) => !row.session && row.startRequested === false && !row.queued && this.files.has(row.id),
     );
     const ids = new Set(prepared.map((row) => row.id));
-    if (ids.size < 2) return;
+    if (ids.size === 0) return;
     for (const row of prepared) {
       const error = metadataErrorFor(this.withAssignment(row));
       if (error) {
@@ -751,7 +753,7 @@ export class VideoTransferQueue {
       this.files.delete(row.id);
       clearProblemReceipt(row.id);
       // Cancellation lost the race with completion. Without a panel, only a receipt can say so.
-      if (completed && this.alive && !this.panel)
+      if (completed && this.alive && (!this.panel || this.view?.receiptsWhileOpen))
         addReceipt({
           id: row.id,
           fileName: row.name,

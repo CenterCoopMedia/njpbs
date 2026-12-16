@@ -4,11 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../src/lib/functions";
 import { MemoryRouter } from "react-router";
 import { hasUnsavedUploadWork, retryKeptUpload, stopUploadOwner, uploadBatchRows, type UploadFormDraftStore } from "../src/lib/upload-batch-store";
-import {
-  MediaUploadForm,
-  type MediaUploadBatchReceipt,
-  type MediaUploader,
-} from "../src/components/MediaUploadForm";
+import { MediaUploadForm } from "../src/components/MediaUploadForm";
+import { type MediaUploadBatchReceipt, type MediaUploader } from "../src/components/media/useMediaUploadQueue";
 import type {
   MediaAssetSummary,
   MediaCategoryDefinition,

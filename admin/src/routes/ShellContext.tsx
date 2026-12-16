@@ -1,7 +1,8 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import type { AuthUser } from "../context/authReducer";
 import type { NavigationShare } from "../lib/navigation-shares";
 import type { CmsUserDoc } from "../lib/principal";
+import type { UploadDialogRequest } from "../lib/upload-dialog-store";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 
 // The signed-in shell's data, provided above RouterProvider so every route element reads a
@@ -22,6 +23,8 @@ export interface ShellData {
   getIdToken?: () => Promise<string>;
   /** Gallery fixture. A signed-in shell loads the collection itself. */
   navigationShares?: readonly NavigationShare[];
+  /** Gallery fixture: the upload dialog with local categories, since the gallery has no session. */
+  uploadDialog?: ComponentType<{ request: UploadDialogRequest }>;
 }
 
 const ShellContext = createContext<ShellData | null>(null);
