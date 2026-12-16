@@ -2644,7 +2644,13 @@ describe("editor exit contract", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Upload media" }, { timeout: 10_000 }),
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    const dialog = await screen.findByRole("dialog", { name: "Upload media" });
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(input).not.toBeNull();
+    fireEvent.change(input!, {
+      target: { files: [new File(["image"], "unsaved.png", { type: "image/png" })] },
+    });
+    fireEvent.change(await within(dialog).findByRole("textbox", { name: "Title" }), {
       target: { value: "Unsaved upload" },
     });
 
@@ -2654,7 +2660,7 @@ describe("editor exit contract", () => {
       await screen.findByText("Leave with unsaved changes?"),
     ).toBeInTheDocument();
     expect(signOut).not.toHaveBeenCalled();
-    // The upload form owns its own commit, so this exit offers the two answers it can honor.
+    // The upload dialog owns its own commit, so this exit offers the two answers it can honor.
     expect(
       screen.queryByRole("button", { name: "Save and leave" }),
     ).not.toBeInTheDocument();
@@ -2666,10 +2672,8 @@ describe("editor exit contract", () => {
       ).not.toBeInTheDocument(),
     );
     expect(signOut).not.toHaveBeenCalled();
-    // Opening the account menu hides the upload panel without discarding its draft.
-    expect(screen.queryByRole("complementary", { name: "Upload media" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Continue upload (0)" }));
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
+    // Keeping the work leaves the dialog open with the file and its details.
+    expect(within(screen.getByRole("dialog", { name: "Upload media" })).getByRole("textbox", { name: "Title" })).toHaveValue(
       "Unsaved upload",
     );
   });
