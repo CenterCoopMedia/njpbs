@@ -16,13 +16,14 @@ const editor = ({ part, record, onChange, imagePicker }: LeadEditorRender) => (
   <PostLeadMediaEditor part={part} record={record} onChange={onChange} imagePicker={imagePicker} fieldId="lead" loadMedia={loadMedia as never} />
 );
 
-function Harness({ initial, locked = false, onCommit = () => {} }: {
+function Harness({ initial, locked = false, onCommit = () => {}, onDirty, load = loadMedia }: {
   initial: Record<string, unknown>; locked?: boolean; onCommit?: (value: unknown) => void;
+  onDirty?: (dirty: boolean) => void; load?: unknown;
 }) {
   const [record, setRecord] = useState(initial);
   const change = (leadMedia: unknown) => { onCommit(leadMedia); setRecord({ ...record, leadMedia }); };
   return <>
-    <PostLeadMediaInspector record={record} loadMedia={loadMedia as never}
+    <PostLeadMediaInspector record={record} loadMedia={load as never} onDirtyChange={onDirty}
       onRemove={locked ? undefined : () => change(null)} onChange={locked ? undefined : change}>
       {locked ? () => <span>Read-only review</span> : editor}
     </PostLeadMediaInspector>
@@ -167,6 +168,39 @@ describe("Crop and alt text dialog (#1490, F-35)", () => {
   });
 });
 
+describe("Crop and alt text dialog safety (#1490, F-35)", () => {
+  it("reports unapplied edits as unsaved media work until Apply or Discard", async () => {
+    const dirty = vi.fn();
+    render(<Harness initial={imageLead({ alt: "The boardwalk at dawn" })} onDirty={dirty} />);
+    await screen.findByText("Library image · The boardwalk");
+    const opener = screen.getByRole("button", { name: "Crop and alt text…" });
+    fireEvent.click(opener);
+    expect(dirty).not.toHaveBeenCalled();
+    fireEvent.change(within(crop()).getByRole("textbox", { name: "Lead image alt text" }), { target: { value: "Changed" } });
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    fireEvent.click(within(crop()).getByRole("button", { name: "Apply" }));
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    fireEvent.click(opener);
+    fireEvent.change(within(crop()).getByRole("textbox", { name: "Lead image alt text" }), { target: { value: "Again" } });
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    fireEvent(crop(), new Event("cancel", { cancelable: true }));
+    fireEvent.click(within(crop()).getByRole("button", { name: "Discard changes" }));
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    expect(dirty).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps this post's alt text when Reset runs before the library alt text is known", async () => {
+    const pending = vi.fn(() => new Promise<never>(() => {}));
+    render(<Harness load={pending} initial={imageLead({ alt: "Runners at dawn", placement: { mode: "focal", x: 0.1, y: 0.9 } })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Crop and alt text…" }));
+    const dialog = within(crop());
+    fireEvent.click(dialog.getByRole("button", { name: "Reset to library" }));
+    expect(dialog.getByRole("textbox", { name: "Lead image alt text" })).toHaveValue("Runners at dawn");
+    fireEvent.click(dialog.getByRole("button", { name: "Apply" }));
+    expect(stored().leadMedia).toEqual({ kind: "image", data: { assetId: "image", alt: "Runners at dawn" } });
+  });
+});
+
 describe("lead media in the post workspace form", () => {
   const post = { id: "post-1", version: 4, title: "Station update", date: "2026-10-15", tags: [], blocks: [] };
 
@@ -187,5 +221,23 @@ describe("lead media in the post workspace form", () => {
     const [document] = save.mock.calls[0]!;
     expect(document).toMatchObject({ id: "post-1", version: 4,
       leadMedia: { kind: "image", data: { assetId: "image", alt: "Old text", altDecorative: false, placement: { mode: "focal", x: 0.5, y: 0.5 } } } });
+  });
+
+  it("opens the crop dialog at a missing alt text error, starting from the library alt text", async () => {
+    const save = vi.fn();
+    render(<EditorWorkspaceViewProvider kind="post"><RecordForm kind="post" canSave onSave={save} loadMedia={loadMedia as never}
+      initial={{ ...post, leadMedia: { kind: "image", data: { assetId: "image", alt: "" } } }} /></EditorWorkspaceViewProvider>);
+    await screen.findByText("No alt text");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = await screen.findByRole("dialog", { name: "Crop and alt text for this post" });
+    const alt = within(dialog).getByRole("textbox", { name: "Lead image alt text" });
+    await waitFor(() => expect(alt).toHaveFocus());
+    expect(screen.queryByRole("dialog", { name: "Lead media" })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    expect(alt).toHaveValue("The boardwalk at dawn");
+    fireEvent.click(within(crop()).getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0]).toMatchObject({ leadMedia: { kind: "image", data: { assetId: "image", alt: "The boardwalk at dawn" } } });
   });
 });

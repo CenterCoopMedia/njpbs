@@ -30,6 +30,14 @@ export function hasConflictingLeadImageAlt(record: Record<string, unknown>): boo
   const alt = record.leadMedia === undefined ? record.heroImageAlt : lead.data.alt;
   return lead.data.altDecorative === true && typeof alt === "string" && alt !== "";
 }
+/** The lead image error is about its alt text: conflicting with the decorative mark, or missing. */
+export function leadImageAltNeedsFix(record: Record<string, unknown>): boolean {
+  if (hasConflictingLeadImageAlt(record)) return true;
+  const lead = record.leadMedia === undefined ? readPostLeadMedia(record) : record.leadMedia;
+  if (!object(lead) || lead.kind !== "image" || !object(lead.data) || !lead.data.assetId) return false;
+  const alt = record.leadMedia === undefined ? record.heroImageAlt : lead.data.alt;
+  return lead.data.altDecorative !== true && !string(alt).trim();
+}
 function videoKey(value: unknown): string {
   const url = string(value);
   const player = embedPlayer(url)?.src;
@@ -104,7 +112,7 @@ export function PostLeadMediaEditor({
   }, [imagePicker?.open, lead]);
   const kind = lead?.kind ?? emptyKind;
   const data = lead?.data ?? {};
-  const imageAltError = !!error && hasConflictingLeadImageAlt(record);
+  const imageAltError = !!error && leadImageAltNeedsFix(record);
   const [suggestion, setSuggestion] = useState("");
   const edit = (key: string, value: unknown) => onChange({ ...lead, data: { ...data, [key]: value } });
   const choose = (next: string) => {

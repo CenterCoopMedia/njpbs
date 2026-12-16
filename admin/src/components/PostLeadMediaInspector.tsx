@@ -96,9 +96,11 @@ function describeLead(
 /** The crop dialog edits a copy of the lead; Apply writes it in one change, Cancel asks before discarding. */
 function useCropDraft(
   stored: Record<string, unknown> | null,
-  libraryAlt: string,
+  /** Null while the library asset is loading or could not be read. */
+  libraryAlt: string | null,
   onChange: ((value: unknown) => void) | undefined,
   opener: RefObject<HTMLButtonElement>,
+  onDirtyChange: ((dirty: boolean) => void) | undefined,
 ) {
   const [cropOpen, setCropOpen] = useState(false);
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
@@ -126,6 +128,21 @@ function useCropDraft(
     opener.current?.focus();
   };
   const dirty = cropOpen && !same(draft, baseline);
+  // Unapplied crop edits are unsaved work: the workspace holds Save and warns before leaving.
+  const reportDirty = useRef(onDirtyChange);
+  reportDirty.current = onDirtyChange;
+  const reported = useRef(false);
+  useEffect(() => {
+    if (reported.current === dirty) return;
+    reported.current = dirty;
+    reportDirty.current?.(dirty);
+  }, [dirty]);
+  useEffect(
+    () => () => {
+      if (reported.current) reportDirty.current?.(false);
+    },
+    [],
+  );
   const cancelCrop = () => {
     if (dirty) setConfirmDiscard(true);
     else closeCrop();
@@ -140,8 +157,11 @@ function useCropDraft(
     if (!draft) return;
     const data = { ...(object(draft.data) ? draft.data : {}) };
     delete data.placement;
-    delete data.altDecorative;
-    data.alt = libraryAlt;
+    // Until the library alt text is known, Reset keeps this post's description and its mark.
+    if (libraryAlt !== null) {
+      delete data.altDecorative;
+      data.alt = libraryAlt;
+    }
     setDraft({ ...draft, data });
   };
   return { cropOpen, setCropOpen, draft, setDraft, confirmDiscard, setConfirmDiscard, openCrop, closeCrop, cancelCrop, apply, resetToLibrary };
@@ -259,6 +279,7 @@ export function PostLeadMediaInspector({
   onRemove,
   onChange,
   fieldId,
+  onDirtyChange,
   children,
 }: {
   record: Record<string, unknown>;
@@ -270,6 +291,8 @@ export function PostLeadMediaInspector({
   onChange?: (value: unknown) => void;
   /** The editor's field id: each dialog opens on its first field (type choice, alt text). */
   fieldId?: string;
+  /** Reports unapplied crop and alt text edits as unsaved media work. */
+  onDirtyChange?: (dirty: boolean) => void;
   children: (editor: LeadEditorRender) => ReactNode;
 }) {
   const lead = readPostLeadMedia(record);
@@ -287,9 +310,9 @@ export function PostLeadMediaInspector({
   // Choosing an image from the empty state finishes in one action and returns to the sidebar.
   // The picker opens after the dialog so the dialog's own focus step does not take the search field.
   const [pickFlow, setPickFlow] = useState<"none" | "requested" | "open">("none");
-  const libraryAlt = lead?.kind === "image" ? text(image?.altText).trim() : "";
+  const libraryAlt = lead?.kind !== "image" ? "" : image ? text(image.altText).trim() : null;
   const hasImage = stored?.kind === "image" && !!text(storedData.assetId);
-  const crop = useCropDraft(stored, libraryAlt, onChange, cropButton);
+  const crop = useCropDraft(stored, libraryAlt, onChange, cropButton, onDirtyChange);
   const { cropOpen, openCrop, closeCrop, cancelCrop } = crop;
 
   const closeSource = () => {
@@ -348,7 +371,7 @@ export function PostLeadMediaInspector({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cropOpen, hasImage]);
 
-  const { state, altState, cropState } = describeLead(record, storedData, image?.name, libraryAlt);
+  const { state, altState, cropState } = describeLead(record, storedData, image?.name, libraryAlt ?? "");
   const canPick = !!loadMedia && !mediaPickerUnavailable;
   const empty = !lead && record.leadMedia == null;
 

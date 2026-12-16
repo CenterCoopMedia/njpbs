@@ -280,6 +280,7 @@ export function RecordFormFields({
           onRemove={interactionLocked ? undefined : () => changeLead(null)}
           onChange={interactionLocked ? undefined : changeLead}
           fieldId={fieldId}
+          onDirtyChange={onMediaPickerDirtyChange}
         >
           {leadEditor}
         </PostLeadMediaInspector>
