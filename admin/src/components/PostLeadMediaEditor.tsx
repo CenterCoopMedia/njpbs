@@ -344,8 +344,9 @@ export function PostLeadMediaEditor({
         open={chooser.open && !disabled}
         title={`Choose ${mediaLabel.toLowerCase()}`}
         confirmLabel={`Use as ${mediaLabel.toLowerCase()}`}
-        types={["image", "video"]}
-        initialType={kind === "library-video" ? "video" : "image"}
+        // Someone who may not browse the image library (no loader) still chooses videos.
+        types={media.loadMedia ? ["image", "video"] : ["video"]}
+        initialType={kind === "library-video" || !media.loadMedia ? "video" : "image"}
         currentId={string(data.assetId) || undefined}
         loadMedia={media.loadMedia}
         categories={media.mediaCategories}

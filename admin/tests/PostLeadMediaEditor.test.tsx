@@ -90,7 +90,8 @@ describe("Post lead media authoring (#3582)", () => {
     const shell = { principal: { id: "editor", grants: [{ role: "editor" }] }, getIdToken: async () => "fixture-token", user: { uid: "" }, userDoc: null, signOut: vi.fn() } as unknown as ShellData;
     render(<ShellProvider value={shell}><Editor initial={{ ...legacy, leadMedia: { ...leadVideo, posterAssetId: "poster-1" } }} /></ShellProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Choose a different video" }));
-    expect(screen.getByRole("radio", { name: "Videos" })).toBeChecked();
+    // This editor has no image library loader, so the chooser offers videos only.
+    expect(screen.queryByRole("radio", { name: "Images" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /^Harbor at noon, video/ }));
     fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
     expect(record().leadMedia).toEqual({ kind: "library-video", posterAssetId: "poster-1",

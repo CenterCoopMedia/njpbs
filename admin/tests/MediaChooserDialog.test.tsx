@@ -102,6 +102,18 @@ describe("choosing a video", () => {
     expect((screen.getByRole("button", { name: "Use this video" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("does not start with the current video chosen when it has no usable web copy", async () => {
+    stubVideoPages([page([asset({ id: "clip-busy", name: "Still processing", viewingCopy: { state: "processing" } })])]);
+    render(
+      <ShellProvider value={shell}>
+        <MediaChooserDialog open title="Choose a video" confirmLabel="Use this video" types={["video"]} currentId="clip-busy" onClose={() => {}} onChoose={() => {}} />
+      </ShellProvider>,
+    );
+    await card(/^Still processing, video/);
+    expect(screen.getByText("Nothing selected")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Use this video" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("loads the next page with the cursor", async () => {
     const fetchMock = stubVideoPages([
       page([asset({ id: "clip-0" })], "page-2"),
@@ -137,6 +149,8 @@ describe("choosing a video", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
     expect(await screen.findByText("Source unavailable")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^First clip/ })).toBeTruthy();
+    // Paging waits for the failed page: another Next would stack the same cursor.
+    expect((screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await card(/^Later clip/)).toBeTruthy();
     expect(listBodies(fetchMock).slice(1)).toEqual([

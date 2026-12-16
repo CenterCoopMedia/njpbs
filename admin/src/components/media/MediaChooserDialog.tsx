@@ -151,7 +151,8 @@ function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: Library
   );
   const result = list.page;
   const ready = list.load.status === "ready";
-  const updating = list.load.status === "ready" && list.load.updating;
+  // A failed page keeps the cursor it asked for, so paging waits for Try again or Return to first page.
+  const updating = list.load.status === "ready" && (list.load.updating || !!list.load.error);
   let pager: ReactNode = null;
   if (result && ready && result.paging === "cursor" && (cursors.page > 1 || result.nextCursor))
     pager = (
@@ -290,7 +291,7 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
         label="Video pages"
         page={cursors.page}
         isLastPage={!page.hasMore}
-        loading={list.load.status === "ready" && list.load.updating}
+        loading={list.load.status === "ready" && (list.load.updating || !!list.load.error)}
         onFirst={cursors.first}
         onPrevious={cursors.previous}
         onNext={() => (page.hasMore && page.nextCursor ? cursors.next(page.nextCursor) : undefined)}
@@ -438,6 +439,8 @@ function ChooserSession({
     );
     if (!record) return;
     currentShown.current = true;
+    // A current video without a usable web copy is shown but not chosen, as for a click.
+    if (type === "video" && videoUnavailableReason(record as SourceMediaAssetSummary)) return;
     setChosen((previous) => previous ?? ({ type, asset: record } as MediaChoice));
   }, [currentId, shown, type]);
   const favoriteRefs: MediaFavoriteRef[] =
