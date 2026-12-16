@@ -103,10 +103,20 @@ describe("choosing a video", () => {
   });
 
   it("does not start with the current video chosen when it has no usable web copy", async () => {
-    stubVideoPages([page([asset({ id: "clip-busy", name: "Still processing", viewingCopy: { state: "processing" } })])]);
+    stubVideoPages([
+      page([asset({ id: "clip-busy", name: "Still processing", viewingCopy: { state: "processing" } })]),
+    ]);
     render(
       <ShellProvider value={shell}>
-        <MediaChooserDialog open title="Choose a video" confirmLabel="Use this video" types={["video"]} currentId="clip-busy" onClose={() => {}} onChoose={() => {}} />
+        <MediaChooserDialog
+          open
+          title="Choose a video"
+          confirmLabel="Use this video"
+          types={["video"]}
+          currentId="clip-busy"
+          onClose={() => {}}
+          onChoose={() => {}}
+        />
       </ShellProvider>,
     );
     await card(/^Still processing, video/);
@@ -164,12 +174,30 @@ describe("choosing a video", () => {
     fetchMock.mockImplementation((async (url: string) => {
       const endpoint = String(url).split("/").at(-1)!;
       const failed = endpoint === "cmsListMediaFavorites";
-      const body = endpoint === "cmsListSourceMedia" ? page([asset({})]).body : failed ? { error: "Favorites are offline" } : { success: true, records: [], states: [] };
-      return { ok: !failed, status: failed ? 500 : 200, statusText: "", headers: { get: () => null }, json: async () => body } as unknown as Response;
+      const body =
+        endpoint === "cmsListSourceMedia"
+          ? page([asset({})]).body
+          : failed
+            ? { error: "Favorites are offline" }
+            : { success: true, records: [], states: [] };
+      return {
+        ok: !failed,
+        status: failed ? 500 : 200,
+        statusText: "",
+        headers: { get: () => null },
+        json: async () => body,
+      } as unknown as Response;
     }) as never);
     render(
       <ShellProvider value={{ ...shell, user: { ...shell.user, uid: "editor-1" } }}>
-        <MediaChooserDialog open title="Choose a video" confirmLabel="Use this video" types={["video"]} onClose={() => {}} onChoose={() => {}} />
+        <MediaChooserDialog
+          open
+          title="Choose a video"
+          confirmLabel="Use this video"
+          types={["video"]}
+          onClose={() => {}}
+          onChoose={() => {}}
+        />
       </ShellProvider>,
     );
     expect(await screen.findByText("Favorites need attention")).toBeTruthy();
@@ -271,14 +299,183 @@ describe("choosing an image", () => {
     fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
     const request = uploadDialogRequest();
     expect(request?.caller?.scope).toBe("image");
-    act(() => (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded([fresh], { reused: [] }));
+    act(() =>
+      (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded(
+        [fresh],
+        { reused: [] },
+      ),
+    );
     expect(screen.getByText("Selected: Fresh upload")).toBeTruthy();
     await waitFor(() => expect((loadMedia as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(2));
   });
 
+  it("keeps an upload chosen when the refresh after it fails", async () => {
+    stubVideoPages([]);
+    const fresh = image("fresh", "Fresh upload");
+    const first = image("one", "First");
+    const loadMedia = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true,
+        records: [first],
+        total: 1,
+        allCount: 1,
+        page: 1,
+        pageCount: 1,
+        categoryCounts: {},
+        kindCounts: { image: 1, document: 0 },
+      })
+      .mockRejectedValueOnce(new Error("The library could not refresh."));
+    const onChoose = vi.fn();
+    render(imageChooser(loadMedia as never, onChoose));
+    await card(/^First, image/);
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    const request = uploadDialogRequest();
+    act(() =>
+      (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded(
+        [fresh],
+        { reused: [] },
+      ),
+    );
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByText("Selected: Fresh upload")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "image", asset: fresh });
+  });
+
+  it("uploads a PDF from the PDF chooser and chooses it", async () => {
+    stubVideoPages([]);
+    const pdf = (id: string, name: string) =>
+      ({
+        id,
+        name,
+        kind: "document",
+        tags: [],
+        sizeBytes: 1000,
+        url: `/${id}.pdf`,
+        contentType: "application/pdf",
+      }) as never;
+    const minutes = pdf("minutes", "Board minutes");
+    const loadMedia = vi.fn(async () => ({
+      success: true as const,
+      records: [pdf("notice", "Meeting notice")],
+      total: 1,
+      allCount: 1,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: {},
+      kindCounts: { image: 0, document: 1 },
+    }));
+    const onChoose = vi.fn();
+    render(
+      <ShellProvider value={shell}>
+        <MediaChooserDialog
+          open
+          title="Choose a PDF"
+          confirmLabel="Use this PDF"
+          types={["document"]}
+          loadMedia={loadMedia as never}
+          onClose={() => {}}
+          onChoose={onChoose}
+        />
+      </ShellProvider>,
+    );
+    await card(/^Meeting notice/);
+    expect((loadMedia.mock.calls[0] as unknown[])[0]).toMatchObject({ kinds: ["document"] });
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    const request = uploadDialogRequest();
+    expect(request?.caller?.scope).toBe("document");
+    act(() =>
+      (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded(
+        [minutes],
+        { reused: [] },
+      ),
+    );
+    expect(screen.getByText("Selected: Board minutes")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use this PDF" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "document", asset: minutes });
+  });
+
+  it("says the search continues when a cursor page is empty but more pages follow", async () => {
+    stubVideoPages([]);
+    const loadMedia = vi.fn(async () => ({
+      success: true as const,
+      paging: "cursor" as const,
+      records: [],
+      total: null,
+      allCount: 3,
+      page: 1,
+      pageCount: 1,
+      nextCursor: "page-2",
+      categoryCounts: {},
+      kindCounts: { image: 3, document: 0 },
+    }));
+    render(imageChooser(loadMedia as never));
+    expect(await screen.findByText("Search continues")).toBeTruthy();
+    expect(screen.getByText("Choose Next to check more images.")).toBeTruthy();
+    expect(screen.queryByText("No images match")).toBeNull();
+  });
+
+  it("pages a numbered image list and asks for the next page", async () => {
+    stubVideoPages([]);
+    const pageOf = (n: number, name: string) => ({
+      success: true as const,
+      records: [image(`p${n}`, name)],
+      total: 2,
+      allCount: 2,
+      page: n,
+      pageCount: 2,
+      categoryCounts: {},
+      kindCounts: { image: 2, document: 0 },
+    });
+    const loadMedia = vi.fn(async (query: { page?: number }) =>
+      pageOf(query.page ?? 1, query.page === 2 ? "Second page image" : "First page image"),
+    );
+    render(imageChooser(loadMedia as never));
+    await card(/^First page image, image/);
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Image pages" })).getByRole("button", { name: "Next page" }),
+    );
+    await card(/^Second page image, image/);
+    expect(loadMedia.mock.calls.at(-1)?.[0]).toMatchObject({ page: 2 });
+  });
+
+  it("pages a cursor image list forward and back", async () => {
+    stubVideoPages([]);
+    const cursorPage = (name: string, nextCursor: string | null) => ({
+      success: true as const,
+      paging: "cursor" as const,
+      records: [image(name.toLowerCase().replace(/ /g, "-"), name)],
+      total: null,
+      allCount: 2,
+      page: 1,
+      pageCount: 1,
+      nextCursor,
+      categoryCounts: {},
+      kindCounts: { image: 2, document: 0 },
+    });
+    const loadMedia = vi.fn(async (query: { cursor?: string }) =>
+      query.cursor === "after-one" ? cursorPage("Later image", null) : cursorPage("Earlier image", "after-one"),
+    );
+    render(imageChooser(loadMedia as never));
+    await card(/^Earlier image, image/);
+    const pager = () => within(screen.getByRole("navigation", { name: "Image pages" }));
+    fireEvent.click(pager().getByRole("button", { name: "Next page" }));
+    await card(/^Later image, image/);
+    expect(loadMedia.mock.calls.at(-1)?.[0]).toMatchObject({ cursor: "after-one" });
+    fireEvent.click(pager().getByRole("button", { name: "Previous page" }));
+    await card(/^Earlier image, image/);
+    expect(loadMedia.mock.calls.at(-1)?.[0]).not.toHaveProperty("cursor");
+  });
+
   it("offers no upload to someone who may not upload", async () => {
     stubVideoPages([]);
-    render(imageChooser(loader([image("one", "First")]), vi.fn(), undefined, { id: "viewer", grants: [{ role: "viewer" }] } as never));
+    render(
+      imageChooser(loader([image("one", "First")]), vi.fn(), undefined, {
+        id: "viewer",
+        grants: [{ role: "viewer" }],
+      } as never),
+    );
     await card(/^First, image/);
     expect(screen.queryByRole("button", { name: "Upload media" })).toBeNull();
   });

@@ -6,6 +6,7 @@ import { defaultBlockData, type AdminBlock } from "../lib/block-factory";
 import { FieldRenderer } from "./FieldRenderer";
 import { InlineDataFigure } from "./InlineDataFigure";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
+import type { MediaCategoryDefinition } from "../lib/functions";
 import { VideoBlockEditor } from "./VideoBlockEditor";
 import { Select } from "./ui/Primitives";
 
@@ -17,6 +18,7 @@ export function ScrollStoryEditor({
   readOnly,
   loadMedia,
   mediaPickerUnavailable,
+  mediaCategories,
   onMediaPickerDirtyChange,
   generatedHeadingLevel,
 }: {
@@ -27,6 +29,7 @@ export function ScrollStoryEditor({
   readOnly: boolean;
   loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
+  mediaCategories?: readonly MediaCategoryDefinition[];
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
   generatedHeadingLevel: number;
 }) {
@@ -58,6 +61,7 @@ export function ScrollStoryEditor({
               fieldId={`${id}-${field.key}`}
               loadMedia={loadMedia}
               mediaPickerUnavailable={mediaPickerUnavailable}
+              mediaCategories={mediaCategories}
               error={
                 hasError
                   ? (editorFieldValidationMessage(field, item[field.key], { siblings: item, fields }) ?? undefined)

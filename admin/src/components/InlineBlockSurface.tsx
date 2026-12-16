@@ -404,6 +404,7 @@ export function InlineBlockSurface({
           generatedHeadingLevel={generatedHeadingLevel}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
+          mediaCategories={mediaCategories}
           onMediaPickerDirtyChange={onMediaPickerDirtyChange}
         />
       );

@@ -1,5 +1,10 @@
 import { expect, test, type Locator, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const image = { name: "auth-statehouse.jpg", mimeType: "image/jpeg",
+  buffer: readFileSync(fileURLToPath(new URL("../../public/brand/auth-statehouse.jpg", import.meta.url))) };
 
 // The image chooser fits narrow screens and large text, and using it inside a Post never
 // submits the Post's native form. (Uploading moved out of the chooser into the shell's
@@ -89,3 +94,50 @@ test("standalone image chooser fits at the reported 320px and 200% text boundary
   await page.evaluate(async () => { await document.fonts.ready; await new Promise(requestAnimationFrame); });
   await expectChooserFits(page, picker);
 });
+
+// Upload from the chooser opens the shell's shared upload dialog. Its fields fit narrow screens at
+// large text, and Enter in one of them never submits the Post behind it.
+for (const [width, text] of [[390, 200], [320, 200]]) {
+  test(`shared upload dialog from the Post chooser fits and keeps Enter local at ${width}px, ${text}% text`, async ({ page }) => {
+    await openSpecimen(page, { id: "shell-post-mobile-draft", title: "Draft Post", width, presentation: "text" }, { normalizeGeneratedIds: false });
+    const headline = page.getByRole("textbox", { name: "Headline", exact: true });
+    await headline.fill("Retained upload draft");
+    const save = page.getByRole("button", { name: "Save draft", exact: true });
+    await save.evaluate(button => {
+      const form = (button as HTMLButtonElement).form!;
+      form.dataset.uploadTestSubmissions = "0";
+      form.addEventListener("submit", () => { form.dataset.uploadTestSubmissions = String(Number(form.dataset.uploadTestSubmissions) + 1); });
+    });
+    const submissions = () => save.evaluate(button => (button as HTMLButtonElement).form!.dataset.uploadTestSubmissions);
+    await page.getByRole("button", { name: /^Edit image / }).click();
+    await page.locator("#editor-details-selection-panel").getByRole("button", { name: "Change image", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
+    await picker.getByRole("button", { name: "Upload media", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Upload media", exact: true });
+    await expect(dialog).toBeVisible();
+    await dialog.locator('input[type="file"]').setInputFiles(image);
+    await expect(dialog.getByRole("list", { name: "Files to upload" }).getByRole("listitem")).toHaveCount(1);
+    await page.addStyleTag({ content: `html { font-size: ${text}%; }` });
+    await page.evaluate(async () => { await document.fonts.ready; await new Promise(requestAnimationFrame); });
+    const box = (await dialog.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1), "the dialog has no sideways scroll").toBe(true);
+    expect(await dialog.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return [...element.querySelectorAll("input:not([type=file]), select, textarea")].filter(field => field.getClientRects().length).every(field => {
+        const rect = field.getBoundingClientRect();
+        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+      });
+    }), "every field sits inside the dialog's width").toBe(true);
+    const field = dialog.getByRole("textbox").first();
+    await field.focus();
+    await expect(field).toBeFocused();
+    await expect(field).toBeInViewport({ ratio: 1 });
+    expect(await field.evaluate(element => (element as HTMLInputElement).form === null), "the field is outside the Post form").toBe(true);
+    await field.press("Enter");
+    await expect(dialog).toBeVisible();
+    expect(await submissions()).toBe("0");
+    await expect(headline).toHaveValue("Retained upload draft");
+  });
+}

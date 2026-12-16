@@ -1145,6 +1145,23 @@ describe("RecordForm", () => {
     }));
   });
 
+  it("keeps the lead media chooser choose-only for a role without upload permission", async () => {
+    const contributorShell: ShellData = {
+      ...uploaderShell,
+      principal: { id: "contributor-1", grants: [{ role: "contributor" }] },
+    };
+    render(<ShellProvider value={contributorShell}>
+      <RecordForm kind="post" initial={{ title: "A Garden State update", date: "2026-08-13", tags: [] }}
+        loadMedia={async () => pickerResult} mediaCategories={pickerCategories}
+        onSave={() => {}} canSave allowIncomplete />
+    </ShellProvider>);
+    fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose lead image" }));
+    const picker = await screen.findByRole("dialog", { name: "Choose lead media" });
+    await within(picker).findByRole("button", { name: /^Garden State newsroom, image/ });
+    expect(within(picker).queryByRole("button", { name: "Upload media" })).toBeNull();
+  });
+
   it("hydrates a saved post lead image from its exact media record", async () => {
     const loadMedia = vi.fn(async () => pickerResult);
     const { container } = render(

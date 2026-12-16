@@ -2666,6 +2666,8 @@ function MediaPickerGallery({
   loadMedia?: (query: MediaListQuery) => Promise<ListMediaResponse>;
 }) {
   const [open, setOpen] = useState(false);
+  // The gallery transport answers the chooser's favorites read, so the specimen shows no favorites error.
+  const getIdToken = useGalleryMediaTransport();
   const shell: ShellData = {
     principal: editor,
     user: {
@@ -2675,7 +2677,7 @@ function MediaPickerGallery({
     },
     userDoc: null,
     signOut: () => {},
-    getIdToken: async () => "local-gallery-fixture",
+    getIdToken,
   };
   return (
     <ShellProvider value={shell}>
@@ -2696,6 +2698,7 @@ function MediaPickerGallery({
             onChoose={() => {}}
           />
         ) : null}
+        <GalleryUploadDialogHost principal={editor} userId="gallery" />
       </div>
     </ShellProvider>
   );
