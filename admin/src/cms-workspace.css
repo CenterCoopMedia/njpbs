@@ -2499,10 +2499,18 @@
   display: none;
 }
 @media (max-width: 619px) {
+  /* The tools take the second row from the first paint, with the height of one action row. The
+     editor's actions arrive after its record loads; if the row only formed then, the editing bar
+     and the document under it would drop by one row (layout shift 0.36 at 390). */
   .workspace-editor-document-bar .workspace-tools {
-    flex: 0 1 auto;
+    flex: 1 0 100%;
     max-width: 100%;
+    min-height: max(var(--cms-control-standard-target), 42px); /* 42px: a primary action, as drawn here */
     gap: 4px;
+  }
+  /* More keeps the row's end, so the actions arriving before it do not move it. */
+  .workspace-editor-document-bar .workspace-more-actions {
+    margin-inline-start: auto;
   }
   .workspace-editor-document-bar .workspace-actions {
     flex-wrap: wrap;
