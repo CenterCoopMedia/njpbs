@@ -24,6 +24,8 @@ export interface PluginReviewJob {
   digest: string;
   /** The GitHub Actions run of the intake build, so the fleet can match a finished run to its job. */
   runId: string;
+  /** The install's author choice when intake built the candidate; a later reinstall does not change it. */
+  authorProvider: PluginAuthorProvider;
   createdAt: string;
   expiresAt: string;
   state: "open" | "closed";
@@ -61,11 +63,20 @@ function fail(path: string, message: string): never {
 }
 
 export function newPluginReviewJob(
-  input: { id: string; plugin: string; baseCommit: string; commit: string; digest: string; runId: string },
+  input: {
+    id: string;
+    plugin: string;
+    baseCommit: string;
+    commit: string;
+    digest: string;
+    runId: string;
+    authorProvider: PluginAuthorProvider;
+  },
   now: Date,
 ): PluginReviewJob {
   if (!JOB_ID.test(input.id)) fail("id", "Use a random job id of 20 to 64 characters.");
   if (!RUN_ID.test(input.runId)) fail("runId", "Use the GitHub Actions run ID.");
+  if (!PLUGIN_AUTHOR_PROVIDERS.includes(input.authorProvider)) fail("authorProvider", "Use claude, openai or unknown.");
   if (!COMMIT.test(input.baseCommit) || !COMMIT.test(input.commit))
     fail("commit", "Use full 40-character commit SHAs.");
   if (!DIGEST.test(input.digest)) fail("digest", "Use a SHA-256 hex digest.");

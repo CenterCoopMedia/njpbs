@@ -836,13 +836,7 @@ async function reviewJobs({ firestore, actor, now }) {
       if (!plugins.has(job.plugin))
         plugins.set(job.plugin, (await transaction.get(firestore.doc(`${PLUGINS}/${job.plugin}`))).data());
     }
-    // Installs from before the install-time choice have no provider, so their reviews take both reviewers.
-    return {
-      jobs: open.map((job) => {
-        const plugin = plugins.get(job.plugin);
-        return { ...job, repository: plugin?.repository ?? null, authorProvider: plugin?.authorProvider ?? "unknown" };
-      }),
-    };
+    return { jobs: open.map((job) => ({ ...job, repository: plugins.get(job.plugin)?.repository ?? null })) };
   });
 }
 

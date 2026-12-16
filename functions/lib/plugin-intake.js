@@ -306,6 +306,8 @@ async function writeBuild({
             commit: build.commit,
             digest: build.digest,
             runId: claims.run_id,
+            // Installs from before the install-time choice have none, so their reviews take both reviewers.
+            authorProvider: current.authorProvider ?? "unknown",
           },
           new Date(now),
         )
