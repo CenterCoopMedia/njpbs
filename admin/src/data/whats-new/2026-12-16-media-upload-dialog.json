@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-16",
+  "kind": "improved",
+  "title": "One upload dialog for every kind of media",
+  "body": "Upload in the Media library now opens one dialog from any tab, for videos, images, PDFs and WAV audio together. Drop files or choose them, and each file shows where it goes: videos to Videos, the rest to Images or Audio. Select a file to fill in its details, or open \"Same details for every file\" when you add more than one. An empty or unsupported file is flagged as soon as you add it. Start upload sends every ready file at once, and the dialog closes. Progress then shows in the Uploads tray at the bottom right, which says where each file went and has Open. The tray stays while you work on other Boardwalk screens, and it no longer takes space in the library grid.",
+  "prs": []
+}
