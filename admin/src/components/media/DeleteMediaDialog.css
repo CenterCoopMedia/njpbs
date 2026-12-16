@@ -52,3 +52,17 @@
     flex: 1 1 auto;
   }
 }
+
+.delete-media-dialog-usage {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  block-size: 7lh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.delete-media-dialog-usage:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: var(--cms-focus-ring-offset);
+}
