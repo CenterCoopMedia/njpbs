@@ -320,7 +320,8 @@
     box-shadow: var(--cms-shadow-menu);
   }
 
-  .media-library .media-library-layout:has(> .ui-inspector:not([hidden], .ui-inspector-sheet))
+  .media-library
+    .media-library-layout:has(> .ui-inspector:not([hidden], .ui-inspector-sheet))
     :is(.media-selection-dock, .media-upload-tray-dock) {
     margin-inline-end: calc(var(--cms-inspector-max) + var(--cms-space-4));
   }
