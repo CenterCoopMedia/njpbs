@@ -395,8 +395,20 @@ export function uploadWorkChanged() {
   emit();
 }
 
+let pendingSaves = 0;
+/** Counts a save that must finish before the page may close, such as details for a reused asset. */
+export function holdUploadWorkUntil(save: Promise<unknown>) {
+  pendingSaves += 1;
+  emit();
+  void save.finally(() => {
+    pendingSaves -= 1;
+    emit();
+  });
+}
+
 export function hasUnsavedUploadWork(): boolean {
   return (
+    pendingSaves > 0 ||
     hasActiveUploads() ||
     videoTransfers.hasUnsavedWork() ||
     dirtyOwners.size > 0 ||

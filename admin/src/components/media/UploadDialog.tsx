@@ -43,6 +43,7 @@ import {
   uploadRouterSnapshot,
 } from "../../lib/upload-router";
 import {
+  holdUploadWorkUntil,
   keepFinishedUploads,
   reloadLibraryForUpload,
   routedLibraryDraftStore,
@@ -318,14 +319,15 @@ export function UploadDialogBody({
       group.push(item);
       reusedByAsset.set(item.asset!.id, group);
     }
-    void Promise.all([...reusedByAsset.values()].map((group) => keepTypedDetails(group, owner, getIdToken))).then(
-      (kept) => {
-        const assets = new Map<string, MediaAssetSummary>();
-        for (const item of done) if (!assets.has(item.asset!.id)) assets.set(item.asset!.id, item.asset!);
-        for (const result of kept) assets.set(result.asset.id, result.asset);
-        onUploaded([...assets.values()], { reused: kept.flatMap((result) => result.reuse) });
-      },
-    );
+    const saves = Promise.all([...reusedByAsset.values()].map((group) => keepTypedDetails(group, owner, getIdToken)));
+    // The dialog closes before the saves settle, so the page warns on unload until they do.
+    holdUploadWorkUntil(saves);
+    void saves.then((kept) => {
+      const assets = new Map<string, MediaAssetSummary>();
+      for (const item of done) if (!assets.has(item.asset!.id)) assets.set(item.asset!.id, item.asset!);
+      for (const result of kept) assets.set(result.asset.id, result.asset);
+      onUploaded([...assets.values()], { reused: kept.flatMap((result) => result.reuse) });
+    });
   }
   useEffect(() => {
     if (!callerBatchDone) return;

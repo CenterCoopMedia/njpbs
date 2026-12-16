@@ -668,6 +668,28 @@ describe("upload dialog", () => {
       ]);
     });
 
+    it("count a reused asset's details save as unsaved work until it settles", async () => {
+      vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
+        success: true,
+        asset: existing,
+        reusedDuplicate: true,
+      } as never);
+      let finishSave: (value: unknown) => void = () => undefined;
+      vi.mocked(cmsUpdateMediaMetadata).mockReturnValue(new Promise((resolve) => (finishSave = resolve)) as never);
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([image()]));
+      await typeDetails();
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+
+      await waitFor(() => expect(cmsUpdateMediaMetadata).toHaveBeenCalledOnce());
+      await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+      expect(hasUnsavedUploadWork()).toBe(true);
+      await act(async () => finishSave({ success: true, changed: true, asset: existing }));
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      expect(hasUnsavedUploadWork()).toBe(false);
+    });
+
     it("say so when the typed details could not be saved onto a reused asset", async () => {
       vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
         success: true,
