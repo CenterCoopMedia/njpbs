@@ -135,11 +135,14 @@ for (const width of widths) {
     await hidePhoneDetails(page, width); await page.getByRole("button", { name: "Review & publish", exact: true }).click();
     await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeEnabled(); await expect(page.getByRole("button", { name: "Schedule publish", exact: true })).toBeEnabled(); await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeEnabled(); await showDetails(page);
-    const lead = side.locator('[data-image-role="leadMedia"]');
-    await expect(lead.getByRole("combobox", { name: "Lead media type", exact: true })).toBeHidden();
-    await lead.locator("summary").focus(); await page.keyboard.press("Enter");
-    await expect(lead.getByRole("combobox", { name: "Lead media type", exact: true })).toBeVisible();
-    await lead.locator("summary").press("Enter");
+    const lead = side.getByRole("region", { name: "Lead media", exact: true });
+    const leadDialog = page.getByRole("dialog", { name: "Lead media", exact: true });
+    await expect(page.getByRole("combobox", { name: "Lead media type", exact: true })).toBeHidden();
+    // Edit is not active here, so the lead opens read-only on its type choice.
+    const leadOpener = lead.getByRole("button", { name: "View lead media", exact: true });
+    await leadOpener.focus(); await page.keyboard.press("Enter");
+    await expect(leadDialog.getByRole("combobox", { name: "Lead media type", exact: true })).toBeVisible();
+    await leadDialog.getByRole("button", { name: "Done", exact: true }).press("Enter"); await expect(leadDialog).toBeHidden(); await expect(leadOpener).toBeFocused();
     await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, 0); }); await page.locator(".editor-workspace-pane-details .editor-workspace-pane-content").evaluate(element => element.scrollTo(0, 0));
     await expect(page).toHaveScreenshot(`post-inspector--expanded--${width}w.png`, { fullPage: true });
   });
@@ -149,8 +152,8 @@ for (const width of widths) {
     await toggle.click(); await expect(toggle).toHaveAttribute("aria-expanded", "false");
     for (const title of ["Post identity", "Images", "Organization"]) await expect(side.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(side.locator('[data-image-role="heroBackgroundImage"]')).not.toHaveAttribute("open");
-    await expect(side.locator('[data-image-role="leadMedia"]')).not.toHaveAttribute("open");
-    await expect(side.getByRole("combobox", { name: "Lead media type", exact: true })).toBeHidden();
+    await expect(page.getByRole("dialog", { name: "Lead media", exact: true })).toBeHidden();
+    await expect(page.getByRole("combobox", { name: "Lead media type", exact: true })).toBeHidden();
     await expect(toggle).toBeFocused(); await hidePhoneDetails(page, width);
     await page.getByRole("button", { name: "Review & publish", exact: true }).click(); await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeEnabled(); await expect(page.getByRole("button", { name: "Schedule publish", exact: true })).toBeEnabled(); await page.keyboard.press("Escape");
     await showDetails(page); await toggle.click(); await expect(toggle).toHaveAttribute("aria-expanded", "true"); await toggle.click(); await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(toggle).toBeFocused();
@@ -166,26 +169,30 @@ for (const width of [390, 1280]) {
   test(`empty lead opens the picker in one action and preserves the background at ${width}px`, async ({ page }) => {
     await openSpecimen(page, { id: "study-reference-post", title: "Post", width, presentation: "icons" }, { normalizeGeneratedIds: false });
     const side = await showDetails(page);
-    const lead = side.locator('[data-image-role="leadMedia"]');
+    const lead = side.getByRole("region", { name: "Lead media", exact: true });
     const background = side.locator('#record-post-heroBackgroundImage');
     const storedBackground = await background.inputValue();
-    await lead.locator("summary").click();
+    await lead.getByRole("button", { name: "Choose lead media", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
     await expect(picker).toBeVisible();
     await picker.locator(".media-picker-card").filter({ hasText: "Story image" }).click();
     await expect(picker).toHaveCount(0);
-    await expect(lead.locator("summary")).toContainText("Library image · Story image");
+    await expect(page.getByRole("dialog", { name: "Lead media", exact: true })).toBeHidden();
+    await expect(lead).toHaveAccessibleDescription("Library image · Story image");
+    await expect(lead.getByRole("button", { name: "Change", exact: true })).toBeFocused();
     await expect(background).toHaveValue(storedBackground);
     await lead.getByRole("button", { name: "Remove lead media", exact: true }).click();
-    await expect(lead.locator("summary")).toBeFocused();
-    await expect(lead).not.toHaveAttribute("open");
-    await expect(lead.locator("summary")).toContainText("No lead media");
+    const choose = lead.getByRole("button", { name: "Choose lead media", exact: true });
+    await expect(choose).toBeFocused();
+    await expect(lead).toHaveAccessibleDescription("No lead media");
     await expect(background).toHaveValue(storedBackground);
     // An explicit No lead media choice still reopens the common image path directly.
-    await lead.locator("summary").click();
+    await choose.click();
     await expect(picker).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(lead.locator("summary")).toBeFocused();
+    await expect(page.getByRole("combobox", { name: "Lead media type", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(choose).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }

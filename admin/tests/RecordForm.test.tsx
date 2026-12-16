@@ -316,11 +316,16 @@ describe("RecordForm", () => {
       expect(details.open).toBe(true);
       for (const control of details.querySelectorAll("input, textarea, select, button")) expect(control).toBeDisabled();
     }
-    expect(screen.getByRole("textbox", { name: "Lead image alt text" })).toHaveValue("A reporter at the desk");
-    expect(screen.getByRole("textbox", { name: "Lead image caption" })).toHaveValue("Evening report");
     const crop = screen.getByRole("group", { name: "Background crop position" });
     expect(within(crop).getByRole("button", { name: "Top" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("dialog")).toBeNull();
+    // The lead media summary opens its saved details, disabled, in the Lead media dialog (#1490).
+    expect(screen.queryByRole("button", { name: "Crop and alt text…" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View lead media" }));
+    const lead = screen.getByRole("dialog", { name: "Lead media" });
+    expect(within(lead).getByRole("textbox", { name: "Lead image alt text" })).toHaveValue("A reporter at the desk");
+    expect(within(lead).getByRole("textbox", { name: "Lead image alt text" })).toBeDisabled();
+    expect(within(lead).getByRole("textbox", { name: "Lead image caption" })).toHaveValue("Evening report");
     expect(onSave).not.toHaveBeenCalled();
     await act(async () => { await Promise.resolve(); });
   });
@@ -330,10 +335,13 @@ describe("RecordForm", () => {
     render(<EditorWorkspaceViewProvider kind="post"><RecordForm kind="post" readOnly canSave
       initial={{ title: "Approved update", blocks: [] }} loadMedia={async () => pickerResult}
       onSave={onSave} /></EditorWorkspaceViewProvider>);
-    expect(screen.getByLabelText("Lead media type")).toBeDisabled();
-    expect(screen.getByLabelText("Lead media type")).toHaveValue("image");
-    expect(screen.getByRole("button", { name: "Choose lead image" })).toBeDisabled();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    // A locked empty lead opens its dialog for viewing; the picker stays closed (#1490).
+    fireEvent.click(screen.getByRole("button", { name: "View lead media" }));
+    const lead = screen.getByRole("dialog", { name: "Lead media" });
+    expect(within(lead).getByLabelText("Lead media type")).toBeDisabled();
+    expect(within(lead).getByLabelText("Lead media type")).toHaveValue("image");
+    expect(within(lead).getByRole("button", { name: "Choose lead image" })).toBeDisabled();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(onSave).not.toHaveBeenCalled();
   });
 

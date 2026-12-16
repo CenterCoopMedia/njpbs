@@ -18,11 +18,22 @@ import { HomePreviewFrame } from "./HomePreviewFrame";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { Button, Select } from "./ui/Primitives";
+import { Checkbox } from "./ui/Checkbox";
+import { SegmentedControl } from "./ui/SegmentedControl";
 import "./lead-image-placement-field.css";
 
 const DESKTOP = 1280;
 const PHONE = 390;
 const CENTER = { x: 0.5, y: 0.5 };
+
+type CropSource = "library" | "custom" | "fit";
+const CROP_SOURCE_HINTS: Record<CropSource, string> = {
+  library:
+    "Homepage stories and listing cards crop the image from the library focal point, so every post starts from it. Move the focus point to crop this post only.",
+  custom:
+    "This post has its own crop. One focus point applies to every frame; the frames update as you move it. The post page shows the whole image.",
+  fit: "Every frame shows the whole image on a background, for charts and graphics.",
+};
 
 export interface LeadImagePreview {
   url: string;
@@ -191,13 +202,13 @@ function sourceRatio(image: LeadImagePreview | null): number {
   return image?.width && image.height ? image.width / image.height : 1;
 }
 
-function PreviewUnavailable({ focal, onReset }: { focal: boolean; onReset: () => void }) {
+function PreviewUnavailable({ custom, onReset }: { custom: boolean; onReset: () => void }) {
   return (
     <div className="lead-image-placement__unavailable" role="status">
       <p className="field-hint">
         The image preview is loading or not available. You can still choose how the image is cropped.
       </p>
-      {focal ? <Button onClick={onReset}>Reset to center</Button> : null}
+      {custom ? <Button onClick={onReset}>Use the library focal point</Button> : null}
     </div>
   );
 }
@@ -232,8 +243,8 @@ export function LeadImagePlacementField({
   title,
   summary,
   topics = [],
-  fieldId,
   disabled = false,
+  aside,
 }: {
   assetId: string;
   value: unknown;
@@ -242,12 +253,13 @@ export function LeadImagePlacementField({
   title: string;
   summary: string;
   topics?: readonly string[];
-  fieldId: string;
   disabled?: boolean;
+  /** Fields drawn beside the crop stage, under the crop source (the post crop dialog). */
+  aside?: ReactNode;
 }) {
   const asset = useResolvedMediaAsset(assetId, loadMedia);
   const placement = isLeadImagePlacement(value) ? value : undefined;
-  const fit = placement?.mode === "fit";
+  const source: CropSource = placement?.mode === "fit" ? "fit" : placement?.mode === "focal" ? "custom" : "library";
   const focal = placement?.mode === "focal" ? { x: placement.x, y: placement.y } : CENTER;
   const windowId = useId();
   // Frames crop different axes, so staff pick which measured frame the crop window draws.
@@ -283,33 +295,20 @@ export function LeadImagePlacementField({
     [frameMedia],
   );
   const ratio = ratios[windowFrame] ?? sourceRatio(image);
-  const setFocal = ({ x, y }: { x: number; y: number }) =>
-    onChange(x === 0.5 && y === 0.5 ? undefined : { mode: "focal", x, y });
-  return (
-    <fieldset className="lead-image-placement" disabled={disabled}>
-      <legend>How the lead image is cropped</legend>
-      <p className="field-hint">
-        Homepage stories and listing cards crop the lead image to fixed shapes. The post page shows the whole image.
-      </p>
-      <div className="lead-image-placement__modes" role="radiogroup" aria-label="Lead image crop">
-        <label>
-          <input type="radio" name={`${fieldId}-mode`} checked={!fit} onChange={() => onChange(undefined)} /> Crop to
-          fill each frame
-        </label>
-        <label>
-          <input
-            type="radio"
-            name={`${fieldId}-mode`}
-            checked={fit}
-            onChange={() => onChange({ mode: "fit", background: "paper" })}
-          />{" "}
-          Show the whole image (charts and graphics)
-        </label>
-      </div>
-      {!asset ? <PreviewUnavailable focal={placement?.mode === "focal"} onReset={() => onChange(undefined)} /> : null}
-      {placement?.mode === "fit" ? (
-        <FitBackground value={placement.background} onChange={(background) => onChange({ mode: "fit", background })} />
-      ) : asset ? (
+  // Moving the focus point always crops this post only; the library focal point stays as it is.
+  const setFocal = ({ x, y }: { x: number; y: number }) => onChange({ mode: "focal", x, y });
+  const chooseSource = (next: CropSource) =>
+    onChange(
+      next === "library"
+        ? undefined
+        : next === "fit"
+          ? { mode: "fit", background: "paper" }
+          : { mode: "focal", ...focal },
+    );
+  const stage = (
+    <>
+      {!asset ? <PreviewUnavailable custom={source === "custom"} onReset={() => onChange(undefined)} /> : null}
+      {placement?.mode === "fit" ? null : asset ? (
         <>
           <div className="lead-image-placement__background">
             <label htmlFor={windowId}>Crop window shows</label>
@@ -328,10 +327,6 @@ export function LeadImagePlacementField({
             aspectRatio={ratio}
             disabled={disabled}
           />
-          <p className="field-hint">
-            Move the focus point onto what readers must see. One focus point applies to every frame; the frames below
-            update as you move it.
-          </p>
         </>
       ) : null}
       {image ? (
@@ -352,6 +347,40 @@ export function LeadImagePlacementField({
           </Frame>
         </div>
       ) : null}
+    </>
+  );
+  return (
+    <fieldset className="lead-image-placement" data-aside={aside ? "" : undefined} disabled={disabled}>
+      <legend className={aside ? "sr-only" : undefined}>How the lead image is cropped</legend>
+      <div className="lead-image-placement__side">
+        {source === "fit" ? null : (
+          <SegmentedControl
+            label="Crop source"
+            value={source}
+            onChange={chooseSource}
+            disabled={disabled}
+            options={[
+              { value: "library", label: "Library focal point" },
+              { value: "custom", label: "Custom for this post" },
+            ]}
+          />
+        )}
+        <p className="field-hint">{CROP_SOURCE_HINTS[source]}</p>
+        <Checkbox
+          label="Show the whole image (charts and graphics)"
+          checked={source === "fit"}
+          disabled={disabled}
+          onChange={(event) => chooseSource(event.target.checked ? "fit" : "library")}
+        />
+        {placement?.mode === "fit" ? (
+          <FitBackground
+            value={placement.background}
+            onChange={(background) => onChange({ mode: "fit", background })}
+          />
+        ) : null}
+        {aside}
+      </div>
+      <div className="lead-image-placement__stage">{stage}</div>
     </fieldset>
   );
 }

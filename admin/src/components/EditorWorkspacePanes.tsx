@@ -6,6 +6,10 @@ import { Menu } from "./ui/Menu";
 import { clampInspectorWidth } from "../lib/inspector-width";
 import { Button, Tabs } from "./ui/Primitives";
 
+function isModalDialog(dialog: HTMLDialogElement): boolean {
+  return typeof CSS !== "undefined" && !!CSS.supports?.("selector(:modal)") && dialog.matches(":modal");
+}
+
 /** One retained host per pane: changing widths or tabs only changes visibility. */
 export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
   const view = useEditorWorkspaceView();
@@ -21,9 +25,17 @@ export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
     const active = element.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     if (wasModal && !modal) element.close();
     if (modal && !wasModal) {
+      // Showing the pane again puts it above dialogs opened from inside it (a lead media or block
+      // dialog); show those again in order so they stay on top and keep their focus.
+      const nested = [...element.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter(isModalDialog);
       if (element.open) element.close();
       element.showModal();
-      heading.current?.focus({ preventScroll: true });
+      for (const child of nested) {
+        child.close();
+        child.showModal();
+      }
+      const inner = active && nested.some((child) => child.contains(active)) ? active : null;
+      (inner ?? heading.current)?.focus({ preventScroll: true });
     } else if (!modal) element.open = visible;
     if (wasModal && !modal && active) {
       if (visible) active.focus({ preventScroll: true });

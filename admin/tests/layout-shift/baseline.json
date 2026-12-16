@@ -46,6 +46,7 @@
   "shell-post-publish-failure": {"390":{"load":0.13,"click":0},"1280":{"load":0.01,"click":0}},
   "shell-post-mobile-actions": {"390":{"load":0.13,"click":0},"1280":{"load":0.01,"click":0}},
   "shell-post-mobile-draft": {"390":{"load":0.15,"click":0},"1280":{"load":0.02,"click":0}},
+  "shell-post-lead-image": {"390":{"load":0.15,"click":0},"1280":{"load":0.02,"click":0}},
   "shell-post-actions": {"390":{"load":0.13,"click":0},"1280":{"load":0.01,"click":0}},
   "shell-post-mobile-published": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "shell-restore-confirmation": {"390":{"load":0.13,"click":0},"1280":{"load":0.01,"click":0}},

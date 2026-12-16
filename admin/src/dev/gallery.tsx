@@ -3712,6 +3712,38 @@ export const SHOTS: Shot[] = [
     ),
   },
   {
+    id: "shell-post-lead-image",
+    title: "Post editor — lead image summary",
+    note: "The sidebar shows the lead image, where its alt text and crop come from, Change, and Crop and alt text, which opens the wide crop dialog.",
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content/post/post-station-update/edit"
+        loadRecord={async () => ({
+          status: "ready",
+          record: {
+            ...GALLERY_POST_RECORD,
+            status: "draft",
+            blocks: MOBILE_POST_BLOCKS,
+            leadMedia: {
+              kind: "image",
+              data: {
+                assetId: "media-garden-state",
+                alt: "Garden State Stories program artwork",
+                caption: "Program artwork for Garden State Stories.",
+              },
+            },
+          },
+        })}
+        loadMedia={loadGalleryMedia}
+        uploadMedia={uploadGalleryMedia}
+        mediaCategories={GALLERY_MEDIA_CATEGORIES}
+        canUploadCategory={() => true}
+        saveRecord={saveSponsor}
+        surface={{ kind: "record", record: "post", id: "post-station-update" }}
+      />
+    ),
+  },
+  {
     id: "shell-post-actions",
     title: "Post editor — post actions",
     note: "Duplicate and template actions stay inside the viewport when opened.",

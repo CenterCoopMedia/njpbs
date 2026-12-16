@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { visibleLayoutBlocks, type LayoutBlock } from "../../../packages/content-core/src/content-layout";
 import { embedPlayer, xVideoLink } from "../../../packages/content-core/src/content-render";
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
@@ -29,6 +29,14 @@ export function hasConflictingLeadImageAlt(record: Record<string, unknown>): boo
   if (!object(lead) || lead.kind !== "image" || !object(lead.data) || !lead.data.assetId) return false;
   const alt = record.leadMedia === undefined ? record.heroImageAlt : lead.data.alt;
   return lead.data.altDecorative === true && typeof alt === "string" && alt !== "";
+}
+/** The lead image error is about its alt text: conflicting with the decorative mark, or missing. */
+export function leadImageAltNeedsFix(record: Record<string, unknown>): boolean {
+  if (hasConflictingLeadImageAlt(record)) return true;
+  const lead = record.leadMedia === undefined ? readPostLeadMedia(record) : record.leadMedia;
+  if (!object(lead) || lead.kind !== "image" || !object(lead.data) || !lead.data.assetId) return false;
+  const alt = record.leadMedia === undefined ? record.heroImageAlt : lead.data.alt;
+  return lead.data.altDecorative !== true && !string(alt).trim();
 }
 function videoKey(value: unknown): string {
   const url = string(value);
@@ -66,6 +74,7 @@ export function PostLeadMediaEditor({
   context = "post",
   error,
   imagePicker,
+  part = "all",
   ...media
 }: MediaProps & {
   record: Record<string, unknown>;
@@ -76,6 +85,8 @@ export function PostLeadMediaEditor({
   context?: "post" | "entry";
   error?: string;
   imagePicker?: ComponentProps<typeof FieldRenderer>["assetPicker"];
+  /** The post sidebar splits the editor: the source in "Change", image crop and text in its own dialog. */
+  part?: "all" | "source" | "image-details";
 }) {
   const mediaLabel = context === "entry" ? "Update media" : "Lead media";
   const imageLabel = context === "entry" ? "Update image" : "Lead image";
@@ -101,7 +112,7 @@ export function PostLeadMediaEditor({
   }, [imagePicker?.open, lead]);
   const kind = lead?.kind ?? emptyKind;
   const data = lead?.data ?? {};
-  const imageAltError = !!error && hasConflictingLeadImageAlt(record);
+  const imageAltError = !!error && leadImageAltNeedsFix(record);
   const [suggestion, setSuggestion] = useState("");
   const edit = (key: string, value: unknown) => onChange({ ...lead, data: { ...data, [key]: value } });
   const choose = (next: string) => {
@@ -151,7 +162,9 @@ export function PostLeadMediaEditor({
           setSuggestion(asset?.altText ?? "");
           if (asset?.id !== data.assetId) {
             if (!asset?.id) setEmptyKind("none");
-            onChange(asset?.id ? { kind: "image", data: { assetId: asset.id, alt: "" } } : null);
+            // The split sidebar starts each post from the library alt text; the inline form suggests it.
+            const alt = part === "source" ? (asset?.altText ?? "") : "";
+            onChange(asset?.id ? { kind: "image", data: { assetId: asset.id, alt } } : null);
           }
         }
       }}
@@ -174,6 +187,63 @@ export function PostLeadMediaEditor({
       onUseSuggestion={() => edit("alt", suggestion)}
     />
   );
+  const altFields = (hint: string) => (
+    <>
+      {text("alt", `${imageLabel} alt text`, 2000, hint)}
+      <FieldRenderer
+        field={{
+          key: "altDecorative",
+          label: `Mark ${imageLabel.toLowerCase()} as decorative`,
+          help: "Use only when this image adds no information.",
+          kind: "toggle",
+          required: false,
+        }}
+        fieldId={`${fieldId}-decorative`}
+        value={data.altDecorative === true}
+        onChange={(value) =>
+          onChange({ ...lead, data: { ...data, altDecorative: value, ...(value ? { alt: "" } : {}) } })
+        }
+      />
+      {text("caption", `${imageLabel} caption`, 600, "Optional description or photo credit beneath the image.", true)}
+    </>
+  );
+  const placementField = (aside?: ReactNode) => (
+    <LeadImagePlacementField
+      assetId={string(data.assetId)}
+      value={data.placement}
+      loadMedia={media.loadMedia}
+      title={string(record.title)}
+      summary={string(record.summary) || string(record.excerpt)}
+      topics={[record.categories, record.tags].flatMap((list) =>
+        Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [],
+      )}
+      disabled={disabled}
+      aside={aside}
+      onChange={(next) => {
+        const rest = { ...data };
+        delete rest.placement;
+        onChange({ ...lead, data: next ? { ...rest, placement: next } : rest });
+      }}
+    />
+  );
+  const imageDetails = () => (
+    <>
+      {altFields(
+        template
+          ? "Describe what this image adds to Posts made from this template, or mark it decorative."
+          : `Describe what this image adds ${context === "entry" ? "to this update" : "in this Post"}, or mark it decorative.`,
+      )}
+      {context === "post" ? placementField() : null}
+    </>
+  );
+  if (part === "image-details")
+    return (
+      <div className="post-lead-media-details">
+        {kind === "image" && data.assetId
+          ? placementField(altFields("From the library. Edits here apply to this post only."))
+          : null}
+      </div>
+    );
   return (
     <fieldset
       className="post-lead-media-editor"
@@ -202,58 +272,7 @@ export function PostLeadMediaEditor({
       {kind === "image" ? (
         <>
           {asset(false)}
-          {data.assetId ? (
-            <>
-              {text(
-                "alt",
-                `${imageLabel} alt text`,
-                2000,
-                template
-                  ? "Describe what this image adds to Posts made from this template, or mark it decorative."
-                  : `Describe what this image adds ${context === "entry" ? "to this update" : "in this Post"}, or mark it decorative.`,
-              )}
-              <FieldRenderer
-                field={{
-                  key: "altDecorative",
-                  label: `Mark ${imageLabel.toLowerCase()} as decorative`,
-                  help: "Use only when this image adds no information.",
-                  kind: "toggle",
-                  required: false,
-                }}
-                fieldId={`${fieldId}-decorative`}
-                value={data.altDecorative === true}
-                onChange={(value) =>
-                  onChange({ ...lead, data: { ...data, altDecorative: value, ...(value ? { alt: "" } : {}) } })
-                }
-              />
-              {text(
-                "caption",
-                `${imageLabel} caption`,
-                600,
-                "Optional description or photo credit beneath the image.",
-                true,
-              )}
-              {context === "post" ? (
-                <LeadImagePlacementField
-                  assetId={string(data.assetId)}
-                  value={data.placement}
-                  loadMedia={media.loadMedia}
-                  title={string(record.title)}
-                  summary={string(record.summary) || string(record.excerpt)}
-                  topics={[record.categories, record.tags].flatMap((list) =>
-                    Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [],
-                  )}
-                  fieldId={`${fieldId}-placement`}
-                  disabled={disabled}
-                  onChange={(next) => {
-                    const rest = { ...data };
-                    delete rest.placement;
-                    onChange({ ...lead, data: next ? { ...rest, placement: next } : rest });
-                  }}
-                />
-              ) : null}
-            </>
-          ) : null}
+          {data.assetId && part === "all" ? imageDetails() : null}
         </>
       ) : null}
       {kind === "library-video" ? (

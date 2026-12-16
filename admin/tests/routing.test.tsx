@@ -3335,20 +3335,26 @@ describe("the canonical editorial task flow (#1036)", () => {
     expect(spentSinceMark()).toBe(3);
     expect(spentSinceMark()).toBeLessThanOrEqual(taskFlowStage("edit").activationBudget);
 
-    // Add or select media: open the picker, choose one image.
+    // Add or select media: Choose lead media opens the picker, and one image finishes the choice
+    // with the library alt text (#1490).
     mark = activations;
-    spend(() =>
-      fireEvent.click(within(postPane).getByRole("button", { name: "Choose lead image" })),
-    );
-    const picker = await screen.findByRole("dialog");
-    const asset = await within(picker).findByRole("button", {
-      name: /^Studio control room/,
-    });
+    // A pointer click focuses the button first; jsdom's fireEvent does not, so the test does.
+    const chooseLead = within(postPane).getByRole("button", { name: "Choose lead media" });
+    chooseLead.focus();
+    spend(() => fireEvent.click(chooseLead));
+    const asset = await screen.findByRole("button", { name: /^Studio control room/ });
     spend(() => fireEvent.click(asset));
-    fireEvent.change(within(postPane).getByLabelText(/^Lead image alt text/), {
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lead media" })).toBeNull());
+    expect(within(postPane).getByText("Alt text from the library")).toBeInTheDocument();
+    expect(spentSinceMark()).toBe(taskFlowStage("media").activationBudget);
+
+    // Alt text for this post only is edited in its own dialog and applied in one change.
+    fireEvent.click(within(postPane).getByRole("button", { name: "Crop and alt text…" }));
+    const crop = screen.getByRole("dialog", { name: "Crop and alt text for this post" });
+    fireEvent.change(within(crop).getByLabelText(/^Lead image alt text/), {
       target: { value: "Monitors and switchers in the control room" },
     });
-    expect(spentSinceMark()).toBe(taskFlowStage("media").activationBudget);
+    fireEvent.click(within(crop).getByRole("button", { name: "Apply" }));
 
     // Save, from the one persistent document header.
     mark = activations;

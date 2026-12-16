@@ -11,15 +11,38 @@
   padding: 0;
   margin-bottom: var(--space-2, 0.5rem);
 }
-.lead-image-placement__modes {
+.lead-image-placement__side,
+.lead-image-placement__stage {
+  min-width: 0;
   display: grid;
-  gap: var(--space-2, 0.5rem);
+  gap: var(--space-3, 0.75rem);
+  align-content: start;
 }
-.lead-image-placement__modes label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2, 0.5rem);
-  min-height: 2.75rem;
+.lead-image-placement__side > p {
+  margin: 0;
+}
+/* The post crop dialog: the image and frames on the left, crop source and text fields on the right. */
+.lead-image-placement[data-aside] {
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  align-items: start;
+  gap: var(--space-5, 1.5rem);
+}
+.lead-image-placement[data-aside] .lead-image-placement__stage {
+  grid-row: 1;
+  grid-column: 1;
+}
+.lead-image-placement[data-aside] .lead-image-placement__side {
+  grid-row: 1;
+  grid-column: 2;
+}
+@media (max-width: 47.99rem) {
+  .lead-image-placement[data-aside] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lead-image-placement[data-aside] :is(.lead-image-placement__side, .lead-image-placement__stage) {
+    grid-row: auto;
+    grid-column: 1;
+  }
 }
 .lead-image-placement__background {
   display: grid;

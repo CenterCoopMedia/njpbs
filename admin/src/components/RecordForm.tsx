@@ -32,7 +32,8 @@ import {
   type ReactNode,
   type FormEvent,
 } from "react";
-import { hasConflictingLeadImageAlt } from "./PostLeadMediaEditor";
+import { leadImageAltNeedsFix } from "./PostLeadMediaEditor";
+import { revealControl } from "../lib/reveal-control";
 import { isPostLeadMedia, readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 import { useSaveFlight } from "../hooks/useSaveFlight";
 import { reconcileBlockId } from "../lib/block-editor-state";
@@ -636,7 +637,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       ? `record-${kind}-section`
       : `record-${kind}-${fieldPathKey(field).replaceAll(".", "-")}`;
   const validationFieldIdFor = (field: EditorField): string =>
-    kind === "post" && field.key === "heroImage" && hasConflictingLeadImageAlt(record)
+    kind === "post" && field.key === "heroImage" && leadImageAltNeedsFix(record)
       ? `${fieldIdFor(field)}-alt`
       : fieldIdFor(field);
   function postPanelIdForField(field: EditorField): string | null {
@@ -664,9 +665,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
         document.getElementById(pendingFocusFieldId) ??
         formRef.current?.querySelector<HTMLElement>(`[aria-labelledby="${pendingFocusFieldId}-label"]`) ??
         document.querySelector<HTMLElement>(`[aria-labelledby="${pendingFocusFieldId}-label"]`);
-      if (target)
-        for (let parent = target.parentElement; parent; parent = parent.parentElement)
-          if (parent instanceof HTMLDetailsElement) parent.open = true;
+      if (target) revealControl(target);
       target?.focus();
       setPendingFocusFieldId(null);
     };

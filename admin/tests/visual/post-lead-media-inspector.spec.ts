@@ -11,8 +11,9 @@ for (const width of [390, 1280]) {
       ], posters: [], hasMore: false, nextCursor: null,
     } }));
     await page.goto("/lead-media.html?kind=library-video&inspector=1");
-    await expect(page.getByLabel("Change lead media", { exact: true })).toHaveAccessibleDescription("Library video · The New Jersey boardwalk");
-    await page.locator('[data-image-role="leadMedia"] > summary').click();
+    const change = page.getByRole("button", { name: "Change", exact: true });
+    await expect(change).toHaveAccessibleDescription("Library video · The New Jersey boardwalk");
+    await change.click();
     await page.getByRole("button", { name: "Choose a different video", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "Choose a video", exact: true });
     await expect(picker.getByRole("status")).toHaveText("2 ready videos found");
