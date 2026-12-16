@@ -126,6 +126,42 @@ describe("choosing a video", () => {
     expect(listBodies(fetchMock)).toHaveLength(2);
   });
 
+  it("keeps the page and retries the same next page after it fails", async () => {
+    const fetchMock = stubVideoPages([
+      page([asset({ id: "clip-0", name: "First clip" })], "page-2"),
+      { status: 500, body: { error: "Source unavailable" } },
+      page([asset({ id: "clip-2", name: "Later clip" })]),
+    ]);
+    render(chooser());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Source unavailable")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^First clip/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await card(/^Later clip/)).toBeTruthy();
+    expect(listBodies(fetchMock).slice(1)).toEqual([
+      expect.objectContaining({ cursor: "page-2" }),
+      expect.objectContaining({ cursor: "page-2" }),
+    ]);
+  });
+
+  it("says when favorites cannot load and offers to try again", async () => {
+    const fetchMock = stubVideoPages([page([asset({})])]);
+    fetchMock.mockImplementation((async (url: string) => {
+      const endpoint = String(url).split("/").at(-1)!;
+      const failed = endpoint === "cmsListMediaFavorites";
+      const body = endpoint === "cmsListSourceMedia" ? page([asset({})]).body : failed ? { error: "Favorites are offline" } : { success: true, records: [], states: [] };
+      return { ok: !failed, status: failed ? 500 : 200, statusText: "", headers: { get: () => null }, json: async () => body } as unknown as Response;
+    }) as never);
+    render(
+      <ShellProvider value={{ ...shell, user: { ...shell.user, uid: "editor-1" } }}>
+        <MediaChooserDialog open title="Choose a video" confirmLabel="Use this video" types={["video"]} onClose={() => {}} onChoose={() => {}} />
+      </ShellProvider>,
+    );
+    expect(await screen.findByText("Favorites need attention")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
   it("searches without submitting the post form it renders inside", async () => {
     const fetchMock = stubVideoPages([page([asset({})]), page([asset({})])]);
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());

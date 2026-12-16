@@ -79,7 +79,7 @@ export function videoUnavailableReason(video: SourceMediaAssetSummary): string |
 type Load<T> =
   | { status: "loading" }
   | { status: "error"; message: string; restart: boolean }
-  | { status: "ready"; records: readonly T[]; updating: boolean; error?: string };
+  | { status: "ready"; records: readonly T[]; updating: boolean; error?: string; restart?: boolean };
 
 /** Loads one page whenever `key` changes; a failed refresh keeps the page on screen. */
 function usePageLoad<P extends { records: readonly unknown[] }>(
@@ -111,7 +111,7 @@ function usePageLoad<P extends { records: readonly unknown[] }>(
         const message = error instanceof Error ? error.message : "The media library could not be loaded.";
         setLoad((previous) =>
           previous.status === "ready"
-            ? { ...previous, updating: false, error: message }
+            ? { ...previous, updating: false, error: message, restart: continuationRestartRequired(cursor, error) }
             : { status: "error", message, restart: continuationRestartRequired(cursor, error) },
         );
       });
@@ -338,7 +338,15 @@ function ChoiceGrid<T extends { id: string }>({
   };
   return (
     <>
-      {load.error ? <InlineMessage tone="error">{load.error}</InlineMessage> : null}
+      {load.error ? (
+        // The page on screen stays; the failed request can run again, or a dead cursor restarts.
+        <InlineMessage tone="error">
+          <span>{load.error}</span>
+          <Button size="compact" onClick={load.restart ? onRestart : onRetry}>
+            {load.restart ? "Return to first page" : "Try again"}
+          </Button>
+        </InlineMessage>
+      ) : null}
       {load.records.length === 0 ? (
         <EmptyState title={`No ${label.toLowerCase()} match`} />
       ) : (
@@ -577,6 +585,16 @@ function ChooserSession({
               notReady={type === "video" ? videos.notReady : 0}
             />
             <div className="media-chooser-content">
+              {favorites.loadError || favorites.saveError ? (
+                <InlineMessage tone="error" title="Favorites need attention">
+                  <span>{favorites.loadError || favorites.saveError}</span>
+                  {favorites.loadError ? (
+                    <Button size="compact" disabled={favorites.retryDisabled} onClick={favorites.retry}>
+                      Try again
+                    </Button>
+                  ) : null}
+                </InlineMessage>
+              ) : null}
               {type !== "video" ? (
                 <ChoiceGrid<MediaAssetSummary>
                   label={TYPE_LABEL[kind].plural}

@@ -196,7 +196,7 @@ export default defineConfig(({ mode }) => {
               }),
               capturedGroup({
                 name: "editor-private",
-                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:lib[\\/](?:public-page-block-ownership|editor-bento-events|editor-locks)\.ts|components[\\/](?:EditorLayoutMode|MediaPickerDialog|RecordList|PagesDirectory|ContentLibrary|MediaUploadForm|ComponentEditorDialog|NewPostChoice)\.tsx))(?:\?.*)?$/,
+                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:lib[\\/](?:public-page-block-ownership|editor-bento-events|editor-locks)\.ts|components[\\/](?:EditorLayoutMode|MediaPickerDialog|RecordList|PagesDirectory|ContentLibrary|ComponentEditorDialog|NewPostChoice)\.tsx))(?:\?.*)?$/,
                 priority: 30,
               }),
               // Page and Home previews grow with public sections. Keep their renderers, and the
