@@ -10,6 +10,7 @@ import {
   mediaMenuTitle,
   mediaSelectionActions,
   mediaTileActions,
+  LOCKED_MENU_REASON,
   lockedMenuActions,
   settledMenuActions,
   type MediaTileActionInput,
@@ -250,10 +251,15 @@ describe("media tile actions", () => {
     ]);
   });
 
-  it("keeps only Open while details or an upload hold unsaved work", () => {
+  it("keeps Open and lists the other actions with a reason while details or an upload hold unsaved work", () => {
     const actions = mediaTileActions(image());
     expect(lockedMenuActions(actions, false)).toBe(actions);
-    expect(lockedMenuActions(actions, true).map((action) => action.id)).toEqual(["open"]);
+    const locked = lockedMenuActions(actions, true);
+    expect(locked.map((action) => action.id)).toEqual(actions.map((action) => action.id));
+    expect(locked.filter((action) => !action.disabledReason).map((action) => action.id)).toEqual(["open"]);
+    expect(new Set(locked.flatMap((action) => action.disabledReason ?? []))).toEqual(new Set([LOCKED_MENU_REASON]));
+    const items = mediaMenuItems(locked, () => {});
+    expect(items.find((item) => item.key === "copy-link")?.disabledReason).toBe(LOCKED_MENU_REASON);
   });
 
   it("Quick Look follows Open, then Copy link and Copy file address, then Download, the same for photos and videos", () => {
@@ -267,7 +273,6 @@ describe("media tile actions", () => {
     expect(mediaTileActions(image({ quickLook: true })).map((action) => action.id)).not.toContain("open-full-size");
     // A surface that has not wired Quick Look shows none, so no menu item leads nowhere.
     expect(mediaTileActions(image()).map((action) => action.id)).not.toContain("quick-look");
-    expect(lockedMenuActions(mediaTileActions(image({ quickLook: true })), true).map((action) => action.id)).toEqual(["open"]);
   });
 
   it("Download follows the links, with the web copy beside the original where one exists", () => {
@@ -282,7 +287,6 @@ describe("media tile actions", () => {
     expect(mediaSelectionActions({ surface: "video", count: 2, canEdit: false, download: true }).filter((action) => !action.hidden).map((action) => action.label))
       .toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Download", "Clear selection"]);
     expect(mediaSelectionActions({ surface: "images", count: 2, canEdit: true }).filter((action) => !action.hidden).map((action) => action.id)).not.toContain("download");
-    expect(lockedMenuActions(mediaTileActions(image({ download: { webCopy: true } })), true).map((action) => action.id)).toEqual(["open"]);
   });
 
   it("the images selection offers Edit tags only when the role can edit", () => {

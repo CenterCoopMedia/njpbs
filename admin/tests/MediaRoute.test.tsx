@@ -530,6 +530,18 @@ beforeEach(() => {
   });
 });
 
+
+// While details hold unsaved work, Open stays and every other action waits with its reason.
+function expectLockedMenu(items: HTMLElement[]) {
+  expect(items[0]).toHaveTextContent(/^Open$/);
+  expect(items[0]).not.toHaveAttribute("aria-disabled");
+  expect(items.length).toBeGreaterThan(1);
+  for (const item of items.slice(1)) {
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveTextContent("Save or discard your changes first.");
+  }
+}
+
 describe("MediaRoute", () => {
   it("opens the recycle bin as the last media tab without an active list request", async () => {
     mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
@@ -4538,7 +4550,7 @@ describe("MediaRoute images grid", () => {
     expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
 
     fireEvent.contextMenu(other.querySelector(".media-tile-thumb") as HTMLElement);
-    expect(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open"]);
+    expectLockedMenu(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem"));
     expect(mocks.setFavorite).not.toHaveBeenCalled();
   });
 
@@ -4760,7 +4772,7 @@ describe("MediaRoute images list", () => {
     expect(within(other).getByRole("button", { name: /^(Add to favorites|Loading favorite|Saving favorite): News desk$/ })).toBeDisabled();
     expect(within(header()).getByRole("checkbox", { name: "Select this page" })).toBeDisabled();
     fireEvent.contextMenu(other.querySelector(".media-row-thumb") as HTMLElement);
-    expect(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open"]);
+    expectLockedMenu(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem"));
     fireEvent.keyDown(screen.getByRole("menu", { name: "News desk" }), { key: "Escape" });
     const card = openControl("News desk");
     card.focus();

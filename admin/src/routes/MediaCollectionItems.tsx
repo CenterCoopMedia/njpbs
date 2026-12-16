@@ -457,11 +457,20 @@ export function MediaCollectionItems({
   function unavailableItem(record: CollectionGridItem, context: MediaGridItemContext) {
     const item = record.item;
     const actions = tileActions(item, context.selected);
-    const selectionMenu =
-      context.selected && selection.items.length > 1
-        ? availableSelectionActions(selectionActions, actionsDisabled, removalPending)
-        : actions;
+    const multiple = context.selected && selection.items.length > 1;
+    const selectionMenu = multiple
+      ? availableSelectionActions(selectionActions, actionsDisabled, removalPending)
+      : actions;
     const name = "Unavailable item";
+    const onMenuAction = multiple
+      ? onSelectionAction
+      : (id: MediaTileActionId) =>
+          itemAction(item, id, () => context.onSelectChange(!context.selected, { shiftKey: false }));
+    // One item's "..." menu leaves out what the item shows: the checkbox (and the name) select it,
+    // and the card has its own Remove button.
+    const menuItems = (shown: readonly MediaTileActionId[]) =>
+      mediaMenuItems(selectionMenu, onMenuAction, multiple ? [] : shown);
+    const cardMenuItems = menuItems(["select", "remove-collection"]);
     if (display.layout === "list") {
       const track = (
         <div className="media-row-track">
@@ -508,13 +517,8 @@ export function MediaCollectionItems({
           <span className="media-row-actions" role="gridcell">
             <Menu
               className="media-row-action media-row-more"
-              items={mediaMenuItems(
-                selectionMenu,
-                context.selected && selection.items.length > 1
-                  ? onSelectionAction
-                  : (id) => itemAction(item, id, () => context.onSelectChange(!context.selected, { shiftKey: false })),
-              )}
-              label={`More actions: ${context.selected && selection.items.length > 1 ? `${selection.items.length} items` : name}`}
+              items={menuItems(["select"])}
+              label={`More actions: ${multiple ? `${selection.items.length} items` : name}`}
               tabIndex={context.tabbable ? undefined : -1}
             />
           </span>
@@ -573,16 +577,13 @@ export function MediaCollectionItems({
             >
               <Icon name="remove" />
             </Button>
-            <Menu
-              items={mediaMenuItems(
-                selectionMenu,
-                context.selected && selection.items.length > 1
-                  ? onSelectionAction
-                  : (id) => itemAction(item, id, () => context.onSelectChange(!context.selected, { shiftKey: false })),
-              )}
-              label={`More actions: ${context.selected && selection.items.length > 1 ? `${selection.items.length} items` : name}`}
-              tabIndex={context.tabbable ? undefined : -1}
-            />
+            {cardMenuItems.some((menuItem) => !menuItem.hidden) ? (
+              <Menu
+                items={cardMenuItems}
+                label={`More actions: ${multiple ? `${selection.items.length} items` : name}`}
+                tabIndex={context.tabbable ? undefined : -1}
+              />
+            ) : null}
           </div>
         </div>
       </div>
