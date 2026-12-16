@@ -12,6 +12,7 @@ import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches, routedLibra
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
+import { HistoryLayersProvider } from "../src/lib/history-layers";
 import { readRecentTags } from "../src/lib/recent-media-tags";
 import { HttpError, type ListMediaResponse, type MediaAssetSummary, type MediaListQuery } from "../src/lib/functions";
 import type { MediaFavoriteRef } from "../src/lib/media-favorites";
@@ -1497,15 +1498,16 @@ describe("MediaRoute", () => {
     expect(screen.getByRole("link", { name: /^Archive/ })).toHaveAttribute("aria-current", "page");
   });
 
-  it("moves focus into asset details and returns it to the opening card", async () => {
-    renderRoute();
+  it("opens a photo card in the full viewer and returns focus to the card", async () => {
+    const { router } = renderRoute();
     const card = await screen.findByRole("button", { name: /^Studio control room/ });
     card.focus();
     fireEvent.click(card);
-    expect(await detailsHeading("Studio control room")).toHaveFocus();
-    const close = screen.getByRole("button", { name: "Close details" });
-    close.focus();
-    fireEvent.click(close);
+    // #1490: a photo opens in the same full viewer frame as a video, not the side details.
+    const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
+    expect(within(viewer).getByRole("complementary", { name: "Asset details" })).toBeInTheDocument();
+    expect(new URLSearchParams(router.state.location.search).get("selected")).toBeNull();
+    fireEvent.click(within(viewer).getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(card).toHaveFocus());
   });
 
@@ -1892,15 +1894,7 @@ describe("MediaRoute", () => {
     expect(
       await screen.findByRole("button", { name: /^News desk/ }),
     ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: /^Studio control room/ }),
-    );
-    await waitFor(() => {
-      expect(router.state.location.search).toContain("selected=asset-one");
-      expect(router.state.location.search).not.toContain("selected=asset-two");
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^News desk/ }));
-    expect(await detailsHeading("News desk")).toBeInTheDocument();
+    // The upload tray's View asset opens the uploaded file's details.
     const tray = screen.getByRole("region", { name: "Upload progress" });
     fireEvent.click(within(tray).getByRole("button", { name: "View asset news-desk.png" }));
     expect(await detailsHeading("News desk")).toBeInTheDocument();
@@ -3253,10 +3247,10 @@ describe("MediaRoute", () => {
       }),
     });
     try {
+      // A photo card opens the full viewer (#1490); the details open from a link to them.
       const { router } = renderRoute("/media/images");
-      const opener = await screen.findByRole("button", { name: /^Studio control room, image/ });
-      opener.focus();
-      fireEvent.click(opener);
+      await screen.findByRole("button", { name: /^Studio control room, image/ });
+      await act(async () => { await router.navigate("/media/images?selected=asset-one"); });
       const sheet = await screen.findByRole("dialog", { name: "Asset details" });
       expect(sheet).toHaveClass("ui-inspector-sheet");
       fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
@@ -3268,7 +3262,7 @@ describe("MediaRoute", () => {
       fireEvent.click(within(prompt).getByRole("button", { name: "Keep editing" }));
       fireEvent.click(screen.getByRole("button", { name: "Cancel changes" }));
       fireEvent.click(screen.getByRole("button", { name: "Close details" }));
-      await waitFor(() => expect(opener).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Asset details" })).not.toBeInTheDocument());
     } finally {
       overlayRoot.remove();
       Object.defineProperty(window, "matchMedia", { configurable: true, value: previousMatchMedia });
@@ -3457,11 +3451,8 @@ describe("MediaRoute", () => {
   });
 
   it("hides media details while an upload is open", async () => {
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Studio control room/ }),
-    );
-    expect(screen.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
+    renderRoute("/media/images?selected=asset-one");
+    expect(await screen.findByRole("textbox", { name: "Name" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
 
@@ -3479,10 +3470,8 @@ describe("MediaRoute", () => {
       etag: '"media.YXNzZXQtb25l.3"',
       updatedAt: "2026-08-13T13:00:00.000Z",
     };
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Studio control room/ }),
-    );
+    renderRoute("/media/images?selected=asset-one");
+    await screen.findByRole("textbox", { name: "Name" });
     const callsBeforeSave = mocks.list.mock.calls.length;
     mocks.list.mockResolvedValue(selection([savedAsset]));
 
@@ -3537,11 +3526,8 @@ describe("MediaRoute", () => {
   });
 
   it("protects unsaved metadata when the inspector closes", async () => {
-    renderRoute();
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Studio control room/ }),
-    );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    renderRoute("/media/images?selected=asset-one");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
       target: { value: "Unsaved name" },
     });
 
@@ -4165,17 +4151,20 @@ describe("MediaRoute images toolbar", () => {
     expect(params(router).get("view")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /^Studio control room/ }));
-    await waitFor(() => expect(params(router).get("selected")).toBe("asset-one"));
+    const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
     expect(params(router).get("view")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Close details" }));
-    await waitFor(() => expect(params(router).get("selected")).toBeNull());
+    fireEvent.click(within(viewer).getAllByRole("button", { name: "Close" })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Studio control room" })).not.toBeInTheDocument());
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search media" }), { target: { value: "studio" } });
     await waitFor(() => expect(params(router).get("q")).toBe("studio"));
     expect(params(router).get("view")).toBeNull();
 
-    fireEvent.click(await screen.findByRole("button", { name: /^Studio control room/ }));
-    await startMediaDelete();
+    // A photo card opens the viewer; Delete from library in its menu opens details at the confirmation.
+    await screen.findByRole("button", { name: /^Studio control room/ });
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Studio control room, image/ }).closest(".media-tile")!.querySelector(".media-tile-thumb") as HTMLElement);
+    fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete from library" }));
+    await screen.findByRole("group", { name: "Confirm media deletion" });
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
     expect(await screen.findByText("Media deleted from library")).toBeInTheDocument();
     await waitFor(() => expect(params(router).get("selected")).toBeNull());
@@ -4598,7 +4587,7 @@ describe("MediaRoute images grid", () => {
     expect(params(router).get("selected")).toBeNull();
     // Opening keeps the selection; selecting never opens.
     fireEvent.click(openControl("Studio control room"));
-    expect(await screen.findByRole("button", { name: "Close details" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Studio control room" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select Studio control room" })).toBeChecked();
   });
 
@@ -4669,7 +4658,10 @@ describe("MediaRoute images grid", () => {
     await within(inspector).findByText("Your private review is version 1.");
     expect(within(viewer).getByRole("button", { name: "Save details" })).toBeDisabled();
     expect(within(viewer).getAllByText("Your review saved")).toHaveLength(1);
-    expect(inspector.querySelector(".ui-inspector-footer")).toBeNull();
+    // The footer keeps only Replace file, which the viewer now offers too (#1490); no empty Save row.
+    const footer = inspector.querySelector<HTMLElement>(".ui-inspector-footer")!;
+    expect(footer).toHaveTextContent(/^Replace file$/);
+    expect(within(footer).queryByRole("button", { name: "Save details" })).toBeNull();
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
@@ -4808,6 +4800,35 @@ describe("MediaRoute images grid", () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(openControl("News desk")).toHaveFocus());
     expect(screen.getByText("Main control room no longer matches this view.")).toBeInTheDocument();
+  });
+
+  it("sends one save from the phone Details sheet when Save details is pressed twice", async () => {
+    stubViewportWidth(390);
+    vi.stubGlobal("innerWidth", 390);
+    try {
+      let release!: () => void;
+      const saved = mocks.update.getMockImplementation();
+      mocks.update.mockImplementationOnce((...args: unknown[]) =>
+        new Promise((done) => { release = () => done(saved ? saved(...args) : undefined); }));
+      renderRoute("/media/images");
+      await screen.findByRole("grid", { name: "Images" });
+      fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+      const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
+      fireEvent.click(within(viewer).getByRole("button", { name: "Details" }));
+      const sheet = screen.getByRole("dialog", { name: "Image details" });
+      fireEvent.change(within(sheet).getByRole("textbox", { name: "Name" }), { target: { value: "Saved once" } });
+      const priorSaves = mocks.update.mock.calls.length;
+      const save = within(viewer).getAllByRole("button", { name: "Save details" })[0];
+      fireEvent.click(save);
+      fireEvent.click(save);
+      await waitFor(() => expect(mocks.update.mock.calls.length).toBe(priorSaves + 1));
+      await act(async () => release());
+      await within(viewer).findByText("Media details saved");
+      expect(mocks.update.mock.calls.length).toBe(priorSaves + 1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("focuses the shown card when the deferred viewer reload fails", async () => {
@@ -5979,6 +6000,27 @@ it("closes a dirty image permalink after one discard confirmation", async () => 
   fireEvent.click(within(viewer).getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(router.state.location.search).toBe("");
+});
+
+it("keeps the photo viewer open on Back while its file is being replaced", async () => {
+  let finish!: () => void;
+  mocks.replace.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ success: true, changed: false, asset }); }));
+  const router = createMemoryRouter(
+    [{ path: "/media/*", element: <HistoryLayersProvider><MediaRoute /></HistoryLayersProvider> }],
+    { initialEntries: ["/media/images"] },
+  );
+  render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: /^Studio control room, image/ }));
+  await screen.findByRole("dialog", { name: "Studio control room" });
+  fireEvent.change(await screen.findByLabelText(`Choose a replacement image for ${asset.name}`), {
+    target: { files: [new File(["image"], "new.png", { type: "image/png" })] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
+  await act(async () => { await router.navigate(-1); });
+  expect(screen.getByRole("dialog", { name: "Studio control room" })).toBeInTheDocument();
+  await act(async () => finish());
+  expect(screen.getByRole("dialog", { name: "Studio control room" })).toBeInTheDocument();
 });
 
 describe("image viewer save Undo guards", () => {

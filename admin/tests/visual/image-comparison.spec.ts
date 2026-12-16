@@ -19,7 +19,8 @@ for (const width of [390, 1280]) {
     const primary = viewer.getByRole("region", { name: "Image viewing surface", exact: true });
     if (width === 390) await viewer.getByRole("button", { name: "Details", exact: true }).click();
     await viewer.getByRole("textbox", { name: "Name", exact: true }).fill("Unsaved comparison draft");
-    await viewer.getByRole("button", { name: "Close image details", exact: true }).click();
+    // At 1280 the inline Details close; at 390 the Details sheet's close ("Close Image details").
+    await viewer.getByRole("button", { name: /^Close image details$/i }).click();
     await expect(primary.locator("img")).toBeVisible();
     const primaryNode = await primary.locator("img").elementHandle();
     expect(originals.filter(url => /energy-environment|comparison-/.test(url))).toEqual([]);

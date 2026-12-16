@@ -26,13 +26,14 @@ for (const id of ["image-viewer", "media-favorites-viewer-image", "media-collect
       const before = await stage.evaluate(element => ({ left: element.scrollLeft, top: element.scrollTop }));
       expect(before.left).toBeGreaterThan(0);
       await viewer.getByRole("button", { name: "Details", exact: true }).click();
-      const close = viewer.getByRole("button", { name: "Close image details", exact: true });
+      const close = viewer.getByRole("button", { name: /^Close image details$/i });
       const name = viewer.getByRole("textbox", { name: "Name", exact: true });
       await expect(name).toBeVisible();
       if (width === 390) {
-        await expect(close).toBeFocused();
-        await expect(stage).toBeHidden();
-        await expect(toolbar).toBeHidden();
+        // Details opens as a sheet over the photo, with focus on its title; the photo stays.
+        const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
+        await expect(sheet.getByRole("heading", { name: "Image details", exact: true })).toBeFocused();
+        await expect(stage).toBeVisible();
       }
       await name.fill("A retained image draft");
       await close.click();
@@ -99,19 +100,30 @@ for (const value of ["", "   "]) {
 }
 
 
-test("phone resize keeps focus in visible Details when image controls disappear", async ({ page }) => {
+test("phone resize keeps focus where it was and Details opens as a sheet with its draft", async ({ page }) => {
   await openSpecimen(page, { id: "image-viewer", title: "Image responsive focus", width: 1280, presentation: "text" }, { normalizeGeneratedIds: false });
-  const viewer = page.getByRole("dialog");
+  const viewer = page.getByRole("dialog").first();
   const fit = viewer.getByRole("group", { name: "Image view controls" }).getByRole("button", { name: "Fit", exact: true });
   const stage = viewer.getByRole("region", { name: "Image viewing surface" });
+  // The photo and its controls stay at 390, so focus on them stays shown.
   for (const control of [fit, stage]) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await control.focus();
-    await expect(control).toBeFocused();
     await page.setViewportSize({ width: 390, height: 900 });
-    await expect(viewer.getByRole("button", { name: "Close image details", exact: true })).toBeFocused();
-    await expect(control).toBeHidden();
+    await expect(control).toBeFocused();
+    await expect(control).toBeInViewport();
   }
+  // A focused Details field and its draft move into the sheet.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const name = viewer.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("A resized image draft");
+  await name.focus();
+  await page.setViewportSize({ width: 390, height: 900 });
+  const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
+  await expect(sheet).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("A resized image draft");
+  await expect(name).toBeInViewport();
 });
 
 

@@ -5,7 +5,7 @@ import { Menu } from "../ui/Menu";
 import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "./MediaPreviewHeaderActions";
 import { mediaPermalink } from "../../lib/media-permalink";
 import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
@@ -13,7 +13,7 @@ import { InlineMessage } from "../ui/Primitives";
 import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import { useHistoryLayer } from "../../lib/history-layers";
 import { formatMediaBytes } from "../../lib/media-display";
-import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
+import { closesSheet, stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
@@ -48,6 +48,8 @@ export interface ImageViewerBodyProps extends Omit<
   closePrompt?: ReactNode;
   navigationPrompt?: ReactNode;
   reloadError?: string;
+  /** Set by the Details sheet at narrow widths; the viewer frame asks it before closing on Escape. */
+  sheetEscape?: MutableRefObject<(() => boolean) | null>;
 }
 
 function NonImagePreview({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
@@ -143,6 +145,7 @@ export function ImageViewerBody({
   comparisonAssets,
   onDirtyChange,
   onSavingChange,
+  sheetEscape,
   ...inspectorProps
 }: ImageViewerBodyProps) {
   const inspector = (
@@ -168,7 +171,12 @@ export function ImageViewerBody({
             </InlineMessage>
           ) : null}
         </MediaDialogNotice>
-        <ImageViewingSurface asset={asset} inspector={inspector} comparisonAssets={comparisonAssets} />
+        <ImageViewingSurface
+          asset={asset}
+          inspector={inspector}
+          comparisonAssets={comparisonAssets}
+          sheetEscape={sheetEscape}
+        />
       </>
     );
   return (
@@ -248,6 +256,7 @@ export function ImageViewer({
   const previousButton = useRef<HTMLButtonElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
   const promptOpener = useRef<HTMLElement | null>(null);
+  const sheetEscape = useRef<(() => boolean) | null>(null);
   const pendingStepFocus = useRef<StepDirection>();
   const orderIds = useMemo(() => steppingOrder.map((item) => item.id), [steppingOrder]);
   const previousId = stepTarget(orderIds, asset.id, "previous");
@@ -362,10 +371,13 @@ export function ImageViewer({
         <ImageViewerHeaderActions getIdToken={bodyProps.getIdToken} key={asset.id} asset={asset} favorite={favorite} />
       }
       footerActions={<div className="media-viewer-footer-slot" ref={setFooterTarget} />}
+      onFrameCancel={() => sheetEscape.current?.() ?? false}
       onFrameKeyDown={(event) => {
         if (navigationPrompt) return;
         const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
         if (keyOwner !== event.currentTarget) return;
+        // Escape closes an open narrow-width Details sheet before the viewer.
+        if (closesSheet(event, sheetEscape.current)) return;
         const action = viewerKeyAction(
           {
             key: event.key,
@@ -397,6 +409,7 @@ export function ImageViewer({
           navigationPrompt={navigationPrompt}
           reloadBusy={reloadBusy}
           reloadError={reloadError}
+          sheetEscape={sheetEscape}
         />
       }
     />

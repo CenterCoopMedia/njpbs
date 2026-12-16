@@ -296,11 +296,6 @@
   .image-viewer-workspace {
     grid-template-columns: minmax(0, 1fr);
   }
-  .image-viewer-details {
-    grid-column: 1;
-    grid-row: 1 / 4;
-    border-inline-start: 0;
-  }
   .image-viewer-panes[data-comparing="true"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(12rem, 1fr) auto minmax(12rem, 1fr);
@@ -315,10 +310,6 @@
     border-inline-start: 0;
     border-block-start: var(--cms-border-width) solid var(--cms-line);
   }
-  .image-viewer-workspace[data-details-open="true"]
-    > :is(.image-viewer-workspace-controls, .image-viewer-panes, .image-viewer-preview-note) {
-    display: none;
-  }
 }
 @media (max-height: 35rem) {
   .component-editor-dialog-body:has(.image-viewer-workspace) {
@@ -326,5 +317,56 @@
   }
   .image-viewer-workspace {
     min-height: 20rem;
+  }
+}
+
+/* #1490 sheets at narrow widths: the photo fits the space above an open Details sheet (measured in
+   ImageViewingSurface), and the viewing note gives its line to the photo. */
+.image-viewer-workspace[data-sheet-snap] .image-viewer-panes {
+  padding-block-end: var(--image-sheet-overlap, 0px);
+}
+.image-viewer-workspace[data-sheet-snap] > .image-viewer-preview-note,
+.image-viewer-workspace[data-sheet-snap] .image-viewer-panes:not([data-comparing="true"]) .image-viewer-toolbar {
+  /* While the details are open the photo is for reference; zoom returns when the sheet closes. */
+  display: none;
+}
+/* In the sheet, the sheet body is the one scroll, so the inspector's sticky Save and Cancel pin to
+   the sheet's bottom edge instead of to an inner scroll that grows with the form. */
+.image-viewer-workspace[data-sheets] .image-viewer-details {
+  overflow: visible;
+  border-inline-start: 0;
+}
+/* Narrow widths: Compare and Details share one compact row, and the zoom controls float over the
+   photo instead of taking a row of their own. */
+@media (max-width: 780px) {
+  .image-viewer-compare-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .image-viewer-workspace-controls {
+    flex-wrap: nowrap;
+    padding-block: var(--cms-space-1);
+  }
+  .image-viewer-panes:not([data-comparing="true"]) > .image-viewer-pane {
+    position: relative;
+  }
+  .image-viewer-panes:not([data-comparing="true"]) .image-viewer-toolbar {
+    position: absolute;
+    z-index: 1;
+    inset-block-end: var(--cms-space-2);
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    flex-wrap: nowrap;
+    border: var(--cms-border-width) solid var(--cms-line);
+    border-radius: var(--radius-control);
+    padding: 2px var(--cms-space-1);
+    box-shadow: var(--cms-shadow-raised, 0 2px 8px rgb(0 0 0 / 0.18));
+  }
+  .image-viewer-stage {
+    padding: var(--cms-space-2);
   }
 }

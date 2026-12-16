@@ -1,0 +1,54 @@
+import { expect, test } from "./fixtures";
+import { openSpecimen } from "./capture";
+
+// At phone width the photo's Details open as a sheet over the photo (#1490).
+for (const id of ["image-viewer", "media-favorites-viewer-image", "media-collections-viewer-image"]) {
+  test(`${id} phone Details sheet closes with Escape from the sheet or the header and keeps the viewer and draft`, async ({ page }) => {
+    await openSpecimen(page, { id, title: "Image details sheet", width: 390, presentation: "text" }, { normalizeGeneratedIds: false });
+    const viewer = page.locator("dialog[open]").first();
+    const opener = viewer.getByRole("button", { name: "Details", exact: true });
+    const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
+    const stage = viewer.getByRole("region", { name: "Image viewing surface", exact: true });
+    const name = sheet.getByRole("textbox", { name: "Name", exact: true });
+    await expect(sheet).toBeHidden();
+    await opener.click();
+    await expect(sheet.getByRole("heading", { name: "Image details", exact: true })).toBeFocused();
+    await expect(stage).toBeVisible();
+    await name.fill("A sheet draft");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(opener).toBeFocused();
+    await expect(viewer).toBeVisible();
+    // From the viewer header, Escape closes the sheet first; the next Escape asks about the draft.
+    await opener.click();
+    await expect(name).toHaveValue("A sheet draft");
+    await viewer.locator(".component-editor-dialog-header h2").first().focus();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(viewer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
+  });
+}
+
+test("image-viewer phone Details sheet keeps Save pinned while the form scrolls", async ({ page }) => {
+  await openSpecimen(page, { id: "image-viewer", title: "Image details sheet Save", width: 390, presentation: "text" }, { normalizeGeneratedIds: false });
+  await page.setViewportSize({ width: 390, height: 640 });
+  const viewer = page.locator("dialog[open]").first();
+  await viewer.getByRole("button", { name: "Details", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
+  const body = sheet.locator(".ui-sheet-body");
+  const save = sheet.locator(".media-image-inspector-footer").getByRole("button", { name: "Save details", exact: true });
+  await sheet.getByRole("textbox", { name: "Name", exact: true }).fill("Pinned save draft");
+  expect(await body.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  for (const top of [0, 100_000]) {
+    await body.evaluate((element, value) => { element.scrollTop = value; }, top);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const hit = await save.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    });
+    expect(hit).toBe(true);
+  }
+});

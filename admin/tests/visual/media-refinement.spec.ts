@@ -474,10 +474,18 @@ for (const coarse of [false, true]) {
         await page.evaluate(() => new Promise(requestAnimationFrame));
         await expect(page.getByRole("button", { name: "Keep editing", exact: true })).toHaveCount(0);
         await expect(save).toBeFocused();
-        await save.press("Escape");
+        // Escape closes the Details sheet first and keeps the draft; the next
+        // Escape asks before the viewer closes.
         const keep = page.getByRole("button", { name: "Keep editing", exact: true });
+        const details = page.getByRole("group", { name: "Image workspace controls" }).getByRole("button", { name: "Details", exact: true });
+        await save.press("Escape");
+        await expect(save).toBeHidden();
+        await expect(keep).toHaveCount(0);
+        await expect(details).toBeFocused();
+        await details.press("Escape");
         await expect(keep).toBeFocused();
         await keep.click();
+        await details.click();
         await expect(name).toHaveValue("Image draft held through resize");
         await save.focus();
         await page.setViewportSize({ width: 1280, height: 800 });

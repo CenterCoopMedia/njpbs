@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "Photos open straight into the full-size viewer",
+  "body": "Selecting a photo in the media library now opens it full size. On a phone or a narrow window, its details open as a sheet over the photo. Close the sheet with its Close button, Escape or Back. Unsaved edits stay when you close the sheet or widen the window. Replace file is in the viewer, and Delete is still in each photo's menu.",
+  "prs": []
+}

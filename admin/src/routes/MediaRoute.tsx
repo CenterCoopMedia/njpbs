@@ -763,6 +763,35 @@ export function MediaLibrarySurface({
     restartList();
   }
 
+  // Replace file, in the details inspector and in the photo viewer's details.
+  function replaceControl(
+    asset: MediaAssetSummary,
+    onReplaced: (asset: MediaAssetSummary) => void,
+    onReload: () => void,
+  ) {
+    if (
+      asset.kind !== "image" ||
+      asset.source !== "upload" ||
+      asset.lifecycle !== "active" ||
+      !canManageMediaMetadata(principal, asset.category)
+    )
+      return undefined;
+    return (
+      <Suspense fallback={null}>
+        <MediaReplaceButton
+          asset={asset}
+          principal={principal}
+          librarySearch={searchParams.toString()}
+          getIdToken={getIdToken}
+          disabled={metadataDirty || metadataSaving}
+          onReplaced={onReplaced}
+          onReload={onReload}
+          onBusyChange={setReplaceBusy}
+        />
+      </Suspense>
+    );
+  }
+
   function replaceViewerAsset(asset: MediaAssetSummary) {
     if (!imageViewer || imageViewer.userId !== currentViewerUserId.current || imageViewer.id !== asset.id) return;
     updateAssetInMemory(asset);
@@ -1070,6 +1099,17 @@ export function MediaLibrarySurface({
     setShowUpload(false);
   }
 
+  // The upload panel hides on a click outside it in the capture phase, and React applies that
+  // before the card's own click. The card still treats that click as one made with the panel open.
+  const uploadDismissedByClick = useRef(false);
+  function dismissUpload() {
+    uploadDismissedByClick.current = true;
+    window.setTimeout(() => {
+      uploadDismissedByClick.current = false;
+    }, 0);
+    hideUpload();
+  }
+
   function requestCloseUpload() {
     if (uploadQueue.some((item) => item.status === "uploading")) {
       hideUpload();
@@ -1124,8 +1164,14 @@ export function MediaLibrarySurface({
     focusSearch();
   }
 
-  function openAsset(asset: MediaAssetSummary) {
+  function openAsset(asset: MediaAssetSummary, { inspector = false }: { inspector?: boolean } = {}) {
     if (bulkSession) return;
+    // #1490: a photo opens in the same full viewer frame as a video. A card menu's Delete still
+    // opens the details inspector at its confirmation.
+    if (!inspector && !audioLibrary && asset.kind === "image" && !showUpload && !uploadDismissedByClick.current) {
+      openFullSize(asset);
+      return;
+    }
     hideUpload();
     if (asset.id !== location.selectedId) selectAsset(asset.id);
   }
@@ -1312,7 +1358,7 @@ export function MediaLibrarySurface({
     if (id === "select") changeCollectionSelection(toggleSelection(collectionSelection, asset));
     if (id === "delete") {
       setDeleteRequest((previous) => ({ id: asset.id, count: (previous?.count ?? 0) + 1 }));
-      openAsset(asset);
+      openAsset(asset, { inspector: true });
     }
   }
 
@@ -1928,7 +1974,7 @@ export function MediaLibrarySurface({
             focusReturn={uploadOpener.current}
             heading={audioLibrary ? "Upload audio" : "Upload images and documents"}
             onFocusFallback={() => setUploadFocusRequest((value) => value + 1)}
-            onDismiss={hideUpload}
+            onDismiss={dismissUpload}
             onRequestClose={requestCloseUpload}
             open={showUpload}
           >
@@ -1998,25 +2044,7 @@ export function MediaLibrarySurface({
             saveMetadata={saveMetadata}
             confirmDeleteRequest={deleteRequest?.id === selectedAsset.id ? deleteRequest.count : 0}
             onConfirmDeleteShown={() => setDeleteRequest(null)}
-            replaceControl={
-              selectedAsset.kind === "image" &&
-              selectedAsset.source === "upload" &&
-              selectedAsset.lifecycle === "active" &&
-              canManageMediaMetadata(principal, selectedAsset.category) ? (
-                <Suspense fallback={null}>
-                  <MediaReplaceButton
-                    asset={selectedAsset}
-                    principal={principal}
-                    librarySearch={searchParams.toString()}
-                    getIdToken={getIdToken}
-                    disabled={metadataDirty || metadataSaving}
-                    onReplaced={replaceAsset}
-                    onReload={reloadSelectedAsset}
-                    onBusyChange={setReplaceBusy}
-                  />
-                </Suspense>
-              ) : undefined
-            }
+            replaceControl={replaceControl(selectedAsset, replaceAsset, reloadSelectedAsset)}
             favoriteControl={
               <MediaFavoriteButton
                 name={selectedAsset.name}
@@ -2044,7 +2072,7 @@ export function MediaLibrarySurface({
             );
           }}
           onClose={closeImageViewer}
-          reloadBusy={viewerReloading}
+          reloadBusy={viewerReloading || replaceBusy}
           reloadError={viewerReloadError}
           navigationPrompt={
             blocker.state === "blocked" ? (
@@ -2101,6 +2129,16 @@ export function MediaLibrarySurface({
             notice.show(`${asset.name} details saved.`);
             replaceViewerAsset(asset);
           }}
+          replaceControl={replaceControl(
+            imageViewerAsset,
+            (replaced) => {
+              replaceViewerAsset(replaced);
+              // The list reloads when the viewer closes, as after a save in the viewer.
+              invalidateMediaLists();
+              viewerNeedsReload.current = true;
+            },
+            reloadViewerAsset,
+          )}
           onSaveReceipt={(receipt) => offerImageSaveUndo(receipt, true)}
           onTagsSaved={(tags) => {
             recordRecentTags("images", tags, userId);
