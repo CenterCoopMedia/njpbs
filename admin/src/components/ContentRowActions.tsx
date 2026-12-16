@@ -8,7 +8,7 @@ import { publicSiteUrl } from "../lib/dev-origins";
 import { HttpError } from "../lib/functions";
 import { editRecordPath } from "../lib/routes";
 import { BrowseRowActions, type BrowseRowMenuItem } from "./BrowseRowActions";
-import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
+import { useSuccessNotice, type SuccessNoticeController } from "./ui/SuccessNoticeRegion";
 import { AsyncActionButton, Button, InlineMessage } from "./ui/Primitives";
 import "./ContentRowActions.css";
 
@@ -97,6 +97,14 @@ export function ContentRowActions({
   const location = useLocation();
   const currentLocation = useRef(location.key);
   currentLocation.current = location.key;
+  // A row that unmounts stops seeing location changes, so leaving it counts as moving on.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const busy = useRef(false);
   const duplicateKeys = useRef(new Map<string, string>());
@@ -153,9 +161,10 @@ export function ContentRowActions({
       const copyId = readString(copyDocument.id);
       if (!copyId) throw new Error("The copy was made but did not report its id. Find it at the top of Posts.");
       const copyPath = editRecordPath("post", copyId);
-      if (currentLocation.current !== startedAt) {
-        // Staff moved on while the copy was made. Do not pull them away; the notice region also
-        // refuses late reports on a new screen, so the reloaded list is where the copy shows.
+      if (!mounted.current || currentLocation.current !== startedAt) {
+        // Staff moved on while the copy was made, within the list or away from it. Do not pull
+        // them away; the notice region also refuses late reports on a new screen, so the reloaded
+        // list is where the copy shows.
         onChanged();
         return;
       }
@@ -170,7 +179,8 @@ export function ContentRowActions({
     }
   }
 
-  async function restore(archived: Record<string, unknown>) {
+  /** `report` is the notice controller of the route where Undo was pressed. */
+  async function restore(archived: Record<string, unknown>, report: SuccessNoticeController = notice) {
     const archivedVersion = readVersion(archived.version);
     if (!api || archivedVersion === undefined || busy.current) return;
     busy.current = true;
@@ -181,9 +191,9 @@ export function ContentRowActions({
         action: "restore",
         baseVersion: archivedVersion,
       });
-      notice.show(`“${target.title}” is back as a draft.`);
+      report.show(`“${target.title}” is back as a draft.`);
     } catch (error) {
-      notice.show(failureMessage(error, `“${target.title}” was not restored. Restore it from the recycle bin.`), {
+      report.show(failureMessage(error, `“${target.title}” was not restored. Restore it from the recycle bin.`), {
         tone: "error",
       });
     } finally {
@@ -210,7 +220,7 @@ export function ContentRowActions({
       if (action === "archive") {
         const leftSite = publiclyVisible || target.status === "scheduled";
         notice.show(`“${target.title}” moved to recycle bin.${leftSite ? " Undo brings it back as a draft." : ""}`, {
-          action: { label: "Undo", onClick: () => void restore(result) },
+          action: { label: "Undo", onClick: (current) => void restore(result, current) },
           // The reload can move a list that lost its last row back one page, which is a route change.
           preserveOnNextRoute: true,
         });

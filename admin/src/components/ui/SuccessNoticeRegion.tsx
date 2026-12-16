@@ -16,7 +16,11 @@ export const SUCCESS_NOTICE_TIMEOUT_MS = 6_000;
 
 interface SuccessNoticeAction {
   label: string;
-  onClick: () => void;
+  /**
+   * Receives the controller of the route showing the notice. A notice kept across a route change
+   * reports its result through it; the controller that showed the notice refuses late reports.
+   */
+  onClick: (current: SuccessNoticeController) => void;
 }
 
 interface SuccessNotice {
@@ -221,11 +225,15 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
             </span>
             {notice.action ? (
               <div className="toolbar">
-                <Button aria-describedby={messageId} onClick={notice.action.onClick} type="button">
+                <Button aria-describedby={messageId} onClick={() => notice.action?.onClick(controller)} type="button">
                   {notice.action.label}
                 </Button>
                 {notice.secondaryAction ? (
-                  <Button aria-describedby={messageId} onClick={notice.secondaryAction.onClick} type="button">
+                  <Button
+                    aria-describedby={messageId}
+                    onClick={() => notice.secondaryAction?.onClick(controller)}
+                    type="button"
+                  >
                     {notice.secondaryAction.label}
                   </Button>
                 ) : null}
