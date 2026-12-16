@@ -303,6 +303,38 @@
   );
 }
 
+/* Narrow desktops and iPad landscape (#1490, F-47): the details and upload panels float over the
+   results at the right instead of taking a column, so the grid keeps its columns. The selection
+   bar and the upload tray end left of the widest panel (the inspector-max token), so neither
+   covers the panel's Save and Cancel and the panel covers none of their controls. Over 1200px the
+   panels sit beside the results (above); under 62rem they are modal sheets. */
+@media (min-width: 62rem) and (max-width: 1200px) {
+  .media-library .media-library-layout:has(> .ui-inspector:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .media-library .media-library-layout > .ui-inspector:not(.ui-inspector-sheet) {
+    position: fixed;
+    right: var(--studio-gutter);
+    z-index: var(--cms-z-sticky);
+    box-shadow: var(--cms-shadow-menu);
+  }
+
+  .media-library
+    .media-library-layout:has(> .ui-inspector:not([hidden], .ui-inspector-sheet))
+    :is(.media-selection-dock, .media-upload-tray-dock) {
+    margin-inline-end: calc(var(--cms-inspector-max) + var(--cms-space-4));
+  }
+
+  /* A card that keyboard focus reaches under the panel paints above it, so focus is never hidden. */
+  .media-library
+    .media-library-layout:has(> .ui-inspector:not([hidden], .ui-inspector-sheet))
+    :is(.media-tile, .media-row):has(:focus-visible) {
+    position: relative;
+    z-index: calc(var(--cms-z-sticky) + 1);
+  }
+}
+
 .media-image-inspector-form {
   display: contents;
 }

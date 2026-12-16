@@ -13,7 +13,14 @@ import { InlineMessage } from "../ui/Primitives";
 import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import { useHistoryLayer } from "../../lib/history-layers";
 import { formatMediaBytes } from "../../lib/media-display";
-import { closesSheet, stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
+import {
+  closesSheet,
+  stepPosition,
+  stepTarget,
+  viewerKeyAction,
+  type StepContext,
+  type StepDirection,
+} from "../../lib/media-step";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
@@ -27,6 +34,8 @@ export interface ImageViewerProps extends Omit<
   favorite?: MediaPreviewHeaderActionsProps["favorite"];
   asset: MediaAssetSummary;
   steppingOrder: readonly MediaAssetSummary[];
+  /** The library list around steppingOrder, for "3 of 470 images" (#1490). */
+  stepContext?: StepContext;
   onStep: (asset: MediaAssetSummary) => void;
   onClose: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -40,7 +49,14 @@ export interface ImageViewerProps extends Omit<
 
 export interface ImageViewerBodyProps extends Omit<
   ImageViewerProps,
-  "steppingOrder" | "onStep" | "onClose" | "onDirtyChange" | "onSavingChange" | "favoriteControl" | "historyLayer"
+  | "steppingOrder"
+  | "stepContext"
+  | "onStep"
+  | "onClose"
+  | "onDirtyChange"
+  | "onSavingChange"
+  | "favoriteControl"
+  | "historyLayer"
 > {
   comparisonAssets?: readonly MediaAssetSummary[];
   onDirtyChange: (dirty: boolean) => void;
@@ -241,6 +257,7 @@ export function ImageViewer({
   onSavingChange,
   onStep,
   steppingOrder,
+  stepContext,
   reloadBusy = false,
   reloadError,
   navigationPrompt,
@@ -261,7 +278,7 @@ export function ImageViewer({
   const orderIds = useMemo(() => steppingOrder.map((item) => item.id), [steppingOrder]);
   const previousId = stepTarget(orderIds, asset.id, "previous");
   const nextId = stepTarget(orderIds, asset.id, "next");
-  const position = stepPosition(orderIds, asset.id);
+  const position = stepPosition(orderIds, asset.id, stepContext);
   const facts = imageViewerFacts(asset);
 
   useEffect(() => {

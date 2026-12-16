@@ -11,10 +11,25 @@ export function stepTarget(order: readonly string[], currentId: string, directio
   return order[direction === "next" ? index + 1 : index - 1] ?? null;
 }
 
-/** "3 of 24", or empty when the id is not on the page. */
-export function stepPosition(order: readonly string[], id: string): string {
+/**
+ * The library list a viewer was opened from (#1490): the items before this page, the list's
+ * total when the source reports one, and its noun. A shared link opens with the same list, so
+ * its viewer reads "12 of 470 videos" like one opened from the grid.
+ */
+export interface StepContext {
+  offset?: number;
+  total?: number | null;
+  noun?: { one: string; other: string };
+}
+
+/** "3 of 470 videos" with a list context, "3 of 24" without; empty when the id is not on the page. */
+export function stepPosition(order: readonly string[], id: string, context: StepContext = {}): string {
   const index = order.indexOf(id);
-  return index < 0 ? "" : `${index + 1} of ${order.length}`;
+  if (index < 0) return "";
+  const offset = Math.max(0, Math.trunc(context.offset ?? 0));
+  const total = Math.max(offset + order.length, context.total ?? 0);
+  const noun = context.noun ? ` ${total === 1 ? context.noun.one : context.noun.other}` : "";
+  return `${offset + index + 1} of ${total}${noun}`;
 }
 
 export type ViewerKeyResult = StepDirection | "close" | "quick-look" | "none";
