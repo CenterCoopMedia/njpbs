@@ -237,13 +237,13 @@ export function settledMenuActions(actions: MediaTileAction[], favoriteSettled: 
 }
 
 /**
- * Why a locked menu's actions wait. The lock covers unsaved details or uploads and saves still in
- * progress, and callers pass only the flag, so the reason names both.
+ * Why a locked menu's actions wait. Callers pass only a flag, which covers unsaved details or
+ * uploads, a save in progress and an open picker, bulk edit or viewer, so the reason fits each.
  */
-export const LOCKED_MENU_REASON = "Wait for the current save to finish, or save or discard your edits.";
+export const LOCKED_MENU_REASON = "Finish or close the open task first.";
 
 /**
- * A menu's actions while details or an upload hold unsaved work, or a change is still saving:
+ * A menu's actions while the page is locked, for example by unsaved details or a save in progress:
  * Open stays, which the leave prompt then guards. Selecting, favoriting, collecting, copying and
  * deleting wait (the images page's dirty-form guard); the menu lists them with the reason.
  */
