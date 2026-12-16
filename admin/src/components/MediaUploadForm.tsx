@@ -1339,9 +1339,7 @@ export function MediaUploadForm({
                   ? "The matching image may be in the Recycle bin. Restore it from the Media library's Recycle bin."
                   : "The matching image may be in the Recycle bin. Ask a media manager to restore it."}{" "}
                 {canOpenRecycleBin && librarySearch !== undefined ? (
-                  <Link
-                    to={mediaRecycleBinPath({ show: "images", asset: current.duplicateAssetId })}
-                  >
+                  <Link to={mediaRecycleBinPath({ show: "images", asset: current.duplicateAssetId })}>
                     Find it in the Recycle bin
                   </Link>
                 ) : null}

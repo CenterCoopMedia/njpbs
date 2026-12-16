@@ -256,7 +256,12 @@ function galleryBinnedMedia(): BinnedMediaAsset[] {
 
 function galleryBinnedVideos() {
   return [
-    { id: "binned-shore-erosion", name: "Shore erosion b-roll, Sea Bright", version: 4, deletedAt: galleryBinDate(0, 1) },
+    {
+      id: "binned-shore-erosion",
+      name: "Shore erosion b-roll, Sea Bright",
+      version: 4,
+      deletedAt: galleryBinDate(0, 1),
+    },
     { id: "binned-council", name: "Trenton council meeting, full", version: 2, deletedAt: galleryBinDate(13, 5) },
   ];
 }
@@ -696,21 +701,41 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       }
       if (endpoint === "cmsListBinnedMedia") {
         const records = binnedMedia.filter((asset) => asset.kind === (request.kind === "audio" ? "audio" : "image"));
-        return galleryJsonResponse({ success: true, canDeletePermanently: true, records, total: records.length, page: 1, pageCount: 1 });
+        return galleryJsonResponse({
+          success: true,
+          canDeletePermanently: true,
+          records,
+          total: records.length,
+          page: 1,
+          pageCount: 1,
+        });
       }
       if (endpoint === "cmsRestoreMedia") {
         const index = binnedMedia.findIndex((asset) => asset.id === request.assetId);
         if (index < 0) return galleryJsonResponse({ error: "This media asset changed since you opened it." }, 412);
         binnedMedia.splice(index, 1);
-        return galleryJsonResponse({ success: true, changed: true, asset: { id: request.assetId, lifecycle: "active", version: 3, etag: '"gallery.3"' } });
+        return galleryJsonResponse({
+          success: true,
+          changed: true,
+          asset: { id: request.assetId, lifecycle: "active", version: 3, etag: '"gallery.3"' },
+        });
       }
       if (endpoint === "cmsSourceVideoBin" && request.action === "list")
         return galleryJsonResponse({ records: binnedVideos, nextCursor: null });
       if (endpoint === "cmsSourceVideoBin" && request.action === "usage")
         return galleryJsonResponse({
-          items: request.assetId === "binned-shore-erosion"
-            ? [{ collection: "cmsPosts", documentId: "gallery-post", title: "Shore towns brace for winter storms", working: true, published: true }]
-            : [],
+          items:
+            request.assetId === "binned-shore-erosion"
+              ? [
+                  {
+                    collection: "cmsPosts",
+                    documentId: "gallery-post",
+                    title: "Shore towns brace for winter storms",
+                    working: true,
+                    published: true,
+                  },
+                ]
+              : [],
           nextCursor: null,
           incomplete: false,
         });

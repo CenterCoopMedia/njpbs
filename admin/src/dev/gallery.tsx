@@ -2009,7 +2009,12 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
     tab === "videos" ? (
       <SourceMediaLibrary principal={editor} userId="gallery" source={source} getIdToken={getIdToken} />
     ) : tab === "recycle-bin" ? (
-      <RecycleBin getIdToken={getIdToken} categories={GALLERY_MEDIA_CATEGORIES} canManageImages videoSources={[source]} />
+      <RecycleBin
+        getIdToken={getIdToken}
+        categories={GALLERY_MEDIA_CATEGORIES}
+        canManageImages
+        videoSources={[source]}
+      />
     ) : tab === "favorites" ? (
       <MediaFavoritesLibrary
         principal={editor}

@@ -919,7 +919,8 @@ export function MediaLibrarySurface({
     let used = false;
     const openBin = {
       label: "Open recycle bin",
-      onClick: () => navigate(mediaRecycleBinPath({ show: asset.kind === "audio" ? "audio" : "images", asset: asset.id })),
+      onClick: () =>
+        navigate(mediaRecycleBinPath({ show: asset.kind === "audio" ? "audio" : "images", asset: asset.id })),
     };
     const reload = () => {
       invalidateMediaLists();
@@ -2388,22 +2389,22 @@ function ImageMediaRoute({
         </InlineMessage>
       ) : null}
       <MediaLibrarySurface
-          key={`${audioLibrary}:${user.uid}:${JSON.stringify(principal)}`}
-          audioLibrary={audioLibrary}
-          principal={principal}
-          userId={user.uid}
-          getIdToken={getIdToken}
-          categories={categoryRegistry.categories}
-          deleteMedia={deleteMedia}
-          loadDeleteUsage={loadDeleteUsage}
-          loadMedia={loadMedia}
-          loadCorpus={loadCorpus}
-          saveMetadata={saveMetadata}
-          uploadMedia={uploadMedia}
-          onAllCountChange={audioLibrary ? undefined : setMediaImagesCount}
-          videoTransferActive={videoTransferActive}
-          onDiscardVideo={onDiscardVideo}
-        />
+        key={`${audioLibrary}:${user.uid}:${JSON.stringify(principal)}`}
+        audioLibrary={audioLibrary}
+        principal={principal}
+        userId={user.uid}
+        getIdToken={getIdToken}
+        categories={categoryRegistry.categories}
+        deleteMedia={deleteMedia}
+        loadDeleteUsage={loadDeleteUsage}
+        loadMedia={loadMedia}
+        loadCorpus={loadCorpus}
+        saveMetadata={saveMetadata}
+        uploadMedia={uploadMedia}
+        onAllCountChange={audioLibrary ? undefined : setMediaImagesCount}
+        videoTransferActive={videoTransferActive}
+        onDiscardVideo={onDiscardVideo}
+      />
     </RequireCapability>
   );
 }
@@ -2417,7 +2418,8 @@ function canUseRecycleBin(principal: Principal, sources: readonly MediaSourceSum
 function legacyRecycleBinPath(route: MediaWorkspaceRoute, search: string): string | null {
   const params = new URLSearchParams(search);
   if (params.get("bin") !== "1") return null;
-  if (route.kind === "images") return mediaRecycleBinPath({ show: "images", asset: params.get("binAsset") ?? undefined });
+  if (route.kind === "images")
+    return mediaRecycleBinPath({ show: "images", asset: params.get("binAsset") ?? undefined });
   if (route.kind === "voiceovers") return mediaRecycleBinPath({ show: "audio" });
   if (route.kind === "videos") return mediaRecycleBinPath({ show: "videos" });
   return null;

@@ -89,7 +89,13 @@ async function binnedVideoNames({ firestore, actor, snapshotsByRef, readableRefs
   await Promise.all(
     sources.map(async (source) => {
       try {
-        await authorizeFn({ firestore, actor, source, operation: "delete", isApprovedActiveAccountFn: alreadyApprovedAccount });
+        await authorizeFn({
+          firestore,
+          actor,
+          source,
+          operation: "delete",
+          isApprovedActiveAccountFn: alreadyApprovedAccount,
+        });
         deletable.add(source.id);
       } catch (error) {
         if (!isMediaSourceDenial(error)) throw error;
@@ -97,7 +103,9 @@ async function binnedVideoNames({ firestore, actor, snapshotsByRef, readableRefs
     }),
   );
   return new Map(
-    candidates.filter(({ source }) => deletable.has(source.id)).map(({ ref, name }) => [canonicalMediaAssetRef(ref), name]),
+    candidates
+      .filter(({ source }) => deletable.has(source.id))
+      .map(({ ref, name }) => [canonicalMediaAssetRef(ref), name]),
   );
 }
 
@@ -134,7 +142,14 @@ async function resolveMediaAssets({
   const snapshotsByRef = new Map(readableRefs.map((ref, index) => [canonicalMediaAssetRef(ref), snapshots[index]]));
   const canViewUsers = hasCapability(actor.principal, "users.view");
   const audioReadAdmitted = isAudioReadAdmitted(actor);
-  const binnedVideos = await binnedVideoNames({ firestore, actor, snapshotsByRef, readableRefs, accessBySource, authorizeFn });
+  const binnedVideos = await binnedVideoNames({
+    firestore,
+    actor,
+    snapshotsByRef,
+    readableRefs,
+    accessBySource,
+    authorizeFn,
+  });
   const canManageImages = hasCapability(actor.principal, "media.manage");
   const resolved = parsedRefs.map((ref) => {
     const snapshot = snapshotsByRef.get(canonicalMediaAssetRef(ref));
