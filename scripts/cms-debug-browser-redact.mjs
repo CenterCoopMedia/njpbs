@@ -162,11 +162,21 @@ export function redactText(text) {
   );
 }
 
+// MCP carries binary content as base64: "data" on image and audio parts, "blob"
+// on resource contents. Text rules would read base64 as name=value pairs and
+// break it (a screenshot failed with "Invalid Base64 string"), so binary stays
+// unchanged, as redactWrite leaves binary files.
+const binaryField = (owner, key) =>
+  (key === "data" && (owner.type === "image" || owner.type === "audio")) ||
+  (key === "blob" && typeof owner.uri === "string");
+
 function redactValue(value) {
   if (typeof value === "string") return redactText(value);
   if (Array.isArray(value)) return value.map(redactValue);
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactValue(item)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, binaryField(value, key) ? item : redactValue(item)]),
+    );
   }
   return value;
 }
