@@ -21,7 +21,7 @@ import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
 import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { StoryCreditsField } from "./StoryCreditsField";
 import type { BylineAuthorOption } from "../lib/functions";

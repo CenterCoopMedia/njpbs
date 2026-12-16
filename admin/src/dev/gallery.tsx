@@ -301,7 +301,7 @@ import { MediaUploadForm } from "../components/MediaUploadForm";
 import { cmsListMedia, cmsUploadMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
 import "../routes/VoiceoverLibraryRoute.css";
-import type { MediaUploadInitialState } from "../components/MediaUploadForm";
+import type { MediaUploadInitialState } from "../components/media/useMediaUploadQueue";
 import { ActivitySurface } from "../routes/ActivityRoute";
 import { MediaPickerDialog, type MediaPickerLoader } from "../components/MediaPickerDialog";
 import { FieldRenderer } from "../components/FieldRenderer";

@@ -16,7 +16,7 @@ import type { AdminBlock } from "../lib/block-factory";
 import type { EditorField } from "../../../packages/content-core/src/editor-admin";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { FieldRenderer } from "./FieldRenderer";
 import { ActionControl } from "./ui/ActionControl";
 import { Select, TextInput } from "./ui/Primitives";

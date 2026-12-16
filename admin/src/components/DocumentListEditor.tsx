@@ -11,7 +11,7 @@ import { listItemName } from "../lib/destructive-actions";
 import { mintCollectionItemId } from "../lib/collection-item-keys";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { Button, TextInput, Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import "./DocumentListEditor.css";

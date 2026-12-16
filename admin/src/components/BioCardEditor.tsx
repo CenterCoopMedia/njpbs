@@ -7,7 +7,7 @@ import type { MediaCategoryDefinition } from "../lib/functions";
 import { BioPickerDialog } from "./BioPickerDialog";
 import { FieldRenderer } from "./FieldRenderer";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { Button } from "./ui/Primitives";
 import "./BioCardEditor.css";
 

@@ -23,7 +23,7 @@ import type { LibrarySelection } from "../lib/content-library";
 import { editRecordPath } from "../lib/routes";
 import { FieldRenderer } from "./FieldRenderer";
 import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { RichTextEditor } from "./RichTextEditor";
 import { useResolvedMediaAsset, useResolvedMediaAssets } from "./useResolvedMediaAsset";
 import { Button, Select, TextInput } from "./ui/Primitives";

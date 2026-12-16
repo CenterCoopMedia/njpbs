@@ -54,7 +54,7 @@ import { fieldPathKey, hasFieldValue, readFieldValue, removeFieldValue, writeFie
 import { AsyncActionButton, Button, InlineMessage, Toolbar } from "./ui/Primitives";
 import { useWorkspaceActionsAvailable } from "./WorkspaceActions";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./MediaUploadForm";
+import type { MediaUploader } from "./media/useMediaUploadQueue";
 import type { BylineAuthorOption, MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { defaultStoryCredits, resolveStoryCredits } from "../../../packages/content-core/src/story-credits";
 import { hasExplicitPostTitle, normalizeBlankPostTitleOverrides } from "../lib/post-title-inheritance";

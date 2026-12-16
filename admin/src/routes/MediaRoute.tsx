@@ -143,15 +143,8 @@ import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { RequireCapability } from "./RequireCapability";
 import { useShell } from "./ShellContext";
-import {
-  MediaUploadForm,
-  partialUploadReceipt,
-  type MediaUploadBatchReceipt,
-  type MediaUploadBatchReuse,
-  type MediaUploadQueueProjection,
-  type MediaUploader,
-  type MediaUploadInitialState,
-} from "../components/MediaUploadForm";
+import { MediaUploadForm } from "../components/MediaUploadForm";
+import { partialUploadReceipt, type MediaUploadBatchReceipt, type MediaUploadBatchReuse, type MediaUploadQueueProjection, type MediaUploader, type MediaUploadInitialState } from "../components/media/useMediaUploadQueue";
 import { authorizedMediaUploadCategory, reusedUploadMessage, uploadMediaReusingDuplicates } from "../lib/media-upload";
 import { mediaCategoryLabel, useMediaCategories } from "../lib/use-media-categories";
 import "./MediaRoute.css";
