@@ -28,6 +28,8 @@ interface ContentQuickEditProps {
   label: string;
   target: ContentQuickEditTarget;
   persistentEditorDirty?: boolean;
+  /** The list row's version. A change made outside this quick edit reloads it. */
+  rowVersion?: number;
   onDocumentChange?: (document: Record<string, unknown>) => void;
 }
 
@@ -169,6 +171,7 @@ export function ContentQuickEdit({
   label,
   target,
   persistentEditorDirty = false,
+  rowVersion,
   onDocumentChange,
 }: ContentQuickEditProps) {
   const restoreOnly = requestedRestoreOnly || (target.kind !== "page" && target.kind !== "post");
@@ -265,6 +268,15 @@ export function ContentQuickEdit({
   const busy = saving || changingStatus;
   const metadataDisabled = busy || !metadataAllowed || version === undefined;
   const lifecycleDisabled = busy || dirty || persistentEditorDirty || version === undefined;
+
+  // The row's "..." menu can change the same document. When the list reloads with a version this
+  // quick edit did not write, read the document again, unless the form holds unsaved values.
+  useEffect(() => {
+    if (rowVersion === undefined || version === undefined || rowVersion === version || dirty || busy) return;
+    setReload((value) => value + 1);
+    // Only a new row version starts a reload; the form's own saves already hold that version.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowVersion]);
 
   function adoptDocument(next: Record<string, unknown>) {
     setValues(valuesFromDocument(target, next, fallbackLabel.current));

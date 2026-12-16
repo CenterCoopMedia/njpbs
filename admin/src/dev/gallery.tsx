@@ -316,6 +316,7 @@ import homeNews from "../../../site/src/data/spotlight-news.json";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { ControlPresentationProvider } from "../context/ControlPresentationContext";
 import { SuccessNoticeProvider } from "../components/ui/SuccessNoticeRegion";
+import { ContentQuickActionsBoundary, type ContentQuickActionsApi } from "../context/ContentQuickActionsContext";
 import { CONTROL_PRESENTATIONS, type ControlPresentation } from "../lib/control-presentation";
 import type { GallerySpecimen } from "../lib/visual-specimens";
 import { normalizeGeneratedIds } from "../lib/visual-id-normalization";
@@ -1987,9 +1988,23 @@ function BrowsingFamilyShellSpecimen() {
     navigationShares: [],
     uploadDialog: ShellGalleryUploadDialog,
   };
+  // ?quickActions shows the signed-in row actions (the row "..." menu and Details) with local results.
+  const quickActions: ContentQuickActionsApi | null = query.has("quickActions")
+    ? {
+        principal,
+        loadPage: async () => null,
+        savePageMetadata: async () => ({}),
+        loadRecord: async () => null,
+        saveRecordMetadata: async () => ({}),
+        transition: async (request) => ({ id: request.id, version: request.baseVersion + 1 }),
+        duplicatePost: async () => ({ id: "gallery-copy", version: 1 }),
+      }
+    : null;
   return (
     <ShellProvider value={shell}>
-      <RouterProvider router={router} />
+      <ContentQuickActionsBoundary value={quickActions}>
+        <RouterProvider router={router} />
+      </ContentQuickActionsBoundary>
     </ShellProvider>
   );
 }

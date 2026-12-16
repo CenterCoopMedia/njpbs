@@ -235,6 +235,7 @@ describe("ContentLibrary", () => {
       savePageMetadata: vi.fn(),
       loadRecord: vi.fn(async () => null),
       saveRecordMetadata: vi.fn(),
+      duplicatePost: vi.fn(async () => ({})),
       transition: vi.fn(async () => ({})),
     };
     render(
@@ -731,6 +732,7 @@ describe("ContentLibrary", () => {
         version: 2,
       })),
       saveRecordMetadata: vi.fn(async () => ({})),
+      duplicatePost: vi.fn(async () => ({})),
       transition: vi.fn(async () => ({})),
     };
 

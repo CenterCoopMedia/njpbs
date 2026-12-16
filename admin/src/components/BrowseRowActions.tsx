@@ -1,78 +1,51 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
-import { ActionControl } from "./ui/ActionControl";
-import { Icon } from "./ui/Icon";
-import { Popover } from "./ui/Popover";
+import { Menu, type MenuItem } from "./ui/Menu";
+import { useMediaQuery } from "./ui/floating";
 
-/** Native links keep their destination, origin and modified-click behavior in both views. */
+/** A menu item that repeats a control the row shows inline, such as Details. */
+export interface BrowseRowMenuItem extends MenuItem {
+  inRow?: boolean;
+}
+
+// The same widths and pointers where content-scan-flow.css hides .browse-row-inline.
+const ROW_HIDES_INLINE = "(max-width: 1100px), (any-pointer: coarse)";
+
+/**
+ * A row's visible Edit action, its quiet inline actions and a "..." menu. The menu holds the
+ * actions the row does not show. An item marked inRow repeats an inline action and appears only
+ * where the row hides that action.
+ */
 export function BrowseRowActions({
   primaryAction,
   children,
+  items,
   name,
   className = "",
 }: {
   primaryAction: ReactNode;
   children?: ReactNode;
+  items: readonly BrowseRowMenuItem[];
   name: string;
   className?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const inline = useRef<HTMLDivElement>(null);
-  const [inlineWidth, setInlineWidth] = useState(0);
-  const panelId = useId();
+  const inlineHidden = useMediaQuery(ROW_HIDES_INLINE);
+  const menuItems = items.map(({ inRow, ...item }) => ({
+    ...item,
+    hidden: item.hidden || (inRow === true && !inlineHidden),
+  }));
   return (
     <ControlSizingProvider size="compact">
       <div className={`browse-row-actions ${className}`}>
-        {children ? (
-          <div className="browse-row-inline" ref={inline} style={open ? { width: inlineWidth } : undefined}>
-            {open ? null : children}
-          </div>
-        ) : null}
+        {children ? <div className="browse-row-inline">{children}</div> : null}
         <div className="browse-row-primary">{primaryAction}</div>
-        <ActionControl
-          action="open-menu"
-          graphic={<Icon name="ellipsis" />}
-          label="Actions"
-          accessibleName={`${name} actions`}
-          tooltipLabel={`${name} actions`}
+        <Menu
           className="browse-row-overflow"
-          size="compact"
-          variant="ghost"
-          presentation="icons"
-          ref={trigger}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          onClick={() => {
-            if (!open) setInlineWidth(inline.current?.getBoundingClientRect().width ?? 0);
-            setOpen((value) => !value);
-          }}
-        />
-        <Popover
-          anchorRef={trigger}
+          items={menuItems}
           label={`${name} actions`}
-          open={open}
-          onOpenChange={setOpen}
-          placement="bottom-end"
-          className="browse-row-action-popover"
-        >
-          <div
-            id={panelId}
-            className="browse-row-action-list"
-            onClick={(event) => {
-              const target = (event.target as HTMLElement).closest("a[href], button");
-              if (!target || target.getAttribute("aria-disabled") === "true" || target.hasAttribute("disabled")) return;
-              setOpen(false);
-              // Same-page, modified and new-tab links also leave this menu unmounted.
-              // A completed route change owns its next focus after this native activation.
-              trigger.current?.focus();
-            }}
-          >
-            {primaryAction}
-            {children}
-          </div>
-        </Popover>
+          tooltip={`${name} actions`}
+          variant="ghost"
+        />
       </div>
     </ControlSizingProvider>
   );

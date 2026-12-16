@@ -1891,6 +1891,7 @@ describe("navigation protection", () => {
         version: 7,
       })),
       saveRecordMetadata: vi.fn(async () => ({})),
+      duplicatePost: vi.fn(async () => ({})),
       transition: vi.fn(async () => ({})),
     };
     const router = createMemoryRouter(buildRoutes(), {
@@ -1974,6 +1975,7 @@ describe("navigation protection", () => {
         version: 7,
       })),
       saveRecordMetadata: vi.fn(async () => ({})),
+      duplicatePost: vi.fn(async () => ({})),
       transition: vi.fn(
         () =>
           new Promise<Record<string, unknown>>((resolve) => {

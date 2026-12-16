@@ -113,6 +113,7 @@ describe("expandable Pages and Posts rows", () => {
         createdBy: "sa",
         version: baseVersion + 1,
       })),
+      duplicatePost: vi.fn(async () => ({})),
       transition: vi.fn(async () => ({})),
     };
 
