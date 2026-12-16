@@ -1,5 +1,6 @@
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RequestNotDispatchedError } from "../src/lib/functions";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
 import { VideoTransferQueue } from "../src/lib/video-transfer-store";
 import {
@@ -185,5 +186,76 @@ describe("video transfer queue batch", () => {
       "three.mp4",
     ]);
     expect(queue.getSnapshot().active).toHaveLength(2);
+  });
+});
+
+// Ported from the deleted VideoUploadPanel suite: a start that never reached the server can start
+// again as new, while a start whose result is unknown keeps its request so a retry or a cancel
+// recovers the session it may have made.
+describe("video transfer queue uncertain starts", () => {
+  const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as Record<string, unknown>[];
+  const file = (name: string) => new File(["data"], name, { type: "video/mp4", lastModified: 42 });
+  const row = (queue: VideoTransferQueue, name: string) =>
+    queue.getSnapshot().transfers.find((transfer) => transfer.name === name)!;
+
+  it("clears a prior start failure when the reviewed row waits for a slot", async () => {
+    vi.mocked(startVideoUpload).mockRejectedValueOnce(
+      new RequestNotDispatchedError(new Error("Account-request protection is not configured")),
+    );
+    const queue = await owningTab();
+    tabs.push(queue);
+    queue.addFiles(["failed.mp4", "one.mp4", "two.mp4"].map(file));
+    queue.resume(row(queue, "failed.mp4"));
+    await waitFor(() =>
+      expect(queue.getSnapshot().states[row(queue, "failed.mp4").id]?.error).toBe(
+        "Account-request protection is not configured",
+      ),
+    );
+    // The request never left, so the row is a new start again.
+    expect(saved().find((item) => item.name === "failed.mp4")).toEqual(
+      expect.objectContaining({ startRequested: false }),
+    );
+    queue.resume(row(queue, "one.mp4"));
+    queue.resume(row(queue, "two.mp4"));
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(2));
+
+    queue.resume(row(queue, "failed.mp4"));
+
+    await waitFor(() => expect(row(queue, "failed.mp4").queued).toBe(true));
+    expect(queue.getSnapshot().states[row(queue, "failed.mp4").id]?.error).toBeUndefined();
+    expect(startVideoUpload).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps an uncertain start when a retry fails before request dispatch", async () => {
+    vi.mocked(startVideoUpload)
+      .mockRejectedValueOnce(new Error("The first start result is unknown"))
+      .mockRejectedValueOnce(new RequestNotDispatchedError(new Error("App Check retry failed")));
+    const queue = await owningTab();
+    tabs.push(queue);
+    queue.addFiles([file("uncertain.mp4")]);
+    const id = row(queue, "uncertain.mp4").id;
+    queue.updateDraft(id, { name: "Uncertain interview" });
+    queue.resume(row(queue, "uncertain.mp4"));
+    await waitFor(() => expect(queue.getSnapshot().states[id]?.error).toBe("The first start result is unknown"));
+    queue.resume(row(queue, "uncertain.mp4"));
+    await waitFor(() => expect(queue.getSnapshot().states[id]?.error).toBe("App Check retry failed"));
+    // The first request may have made a session, so the saved row keeps its start.
+    expect(saved()).toEqual([expect.objectContaining({ name: "uncertain.mp4", startRequested: true })]);
+
+    queue.startCancel(row(queue, "uncertain.mp4"));
+    await waitFor(() => expect(queue.getSnapshot().transfers).toEqual([]));
+    // The cancel looks the session up; it is not another start.
+    expect(startVideoUpload).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(startVideoUpload).mock.calls.map((call) => call[3])).toEqual(
+      Array.from({ length: 2 }, () => ({ name: "Uncertain interview", rightsStatus: "pending" })),
+    );
+    expect(findVideoUploadSession).toHaveBeenCalledWith(
+      expect.any(Function),
+      "video-library",
+      expect.anything(),
+      { name: "Uncertain interview", rightsStatus: "pending" },
+      expect.anything(),
+    );
+    expect(cancelVideoUpload).toHaveBeenCalledOnce();
   });
 });
