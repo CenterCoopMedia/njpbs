@@ -176,12 +176,13 @@ export function UploadDialogFrame({ children, onCancel }: { children: ReactNode;
         upload.focus();
         return;
       }
-      window.setTimeout(() => {
+      // The tray lists its rows again in the render that follows this cleanup; focus it in the next frame.
+      window.requestAnimationFrame(() => {
         if (document.activeElement && document.activeElement !== document.body) return;
         (
           document.querySelector<HTMLElement>(".media-upload-tray") ?? document.querySelector<HTMLElement>("main")
         )?.focus();
-      }, 0);
+      });
     };
   }, []);
   return (
