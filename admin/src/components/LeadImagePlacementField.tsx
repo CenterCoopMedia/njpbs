@@ -373,7 +373,10 @@ export function LeadImagePlacementField({
           onChange={(event) => chooseSource(event.target.checked ? "fit" : "library")}
         />
         {placement?.mode === "fit" ? (
-          <FitBackground value={placement.background} onChange={(background) => onChange({ mode: "fit", background })} />
+          <FitBackground
+            value={placement.background}
+            onChange={(background) => onChange({ mode: "fit", background })}
+          />
         ) : null}
         {aside}
       </div>

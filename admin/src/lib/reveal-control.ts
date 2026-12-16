@@ -9,6 +9,7 @@ export const REVEAL_EVENT = "editor-reveal-control";
 export function revealControl(target: HTMLElement): void {
   for (let parent = target.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
-    if (parent instanceof HTMLDialogElement && !parent.open) parent.dispatchEvent(new Event(REVEAL_EVENT, { bubbles: true }));
+    if (parent instanceof HTMLDialogElement && !parent.open)
+      parent.dispatchEvent(new Event(REVEAL_EVENT, { bubbles: true }));
   }
 }

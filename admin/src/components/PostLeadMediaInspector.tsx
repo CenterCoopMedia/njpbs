@@ -164,7 +164,19 @@ function useCropDraft(
     }
     setDraft({ ...draft, data });
   };
-  return { cropOpen, setCropOpen, draft, setDraft, confirmDiscard, setConfirmDiscard, openCrop, closeCrop, cancelCrop, apply, resetToLibrary };
+  return {
+    cropOpen,
+    setCropOpen,
+    draft,
+    setDraft,
+    confirmDiscard,
+    setConfirmDiscard,
+    openCrop,
+    closeCrop,
+    cancelCrop,
+    apply,
+    resetToLibrary,
+  };
 }
 
 function LeadSummaryRow({
