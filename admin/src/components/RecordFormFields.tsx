@@ -42,7 +42,7 @@ import { LiveBlogDirectPublish } from "./LiveBlogDirectPublish";
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { FieldRenderer } from "./FieldRenderer";
 import { PostLeadMediaEditor } from "./PostLeadMediaEditor";
-import { PostLeadMediaInspector } from "./PostLeadMediaInspector";
+import { PostLeadMediaInspector, type LeadEditorRender } from "./PostLeadMediaInspector";
 import { PostSidebarEditor } from "./PostSidebarEditor";
 import { BlockEditor, type BlockEditorHandle } from "./BlockEditor";
 import { EditorBento, type BentoPanel } from "./EditorBento";
@@ -242,7 +242,10 @@ export function RecordFormFields({
       );
     if (kind === "post" && ["heroImageAlt", "heroImageDecorative", "heroImageCaption"].includes(field.key)) return null;
     if (kind === "post" && field.key === "heroImage") {
-      const leadEditor = (imagePicker?: ComponentProps<typeof PostLeadMediaEditor>["imagePicker"]) =>
+      const changeLead = (value: unknown) => setField({ ...field, key: "leadMedia" }, value);
+      const leadEditor = (
+        editor: Partial<Pick<LeadEditorRender, "part" | "record" | "onChange" | "imagePicker">> = {},
+      ) =>
         interactionLocked && hasInitialLeadMedia ? (
           <PostLeadMediaReview
             record={record}
@@ -251,12 +254,13 @@ export function RecordFormFields({
           />
         ) : (
           <PostLeadMediaEditor
-            record={record}
+            record={editor.record ?? record}
             fieldId={fieldId}
             error={errors.heroImage}
             disabled={interactionLocked}
-            imagePicker={imagePicker}
-            onChange={(value) => setField({ ...field, key: "leadMedia" }, value)}
+            imagePicker={editor.imagePicker}
+            part={editor.part}
+            onChange={editor.onChange ?? changeLead}
             loadMedia={loadMedia}
             mediaPickerUnavailable={mediaPickerUnavailable}
             uploadMedia={uploadMedia}
@@ -273,7 +277,9 @@ export function RecordFormFields({
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
           error={errors.heroImage}
-          onRemove={interactionLocked ? undefined : () => setField({ ...field, key: "leadMedia" }, null)}
+          onRemove={interactionLocked ? undefined : () => changeLead(null)}
+          onChange={interactionLocked ? undefined : changeLead}
+          fieldId={fieldId}
         >
           {leadEditor}
         </PostLeadMediaInspector>

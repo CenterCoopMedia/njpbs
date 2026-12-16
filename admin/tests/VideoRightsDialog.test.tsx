@@ -278,7 +278,7 @@ describe("in-editor video rights (#3674)", () => {
       onMediaPickerDirtyChange={dirty} initial={{ title: "Locked Post", tags: [], blocks: [],
         leadMedia: { kind: "library-video", data: { sourceId: "video-library", assetId: "clip-a", title: "Story" } } }} />;
     render(<ShellProvider value={shell}>{workspace ? <EditorWorkspaceViewProvider kind="post">{form}</EditorWorkspaceViewProvider> : form}</ShellProvider>);
-    if (workspace) fireEvent.click(screen.getByLabelText("View lead media"));
+    if (workspace) fireEvent.click(screen.getByRole("button", { name: "View lead media" }));
     fireEvent.click(await screen.findByRole("button", { name: "Review rights" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Video rights" }));
     await dialog.findByRole("textbox", { name: "License" });

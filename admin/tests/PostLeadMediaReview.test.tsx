@@ -59,10 +59,11 @@ describe.each([false, true])("Post lead review in workspace=%s", workspace => {
         heroImage: "inactive-legacy-photo", heroImageAlt: "Inactive legacy description", heroImageCaption: "Inactive legacy credit" }} />;
     render(workspace ? <EditorWorkspaceViewProvider kind="post">{form}</EditorWorkspaceViewProvider> : form);
     if (workspace) {
-      const opener = screen.getByLabelText("View lead media");
-      expect(opener.closest("details")).not.toHaveAttribute("open");
+      const opener = screen.getByRole("button", { name: "View lead media" });
+      expect(screen.queryByRole("dialog", { name: "Lead media" })).toBeNull();
       fireEvent.click(opener);
-      expect(opener.closest("details")).toHaveAttribute("open");
+      expect(screen.getByRole("dialog", { name: "Lead media" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Crop and alt text…" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Remove lead media", hidden: true })).toBeNull();
     }
     const review = screen.getByRole("group", { name: "Lead media review" });

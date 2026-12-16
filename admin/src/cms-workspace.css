@@ -2401,11 +2401,6 @@
   gap: 12px;
   padding-block: 8px 12px;
 }
-.editor-image-role--lead > summary small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .editor-image-role-note {
   margin-top: 8px;
   color: var(--cms-ink-muted);

@@ -25,7 +25,7 @@ test('an open image picker retains search focus and DOM when Details changes mod
   const draft = `${await headline.inputValue()} retained modal draft`;
   await headline.fill(draft);
   await page.getByRole('button', { name: 'Details', exact: true }).click();
-  const opener = page.locator('[data-image-role="leadMedia"] > summary');
+  const opener = page.getByRole('button', { name: 'Choose lead media', exact: true });
   await opener.click();
   const picker = page.getByRole('dialog', { name: 'Choose an image', exact: true });
   const search = picker.getByRole('searchbox', { name: 'Search images', exact: true });
@@ -42,6 +42,9 @@ test('an open image picker retains search focus and DOM when Details changes mod
     await page.keyboard.press('Shift+Tab'); await expect(search).toBeFocused();
   }
   await page.keyboard.press('Escape'); await expect(picker).toHaveCount(0);
+  // Without an image, the lead media dialog stays open on its type choice; a second Escape closes it.
+  await expect(page.getByRole('combobox', { name: 'Lead media type', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(opener).toBeFocused();
   await page.getByRole('button', { name: 'Close details', exact: true }).click();
   await expect(headline).toHaveValue(draft);
@@ -60,28 +63,38 @@ for (const role of ['heroImage', 'heroBackgroundImage']) {
     const selected = page.getByRole('textbox', { name: role === 'heroImage' ? 'Lead image' : 'Hero background image', exact: true, includeHidden: true });
     const other = role === 'heroImage' ? page.locator('#record-post-heroBackgroundImage') : page.getByRole('textbox', { name: 'Lead image', exact: true, includeHidden: true });
     const otherValue = await other.inputValue();
-    const details = pane.locator(`[data-image-role="${role === 'heroImage' ? 'leadMedia' : role}"]`);
-    let opener = details.locator('summary');
+    // The lead image is chosen in the Lead media dialog; the header background stays in its sidebar row.
+    const lead = role === 'heroImage';
+    const leadDialog = page.getByRole('dialog', { name: 'Lead media', exact: true });
+    const details = lead ? leadDialog : pane.locator(`[data-image-role="${role}"]`);
+    const pickerRoot = lead ? page : root;
+    let opener = lead ? pane.getByRole('button', { name: 'Choose lead media', exact: true }) : details.locator('summary');
     await opener.click();
     if (role === 'heroBackgroundImage') {
       opener = details.getByRole('button', { name: /Change.*background image/i });
       await opener.click();
     }
-    const { picker, card } = await expectUsablePicker(root, page, width);
+    const { picker, card } = await expectUsablePicker(pickerRoot, page, width);
     await picker.getByRole('searchbox', { name: /Search/ }).fill('image');
     await page.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
     await expect(pane).toHaveAttribute('open');
-    await expect(opener).toBeFocused();
+    if (lead) await expect(leadDialog).toBeVisible();
+    else await expect(opener).toBeFocused();
     await details.getByRole('button', { name: /(?:Choose|Change).*image/i }).click();
-    await expectUsablePicker(root, page, width);
+    await expectUsablePicker(pickerRoot, page, width);
     await card.click();
     await expect(picker).toHaveCount(0);
     await expect(selected).toHaveValue('Story image');
     await expect(other).toHaveValue(otherValue);
     await details.getByRole('button', { name: /Change.*image/i }).click();
-    await expect((await expectUsablePicker(root, page, width)).card).toHaveAttribute('aria-pressed', 'true');
+    await expect((await expectUsablePicker(pickerRoot, page, width)).card).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Escape');
+    if (lead) {
+      await expect(picker).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(leadDialog).toBeHidden();
+    }
     await page.getByRole('button', { name: 'Close details', exact: true }).click();
     await expect(headline).toHaveValue(edited);
   });

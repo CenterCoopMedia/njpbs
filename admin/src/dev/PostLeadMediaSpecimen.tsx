@@ -134,14 +134,17 @@ function InspectorSpecimen() {
           record={draft}
           loadMedia={loadMedia}
           onRemove={() => setDraft({ ...draft, leadMedia: null })}
+          onChange={(leadMedia) => setDraft({ ...draft, leadMedia })}
+          fieldId="inspector-lead"
         >
-          {(imagePicker) => (
+          {(editor) => (
             <PostLeadMediaEditor
-              record={draft}
+              record={editor.record}
               fieldId="inspector-lead"
               loadMedia={loadMedia}
-              imagePicker={imagePicker}
-              onChange={(leadMedia) => setDraft({ ...draft, leadMedia })}
+              imagePicker={editor.imagePicker}
+              part={editor.part}
+              onChange={editor.onChange}
             />
           )}
         </PostLeadMediaInspector>

@@ -1,41 +1,59 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
+import { isLeadImagePlacement } from "../../../packages/content-core/src/lead-image-placement";
+import { useHistoryLayer } from "../lib/history-layers";
 import { mediaImageSources } from "../lib/media-image";
+import { REVEAL_EVENT } from "../lib/reveal-control";
+import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
+import { Button } from "./ui/Primitives";
+import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
+import "./PostLeadMediaInspector.css";
 
-/** The inspector shares the Header background row; the full form stays inside it. */
-export function PostLeadMediaInspector({
-  record,
-  loadMedia,
-  mediaPickerUnavailable,
-  error,
-  onRemove,
-  children,
-}: {
+export type LeadEditorPart = "all" | "source" | "image-details";
+export interface LeadEditorRender {
+  part: LeadEditorPart;
   record: Record<string, unknown>;
-  loadMedia?: MediaPickerLoader;
-  mediaPickerUnavailable?: boolean;
-  error?: string;
-  onRemove?: () => void;
-  children: ReactNode | ((picker: { open: boolean; onOpenChange: (open: boolean) => void }) => ReactNode);
-}) {
+  onChange: (value: unknown) => void;
+  imagePicker: { open: boolean; onOpenChange: (open: boolean) => void };
+}
+
+const object = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+const NO_ALT = "No alt text";
+const same = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+
+/** The stored lead as the editor reads it: a legacy hero image becomes an image lead with its alt text. */
+function editableLead(record: Record<string, unknown>): Record<string, unknown> | null {
+  const legacy = readPostLeadMedia(record);
+  const raw =
+    record.leadMedia === undefined && legacy?.kind === "image"
+      ? {
+          ...legacy,
+          data: {
+            ...legacy.data,
+            alt: text(record.heroImageAlt),
+            ...(record.heroImageDecorative === true ? { altDecorative: true } : {}),
+          },
+        }
+      : (record.leadMedia ?? legacy);
+  return object(raw) && object(raw.data) ? raw : null;
+}
+
+/** The sidebar's words for the stored lead: what it is, and where its alt text and crop come from. */
+function describeLead(
+  record: Record<string, unknown>,
+  storedData: Record<string, unknown>,
+  imageName: string | undefined,
+  libraryAlt: string,
+) {
   const lead = readPostLeadMedia(record);
-  const imageId = lead?.kind === "image" ? lead.data.assetId : (lead?.posterAssetId ?? "");
-  const image = useResolvedMediaAsset(imageId, loadMedia);
-  const details = useRef<HTMLDetailsElement>(null);
-  const summary = useRef<HTMLElement>(null);
-  const stateId = useId();
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const editable = !!onRemove;
-  useEffect(() => {
-    if (!editable) setPickerOpen(false);
-  }, [editable]);
-  useEffect(() => {
-    if (error && details.current) details.current.open = true;
-  }, [error]);
+  const image = imageName ? { name: imageName } : null;
   const kind =
     lead?.kind === "image"
       ? "Library image"
@@ -56,56 +74,348 @@ export function PostLeadMediaInspector({
         ? lead.data.title.trim() || lead.data.caption?.trim() || "Video selected"
         : "";
   const state = lead ? `${kind} · ${title}` : record.leadMedia == null ? "No lead media" : "Lead media needs review";
+  const alt = text(storedData.alt).trim();
+  const altState =
+    storedData.altDecorative === true
+      ? "Decorative image, no alt text"
+      : !alt
+        ? NO_ALT
+        : libraryAlt && alt === libraryAlt
+          ? "Alt text from the library"
+          : "Alt text for this post";
+  const placement = isLeadImagePlacement(storedData.placement) ? storedData.placement : undefined;
+  const cropState =
+    placement?.mode === "fit"
+      ? "Whole image on a background"
+      : placement?.mode === "focal"
+        ? "Custom crop for this post"
+        : "Crop from the library focal point";
+  return { state, altState, cropState };
+}
+
+/** The crop dialog edits a copy of the lead; Apply writes it in one change, Cancel asks before discarding. */
+function useCropDraft(
+  stored: Record<string, unknown> | null,
+  libraryAlt: string,
+  onChange: ((value: unknown) => void) | undefined,
+  opener: RefObject<HTMLButtonElement>,
+) {
+  const [cropOpen, setCropOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
+  const [baseline, setBaseline] = useState<Record<string, unknown> | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const storedData = object(stored?.data) ? stored.data : {};
+  const freshDraft = () => {
+    const data = { ...storedData };
+    // Each post starts from the library alt text unless this post has its own or is decorative.
+    if (!text(data.alt).trim() && data.altDecorative !== true && libraryAlt) data.alt = libraryAlt;
+    return { ...stored, data };
+  };
+  const openCrop = () => {
+    const next = freshDraft();
+    setDraft(next);
+    setBaseline(next);
+    setConfirmDiscard(false);
+    setCropOpen(true);
+  };
+  const closeCrop = () => {
+    setCropOpen(false);
+    setDraft(null);
+    setBaseline(null);
+    setConfirmDiscard(false);
+    opener.current?.focus();
+  };
+  const dirty = cropOpen && !same(draft, baseline);
+  const cancelCrop = () => {
+    if (dirty) setConfirmDiscard(true);
+    else closeCrop();
+    return !dirty;
+  };
+  const apply = () => {
+    if (!cropOpen || !draft) return;
+    if (!same(draft, stored)) onChange?.(draft);
+    closeCrop();
+  };
+  const resetToLibrary = () => {
+    if (!draft) return;
+    const data = { ...(object(draft.data) ? draft.data : {}) };
+    delete data.placement;
+    delete data.altDecorative;
+    data.alt = libraryAlt;
+    setDraft({ ...draft, data });
+  };
+  return { cropOpen, setCropOpen, draft, setDraft, confirmDiscard, setConfirmDiscard, openCrop, closeCrop, cancelCrop, apply, resetToLibrary };
+}
+
+function LeadSummaryRow({
+  image,
+  icon,
+  headingId,
+  stateId,
+  state,
+  facts,
+}: {
+  image: Parameters<typeof mediaImageSources>[0] | null | undefined;
+  icon: "image" | "video";
+  headingId: string;
+  stateId: string;
+  state: string;
+  facts: [alt: string, crop: string] | null;
+}) {
   return (
-    <details ref={details} className="editor-image-role editor-image-role--lead" data-image-role="leadMedia">
-      <summary
-        ref={summary}
-        aria-label={onRemove ? "Change lead media" : "View lead media"}
-        aria-describedby={stateId}
-        title={onRemove ? "Change lead media" : "View lead media"}
-        onClick={() => {
-          if (
-            !lead &&
-            record.leadMedia == null &&
-            onRemove &&
-            loadMedia &&
-            !mediaPickerUnavailable &&
-            !details.current?.open
-          )
-            setPickerOpen(true);
-        }}
-      >
-        <span className="editor-image-role-preview" aria-hidden="true">
-          {image ? (
-            <img {...mediaImageSources(image, 120)} alt="" loading="lazy" decoding="async" />
-          ) : (
-            <Icon name={lead && lead.kind !== "image" ? "video" : "image"} />
-          )}
-        </span>
-        <span>
-          <strong>Lead media</strong>
-          <small id={stateId} title={state}>
-            {state}
-          </small>
-        </span>
-        <Icon name="pencil" />
-      </summary>
-      <div className="editor-image-role-fields">
-        {onRemove && (lead || record.leadMedia != null) ? (
+    <div className="post-lead-media-summary__row">
+      <span className="editor-image-role-preview" aria-hidden="true">
+        {image ? (
+          <img {...mediaImageSources(image, 120)} alt="" loading="lazy" decoding="async" />
+        ) : (
+          <Icon name={icon} />
+        )}
+      </span>
+      <span className="post-lead-media-summary__text">
+        <strong id={headingId}>Lead media</strong>
+        <small id={stateId} title={state}>
+          {state}
+        </small>
+        {facts ? (
+          <span className="post-lead-media-summary__facts">
+            {facts.map((fact) => (
+              <span key={fact} data-tone={fact === NO_ALT ? "warning" : undefined}>
+                <Icon name={fact === NO_ALT ? "info" : "check"} />
+                {fact}
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function LeadCropDialog({
+  crop,
+  record,
+  fieldId,
+  onChange,
+  children,
+}: {
+  crop: ReturnType<typeof useCropDraft>;
+  record: Record<string, unknown>;
+  fieldId?: string;
+  onChange?: (value: unknown) => void;
+  children: (editor: LeadEditorRender) => ReactNode;
+}) {
+  return (
+    <ComponentEditorDialog
+      open={crop.cropOpen}
+      onClose={crop.cancelCrop}
+      title="Crop and alt text for this post"
+      focusTargetId={fieldId ? `${fieldId}-alt` : undefined}
+      className="post-lead-dialog post-lead-dialog--crop"
+      footerNote={null}
+      closeLabel="Cancel"
+      closeDisabled={crop.confirmDiscard}
+      footerActions={
+        crop.confirmDiscard ? (
+          <UnsavedChangesPrompt
+            question="Discard your crop and alt text changes for this post?"
+            onKeep={() => crop.setConfirmDiscard(false)}
+            onDiscard={crop.closeCrop}
+          />
+        ) : (
+          <>
+            <Button variant="ghost" className="post-lead-dialog__reset" onClick={crop.resetToLibrary}>
+              Reset to library
+            </Button>
+            <Button variant="primary" onClick={crop.apply}>
+              Apply
+            </Button>
+          </>
+        )
+      }
+    >
+      {children({
+        part: "image-details",
+        record: crop.draft ? { ...record, leadMedia: crop.draft } : record,
+        onChange: (value) => {
+          if (crop.cropOpen && object(value)) crop.setDraft(value);
+          else onChange?.(value);
+        },
+        imagePicker: { open: false, onOpenChange: () => {} },
+      })}
+    </ComponentEditorDialog>
+  );
+}
+
+/**
+ * The post sidebar shows a short lead-media summary (#1490, F-36): the thumbnail, where the alt
+ * text and crop come from, Change, and "Crop and alt text…", which edits this post's crop, alt text
+ * and caption in a wide dialog and applies them in one change.
+ */
+export function PostLeadMediaInspector({
+  record,
+  loadMedia,
+  mediaPickerUnavailable,
+  error,
+  onRemove,
+  onChange,
+  fieldId,
+  children,
+}: {
+  record: Record<string, unknown>;
+  loadMedia?: MediaPickerLoader;
+  mediaPickerUnavailable?: boolean;
+  error?: string;
+  /** Present only while the lead can be edited. */
+  onRemove?: () => void;
+  onChange?: (value: unknown) => void;
+  /** The editor's field id: each dialog opens on its first field (type choice, alt text). */
+  fieldId?: string;
+  children: (editor: LeadEditorRender) => ReactNode;
+}) {
+  const lead = readPostLeadMedia(record);
+  const stored = editableLead(record);
+  const storedData = object(stored?.data) ? stored.data : {};
+  const imageId = lead?.kind === "image" ? lead.data.assetId : (lead?.posterAssetId ?? "");
+  const image = useResolvedMediaAsset(imageId, loadMedia);
+  const editable = !!onRemove && !!onChange;
+  const stateId = useId();
+  const headingId = useId();
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const cropButton = useRef<HTMLButtonElement>(null);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // Choosing an image from the empty state finishes in one action and returns to the sidebar.
+  // The picker opens after the dialog so the dialog's own focus step does not take the search field.
+  const [pickFlow, setPickFlow] = useState<"none" | "requested" | "open">("none");
+  const libraryAlt = lead?.kind === "image" ? text(image?.altText).trim() : "";
+  const hasImage = stored?.kind === "image" && !!text(storedData.assetId);
+  const crop = useCropDraft(stored, libraryAlt, onChange, cropButton);
+  const { cropOpen, openCrop, closeCrop, cancelCrop } = crop;
+
+  const closeSource = () => {
+    setPickFlow("none");
+    setPickerOpen(false);
+    setSourceOpen(false);
+    changeButton.current?.focus();
+  };
+  const openSource = (pick: boolean) => {
+    setPickFlow(pick ? "requested" : "none");
+    setSourceOpen(true);
+  };
+
+  // A validation link that targets a control in a closed dialog opens that dialog first.
+  const section = useRef<HTMLElement>(null);
+  const reveal = useRef<(event: Event) => void>(() => {});
+  reveal.current = (event) => {
+    const crop = event.target instanceof Element && event.target.classList.contains("post-lead-dialog--crop");
+    flushSync(() => (crop ? openCrop() : openSource(false)));
+  };
+  useEffect(() => {
+    const element = section.current;
+    const listener = (event: Event) => reveal.current(event);
+    element?.addEventListener(REVEAL_EVENT, listener);
+    return () => element?.removeEventListener(REVEAL_EVENT, listener);
+  }, []);
+  useHistoryLayer("lead-media", sourceOpen, () => {
+    closeSource();
+    return true;
+  });
+  useHistoryLayer("lead-media-crop", cropOpen, cancelCrop);
+
+  const { setCropOpen } = crop;
+  useEffect(() => {
+    if (!editable) {
+      setPickerOpen(false);
+      setCropOpen(false);
+    }
+  }, [editable, setCropOpen]);
+  useEffect(() => {
+    if (!sourceOpen) return;
+    if (pickFlow === "requested") {
+      setPickerOpen(true);
+      setPickFlow("open");
+    } else if (pickFlow === "open" && hasImage) closeSource();
+    else if (pickFlow === "open" && !pickerOpen) {
+      // A canceled picker leaves the dialog on its type choice, so a video can be chosen instead.
+      setPickFlow("none");
+      section.current?.querySelector<HTMLElement>(".post-lead-dialog--source select")?.focus();
+    }
+  }, [hasImage, pickFlow, pickerOpen, sourceOpen]);
+  // A lead that stops being an image (Change, Remove, undo) has no crop to edit.
+  useEffect(() => {
+    if (cropOpen && !hasImage) closeCrop();
+    // closeCrop changes every render; the effect runs only when the image goes away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cropOpen, hasImage]);
+
+  const { state, altState, cropState } = describeLead(record, storedData, image?.name, libraryAlt);
+  const canPick = !!loadMedia && !mediaPickerUnavailable;
+  const empty = !lead && record.leadMedia == null;
+
+  return (
+    <section
+      ref={section}
+      className="post-lead-media-summary"
+      data-lead-media-summary=""
+      aria-labelledby={headingId}
+      aria-describedby={stateId}
+    >
+      <LeadSummaryRow
+        image={image}
+        icon={lead && lead.kind !== "image" ? "video" : "image"}
+        headingId={headingId}
+        stateId={stateId}
+        state={state}
+        facts={hasImage ? [altState, cropState] : null}
+      />
+      {error ? <p className="error-text post-lead-media-summary__error">{error}</p> : null}
+      <div className="post-lead-media-summary__actions">
+        <Button
+          ref={changeButton}
+          size="compact"
+          aria-describedby={stateId}
+          onClick={() => openSource(editable && empty && canPick)}
+        >
+          {!editable ? "View lead media" : empty ? "Choose lead media" : "Change"}
+        </Button>
+        {editable && hasImage ? (
+          <Button ref={cropButton} size="compact" onClick={openCrop}>
+            Crop and alt text…
+          </Button>
+        ) : null}
+        {editable && (lead || record.leadMedia != null) ? (
           <ActionControl
             action="remove-item"
             label="Remove"
             accessibleName="Remove lead media"
             onClick={() => {
-              onRemove();
-              setPickerOpen(false);
-              if (details.current) details.current.open = false;
-              summary.current?.focus();
+              onRemove?.();
+              closeSource();
             }}
           />
         ) : null}
-        {typeof children === "function" ? children({ open: pickerOpen, onOpenChange: setPickerOpen }) : children}
       </div>
-    </details>
+      <ComponentEditorDialog
+        open={sourceOpen}
+        onClose={closeSource}
+        title="Lead media"
+        focusTargetId={fieldId}
+        className="post-lead-dialog post-lead-dialog--source"
+        footerNote={editable ? undefined : null}
+      >
+        {children({
+          // A locked post shows every saved detail, disabled, so alt text and crop stay inspectable.
+          part: editable ? "source" : "all",
+          record,
+          onChange: (value) => onChange?.(value),
+          imagePicker: { open: pickerOpen, onOpenChange: setPickerOpen },
+        })}
+      </ComponentEditorDialog>
+      {editable ? (
+        <LeadCropDialog crop={crop} record={record} fieldId={fieldId} onChange={onChange}>
+          {children}
+        </LeadCropDialog>
+      ) : null}
+    </section>
   );
 }

@@ -235,7 +235,7 @@ test("history and unknown video checks use real unavailable-service states", asy
 
 test("header crop, lead image and byline retain independent canonical owners", async ({ page }) => {
   await open(page, "post");
-  await page.locator('[data-image-role="leadMedia"] > summary').click();
+  await page.getByRole("button", { name: "Choose lead media", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
   await picker.locator(".media-picker-card").filter({ hasText: "Story image" }).click();
   await expect(picker).toHaveCount(0);

@@ -28,14 +28,15 @@ describe("lead image crop preview and placement (#771)", () => {
   it("switches to the whole image with a palette background and back to the default crop", async () => {
     const onChange = vi.fn();
     const { rerender } = render(<LeadImagePlacementField assetId="chart" value={undefined} onChange={onChange} loadMedia={loadMedia as never}
-      title="Pension portfolio" summary="" fieldId="lead" />);
+      title="Pension portfolio" summary="" />);
     fireEvent.click(await screen.findByLabelText("Show the whole image (charts and graphics)"));
     expect(onChange).toHaveBeenLastCalledWith({ mode: "fit", background: "paper" });
     rerender(<LeadImagePlacementField assetId="chart" value={{ mode: "fit", background: "paper" }} onChange={onChange} loadMedia={loadMedia as never}
-      title="Pension portfolio" summary="" fieldId="lead" />);
+      title="Pension portfolio" summary="" />);
     fireEvent.change(screen.getByLabelText("Background around the image"), { target: { value: "navy" } });
     expect(onChange).toHaveBeenLastCalledWith({ mode: "fit", background: "navy" });
-    fireEvent.click(screen.getByLabelText("Crop to fill each frame"));
+    expect(screen.queryByRole("radiogroup", { name: "Crop source" })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Show the whole image (charts and graphics)"));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     expect(screen.getAllByTitle(/at (1280|390) pixels$/)).toHaveLength(5);
   });
@@ -51,13 +52,19 @@ describe("lead image crop preview and placement (#771)", () => {
     fireEvent.click(await screen.findByLabelText("Show the whole image (charts and graphics)"));
     expect(JSON.parse(document.querySelector("output")!.textContent!)).toEqual({ kind: "image",
       data: { assetId: "chart", alt: "Pension chart", placement: { mode: "fit", background: "paper" } } });
-    fireEvent.click(screen.getByLabelText("Crop to fill each frame"));
+    fireEvent.click(screen.getByLabelText("Show the whole image (charts and graphics)"));
+    expect(JSON.parse(document.querySelector("output")!.textContent!)).toEqual({ kind: "image", data: { assetId: "chart", alt: "Pension chart" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Custom for this post" }));
+    expect(JSON.parse(document.querySelector("output")!.textContent!)).toEqual({ kind: "image",
+      data: { assetId: "chart", alt: "Pension chart", placement: { mode: "focal", x: 0.5, y: 0.5 } } });
+    expect(screen.getByRole("radio", { name: "Custom for this post" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Library focal point" }));
     expect(JSON.parse(document.querySelector("output")!.textContent!)).toEqual({ kind: "image", data: { assetId: "chart", alt: "Pension chart" } });
   });
 
   it("offers every measured frame as the crop window", async () => {
     render(<LeadImagePlacementField assetId="chart" value={undefined} onChange={vi.fn()} loadMedia={loadMedia as never}
-      title="Pension portfolio" summary="" fieldId="lead" />);
+      title="Pension portfolio" summary="" />);
     const window = await screen.findByLabelText("Crop window shows");
     expect([...(window as HTMLSelectElement).options].map(option => option.text)).toEqual(["Homepage top story, desktop",
       "Homepage top story, phone", "Homepage story card", "Posts list card, desktop", "Posts list card, phone"]);
@@ -67,9 +74,10 @@ describe("lead image crop preview and placement (#771)", () => {
     const onChange = vi.fn();
     const missing = vi.fn(async () => ({ success: true as const, records: [], total: 0, allCount: 0, page: 1, pageCount: 1, categoryCounts: {}, kindCounts: { image: 0, document: 0 } }));
     render(<LeadImagePlacementField assetId="gone" value={{ mode: "focal", x: 0.2, y: 0.2 }} onChange={onChange} loadMedia={missing as never}
-      title="Pension portfolio" summary="" fieldId="lead" />);
+      title="Pension portfolio" summary="" />);
     expect(screen.getByText(/The image preview is loading or not available/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Reset to center" }));
+    expect(screen.getByRole("radio", { name: "Custom for this post" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Use the library focal point" }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     fireEvent.click(screen.getByLabelText("Show the whole image (charts and graphics)"));
     expect(onChange).toHaveBeenLastCalledWith({ mode: "fit", background: "paper" });

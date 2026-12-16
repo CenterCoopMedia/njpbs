@@ -60,7 +60,7 @@ test("Post summaries reveal canonical image controls and preserve independent im
   expect([await background.inputValue(), await lead.inputValue()]).toEqual(stored);
   await header.locator('summary').click(); await header.locator('summary').click();
   expect(await background.evaluate(element => (window as any).__headerField === element)).toBe(true);
-  await page.locator('[data-image-role="leadMedia"] > summary').click();
+  await page.getByRole('button', { name: 'Choose lead media', exact: true }).click();
   await expect(page.getByRole('dialog', { name: /Choose.*image/i })).toBeVisible();
 });
 

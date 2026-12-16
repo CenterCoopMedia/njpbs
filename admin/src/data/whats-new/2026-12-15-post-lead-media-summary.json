@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "A short lead media summary in Post details, with crop and alt text in their own window",
+  "body": "In Post details, Lead media now shows the image, whether its alt text comes from the library or was written for this post, and whether its crop follows the library focal point or is custom for this post. Change switches the image or picks a video or a link. Crop and alt text opens a wide window with the crop, a preview of every place the image appears, the alt text and the caption. The alt text starts from the library, and your edits apply to this post only. Nothing changes in the post until you choose Apply, and Reset to library goes back to the library alt text and focal point.",
+  "prs": []
+}
