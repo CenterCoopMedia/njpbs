@@ -207,9 +207,10 @@ function PreviewUnavailable({ custom, onReset }: { custom: boolean; onReset: () 
   return (
     <div className="lead-image-placement__unavailable" role="status">
       <p className="field-hint">
-        The image preview is loading or not available. You can still choose how the image is cropped.
+        The image preview is loading or not available. You can still choose how the image is cropped. The library focal
+        point can be chosen once the image loads.
       </p>
-      {custom ? <Button onClick={onReset}>Use the library focal point</Button> : null}
+      {custom ? <Button onClick={onReset}>Use the centered crop</Button> : null}
     </div>
   );
 }
@@ -305,6 +306,8 @@ export function LeadImagePlacementField({
   // Moving the focus point always crops this post only; the library focal point stays as it is.
   const setFocal = ({ x, y }: { x: number; y: number }) => onChange({ mode: "focal", x, y });
   const chooseSource = (next: CropSource) => {
+    // The library point is unknown until the image is read; choosing it then would store center.
+    if (next === "library" && !asset) return;
     setCustomChosen(next === "custom");
     onChange(
       next === "library"
@@ -381,7 +384,7 @@ export function LeadImagePlacementField({
           label="Show the whole image (charts and graphics)"
           checked={source === "fit"}
           disabled={disabled}
-          onChange={(event) => chooseSource(event.target.checked ? "fit" : "library")}
+          onChange={(event) => chooseSource(event.target.checked ? "fit" : asset ? "library" : "custom")}
         />
         {placement?.mode === "fit" ? (
           <FitBackground

@@ -14,6 +14,8 @@ export interface ImageFocalDraft {
   /** Null is center, as for an image without a point. */
   value: MediaFocalPoint | null;
   onChange: (value: MediaFocalPoint | null) => void;
+  /** True while Details saves: the point is shown but holds still. */
+  disabled?: boolean;
 }
 
 const FOCAL_STEP = 0.01;
@@ -40,9 +42,12 @@ function ImageViewingPane({
   const [placing, setPlacing] = useState(false);
   const placingActive = placing && !!focal;
   const point = focal?.value ?? null;
+  const setPoint = (next: MediaFocalPoint | null) => {
+    if (focal && !focal.disabled) focal.onChange(next);
+  };
   const moveFocal = (dx: number, dy: number) => {
     const from = point ?? { x: 0.5, y: 0.5 };
-    focal?.onChange({ x: clampFraction(from.x + dx), y: clampFraction(from.y + dy) });
+    setPoint({ x: clampFraction(from.x + dx), y: clampFraction(from.y + dy) });
   };
   const stage = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -144,7 +149,7 @@ function ImageViewingPane({
           {placingActive ? (
             <div className="image-viewer-focal-bar" role="group" aria-label="Focal point">
               <output aria-live="polite">Focal point: {focalWords(point)}</output>
-              <Button variant="ghost" disabled={!point} onClick={() => focal?.onChange(null)}>
+              <Button variant="ghost" disabled={!point || focal?.disabled} onClick={() => setPoint(null)}>
                 Use center
               </Button>
               <p id={focalHintId}>
@@ -195,7 +200,7 @@ function ImageViewingPane({
           onClick={(event) => {
             const rect = imageRef.current?.getBoundingClientRect();
             if (!placingActive || !rect?.width || !rect.height) return;
-            focal?.onChange({
+            setPoint({
               x: clampFraction((event.clientX - rect.left) / rect.width),
               y: clampFraction((event.clientY - rect.top) / rect.height),
             });

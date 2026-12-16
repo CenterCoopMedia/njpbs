@@ -87,8 +87,15 @@ describe("library focal point in the photo viewer (#1490, piece 14b)", () => {
     fireEvent.click(saveButton);
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(save.mock.calls[0]![1]).toMatchObject({ focalPoint: { x: 0.52, y: 0.6 } });
+    // While the save runs the point holds still, as the Details fields do, so no move is lost.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Use center" })).toBeDisabled());
+    fireEvent.keyDown(stage, { key: "ArrowRight" });
+    expect(screen.getByText("Focal point: 52% across, 60% down")).toBeInTheDocument();
     release();
-    await waitFor(() => expect(screen.getByText("Focal point: 52% across, 60% down")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Use center" })).toBeEnabled());
+    expect(screen.getByText("Focal point: 52% across, 60% down")).toBeInTheDocument();
+    fireEvent.keyDown(stage, { key: "ArrowRight" });
+    expect(screen.getByText("Focal point: 53% across, 60% down")).toBeInTheDocument();
     expect(save).toHaveBeenCalledOnce();
   });
 

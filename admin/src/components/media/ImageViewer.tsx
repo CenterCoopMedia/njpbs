@@ -5,7 +5,7 @@ import { Menu } from "../ui/Menu";
 import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "./MediaPreviewHeaderActions";
 import { mediaPermalink } from "../../lib/media-permalink";
 import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
@@ -172,6 +172,16 @@ export function ImageViewerBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asset.id, asset.etag]);
   const focalEditable = inspectorProps.canEdit && asset.kind === "image" && !reloadBusy;
+  // Like the Details fields, the point holds still while a save runs, so a move made then is not
+  // replaced by the saved value when the response arrives.
+  const [saving, setSaving] = useState(false);
+  const reportSaving = useCallback(
+    (next: boolean) => {
+      setSaving(next);
+      onSavingChange(next);
+    },
+    [onSavingChange],
+  );
   const inspector = (
     <MediaInspector
       {...inspectorProps}
@@ -183,7 +193,7 @@ export function ImageViewerBody({
       docked
       locked={reloadBusy}
       onDirtyChange={onDirtyChange}
-      onSavingChange={onSavingChange}
+      onSavingChange={reportSaving}
     />
   );
   if (asset.kind === "image")
@@ -203,7 +213,7 @@ export function ImageViewerBody({
           inspector={inspector}
           comparisonAssets={comparisonAssets}
           sheetEscape={sheetEscape}
-          focal={focalEditable ? { value: focalPoint, onChange: setFocalPoint } : undefined}
+          focal={focalEditable ? { value: focalPoint, onChange: setFocalPoint, disabled: saving } : undefined}
         />
       </>
     );
