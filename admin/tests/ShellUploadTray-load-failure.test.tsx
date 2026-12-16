@@ -28,7 +28,7 @@ describe("ShellUploadTray load failure", () => {
     expect(screen.queryByText("Shell failed")).not.toBeInTheDocument();
     expect(uploadBatchRows()).toEqual([expect.objectContaining({ name: "dock.jpg", status: "uploading" })]);
     expect(screen.getByText("Upload list unavailable")).toBeInTheDocument();
-    expect(screen.getByText(/Uploading 1 of 1\. Uploads continue in the background/)).toBeInTheDocument();
+    expect(screen.getByText(/0 of 1 done\. Uploads continue in the background/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Stop upload" }));
     expect(controller.signal.aborted).toBe(true);
     await act(async () => { updateUploadRow(owner, "a", { status: "failed", message: "The upload could not finish." }); });

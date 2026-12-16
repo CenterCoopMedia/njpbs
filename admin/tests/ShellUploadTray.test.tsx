@@ -1,7 +1,7 @@
-import { useEffect } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { ExitGuardProvider, useExitGuard, useRegisterExitGuard } from "../src/routes/ExitGuard";
 import {
@@ -15,7 +15,7 @@ import {
   retryDetailsFor,
   updateUploadRow,
 } from "../src/lib/upload-batch-store";
-import { registerLibraryUpload, resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
+import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
 import type { MediaAssetSummary } from "../src/lib/functions";
 
 const asset = { id: "asset-1", name: "Harbor" } as MediaAssetSummary;
@@ -85,11 +85,12 @@ describe("ShellUploadTray", () => {
     });
 
     expect(await screen.findByRole("heading", { name: "Uploads" })).toBeVisible();
-    expect(screen.getAllByText("Uploading 2 of 2").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1 of 2 done").length).toBeGreaterThan(0);
+    expect(screen.getByText("Uploaded to Images")).toBeVisible();
     expect(screen.queryByText("open-form.jpg")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Stop dock.jpg" })).toBeEnabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "View asset harbor.jpg" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open harbor.jpg" }));
     expect(router.state.location.pathname).toBe("/media/images");
     expect(router.state.location.search).toBe("?asset=asset-1");
 
@@ -110,12 +111,12 @@ describe("ShellUploadTray", () => {
       ]);
       detach();
     });
-    fireEvent.click(await screen.findByRole("button", { name: "View asset tide.wav" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open tide.wav" }));
     expect(router.state.location.pathname).toBe("/media/voiceovers");
     expect(router.state.location.search).toBe("?asset=audio-1");
   });
 
-  it("retries a kept failed upload in Media's upload form", async () => {
+  it("retries a kept failed upload in the upload dialog", async () => {
     setViewport(false);
     const router = renderShell();
     const owner = startClosedBatch();
@@ -125,49 +126,18 @@ describe("ShellUploadTray", () => {
       keepFailedUpload(owner, "c", file, { name: "Dock at noon" });
     });
     fireEvent.click(await screen.findByRole("button", { name: "Retry dock.jpg" }));
-    expect(router.state.location.pathname).toBe("/media/images");
+    // The dialog opens over the current screen with the file and its details.
+    expect(router.state.location.pathname).toBe("/content");
+    expect(uploadDialogRequest()).not.toBeNull();
     expect(uploadRouterSnapshot().library).toEqual([file]);
     expect(retryDetailsFor(file)).toEqual({ name: "Dock at noon" });
-    // The row stays until a form accepts the file, so a full form loses nothing.
+    // The row stays until the dialog accepts the file, so a full dialog loses nothing.
     expect(screen.getByRole("button", { name: "Retry dock.jpg" })).toBeVisible();
     act(() => acceptRetriedUpload(file));
     expect(screen.queryByRole("button", { name: "Retry dock.jpg" })).not.toBeInTheDocument();
-    // The router outlives this test's shell; the next test must not inherit the held file.
+    // The router and dialog store outlive this test's shell; the next test must not inherit them.
     resetUploadRouter();
-  });
-
-  it("hands a retry to the tab that accepts it, not to the tab staff leave", async () => {
-    setViewport(false);
-    const received: string[] = [];
-    function MediaTab({ name }: { name: string }) {
-      useEffect(() => registerLibraryUpload((files) => received.push(`${name}: ${files[0].name}`)), [name]);
-      return null;
-    }
-    const router = createMemoryRouter([{
-      element: <ExitGuardProvider><Outlet /><ShellUploadTray /></ExitGuardProvider>,
-      children: [
-        { path: "/media/images", element: <MediaTab key="images" name="Images" /> },
-        { path: "/media/voiceovers", element: <MediaTab key="audio" name="Audio" /> },
-      ],
-    }], { initialEntries: ["/media/voiceovers"] });
-    render(<RouterProvider router={router} />);
-    const owner = startClosedBatch();
-    act(() => {
-      publishUploadQueue(owner, [
-        { id: "c", name: "dock.jpg", status: "failed", asset: null },
-        { id: "w", name: "tide.wav", status: "failed", asset: null },
-      ]);
-      keepFailedUpload(owner, "c", new File(["dock"], "dock.jpg", { type: "image/jpeg" }), {});
-      keepFailedUpload(owner, "w", new File(["tide"], "tide.wav", { type: "audio/wav" }), {});
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Retry dock.jpg" }));
-    await waitFor(() => expect(received).toEqual(["Images: dock.jpg"]));
-    fireEvent.click(screen.getByRole("button", { name: "Retry tide.wav" }));
-    await waitFor(() => expect(received).toEqual(["Images: dock.jpg", "Audio: tide.wav"]));
-    // Back returns to the retry's history entry and hands over nothing.
-    await act(() => router.navigate(-1));
-    expect(router.state.location.pathname).toBe("/media/images");
-    expect(received).toHaveLength(2);
+    closeUploadDialog();
   });
 
   it("names both losses at sign-out and offers no save that would still stop the upload", () => {
@@ -224,9 +194,9 @@ describe("ShellUploadTray", () => {
       fireEvent.click(await screen.findByRole("button", { name: /^Open upload details/ }));
       expect(await screen.findByRole("button", { name: "Stop dock.jpg" })).toBeVisible();
       act(() => updateUploadRow(owner, "c", { status: "succeeded", asset }));
-      fireEvent.click(await screen.findByRole("button", { name: "View asset dock.jpg" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Open dock.jpg" }));
       expect(router.state.location.search).toBe("?asset=asset-1");
-      expect(screen.queryByRole("button", { name: "View asset dock.jpg" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Open dock.jpg" })).not.toBeInTheDocument();
     } finally {
       setViewport(false);
     }

@@ -1,3 +1,4 @@
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -106,7 +107,7 @@ describe("video transfers in the shell upload tray", () => {
     await closedPanelQueue(true);
 
     expect(await screen.findByRole("button", { name: "Pause clip.mp4" })).toBeEnabled();
-    expect(screen.getAllByText("Uploading 1 of 1").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("0 of 1 done").length).toBeGreaterThan(0);
     expect(vi.mocked(transferVideo).mock.calls[0][0].signal.aborted).toBe(false);
     expect(hasActiveUploads()).toBe(true);
 
@@ -130,12 +131,15 @@ describe("video transfers in the shell upload tray", () => {
     expect(await screen.findByRole("button", { name: "Pause clip.mp4" })).toBeEnabled();
   });
 
-  it("opens Videos for a file whose details staff have not reviewed", async () => {
+  it("opens the upload dialog for a file whose details staff have not reviewed", async () => {
     const router = renderShell();
+    const before = router.state.location.pathname;
     await closedPanelQueue(false);
     fireEvent.click(await screen.findByRole("button", { name: "Review details for clip.mp4" }));
-    expect(router.state.location.pathname).toBe("/media/videos/video-library");
+    expect(uploadDialogRequest()).toEqual({ videoSourceId: "video-library" });
+    expect(router.state.location.pathname).toBe(before);
     expect(startVideoUpload).not.toHaveBeenCalled();
+    closeUploadDialog();
   });
 
   it("shows a transfer that finished after its panel closed until staff clear it", async () => {
@@ -150,7 +154,7 @@ describe("video transfers in the shell upload tray", () => {
     expect(await screen.findByText("Clip uploaded. Its viewing copy is processing.")).toBeInTheDocument();
     expect(hasActiveUploads()).toBe(false);
     expect(hasUnsavedUploadWork()).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "View asset clip.mp4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open clip.mp4" }));
     expect(router.state.location.pathname).toBe("/media/videos/video-library");
     expect(router.state.location.search).toBe("?asset=video-new");
 
@@ -198,7 +202,7 @@ describe("video transfers in the shell upload tray", () => {
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalled());
     await act(async () => { answerStatus(); });
     expect(await screen.findByText("Clip uploaded. Viewing copy status unavailable.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View asset clip.mp4" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Open clip.mp4" })).toBeEnabled();
   });
 
   it("keeps a problem listed after its queue ends", async () => {
