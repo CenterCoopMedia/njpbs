@@ -469,3 +469,24 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* A picker card that cannot be chosen yet: greyed, with the reason in words. */
+.media-tile[data-unavailable] .media-tile-thumb > :is(img, picture, span) {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+
+.media-tile-unavailable {
+  display: flex;
+  gap: var(--cms-space-1);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--cms-tag-warning-ink);
+  font-size: var(--cms-font-xs);
+  font-weight: 600;
+}
+
+.media-tile-unavailable > .icon {
+  flex: none;
+  margin-block-start: 0.1em;
+}

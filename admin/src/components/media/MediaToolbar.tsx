@@ -93,6 +93,8 @@ export interface MediaToolbarProps {
   initialPopover?: MediaToolbarPopover;
   initialFilterProperty?: MediaFilterProperty;
   handleRef?: Ref<MediaToolbarHandle>;
+  /** A post picker lists one kind: no Type filter and no Display rows; saved views stay. */
+  pickerKind?: MediaKind;
 }
 
 export interface MediaToolbarSearchConfiguration extends MediaSearchFieldProps {}
@@ -134,7 +136,7 @@ export type MediaToolbarSurfaceConfiguration =
       search: MediaToolbarSearchConfiguration;
       filter: MediaToolbarFilterConfiguration;
       sort: MediaToolbarSortConfiguration;
-      display: MediaDisplayConfiguration;
+      display: MediaDisplayConfiguration | null;
       upload: MediaToolbarUploadConfiguration | null;
       moreItems: readonly MenuItem[];
       shortcuts: "images";
@@ -145,7 +147,7 @@ export type MediaToolbarSurfaceConfiguration =
       search: MediaToolbarSearchConfiguration;
       filter: MediaToolbarFilterConfiguration;
       sort: MediaToolbarSortConfiguration;
-      display: MediaDisplayConfiguration;
+      display: MediaDisplayConfiguration | null;
       upload: MediaToolbarUploadConfiguration | null;
       moreItems: readonly MenuItem[];
       shortcuts: null;
@@ -447,7 +449,8 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       locked: detailsDirty,
     },
     filter: {
-      properties: props.audioLibrary ? properties.filter((property) => property.id !== "kind") : properties,
+      properties:
+        props.audioLibrary || props.pickerKind ? properties.filter((property) => property.id !== "kind") : properties,
       chips,
       onSelect: (property, value) => {
         if (property === "kind") draft.toggleKind(value as MediaKind);
@@ -477,14 +480,16 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       },
     },
     sort: { model: imageSortModel(state), onChange: changeSort },
-    display: imageDisplayConfiguration({
-      direction: state.query.direction,
-      display,
-      onDisplayChange,
-      onReset: onDisplayReset,
-      onSortChange: changeSort,
-      sort: state.query.sort,
-    }),
+    display: props.pickerKind
+      ? null
+      : imageDisplayConfiguration({
+          direction: state.query.direction,
+          display,
+          onDisplayChange,
+          onReset: onDisplayReset,
+          onSortChange: changeSort,
+          sort: state.query.sort,
+        }),
     upload: mayUpload
       ? {
           buttonLabel: "Upload",
