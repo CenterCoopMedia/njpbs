@@ -65,7 +65,7 @@ describe("unified Audio media route", () => {
     const notes=await screen.findByRole("textbox",{name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
     expect(screen.queryByRole("button",{name:"Upload media"})).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox",{name:"Name"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox",{name:"Title"})).not.toBeInTheDocument();
     expect(screen.queryByRole("link",{name:/^Images/})).not.toBeInTheDocument();
     fireEvent.change(notes,{target:{value:"Read-only reviewer note"}});
     fireEvent.click(screen.getByRole("button",{name:"Save details"}));
@@ -130,7 +130,7 @@ describe("unified Audio media route", () => {
       return originalFetch(url, options);
     });
     renderRoute(`/media/voiceovers?asset=${voiceover.id}`);
-    const name=await screen.findByRole("textbox",{name:"Name"});
+    const name=await screen.findByRole("textbox",{name:"Title"});
     await screen.findByText("Review unavailable");
     expect(screen.queryByRole("textbox",{name:"Notes"})).not.toBeInTheDocument();
     fireEvent.change(name,{target:{value:"Updated station identification"}});
@@ -158,7 +158,7 @@ describe("unified Audio media route", () => {
     renderRoute(`/media/voiceovers?asset=${voiceover.id}`);
     const notes=await screen.findByRole("textbox",{name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
-    const name=screen.getByRole("textbox",{name:"Name"});
+    const name=screen.getByRole("textbox",{name:"Title"});
     fireEvent.change(name,{target:{value:""}});
     fireEvent.change(notes,{target:{value:"Keep this review draft"}});
     fireEvent.submit(name.closest("form")!);
@@ -183,13 +183,13 @@ describe("unified Audio media route", () => {
     const notes = await screen.findByRole("textbox",{name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
     fireEvent.change(notes,{target:{value:"Keep this reading"}});
-    fireEvent.change(screen.getByRole("textbox",{name:"Name"}),{target:{value:"Updated station identification"}});
+    fireEvent.change(screen.getByRole("textbox",{name:"Title"}),{target:{value:"Updated station identification"}});
     fireEvent.click(screen.getByRole("button",{name:"Save details"}));
 
     expect(await screen.findByText(/Your review was saved\./)).toBeVisible();
     expect(screen.getByText("Media details were not saved")).toBeVisible();
     expect(notes).toHaveValue("Keep this reading");
-    expect(screen.getByRole("textbox",{name:"Name"})).toHaveValue("Updated station identification");
+    expect(screen.getByRole("textbox",{name:"Title"})).toHaveValue("Updated station identification");
     expect(mocks.save).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button",{name:"Reload asset"}) !== null).toBe(status === 412);
     expect(screen.getByRole("button",{name:"Save details"})).toBeEnabled();

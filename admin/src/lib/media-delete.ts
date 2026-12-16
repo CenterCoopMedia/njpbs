@@ -1,0 +1,65 @@
+import type { MediaUsageSummary } from "../components/media/DeleteMediaDialog";
+import { reportClientError } from "./client-error-reports";
+import { cmsListMediaUsage, HttpError } from "./functions";
+
+// Shared steps for the one media delete dialog and its "moved to the recycle bin" notice (#1490).
+
+/** The first page of published and working usage for an active image or audio file, published first. */
+export async function readMediaUsage(idToken: string, assetId: string, signal: AbortSignal): Promise<MediaUsageSummary> {
+  const [published, working] = await Promise.all([
+    cmsListMediaUsage(idToken, assetId, "published", 1, signal),
+    cmsListMediaUsage(idToken, assetId, "working", 1, signal),
+  ]);
+  const seen = new Set<string>();
+  const posts: MediaUsageSummary["posts"] = [];
+  for (const [page, isPublished] of [
+    [published, true],
+    [working, false],
+  ] as const) {
+    for (const item of page.items) {
+      const key = `${item.collection}/${item.documentId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      posts.push({ title: item.title || "Untitled", published: isPublished });
+    }
+  }
+  return { posts, more: published.pageCount > 1 || working.pageCount > 1 };
+}
+
+/** The dialog's error text for a failed delete. */
+export function deleteFailureMessage(failure: unknown, item: "image" | "audio file" | "video"): string {
+  if (failure instanceof HttpError && (failure.status === 409 || failure.status === 412))
+    return `This ${item} changed. Reload it before deleting.`;
+  if (failure instanceof HttpError && failure.status >= 400 && failure.status < 500) return failure.message;
+  return "Could not confirm deletion. Try again to check its status.";
+}
+
+/** The notice after a video Undo, with the bin's notes about the original and viewing copy. */
+export function videoRestoredMessage(
+  name: string,
+  { originalState, viewingCopyUnavailable }: { originalState?: "archived" | "restoring"; viewingCopyUnavailable?: boolean },
+): string {
+  const original =
+    originalState === "archived"
+      ? " The original is archived. You can request it from the video details."
+      : originalState === "restoring"
+        ? " The archived original is still being retrieved."
+        : "";
+  const viewing = viewingCopyUnavailable ? " The viewing copy is unavailable because processing stopped." : "";
+  return `${name} restored.${original}${viewing}`;
+}
+
+/**
+ * A failed usage read leaves the dialog with only its general text (coordinator ruling on #1490):
+ * staff see no "could not check" line, so the failure goes to the client error reports instead.
+ */
+export function logDeleteUsageError(error: unknown): void {
+  if (error instanceof DOMException && error.name === "AbortError") return;
+  reportClientError({
+    kind: "request_failed",
+    message: "The delete dialog could not read media usage",
+    error,
+    ...(error instanceof HttpError ? { status: error.status } : {}),
+    path: "cmsListMediaUsage",
+  });
+}

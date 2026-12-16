@@ -45,7 +45,9 @@ import { mediaLabels } from "../lib/media-labels";
 import { useMediaQuery } from "../components/ui/floating";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
+  deleteSourceMedia,
   listSourceMedia,
+  restoreBinnedVideo,
   updateSourceMediaMetadata,
   type MediaSourceSummary,
   type SourceMediaAssetSummary,
@@ -58,6 +60,9 @@ import { useMediaProcessingPoll } from "../lib/use-media-processing-poll";
 import { boundedMediaTime, mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "../lib/media-permalink";
 import { mediaVideosPath } from "../lib/routes";
 import { HttpError, type MediaSortDirection, type MediaSortField } from "../lib/functions";
+import { DeleteMediaDialog } from "../components/media/DeleteMediaDialog";
+import { deleteFailureMessage, videoRestoredMessage } from "../lib/media-delete";
+import { useNoticeChain } from "../lib/use-notice-chain";
 import { getVideoTranscript, type TranscriptSettings } from "../lib/video-production";
 import { invalidateVideoSearchCorpus, updateCachedVideoSearchAsset } from "../lib/video-search-session-cache";
 import {
@@ -235,8 +240,6 @@ function refreshQuickLookViewingCopy(
 export interface VideoPreviewProps {
   sourceLabel?: string;
   principal?: Principal;
-  /** A card menu's Delete from library opens the viewer at the existing confirmation. */
-  initialConfirmDelete?: boolean;
   asset: SourceMediaAssetSummary;
   initialSeek?: number;
   initialClipRange?: { inMs: number; outMs: number };
@@ -276,7 +279,6 @@ export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingO
   /** Set by the body: closes the top narrow-width sheet and reports whether one was open. */
   sheetEscape: MutableRefObject<(() => boolean) | null>;
   closePrompt?: ReactNode;
-  deleteConfirmationId: string;
   headerTarget: HTMLDivElement | null;
   factsTarget: HTMLSpanElement | null;
 }
@@ -286,7 +288,6 @@ type VideoSheetName = "clip" | "details";
 export function VideoViewerBody({
   initialSeek = 0,
   initialClipRange,
-  initialConfirmDelete = false,
   principal,
   asset,
   getIdToken,
@@ -315,7 +316,6 @@ export function VideoViewerBody({
   onTagsSaved,
   preserveVideoSearchCache,
   closePrompt,
-  deleteConfirmationId,
   headerTarget,
   factsTarget,
   sourceLabel,
@@ -349,7 +349,7 @@ export function VideoViewerBody({
   // columns sit side by side, so crossing the breakpoint never remounts them or loses a draft.
   const sheetsActive = hasTranscriptPane && !sideBySide;
   // A menu request to delete opens the viewer at the confirmation, which is in the details.
-  const [openSheets, setOpenSheets] = useState<VideoSheetName[]>(initialConfirmDelete ? ["details"] : []);
+  const [openSheets, setOpenSheets] = useState<VideoSheetName[]>([]);
   const [sheetSnaps, setSheetSnaps] = useState<Record<VideoSheetName, SheetSnap>>({ clip: "half", details: "half" });
   // A sheet opened from a keyboard step or a shortcut keeps focus where it is.
   const [sheetFocus, setSheetFocus] = useState<Record<VideoSheetName, boolean>>({ clip: true, details: true });
@@ -1129,12 +1129,10 @@ export function VideoViewerBody({
       canDelete={canDelete}
       canEditMetadata={canEditMetadata}
       commentTiming={commentTiming}
-      deleteConfirmationId={deleteConfirmationId}
       disabled={transcriptSaving || credentialsBusy}
       feedback={feedback}
       getIdToken={getIdToken}
       hasOtherDirty={transcriptDirty || credentialsDirty}
-      initialConfirmDelete={initialConfirmDelete}
       onDeleted={onDeleted}
       onDirtyChange={setDetailsDirty}
       onSavingChange={setDetailsSaving}
@@ -1289,7 +1287,6 @@ export function VideoViewerBody({
 
 export function VideoPreview({
   initialSeek = 0,
-  initialConfirmDelete = false,
   asset,
   onClose,
   onDirtyChange,
@@ -1299,7 +1296,6 @@ export function VideoPreview({
   onStep,
   ...bodyProps
 }: VideoPreviewProps) {
-  const deleteConfirmationId = useId();
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const [factsTarget, setFactsTarget] = useState<HTMLSpanElement | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -1411,11 +1407,6 @@ export function VideoPreview({
       title={asset.name}
       onClose={() => request("close")}
       closeDisabled={busy}
-      focusTargetId={
-        initialConfirmDelete && openingAssetId.current === asset.id && bodyProps.canDelete
-          ? deleteConfirmationId
-          : undefined
-      }
       variant="media"
       footerNote="Private media stays in the staff library."
       closeLabel="Close"
@@ -1453,10 +1444,8 @@ export function VideoPreview({
           key={asset.id}
           {...bodyProps}
           asset={asset}
-          initialConfirmDelete={initialConfirmDelete && openingAssetId.current === asset.id}
           sheetEscape={sheetEscape}
           initialSeek={openingAssetId.current === asset.id ? initialSeek : 0}
-          deleteConfirmationId={deleteConfirmationId}
           headerTarget={headerTarget}
           factsTarget={factsTarget}
           onDirtyChange={setDirty}
@@ -1501,6 +1490,9 @@ export function SourceMediaLibrary({
   else setMediaCacheUser(userId);
   const navigate = useNavigate();
   const notice = useSuccessNotice();
+  // A delete from the viewer closes it and changes the URL, which moves the notice to a new route.
+  // Undo reads the controller of the route it is pressed on.
+  const showNoticeChain = useNoticeChain(notice);
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
   const location = useLocation();
@@ -1537,7 +1529,7 @@ export function SourceMediaLibrary({
     setTagError("");
   }, [userId, source.id, videoQuery.tag]);
   const [uploader, setUploader] = useState<{ uid: string; name: string }>();
-  const [deletedName, setDeletedName] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<SourceMediaAssetSummary | null>(null);
   const [searchError, setSearchError] = useState("");
   const canFilterUploader = Boolean(principal && hasCapability(principal, "users.view"));
   const visibleVideoFields = display.fields;
@@ -1807,7 +1799,6 @@ export function SourceMediaLibrary({
   const libraryRef = useRef<HTMLElement>(null);
   const resultSummaryRef = useRef<HTMLParagraphElement>(null);
   const gridRef = useRef<MediaGridHandle>(null);
-  const [confirmDeleteOnOpen, setConfirmDeleteOnOpen] = useState(false);
   const pageVideoTags = useMemo(() => page?.records.flatMap((record) => record.tags) ?? [], [page]);
   const recentVideoTags = useMemo(() => readRecentTags("video", userId), [recentTagsVersion, userId]);
   function rememberVideoTags(tags: readonly string[]) {
@@ -2211,9 +2202,7 @@ export function SourceMediaLibrary({
     return () => window.removeEventListener("keydown", openFromShortcut);
   }, [quickLook, selected, source.canUpload, suppressUpload, uploadOpenBlockedReason]);
   const cardsLocked = bulk.locked || metadataDirty || metadataSaving || visibleUploadOpen;
-  // Every way of opening a video states its delete intent, so the card menu's Delete from
-  // library never carries over to a later open.
-  function openVideo(asset: SourceMediaAssetSummary, { confirmDelete = false, seek = 0 } = {}) {
+  function openVideo(asset: SourceMediaAssetSummary, { seek = 0 } = {}) {
     if (bulk.selectionBusy) return;
     setUploadOpen(false);
     viewerHasGridCard.current = page?.records.some((record) => record.id === asset.id) ?? false;
@@ -2224,7 +2213,6 @@ export function SourceMediaLibrary({
     setViewerAnnouncement("");
     setViewerOrder([...openingPage]);
     setInitialSeek(seek);
-    setConfirmDeleteOnOpen(confirmDelete);
     setSelected(asset);
     writeVideoLocation(asset, seek);
   }
@@ -2254,7 +2242,6 @@ export function SourceMediaLibrary({
         appliedLink.current = linkKey;
         setViewerOrder([asset]);
         setInitialSeek(permalink.seconds);
-        setConfirmDeleteOnOpen(false);
         setSelected(asset);
       })
       .catch(() => {
@@ -2317,6 +2304,10 @@ export function SourceMediaLibrary({
       showUploader(asset);
       return;
     }
+    if (id === "copy-link") {
+      void copyVideoLink(asset);
+      return;
+    }
     if (cardsLocked) return;
     if (id === "quick-look") {
       openQuickLook(asset);
@@ -2326,7 +2317,82 @@ export function SourceMediaLibrary({
       void favoriteUndo.toggle({ backend: "s3", sourceId: asset.sourceId, id: asset.id }, asset.name);
     if (id === "collect") bulk.collect(asset);
     if (id === "select") bulk.changeSelection(toggleSelection(bulk.selection, asset, bulk.rules));
-    if (id === "delete") openVideo(asset, { confirmDelete: true });
+    if (id === "delete" && source.canDelete === true) setDeleteTarget(asset);
+  }
+  async function copyVideoLink(asset: SourceMediaAssetSummary) {
+    const url = new URL(mediaPermalink(mediaVideosPath(asset.sourceId), asset.id), window.location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      notice.show(`Link to ${asset.name} copied.`);
+    } catch {
+      // An insecure context has no clipboard; the address stays visible to copy by hand.
+      notice.show(`Link was not copied. Copy this address instead: ${url}`, { tone: "error" });
+    }
+  }
+  function openVideoBin() {
+    setRouteParams((current) => {
+      const params = new URLSearchParams(current);
+      params.set("bin", "1");
+      return params;
+    });
+  }
+  /** After a delete from the card or the viewer: refresh the list and offer Undo (#1490, F-42). */
+  function finishVideoDelete(asset: SourceMediaAssetSummary, { urlChanges = false } = {}) {
+    pendingTranscripts.current.delete(asset.id);
+    searchContentChanged.current = false;
+    invalidateVideoSearchCorpus(source.id);
+    setSearchRevision((value) => value + 1);
+    setMediaSourceCount(source.id, null);
+    bulk.removeAsset(asset.id);
+    resetPaging();
+    setAttempt((value) => value + 1);
+    offerVideoDeleteUndo(asset, urlChanges);
+    requestAnimationFrame(() => document.getElementById("video-search")?.focus());
+  }
+  function offerVideoDeleteUndo(asset: SourceMediaAssetSummary, preserveOnNextRoute: boolean) {
+    const requestUser = userId;
+    let used = false;
+    const refresh = () => {
+      invalidateVideoSearchCorpus(source.id);
+      setSearchRevision((value) => value + 1);
+      setMediaSourceCount(source.id, null);
+      resetPaging();
+      setAttempt((value) => value + 1);
+    };
+    const openBin = { label: "Open recycle bin", onClick: openVideoBin };
+    const chain = showNoticeChain(`${asset.name} moved to the video recycle bin.`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (used || currentUserId.current !== requestUser || !chain.show(`Restoring ${asset.name}.`)) return;
+          used = true;
+          void getIdToken()
+            // The delete advanced the version by one; restore checks that version, so a second
+            // Undo or a restore from another tab gets a conflict instead of a second write.
+            .then((token) =>
+              restoreBinnedVideo(token, source.id, { id: asset.id, name: asset.name, version: asset.version + 1, deletedAt: "" }),
+            )
+            .then((response) => {
+              if (!chain.isCurrent() || currentUserId.current !== requestUser) return;
+              refresh();
+              chain.show(videoRestoredMessage(asset.name, response));
+            })
+            .catch((error) => {
+              if (!chain.isCurrent() || currentUserId.current !== requestUser) return;
+              // A lost response may follow a committed restore: reload before offering the bin.
+              refresh();
+              chain.show(
+                error instanceof HttpError && error.status === 409
+                  ? `${asset.name} changed in the recycle bin. Open the recycle bin to check it.`
+                  : `Could not confirm that ${asset.name} was restored. Open the recycle bin to check it.`,
+                { tone: "error", action: openBin },
+              );
+            });
+        },
+      },
+      secondaryAction: openBin,
+      preserveOnNextRoute,
+    });
   }
   // Escape in the grid: clear the selection, else clear the search. The viewer is a dialog
   // with its own Escape.
@@ -2752,7 +2818,6 @@ export function SourceMediaLibrary({
         searchError={searchError}
         linkError={linkError}
         downloadNotice={downloads.notice}
-        deletedName={deletedName}
         originals={{
           sourceId: source.id,
           getIdToken,
@@ -2947,11 +3012,26 @@ export function SourceMediaLibrary({
           }}
         />
       ) : null}
+      {deleteTarget ? (
+        <DeleteMediaDialog
+          kind="video"
+          name={deleteTarget.name}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={async () => {
+            const asset = deleteTarget;
+            try {
+              await deleteSourceMedia(await getIdToken(), asset.sourceId, asset.id, asset.version);
+            } catch (failure) {
+              throw new Error(deleteFailureMessage(failure, "video"));
+            }
+            finishVideoDelete(asset);
+          }}
+        />
+      ) : null}
       {selected ? (
         <VideoPreview
           sourceLabel={source.label}
           initialSeek={initialSeek}
-          initialConfirmDelete={confirmDeleteOnOpen}
           principal={principal}
           getIdToken={getIdToken}
           asset={selected}
@@ -2970,18 +3050,10 @@ export function SourceMediaLibrary({
           recentTags={recentVideoTags}
           onTagsSaved={rememberVideoTags}
           onDeleted={() => {
-            if (!pendingRouteNavigation.current) writeVideoLocation(undefined, 0, true);
-            pendingTranscripts.current.delete(selected.id);
-            searchContentChanged.current = false;
-            invalidateVideoSearchCorpus(source.id);
-            setSearchRevision((value) => value + 1);
-            setMediaSourceCount(source.id, null);
-            bulk.removeAsset(selected.id);
-            setDeletedName(selected.name);
+            const urlChanges = !pendingRouteNavigation.current;
+            if (urlChanges) writeVideoLocation(undefined, 0, true);
             setSelected(undefined);
-            resetPaging();
-            setAttempt((value) => value + 1);
-            requestAnimationFrame(() => document.getElementById("video-search")?.focus());
+            finishVideoDelete(selected, { urlChanges });
           }}
           onSearchContentChanged={() => {
             invalidateVideoSearchCorpus(source.id);

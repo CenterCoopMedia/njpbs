@@ -8,20 +8,18 @@ import { MAX_BULK_IMAGES } from "./source-media-bulk";
 // the context menu, so the menu mirrors every visible action. Unavailable actions carry
 // hidden: true and the Menu leaves them out (hidden, not dimmed).
 //
-// Card menu order: Open details, Favorite, Add to collection, Select,
-// Copy link, then Delete last in danger ink. Video has no Copy link; "Show videos uploaded
-// by NAME" takes its place. Images and Videos support batch favorites
-// for selections of up to 100 items.
+// Card menu order, the same for photos and videos (#1490): Open, Quick Look, Copy link, Download,
+// Add to favorites, Add to collection…, Select, then Delete… last in danger ink. Photos add Copy
+// file address after Copy link; videos add "Show videos uploaded by NAME" after Select. Images and
+// Videos support batch favorites for selections of up to 100 items.
 //
-// Quick Look follows Open details on both surfaces, with Open full size after it for images, then
-// Download (the item view's download action). Each is offered only when the host passes its flag,
-// so a surface that has not wired the action never shows a menu item that does nothing.
+// Quick Look and Download are offered only when the host passes their flags, so a surface that has
+// not wired the action never shows a menu item that does nothing. Delete opens the delete dialog.
 
 export type MediaTileSurface = "images" | "video";
 export type MediaTileActionId =
   | "open"
   | "quick-look"
-  | "open-full-size"
   | "download"
   | "download-web"
   | "favorite"
@@ -60,15 +58,13 @@ export interface MediaTileActionInput {
   selected: boolean;
   /**
    * Images pass canManageMediaMetadata(principal, category); video passes the source's
-   * canDelete. Delete opens the existing confirmation in details.
+   * canDelete. Delete opens the delete dialog.
    */
   canDelete: boolean;
   /** Video only. The uploader filter needs a uid. */
   uploader?: { uid?: string; name: string } | null;
   /** The host opens Quick Look. */
   quickLook?: boolean;
-  /** Images only. The host opens the full-size viewer. */
-  openFullSize?: boolean;
   /**
    * The host saves the file with the item view's download action. webCopy adds the smaller web
    * copy beside the original, as the item view's Download menu does.
@@ -82,22 +78,14 @@ export interface MediaTileActionInput {
 export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[] {
   const video = input.surface === "video";
   const uploader = video && input.uploader?.uid ? input.uploader : null;
-  const opens: MediaTileAction[] = [
-    {
-      id: "open",
-      label: video ? "Open and play" : "Open details",
-      icon: video ? "play" : "eye",
-      group: "open",
-      hidden: false,
-    },
-  ];
-  if (input.quickLook)
-    opens.push({ id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false });
-  if (input.openFullSize && !video)
-    opens.push({ id: "open-full-size", label: "Open full size", icon: "maximize", group: "open", hidden: false });
+  const actions: MediaTileAction[] = [{ id: "open", label: "Open", icon: video ? "play" : "eye", group: "open", hidden: false }];
+  if (input.quickLook) actions.push({ id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false });
+  actions.push({ id: "copy-link", label: "Copy link", icon: "link", group: "open", hidden: false });
+  if (input.copyFileAddress && !video)
+    actions.push({ id: "copy-file-address", label: "Copy file address", icon: "link", group: "open", hidden: false });
   if (input.download) {
     const { webCopy } = input.download;
-    opens.push({
+    actions.push({
       id: "download",
       label: webCopy ? "Download original" : "Download",
       icon: "download",
@@ -105,10 +93,9 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
       hidden: false,
     });
     if (webCopy)
-      opens.push({ id: "download-web", label: "Download web copy", icon: "download", group: "open", hidden: false });
+      actions.push({ id: "download-web", label: "Download web copy", icon: "download", group: "open", hidden: false });
   }
-  return [
-    ...opens,
+  actions.push(
     {
       id: "favorite",
       label: input.favorite ? "Remove from favorites" : "Add to favorites",
@@ -119,7 +106,7 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
     },
     {
       id: "collect",
-      label: "Add to collection",
+      label: "Add to collection…",
       icon: "folder-plus",
       group: "organize",
       hidden: false,
@@ -133,35 +120,17 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
       hidden: false,
       registryId: "media-select",
     },
-    video
-      ? {
-          id: "uploader",
-          label: `Show videos uploaded by ${input.uploader?.name ?? ""}`,
-          icon: "users",
-          group: "organize",
-          hidden: !uploader,
-        }
-      : { id: "copy-link", label: "Copy link", icon: "link", group: "organize", hidden: false },
-    ...(input.copyFileAddress && !video
-      ? [
-          {
-            id: "copy-file-address" as const,
-            label: "Copy file address",
-            icon: "link" as const,
-            group: "organize" as const,
-            hidden: false,
-          },
-        ]
-      : []),
-    {
-      id: "delete",
-      label: "Delete from library",
-      icon: "trash",
-      group: "danger",
-      hidden: !input.canDelete,
-      danger: true,
-    },
-  ];
+  );
+  if (video)
+    actions.push({
+      id: "uploader",
+      label: `Show videos uploaded by ${input.uploader?.name ?? ""}`,
+      icon: "users",
+      group: "organize",
+      hidden: !uploader,
+    });
+  actions.push({ id: "delete", label: "Delete…", icon: "trash", group: "danger", hidden: !input.canDelete, danger: true });
+  return actions;
 }
 
 export interface MediaFavoriteTileActionInput {
@@ -192,7 +161,7 @@ export function mediaFavoriteTileActions(input: MediaFavoriteTileActionInput): M
   return [
     {
       id: "open",
-      label: input.video ? "Open and play" : "Open details",
+      label: "Open",
       icon: input.video ? "play" : "eye",
       group: "open",
       hidden: false,
@@ -201,7 +170,7 @@ export function mediaFavoriteTileActions(input: MediaFavoriteTileActionInput): M
     { ...remove, id: "favorite" },
     {
       id: "collect",
-      label: "Add to collection",
+      label: "Add to collection…",
       icon: "folder-plus",
       group: "organize",
       hidden: false,
@@ -238,7 +207,7 @@ export function mediaCollectionTileActions(input: MediaCollectionTileActionInput
   return [
     {
       id: "open",
-      label: input.video ? "Open and play" : "Open details",
+      label: "Open",
       icon: input.video ? "play" : "eye",
       group: "open",
       hidden: false,
@@ -258,7 +227,7 @@ export function settledMenuActions(actions: MediaTileAction[], favoriteSettled: 
 }
 
 /**
- * A menu's actions while details or an upload hold unsaved work: only Open details stays, which
+ * A menu's actions while details or an upload hold unsaved work: only Open stays, which
  * the leave prompt then guards. Selecting, favoriting, collecting, copying and deleting wait
  * until the form is saved or discarded (the images page's dirty-form guard).
  */

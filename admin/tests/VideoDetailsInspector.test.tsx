@@ -55,7 +55,7 @@ function renderInspector(overrides: {
     asset={overrides.asset ?? asset}
     canDelete={false}
     canEditMetadata
-    deleteConfirmationId="delete-video"
+   
     getIdToken={async () => "token-a"}
     onDeleted={vi.fn()}
     onDirtyChange={vi.fn()}
@@ -156,7 +156,7 @@ it("reveals Comments and focuses the existing composer after a player comment re
   const timing = { rate: null, fileVersion: "fixture-v1", draft: null, message: "", composerRequest: 0,
     onUseCurrent: vi.fn(), onSetIn: vi.fn(), onSetOut: vi.fn(), onClear: vi.fn(), onSeek: vi.fn() };
   const props = { asset, contextual: true, canDelete: false, canEditMetadata: true,
-    deleteConfirmationId: "delete-video", getIdToken: async () => "fixture-token",
+    getIdToken: async () => "fixture-token",
     onDeleted: vi.fn(), onDirtyChange: vi.fn(), onSavingChange: vi.fn(), onUpdated: vi.fn() };
   const view = render(<VideoDetailsInspector {...props} commentTiming={timing} />);
   await screen.findByText("No staff comments yet.");
@@ -182,7 +182,7 @@ it("reveals Comments for repeated activation of the same marker", async () => {
   const timing = { rate: null, fileVersion: "fixture-v1", draft: null, message: "", activeId: "comment-a", composerRequest: 0, navigationRequest: 1,
     onUseCurrent: vi.fn(), onSetIn: vi.fn(), onSetOut: vi.fn(), onClear: vi.fn(), onSeek: vi.fn() };
   const props = { asset, contextual: true, canDelete: false, canEditMetadata: true,
-    deleteConfirmationId: "delete-video", getIdToken: async () => "fixture-token",
+    getIdToken: async () => "fixture-token",
     onDeleted: vi.fn(), onDirtyChange: vi.fn(), onSavingChange: vi.fn(), onUpdated: vi.fn() };
   const view = render(<VideoDetailsInspector {...props} commentTiming={timing} />);
   await waitFor(() => expect(screen.getByRole("tab", { name: "Comments" })).toHaveAttribute("aria-selected", "true"));
@@ -194,7 +194,7 @@ it("reveals Comments for repeated activation of the same marker", async () => {
 });
 
 it("orders the contextual Details tab as fields, file actions, the Save changes group, then Delete last", async () => {
-  render(<VideoDetailsInspector asset={asset} contextual canDelete canEditMetadata deleteConfirmationId="delete-video"
+  render(<VideoDetailsInspector asset={asset} contextual canDelete canEditMetadata
     getIdToken={async () => "fixture-token"} onDeleted={vi.fn()} onDirtyChange={vi.fn()} onSavingChange={vi.fn()}
     onUpdated={vi.fn()} fileActions={<button type="button">Replace video</button>} />);
   const panel = await screen.findByRole("tabpanel", { name: "Details" });

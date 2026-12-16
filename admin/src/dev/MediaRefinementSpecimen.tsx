@@ -61,7 +61,6 @@ function Body({ context }: { context: MediaFullViewerBodyContext }) {
       onKeepNavigation={() => undefined}
       favorite={{ favorite, onToggle: () => setFavorite((value) => !value), name: asset.name }}
       closePrompt={context.dirtyPrompt}
-      deleteConfirmationId="local-media-frame-delete"
       headerTarget={context.headerActionsTarget}
       factsTarget={context.headerFactsTarget}
     />

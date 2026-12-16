@@ -194,7 +194,6 @@ export function MediaFavoritesLibrary({
   const routeAssetKey = mediaLocation.selectedRef ? mediaFavoriteKey(mediaLocation.selectedRef) : null;
   const { display, setDisplay, resetDisplay } = useMediaDisplay("favorites");
   const gridRef = useRef<MediaGridHandle>(null);
-  const deleteConfirmationId = useId();
   const [viewerOrder, setViewerOrder] = useState<AvailableFavorite[]>([]);
   const [quickLook, setQuickLook] = useState<{ order: AvailableFavorite[]; key: string }>();
   const [quickLookRead, setQuickLookRead] = useState<{
@@ -1108,7 +1107,7 @@ export function MediaFavoritesLibrary({
       if (id === "favorite" || id === "favorite-remove") requestRemoveFavorite(record);
       else if (id === "select") context.onSelectChange(!context.selected, { shiftKey: false });
       else if (record.available) {
-        if (id === "open" || id === "open-full-size") requestSelection(record);
+        if (id === "open") requestSelection(record);
         else if (id === "quick-look") openQuickLook(record);
         else if (id === "collect") openCollectionPicker([record.ref]);
       }
@@ -1633,7 +1632,6 @@ export function MediaFavoritesLibrary({
                   source?.canRequestProduction === true && !pending.has(mediaFavoriteKey(record.ref))
                 }
                 canDelete={source?.canDelete === true}
-                deleteConfirmationId={deleteConfirmationId}
                 headerTarget={context.headerActionsTarget}
                 factsTarget={context.headerFactsTarget}
                 sheetEscape={context.sheetEscape}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { SourceMediaLibrary, VideoPoster } from "../src/routes/SourceMediaLibrary";
-import { createSourceMediaRead, deleteSourceMedia, listSourceMedia, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary, type SourceMediaPage, type SourceMediaRead } from "../src/lib/source-media";
+import { createSourceMediaRead, deleteSourceMedia, listSourceMedia, restoreBinnedVideo, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary, type SourceMediaPage, type SourceMediaRead } from "../src/lib/source-media";
 import { HttpError } from "../src/lib/functions";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
 import { installTestLockManager } from "./helpers/web-locks";
@@ -30,7 +30,7 @@ const { getIdToken, listFavoriteStates, setFavorite, productionTranscriptReads, 
   loadSavedViews: vi.fn(),
   mutateSavedViews: vi.fn(),
 }));
-vi.mock("../src/lib/source-media", () => ({ createSourceMediaRead: vi.fn(), deleteSourceMedia: vi.fn(), listSourceMedia: vi.fn(), updateSourceMediaMetadata: vi.fn() }));
+vi.mock("../src/lib/source-media", () => ({ createSourceMediaRead: vi.fn(), deleteSourceMedia: vi.fn(), listSourceMedia: vi.fn(), restoreBinnedVideo: vi.fn(), updateSourceMediaMetadata: vi.fn() }));
 // The "All media" strip has its own tests and must not send real requests here.
 vi.mock("../src/components/media/MediaSearchAll", () => ({ MediaSearchAll: () => null }));
 vi.mock("../src/lib/source-media-upload", () => ({
@@ -127,16 +127,23 @@ function tileOf(name: string) { return screen.getByRole("button", { name: card(n
 function selectionBar() { return screen.getByRole("group", { name: "Video selection" }); }
 function videoInspector() { return screen.getByRole("complementary", { name: "Video details" }); }
 function openDeleteSection() {
-  const disclosure = within(videoInspector()).getByRole("button", { name: "Delete from library" });
-  if (disclosure.getAttribute("aria-expanded") === "false") fireEvent.click(disclosure);
+  within(videoInspector()).getByRole("region", { name: "Delete from library" });
 }
 function deleteTrigger() {
-  return within(videoInspector()).getAllByRole("button", { name: "Delete from library" })
-    .find((button) => !button.hasAttribute("aria-controls")) as HTMLButtonElement;
+  return within(within(videoInspector()).getByRole("region", { name: "Delete from library" })).getByRole("button", { name: "Delete…" });
 }
 function beginDeletion() {
   openDeleteSection();
   fireEvent.click(deleteTrigger());
+}
+async function expectNotice(text: string) {
+  await waitFor(() => expect(screen.getByRole("region", { name: "Notifications" }).querySelector(".success-notice")).toHaveTextContent(text));
+}
+function deleteDialog(name = "News update") {
+  return screen.getByRole("dialog", { name: `Delete “${name}”?` });
+}
+function confirmDeletion(name = "News update") {
+  fireEvent.click(within(deleteDialog(name)).getByRole("button", { name: "Delete" }));
 }
 function setViewport(width: number) {
   Object.defineProperty(window, "matchMedia", {
@@ -2715,10 +2722,10 @@ describe("video library organization", () => {
     renderLibrary({ ...source, canDelete: true });
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
     beginDeletion();
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
-    await screen.findByText("Could not confirm deletion. Try again to check its status.");
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
-    await screen.findByText("Video deleted from library");
+    confirmDeletion();
+    await within(deleteDialog()).findByText("Could not confirm deletion. Try again to check its status.");
+    confirmDeletion();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "News update" })).not.toBeInTheDocument());
     expect(vi.mocked(deleteSourceMedia).mock.calls.slice(-2)).toEqual([
       ["staff-token", "video-library", "video-1", 1], ["staff-token", "video-library", "video-1", 1],
     ]);
@@ -2734,9 +2741,10 @@ describe("video library organization", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "News update" } });
     fireEvent.click(deleteTrigger());
     expect(deleteSourceMedia).not.toHaveBeenCalled();
-    expect(screen.getByRole("group", { name: "Confirm video deletion" })).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
-    await screen.findByText("Access denied");
+    expect(within(deleteDialog()).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(deleteDialog()).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+    confirmDeletion();
+    await within(deleteDialog()).findByText("Access denied");
     expect(deleteSourceMedia).toHaveBeenCalledWith("staff-token", "video-library", "video-1", 1);
     expect(screen.getByRole("dialog", { name: "News update" })).toBeInTheDocument();
   });
@@ -2744,19 +2752,24 @@ describe("video library organization", () => {
   it("closes the deleted video and reloads the first page while retaining the filter", async () => {
     let finishDelete!: () => void;
     vi.mocked(deleteSourceMedia).mockImplementation(() => new Promise(resolve => { finishDelete = () => resolve({ success: true, deleted: true }); }));
-    renderLibrary({ ...source, canDelete: true });
+    renderLibraryWithNotices({ ...source, canDelete: true });
     await screen.findByRole("button", { name: card("News update") });
     chooseVideoFilter("Uploader", "Me");
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
     beginDeletion();
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
+    confirmDeletion();
     await waitFor(() => expect(deleteSourceMedia).toHaveBeenCalled());
     expect(screen.getAllByRole("button", { name: "Close" })[0]).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Keep video" })).toBeDisabled();
+    expect(within(deleteDialog()).getByRole("button", { name: "Cancel" })).toBeDisabled();
     vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [], nextCursor: null, hasMore: false, total: null });
     await act(async () => finishDelete());
-    await screen.findByText("Video deleted from library");
+    await expectNotice("News update moved to the video recycle bin.");
     expect(screen.queryByRole("dialog", { name: "News update" })).not.toBeInTheDocument();
+    // Closing the viewer changed the URL; Undo still works on the route it is pressed on.
+    vi.mocked(restoreBinnedVideo).mockResolvedValue({});
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await expectNotice("News update restored.");
+    expect(restoreBinnedVideo).toHaveBeenCalledWith("staff-token", "video-library", expect.objectContaining({ id: "video-1", version: 2 }));
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "", limit: 24, createdBy: "staff" , posters: true });
     await screen.findByText("No videos found");
   });
@@ -2769,20 +2782,20 @@ describe("video library organization", () => {
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     beginDeletion();
-    const confirm = screen.getByRole("button", { name: "Yes, delete from library" });
+    const confirm = within(deleteDialog()).getByRole("button", { name: "Delete" });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     await waitFor(() => expect(deleteSourceMedia).toHaveBeenCalledTimes(1));
     fireEvent.click(confirm);
     await act(async () => finishDelete());
-    await screen.findByText("Video deleted from library");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "News update" })).not.toBeInTheDocument());
     expect(deleteSourceMedia).toHaveBeenCalledTimes(1);
   });
 
   it("hides deletion without server permission and labels legacy attribution honestly", async () => {
     renderLibrary();
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
-    expect(screen.queryByRole("button", { name: "Delete from library" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete…" })).not.toBeInTheDocument();
     expect(screen.getByText("Uploaded by").nextElementSibling).toHaveTextContent("Not recorded");
   });
 });
@@ -2794,7 +2807,7 @@ it("holds route navigation during deletion and releases it after settlement", as
   const router = renderLibrary({ ...source, canDelete: true });
   fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
   beginDeletion();
-  fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
+  confirmDeletion();
   await waitFor(() => expect(deleteSourceMedia).toHaveBeenCalled());
   await act(async () => { void router.navigate("/away"); });
   expect(screen.queryByRole("heading", { name: "Away" })).not.toBeInTheDocument();
@@ -2808,12 +2821,13 @@ it("requires reloading a changed video before confirming deletion again", async 
   renderLibrary({ ...source, canDelete: true });
   fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
   beginDeletion();
-  fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
-  await screen.findByText("Media asset changed");
-  expect(screen.getByRole("button", { name: "Yes, delete from library" })).toBeDisabled();
+  confirmDeletion();
+  await within(deleteDialog()).findByText("This video changed. Reload it before deleting.");
+  fireEvent.click(within(deleteDialog()).getByRole("button", { name: "Cancel" }));
+  expect(deleteTrigger()).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Reload details" }));
   fireEvent.click(deleteTrigger());
-  fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
+  confirmDeletion("Updated by a colleague");
   await waitFor(() => expect(deleteSourceMedia).toHaveBeenLastCalledWith("staff-token", "video-library", "video-1", 2));
 });
 
@@ -2898,7 +2912,7 @@ describe("video library grid", () => {
     fireEvent.keyDown(withUid, { key: "F10", shiftKey: true });
     const menu = screen.getByRole("menu", { name: "News update" });
     expect(within(menu).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-      "Open and play", "Quick Look", "Download", "Add to favorites", "Add to collection", "Select", "Show videos uploaded by Alex Rivera",
+      "Open", "Quick Look", "Copy link", "Download", "Add to favorites", "Add to collection…", "Select", "Show videos uploaded by Alex Rivera",
     ]);
     expect(requestCounts()).toEqual(calls);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Show videos uploaded by Alex Rivera" }));
@@ -3036,22 +3050,91 @@ describe("video library grid", () => {
     expect(new Set(vi.mocked(createSourceMediaRead).mock.calls.map(call => call[2])).size).toBe(6);
   });
 
-  it("Delete from library in the card menu opens the viewer at its delete confirmation", async () => {
-    localStorage.setItem("cms.inspector.video.section.delete", "closed");
-    renderLibrary({ ...source, canDelete: true });
-    const open = await screen.findByRole("button", { name: card("News update") });
-    fireEvent.keyDown(open, { key: "F10", shiftKey: true });
-    const menu = screen.getByRole("menu", { name: "News update" });
-    const items = within(menu).getAllByRole("menuitem").map(item => item.textContent);
-    expect(items.at(-1)).toBe("Delete from library");
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete from library" }));
-    expect(await screen.findByRole("dialog", { name: "News update" })).toBeInTheDocument();
-    const confirmation = screen.getByRole("group", { name: "Confirm video deletion" });
-    expect(screen.getByRole("region", { name: "Delete from library" })).toContainElement(confirmation);
-    expect(confirmation.closest("[hidden]")).toBeNull();
-    await waitFor(() => expect(confirmation).toHaveFocus());
-    expect(localStorage.getItem("cms.inspector.video.section.delete")).toBe("closed");
-    expect(deleteSourceMedia).not.toHaveBeenCalled();
+  function deleteFromCard(name = "News update") {
+    fireEvent.keyDown(screen.getByRole("button", { name: card(name) }), { key: "F10", shiftKey: true });
+    const menu = screen.getByRole("menu", { name });
+    expect(within(menu).getAllByRole("menuitem").at(-1)).toHaveTextContent("Delete…");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete…" }));
+    return deleteDialog(name);
+  }
+
+  it("Delete… in the card menu opens the delete dialog, not the viewer, and sends one delete (F-41)", async () => {
+    let finish!: () => void;
+    vi.mocked(deleteSourceMedia).mockImplementation(() => new Promise(resolve => { finish = () => resolve({ success: true, deleted: true }); }));
+    renderLibraryWithNotices({ ...source, canDelete: true });
+    await screen.findByRole("button", { name: card("News update") });
+    const dialog = deleteFromCard();
+    expect(screen.queryByRole("dialog", { name: "News update" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(dialog).toHaveTextContent("It moves to the video recycle bin. You can restore it from there.");
+    expect(dialog).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+    const remove = within(dialog).getByRole("button", { name: "Delete" });
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+    await waitFor(() => expect(deleteSourceMedia).toHaveBeenCalledTimes(1));
+    expect(deleteSourceMedia).toHaveBeenCalledWith("staff-token", "video-library", "video-1", 1);
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [], nextCursor: null, hasMore: false, total: null });
+    await act(async () => finish());
+    await expectNotice("News update moved to the video recycle bin.");
+    expect(screen.queryByRole("dialog", { name: "Delete “News update”?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open recycle bin" })).toBeInTheDocument();
+    expect(deleteSourceMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("Undo restores the deleted video once at its binned version, however often it is pressed (F-42)", async () => {
+    vi.mocked(deleteSourceMedia).mockResolvedValue({ success: true, deleted: true });
+    let finishRestore!: () => void;
+    vi.mocked(restoreBinnedVideo).mockImplementation(() => new Promise(resolve => { finishRestore = () => resolve({}); }));
+    renderLibraryWithNotices({ ...source, canDelete: true });
+    await screen.findByRole("button", { name: card("News update") });
+    deleteFromCard();
+    confirmDeletion();
+    await expectNotice("News update moved to the video recycle bin.");
+    expect(deleteSourceMedia).toHaveBeenCalledTimes(1);
+    const undo = screen.getByRole("button", { name: "Undo" });
+    vi.mocked(listSourceMedia).mockClear();
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    await waitFor(() => expect(restoreBinnedVideo).toHaveBeenCalledTimes(1));
+    expect(restoreBinnedVideo).toHaveBeenCalledWith("staff-token", "video-library", expect.objectContaining({ id: "video-1", version: 2 }));
+    await act(async () => finishRestore());
+    await expectNotice("News update restored.");
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalled());
+    expect(restoreBinnedVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a video Undo that lost to a restore elsewhere and offers the bin", async () => {
+    vi.mocked(deleteSourceMedia).mockResolvedValue({ success: true, deleted: true });
+    vi.mocked(restoreBinnedVideo).mockRejectedValue(new HttpError(409, "This video changed. Refresh the bin before trying again."));
+    const router = renderLibraryWithNotices({ ...source, canDelete: true });
+    await screen.findByRole("button", { name: card("News update") });
+    deleteFromCard();
+    confirmDeletion();
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await expectNotice("News update changed in the recycle bin. Open the recycle bin to check it.");
+    fireEvent.click(screen.getByRole("button", { name: "Open recycle bin" }));
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("bin")).toBe("1"));
+  });
+
+  it("Delete… is left out of the card menu without delete permission", async () => {
+    renderLibrary();
+    fireEvent.keyDown(await screen.findByRole("button", { name: card("News update") }), { key: "F10", shiftKey: true });
+    expect(within(screen.getByRole("menu", { name: "News update" })).queryByRole("menuitem", { name: "Delete…" })).toBeNull();
+  });
+
+  it("Copy link in a video card menu copies the video's library link (F-48)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    try {
+      renderLibraryWithNotices();
+      fireEvent.keyDown(await screen.findByRole("button", { name: card("News update") }), { key: "F10", shiftKey: true });
+      fireEvent.click(within(screen.getByRole("menu", { name: "News update" })).getByRole("menuitem", { name: "Copy link" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/media/videos/video-library?asset=video-1`));
+      await expectNotice("Link to News update copied.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("Escape clears the selection and returns focus to the card that last had focus", async () => {
@@ -3137,7 +3220,7 @@ describe("video library list", () => {
     fireEvent.keyDown(within(first).getByRole("button", { name: card("News update") }), { key: "F10", shiftKey: true });
     const menu = screen.getByRole("menu", { name: "News update" });
     expect(within(menu).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-      "Open and play", "Quick Look", "Download original", "Download web copy", "Add to favorites", "Add to collection", "Deselect", "Show videos uploaded by Alex Rivera",
+      "Open", "Quick Look", "Copy link", "Download original", "Download web copy", "Add to favorites", "Add to collection…", "Deselect", "Show videos uploaded by Alex Rivera",
     ]);
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(requestCounts()).toEqual(calls);

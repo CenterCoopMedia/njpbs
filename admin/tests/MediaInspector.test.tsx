@@ -103,7 +103,7 @@ describe("MediaInspector viewer modes", () => {
     const form = screen.getByRole("complementary", { name: "Asset details" }).querySelector("form")!;
     const zone = within(form).getByRole("region", { name: "Delete from library" });
     expect(form.lastElementChild).toBe(zone);
-    expect(within(zone).getByRole("button", { name: "Delete from library" })).toBeVisible();
+    expect(within(zone).getByRole("button", { name: "Delete…" })).toBeVisible();
     expect(within(form).queryByRole("button", { name: "Delete from library", expanded: false })).toBeNull();
   });
 
@@ -147,7 +147,7 @@ describe("MediaInspector save receipts", () => {
         saveMetadata={saveMetadata}
       />,
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Updated studio" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
@@ -200,7 +200,7 @@ describe("MediaInspector save receipts", () => {
     const onSaveReceipt = vi.fn();
     render(<MediaInspector {...commonProps} asset={source} onClose={vi.fn()}
       onSaveReceipt={onSaveReceipt} saveMetadata={vi.fn(async () => ({ success: true as const, changed: true, asset: savedAsset }))} />);
-    fireEvent.change(screen.getByRole("textbox", { name: "Alt-text suggestion" }), { target: { value: "Edited description" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Alt text" }), { target: { value: "Edited description" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
 
     await waitFor(() => expect(onSaveReceipt).toHaveBeenCalledOnce());

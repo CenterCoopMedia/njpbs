@@ -460,7 +460,7 @@ for (const coarse of [false, true]) {
           return range.getBoundingClientRect().width;
         });
         expect(title.width).toBeGreaterThanOrEqual(firstWord);
-        const name = page.getByRole("textbox", { name: "Name", exact: true });
+        const name = page.getByRole("textbox", { name: "Title", exact: true });
         await expect(save).toHaveAttribute("form", (await name.evaluate(element => (element as HTMLInputElement).form!.id)));
         await name.fill("Image draft held through resize");
         await expectRevealed(save);
@@ -528,7 +528,7 @@ for (const presentation of ["icons", "text"] as const) {
   test(`phone document ${presentation} keeps dirty Save, discard and the edited field visible`, async ({ page }) => {
     await openSpecimen(page, { id: "media-collections-viewer-document", title: "Document details", width: 320, presentation }, { normalizeGeneratedIds: false });
     const viewer = page.getByRole("dialog", { name: "Field production guide" });
-    const name = viewer.getByRole("textbox", { name: "Name", exact: true });
+    const name = viewer.getByRole("textbox", { name: "Title", exact: true });
     await name.fill("Document with a local draft");
     const save = viewer.locator(".media-image-inspector-footer").getByRole("button", { name: "Save details", exact: true });
     const cancel = viewer.getByRole("button", { name: "Cancel changes", exact: true });

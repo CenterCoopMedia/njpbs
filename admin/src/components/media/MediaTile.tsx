@@ -57,7 +57,6 @@ interface MediaTileCommonProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
   onOpen: () => void;
   quickLook?: boolean;
   showUploaderFilter?: boolean;
-  openFullSize?: boolean;
   /** The host handles Download and Download web copy. */
   download?: boolean;
   onSelectChange: (checked: boolean, modifiers: { shiftKey: boolean }) => void;
@@ -177,7 +176,6 @@ export function MediaTile(props: MediaTileProps) {
     onSelectChange,
     quickLook = false,
     showUploaderFilter = true,
-    openFullSize = false,
     download = false,
     selectionMenu,
     opened = false,
@@ -201,7 +199,6 @@ export function MediaTile(props: MediaTileProps) {
       selected,
       canDelete,
       quickLook,
-      openFullSize,
       download: download ? mediaTileDownload(props) : undefined,
       copyFileAddress: props.surface === "images" && props.asset.kind === "image" && Boolean(props.asset.url),
       uploader: surface === "video" && showUploaderFilter ? props.asset.uploadedBy : undefined,
@@ -465,7 +462,6 @@ export function MediaTile(props: MediaTileProps) {
                 disabled={actionsDisabled}
                 id={`${tileId}-collect`}
                 key={action.id}
-                label={action.label}
                 onClick={(event) => {
                   event.currentTarget.focus();
                   onAction(action.id);

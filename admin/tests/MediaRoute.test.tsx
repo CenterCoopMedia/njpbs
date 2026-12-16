@@ -34,6 +34,8 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  usage: vi.fn(),
+  restore: vi.fn(),
   listBin: vi.fn(),
   download: vi.fn(),
   listFavoriteStates: vi.fn(),
@@ -112,6 +114,8 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   cmsReplaceMediaBinary: mocks.replace,
   cmsUpdateMediaMetadata: mocks.update,
   cmsDeleteMedia: mocks.remove,
+  cmsListMediaUsage: mocks.usage,
+  cmsRestoreMedia: mocks.restore,
   cmsListBinnedMedia: mocks.listBin,
   cmsCreateMediaDownload: mocks.download,
   postFunction: async (...args: Parameters<typeof import("../src/lib/functions").postFunction>) => {
@@ -275,7 +279,7 @@ async function detailsHeading(name: string) {
 }
 
 async function saveSelectedImageName(name: string) {
-  fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
+  fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), {
     target: { value: name },
   });
   const save = screen.getByRole("button", { name: "Save details" });
@@ -287,10 +291,17 @@ async function saveSelectedImageName(name: string) {
 
 async function startMediaDelete() {
   const details = await screen.findByRole("complementary", { name: "Asset details" });
-  const section = within(details).getByRole("button", { name: "Delete from library" });
-  if (section.getAttribute("aria-expanded") === "false") fireEvent.click(section);
-  const buttons = within(details).getAllByRole("button", { name: "Delete from library" });
-  fireEvent.click(buttons.at(-1)!);
+  const zone = within(details).getByRole("region", { name: "Delete from library" });
+  fireEvent.click(within(zone).getByRole("button", { name: "Delete…" }));
+}
+
+/** Presses Delete in the delete dialog once its usage read settles. */
+async function confirmMediaDelete(name = "Studio control room") {
+  const dialog = await screen.findByRole("dialog", { name: `Delete “${name}”?` });
+  const remove = within(dialog).getByRole("button", { name: "Delete" });
+  await waitFor(() => expect(remove).toBeEnabled());
+  fireEvent.click(remove);
+  return dialog;
 }
 
 /** A page of distinct images named "Image 00", "Image 01" and so on. */
@@ -478,6 +489,8 @@ beforeEach(() => {
     },
   });
   mocks.upload.mockResolvedValue({ success: true, asset });
+  mocks.usage.mockReset().mockResolvedValue({ items: [], page: 1, pageCount: 1 });
+  mocks.restore.mockReset().mockResolvedValue({ success: true, changed: true, asset: { id: asset.id, lifecycle: "active", version: 4, etag: '"media.YXNzZXQtb25l.4"' } });
   mocks.remove.mockResolvedValue({
     success: true,
     changed: true,
@@ -512,7 +525,7 @@ describe("MediaRoute", () => {
   it("hides the bin destination while details have unsaved changes", async () => {
     renderRoute("/media/images?selected=asset-one");
     await detailsHeading(asset.name);
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved image name" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved image name" } });
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(screen.queryByRole("menuitem", { name: "Recycle bin" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled();
@@ -1102,9 +1115,9 @@ describe("MediaRoute", () => {
 
   it("keeps the image query when the current tab is activated", async () => {
     const { router } = renderRoute("/media/images?q=studio&selected=asset-one");
-    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Studio control room");
+    expect(await screen.findByRole("textbox", { name: "Title" })).toHaveValue("Studio control room");
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
 
     const currentTab = screen.getByRole("link", { name: /^Images/ });
     fireEvent.click(currentTab);
@@ -1113,7 +1126,7 @@ describe("MediaRoute", () => {
     expect(router.state.location.pathname).toBe("/media/images");
     expect(new URLSearchParams(router.state.location.search).get("q")).toBe("studio");
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved name");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved name");
     await act(async () => { await Promise.resolve(); });
     expect(mocks.list).toHaveBeenCalledTimes(1);
   });
@@ -1177,7 +1190,7 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/favorites"));
     fireEvent.click(await screen.findByRole("button", { name: /^Studio control room, image/ }));
     await startMediaDelete();
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
+    await confirmMediaDelete();
 
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole("link", { name: "Images" })).toBeInTheDocument();
@@ -1640,7 +1653,7 @@ describe("MediaRoute", () => {
     expect(
       await detailsHeading("Studio control room"),
     ).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Unsaved control room" },
     });
     const callsBeforeSearch = mocks.list.mock.calls.length;
@@ -1707,25 +1720,27 @@ describe("MediaRoute", () => {
     mocks.list
       .mockResolvedValueOnce(selection())
       .mockResolvedValue(selection([]));
-    renderRoute("/media?selected=asset-one");
+    renderRouteWithNotices("/media?selected=asset-one");
 
     expect(
       await detailsHeading("Studio control room"),
     ).toBeInTheDocument();
     await startMediaDelete();
-    expect(
-      screen.getByRole("group", { name: "Confirm media deletion" }),
-    ).toHaveFocus();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Yes, delete from library" }),
-    );
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(dialog).toHaveTextContent("It moves to the recycle bin for 30 days. You can restore it from there.");
+    await confirmMediaDelete();
 
     await waitFor(() =>
       expect(mocks.remove).toHaveBeenCalledWith("id-token", asset),
     );
     expect(
-      await screen.findByText("Media deleted from library"),
+      await screen.findByText("Studio control room moved to the recycle bin."),
     ).toBeInTheDocument();
+    // Closing details changed the URL; Undo still works on the route it is pressed on.
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(mocks.restore).toHaveBeenCalledWith("id-token", { id: asset.id, etag: '"media.YXNzZXQtb25l.3"' }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent("Studio control room restored."));
     await waitFor(() =>
       expect(screen.queryByText("Open original")).not.toBeInTheDocument(),
     );
@@ -1761,10 +1776,12 @@ describe("MediaRoute", () => {
 
     await detailsHeading("Studio control room");
     await startMediaDelete();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Yes, delete from library" }),
-    );
+    const dialog = await confirmMediaDelete();
 
+    expect(
+      await within(dialog).findByText("This image changed. Reload it before deleting."),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(
       await screen.findByText("This asset changed. Reload it before deleting."),
     ).toBeInTheDocument();
@@ -2924,7 +2941,7 @@ describe("MediaRoute", () => {
     await act(async () => { finish({ success: true, asset: { ...asset, id: "asset-new", name: "Studio" } }); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     expect(mocks.list.mock.calls.length).toBe(listCalls);
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(asset.name);
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(asset.name);
 
     await act(async () => { await router.navigate("/media/images"); });
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(listCalls));
@@ -2977,7 +2994,7 @@ describe("MediaRoute", () => {
     );
     mocks.list.mockResolvedValue(selection([savedAsset]));
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Main control room" },
     });
     fireEvent.change(screen.getByRole("textbox", { name: "Filename" }), {
@@ -3047,7 +3064,7 @@ describe("MediaRoute", () => {
     await saveSelectedImageName("Updated studio");
     const notice = await screen.findByRole("region", { name: "Notifications" });
     await waitFor(() => expect(notice).toHaveTextContent("Updated studio details saved."));
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Updated studio"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Updated studio"));
     fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
@@ -3060,7 +3077,7 @@ describe("MediaRoute", () => {
       tags: ["studio"],
       categories: ["news"],
     });
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Studio control room"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Studio control room"));
     expect(notice).toHaveTextContent("Updated studio details restored.");
   });
 
@@ -3116,7 +3133,7 @@ describe("MediaRoute", () => {
     await saveSelectedImageName("Updated studio");
     const notice = screen.getByRole("region", { name: "Notifications" });
     expect(await within(notice).findByRole("button", { name: "Undo" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(savedAsset.name));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(savedAsset.name));
     await saveSelectedImageName(noChangeAsset.name);
     expect(await screen.findByText("Media details saved")).toBeInTheDocument();
     await waitFor(() => expect(notice).toHaveTextContent("Second edit details saved."));
@@ -3145,10 +3162,10 @@ describe("MediaRoute", () => {
     });
     const inspector = await screen.findByRole("complementary", { name: "Asset details" });
     expect(screen.queryByText("Read-only media access")).not.toBeInTheDocument();
-    expect(within(inspector).getByRole("textbox", { name: "Name" })).toBeEnabled();
+    expect(within(inspector).getByRole("textbox", { name: "Title" })).toBeEnabled();
     expect(within(inspector).getByRole("textbox", { name: "License" })).toBeEnabled();
     expect(within(inspector).getByRole("textbox", { name: "Description" })).toHaveValue("Main production room");
-    expect(within(inspector).getByRole("textbox", { name: "Alt-text suggestion" })).toHaveValue("Monitors and switchers");
+    expect(within(inspector).getByRole("textbox", { name: "Alt text" })).toHaveValue("Monitors and switchers");
     expect(within(inspector).getByRole("combobox", { name: "Tags" })).toBeEnabled();
     expect(within(inspector).getByText("studio")).toBeInTheDocument();
     const primaryCategory = within(inspector).getByRole("checkbox", { name: "Newsroom (primary)" });
@@ -3253,7 +3270,7 @@ describe("MediaRoute", () => {
       await act(async () => { await router.navigate("/media/images?selected=asset-one"); });
       const sheet = await screen.findByRole("dialog", { name: "Asset details" });
       expect(sheet).toHaveClass("ui-inspector-sheet");
-      fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
 
       await act(async () => { await router.navigate(-1); });
       const prompt = await screen.findByRole("dialog", { name: "Leave with unsaved changes?" });
@@ -3337,7 +3354,7 @@ describe("MediaRoute", () => {
       await screen.findByRole("button", { name: /^Studio control room/ }),
     );
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Unsaved control room" },
     });
     const upload = screen.getByRole("button", { name: "Upload media" });
@@ -3452,7 +3469,7 @@ describe("MediaRoute", () => {
 
   it("hides media details while an upload is open", async () => {
     renderRoute("/media/images?selected=asset-one");
-    expect(await screen.findByRole("textbox", { name: "Name" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Title" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
 
@@ -3471,11 +3488,11 @@ describe("MediaRoute", () => {
       updatedAt: "2026-08-13T13:00:00.000Z",
     };
     renderRoute("/media/images?selected=asset-one");
-    await screen.findByRole("textbox", { name: "Name" });
+    await screen.findByRole("textbox", { name: "Title" });
     const callsBeforeSave = mocks.list.mock.calls.length;
     mocks.list.mockResolvedValue(selection([savedAsset]));
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Main control room" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
@@ -3496,7 +3513,7 @@ describe("MediaRoute", () => {
       updatedAt: "2026-08-13T13:00:00.000Z",
     };
     renderRoute("/media?selected=asset-one");
-    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue(
+    expect(await screen.findByRole("textbox", { name: "Title" })).toHaveValue(
       "Studio control room",
     );
     mocks.list.mockResolvedValue(selection([refreshedAsset]));
@@ -3504,11 +3521,11 @@ describe("MediaRoute", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Sort:/ }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Sort" })).getByRole("radio", { name: "Name" }));
     await waitFor(() => {
-      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
+      expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(
         "Remote control room name",
       );
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Final control room name" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
@@ -3527,7 +3544,7 @@ describe("MediaRoute", () => {
 
   it("protects unsaved metadata when the inspector closes", async () => {
     renderRoute("/media/images?selected=asset-one");
-    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), {
       target: { value: "Unsaved name" },
     });
 
@@ -3540,15 +3557,15 @@ describe("MediaRoute", () => {
       }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(
       "Unsaved name",
     );
   });
 
   it("keeps the image route while media details have unsaved work", async () => {
     const { router } = renderRoute("/media/images?selected=asset-one");
-    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Studio control room");
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    expect(await screen.findByRole("textbox", { name: "Title" })).toHaveValue("Studio control room");
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Unsaved name" },
     });
 
@@ -3557,7 +3574,7 @@ describe("MediaRoute", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
 
     expect(router.state.location.pathname).toBe("/media/images");
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved name");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved name");
   });
 
   it("shows an honest empty state", async () => {
@@ -3583,7 +3600,7 @@ describe("MediaRoute", () => {
     );
     renderRoute("/media?selected=asset-one");
 
-    const name = await screen.findByRole("textbox", { name: "Name" });
+    const name = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(name, { target: { value: "Stale local name" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Filename" }), {
       target: { value: "stale-control-room.png" },
@@ -3600,7 +3617,7 @@ describe("MediaRoute", () => {
     await waitFor(() =>
       expect(mocks.list.mock.calls.length).toBeGreaterThan(callsBeforeReload),
     );
-    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue(
+    expect(await screen.findByRole("textbox", { name: "Title" })).toHaveValue(
       "Fresh control room name",
     );
     expect(screen.getByRole("textbox", { name: "Filename" })).toHaveValue(
@@ -3733,7 +3750,7 @@ describe("MediaRoute images page messages", () => {
 
     await act(async () => { await router.navigate("/media/images?selected=asset-one"); });
     await detailsHeading("Studio control room");
-    const name = screen.getByRole("textbox", { name: "Name" });
+    const name = screen.getByRole("textbox", { name: "Title" });
     fireEvent.change(name, { target: { value: "Unsaved control room" } });
     name.focus();
     const callsBeforeFinish = mocks.list.mock.calls.length;
@@ -3741,8 +3758,8 @@ describe("MediaRoute images page messages", () => {
 
     await act(async () => { resolveUpload({ success: true, asset: uploaded }); });
 
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved control room");
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved control room");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveFocus();
     expect(mocks.list).toHaveBeenCalledTimes(callsBeforeFinish);
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel changes" }));
@@ -3764,7 +3781,7 @@ describe("MediaRoute images toolbar", () => {
   };
   const params = (router: { state: { location: { search: string } } }) => new URLSearchParams(router.state.location.search);
   const dirtyDetails = async () => {
-    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Unsaved control room" } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Unsaved control room" } });
   };
 
   it("removes the intro, filter rail and always-visible collection toolbar", async () => {
@@ -3893,7 +3910,7 @@ describe("MediaRoute images toolbar", () => {
     fireEvent.click(within(prompt).getByRole("button", { name: "Keep editing" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /^Filter/ })).toHaveFocus());
     expect(params(router).getAll("kind")).toEqual([]);
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved control room");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved control room");
     const reopened = openFilterAt("Type");
     expect(within(reopened).getByRole("checkbox", { name: "Images" })).not.toBeChecked();
   });
@@ -4160,13 +4177,13 @@ describe("MediaRoute images toolbar", () => {
     await waitFor(() => expect(params(router).get("q")).toBe("studio"));
     expect(params(router).get("view")).toBeNull();
 
-    // A photo card opens the viewer; Delete from library in its menu opens details at the confirmation.
+    // A photo card opens the viewer; Delete… in its menu opens the delete dialog.
     await screen.findByRole("button", { name: /^Studio control room/ });
     fireEvent.contextMenu(screen.getByRole("button", { name: /^Studio control room, image/ }).closest(".media-tile")!.querySelector(".media-tile-thumb") as HTMLElement);
-    fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete from library" }));
-    await screen.findByRole("group", { name: "Confirm media deletion" });
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete from library" }));
-    expect(await screen.findByText("Media deleted from library")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete…" }));
+    await confirmMediaDelete();
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete “Studio control room”?" })).not.toBeInTheDocument());
     await waitFor(() => expect(params(router).get("selected")).toBeNull());
     expect(params(router).get("view")).toBeNull();
 
@@ -4622,7 +4639,7 @@ describe("MediaRoute images grid", () => {
     await screen.findByRole("grid", { name: "Images" });
     const before = requestCounts();
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
     expect(viewer.querySelector("img[src='https://media.njpbs.org/studio.png']")).toBeInTheDocument();
     expect(within(viewer.querySelector("header")!).getByRole("button", { name: "Favorite: Studio control room" })).toHaveAttribute("aria-pressed", "false");
@@ -4648,7 +4665,7 @@ describe("MediaRoute images grid", () => {
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
     const inspector = within(viewer).getByRole("complementary", { name: "Asset details" });
     const notes = await within(inspector).findByRole("textbox", { name: "Notes" });
@@ -4671,15 +4688,15 @@ describe("MediaRoute images grid", () => {
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    const name = within(viewer).getByRole("textbox", { name: "Name" });
+    const name = within(viewer).getByRole("textbox", { name: "Title" });
     name.focus();
     fireEvent.change(name, { target: { value: "Unsaved name" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Next file" }));
     expect(within(viewer).getByText("Unsaved image changes")).toBeInTheDocument();
     fireEvent.click(within(viewer).getByRole("button", { name: "Keep editing" }));
-    expect(within(viewer).getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved name");
+    expect(within(viewer).getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved name");
     fireEvent.click(within(viewer).getByRole("button", { name: "Next file" }));
     fireEvent.click(within(viewer).getByRole("button", { name: "Discard changes" }));
     expect(within(viewer.querySelector("header")!).getByRole("status")).toHaveTextContent("2 of 2");
@@ -4690,9 +4707,9 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    const name = within(viewer).getByRole("textbox", { name: "Name" });
+    const name = within(viewer).getByRole("textbox", { name: "Title" });
     name.focus();
     fireEvent.change(name, { target: { value: "Unsaved name" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Next file" }));
@@ -4705,7 +4722,7 @@ describe("MediaRoute images grid", () => {
     expect(within(viewer).getByText("Unsaved media changes")).toBeInTheDocument();
     fireEvent.click(within(viewer).getByRole("button", { name: "Keep editing" }));
     expect(router.state.location.search).toBe("");
-    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Title" })).toHaveFocus());
     await act(async () => { await router.navigate("/media/images?q=desk"); });
     fireEvent.click(within(viewer).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Studio control room" })).toBeNull());
@@ -4723,7 +4740,7 @@ describe("MediaRoute images grid", () => {
       act(() => routeChosenFiles([new File(["video"], "clip.mp4", { type: "video/mp4" })]));
       await screen.findByText("Uploads are unavailable in this browser. The selected video was not added.");
       fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
       const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
 
       await act(async () => { await router.navigate("/media/unknown"); });
@@ -4740,7 +4757,7 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     await screen.findByRole("dialog", { name: "Studio control room" });
     await act(async () => { await router.navigate("/media/images?selected=asset-one"); });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Studio control room" })).toBeNull());
@@ -4751,9 +4768,9 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    const name = within(viewer).getByRole("textbox", { name: "Name" });
+    const name = within(viewer).getByRole("textbox", { name: "Title" });
     fireEvent.change(name, { target: { value: "Unsaved name" } });
     if (!detailsVisible) fireEvent.click(within(viewer).getByRole("button", { name: "Close image details" }));
     document.body.tabIndex = -1;
@@ -4769,16 +4786,16 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images?category=news");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     expect(await within(viewer).findByText("This asset changed. Reload it before saving.")).toBeInTheDocument();
     mocks.list.mockRejectedValueOnce(new Error("Network failed"));
     fireEvent.click(within(viewer).getByRole("button", { name: "Reload asset" }));
     expect(await within(viewer).findByText("The media asset could not be reloaded. Try again.")).toBeInTheDocument();
     expect(mocks.list.mock.calls.at(-1)?.[1]).toMatchObject({ categories: [], kinds: [], q: "", assetIds: [asset.id] });
-    expect(within(viewer).getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved name");
+    expect(within(viewer).getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved name");
     await act(async () => { await router.navigate("/media/images?q=desk"); });
     expect(within(viewer).getByText("Unsaved media changes")).toBeInTheDocument();
   });
@@ -4789,9 +4806,9 @@ describe("MediaRoute images grid", () => {
     renderRoute("/media/images?q=studio");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Moved out of view" } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Moved out of view" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     await within(viewer).findByText("Media details saved");
     expect(mocks.list).toHaveBeenCalledTimes(1);
@@ -4813,11 +4830,11 @@ describe("MediaRoute images grid", () => {
       renderRoute("/media/images");
       await screen.findByRole("grid", { name: "Images" });
       fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
       const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
       fireEvent.click(within(viewer).getByRole("button", { name: "Details" }));
       const sheet = screen.getByRole("dialog", { name: "Image details" });
-      fireEvent.change(within(sheet).getByRole("textbox", { name: "Name" }), { target: { value: "Saved once" } });
+      fireEvent.change(within(sheet).getByRole("textbox", { name: "Title" }), { target: { value: "Saved once" } });
       const priorSaves = mocks.update.mock.calls.length;
       const save = within(viewer).getAllByRole("button", { name: "Save details" })[0];
       fireEvent.click(save);
@@ -4836,9 +4853,9 @@ describe("MediaRoute images grid", () => {
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Moved out of view" } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Moved out of view" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     await within(viewer).findByText("Media details saved");
     const calls = mocks.list.mock.calls.length;
@@ -4852,13 +4869,13 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Saved name" } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Saved name" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     await within(viewer).findByText("Media details saved");
     const calls = mocks.list.mock.calls.length;
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved again" } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved again" } });
     await act(async () => { await router.navigate("/media/images?selected=asset-one"); });
     fireEvent.click(within(viewer).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(mocks.list.mock.calls.length).toBe(calls + 1));
@@ -4875,17 +4892,17 @@ describe("MediaRoute images grid", () => {
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     expect(await within(viewer).findByText("This asset changed. Reload it before saving.")).toBeInTheDocument();
     fireEvent.click(within(viewer).getByRole("button", { name: "Reload asset" }));
-    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Name" })).toBeDisabled());
+    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Title" })).toBeDisabled());
     expect(within(viewer).getByRole("button", { name: "Save details" })).toBeDisabled();
     await act(async () => { finishReload(selection([{ ...asset, name: "Fresh name", etag: '"fresh"' }])); });
-    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Name" })).toBeEnabled());
-    expect(within(viewer).getByRole("textbox", { name: "Name" })).toHaveValue("Fresh name");
+    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Title" })).toBeEnabled());
+    expect(within(viewer).getByRole("textbox", { name: "Title" })).toHaveValue("Fresh name");
   });
 
   it("keeps discard unavailable while a viewer save is still running", async () => {
@@ -4894,9 +4911,9 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     expect(await within(viewer).findByRole("button", { name: /^.+: Saving details…$/ })).toHaveAttribute("aria-disabled", "true");
     await act(async () => { await router.navigate("/media/images?q=desk"); });
@@ -4917,8 +4934,10 @@ describe("MediaRoute images grid", () => {
     mocks.list.mockResolvedValue(selection([pdf]));
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
+    // A PDF card's Open shows its details, as a click does; the full-size viewer opens from there.
     fireEvent.click(screen.getByRole("button", { name: "More actions: Board report" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Open full size" }));
     const viewer = await screen.findByRole("dialog", { name: "Board report" });
     expect(within(viewer).getByText("PDF")).toBeInTheDocument();
     expect(within(viewer).getByRole("link", { name: "Open original" })).toHaveAttribute("href", pdf.url);
@@ -4926,7 +4945,7 @@ describe("MediaRoute images grid", () => {
 
   it("guards a dirty inspector before opening full size from its preview", async () => {
     const { router } = renderRoute("/media/images?selected=asset-one");
-    const name = await screen.findByRole("textbox", { name: "Name" });
+    const name = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(name, { target: { value: "Unsaved name" } });
     fireEvent.click(screen.getByRole("link", { name: "Open full size" }));
     expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
@@ -4963,7 +4982,7 @@ describe("MediaRoute images grid", () => {
 
   it("leaves the browser shortcut alone while image cards are locked", async () => {
     renderRoute("/media/images?selected=asset-one");
-    const name = await screen.findByRole("textbox", { name: "Name" });
+    const name = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(name, { target: { value: "Unsaved name" } });
     const card = openControl("Studio control room");
     expect(fireEvent.keyDown(card, { key: "y", ctrlKey: true })).toBe(true);
@@ -5047,10 +5066,10 @@ describe("MediaRoute images grid", () => {
     const second = { ...asset, id: "asset-two", name: "News desk" };
     mocks.list.mockResolvedValue(selection([asset, second]));
     renderRoute("/media/images?selected=asset-one");
-    await screen.findByRole("textbox", { name: "Name" });
+    await screen.findByRole("textbox", { name: "Title" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Select News desk" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
     const edit = within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" });
     expect(edit).toBeEnabled();
     const before = mocks.list.mock.calls.length;
@@ -5058,7 +5077,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(edit);
     const prompt = await screen.findByRole("dialog", { name: "Leave with unsaved changes?" });
     fireEvent.click(within(prompt).getByRole("button", { name: "Keep editing" }));
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved name");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved name");
     expect(screen.queryByRole("complementary", { name: "Edit selected" })).toBeNull();
 
     fireEvent.click(edit);
@@ -5415,7 +5434,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.contextMenu(tile("Studio control room").querySelector(".media-tile-thumb") as HTMLElement, { clientX: 40, clientY: 40 });
     const menu = screen.getByRole("menu", { name: "Studio control room" });
     const items = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
-    expect(items).toEqual(["Open details", "Quick Look", "Open full size", "Download", "Add to favorites", "Add to collection", "Select", "Copy link", "Copy file address", "Delete from library"]);
+    expect(items).toEqual(["Open", "Quick Look", "Copy link", "Copy file address", "Download", "Add to favorites", "Add to collection…", "Select", "Delete…"]);
     expect(items).toEqual(moreItems);
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(requestCounts()).toEqual(calls);
@@ -5477,24 +5496,105 @@ describe("MediaRoute images grid", () => {
     click.mockRestore();
   });
 
-  it("Delete from library in the menu opens details at the delete confirmation", async () => {
+  it("Delete… in the card menu opens the delete dialog without opening details", async () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.contextMenu(tile("Studio control room").querySelector(".media-tile-thumb") as HTMLElement);
-    fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete from library" }));
-    await waitFor(() => expect(params(router).get("selected")).toBe("asset-one"));
-    const confirm = await screen.findByRole("group", { name: "Confirm media deletion" });
-    await waitFor(() => expect(confirm).toHaveFocus());
+    fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    expect(params(router).get("selected")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Studio control room" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await waitFor(() => expect(mocks.usage).toHaveBeenCalledTimes(2));
+    expect(mocks.usage).toHaveBeenCalledWith("id-token", asset.id, "published", 1, expect.any(AbortSignal));
+    expect(mocks.usage).toHaveBeenCalledWith("id-token", asset.id, "working", 1, expect.any(AbortSignal));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(mocks.remove).not.toHaveBeenCalled();
+  });
 
-    const zone = screen.getByRole("region", { name: "Delete from library" });
-    expect(zone).toContainElement(confirm);
-    expect(within(zone).queryByRole("button", { expanded: false })).toBeNull();
-    openControl("Studio control room").focus();
+  async function expectNotice(text: string) {
+    await waitFor(() => expect(screen.getByRole("region", { name: "Notifications" }).querySelector(".success-notice")).toHaveTextContent(text));
+  }
+  function deleteFromCard() {
     fireEvent.contextMenu(tile("Studio control room").querySelector(".media-tile-thumb") as HTMLElement);
-    fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete from library" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Studio control room" })).getByRole("menuitem", { name: "Delete…" }));
+  }
 
-    await waitFor(() => expect(confirm).toHaveFocus());
+  it("moves an image to the recycle bin from its card with one delete, and Undo restores it once (F-42)", async () => {
+    let finishDelete!: () => void;
+    mocks.remove.mockImplementation(() => new Promise(resolve => {
+      finishDelete = () => resolve({ success: true, changed: true, deleted: true, asset: { id: asset.id, lifecycle: "tombstoned", version: 3, etag: '"media.YXNzZXQtb25l.3"' } });
+    }));
+    let finishRestore!: () => void;
+    mocks.restore.mockImplementation(() => new Promise(resolve => {
+      finishRestore = () => resolve({ success: true, changed: true, asset: { id: asset.id, lifecycle: "active", version: 4, etag: '"media.YXNzZXQtb25l.4"' } });
+    }));
+    renderRouteWithNotices("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    deleteFromCard();
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    const remove = within(dialog).getByRole("button", { name: "Delete" });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));
+    await act(async () => finishDelete());
+    await expectNotice("Studio control room moved to the recycle bin.");
+    expect(mocks.remove).toHaveBeenCalledTimes(1);
+    const undo = screen.getByRole("button", { name: "Undo" });
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    await waitFor(() => expect(mocks.restore).toHaveBeenCalledTimes(1));
+    expect(mocks.restore).toHaveBeenCalledWith("id-token", { id: asset.id, etag: '"media.YXNzZXQtb25l.3"' });
+    const lists = mocks.list.mock.calls.length;
+    await act(async () => finishRestore());
+    await expectNotice("Studio control room restored.");
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(lists));
+    expect(mocks.restore).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports an image Undo that lost to a restore elsewhere and opens the recycle bin at that image", async () => {
+    mocks.restore.mockRejectedValue(new HttpError(412, "Asset changed"));
+    const { router } = renderRouteWithNotices("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    deleteFromCard();
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Delete" })).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await expectNotice("This image changed in the recycle bin. Open the recycle bin to check it.");
+    fireEvent.click(screen.getByRole("button", { name: "Open recycle bin" }));
+    await waitFor(() => expect(params(router).get("bin")).toBe("1"));
+    expect(params(router).get("binAsset")).toBe(asset.id);
+  });
+
+  it("names the content that uses an image, published first, and leaves Delete off", async () => {
+    mocks.usage.mockImplementation(async (_token: string, _id: string, state: string) => state === "published"
+      ? { items: [{ collection: "cmsPosts", documentId: "p1", title: "Election night" }], page: 1, pageCount: 1 }
+      : { items: [{ collection: "cmsPosts", documentId: "p1", title: "Election night" }, { collection: "cmsPages", documentId: "g1", title: "About us" }], page: 1, pageCount: 1 });
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    deleteFromCard();
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    await within(dialog).findByText("This image is in use, so it cannot be deleted yet. Remove it from these items first:");
+    expect(within(dialog).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Election night (published)", "About us"]);
+    expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+    expect(dialog).not.toHaveTextContent("recycle bin");
+  });
+
+  it("shows only the general text when the usage read fails, and still deletes", async () => {
+    mocks.usage.mockRejectedValue(new HttpError(503, "Usage unavailable"));
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    deleteFromCard();
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    const remove = within(dialog).getByRole("button", { name: "Delete" });
+    await waitFor(() => expect(remove).toBeEnabled());
+    expect(dialog).toHaveTextContent(/^Delete “Studio control room”\?It moves to the recycle bin for 30 days\. You can restore it from there\.CancelDelete$/);
+    fireEvent.click(remove);
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));
   });
 
   it("Copy link copies the internal image URL without changing access", async () => {
@@ -5546,7 +5646,7 @@ describe("MediaRoute images grid", () => {
   it("tile actions are disabled while details are unsaved", async () => {
     mocks.list.mockResolvedValue(selection([asset, { ...asset, id: "asset-two", name: "News desk", etag: '"media.YXNzZXQtdHdv.2"' }]));
     renderRoute("/media/images?selected=asset-one");
-    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Unsaved control room" } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Unsaved control room" } });
     const other = tile("News desk");
     expect(within(other).getByRole("checkbox", { name: "Select News desk" })).toBeDisabled();
     expect(within(other).getByRole("button", { name: /^(Add to favorites|Loading favorite|Saving favorite): News desk$/ })).toBeDisabled();
@@ -5560,7 +5660,7 @@ describe("MediaRoute images grid", () => {
     expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
 
     fireEvent.contextMenu(other.querySelector(".media-tile-thumb") as HTMLElement);
-    expect(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open details"]);
+    expect(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open"]);
     expect(mocks.setFavorite).not.toHaveBeenCalled();
   });
 
@@ -5751,7 +5851,7 @@ describe("MediaRoute images list", () => {
     fireEvent.contextMenu(row("Studio control room").querySelector(".media-row-thumb") as HTMLElement, { clientX: 40, clientY: 40 });
     let menu = screen.getByRole("menu", { name: "Studio control room" });
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent))
-      .toEqual(["Open details", "Quick Look", "Open full size", "Download", "Add to favorites", "Add to collection", "Select", "Copy link", "Copy file address", "Delete from library"]);
+      .toEqual(["Open", "Quick Look", "Copy link", "Copy file address", "Download", "Add to favorites", "Add to collection…", "Select", "Delete…"]);
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(moreItems);
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(openControl("Studio control room")).toHaveFocus());
@@ -5776,13 +5876,13 @@ describe("MediaRoute images list", () => {
     useList();
     mocks.list.mockResolvedValue(two());
     renderRoute("/media/images?selected=asset-one");
-    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Unsaved control room" } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Unsaved control room" } });
     const other = row("News desk");
     expect(within(other).getByRole("checkbox", { name: "Select News desk" })).toBeDisabled();
     expect(within(other).getByRole("button", { name: /^(Add to favorites|Loading favorite|Saving favorite): News desk$/ })).toBeDisabled();
     expect(within(header()).getByRole("checkbox", { name: "Select this page" })).toBeDisabled();
     fireEvent.contextMenu(other.querySelector(".media-row-thumb") as HTMLElement);
-    expect(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open details"]);
+    expect(within(screen.getByRole("menu", { name: "News desk" })).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open"]);
     fireEvent.keyDown(screen.getByRole("menu", { name: "News desk" }), { key: "Escape" });
     const card = openControl("News desk");
     card.focus();
@@ -5796,13 +5896,13 @@ describe("MediaRoute images list", () => {
     useList();
     mocks.list.mockResolvedValue(two());
     const { router } = renderRoute("/media/images?selected=asset-one");
-    fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Unsaved control room" } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Unsaved control room" } });
     const calls = mocks.list.mock.calls.length;
     fireEvent.click(within(header()).getByRole("button", { name: "Name" }));
     const prompt = screen.getByRole("dialog", { name: "Leave with unsaved changes?" });
     fireEvent.click(within(prompt).getByRole("button", { name: "Keep editing" }));
     expect(params(router).get("sort")).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Unsaved control room");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved control room");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(mocks.list).toHaveBeenCalledTimes(calls);
   });
@@ -5995,7 +6095,7 @@ it("does not reopen an image permalink after navigation", async () => {
 it("closes a dirty image permalink after one discard confirmation", async () => {
   const { router } = renderRoute("/media/images?asset=asset-one");
   const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-  fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: "Unsaved name" } });
+  fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
   fireEvent.click(within(viewer).getAllByRole("button", { name: "Close" })[0]);
   fireEvent.click(within(viewer).getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -6033,9 +6133,9 @@ describe("image viewer save Undo guards", () => {
 
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: saved.name } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: saved.name } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     const notice = screen.getByRole("region", { name: "Notifications" });
     const undo = await within(notice).findByRole("button", { name: "Undo" });
@@ -6060,15 +6160,15 @@ describe("image viewer save Undo guards", () => {
 
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Studio control room" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open full size" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
-    fireEvent.change(within(viewer).getByRole("textbox", { name: "Name" }), { target: { value: saved.name } });
+    fireEvent.change(within(viewer).getByRole("textbox", { name: "Title" }), { target: { value: saved.name } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     const notice = screen.getByRole("region", { name: "Notifications" });
     fireEvent.click(await within(notice).findByRole("button", { name: "Undo" }));
 
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith("id-token", expect.objectContaining({ assetIds: [asset.id] }), undefined));
-    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Name" })).toHaveValue(current.name));
+    await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Title" })).toHaveValue(current.name));
     expect(notice).toHaveTextContent("This asset changed. Reloading its current details.");
   });
 });
@@ -6194,7 +6294,7 @@ describe("image personal saved views", () => {
       principal: { ...shell.principal, id: dirtyUser },
       user: { ...shell.user, uid: dirtyUser },
     });
-    const name = await screen.findByRole("textbox", { name: "Name" });
+    const name = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(name, { target: { value: "Unsaved image name" } });
     const initialDisplay = localStorage.getItem(MEDIA_DISPLAY_STORAGE_KEY);
 
@@ -6230,7 +6330,7 @@ describe("image personal saved views", () => {
       principal: { ...shell.principal, id: dirtyUser },
       user: { ...shell.user, uid: dirtyUser },
     });
-    const name = await screen.findByRole("textbox", { name: "Name" });
+    const name = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(name, { target: { value: "Unsaved image name" } });
 
     fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));

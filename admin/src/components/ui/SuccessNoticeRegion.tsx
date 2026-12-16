@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,15 +24,18 @@ interface SuccessNotice {
   message: string;
   tone: "success" | "error";
   action?: SuccessNoticeAction;
+  secondaryAction?: SuccessNoticeAction;
 }
 
-interface SuccessNoticeOptions {
+export interface SuccessNoticeOptions {
   preserveOnNextRoute?: boolean;
   tone?: "error";
   action?: SuccessNoticeAction;
+  /** A second step after the action, such as "Open recycle bin" after Undo. Needs an action. */
+  secondaryAction?: SuccessNoticeAction;
 }
 
-interface SuccessNoticeController {
+export interface SuccessNoticeController {
   available: boolean;
   isCurrent: () => boolean;
   show: (message: string, options?: SuccessNoticeOptions) => void;
@@ -64,6 +68,12 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   currentRouteKey.current = routeKey;
+  // React may render a route change in a transition and handle a click on the old route before
+  // that render commits. A route is current while it is rendered or still on screen.
+  const committedRouteKey = useRef(routeKey);
+  useLayoutEffect(() => {
+    committedRouteKey.current = routeKey;
+  }, [routeKey]);
 
   const clearAnnouncementTimer = useCallback(() => {
     if (announcementTimer.current !== null) {
@@ -88,9 +98,12 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
       // A caller keeps the controller from the route where its request began. Refuse a late
       // completion after that route has gone away, so old work cannot report success on the
       // screen that replaced it.
-      if (currentRouteKey.current !== routeKey) return;
+      if (currentRouteKey.current !== routeKey && committedRouteKey.current !== routeKey) return;
       const trimmed = message.trim();
       if (!trimmed) return;
+      // A notice shown on a new route before the route-change effect runs belongs to that route:
+      // mark the change handled so the effect does not clear it.
+      if (previousRouteKey.current !== routeKey) previousRouteKey.current = routeKey;
       nextId.current += 1;
       const id = nextId.current;
       latestId.current = id;
@@ -99,7 +112,13 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
       clearAnnouncementTimer();
       // Clear and restore the live text so the same message is announced on repeated saves.
       setAnnouncement("");
-      setNotice({ id, message: trimmed, tone, action: options?.action });
+      setNotice({
+        id,
+        message: trimmed,
+        tone,
+        action: options?.action,
+        secondaryAction: options?.action ? options.secondaryAction : undefined,
+      });
       announcementTimer.current = window.setTimeout(() => {
         announcementTimer.current = null;
         if (latestId.current === id) setAnnouncement(trimmed);
@@ -149,7 +168,7 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
   }, [clearNotice, focused, hovered, notice]);
 
   const controller = useMemo<SuccessNoticeController>(
-    () => ({ available: true, isCurrent: () => currentRouteKey.current === routeKey, show }),
+    () => ({ available: true, isCurrent: () => currentRouteKey.current === routeKey || committedRouteKey.current === routeKey, show }),
     [routeKey, show],
   );
 
@@ -186,6 +205,11 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
                 <Button aria-describedby={messageId} onClick={notice.action.onClick} type="button">
                   {notice.action.label}
                 </Button>
+                {notice.secondaryAction ? (
+                  <Button aria-describedby={messageId} onClick={notice.secondaryAction.onClick} type="button">
+                    {notice.secondaryAction.label}
+                  </Button>
+                ) : null}
                 <Button onClick={clearNotice} type="button" variant="ghost">
                   Dismiss
                 </Button>

@@ -475,7 +475,6 @@ export function VideoViewerInspectorSpecimen({
                     asset={asset}
                     canDelete
                     canEditMetadata
-                    deleteConfirmationId="gallery-video-delete-confirmation"
                     getIdToken={getIdToken}
                     onDeleted={() => setOpen(false)}
                     onDirtyChange={onDirtyChange}

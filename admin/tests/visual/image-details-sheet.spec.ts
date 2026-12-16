@@ -9,7 +9,7 @@ for (const id of ["image-viewer", "media-favorites-viewer-image", "media-collect
     const opener = viewer.getByRole("button", { name: "Details", exact: true });
     const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
     const stage = viewer.getByRole("region", { name: "Image viewing surface", exact: true });
-    const name = sheet.getByRole("textbox", { name: "Name", exact: true });
+    const name = sheet.getByRole("textbox", { name: "Title", exact: true });
     await expect(sheet).toBeHidden();
     await opener.click();
     await expect(sheet.getByRole("heading", { name: "Image details", exact: true })).toBeFocused();
@@ -39,7 +39,7 @@ test("image-viewer phone Details sheet keeps Save pinned while the form scrolls"
   const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
   const body = sheet.locator(".ui-sheet-body");
   const save = sheet.locator(".media-image-inspector-footer").getByRole("button", { name: "Save details", exact: true });
-  await sheet.getByRole("textbox", { name: "Name", exact: true }).fill("Pinned save draft");
+  await sheet.getByRole("textbox", { name: "Title", exact: true }).fill("Pinned save draft");
   expect(await body.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
   for (const top of [0, 100_000]) {
     await body.evaluate((element, value) => { element.scrollTop = value; }, top);
