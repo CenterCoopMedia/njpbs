@@ -139,7 +139,7 @@ export type MediaToolbarSurfaceConfiguration =
       display: MediaDisplayConfiguration | null;
       upload: MediaToolbarUploadConfiguration | null;
       moreItems: readonly MenuItem[];
-      shortcuts: "images";
+      shortcuts: "images" | null;
       onOpenRecycleBin?: () => void;
     }
   | {
@@ -439,7 +439,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       },
     }),
   ];
-  const chips = filterChips(state.query, categoryLabel);
+  const chips = filterChips(state.query, categoryLabel).filter((chip) => !props.pickerKind || chip.field !== "kind");
   const configuration: MediaToolbarSurfaceConfiguration = {
     surface: "images",
     search: {
@@ -519,7 +519,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
           },
         ]
       : [],
-    shortcuts: "images",
+    shortcuts: props.pickerKind ? null : "images",
     onOpenRecycleBin: props.onOpenRecycleBin,
   };
   return (
@@ -961,7 +961,7 @@ interface MediaToolbarSurfaceRules {
 function mediaToolbarSurfaceRules(configuration: MediaToolbarSurfaceConfiguration): MediaToolbarSurfaceRules {
   switch (configuration.surface) {
     case "images":
-      return { hideMoreItemsOnPhone: true, imageShortcuts: true };
+      return { hideMoreItemsOnPhone: true, imageShortcuts: configuration.shortcuts === "images" };
     case "video":
     case "favorites":
     case "voiceovers":

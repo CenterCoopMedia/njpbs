@@ -280,6 +280,7 @@ import { pageCompositionSeed } from "../../../packages/content-core/src/page-com
 import { parseBlocks, type RichTextDoc } from "../../../packages/content-core/src/content-model";
 import { ShellLayout } from "../routes/ShellLayout";
 import { ShellProvider, type ShellData } from "../routes/ShellContext";
+import { MediaChooserSpecimen } from "./MediaChooserSpecimen";
 import type { RouteHandle } from "../routes/buildRoutes";
 import { MediaLibrarySurface } from "../routes/MediaRoute";
 import { galleryMediaCorpusLoader } from "./media-corpus-fixture";
@@ -4916,6 +4917,20 @@ export const SHOTS: Shot[] = [
     note: "The video viewer uses the shared media header for result navigation, Favorite, Save details and Download, with the real inspector docked beside it. Unsaved changes and pending saves guard Close and stepping. Rights, Tags, private review and staff comments use the real shared controls. File information and Delete from library start closed. Production tools stay under the player. Under 62rem the inspector stacks below the player. Browser-local API fixture only.",
     isolateDocument: true,
     render: () => <VideoViewerInspectorGallery />,
+  },
+  {
+    id: "lead-media-picker",
+    title: "Post editor — Choose lead media",
+    note: "One dialog for a post's lead image or video, built from the media library's toolbar, grid and cards. Videos without a ready web copy are greyed with the reason. Browser-local fixtures only.",
+    isolateDocument: true,
+    render: () => <MediaChooserSpecimen loadMedia={loadGalleryMedia} />,
+  },
+  {
+    id: "lead-media-picker-videos",
+    title: "Post editor — Choose lead media, Videos",
+    note: "The Videos side of Choose lead media: every video, unusable ones greyed with the reason, one rights badge per card.",
+    isolateDocument: true,
+    render: () => <MediaChooserSpecimen loadMedia={loadGalleryMedia} initialType="video" />,
   },
   {
     id: "media-picker",

@@ -471,9 +471,17 @@
 }
 
 /* A picker card that cannot be chosen yet: greyed, with the reason in words. */
-.media-tile[data-unavailable] .media-tile-thumb > :is(img, picture, span) {
+.media-tile[data-unavailable] {
+  background: var(--cms-surface-muted);
+}
+
+.media-tile[data-unavailable] .media-tile-thumb > * {
   filter: grayscale(1);
-  opacity: 0.7;
+  opacity: 0.6;
+}
+
+.media-tile[data-unavailable] .media-tile-name {
+  color: var(--cms-ink-muted);
 }
 
 .media-tile-unavailable {

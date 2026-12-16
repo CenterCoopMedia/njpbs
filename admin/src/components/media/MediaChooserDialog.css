@@ -1,0 +1,77 @@
+/* Choose lead media: the library toolbar pins to the top of the dialog body, the grid scrolls. */
+.component-editor-dialog.media-chooser-dialog {
+  width: min(82rem, calc(100vw - var(--space-6)));
+  height: min(56rem, calc(100dvh - var(--space-6)));
+}
+
+.media-chooser-dialog .component-editor-dialog-body[data-settings] {
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.media-chooser-body {
+  --workspace-header-height: 0px;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.media-chooser-body > .media-chrome {
+  padding-inline: var(--space-6);
+}
+
+.media-chooser-result-line {
+  margin: 0;
+  padding: var(--space-3) var(--space-6) 0;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
+.media-chooser-result-line strong {
+  color: var(--cms-ink);
+}
+
+.media-chooser-content {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+
+.media-chooser-grid {
+  --media-grid-thumb: 14rem;
+}
+
+/* The chosen card carries the same mark as a selected library card, plus a heavier frame. */
+.media-chooser-grid .media-tile[data-selected] {
+  outline: 2px solid var(--cms-focus, var(--color-focus));
+  outline-offset: 2px;
+}
+
+.media-chooser-selected {
+  margin: 0 auto 0 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
+@media (max-width: 47.99rem) {
+  .component-editor-dialog.media-chooser-dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+
+  .media-chooser-body > .media-chrome,
+  .media-chooser-result-line,
+  .media-chooser-content {
+    padding-inline: var(--space-4);
+  }
+
+  .media-chooser-grid {
+    --media-grid-thumb: 9.5rem;
+  }
+}
