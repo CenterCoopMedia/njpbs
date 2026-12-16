@@ -5,7 +5,8 @@ import "./DeleteMediaDialog.css";
 
 // One small delete dialog for photos, audio and videos (#1490, F-41, F-44). It says where the item
 // goes and, when the content that uses it is known, names it. A photo or audio file still in use
-// cannot be deleted (the server refuses it), so the dialog says so and leaves Delete off.
+// cannot be deleted (the server refuses it), so the dialog says so and leaves Delete off. A video
+// in use can be deleted; the dialog names the posts and says they will show it as unavailable.
 
 export interface MediaUsagePost {
   title: string;
@@ -79,8 +80,33 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
   const shown = posts.slice(0, SHOWN_POSTS);
   const hidden = posts.length - shown.length;
 
+  const postItems = (
+    <>
+      {shown.map((post, index) => (
+        <li key={`${post.title}-${index}`}>
+          {post.title}
+          {post.published ? <span className="muted"> (published)</span> : null}
+        </li>
+      ))}
+      {hidden > 0 || (typeof usage === "object" && usage.more) ? (
+        <li className="muted">
+          {hidden > 0 && typeof usage === "object" && usage.more
+            ? `and more than ${hidden} others`
+            : hidden > 0
+              ? `and ${hidden} more`
+              : "and more"}
+        </li>
+      ) : null}
+    </>
+  );
+  // Unless no post uses it, a video says what deleting does to the posts that show it.
+  const videoWarning =
+    kind === "video" && (typeof usage !== "object" || posts.length > 0 || usage.more) ? (
+      <p>Posts that use this video will show it as unavailable until it is restored.</p>
+    ) : null;
+
   async function remove() {
-    if (sending.current || blocked || usage === "loading") return;
+    if (sending.current || blocked || (usage === "loading" && kind !== "video")) return;
     sending.current = true;
     setPending(true);
     setError(null);
@@ -125,22 +151,29 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
                   : "It moves to the video recycle bin. You can restore it from there."}
           </p>
         )}
-        {shown.length > 0 ? (
-          <ul className="delete-media-dialog-posts">
-            {shown.map((post, index) => (
-              <li key={`${post.title}-${index}`}>
-                {post.title}
-                {post.published ? <span className="muted"> (published)</span> : null}
-              </li>
-            ))}
-            {hidden > 0 || (typeof usage === "object" && usage.more) ? (
-              <li className="muted">{hidden > 0 ? `and ${hidden} more` : "and more"}</li>
-            ) : null}
-          </ul>
-        ) : null}
-        {kind === "video" && (usage === "unknown" || posts.length > 0) ? (
-          <p>Posts that use this video will show it as unavailable until it is restored.</p>
-        ) : null}
+        {loadUsage ? (
+          // The usage area keeps one height from the first frame, so the list arriving on a slow
+          // connection never moves Delete under a pointer (layout shift 0). A long list scrolls.
+          <div
+            className="delete-media-dialog-usage"
+            role="region"
+            aria-label={`Posts that use this ${noun}`}
+            aria-busy={usage === "loading"}
+            tabIndex={0}
+          >
+            {videoWarning}
+            {usage === "loading" ? (
+              <p className="muted">{`Checking which posts use this ${noun}…`}</p>
+            ) : shown.length > 0 ? (
+              <ul className="delete-media-dialog-posts">{postItems}</ul>
+            ) : // An unfinished scan with no match proves nothing, so the warning stays alone.
+            usage === "unknown" || usage.more ? null : (
+              <p className="muted">{`No posts use this ${noun}.`}</p>
+            )}
+          </div>
+        ) : (
+          videoWarning
+        )}
       </div>
       {error ? (
         <InlineMessage tone="error" role="alert" title="Not deleted">
@@ -153,7 +186,9 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
         </Button>
         {blocked ? null : (
           <AsyncActionButton
-            disabled={usage === "loading"}
+            // The server deletes a video that posts use, so its usage only informs: Delete does not
+            // wait for it, and the general warning shows until the list is known.
+            disabled={usage === "loading" && kind !== "video"}
             label="Delete"
             onClick={() => void remove()}
             pending={pending}

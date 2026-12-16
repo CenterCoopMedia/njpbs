@@ -61,7 +61,12 @@ import { boundedMediaTime, mediaPermalink, parseMediaPermalink, unavailableMedia
 import { mediaRecycleBinPath, mediaVideosPath } from "../lib/routes";
 import { HttpError, type MediaSortDirection, type MediaSortField } from "../lib/functions";
 import { DeleteMediaDialog } from "../components/media/DeleteMediaDialog";
-import { deleteFailureMessage, videoRestoredMessage } from "../lib/media-delete";
+import {
+  deleteFailureMessage,
+  logVideoDeleteUsageError,
+  readVideoUsage,
+  videoRestoredMessage,
+} from "../lib/media-delete";
 import { useNoticeChain } from "../lib/use-notice-chain";
 import { getVideoTranscript, type TranscriptSettings } from "../lib/video-production";
 import { invalidateVideoSearchCorpus, updateCachedVideoSearchAsset } from "../lib/video-search-session-cache";
@@ -3007,6 +3012,10 @@ export function SourceMediaLibrary({
         <DeleteMediaDialog
           kind="video"
           name={deleteTarget.name}
+          loadUsage={async (signal) =>
+            readVideoUsage(await getIdToken(), deleteTarget.sourceId, deleteTarget.id, signal)
+          }
+          onUsageError={logVideoDeleteUsageError}
           onClose={() => setDeleteTarget(null)}
           onDelete={async () => {
             const asset = deleteTarget;

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-16",
+  "kind": "improved",
+  "title": "Deleting a video names the posts that use it",
+  "body": "When you delete a video, the dialog now lists the posts and pages that use it, published ones first, and says they will show the video as unavailable until you restore it. If no post uses it, the dialog says so. You can still delete the video while the list loads.",
+  "prs": []
+}

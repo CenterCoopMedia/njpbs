@@ -6,7 +6,7 @@ import type { Token } from "../ui/TokenInput";
 import { MediaTagInput } from "./MediaTagInput";
 import { AsyncActionButton, Button, InlineMessage, TextInput, Textarea } from "../ui/Primitives";
 import { HttpError } from "../../lib/functions";
-import { deleteFailureMessage } from "../../lib/media-delete";
+import { deleteFailureMessage, logVideoDeleteUsageError, readVideoUsage } from "../../lib/media-delete";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
@@ -596,6 +596,8 @@ export function VideoDetailsInspector({
         <DeleteMediaDialog
           kind="video"
           name={asset.name}
+          loadUsage={async (signal) => readVideoUsage(await getIdToken(), asset.sourceId, asset.id, signal)}
+          onUsageError={logVideoDeleteUsageError}
           onClose={() => setConfirmDelete(false)}
           onDelete={removeVideo}
         />

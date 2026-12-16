@@ -1,6 +1,7 @@
 import type { MediaUsageSummary } from "../components/media/DeleteMediaDialog";
 import { reportClientError } from "./client-error-reports";
 import { cmsListMediaUsage, HttpError } from "./functions";
+import { listBinnedVideoUsage } from "./source-media";
 
 // Shared steps for the one media delete dialog and its "moved to the recycle bin" notice (#1490).
 
@@ -28,6 +29,41 @@ export async function readMediaUsage(
     }
   }
   return { posts, more: published.pageCount > 1 || working.pageCount > 1 };
+}
+
+/**
+ * Usage pages the delete dialog reads for a video. Each page scans up to 200 posts or pages, so
+ * this covers 2,000 records; past that the dialog says "and more" and shows the general warning.
+ */
+export const VIDEO_USAGE_PAGES = 10;
+
+/** The posts and pages that use a video, published first (#1490, piece 9c). */
+export async function readVideoUsage(
+  idToken: string,
+  sourceId: string,
+  assetId: string,
+  signal: AbortSignal,
+): Promise<MediaUsageSummary> {
+  const found = new Map<string, { title: string; published: boolean }>();
+  let cursor: string | undefined;
+  let more = false;
+  for (let page = 0; ; page += 1) {
+    if (page === VIDEO_USAGE_PAGES) {
+      more = true;
+      break;
+    }
+    const result = await listBinnedVideoUsage(idToken, sourceId, assetId, cursor, signal);
+    for (const item of result.items) {
+      const key = `${item.collection}/${item.documentId}`;
+      const previous = found.get(key);
+      found.set(key, { title: item.title || "Untitled", published: item.published || Boolean(previous?.published) });
+    }
+    if (result.incomplete) more = true;
+    if (!result.nextCursor) break;
+    cursor = result.nextCursor;
+  }
+  const posts = [...found.values()];
+  return { posts: [...posts.filter((post) => post.published), ...posts.filter((post) => !post.published)], more };
 }
 
 /** The dialog's error text for a failed delete. */
@@ -72,13 +108,20 @@ export function videoRestoredMessage(
  * A failed usage read leaves the dialog with only its general text (coordinator ruling on #1490):
  * staff see no "could not check" line, so the failure goes to the client error reports instead.
  */
-export function logDeleteUsageError(error: unknown): void {
+export function logDeleteUsageError(
+  error: unknown,
+  path: "cmsListMediaUsage" | "cmsSourceVideoBin" = "cmsListMediaUsage",
+): void {
   if (error instanceof DOMException && error.name === "AbortError") return;
   reportClientError({
     kind: "request_failed",
     message: "The delete dialog could not read media usage",
     error,
     ...(error instanceof HttpError ? { status: error.status } : {}),
-    path: "cmsListMediaUsage",
+    path,
   });
+}
+
+export function logVideoDeleteUsageError(error: unknown): void {
+  logDeleteUsageError(error, "cmsSourceVideoBin");
 }

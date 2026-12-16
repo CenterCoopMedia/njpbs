@@ -5584,6 +5584,26 @@ describe("MediaRoute images grid", () => {
     expect(mocks.restore).toHaveBeenCalledTimes(1);
   });
 
+  it("deletes a PDF from the full-size viewer with no Undo or recycle bin", async () => {
+    const pdf = { ...asset, kind: "document" as const, mimeType: "application/pdf", name: "Board report" };
+    mocks.list.mockResolvedValue(selection([pdf]));
+    mocks.remove.mockResolvedValue({ success: true, changed: true, deleted: true, asset: { id: pdf.id, lifecycle: "tombstoned", version: 3, etag: '"media.YXNzZXQtb25l.3"' } });
+    renderRouteWithNotices("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    fireEvent.click(screen.getByRole("button", { name: "More actions: Board report" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Open full size" }));
+    const viewer = await screen.findByRole("dialog", { name: "Board report" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "Delete…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Board report”?" });
+    const remove = within(dialog).getByRole("button", { name: "Delete" });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    await expectNotice("Board report deleted.");
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open recycle bin" })).not.toBeInTheDocument();
+  });
+
   it("deletes a PDF without promising the recycle bin or offering Undo, since documents cannot be restored", async () => {
     const pdf = { ...asset, kind: "document" as const, mimeType: "application/pdf", name: "Board report" };
     mocks.list.mockResolvedValue(selection([pdf]));

@@ -826,9 +826,7 @@ export function MediaLibrarySurface({
     );
     setMetadataDirty(false);
     // A delete from details closes them, which changes the URL; a card's delete does not.
-    if (deleteKindFor(asset) === "document")
-      notice.show(`${asset.name} deleted.`, { preserveOnNextRoute: Boolean(location.selectedId) });
-    else offerImageDeleteUndo(asset, response, Boolean(location.selectedId));
+    offerImageDeleteUndo(asset, response, Boolean(location.selectedId));
     if (location.selectedId) {
       clearingSelection.current = location.selectedId;
       writeLocation({ ...location, selectedId: null });
@@ -914,6 +912,11 @@ export function MediaLibrarySurface({
   const viewerOpen = Boolean(activeImageViewer);
   /** "Moved to the recycle bin" with Undo and Open recycle bin (#1490, F-42). */
   function offerImageDeleteUndo(asset: MediaAssetSummary, response: DeleteMediaResponse, preserveOnNextRoute = false) {
+    // Every library delete lands here. A document has no recycle bin, so it gets no Undo or bin.
+    if (deleteKindFor(asset) === "document") {
+      notice.show(`${asset.name} deleted.`, { preserveOnNextRoute });
+      return;
+    }
     const requestUser = userId;
     const noun = asset.kind === "audio" ? "audio file" : "image";
     let used = false;

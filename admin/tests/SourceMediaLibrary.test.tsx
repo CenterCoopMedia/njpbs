@@ -3,7 +3,8 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { SourceMediaLibrary, VideoPoster } from "../src/routes/SourceMediaLibrary";
-import { createSourceMediaRead, deleteSourceMedia, listSourceMedia, restoreBinnedVideo, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary, type SourceMediaPage, type SourceMediaRead } from "../src/lib/source-media";
+import { reportClientError } from "../src/lib/client-error-reports";
+import { createSourceMediaRead, deleteSourceMedia, listBinnedVideoUsage, listSourceMedia, restoreBinnedVideo, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary, type SourceMediaPage, type SourceMediaRead } from "../src/lib/source-media";
 import { HttpError } from "../src/lib/functions";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
 import { installTestLockManager } from "./helpers/web-locks";
@@ -30,7 +31,8 @@ const { getIdToken, listFavoriteStates, setFavorite, productionTranscriptReads, 
   loadSavedViews: vi.fn(),
   mutateSavedViews: vi.fn(),
 }));
-vi.mock("../src/lib/source-media", () => ({ createSourceMediaRead: vi.fn(), deleteSourceMedia: vi.fn(), listSourceMedia: vi.fn(), restoreBinnedVideo: vi.fn(), updateSourceMediaMetadata: vi.fn() }));
+vi.mock("../src/lib/source-media", () => ({ createSourceMediaRead: vi.fn(), deleteSourceMedia: vi.fn(), listBinnedVideoUsage: vi.fn(), listSourceMedia: vi.fn(), restoreBinnedVideo: vi.fn(), updateSourceMediaMetadata: vi.fn() }));
+vi.mock("../src/lib/client-error-reports", async (actual) => ({ ...(await actual<typeof import("../src/lib/client-error-reports")>()), reportClientError: vi.fn() }));
 // The "All media" strip has its own tests and must not send real requests here.
 vi.mock("../src/components/media/MediaSearchAll", () => ({ MediaSearchAll: () => null }));
 vi.mock("../src/lib/source-media-upload", () => ({
@@ -261,6 +263,7 @@ beforeEach(() => {
   setViewport(1280);
   installTestLockManager();
   vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [asset], nextCursor: null, hasMore: false, total: 1 });
+  vi.mocked(listBinnedVideoUsage).mockResolvedValue({ items: [], nextCursor: null, incomplete: false });
   loadSavedViews.mockResolvedValue([]);
   listFavoriteStates.mockImplementation(async (_token: string, refs: MediaFavoriteRef[]) => ({
     success: true,
@@ -3068,7 +3071,11 @@ describe("video library grid", () => {
     expect(screen.queryByRole("dialog", { name: "News update" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     expect(dialog).toHaveTextContent("It moves to the video recycle bin. You can restore it from there.");
-    expect(dialog).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+    // No post uses it: once that is known, the usage area says so and drops the warning.
+    const usage = within(dialog).getByRole("region", { name: "Posts that use this video" });
+    await waitFor(() => expect(usage).toHaveTextContent("No posts use this video."));
+    expect(dialog).not.toHaveTextContent("Posts that use this video");
+    expect(listBinnedVideoUsage).toHaveBeenCalledWith("staff-token", "video-library", "video-1", undefined, expect.any(AbortSignal));
     const remove = within(dialog).getByRole("button", { name: "Delete" });
     fireEvent.click(remove);
     fireEvent.click(remove);
@@ -3081,6 +3088,59 @@ describe("video library grid", () => {
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open recycle bin" })).toBeInTheDocument();
     expect(deleteSourceMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the warning and claims no unused video when the usage scan ends unfinished with no match (9c)", async () => {
+    vi.mocked(listBinnedVideoUsage).mockResolvedValueOnce({ items: [], nextCursor: null, incomplete: true });
+    renderLibraryWithNotices({ ...source, canDelete: true });
+    await screen.findByRole("button", { name: card("News update") });
+    const dialog = deleteFromCard();
+    const usage = within(dialog).getByRole("region", { name: "Posts that use this video" });
+    await waitFor(() => expect(usage).toHaveAttribute("aria-busy", "false"));
+    expect(usage).not.toHaveTextContent("No posts use this video.");
+    expect(dialog).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+  });
+
+  it("names the posts that use a video, published first, with a count past five, and still deletes (9c)", async () => {
+    const use = (documentId: string, title: string, published: boolean) =>
+      ({ collection: "cmsPosts" as const, documentId, title, working: !published, published });
+    vi.mocked(listBinnedVideoUsage)
+      .mockResolvedValueOnce({ items: [use("a", "Draft one", false), use("b", "Public one", true), use("c", "Draft two", false)], nextCursor: "cmsPosts:200", incomplete: false })
+      .mockResolvedValueOnce({ items: [use("d", "Draft three", false), use("e", "Public two", true)], nextCursor: "cmsPages:0", incomplete: false })
+      .mockResolvedValueOnce({ items: [{ ...use("f", "About page", false), collection: "cmsPages" }, use("a", "Draft one", false)], nextCursor: null, incomplete: false });
+    vi.mocked(deleteSourceMedia).mockResolvedValue({ success: true, deleted: true });
+    renderLibraryWithNotices({ ...source, canDelete: true });
+    await screen.findByRole("button", { name: card("News update") });
+    const dialog = deleteFromCard();
+    // The warning shows while the list loads, and Delete does not wait for it.
+    expect(dialog).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+    const usage = within(dialog).getByRole("region", { name: "Posts that use this video" });
+    expect(usage).toHaveAttribute("aria-busy", "true");
+    expect(usage).toHaveTextContent("Checking which posts use this video…");
+    const list = await within(dialog).findByRole("list");
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Public one (published)", "Public two (published)", "Draft one", "Draft two", "Draft three", "and 1 more",
+    ]);
+    expect(listBinnedVideoUsage).toHaveBeenNthCalledWith(2, "staff-token", "video-library", "video-1", "cmsPosts:200", expect.any(AbortSignal));
+    expect(listBinnedVideoUsage).toHaveBeenCalledTimes(3);
+    expect(dialog).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+    confirmDeletion();
+    await expectNotice("News update moved to the video recycle bin.");
+    expect(deleteSourceMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows only the general warning when a video's usage cannot be read, logs it, and still deletes (9c)", async () => {
+    vi.mocked(listBinnedVideoUsage).mockRejectedValue(new HttpError(500, "Usage is unavailable."));
+    vi.mocked(deleteSourceMedia).mockResolvedValue({ success: true, deleted: true });
+    renderLibraryWithNotices({ ...source, canDelete: true });
+    await screen.findByRole("button", { name: card("News update") });
+    const dialog = deleteFromCard();
+    await waitFor(() => expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ path: "cmsSourceVideoBin", status: 500 })));
+    expect(dialog).toHaveTextContent("Posts that use this video will show it as unavailable until it is restored.");
+    expect(dialog).not.toHaveTextContent("Usage is unavailable");
+    expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
+    confirmDeletion();
+    await expectNotice("News update moved to the video recycle bin.");
   });
 
   it("Undo restores the deleted video once at its binned version, however often it is pressed (F-42)", async () => {
