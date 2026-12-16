@@ -35,9 +35,15 @@ const { getIdToken, listFavoriteStates, setFavorite, productionTranscriptReads, 
 // Finished video uploads reach the page only as transfer receipts. This stand-in lets a test add one.
 const transferStore = vi.hoisted(() => {
   let receipts: readonly Omit<VideoTransferReceipt, "getIdToken">[] = [];
+  let queues: readonly object[] = [];
   const listeners = new Set<() => void>();
   return {
     receipts: () => receipts,
+    queues: () => queues,
+    setQueues: (next: readonly object[]) => {
+      queues = next;
+      for (const listener of listeners) listener();
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -46,13 +52,14 @@ const transferStore = vi.hoisted(() => {
       receipts = [...receipts.filter(item => item.id !== receipt.id), receipt];
       for (const listener of listeners) listener();
     },
-    reset: () => { receipts = []; },
+    reset: () => { receipts = []; queues = []; },
   };
 });
 vi.mock("../src/lib/video-transfer-store", async importOriginal => ({
   ...(await importOriginal<typeof import("../src/lib/video-transfer-store")>()),
   subscribeVideoTransfers: transferStore.subscribe,
   videoTransferReceipts: transferStore.receipts,
+  videoTransferQueues: transferStore.queues,
 }));
 vi.mock("../src/lib/source-media", () => ({ createSourceMediaRead: vi.fn(), deleteSourceMedia: vi.fn(), listBinnedVideoUsage: vi.fn(), listSourceMedia: vi.fn(), restoreBinnedVideo: vi.fn(), updateSourceMediaMetadata: vi.fn() }));
 vi.mock("../src/lib/client-error-reports", async (actual) => ({ ...(await actual<typeof import("../src/lib/client-error-reports")>()), reportClientError: vi.fn() }));
@@ -2161,6 +2168,43 @@ describe("private video library", () => {
     expect(router.state.location.search).toBe(search);
     await screen.findByRole("button", { name: card("News update") });
     expect(listSourceMedia).toHaveBeenCalledTimes(requestCount + 1);
+  });
+
+  it("shows this source's running and queued uploads as the first cards until they finish", async () => {
+    renderLibrary({ ...source, canUpload: true });
+    await screen.findByRole("button", { name: card("News update") });
+    const queue = (sourceId: string, bytes: number) => ({
+      key: `staff:${sourceId}`,
+      sourceId,
+      getSnapshot: () => ({
+        transfers: [
+          { id: "a", name: "storm.mp4", size: 200, lastModified: 1 },
+          { id: "b", name: "pier.mp4", size: 100, lastModified: 1, queued: true },
+          { id: "c", name: "draft.mp4", size: 100, lastModified: 1 },
+        ],
+        states: { a: { phase: "uploading", bytes } },
+        active: ["a"],
+        cancelingIds: [],
+      }),
+    });
+
+    act(() => transferStore.setQueues([queue("spotlight", 50), queue("video-library", 128)]));
+    const uploads = screen.getByRole("row", { name: "Uploads in progress" });
+    expect(within(uploads).getByText("New uploads appear first while they process.")).toBeInTheDocument();
+    expect(within(uploads).getByRole("progressbar", { name: "storm.mp4 upload progress" })).toHaveAttribute("value", "64");
+    expect(within(uploads).getByText("Uploading 64%")).toBeInTheDocument();
+    expect(within(uploads).getByText("Waiting to upload")).toBeInTheDocument();
+    // Another source's upload and a file still waiting for its details are not cards.
+    expect(within(uploads).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["storm.mp4", "pier.mp4"]);
+    // The cards come before the videos and hold no control, so selection and the viewer skip them.
+    const grid = screen.getByRole("grid", { name: "Videos" });
+    expect(grid.firstElementChild).toBe(uploads);
+    expect(within(uploads).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(uploads).queryByRole("checkbox")).not.toBeInTheDocument();
+
+    act(() => transferStore.setQueues([]));
+    expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: card("News update") })).toBeInTheDocument();
   });
 
   it("opens the recycle bin without stopping a routed video", async () => {

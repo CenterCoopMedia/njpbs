@@ -1810,6 +1810,26 @@ describe("MediaRoute", () => {
     expect(hasActiveUploads()).toBe(true);
   });
 
+  it("shows the image that is sending as the first Images card until it finishes", async () => {
+    let finish: (value: { success: true; asset: MediaAssetSummary }) => void = () => {};
+    mocks.upload.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderRouteWithUploadDialog();
+    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
+    await startDialogUpload(new File(["image bytes"], "studio.png", { type: "image/png" }));
+
+    const uploads = await screen.findByRole("row", { name: "Uploads in progress" });
+    expect(within(uploads).getByText("New uploads appear first while they process.")).toBeInTheDocument();
+    expect(within(uploads).getByRole("heading", { name: "studio.png" })).toBeInTheDocument();
+    // A library upload reports no byte progress, so the bar has no value rather than a made-up one.
+    expect(within(uploads).getByRole("progressbar", { name: "studio.png upload progress" })).not.toHaveAttribute("value");
+    expect(within(uploads).getByText("Uploading")).toBeInTheDocument();
+    expect(within(uploads).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Images" }).firstElementChild).toBe(uploads);
+
+    await act(async () => { finish({ success: true, asset: { ...asset, id: "asset-new", name: "Studio" } }); });
+    await waitFor(() => expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument());
+  });
+
   it("reloads a returned Images list when an upload finishes after the dialog closed", async () => {
     let finish: (value: { success: true; asset: MediaAssetSummary }) => void = () => {};
     mocks.upload.mockReturnValue(new Promise((resolve) => { finish = resolve; }));

@@ -86,6 +86,7 @@ import { MediaContextMenu } from "../components/media/MediaContextMenu";
 import { restoreMediaFocus, type MediaGridHandle, type MediaGridItemContext } from "../components/media/MediaGrid";
 import { MediaRow } from "../components/media/MediaRow";
 import { MediaTile } from "../components/media/MediaTile";
+import { UploadProgressCards, useVideoUploadCards } from "../components/media/UploadProgressCards";
 import {
   VideoDetailsInspector,
   type VideoContextView,
@@ -1791,6 +1792,7 @@ export function SourceMediaLibrary({
   const libraryRef = useRef<HTMLElement>(null);
   const resultSummaryRef = useRef<HTMLParagraphElement>(null);
   const gridRef = useRef<MediaGridHandle>(null);
+  const uploadCards = useVideoUploadCards(source.id);
   const pageVideoTags = useMemo(() => page?.records.flatMap((record) => record.tags) ?? [], [page]);
   const recentVideoTags = useMemo(() => readRecentTags("video", userId), [recentTagsVersion, userId]);
   function rememberVideoTags(tags: readonly string[]) {
@@ -2839,6 +2841,7 @@ export function SourceMediaLibrary({
           inert: bulk.open,
           label: "Videos",
           layout: view,
+          leading: <UploadProgressCards cards={uploadCards} />,
           onEscape: escapeResults,
           onOpen: (asset) => openVideo(asset),
           onQuickLook: cardsLocked ? undefined : openQuickLook,

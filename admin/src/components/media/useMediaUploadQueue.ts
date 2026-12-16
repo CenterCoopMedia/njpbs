@@ -398,6 +398,7 @@ export function useMediaUploadQueue({
       status: item.status,
       ...(item.error ? { message: item.error } : {}),
       asset: item.asset,
+      tab: item.file.type === AUDIO_UPLOAD_MIME_TYPE ? ("audio" as const) : ("images" as const),
     }));
     // The shell tray may outlive this form's receipt, so its row carries the reuse warning.
     publishUploadQueue(

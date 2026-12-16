@@ -15,6 +15,7 @@ import { MediaContextMenu } from "../components/media/MediaContextMenu";
 import { restoreMediaFocus, type MediaGridHandle, type MediaGridItemContext } from "../components/media/MediaGrid";
 import { MediaRow } from "../components/media/MediaRow";
 import { MediaTile } from "../components/media/MediaTile";
+import { UploadProgressCards, useLibraryUploadCards } from "../components/media/UploadProgressCards";
 import { SelectionBar } from "../components/media/SelectionBar";
 import { DropOverlay } from "../components/media/DropOverlay";
 import {
@@ -376,6 +377,7 @@ export function MediaLibrarySurface({
   const [copyResult, setCopyResult] = useState<{ status: "copied" | "failed"; name: string; url: string } | null>(null);
   const downloads = useMediaDownloads();
   const gridRef = useRef<MediaGridHandle>(null);
+  const uploadCards = useLibraryUploadCards(audioLibrary ? "audio" : "images");
   const inspectorDirty =
     metadataDirty || Boolean(bulkSession && (bulkSession.reviewing ? bulkReviewDirty : bulkInspectorDirty));
   const videoActiveRef = useRef(videoTransferActive);
@@ -1669,6 +1671,7 @@ export function MediaLibrarySurface({
                 inert: bulkSession !== null || activeImageViewer !== null,
                 label: libraryLabel,
                 layout: display.layout,
+                leading: <UploadProgressCards cards={uploadCards} />,
                 onEscape: escapeResults,
                 onOpen: openAsset,
                 onQuickLook: quickLookLocked ? undefined : openQuickLook,

@@ -75,6 +75,8 @@ export interface MediaGridProps<T extends SelectableMedia> {
   /** A side editor owns this page while its selection is being changed. */
   inert?: boolean;
   handleRef?: Ref<MediaGridHandle>;
+  /** Cards shown before the items that are not media items, such as uploads in progress. */
+  leading?: ReactNode;
 }
 
 /** The track count of a computed grid-template-columns value; 1 when it cannot tell. */
@@ -119,6 +121,7 @@ export function MediaGrid<T extends SelectableMedia>({
   items,
   label,
   layout = "grid",
+  leading,
   onEscape,
   onOpen,
   onQuickLook,
@@ -398,6 +401,7 @@ export function MediaGrid<T extends SelectableMedia>({
       {list ? (
         <>
           {header}
+          {leading}
           {items.map((item, index) => {
             const row = renderItem(item, context(item, index));
             return isValidElement(row)
@@ -407,6 +411,7 @@ export function MediaGrid<T extends SelectableMedia>({
         </>
       ) : (
         <>
+          {leading}
           {rows.map((_, rowIndex) => (
             <div
               className="media-grid-row"
