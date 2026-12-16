@@ -190,13 +190,24 @@ function contentUsage(snapshot, actor, source, assetId) {
   return [{ collection, documentId, title, working, published }];
 }
 
+/** An active video in this source, so the delete dialog can name its posts before a delete. */
+function activeAsset(snapshot, source) {
+  const stored = snapshot.data();
+  return (
+    stored?.lifecycle === "active" && stored.sourceId === source.id && objectKeyWithinSource(source, stored.objectKey)
+  );
+}
+
+// Usage is read-only and needs the same delete authorization for an active video as for one in
+// the bin. List and restore stay limited to the bin.
 async function readVideoUsage({ actor, firestore, request, source }) {
   if (!mayReadSomeContentRecord(actor.principal)) {
     throw problem(403, "You do not have permission to read content usage.");
   }
   const assetRef = firestore.collection("mediaSourceAssets").doc(request.assetId);
   return runReadOnlyTransaction(firestore, async (transaction) => {
-    if (!binnedAsset(await transaction.get(assetRef), source)) {
+    const asset = await transaction.get(assetRef);
+    if (!binnedAsset(asset, source) && !activeAsset(asset, source)) {
       throw problem(404, "This video is no longer in the recycle bin.");
     }
     const query = firestore
