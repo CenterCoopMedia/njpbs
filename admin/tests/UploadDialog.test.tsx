@@ -728,6 +728,39 @@ describe("upload dialog", () => {
       ]);
     });
 
+    it("tells every file whose shared value was replaced, not only the last one", async () => {
+      vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
+        success: true,
+        asset: existing,
+        reusedDuplicate: true,
+      } as never);
+      vi.mocked(cmsUpdateMediaMetadata).mockResolvedValue({
+        success: true,
+        changed: true,
+        asset: { ...existing, credit: "Beach desk" },
+      } as never);
+      renderDialog({ caller: { scope: "image", onUploaded: vi.fn() } });
+      const names = ["shore.png", "shore-copy.png", "shore-third.png"];
+      act(() => routeChosenFiles(names.map((name) => new File(["shore"], name, { type: "image/png" }))));
+      for (const [index, credit] of ["Shore desk", "Shore desk", "Beach desk"].entries()) {
+        if (index > 0)
+          fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${names[index].replace(".", "\\.")}`) }));
+        const group = within(await screen.findByRole("group", { name: `Details for ${names[index]}` }));
+        fireEvent.change(group.getByRole("textbox", { name: "Credit" }), { target: { value: credit } });
+      }
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(3 files\)/ }));
+
+      await waitFor(() => expect(cmsUpdateMediaMetadata).toHaveBeenCalledOnce());
+      const note = "The credit you entered for it was replaced by the one entered for shore-third.png.";
+      await waitFor(() =>
+        expect(uploadBatchRows()).toEqual([
+          expect.objectContaining({ name: "shore.png", message: expect.stringContaining(note) }),
+          expect.objectContaining({ name: "shore-copy.png", message: expect.stringContaining(note) }),
+          expect.objectContaining({ name: "shore-third.png", message: expect.not.stringContaining("replaced") }),
+        ]),
+      );
+    });
+
     it("return every uploaded asset once when staff discard a failed file and close", async () => {
       const shore = { id: "asset-shore", name: "Shore", kind: "image" };
       vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => {

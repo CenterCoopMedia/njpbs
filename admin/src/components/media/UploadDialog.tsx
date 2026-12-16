@@ -868,19 +868,24 @@ async function keepTypedDetails(
 ): Promise<{ asset: MediaAssetSummary; reuse: UploadDialogReuse[] }> {
   const asset = items[0].asset!;
   const fileName = (item: MediaUploadQueue["items"][number]) => item.file?.name ?? item.name;
-  const merged: Partial<Record<(typeof TYPED_FIELDS)[number][0], { value: string; from: string }>> = {};
+  const merged: Partial<Record<(typeof TYPED_FIELDS)[number][0], { value: string; from: string[] }>> = {};
   const replaced = new Map<string, string[]>();
   for (const item of items) {
     for (const [field, label] of TYPED_FIELDS) {
       const value = item[field].trim();
       if (!value) continue;
       const earlier = merged[field];
-      if (earlier && earlier.value !== value) {
-        const notes = replaced.get(earlier.from) ?? [];
-        notes.push(`The ${label} you entered for it was replaced by the one entered for ${fileName(item)}.`);
-        replaced.set(earlier.from, notes);
+      if (earlier?.value === value) {
+        earlier.from.push(item.id);
+        continue;
       }
-      merged[field] = { value, from: item.id };
+      // Every file that gave the value being replaced is told, not only the last one.
+      for (const from of earlier?.from ?? []) {
+        const notes = replaced.get(from) ?? [];
+        notes.push(`The ${label} you entered for it was replaced by the one entered for ${fileName(item)}.`);
+        replaced.set(from, notes);
+      }
+      merged[field] = { value, from: [item.id] };
     }
   }
   const typed: UpdateMediaMetadata = {};
