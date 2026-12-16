@@ -274,7 +274,10 @@ function LeadCropDialog({
               onClick={crop.resetToLibrary}
               aria-label="Reset to library"
             >
-              Reset<span className="post-lead-dialog__reset-more"> to library</span>
+              {/* One inline label: the button's flex gap would otherwise double the space. */}
+              <span>
+                Reset<span className="post-lead-dialog__reset-more"> to library</span>
+              </span>
             </Button>
             <Button variant="primary" onClick={crop.apply}>
               Apply
