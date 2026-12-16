@@ -22,6 +22,9 @@
 }
 
 .media-chooser-result-line {
+  /* The line is kept while the list loads, so the count arriving never moves the cards. */
+  box-sizing: content-box;
+  min-height: 1lh;
   margin: 0;
   padding: var(--space-3) var(--space-6) 0;
   color: var(--cms-ink-muted);

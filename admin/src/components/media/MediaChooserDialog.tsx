@@ -343,7 +343,7 @@ function ResultLine({ type, total, notReady }: { type: MediaChoiceType; total: n
   const waiting =
     notReady > 0 ? `${notReady} on this page ${notReady === 1 ? "is" : "are"} not ready to use yet` : null;
   const text = [count, waiting].filter(Boolean).join(" · ");
-  return text ? <p className="media-chooser-result-line">{text}</p> : null;
+  return <p className="media-chooser-result-line">{text}</p>;
 }
 
 function ChooserSession({
