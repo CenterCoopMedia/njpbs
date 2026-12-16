@@ -237,12 +237,20 @@ export function settledMenuActions(actions: MediaTileAction[], favoriteSettled: 
 }
 
 /**
- * A menu's actions while details or an upload hold unsaved work: only Open stays, which
- * the leave prompt then guards. Selecting, favoriting, collecting, copying and deleting wait
- * until the form is saved or discarded (the images page's dirty-form guard).
+ * Why a locked menu's actions wait. Callers pass only a flag, which covers unsaved details or
+ * uploads, a save in progress and an open picker, bulk edit or viewer, so the reason fits each.
+ */
+export const LOCKED_MENU_REASON = "Finish or close the open task first.";
+
+/**
+ * A menu's actions while the page is locked, for example by unsaved details or a save in progress:
+ * Open stays, which the leave prompt then guards. Selecting, favoriting, collecting, copying and
+ * deleting wait (the images page's dirty-form guard); the menu lists them with the reason.
  */
 export function lockedMenuActions(actions: MediaTileAction[], locked: boolean): MediaTileAction[] {
-  return locked ? actions.filter((action) => action.id === "open") : actions;
+  return locked
+    ? actions.map((action) => (action.id === "open" ? action : { ...action, disabledReason: LOCKED_MENU_REASON }))
+    : actions;
 }
 
 /** The card's always-visible quick actions: the heart and the folder. More opens the menu. */
@@ -401,10 +409,14 @@ export function mediaMenuTitle(count: number, name: string): string {
   return count > 1 ? `${count} items` : name;
 }
 
-/** Menu items for the Menu and ContextMenu primitives; each calls back with its action id. */
+/**
+ * Menu items for the Menu and ContextMenu primitives; each calls back with its action id. A "..."
+ * menu can pass the actions its surface already shows, so that it does not repeat only them.
+ */
 export function mediaMenuItems(
   actions: readonly MediaTileAction[],
   onSelect: (id: MediaTileActionId) => void,
+  shown: readonly MediaTileActionId[] = [],
 ): MenuItem[] {
   return actions.map((action) => ({
     key: action.id,
@@ -412,7 +424,8 @@ export function mediaMenuItems(
     icon: action.icon,
     group: action.group,
     ...(action.danger ? { danger: true } : {}),
-    ...(action.hidden ? { hidden: true } : {}),
+    ...(action.hidden || shown.includes(action.id) ? { hidden: true } : {}),
+    ...(action.disabledReason ? { disabledReason: action.disabledReason } : {}),
     onSelect: () => onSelect(action.id),
   }));
 }

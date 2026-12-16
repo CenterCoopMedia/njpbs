@@ -351,8 +351,9 @@ describe("MediaCollectionsLibrary", () => {
     renderLibrary(`/media/collections/${collectionId}`);
     const marks = await screen.findAllByRole("checkbox", { name: "Select unavailable collection item" });
     expect(marks[1]).toHaveAttribute("tabindex", "-1");
-    const menus = screen.getAllByRole("button", { name: "More actions: Unavailable item" });
-    expect(menus[1]).toHaveAttribute("tabindex", "-1");
+    // A card's "..." would only repeat its checkbox and Remove button, so one unavailable card has none.
+    expect(screen.queryAllByRole("button", { name: "More actions: Unavailable item" })).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: "Remove unavailable item from collection" })[1]).toHaveAttribute("tabindex", "-1");
     fireEvent.click(screen.getByRole("button", { name: "Display" }));
     fireEvent.click(screen.getByRole("radio", { name: "List" }));
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Display" }), { key: "Escape" });
@@ -448,6 +449,8 @@ describe("MediaCollectionsLibrary", () => {
     fireEvent.click(screen.getByRole("radio", { name: "List" }));
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Display" }), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "More actions: Unavailable item" }));
+    // The row's checkbox selects it, so its menu offers only what the row lacks.
+    expect(screen.queryByRole("menuitem", { name: /^(Select|Deselect)$/ })).toBeNull();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from collection" }));
     await waitFor(() => expect(mocks.setItems).toHaveBeenCalledTimes(1));
     await act(async () => { await router.navigate("/media/collections"); });
