@@ -436,7 +436,8 @@ describe("staff profiles admin route", () => {
       );
     });
 
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    // Escape reaches the chooser's native dialog as a cancel event.
+    fireEvent(screen.getByRole("dialog", { name: "Choose an image" }), new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Choose from media library" }));
     await waitFor(() => expect(mocks.cmsListMedia).toHaveBeenCalledTimes(2));

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ComponentEditorDialog } from "../src/components/ComponentEditorDialog";
 import { ComponentPhonePreview } from "../src/components/ComponentPhonePreview";
 import { ContentShelfSources } from "../src/components/ContentShelfPicker";
-import type { MediaPickerLoader } from "../src/components/MediaPickerDialog";
+import type { MediaChooserLoader } from "../src/components/media/MediaChooserDialog";
 import type { ListMediaResponse } from "../src/lib/functions";
 import { createBlock } from "../src/lib/block-factory";
 
@@ -85,7 +85,7 @@ describe("component phone preview", () => {
     block.data = { cards: ids.map(id => ({ title: id, imageAssetId: id })) };
     let release!: (result: ListMediaResponse) => void;
     const result = (assetIds: string[]) => ({ records: assetIds.map(id => ({ id, url: `https://example.com/${id}.jpg` })) }) as ListMediaResponse;
-    const loadMedia = vi.fn<MediaPickerLoader>().mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+    const loadMedia = vi.fn<MediaChooserLoader>().mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
       .mockImplementation(async query => result(query.assetIds!));
     const first = render(<ComponentPhonePreview block={block} loadMedia={loadMedia} />);
     await waitFor(() => expect(loadMedia).toHaveBeenCalledTimes(1));

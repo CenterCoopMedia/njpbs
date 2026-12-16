@@ -29,7 +29,7 @@ import {
   type SaveSettingsRequest,
 } from "../lib/functions";
 import { FieldRenderer } from "./FieldRenderer";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { ActionControl } from "./ui/ActionControl";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
@@ -44,7 +44,7 @@ export interface UnderwritingSettingsTransport {
     request: SaveSettingsRequest<PublicUnderwritingSettingsValues>,
   ) => Promise<MutateSettingsResponse<PublicUnderwritingSettingsValues>>;
   publish: (request: PublishSettingsRequest) => Promise<MutateSettingsResponse<PublicUnderwritingSettingsValues>>;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaCategories?: readonly MediaCategoryDefinition[];
 }
 

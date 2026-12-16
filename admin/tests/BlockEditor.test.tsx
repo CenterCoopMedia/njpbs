@@ -14,11 +14,11 @@ import {
   within,
 } from "@testing-library/react";
 import { BlockEditor } from "../src/components/BlockEditor";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { ControlPresentationProvider } from "../src/context/ControlPresentationContext";
 import { createBlock, type AdminBlock } from "../src/lib/block-factory";
-import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
-import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import type {
   MediaAssetSummary,
   MediaCategoryDefinition,
@@ -32,13 +32,32 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const uploadShell: ShellData = {
+const uploaderShell: ShellData = {
   principal: { id: "editor-1", grants: [{ role: "editor" }] },
   user: { uid: "", email: "editor@example.org", displayName: "Editor" },
   userDoc: null,
   signOut: () => {},
   getIdToken: async () => "id-token",
 };
+
+/** Selects the News desk card in the image chooser and confirms it. */
+async function chooseNewsDesk() {
+  fireEvent.click(await screen.findByRole("button", { name: /^News desk, image/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
+}
+
+/**
+ * Presses Upload media in the open image chooser, checks it opened the shared upload dialog
+ * for images, and returns `uploaded` through the dialog's caller. The upload comes back selected.
+ */
+async function uploadThroughChooser(uploaded: MediaAssetSummary) {
+  await screen.findByRole("button", { name: /^News desk, image/ });
+  fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+  const caller = uploadDialogRequest()?.caller;
+  expect(caller?.scope).toBe("image");
+  act(() => (caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([uploaded], { reused: [] }));
+  expect(screen.getByText(`Selected: ${uploaded.name}`)).toBeTruthy();
+}
 
 // A deterministic id generator so tests do not depend on crypto.randomUUID and ids are
 // stable across a run.
@@ -1501,7 +1520,7 @@ describe("BlockEditor component fields", () => {
     expect(imageSelection).toHaveAttribute("aria-describedby");
 
     fireEvent.click(chooseImage);
-    fireEvent.click(await screen.findByRole("button", { name: /^News desk/ }));
+    await chooseNewsDesk();
 
     expect(
       screen.getByText("Suggestion: A presenter at the news desk"),
@@ -1553,7 +1572,7 @@ describe("BlockEditor component fields", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Choose card image 1" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: /^News desk/ }));
+    await chooseNewsDesk();
     expect(screen.getByText("News desk")).toBeVisible();
 
     savePage();
@@ -1693,12 +1712,12 @@ describe("BlockEditor component fields", () => {
 
     expect(screen.queryByPlaceholderText("Asset id")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^News desk/ }));
+    await chooseNewsDesk();
 
     expect(screen.getByDisplayValue("News desk")).toBeVisible();
   });
 
-  it("keeps an unsaved Post image draft while a shared-dialog upload is selected", async () => {
+  it("keeps an unsaved Post image draft while a chooser upload comes back selected", async () => {
     const loadMedia = vi.fn().mockResolvedValue({
       success: true as const,
       records: [pickerImage],
@@ -1723,7 +1742,7 @@ describe("BlockEditor component fields", () => {
       },
     };
     render(
-      <ShellProvider value={uploadShell}>
+      <ShellProvider value={uploaderShell}>
         <BlockEditor
           section="post"
           initialBlocks={[imageBlock]}
@@ -1740,19 +1759,14 @@ describe("BlockEditor component fields", () => {
     });
     onDraftChange.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    await screen.findByRole("button", { name: /^News desk/ });
-    fireEvent.click(screen.getByRole("button", { name: "Upload image" }));
-    const request = uploadDialogRequest();
-    expect(request?.caller?.scope).toBe("image");
+    await uploadThroughChooser(pickerImage);
     expect(onDraftChange).not.toHaveBeenCalled();
-    act(() =>
-      (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([pickerImage], { reused: [] }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
 
     expect(
       await screen.findByDisplayValue("Unsaved field report caption"),
     ).toBeVisible();
-    expect(await screen.findByDisplayValue("News desk")).toBeVisible();
+    expect(screen.getByDisplayValue("News desk")).toBeVisible();
     expect(
       screen.getByRole("checkbox", { name: "Mark as decorative" }),
     ).not.toBeChecked();
@@ -1771,7 +1785,7 @@ describe("BlockEditor component fields", () => {
     ]);
   });
 
-  it("opens the shared upload dialog from a Post gallery image picker and selects the upload", async () => {
+  it("offers the same chooser upload path for a Post gallery image", async () => {
     const loadMedia = vi.fn().mockResolvedValue({
       success: true as const,
       records: [pickerImage],
@@ -1783,7 +1797,7 @@ describe("BlockEditor component fields", () => {
       kindCounts: { image: 1, document: 0 },
     });
     render(
-      <ShellProvider value={uploadShell}>
+      <ShellProvider value={uploaderShell}>
         <BlockEditor
           section="post"
           newId={counterIds()}
@@ -1795,13 +1809,8 @@ describe("BlockEditor component fields", () => {
     addBlock("image gallery");
     fireEvent.click(screen.getByRole("button", { name: "Add image" }));
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    await screen.findByRole("button", { name: /^News desk/ });
-    fireEvent.click(screen.getByRole("button", { name: "Upload image" }));
-    const request = uploadDialogRequest();
-    expect(request?.caller?.scope).toBe("image");
-    act(() =>
-      (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([pickerImage], { reused: [] }),
-    );
+    await uploadThroughChooser(pickerImage);
+    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
 
     expect(await screen.findByDisplayValue("News desk")).toBeVisible();
   });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { AuthorPhotoField } from "../src/components/AuthorPhotoField";
@@ -129,6 +129,12 @@ function setup({
     />,
   );
   return { onChange, onUpload, view };
+}
+
+/** Selects the profile image card in the library chooser and confirms it. */
+async function chooseLibraryImage(): Promise<void> {
+  fireEvent.click(await screen.findByRole("button", { name: /^Profile photo: Jordan Avery, image/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
 }
 
 async function chooseFile(file: File): Promise<void> {
@@ -392,9 +398,7 @@ describe("profile photo field", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Choose from media library" }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Profile photo: Jordan Avery/ }),
-    );
+    await chooseLibraryImage();
     expect(screen.getByRole("button", { name: "Use photo" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
@@ -424,9 +428,13 @@ describe("profile photo field", () => {
     setup({ loadMedia });
     expect(mocks.cmsListMediaCategories).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Choose from media library" }));
-    expect(await screen.findByText("Category: News")).toBeVisible();
-    expect(screen.getByText("Newsroom media")).toBeVisible();
-    expect(screen.getByText("Origin: Uploaded")).toBeVisible();
+    // The chooser card's details show the registered category label and the origin. The old
+    // picker also showed the category description ("Newsroom media"); the chooser does not.
+    const card = await screen.findByRole("button", { name: /^Profile photo: Jordan Avery, image/ });
+    fireEvent.pointerEnter(card);
+    const details = await screen.findByRole("group", { name: "Details for Profile photo: Jordan Avery" });
+    expect(within(details).getByText("Category").nextSibling).toHaveTextContent(/^News$/);
+    expect(within(details).getByText("Origin").nextSibling).toHaveTextContent(/^Uploaded$/);
     expect(mocks.cmsListMediaCategories).toHaveBeenCalledTimes(1);
     expect(mocks.cmsListMediaCategories).toHaveBeenCalledWith("id-token");
   });
@@ -439,7 +447,7 @@ describe("profile photo field", () => {
     }));
     const { onChange } = setup({ loadMedia });
     fireEvent.click(screen.getByRole("button", { name: "Choose from media library" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Profile photo: Jordan Avery/ }));
+    await chooseLibraryImage();
     expect(screen.getByText(/no staff photo rights record/)).toHaveTextContent('"NJ PBS owned"');
     fireEvent.click(screen.getByRole("radio", { name: /NJ PBS or Montclair State took it/ }));
     fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
@@ -460,7 +468,7 @@ describe("profile photo field", () => {
     fireEvent.click(screen.getByLabelText(/^It is my own photo/));
     fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Choose from media library" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Profile photo: Jordan Avery/ }));
+    await chooseLibraryImage();
     expect(screen.getByText(/cannot be a profile photo/)).toHaveTextContent(/at least 400 by 400 pixels/);
     expect(screen.queryByRole("button", { name: /^(Use|Upload) photo$/ })).not.toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
@@ -514,9 +522,7 @@ describe("profile photo field", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Choose from media library" }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Profile photo: Jordan Avery/ }),
-    );
+    await chooseLibraryImage();
     fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
 
@@ -555,9 +561,7 @@ describe("profile photo field", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Choose from media library" }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Profile photo: Jordan Avery/ }),
-    );
+    await chooseLibraryImage();
 
     expect(
       screen.getByText(

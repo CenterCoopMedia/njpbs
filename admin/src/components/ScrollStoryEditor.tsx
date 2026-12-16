@@ -5,7 +5,7 @@ import { isVideoBlockData } from "../../../packages/content-core/src/video-block
 import { defaultBlockData, type AdminBlock } from "../lib/block-factory";
 import { FieldRenderer } from "./FieldRenderer";
 import { InlineDataFigure } from "./InlineDataFigure";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { VideoBlockEditor } from "./VideoBlockEditor";
 import { Select } from "./ui/Primitives";
 
@@ -25,7 +25,7 @@ export function ScrollStoryEditor({
   errorId?: string;
   hasError: boolean;
   readOnly: boolean;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
   generatedHeadingLevel: number;

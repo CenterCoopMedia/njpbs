@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MediaAssetSummary } from "../lib/functions";
-import type { MediaPickerLoader } from "../components/MediaPickerDialog";
+import type { MediaChooserLoader } from "../components/media/MediaChooserDialog";
 import { BlockEditor } from "../components/BlockEditor";
 import type { AdminBlock } from "../lib/block-factory";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
@@ -29,7 +29,7 @@ export function HomeV2ParitySpecimen() {
       });
     return () => controller.abort();
   }, []);
-  const loadMedia = useCallback<MediaPickerLoader>(
+  const loadMedia = useCallback<MediaChooserLoader>(
     async (query) => {
       const records = (input?.mediaAssets ?? []).filter(
         (asset) => !query.assetIds?.length || query.assetIds.includes(asset.id),

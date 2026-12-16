@@ -1,14 +1,14 @@
 import { expect, test, type Locator, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
 
-// The lead media path opens the "Choose lead media" chooser; image fields open the "Choose an image" picker.
+// The lead media path opens "Choose lead media"; image fields open "Choose an image".
 const pickerName = (lead: boolean) => (lead ? 'Choose lead media' : 'Choose an image');
-const cardSelector = (lead: boolean) => (lead ? '.media-chooser-grid .media-tile' : '.media-picker-card');
+const confirmName = (lead: boolean) => (lead ? 'Use as lead media' : 'Use this image');
 
 async function expectUsablePicker(root: Locator | Page, page: Page, width: number, lead = false) {
   const picker = root.getByRole('dialog', { name: pickerName(lead), exact: true });
   await expect(picker).toBeVisible();
-  const card = picker.locator(cardSelector(lead)).filter({ hasText: 'Story image' });
+  const card = picker.locator('.media-chooser-grid .media-tile').filter({ hasText: 'Story image' });
   await expect(card).toBeVisible();
   // The card is not covered by editor chrome or another layer.
   expect(await card.evaluate(element => {
@@ -23,12 +23,11 @@ async function expectUsablePicker(root: Locator | Page, page: Page, width: numbe
     expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   }
   if (width === 1280) {
-    // The modal layer sits above the editor chrome: the Preview button's point belongs to it.
+    // The modal chooser sits above the editor chrome: the Preview button's point belongs to it.
     const point = await page.getByRole('button', { name: 'Preview', exact: true }).evaluate(element => {
       const box = element.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     });
-    const layer = lead ? picker : page.locator('.media-picker-overlay');
-    expect(await layer.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), point)).toBe(true);
+    expect(await picker.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), point)).toBe(true);
   }
   return { picker, card };
 }
@@ -45,15 +44,11 @@ async function escapeFromSearch(page: Page, picker: Locator) {
   await page.keyboard.press('Escape');
 }
 
-/** In the chooser a card click selects and the footer button confirms; in the picker a card click chooses. */
+/** A click on a card selects it; the footer button confirms the choice. */
 async function chooseStoryImage(picker: Locator, lead = false) {
-  if (!lead) {
-    await picker.locator('.media-picker-card').filter({ hasText: 'Story image' }).click();
-    return;
-  }
   await picker.locator('.media-chooser-grid').getByRole('button', { name: /^Story image, image,/ }).click();
   await expect(picker.locator('.media-chooser-selected')).toHaveText('Selected: Story image');
-  await picker.getByRole('button', { name: 'Use as lead media', exact: true }).click();
+  await picker.getByRole('button', { name: confirmName(lead), exact: true }).click();
 }
 
 test('an open image picker retains search focus and DOM when Details changes modality', async ({ page }) => {
@@ -113,8 +108,7 @@ for (const role of ['heroImage', 'heroBackgroundImage']) {
     }
     const { picker } = await expectUsablePicker(pickerRoot, page, width, lead);
     await picker.getByRole('searchbox').fill('image');
-    if (lead) await escapeFromSearch(page, picker);
-    else await page.keyboard.press('Escape');
+    await escapeFromSearch(page, picker);
     await expect(picker).toHaveCount(0);
     await expect(pane).toHaveAttribute('open');
     if (lead) await expect(leadDialog).toBeVisible();
@@ -126,10 +120,8 @@ for (const role of ['heroImage', 'heroBackgroundImage']) {
     await expect(selected).toHaveValue('Story image');
     await expect(other).toHaveValue(otherValue);
     await details.getByRole('button', { name: /Change.*image/i }).click();
-    // The current image starts selected when the dialog reopens.
-    const reopened = (await expectUsablePicker(pickerRoot, page, width, lead)).card;
-    if (lead) await expect(reopened).toHaveAttribute('data-selected', 'true');
-    else await expect(reopened).toHaveAttribute('aria-pressed', 'true');
+    // The current image starts selected when the chooser reopens.
+    await expect((await expectUsablePicker(pickerRoot, page, width, lead)).card).toHaveAttribute('data-selected', 'true');
     await page.keyboard.press('Escape');
     if (lead) {
       await expect(picker).toHaveCount(0);

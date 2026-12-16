@@ -26,7 +26,7 @@ import type { AdminBlock } from "../lib/block-factory";
 import { blockHasSettings } from "../lib/block-settings";
 import type { RemovalPrompt } from "../lib/destructive-actions";
 import type { MediaCategoryDefinition } from "../lib/functions";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
 import { Button, InlineMessage, Panel } from "./ui/Primitives";
@@ -144,7 +144,7 @@ export const BlockCard = memo(function BlockCard({
   generatedHeadingLevel: number;
   index: number;
   errors?: string[];
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   mediaCategories?: readonly MediaCategoryDefinition[];
   onMediaPickerDirtyChange?: (dirty: boolean) => void;

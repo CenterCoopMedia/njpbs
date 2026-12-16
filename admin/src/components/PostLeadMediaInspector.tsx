@@ -8,7 +8,7 @@ import { useHistoryLayer } from "../lib/history-layers";
 import { mediaImageSources } from "../lib/media-image";
 import { REVEAL_EVENT } from "../lib/reveal-control";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
@@ -316,7 +316,7 @@ export function PostLeadMediaInspector({
   children,
 }: {
   record: Record<string, unknown>;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   error?: string;
   /** Present only while the lead can be edited. */

@@ -14,12 +14,12 @@ import { loadBoundHomeHeroCatalog } from "../lib/home-hero-published-catalog";
 import { loadHomeSourceSnapshot } from "../lib/home-source-snapshot";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { ComponentPhoneFrame } from "./ComponentPhonePreview";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { mediaPreviewUrl } from "../lib/media-image";
 
 type PreviewResources = {
   key: string;
-  loader?: MediaPickerLoader;
+  loader?: MediaChooserLoader;
   assets: Record<string, NonNullable<HomeHeroCard["image"]>>;
   catalog: HomeHeroCatalogItem[];
 };
@@ -34,7 +34,7 @@ export function HomeHeroLayoutPreview({
 }: {
   value: unknown;
   loadSources?: (signal: AbortSignal) => Promise<HomeSourceSnapshot>;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   backgroundAssetId?: string;
   backgroundPosition?: "center" | "top" | "bottom";
 }) {

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MediaPickerDialog } from "../src/components/MediaPickerDialog";
+import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import type { MediaAssetSummary } from "../src/lib/functions";
 import type { MediaFavoriteRef } from "../src/lib/media-favorites";
@@ -61,12 +61,15 @@ beforeEach(() => {
   }));
 });
 
-describe("MediaPickerDialog favorites", () => {
+describe("Choose an image: favorites", () => {
   it("uses one page projection and stars without selecting the image", async () => {
     const onSelect = vi.fn();
     render(<ShellProvider value={shell}>
-      <MediaPickerDialog
-        currentAssetId=""
+      <MediaChooserDialog
+        open
+        title="Choose an image"
+        confirmLabel="Use this image"
+        types={["image"]}
         loadMedia={async () => ({
           success: true,
           records: assets,
@@ -78,7 +81,7 @@ describe("MediaPickerDialog favorites", () => {
           kindCounts: { image: 2, document: 0 },
         })}
         onClose={() => undefined}
-        onSelect={onSelect}
+        onChoose={onSelect}
       />
     </ShellProvider>);
 

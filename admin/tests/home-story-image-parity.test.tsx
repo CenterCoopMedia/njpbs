@@ -6,7 +6,7 @@ import { imageAsset } from "./media-tile-fixtures";
 import { renderHomeEditorialHero } from "../../packages/content-core/src/home-editorial-render";
 import { resolveHomeHero, type HomeHeroCatalogItem, type HomeHeroConfig } from "../../packages/content-core/src/home-hero";
 import type { HomeSourceSnapshot } from "../../packages/content-core/src/home-rail-render";
-import type { MediaPickerLoader } from "../src/components/MediaPickerDialog";
+import type { MediaChooserLoader } from "../src/components/media/MediaChooserDialog";
 
 const thumbnails = [480, 960].map(width => ({ url: `https://media.njpbs.org/cms-media/news/photo/${width}.webp`, width, height: width * 9 / 16 }));
 const asset = imageAsset({ id: "photo", url: "https://media.njpbs.org/cms-media/news/photo/original.jpg", thumbnails });
@@ -25,7 +25,7 @@ describe("supporting story image parity", () => {
       { itemId: "photo", source: "cms_posts", sourceId: card.id, title: "", summary: "", href: "",
         ...(mode === "manual-image" ? { imageAssetId: asset.id } : {}) },
     ] };
-    const loadMedia: MediaPickerLoader = async () => ({ success: true, records: [asset], total: 1, allCount: 1,
+    const loadMedia: MediaChooserLoader = async () => ({ success: true, records: [asset], total: 1, allCount: 1,
       page: 1, pageCount: 1, categoryCounts: { news: 1 }, kindCounts: { image: 1 } });
     const loadRecord = async () => ({ status: "ready" as const, record: { version: 1, publiclyVisible: true, publicSourceVersion: 1,
       published: { sourceVersion: 1, metadata: { title: card.title, summary: "", slug: "photo-story", heroImage: asset.id,

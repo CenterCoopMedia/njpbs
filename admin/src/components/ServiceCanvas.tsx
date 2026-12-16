@@ -20,7 +20,7 @@ import { useLiveSchedule } from "./useLiveSchedule";
 import type { AdminBlock } from "../lib/block-factory";
 import { HomePreviewFrame } from "./HomePreviewFrame";
 import { mediaPreviewUrl } from "../lib/media-image";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { Button, InlineMessage } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { Icon, type IconName } from "./ui/Icon";
@@ -38,7 +38,7 @@ interface ServiceCanvasProps {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   renderCanvas: (frame: ReactNode, mappedIds: ReadonlySet<string>) => ReactNode;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
 }
 
 const selectionStyles = `
@@ -64,7 +64,7 @@ const selectionStyles = `
 }
 `;
 
-function useServiceAssets(blocks: PageBlock[], loadMedia?: MediaPickerLoader) {
+function useServiceAssets(blocks: PageBlock[], loadMedia?: MediaChooserLoader) {
   const ids = [
     ...new Set(
       blocks.flatMap((block) =>

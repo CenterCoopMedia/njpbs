@@ -147,7 +147,7 @@ import {
   type ScheduledPublishFailure,
 } from "../../../packages/content-core/src/content-model";
 import type { SavedContentView, SavedContentViewMutation } from "../lib/saved-content-views";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { contentStatusTone, displayContentStatus, livePublishedSourceVersion } from "../lib/content-status";
 
 const ACTIVE_DRAFT_RECONCILE_MS = 250;
@@ -463,7 +463,7 @@ interface EditorWorkspaceProps {
   loadHomeSources?: (signal: AbortSignal) => Promise<HomeSourceSnapshot>;
   // ContentTab supplies the authenticated station-image browser. Keeping it injectable
   // preserves this workspace as a direct test and design-gallery surface.
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   // The byline picker's feed (#1040). Read once per mounted workspace and shared by
   // every record form it renders, so opening five posts is one request, not five.
   // Paged: called again with the previous page's cursor until the feed is exhausted.

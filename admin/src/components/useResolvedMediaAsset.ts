@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { MediaAssetSummary } from "../lib/functions";
 import { mediaCacheIdentityRevision, mediaListRevision, subscribeMediaCacheIdentity } from "../lib/media-session-cache";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 
 const MAX_BATCH = 12; // cmsListMedia's assetIds request limit.
 const MAX_REQUESTS = 4;
@@ -24,9 +24,9 @@ interface Reads {
 }
 
 // Separate loaders can have different media authority, even for the same account.
-const loaders = new WeakMap<MediaPickerLoader, Reads>();
+const loaders = new WeakMap<MediaChooserLoader, Reads>();
 
-function schedule(loadMedia: MediaPickerLoader, reads: Reads) {
+function schedule(loadMedia: MediaChooserLoader, reads: Reads) {
   if (reads.scheduled) return;
   reads.scheduled = true;
   queueMicrotask(() => {
@@ -82,7 +82,7 @@ function schedule(loadMedia: MediaPickerLoader, reads: Reads) {
   });
 }
 
-function acquire(assetId: string, loadMedia: MediaPickerLoader, revision: number, identity: number) {
+function acquire(assetId: string, loadMedia: MediaChooserLoader, revision: number, identity: number) {
   let reads = loaders.get(loadMedia);
   if (!reads || reads.revision !== revision || reads.identity !== identity) {
     reads = { revision, identity, entries: new Map(), active: 0, scheduled: false };
@@ -145,13 +145,13 @@ function subscribeIdentity(listener: () => void) {
 
 export function useResolvedMediaAssets(
   assetIds: string[],
-  loadMedia?: MediaPickerLoader,
+  loadMedia?: MediaChooserLoader,
 ): ReadonlyMap<string, MediaAssetSummary> {
   const key = JSON.stringify([...new Set(assetIds.filter((id) => id.trim() !== ""))].sort());
   const identity = useSyncExternalStore(subscribeIdentity, mediaCacheIdentityRevision);
   const [resolved, setResolved] = useState<{
     assets: ReadonlyMap<string, MediaAssetSummary>;
-    loader: MediaPickerLoader;
+    loader: MediaChooserLoader;
     identity: number;
     key: string;
   } | null>(null);
@@ -180,6 +180,6 @@ export function useResolvedMediaAssets(
     : NO_ASSETS;
 }
 
-export function useResolvedMediaAsset(assetId: string, loadMedia?: MediaPickerLoader): MediaAssetSummary | null {
+export function useResolvedMediaAsset(assetId: string, loadMedia?: MediaChooserLoader): MediaAssetSummary | null {
   return useResolvedMediaAssets([assetId], loadMedia).get(assetId) ?? null;
 }

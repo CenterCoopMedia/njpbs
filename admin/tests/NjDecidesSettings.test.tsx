@@ -428,7 +428,8 @@ describe("NJ Decides brand settings", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Change custom logo" }));
     const picker = await screen.findByRole("dialog", { name: "Choose an image" });
-    fireEvent.click(within(picker).getByRole("button", { name: /^Replacement logoCategory/ }));
+    fireEvent.click(await within(picker).findByRole("button", { name: /^Replacement logo, image/ }));
+    fireEvent.click(within(picker).getByRole("button", { name: "Use this image" }));
     const alt = await screen.findByRole("textbox", {
       name: /^Custom logo alternative text/,
     });
@@ -483,7 +484,8 @@ describe("NJ Decides brand settings", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Choose custom logo" }));
     const picker = await screen.findByRole("dialog", { name: "Choose an image" });
-    fireEvent.click(within(picker).getByRole("button", { name: /^Custom logoCategory/ }));
+    fireEvent.click(await within(picker).findByRole("button", { name: /^Custom logo, image/ }));
+    fireEvent.click(within(picker).getByRole("button", { name: "Use this image" }));
     const alt = await screen.findByRole("textbox", {
       name: /^Custom logo alternative text/,
     });

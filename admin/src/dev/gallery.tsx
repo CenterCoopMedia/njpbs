@@ -304,7 +304,7 @@ import { cmsListMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
 import "../routes/VoiceoverLibraryRoute.css";
 import { ActivitySurface } from "../routes/ActivityRoute";
-import { MediaPickerDialog, type MediaPickerLoader } from "../components/MediaPickerDialog";
+import { MediaChooserDialog, type MediaChooserLoader } from "../components/media/MediaChooserDialog";
 import { FieldRenderer } from "../components/FieldRenderer";
 import { BlockEditor } from "../components/BlockEditor";
 import { hasServiceCanvas } from "../components/ServiceCanvas";
@@ -1177,7 +1177,7 @@ const queryGalleryMedia = async (
   };
 };
 
-const loadGalleryMedia: MediaPickerLoader = (query) => queryGalleryMedia(query);
+const loadGalleryMedia: MediaChooserLoader = (query) => queryGalleryMedia(query);
 
 // Cursor response fixtures exercise the production shared surfaces without live credentials.
 const loadIndexedGalleryMedia = async (query: MediaListQuery): Promise<ListMediaResponse> => {
@@ -2684,11 +2684,16 @@ function MediaPickerGallery({
           Choose image
         </button>
         {open ? (
-          <MediaPickerDialog
-            currentAssetId="media-garden-state"
+          <MediaChooserDialog
+            open
+            title="Choose an image"
+            confirmLabel="Use this image"
+            types={["image"]}
+            currentId="media-garden-state"
             loadMedia={loadMedia}
+            categories={GALLERY_MEDIA_CATEGORIES}
             onClose={() => setOpen(false)}
-            onSelect={() => setOpen(false)}
+            onChoose={() => {}}
           />
         ) : null}
       </div>
@@ -4893,7 +4898,7 @@ export const SHOTS: Shot[] = [
   {
     id: "media-picker",
     title: "Post editor — image picker",
-    note: "The compact station-image picker used by image and gallery blocks. An authorized Post editor can upload a local image here; selection still returns an asset id while alt text stays contextual to the Post.",
+    note: "Choose an image: the library's toolbar and cards with one choice, used by image, card and gallery blocks and image fields. Upload opens the shared upload dialog; the choice returns an asset id while alt text stays contextual to the Post.",
     render: () => <MediaPickerGallery />,
   },
   {

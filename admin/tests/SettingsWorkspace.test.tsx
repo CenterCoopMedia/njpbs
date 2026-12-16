@@ -1,24 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SettingsWorkspace } from "../src/components/SettingsWorkspace";
 import { PublicHomepageBannerSettings, type PublicHomepageBannerValues } from "../src/components/PublicHomepageBannerSettings";
 import { PublicSiteChromeSettings } from "../src/components/PublicSiteChromeSettings";
-import { NjDecidesSettings, type NjDecidesSettingsTransport } from "../src/components/NjDecidesSettings";
+import { NjDecidesSettings } from "../src/components/NjDecidesSettings";
 import { DEFAULT_NJ_DECIDES_SETTINGS, DEFAULT_PUBLIC_SITE_CHROME_SETTINGS } from "../../packages/content-core/src/cms-settings";
-import type { MediaAssetSummary, MutateSettingsResponse } from "../src/lib/functions";
-import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
-import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
-
-afterEach(() => closeUploadDialog());
-
-const editorShell: ShellData = {
-  principal: { id: "editor-1", grants: [{ role: "editor" }] },
-  user: { uid: "editor-1", email: "editor@example.org", displayName: "Editor" },
-  userDoc: null,
-  signOut: () => {},
-  getIdToken: async () => "id-token",
-};
+import type { MutateSettingsResponse } from "../src/lib/functions";
 
 const standard = { enabled: true, message: "Support public television.", linkLabel: "Make a gift", linkHref: "/support/" };
 const banner = { njDecides: false, standard, election: { enabled: true, message: "Election coverage" } };
@@ -28,22 +16,21 @@ function bannerDocument(values = banner) {
 }
 function setup({ save = vi.fn(async request => ({ success: true as const, changed: true, id: request.id,
   settings: { schemaVersion: request.id === "public-homepage-banner" ? 5 : 1, version: 5, values: request.values } })),
-  initial = "/admin/settings", values = banner, brandProps = {} as Partial<NjDecidesSettingsTransport>, shell = undefined as ShellData | undefined } = {}) {
+  initial = "/admin/settings", values = banner } = {}) {
   const loadBanner = vi.fn(async () => bannerDocument(values));
   const loadBrand = vi.fn(async () => ({ success: true as const, found: true as const, id: "nj-decides-brand", settings: { schemaVersion: 1, version: 6, values: DEFAULT_NJ_DECIDES_SETTINGS } }));
   const loadChrome = vi.fn(async () => ({ success: true as const, found: true as const, id: "public-site-chrome", settings: { schemaVersion: 1, version: 2, values: DEFAULT_PUBLIC_SITE_CHROME_SETTINGS } }));
   const publish = vi.fn(async () => { throw new Error("Publication must be explicit."); });
   const sections = [
     { id: "public-homepage-banner", label: "Homepage banner", group: "Public website" as const, content: <PublicHomepageBannerSettings load={loadBanner} save={save} publish={publish} /> },
-    { id: "nj-decides-brand", label: "NJ Decides brand", headingId: "nj-decides-settings-heading", group: "Public website" as const, content: <NjDecidesSettings load={loadBrand} save={save} publish={publish} {...brandProps} /> },
+    { id: "nj-decides-brand", label: "NJ Decides brand", headingId: "nj-decides-settings-heading", group: "Public website" as const, content: <NjDecidesSettings load={loadBrand} save={save} publish={publish} /> },
     { id: "public-site-chrome", label: "Header newsletter", group: "Public website" as const, content: <PublicSiteChromeSettings load={loadChrome} save={save} publish={publish} /> },
   ];
   const router = createMemoryRouter([
     { path: "/admin/settings", element: <SettingsWorkspace sections={sections} /> },
     { path: "/admin/settings/costs", element: <p>Costs destination</p> },
   ], { initialEntries: [initial] });
-  const routes = <RouterProvider router={router} />;
-  const view = render(shell ? <ShellProvider value={shell}>{routes}</ShellProvider> : routes);
+  const view = render(<RouterProvider router={router} />);
   return { ...view, router, save, publish, loadBanner, loadBrand, loadChrome };
 }
 function choose(name: string | RegExp) { fireEvent.click(within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name })); }
@@ -220,35 +207,6 @@ describe("Settings workspace state release gate", () => {
       fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
       expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Finish before leaving");
     }
-  });
-
-  it("keeps a logo uploaded through the shared dialog within the retained brand host and exit guard", async () => {
-    const logo: MediaAssetSummary = {
-      id: "asset-election-logo", name: "Election logo", originalName: "election.png", category: "general", categories: ["general"],
-      tags: [], description: null, altText: "NJ Decides logo", license: "NJ PBS owned", credit: null, mimeType: "image/png",
-      kind: "image", sizeBytes: 2_048, width: 600, height: 200, url: "https://media.njpbs.org/election.png", lifecycle: "active",
-      version: 1, etag: '"media.ZWxlY3Rpb24.1"', createdAt: "2026-10-28T12:00:00.000Z", createdBy: "editor-1",
-      updatedAt: "2026-10-28T12:00:00.000Z", updatedBy: "editor-1",
-    };
-    const api = setup({ initial: "/admin/settings?section=nj-decides-brand", shell: editorShell, brandProps: {
-      loadMedia: async () => ({ success: true, records: [logo], total: 1, allCount: 1, page: 1, pageCount: 1, categoryCounts: {}, kindCounts: {} }),
-      mediaCategories: [{ id: "general", label: "General", description: "", order: 1, active: true, reserved: true, version: 1, etag: "fixture", canUpload: true, canManage: false, createdAt: null, createdBy: null, updatedAt: null, updatedBy: null }],
-    } });
-    fireEvent.click(await screen.findByRole("button", { name: "Choose custom logo" }));
-    const picker = await screen.findByRole("dialog", { name: "Choose an image" });
-    const host = picker.closest('[data-settings-section="nj-decides-brand"]');
-    fireEvent.click(within(picker).getByRole("button", { name: "Upload image" }));
-    const request = uploadDialogRequest();
-    expect(request?.caller?.scope).toBe("image");
-    act(() => (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([logo], { reused: [] }));
-    await waitFor(() => expect(screen.getByRole("button", { name: /NJ Decides brand.*Unsaved changes/ })).toBeInTheDocument());
-    await act(async () => { await api.router.navigate("/admin/settings?section=public-homepage-banner"); });
-    expect(host).toHaveAttribute("hidden");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await act(async () => { await api.router.navigate("/admin/settings/costs"); });
-    expect(await screen.findByRole("dialog")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    expect(api.save).not.toHaveBeenCalled();
   });
 
   it("restores focus to a collapsed schedule summary when returning to the banner", async () => {
