@@ -23,7 +23,7 @@ function Harness({ initial, locked = false, onCommit = () => {}, onDirty, load =
   const [record, setRecord] = useState(initial);
   const change = (leadMedia: unknown) => { onCommit(leadMedia); setRecord({ ...record, leadMedia }); };
   return <>
-    <PostLeadMediaInspector record={record} loadMedia={load as never} onDirtyChange={onDirty}
+    <PostLeadMediaInspector record={record} loadMedia={load as never} onDirtyChange={onDirty} fieldId="lead"
       onRemove={locked ? undefined : () => change(null)} onChange={locked ? undefined : change}>
       {locked ? () => <span>Read-only review</span> : editor}
     </PostLeadMediaInspector>
@@ -114,6 +114,8 @@ describe("Crop and alt text dialog (#1490, F-35)", () => {
     await screen.findByText("Library image · The boardwalk");
     fireEvent.click(screen.getByRole("button", { name: "Crop and alt text…" }));
     const dialog = within(crop());
+    // Opened from the sidebar, the dialog starts on the crop; only a validation link starts on alt text.
+    expect(dialog.getByRole("radio", { name: "Library focal point" })).toHaveFocus();
     const alt = dialog.getByRole("textbox", { name: "Lead image alt text" });
     expect(alt).toHaveValue("The boardwalk at dawn");
     fireEvent.change(alt, { target: { value: "Runners on the boardwalk" } });

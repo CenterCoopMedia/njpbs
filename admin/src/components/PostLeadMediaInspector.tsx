@@ -117,7 +117,10 @@ function useCropDraft(
     if (!text(data.alt).trim() && data.altDecorative !== true && libraryAlt) data.alt = libraryAlt;
     return { ...stored, data };
   };
-  const openCrop = () => {
+  // The dialog opens on the crop; a validation link opens it on the field it is about.
+  const [focusField, setFocusField] = useState<"crop" | "alt">("crop");
+  const openCrop = (focus: "crop" | "alt" = "crop") => {
+    setFocusField(focus);
     const next = freshDraft();
     setDraft(next);
     setBaseline(next);
@@ -178,6 +181,7 @@ function useCropDraft(
     confirmDiscard,
     setConfirmDiscard,
     openCrop,
+    focusField,
     closeCrop,
     cancelCrop,
     apply,
@@ -248,7 +252,7 @@ function LeadCropDialog({
       open={crop.cropOpen}
       onClose={crop.cancelCrop}
       title="Crop and alt text for this post"
-      focusTargetId={fieldId ? `${fieldId}-alt` : undefined}
+      focusTargetId={fieldId ? `${fieldId}-${crop.focusField}` : undefined}
       className="post-lead-dialog post-lead-dialog--crop"
       footerNote={null}
       closeLabel="Cancel"
@@ -363,7 +367,7 @@ export function PostLeadMediaInspector({
   const reveal = useRef<(event: Event) => void>(() => {});
   reveal.current = (event) => {
     const crop = event.target instanceof Element && event.target.classList.contains("post-lead-dialog--crop");
-    flushSync(() => (crop ? openCrop() : openSource(false)));
+    flushSync(() => (crop ? openCrop("alt") : openSource(false)));
   };
   useEffect(() => {
     const element = section.current;
@@ -434,7 +438,7 @@ export function PostLeadMediaInspector({
           {!editable ? "View lead media" : empty ? "Choose lead media" : "Change"}
         </Button>
         {editable && hasImage ? (
-          <Button ref={cropButton} size="compact" onClick={openCrop}>
+          <Button ref={cropButton} size="compact" onClick={() => openCrop()}>
             Crop and alt text…
           </Button>
         ) : null}

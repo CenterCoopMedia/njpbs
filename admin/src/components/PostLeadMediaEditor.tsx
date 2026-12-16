@@ -216,6 +216,7 @@ export function PostLeadMediaEditor({
   );
   const placementField = (aside?: ReactNode) => (
     <LeadImagePlacementField
+      focusId={`${fieldId}-crop`}
       assetId={string(data.assetId)}
       value={data.placement}
       loadMedia={media.loadMedia}

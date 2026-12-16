@@ -246,6 +246,7 @@ export function LeadImagePlacementField({
   topics = [],
   disabled = false,
   aside,
+  focusId,
 }: {
   assetId: string;
   value: unknown;
@@ -257,6 +258,8 @@ export function LeadImagePlacementField({
   disabled?: boolean;
   /** Fields drawn beside the crop stage, under the crop source (the post crop dialog). */
   aside?: ReactNode;
+  /** The id the crop's first control takes, so its dialog can open on the crop. */
+  focusId?: string;
 }) {
   const asset = useResolvedMediaAsset(assetId, loadMedia);
   const placement = isLeadImagePlacement(value) ? value : undefined;
@@ -361,6 +364,7 @@ export function LeadImagePlacementField({
       <div className="lead-image-placement__side">
         {source === "fit" ? null : (
           <SegmentedControl
+            id={focusId}
             label="Crop source"
             value={source}
             onChange={chooseSource}
@@ -373,6 +377,7 @@ export function LeadImagePlacementField({
         )}
         <p className="field-hint">{CROP_SOURCE_HINTS[source]}</p>
         <Checkbox
+          id={source === "fit" ? focusId : undefined}
           label="Show the whole image (charts and graphics)"
           checked={source === "fit"}
           disabled={disabled}
@@ -384,9 +389,9 @@ export function LeadImagePlacementField({
             onChange={(background) => onChange({ mode: "fit", background })}
           />
         ) : null}
-        {aside}
       </div>
       <div className="lead-image-placement__stage">{stage}</div>
+      {aside ? <div className="lead-image-placement__aside">{aside}</div> : null}
     </fieldset>
   );
 }
