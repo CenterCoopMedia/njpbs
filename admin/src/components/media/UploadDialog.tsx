@@ -164,10 +164,24 @@ export function UploadDialogFrame({ children, onCancel }: { children: ReactNode;
     if (element && !element.open) element.showModal?.();
     return () => {
       element?.close?.();
-      // A trigger that went away while the dialog was open (a tray row's Review details, once its
-      // upload ended) hands focus to the page's Upload control instead.
-      if (trigger?.isConnected) trigger.focus();
-      else document.querySelector<HTMLElement>('button[aria-label="Upload media"]:not(:disabled)')?.focus();
+      // A trigger that went away while the dialog was open (a tray row's Review details) hands focus
+      // to the page's Upload control. A workspace without one gets the shell's: the Uploads tray,
+      // which shows its rows again once the dialog lets go of them, or else the main content.
+      if (trigger?.isConnected) {
+        trigger.focus();
+        return;
+      }
+      const upload = document.querySelector<HTMLElement>('button[aria-label="Upload media"]:not(:disabled)');
+      if (upload) {
+        upload.focus();
+        return;
+      }
+      window.setTimeout(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        (
+          document.querySelector<HTMLElement>(".media-upload-tray") ?? document.querySelector<HTMLElement>("main")
+        )?.focus();
+      }, 0);
     };
   }, []);
   return (
@@ -496,15 +510,22 @@ export function UploadDialogBody({
   // details makes it ready again.
   const libraryFailed = libraryItems.some((item) => item.status === "failed");
   useEffect(() => {
-    if (!started || libraryWaiting) return;
-    // A caller's dialog stays open while its batch runs; once the batch stops with a failure,
-    // Start works again for the edited file.
-    if (libraryFailed && !(caller && working)) {
+    if (!started) return;
+    const reset = () => {
       starting.current = false;
       setStarted(false);
+    };
+    // A caller's dialog stays open while its batch runs. Once the batch has stopped with a failure,
+    // Start works again, also when a stopped batch left files it never reached.
+    if (caller) {
+      if (libraryFailed && !working) reset();
       return;
     }
-    if (caller) return;
+    if (libraryWaiting) return;
+    if (libraryFailed) {
+      reset();
+      return;
+    }
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
