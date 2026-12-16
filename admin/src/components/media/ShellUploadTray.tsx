@@ -138,6 +138,10 @@ export function ShellUploadTray() {
     ...(row.status !== "uploading" && row.status !== "pending"
       ? { onClear: () => clearUploadRow(row.owner, row.id) }
       : {}),
+    // A row that did not upload drops its kept file too, so it reads Remove, as in the design.
+    ...(row.status === "failed" || row.status === "cancelled"
+      ? { clearText: "Remove", clearLabel: `Remove ${row.name}` }
+      : {}),
     // Retry opens the upload dialog with the file and the details staff entered for it.
     ...(row.retryIn && (row.status === "failed" || row.status === "cancelled")
       ? {

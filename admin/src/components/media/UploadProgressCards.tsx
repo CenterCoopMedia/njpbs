@@ -7,7 +7,7 @@ import "./UploadProgressCards.css";
 export interface UploadProgressCard {
   id: string;
   name: string;
-  kind: "image" | "video" | "audio";
+  kind: "image" | "document" | "video" | "audio";
   /** Whole percent sent; absent when the upload reports no byte progress. */
   percent?: number;
   waiting?: boolean;
@@ -54,7 +54,7 @@ export function UploadProgressCards({ cards }: { cards: readonly UploadProgressC
             </div>
             <div aria-hidden="true" className="media-tile-thumb">
               <span className="media-tile-placeholder">
-                <Icon name={card.kind === "video" ? "video" : card.kind === "audio" ? "microphone" : "image"} />
+                <Icon name={CARD_ICONS[card.kind]} />
               </span>
             </div>
           </div>
@@ -64,6 +64,7 @@ export function UploadProgressCards({ cards }: { cards: readonly UploadProgressC
   );
 }
 
+const CARD_ICONS = { image: "image", document: "file", video: "video", audio: "microphone" } as const;
 const BEFORE_MOUNT = Symbol("before mount");
 
 /**
@@ -123,18 +124,11 @@ export function useVideoUploadCards(sourceId: string, list: unknown): readonly U
  * Library uploads report no byte progress.
  */
 export function useLibraryUploadCards(tab: "images" | "audio", list: unknown): readonly UploadProgressCard[] {
-  const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
+  const all = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
+  const rows = all.filter((row) => row.kind && (row.kind === "audio") === (tab === "audio"));
   const key = (row: { owner: string; id: string }) => `${row.owner}:${row.id}`;
-  const held = useHeldUntilListChanges(
-    rows.filter((row) => row.tab === tab && row.status === "succeeded").map(key),
-    list,
-  );
+  const held = useHeldUntilListChanges(rows.filter((row) => row.status === "succeeded").map(key), list);
   return rows
-    .filter((row) => row.tab === tab && (row.status === "uploading" || (row.status === "succeeded" && held(key(row)))))
-    .map((row) => ({
-      id: key(row),
-      name: row.name,
-      kind: tab === "audio" ? "audio" : "image",
-      done: row.status === "succeeded",
-    }));
+    .filter((row) => row.status === "uploading" || (row.status === "succeeded" && held(key(row))))
+    .map((row) => ({ id: key(row), name: row.name, kind: row.kind!, done: row.status === "succeeded" }));
 }

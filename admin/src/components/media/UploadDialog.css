@@ -15,6 +15,13 @@
   color: var(--cms-ink);
 }
 
+/* Forced colors drop the shadow, so the dialog draws its edge in the system color. */
+@media (forced-colors: active) {
+  .upload-dialog {
+    border: var(--cms-border-width) solid CanvasText;
+  }
+}
+
 .upload-dialog::backdrop {
   background: var(--cms-scrim);
 }
@@ -215,11 +222,17 @@
   gap: var(--cms-space-3);
 }
 
-.upload-dialog-details-head img {
+.upload-dialog-details-head img,
+.upload-dialog-preview-slot {
+  flex: none;
   width: 4rem;
   height: 3rem;
   object-fit: cover;
   border-radius: var(--cms-radius-panel);
+}
+
+.upload-dialog-preview-slot {
+  background: var(--cms-surface-muted);
 }
 
 .upload-dialog-empty {

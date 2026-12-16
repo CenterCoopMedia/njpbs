@@ -125,6 +125,8 @@ describe("ShellUploadTray", () => {
       updateUploadRow(owner, "c", { status: "failed", message: "The network dropped." });
       keepFailedUpload(owner, "c", file, { name: "Dock at noon" });
     });
+    // A row that did not upload offers Remove, which also drops its kept file.
+    expect(await screen.findByRole("button", { name: "Remove dock.jpg" })).toHaveTextContent("Remove");
     fireEvent.click(await screen.findByRole("button", { name: "Retry dock.jpg" }));
     // The dialog opens over the current screen with the file and its details.
     expect(router.state.location.pathname).toBe("/content");

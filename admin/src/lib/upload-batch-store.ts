@@ -18,8 +18,8 @@ export interface UploadBatchRow {
   status: UploadBatchRowStatus;
   message?: string;
   asset: MediaAssetSummary | null;
-  /** The Media tab the file goes to; its grid shows the file while it sends. */
-  tab?: "images" | "audio";
+  /** What the file is. Audio goes to the Audio tab, the rest to Images; that grid shows it while it sends. */
+  kind?: "image" | "document" | "audio";
   /** A closed form kept the file and its details: the Media tab whose form takes a retry. */
   retryIn?: "images" | "audio";
 }
@@ -30,7 +30,7 @@ export interface UploadBatchQueueRow {
   status: Exclude<UploadBatchRowStatus, "cancelled">;
   message?: string;
   asset: MediaAssetSummary | null;
-  tab?: "images" | "audio";
+  kind?: "image" | "document" | "audio";
 }
 
 interface OwnerState {

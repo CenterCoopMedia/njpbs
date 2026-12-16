@@ -65,7 +65,8 @@ interface FileRow {
   meta: string;
   error?: string;
   selection: Selection;
-  onRemove: () => void;
+  /** Absent while a chosen video waits for the video queue; the row cannot be removed until then. */
+  onRemove?: () => void;
 }
 
 const VIDEO_LIBRARY_ID = "video-library";
@@ -83,7 +84,6 @@ function plural(count: number, noun: string) {
 
 /** The dialog the shell opens. It finds the video library and the upload categories first. */
 export default function UploadDialog({ request }: { request: UploadDialogRequest }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const { user, principal } = useShell();
   const { getIdToken } = useAuth();
   const { state: categoryRegistry } = useMediaCategories();
@@ -92,15 +92,6 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
   const [videoSource, setVideoSource] = useState<{ id: string } | "loading" | "unavailable">(
     !takesVideo ? "unavailable" : request.videoSourceId ? { id: request.videoSourceId } : "loading",
   );
-  useEffect(() => {
-    const element = dialog.current;
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (element && !element.open) element.showModal?.();
-    return () => {
-      element?.close?.();
-      if (trigger?.isConnected) trigger.focus();
-    };
-  }, []);
   useEffect(() => {
     if (videoSource !== "loading") return;
     let alive = true;
@@ -148,6 +139,21 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
       />
     );
   }
+  return <UploadDialogFrame onCancel={() => requestClose()}>{body}</UploadDialogFrame>;
+}
+
+/** The modal frame. Focus returns to the control that opened it. */
+export function UploadDialogFrame({ children, onCancel }: { children: ReactNode; onCancel: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (element && !element.open) element.showModal?.();
+    return () => {
+      element?.close?.();
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, []);
   return (
     <dialog
       ref={dialog}
@@ -155,17 +161,17 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
       aria-labelledby="upload-dialog-title"
       onCancel={(event) => {
         event.preventDefault();
-        requestClose();
+        onCancel();
       }}
       // The dialog is in the shell, but React still bubbles its events to the page's handlers.
       onKeyDown={(event) => event.stopPropagation()}
     >
-      {body}
+      {children}
     </dialog>
   );
 }
 
-function UploadDialogBody({
+export function UploadDialogBody({
   caller,
   categories,
   canOpenRecycleBin,
@@ -231,6 +237,7 @@ function UploadDialogBody({
       : undefined,
   );
   const router = useSyncExternalStore(subscribeUploadRouter, uploadRouterSnapshot);
+  const waiting = useWaitingFiles(router, library.intakeErrors, video.snapshot.transfers, emptyVideos);
 
   // The router hands chosen and dropped files to the dialog. Files chosen before a queue is ready
   // wait in the router.
@@ -249,6 +256,7 @@ function UploadDialogBody({
           return;
         }
         setSelection(null);
+        waiting.holdLibrary(files);
         libraryRef.current.addFiles(files);
       }),
     [libraryAllowed],
@@ -262,11 +270,14 @@ function UploadDialogBody({
       const empty = picked.filter((file) => file.size === 0);
       if (empty.length) setEmptyVideos((names) => [...names, ...empty.map((file) => file.name)]);
       const files = picked.filter((file) => file.size > 0);
+      const before = queue.getSnapshot().transfers;
       try {
         if (files.length) queue.addRoutedFiles(files, initialBatch);
       } finally {
         initialBatch = false;
       }
+      // A refused batch (the list is full) adds no rows, so nothing is held for it.
+      waiting.holdVideos([...empty, ...(queue.getSnapshot().transfers !== before ? files : [])]);
     });
   }, [ownsQueue, queue]);
   // With no video library, videos are refused in plain words instead of waiting.
@@ -278,6 +289,8 @@ function UploadDialogBody({
 
   const libraryItems = library.items.filter((item) => item.file && item.status !== "succeeded");
   const videoRows = video.prepared;
+  const waitingVideos = videoSourceId ? waiting.videos : [];
+  const waitingLibrary = libraryAllowed ? waiting.library : [];
   const rejected: FileRow[] = [
     ...router.rejected.map((name, index) => ({
       key: `rejected-${index}-${name}`,
@@ -312,6 +325,16 @@ function UploadDialogBody({
       selection: null,
       onRemove: () => setEmptyVideos((names) => names.filter((_, other) => other !== index)),
     })),
+    ...waitingVideos
+      .filter((file) => file.size === 0)
+      .map((file, index) => ({
+        key: `waiting-empty-${index}-${file.name}`,
+        name: file.name,
+        icon: "info" as const,
+        meta: "",
+        error: EMPTY_FILE_MESSAGE,
+        selection: null,
+      })),
   ];
   const rows: FileRow[] = [
     ...videoRows.map((row) => ({
@@ -323,6 +346,15 @@ function UploadDialogBody({
       selection: { kind: "video" as const, id: row.id },
       onRemove: () => queue?.startCancel(row),
     })),
+    ...waitingVideos
+      .filter((file) => file.size > 0)
+      .map((file, index) => ({
+        key: `waiting-video-${index}-${file.name}`,
+        name: file.name,
+        icon: "video" as const,
+        meta: `Video · ${formatVideoBytes(file.size)} · goes to Videos`,
+        selection: null,
+      })),
     ...libraryItems.map((item) => {
       const kind = libraryFileKind(item.file!);
       return {
@@ -333,6 +365,16 @@ function UploadDialogBody({
         error: item.status === "failed" ? (item.error ?? undefined) : undefined,
         selection: { kind: "library" as const, id: item.id },
         onRemove: () => library.removeItem(item.id),
+      };
+    }),
+    ...waitingLibrary.map((file, index) => {
+      const kind = libraryFileKind(file);
+      return {
+        key: `waiting-library-${index}-${file.name}`,
+        name: file.name,
+        icon: kind.icon,
+        meta: `${kind.label} · ${formatVideoBytes(file.size)} · goes to ${kind.destination}`,
+        selection: null,
       };
     }),
     ...rejected,
@@ -492,14 +534,16 @@ function UploadDialogBody({
                   ) : (
                     <span className="upload-dialog-file">
                       <strong>{row.name}</strong>
-                      <span className="upload-dialog-error">{row.error}</span>
+                      <span className={row.error ? "upload-dialog-error" : "upload-dialog-hint"}>
+                        {row.error ?? row.meta}
+                      </span>
                     </span>
                   )}
                   <Button
                     variant="ghost"
                     className="upload-dialog-remove"
                     aria-label={`Remove ${row.name}`}
-                    disabled={working}
+                    disabled={working || !row.onRemove}
                     onClick={row.onRemove}
                   >
                     <Icon name="close" />
@@ -621,6 +665,48 @@ function useVideoIntake(
     (row) => !row.session && row.startRequested === false && !row.queued && queue?.hasFile(row.id),
   );
   return { queue, snapshot, prepared };
+}
+
+/**
+ * Files chosen before their queue is ready wait in the router; their rows show in place at once,
+ * so the list does not move when a queue takes them (on a slow connection, seconds later). The
+ * router's change can also render a frame before the queue's own state lists the files it took,
+ * so a taken file keeps its row until that state renders: the library's intake errors (addFiles
+ * always replaces them), the video queue's rows, or the empty-video list.
+ */
+function useWaitingFiles(
+  router: ReturnType<typeof uploadRouterSnapshot>,
+  intakeErrors: unknown,
+  transfers: unknown,
+  emptyVideos: unknown,
+) {
+  const library = useRef<{ files: readonly File[]; since: unknown } | null>(null);
+  const videos = useRef<{ files: readonly File[]; transfers: unknown; empty: unknown } | null>(null);
+  const latest = useRef({ intakeErrors, transfers, emptyVideos });
+  latest.current = { intakeErrors, transfers, emptyVideos };
+  if (library.current && library.current.since !== intakeErrors) library.current = null;
+  if (videos.current) {
+    const held = videos.current;
+    const kept = held.files.filter((file) =>
+      file.size === 0 ? held.empty === emptyVideos : held.transfers === transfers,
+    );
+    videos.current = kept.length ? { ...held, files: kept } : null;
+  }
+  return {
+    library: [...router.library, ...(library.current?.files ?? [])],
+    videos: [...router.video, ...(videos.current?.files ?? [])],
+    holdLibrary: (files: readonly File[]) => {
+      library.current = { files: [...(library.current?.files ?? []), ...files], since: latest.current.intakeErrors };
+    },
+    holdVideos: (files: readonly File[]) => {
+      if (!files.length) return;
+      videos.current = {
+        files: [...(videos.current?.files ?? []), ...files],
+        transfers: latest.current.transfers,
+        empty: latest.current.emptyVideos,
+      };
+    },
+  };
 }
 
 /** "Same details for every file": fills what each file leaves blank. */
@@ -855,7 +941,12 @@ function LibraryDetails({
   return (
     <>
       <div className="upload-dialog-details-head">
-        {library.previewUrl ? <img src={library.previewUrl} alt="" /> : null}
+        {/* An image's preview box holds its place until the preview is ready, so the details do not move. */}
+        {library.previewUrl ? (
+          <img src={library.previewUrl} alt="" />
+        ) : file.type.startsWith("image/") ? (
+          <span aria-hidden="true" className="upload-dialog-preview-slot" />
+        ) : null}
         <h3>{file.name}</h3>
       </div>
       <fieldset className="upload-dialog-grid" disabled={disabled}>
