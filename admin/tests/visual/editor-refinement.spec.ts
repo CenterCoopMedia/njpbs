@@ -61,7 +61,7 @@ test("Post summaries reveal canonical image controls and preserve independent im
   await header.locator('summary').click(); await header.locator('summary').click();
   expect(await background.evaluate(element => (window as any).__headerField === element)).toBe(true);
   await page.getByRole('button', { name: 'Choose lead media', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: /Choose.*image/i })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Choose lead media', exact: true })).toBeVisible();
 });
 
 test("Arrange exposes the real cross-column mover without replacing TipTap or its history", async ({ page }) => {

@@ -69,6 +69,14 @@ function useVideoFixture() {
             expiresAt: "2099-01-01T00:00:00.000Z",
           })),
         });
+      // Favorites answer with nothing starred, so the specimen shows no favorites error.
+      if (String(input).endsWith("cmsListMediaFavorites")) {
+        const request = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { refs?: unknown[] };
+        return galleryJsonResponse({
+          success: true,
+          states: (request.refs ?? []).map((ref) => ({ ref, favorite: false })),
+        });
+      }
       return original(input, init);
     };
   });
