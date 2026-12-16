@@ -1099,6 +1099,17 @@ export function MediaLibrarySurface({
     setShowUpload(false);
   }
 
+  // The upload panel hides on a click outside it in the capture phase, and React applies that
+  // before the card's own click. The card still treats that click as one made with the panel open.
+  const uploadDismissedByClick = useRef(false);
+  function dismissUpload() {
+    uploadDismissedByClick.current = true;
+    window.setTimeout(() => {
+      uploadDismissedByClick.current = false;
+    }, 0);
+    hideUpload();
+  }
+
   function requestCloseUpload() {
     if (uploadQueue.some((item) => item.status === "uploading")) {
       hideUpload();
@@ -1157,7 +1168,7 @@ export function MediaLibrarySurface({
     if (bulkSession) return;
     // #1490: a photo opens in the same full viewer frame as a video. A card menu's Delete still
     // opens the details inspector at its confirmation.
-    if (!inspector && !audioLibrary && asset.kind === "image" && !showUpload) {
+    if (!inspector && !audioLibrary && asset.kind === "image" && !showUpload && !uploadDismissedByClick.current) {
       openFullSize(asset);
       return;
     }
@@ -1963,7 +1974,7 @@ export function MediaLibrarySurface({
             focusReturn={uploadOpener.current}
             heading={audioLibrary ? "Upload audio" : "Upload images and documents"}
             onFocusFallback={() => setUploadFocusRequest((value) => value + 1)}
-            onDismiss={hideUpload}
+            onDismiss={dismissUpload}
             onRequestClose={requestCloseUpload}
             open={showUpload}
           >
