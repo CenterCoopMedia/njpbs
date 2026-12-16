@@ -111,7 +111,8 @@ interface FieldRendererProps {
   defaultUploadCategory?: string;
   canUploadCategory?: (category: string) => boolean;
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
-  assetPicker?: { open: boolean; onOpenChange: (open: boolean) => void };
+  /** A controlled picker. `external`: the caller renders its own chooser and applies the choice. */
+  assetPicker?: { open: boolean; onOpenChange: (open: boolean) => void; external?: boolean };
   onAssetSelect?: (asset: MediaAssetSummary | null) => void;
   suggestion?: string;
   onUseSuggestion?: () => void;
@@ -499,7 +500,7 @@ function AssetField({
           </div>
         </div>
       </div>
-      {pickerOpen ? (
+      {pickerOpen && !assetPicker?.external ? (
         <MediaPickerDialog
           destination={field.label}
           currentAssetId={assetId}

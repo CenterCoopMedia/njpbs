@@ -16,6 +16,17 @@ type GetIdToken = () => Promise<string>;
 
 export { videoRightsWarning };
 
+/** The block data after staff choose a library video: the block keeps its own title, else takes the name. */
+export function chosenVideoData(data: Record<string, unknown>, asset: { id: string; name: string }) {
+  // A source name may be longer than a block title allows, so the default is cut to fit.
+  const title =
+    typeof data.title === "string" && data.title.trim()
+      ? data.title
+      : asset.name.trim().slice(0, VIDEO_BLOCK_LIMITS.title);
+  const { public: _server, ...rest } = data;
+  return { ...rest, sourceId: VIDEO_BLOCK_SOURCE_ID, assetId: asset.id, title };
+}
+
 export function VideoBlockEditor({
   block,
   readOnly = false,
@@ -23,6 +34,7 @@ export function VideoBlockEditor({
   allowCaptionName = false,
   onChange,
   onMediaPickerDirtyChange,
+  onChooseVideo,
 }: {
   block: AdminBlock;
   readOnly?: boolean;
@@ -30,6 +42,8 @@ export function VideoBlockEditor({
   allowCaptionName?: boolean;
   onChange: (value: Record<string, unknown>) => void;
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
+  /** Opens the caller's chooser instead of this block's own (lead media chooses images and videos). */
+  onChooseVideo?: () => void;
 }) {
   const shell = useOptionalShell();
   const getIdToken = shell?.getIdToken;
@@ -83,7 +97,7 @@ export function VideoBlockEditor({
         <Button
           disabled={readOnly || !getIdToken}
           aria-describedby={unavailableReason ? unavailableReasonId : undefined}
-          onClick={() => setPickerOpen(true)}
+          onClick={() => (onChooseVideo ? onChooseVideo() : setPickerOpen(true))}
         >
           {assetId ? "Choose a different video" : "Choose a video"}
         </Button>
@@ -150,7 +164,7 @@ export function VideoBlockEditor({
         <p role="alert">Choose a video to complete this block.</p>
       ) : null}
       <MediaChooserDialog
-        open={pickerOpen}
+        open={pickerOpen && !onChooseVideo}
         title="Choose a video"
         confirmLabel="Use this video"
         types={["video"]}
@@ -159,13 +173,7 @@ export function VideoBlockEditor({
           if (readOnly) return;
           setPreview(null);
           setPicks((previous) => previous + 1);
-          // A source name may be longer than a block title allows, so the default is cut to fit.
-          const title =
-            typeof block.data.title === "string" && block.data.title.trim()
-              ? block.data.title
-              : asset.name.trim().slice(0, VIDEO_BLOCK_LIMITS.title);
-          const { public: _server, ...rest } = block.data;
-          onChange({ ...rest, sourceId: VIDEO_BLOCK_SOURCE_ID, assetId: asset.id, title });
+          onChange(chosenVideoData(block.data, asset));
         }}
       />
     </section>

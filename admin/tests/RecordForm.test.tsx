@@ -1039,6 +1039,7 @@ describe("RecordForm", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: /^Garden State newsroom/ }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
 
     expect(screen.getByText(/Suggestion: A reporter at the NJ PBS newsroom desk/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Use suggestion" }));
@@ -1093,6 +1094,7 @@ describe("RecordForm", () => {
       loadMedia={vi.fn(async () => pickerResult)} onSave={onSave} canSave allowIncomplete />);
     fireEvent.click(screen.getByRole("button", { name: "Change lead image" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Garden State newsroom/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
     const expected = initialAsset === "asset-garden" ? "Photo: NJ PBS" : "";
     expect(screen.getByRole("textbox", { name: "Lead image caption" })).toHaveValue(expected);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

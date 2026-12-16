@@ -337,11 +337,13 @@ export function PostLeadMediaInspector({
   const cropButton = useRef<HTMLButtonElement>(null);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  // Choosing an image from the empty state finishes in one action and returns to the sidebar.
-  // The picker opens after the dialog so the dialog's own focus step does not take the search field.
+  // Choosing an image or a library video from the empty state finishes in one action and returns
+  // to the sidebar. The chooser opens after the dialog so the dialog's own focus step does not take
+  // the search field.
   const [pickFlow, setPickFlow] = useState<"none" | "requested" | "open">("none");
   const libraryAlt = lead?.kind !== "image" ? "" : image ? text(image.altText).trim() : null;
   const hasImage = stored?.kind === "image" && !!text(storedData.assetId);
+  const hasLibraryMedia = (stored?.kind === "image" || stored?.kind === "library-video") && !!text(storedData.assetId);
   const crop = useCropDraft(
     stored,
     lead?.kind === "image" ? image : null,
@@ -394,13 +396,13 @@ export function PostLeadMediaInspector({
     if (pickFlow === "requested") {
       setPickerOpen(true);
       setPickFlow("open");
-    } else if (pickFlow === "open" && hasImage) closeSource();
+    } else if (pickFlow === "open" && hasLibraryMedia) closeSource();
     else if (pickFlow === "open" && !pickerOpen) {
       // A canceled picker leaves the dialog on its type choice, so a video can be chosen instead.
       setPickFlow("none");
       section.current?.querySelector<HTMLElement>(".post-lead-dialog--source select")?.focus();
     }
-  }, [hasImage, pickFlow, pickerOpen, sourceOpen]);
+  }, [hasLibraryMedia, pickFlow, pickerOpen, sourceOpen]);
   // A lead that stops being an image (Change, Remove, undo) has no crop to edit.
   useEffect(() => {
     if (cropOpen && !hasImage) closeCrop();

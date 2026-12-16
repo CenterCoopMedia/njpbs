@@ -81,6 +81,23 @@ describe("Post lead media authoring (#3582)", () => {
     expect(await screen.findByLabelText("Preview: The boardwalk today")).toHaveAttribute("controls");
   });
 
+  it("chooses a lead video in Choose lead media, on Videos, keeping this post's caption and poster", async () => {
+    const other = { id: "video-two", sourceId: "video-library", name: "Harbor at noon", tags: [], license: "owned",
+      rightsStatus: "complete", viewingCopy: { state: "ready", durationSeconds: 30 } };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => String(url).endsWith("cmsListSourceMedia")
+      ? { success: true, records: [other], nextCursor: null, hasMore: false, total: 1 }
+      : { success: true, records: [], states: [] } })));
+    const shell = { principal: { id: "editor", grants: [{ role: "editor" }] }, getIdToken: async () => "fixture-token", user: { uid: "" }, userDoc: null, signOut: vi.fn() } as unknown as ShellData;
+    render(<ShellProvider value={shell}><Editor initial={{ ...legacy, leadMedia: { ...leadVideo, posterAssetId: "poster-1" } }} /></ShellProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Choose a different video" }));
+    expect(screen.getByRole("radio", { name: "Videos" })).toBeChecked();
+    fireEvent.click(await screen.findByRole("button", { name: /^Harbor at noon, video/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
+    expect(record().leadMedia).toEqual({ kind: "library-video", posterAssetId: "poster-1",
+      data: { sourceId: "video-library", assetId: "video-two", title: "Harbor at noon", caption: "The boardwalk today" } });
+    expect(screen.queryByRole("dialog", { name: "Choose lead media" })).toBeNull();
+  });
+
   it("explains an unavailable library picker beside its disabled action", () => {
     render(<Editor initial={{ ...legacy, leadMedia: leadVideo }} />);
     expect(screen.getByRole("button", { name: "Choose a different video" })).toBeDisabled();
