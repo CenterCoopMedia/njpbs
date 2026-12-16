@@ -371,14 +371,17 @@ describe("recycle bin", () => {
     bins({ images: [asset("photo", 1), asset("other", 2)] });
     open();
     const restoreOther = await screen.findByRole("button", { name: "Restore other" });
+    // The first reload read answers with the bin as it was before the photo's restore committed.
     let release = () => {};
-    mocks.list.mockImplementation(async (_token: string, body: { kind?: string }) =>
-      body.kind === "audio"
-        ? page([])
-        : new Promise((resolve) => {
-            release = () => resolve(page([asset("photo", 1), asset("other", 2)]));
-          }),
-    );
+    let held = false;
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string }) => {
+      if (body.kind === "audio") return page([]);
+      if (held) return page([asset("other", 2)]);
+      held = true;
+      return new Promise((resolve) => {
+        release = () => resolve(page([asset("photo", 1), asset("other", 2)]));
+      });
+    });
     mocks.restore
       .mockRejectedValueOnce(new HttpError(412, "This media asset changed since you opened it."))
       .mockResolvedValueOnce(undefined);
@@ -390,6 +393,46 @@ describe("recycle bin", () => {
     expect(await screen.findByText("This media asset changed since you opened it.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restore photo" })).toBeNull();
     expect(screen.getByRole("button", { name: "Restore other" })).toBeInTheDocument();
+  });
+
+  it("reads image pages again from page 1 when an image restore lands during the read", async () => {
+    bins({ images: [asset("photo", 1), asset("other", 2)] });
+    open();
+    const restoreOther = await screen.findByRole("button", { name: "Restore other" });
+    // Two items per page. Restoring the photo moves "tail" from page 2 to page 1 on the server.
+    let server = [asset("photo", 1), asset("other", 2), asset("tail", 3)];
+    const serverPage = (number: number) =>
+      page(server.slice((number - 1) * 2, number * 2), number, Math.ceil(server.length / 2));
+    let release = () => {};
+    let held = false;
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string; page?: number }) => {
+      if (body.kind === "audio") return page([]);
+      const number = body.page ?? 1;
+      if (number !== 2 || held) return serverPage(number);
+      held = true;
+      return new Promise((resolve) => {
+        release = () => resolve(serverPage(2));
+      });
+    });
+    mocks.restore
+      .mockRejectedValueOnce(new HttpError(412, "This media asset changed since you opened it."))
+      .mockImplementationOnce(async () => {
+        server = server.filter((item) => item.id !== "photo");
+      });
+    fireEvent.click(restoreOther);
+    await waitFor(() => expect(mocks.list.mock.calls.some(([, body]) => body.page === 2)).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Restore photo" }));
+    expect(await screen.findByText("Restored “photo” to Images.")).toBeInTheDocument();
+    act(() => release());
+    expect(await screen.findByRole("button", { name: "Restore tail" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore photo" })).toBeNull();
+  });
+
+  it("shows Delete permanently only to a user with the delegation", async () => {
+    bins({ images: [asset("photo", 1)] });
+    open();
+    expect(await screen.findByRole("button", { name: "Restore photo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete photo permanently" })).toBeNull();
   });
 
   it("keeps a refusal when the item's type fails to load on the recheck", async () => {
