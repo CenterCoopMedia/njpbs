@@ -1097,7 +1097,9 @@ function ShellLayoutContents() {
                       <header
                         className={
                           sharedChrome
-                            ? "workspace-header workspace-editor-document-bar"
+                            ? editorView.kind
+                              ? "workspace-header workspace-editor-document-bar workspace-record-bar"
+                              : "workspace-header workspace-editor-document-bar"
                             : contentPath && !browsingContent
                               ? "workspace-header workspace-header-studio"
                               : contextHeader
