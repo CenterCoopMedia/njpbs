@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaContextMenu, type MediaContextMenuProps } from "../src/components/media/MediaContextMenu";
 import { MediaTile } from "../src/components/media/MediaTile";
 import { DEFAULT_MEDIA_DISPLAY } from "../src/lib/media-display";
+import { LOCKED_MENU_REASON } from "../src/lib/media-tile-actions";
 import { categoryLabel, imageAsset, videoAsset } from "./media-tile-fixtures";
 
 // The mirror spec: every way to open a card's menu lists the same items.
@@ -16,7 +17,15 @@ const asset = imageAsset();
 function menu(overrides: Partial<MediaContextMenuProps> & { selected?: boolean; selectionMode?: boolean } = {}) {
   const { selected = false, selectionMode = false, ...rest } = overrides;
   const props: MediaContextMenuProps = {
-    tile: { surface: "images", name: asset.name, favorite: false, available: true, selected, canDelete: true, copyFileAddress: true },
+    tile: {
+      surface: "images",
+      name: asset.name,
+      favorite: false,
+      available: true,
+      selected,
+      canDelete: true,
+      copyFileAddress: true,
+    },
     selectionCount: selected ? 1 : 0,
     onAction: vi.fn(),
     onSelectionAction: vi.fn(),
@@ -46,10 +55,17 @@ const labels = () => screen.getAllByRole("menuitem").map((item) => item.textCont
 const openControl = () => screen.getByRole("button", { name: /^Sunset over Newark, image/ });
 
 describe("MediaContextMenu", () => {
-  it("offers only Open, or only Clear selection on a selection, while actions are disabled", () => {
+  it("keeps only Open, or only Clear selection on a selection, usable while actions are disabled", () => {
     const { container, unmount } = menu({ actionsDisabled: true });
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
-    expect(labels()).toEqual(["Open"]);
+    const items = screen.getAllByRole("menuitem");
+    expect(items[0]).toHaveTextContent(/^Open$/);
+    expect(items[0]).not.toHaveAttribute("aria-disabled");
+    expect(items.length).toBeGreaterThan(1);
+    for (const item of items.slice(1)) {
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      expect(item).toHaveTextContent(LOCKED_MENU_REASON);
+    }
     unmount();
     const selected = menu({ actionsDisabled: true, selected: true, selectionMode: true, selectionCount: 3 });
     fireEvent.contextMenu(selected.container.querySelector(".media-tile-thumb") as HTMLElement);
@@ -61,7 +77,13 @@ describe("MediaContextMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions: Sunset over Newark" }));
     const fromMore = labels();
     expect(fromMore).toEqual([
-      "Open", "Copy link", "Copy file address", "Add to favorites", "Add to collection…", "Select", "Delete…",
+      "Open",
+      "Copy link",
+      "Copy file address",
+      "Add to favorites",
+      "Add to collection…",
+      "Select",
+      "Delete…",
     ]);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 
@@ -81,7 +103,14 @@ describe("MediaContextMenu", () => {
 
   it("hidden items are absent, not dimmed", () => {
     const { container } = menu({
-      tile: { surface: "images", name: asset.name, favorite: false, available: false, selected: false, canDelete: false },
+      tile: {
+        surface: "images",
+        name: asset.name,
+        favorite: false,
+        available: false,
+        selected: false,
+        canDelete: false,
+      },
     });
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
     expect(labels()).toEqual(["Open", "Copy link", "Add to collection…", "Select"]);
@@ -151,7 +180,15 @@ describe("MediaContextMenu", () => {
 
   it("past the collection cap the multi-selection menu hides Add to collection", () => {
     const { container } = menu({
-      tile: { surface: "video", name: "Studio B walkthrough", favorite: false, available: true, selected: true, canDelete: true, uploader: videoAsset().uploadedBy },
+      tile: {
+        surface: "video",
+        name: "Studio B walkthrough",
+        favorite: false,
+        available: true,
+        selected: true,
+        canDelete: true,
+        uploader: videoAsset().uploadedBy,
+      },
       selected: true,
       selectionMode: true,
       selectionCount: 31,
