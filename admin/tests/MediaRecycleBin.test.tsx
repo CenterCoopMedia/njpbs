@@ -364,6 +364,32 @@ describe("recycle bin", () => {
     await waitFor(() => expect(audioReads()).toBe(2));
     expect(mocks.list.mock.calls.at(-1)?.[1]).toMatchObject({ kind: "audio", page: 1 });
     expect(await screen.findByRole("button", { name: "Restore voice-2" })).toBeInTheDocument();
+    expect(mocks.list.mock.calls.filter(([, body]) => body.kind !== "audio")).toHaveLength(1);
+  });
+
+  it("keeps a restored row out when a reload read it before the restore finished", async () => {
+    bins({ images: [asset("photo", 1), asset("other", 2)] });
+    open();
+    const restoreOther = await screen.findByRole("button", { name: "Restore other" });
+    let release = () => {};
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string }) =>
+      body.kind === "audio"
+        ? page([])
+        : new Promise((resolve) => {
+            release = () => resolve(page([asset("photo", 1), asset("other", 2)]));
+          }),
+    );
+    mocks.restore
+      .mockRejectedValueOnce(new HttpError(412, "This media asset changed since you opened it."))
+      .mockResolvedValueOnce(undefined);
+    fireEvent.click(restoreOther);
+    await waitFor(() => expect(mocks.list.mock.calls.filter(([, body]) => body.kind !== "audio")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Restore photo" }));
+    expect(await screen.findByText("Restored “photo” to Images.")).toBeInTheDocument();
+    act(() => release());
+    expect(await screen.findByText("This media asset changed since you opened it.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore photo" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Restore other" })).toBeInTheDocument();
   });
 
   it("keeps a refusal when the item's type fails to load on the recheck", async () => {

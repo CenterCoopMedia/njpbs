@@ -297,6 +297,14 @@ export function RecycleBin({
   const [failedParts, setFailedParts] = useState<{ label: string; kind: BinRow["kind"] }[]>([]);
   const revisionRef = useRef(revision);
   revisionRef.current = revision;
+  // Restores in finish order. A read that started before a restore finished can still hold its
+  // row, so every reload drops the rows restored after it began.
+  const restored = useRef<string[]>([]);
+  const audioReloads = useRef(0);
+  const withoutLaterRestores = (rows: BinRow[], seen: number) => {
+    const later = new Set(restored.current.slice(seen));
+    return later.size ? rows.filter((row) => !later.has(row.key)) : rows;
+  };
   const heading = useRef<HTMLHeadingElement>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [success, setSuccess] = useState("");
@@ -324,6 +332,7 @@ export function RecycleBin({
     const { signal } = controller;
     setLoadError("");
     async function load() {
+      const seen = restored.current.length;
       try {
         const token = await getIdToken();
         if (signal.aborted) return;
@@ -378,7 +387,9 @@ export function RecycleBin({
         }
         setFailedParts(failed.map(({ label, kind }) => ({ label, kind })));
         setCanDeletePermanently(loaded.find((stream) => stream.id === "image")?.canDelete ?? false);
-        setStreams(loaded.map(({ id, kind, rows, next }) => ({ id, kind, rows, next })));
+        setStreams(
+          loaded.map(({ id, kind, rows, next }) => ({ id, kind, rows: withoutLaterRestores(rows, seen), next })),
+        );
         setNow(Date.now());
         const pending = recheck.current;
         recheck.current = null;
@@ -449,6 +460,8 @@ export function RecycleBin({
     if (loadingMore || !streams) return;
     setLoadingMore(true);
     const startedAt = revisionRef.current;
+    const seen = restored.current.length;
+    const audioAt = audioReloads.current;
     try {
       const token = await getIdToken();
       const controller = new AbortController();
@@ -462,17 +475,18 @@ export function RecycleBin({
         ),
       );
       // Merge into the current rows, so a restore that finished meanwhile stays removed. A
-      // reload that started meanwhile already holds newer pages.
+      // reload that started meanwhile already holds newer pages; an audio reload replaces the
+      // audio page numbers this read used.
       if (revisionRef.current !== startedAt) return;
       setStreams(
         (current) =>
           current?.map((stream) => {
             const page = pages.get(stream.id);
-            if (!page) return stream;
+            if (!page || (stream.id === "audio" && audioReloads.current !== audioAt)) return stream;
             const known = new Set(stream.rows.map((row) => row.key));
             return {
               ...stream,
-              rows: [...stream.rows, ...page.rows.filter((row) => !known.has(row.key))],
+              rows: [...stream.rows, ...withoutLaterRestores(page.rows, seen).filter((row) => !known.has(row.key))],
               next: page.next,
             };
           }) ?? current,
@@ -484,6 +498,34 @@ export function RecycleBin({
       });
     } finally {
       setLoadingMore(false);
+    }
+  }
+
+  // Reads audio pages 1 to pagesRead again and replaces only the audio rows. A failed read
+  // reloads the whole bin.
+  async function reloadAudio(pagesRead: number) {
+    const startedAt = revisionRef.current;
+    const seen = restored.current.length;
+    const audioAt = ++audioReloads.current;
+    try {
+      const token = await getIdToken();
+      const controller = new AbortController();
+      const rows: BinRow[] = [];
+      let next: StreamNext | null = { kind: "audio", page: 1 };
+      while (next?.kind === "audio" && next.page <= pagesRead) {
+        const page: Pick<Stream, "rows" | "next"> = await loadNext(token, next, controller.signal);
+        rows.push(...page.rows);
+        next = page.next;
+      }
+      if (revisionRef.current !== startedAt || audioReloads.current !== audioAt) return;
+      setStreams(
+        (current) =>
+          current?.map((stream) =>
+            stream.id === "audio" ? { ...stream, rows: withoutLaterRestores(rows, seen), next } : stream,
+          ) ?? current,
+      );
+    } catch {
+      if (revisionRef.current === startedAt) setRevision((value) => value + 1);
     }
   }
 
@@ -513,18 +555,17 @@ export function RecycleBin({
         await cmsRestoreMedia(token, row.asset);
         setSuccess(`Restored “${row.name}” to ${row.kind === "audio" ? "Audio" : "Images"}.`);
       }
+      restored.current.push(row.key);
       setStreams(
         (current) =>
           current?.map((stream) => ({ ...stream, rows: stream.rows.filter((item) => item.key !== row.key) })) ??
           current,
       );
       // Audio pages by number, so a row removed before an unread page shifts that page on the
-      // server and Show more would skip an item. Such a stream reloads; cursor pages (videos)
-      // and fully read lists need nothing more.
-      const streamId = streamIdOf(row);
-      if (streams?.some((stream) => stream.id === streamId && stream.next?.kind === "audio")) {
-        setRevision((value) => value + 1);
-      }
+      // server and Show more would skip an item. The audio pages already read load again; cursor
+      // pages (videos) and fully read lists need nothing more.
+      const audio = streams?.find((stream) => stream.id === streamIdOf(row) && stream.next?.kind === "audio");
+      if (audio?.next?.kind === "audio") void reloadAudio(audio.next.page - 1);
       focusHeadingIfLost();
     } catch (error) {
       const message = error instanceof Error ? error.message : "The item could not be restored. Try again.";
