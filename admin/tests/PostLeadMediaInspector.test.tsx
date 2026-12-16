@@ -12,8 +12,8 @@ const libraryImage = { id: "image", name: "The boardwalk", url: "/boardwalk.webp
 const loadMedia = vi.fn(async () => ({ success: true as const, records: [libraryImage], total: 1, allCount: 1, page: 1,
   pageCount: 1, categoryCounts: {}, kindCounts: { image: 1, document: 0 } }));
 const imageLead = (data: Record<string, unknown> = {}) => ({ leadMedia: { kind: "image", data: { assetId: "image", alt: "", ...data } } });
-const editor = ({ part, record, onChange, imagePicker }: LeadEditorRender) => (
-  <PostLeadMediaEditor part={part} record={record} onChange={onChange} imagePicker={imagePicker} fieldId="lead" loadMedia={loadMedia as never} />
+const editorWith = (load: unknown) => ({ part, record, onChange, imagePicker }: LeadEditorRender) => (
+  <PostLeadMediaEditor part={part} record={record} onChange={onChange} imagePicker={imagePicker} fieldId="lead" loadMedia={load as never} />
 );
 
 function Harness({ initial, locked = false, onCommit = () => {}, onDirty, load = loadMedia }: {
@@ -23,9 +23,9 @@ function Harness({ initial, locked = false, onCommit = () => {}, onDirty, load =
   const [record, setRecord] = useState(initial);
   const change = (leadMedia: unknown) => { onCommit(leadMedia); setRecord({ ...record, leadMedia }); };
   return <>
-    <PostLeadMediaInspector record={record} loadMedia={load as never} onDirtyChange={onDirty}
+    <PostLeadMediaInspector record={record} loadMedia={load as never} onDirtyChange={onDirty} fieldId="lead"
       onRemove={locked ? undefined : () => change(null)} onChange={locked ? undefined : change}>
-      {locked ? () => <span>Read-only review</span> : editor}
+      {locked ? () => <span>Read-only review</span> : editorWith(load)}
     </PostLeadMediaInspector>
     <output data-testid="record">{JSON.stringify(record)}</output>
   </>;
@@ -114,6 +114,8 @@ describe("Crop and alt text dialog (#1490, F-35)", () => {
     await screen.findByText("Library image · The boardwalk");
     fireEvent.click(screen.getByRole("button", { name: "Crop and alt text…" }));
     const dialog = within(crop());
+    // Opened from the sidebar, the dialog starts on the crop; only a validation link starts on alt text.
+    expect(dialog.getByRole("radio", { name: "Library focal point" })).toHaveFocus();
     const alt = dialog.getByRole("textbox", { name: "Lead image alt text" });
     expect(alt).toHaveValue("The boardwalk at dawn");
     fireEvent.change(alt, { target: { value: "Runners on the boardwalk" } });
@@ -189,15 +191,56 @@ describe("Crop and alt text dialog safety (#1490, F-35)", () => {
     expect(dirty).toHaveBeenCalledTimes(4);
   });
 
-  it("keeps this post's alt text when Reset runs before the library alt text is known", async () => {
+  it("waits for the library image before Reset to library, so this post's own values stay", async () => {
     const pending = vi.fn(() => new Promise<never>(() => {}));
     render(<Harness load={pending} initial={imageLead({ alt: "Runners at dawn", placement: { mode: "focal", x: 0.1, y: 0.9 } })} />);
     fireEvent.click(screen.getByRole("button", { name: "Crop and alt text…" }));
     const dialog = within(crop());
-    fireEvent.click(dialog.getByRole("button", { name: "Reset to library" }));
-    expect(dialog.getByRole("textbox", { name: "Lead image alt text" })).toHaveValue("Runners at dawn");
+    expect(dialog.getByRole("button", { name: "Reset to library" })).toBeDisabled();
     fireEvent.click(dialog.getByRole("button", { name: "Apply" }));
-    expect(stored().leadMedia).toEqual({ kind: "image", data: { assetId: "image", alt: "Runners at dawn" } });
+    expect(stored().leadMedia).toEqual({ kind: "image",
+      data: { assetId: "image", alt: "Runners at dawn", placement: { mode: "focal", x: 0.1, y: 0.9 } } });
+  });
+});
+
+describe("Library focal point in the crop dialog (#1490, piece 14b)", () => {
+  const pointed = { ...libraryImage, focalPoint: { x: 0.2, y: 0.3 } };
+  const loadPointed = vi.fn(async () => ({ success: true as const, records: [pointed], total: 1, allCount: 1, page: 1,
+    pageCount: 1, categoryCounts: {}, kindCounts: { image: 1, document: 0 } }));
+
+  it("starts a newly chosen image from its library point, copied into this post", async () => {
+    render(<Harness load={loadPointed} initial={{ leadMedia: null }} />);
+    const choose = screen.getByRole("button", { name: "Choose lead media" });
+    choose.focus();
+    fireEvent.click(choose);
+    fireEvent.click(await screen.findByRole("button", { name: /^The boardwalk/ }));
+    await waitFor(() => expect(stored().leadMedia).toEqual({ kind: "image",
+      data: { assetId: "image", alt: "The boardwalk at dawn", placement: { mode: "focal", x: 0.2, y: 0.3 } } }));
+    expect(await screen.findByText("Crop from the library focal point")).toBeVisible();
+  });
+
+  it("reads an existing post with no crop as centered, not as the library point, and leaves it unchanged", async () => {
+    const commit = vi.fn();
+    render(<Harness load={loadPointed} initial={imageLead({ alt: "The boardwalk at dawn" })} onCommit={commit} />);
+    expect(await screen.findByText("Custom crop for this post")).toBeVisible();
+    expect(stored().leadMedia.data).not.toHaveProperty("placement");
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("copies the library point into this post when someone chooses it, and Reset does the same", async () => {
+    render(<Harness load={loadPointed} initial={imageLead({ alt: "Old text", placement: { mode: "focal", x: 0.9, y: 0.9 } })} />);
+    await screen.findByText("Custom crop for this post");
+    fireEvent.click(screen.getByRole("button", { name: "Crop and alt text…" }));
+    const dialog = within(crop());
+    fireEvent.click(dialog.getByRole("radio", { name: "Library focal point" }));
+    expect(dialog.getByRole("radio", { name: "Library focal point" })).toBeChecked();
+    fireEvent.click(dialog.getByRole("radio", { name: "Custom for this post" }));
+    expect(dialog.getByRole("radio", { name: "Custom for this post" })).toBeChecked();
+    fireEvent.click(dialog.getByRole("button", { name: "Reset to library" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Apply" }));
+    expect(stored().leadMedia.data).toEqual({ assetId: "image", alt: "The boardwalk at dawn",
+      placement: { mode: "focal", x: 0.2, y: 0.3 } });
+    expect(screen.getByText("Crop from the library focal point")).toBeVisible();
   });
 });
 

@@ -5,7 +5,7 @@ import { Menu } from "../ui/Menu";
 import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "./MediaPreviewHeaderActions";
 import { mediaPermalink } from "../../lib/media-permalink";
 import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
@@ -21,7 +21,7 @@ import {
   type StepContext,
   type StepDirection,
 } from "../../lib/media-step";
-import type { MediaAssetSummary } from "../../lib/functions";
+import type { MediaAssetSummary, MediaFocalPoint } from "../../lib/functions";
 import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
 import "./ImageViewer.css";
@@ -164,15 +164,36 @@ export function ImageViewerBody({
   sheetEscape,
   ...inspectorProps
 }: ImageViewerBodyProps) {
+  // The focal point draft lives here: the stage sets it and Details saves it with the other fields.
+  const [focalPoint, setFocalPoint] = useState<MediaFocalPoint | null>(asset.focalPoint ?? null);
+  useEffect(() => {
+    setFocalPoint(asset.focalPoint ?? null);
+    // A new asset or a saved version replaces the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asset.id, asset.etag]);
+  const focalEditable = inspectorProps.canEdit && asset.kind === "image" && !reloadBusy;
+  // Like the Details fields, the point holds still while a save runs, so a move made then is not
+  // replaced by the saved value when the response arrives.
+  const [saving, setSaving] = useState(false);
+  const reportSaving = useCallback(
+    (next: boolean) => {
+      setSaving(next);
+      onSavingChange(next);
+    },
+    [onSavingChange],
+  );
   const inspector = (
     <MediaInspector
       {...inspectorProps}
+      focalDraft={
+        focalEditable ? { value: focalPoint, onReset: () => setFocalPoint(asset.focalPoint ?? null) } : undefined
+      }
       asset={asset}
       getIdToken={getIdToken}
       docked
       locked={reloadBusy}
       onDirtyChange={onDirtyChange}
-      onSavingChange={onSavingChange}
+      onSavingChange={reportSaving}
     />
   );
   if (asset.kind === "image")
@@ -192,6 +213,7 @@ export function ImageViewerBody({
           inspector={inspector}
           comparisonAssets={comparisonAssets}
           sheetEscape={sheetEscape}
+          focal={focalEditable ? { value: focalPoint, onChange: setFocalPoint, disabled: saving } : undefined}
         />
       </>
     );

@@ -15,12 +15,15 @@ export interface SegmentedControlProps<T extends string> {
   options: ReadonlyArray<SegmentedOption<T>>;
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** The id of the checked radio, the group's one tab stop, so a dialog can focus the group. */
+  id?: string;
 }
 
 // A radio group drawn as one bar. Native radios sharing a name give arrow-key movement,
 // one tab stop and form semantics without custom key handling.
 export function SegmentedControl<T extends string>({
   disabled = false,
+  id,
   label,
   onChange,
   options,
@@ -37,6 +40,7 @@ export function SegmentedControl<T extends string>({
             checked={option.value === value}
             className="ui-segmented-input"
             disabled={disabled}
+            id={option.value === value ? id : undefined}
             name={name}
             onChange={() => onChange(option.value)}
             type="radio"

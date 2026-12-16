@@ -28,7 +28,9 @@ const {
   MediaLibraryValidationError,
   formatMediaEtag,
   isMediaAssetId,
+  isMediaFocalPoint,
   mediaAssetSummary,
+  mediaFocalPoint,
   parseMediaIfMatch,
 } = require("./lib/media-library");
 const {
@@ -51,6 +53,8 @@ const EDITABLE_METADATA_FIELDS = Object.freeze([
   "credit",
   "tags",
   "categories",
+  // Where new crops of an image start; null clears it back to center (#1490).
+  "focalPoint",
 ]);
 // The alt-text sweep (#242) sends altTextGenerated: true with the text it
 // wrote. A person's later change to the alt text or description clears the marker.
@@ -122,6 +126,13 @@ function validateMediaMetadataPatch(body) {
     typeof body.metadata.metadataUpdateRequested !== "boolean"
   ) {
     return "metadataUpdateRequested must be a boolean";
+  }
+  if (
+    body.metadata.focalPoint !== undefined &&
+    body.metadata.focalPoint !== null &&
+    !isMediaFocalPoint(body.metadata.focalPoint)
+  ) {
+    return "focalPoint must be null or exactly {x, y} with numbers from 0 to 1";
   }
   if (body.metadata.altTextGenerated !== undefined) {
     if (body.metadata.altTextGenerated !== true) {
@@ -233,6 +244,11 @@ async function prepareMediaMetadataUpdate({
       categories: storedCategories,
     };
   }
+  // The upload normalizer has no focal point; it is carried here and validated by the patch check.
+  canonicalBefore = { ...canonicalBefore, focalPoint: mediaFocalPoint(stored.focalPoint) };
+  if (metadata.focalPoint !== undefined && metadata.focalPoint !== null && stored.kind !== "image") {
+    throw new UpdateMediaRejection(409, "Only images have a focal point.");
+  }
   const normalized = {
     ...normalizeUploadMetadata(
       {
@@ -244,6 +260,7 @@ async function prepareMediaMetadataUpdate({
       nextOriginalName,
     ),
     originalName: nextOriginalName,
+    focalPoint: metadata.focalPoint === undefined ? canonicalBefore.focalPoint : mediaFocalPoint(metadata.focalPoint),
   };
   const comparableBefore = editableMetadata(canonicalBefore);
   const after = editableMetadata(normalized);
@@ -268,6 +285,8 @@ async function prepareMediaMetadataUpdate({
     updatedAt: timestamp,
     updatedBy: user.uid,
   };
+  // Absent means center, so clearing removes the field instead of storing null.
+  if (updatedRecord.focalPoint === null) delete updatedRecord.focalPoint;
   const summary = mediaAssetSummary(assetId, updatedRecord);
   if (!summary) {
     throw new UpdateMediaRejection(409, "This media asset record is invalid.");

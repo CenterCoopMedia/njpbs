@@ -77,7 +77,10 @@ describe("lead image crop preview and placement (#771)", () => {
       title="Pension portfolio" summary="" />);
     expect(screen.getByText(/The image preview is loading or not available/)).toBeVisible();
     expect(screen.getByRole("radio", { name: "Custom for this post" })).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "Use the library focal point" }));
+    // Without the image its library point is unknown, so Library waits and the reset names the center.
+    fireEvent.click(screen.getByRole("radio", { name: "Library focal point" }));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Use the centered crop" }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     fireEvent.click(screen.getByLabelText("Show the whole image (charts and graphics)"));
     expect(onChange).toHaveBeenLastCalledWith({ mode: "fit", background: "paper" });

@@ -60,6 +60,7 @@ const SUMMARY_FIELDS = Object.freeze([
   "metadataUpdateRequested",
   "license",
   "credit",
+  "focalPoint",
   "mimeType",
   "kind",
   "sizeBytes",

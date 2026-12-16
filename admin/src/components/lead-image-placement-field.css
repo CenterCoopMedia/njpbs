@@ -12,7 +12,8 @@
   margin-bottom: var(--space-2, 0.5rem);
 }
 .lead-image-placement__side,
-.lead-image-placement__stage {
+.lead-image-placement__stage,
+.lead-image-placement__aside {
   min-width: 0;
   display: grid;
   gap: var(--space-3, 0.75rem);
@@ -21,25 +22,33 @@
 .lead-image-placement__side > p {
   margin: 0;
 }
-/* The post crop dialog: the image and frames on the left, crop source and text fields on the right. */
+/* The post crop dialog: the image and frames on the left; the crop source, then the text fields,
+   on the right. Phones read in source order: crop source, the picture, then alt text and caption. */
 .lead-image-placement[data-aside] {
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  grid-template-rows: auto 1fr;
   align-items: start;
-  gap: var(--space-5, 1.5rem);
+  column-gap: var(--space-5, 1.5rem);
 }
 .lead-image-placement[data-aside] .lead-image-placement__stage {
-  grid-row: 1;
+  grid-row: 1 / span 2;
   grid-column: 1;
 }
 .lead-image-placement[data-aside] .lead-image-placement__side {
   grid-row: 1;
   grid-column: 2;
 }
+.lead-image-placement[data-aside] .lead-image-placement__aside {
+  grid-row: 2;
+  grid-column: 2;
+}
 @media (max-width: 47.99rem) {
   .lead-image-placement[data-aside] {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
   }
-  .lead-image-placement[data-aside] :is(.lead-image-placement__side, .lead-image-placement__stage) {
+  .lead-image-placement[data-aside]
+    :is(.lead-image-placement__side, .lead-image-placement__stage, .lead-image-placement__aside) {
     grid-row: auto;
     grid-column: 1;
   }

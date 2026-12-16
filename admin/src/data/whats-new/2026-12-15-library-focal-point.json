@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "new",
+  "title": "Set where crops of a photo start, in the photo viewer",
+  "body": "In the media library photo viewer, choose Set focal point, then click or tap the part of the photo that matters most, or move the point with the arrow keys, and save Details. When someone chooses the photo for a post, its crop starts from that point. Posts that already use the photo keep their crop. Replacing the photo's file clears the point, because it marked a spot in the old picture.",
+  "prs": []
+}

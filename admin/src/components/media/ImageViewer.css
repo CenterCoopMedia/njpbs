@@ -220,7 +220,42 @@
   outline-offset: -3px;
 }
 .image-viewer-canvas {
+  position: relative;
   margin: auto;
+}
+.image-viewer-stage[data-placing] .image-viewer-canvas {
+  cursor: crosshair;
+}
+/* The library focal point (#1490): a ring with a dark and a light edge reads on any photo. */
+.image-viewer-focal-marker {
+  position: absolute;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--cms-canvas);
+  border-radius: 50%;
+  outline: 2px solid var(--cms-ink);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.image-viewer-focal-bar {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-1) var(--cms-space-2);
+}
+.image-viewer-focal-bar > p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-xs);
+}
+@media (forced-colors: active) {
+  .image-viewer-focal-marker {
+    border-color: Canvas;
+    outline-color: Highlight;
+  }
 }
 .image-viewer-stage:not([data-status="ready"]) .image-viewer-canvas {
   position: absolute;
@@ -369,4 +404,14 @@
   .image-viewer-stage {
     padding: var(--cms-space-2);
   }
+  /* Placing a focal point: the floating bar wraps to the stage width to fit its readout and hint. */
+  .image-viewer-panes:not([data-comparing="true"]) .image-viewer-toolbar[data-placing] {
+    flex-wrap: wrap;
+    justify-content: center;
+    inline-size: calc(100% - var(--cms-space-4));
+    padding: var(--cms-space-1) var(--cms-space-2);
+  }
+}
+.image-viewer-toolbar > .button {
+  white-space: nowrap;
 }

@@ -1,3 +1,4 @@
+import { withSavedMetadata } from "../lib/media-focal-point";
 import { createStudyReferenceFixtures } from "./StudyReferenceFixtures";
 import { lazyPage } from "../components/PageFileRecovery";
 import { ControlRolesSpecimen } from "./ControlRolesSpecimen";
@@ -1780,8 +1781,7 @@ const saveGalleryMedia = async (
   success: true,
   changed: true,
   asset: {
-    ...asset,
-    ...metadata,
+    ...withSavedMetadata(asset, metadata),
     version: asset.version + 1,
     etag: `"media.${asset.id}.${asset.version + 1}"`,
     updatedAt: "2026-08-13T12:30:00.000Z",

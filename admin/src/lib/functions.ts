@@ -44,6 +44,7 @@ import type {
   MediaCategoryDefinition,
   MediaCorpusRequest,
   MediaCorpusResponse,
+  MediaFocalPoint,
   MediaUsagePage,
   MediaUsageState,
   SelfProfilePhotoListMediaRequest,
@@ -73,6 +74,7 @@ export type {
   MediaCategoryDefinition,
   MediaCorpusRequest,
   MediaCorpusResponse,
+  MediaFocalPoint,
   MediaKind,
   MediaListQuery,
   MediaSortDirection,
@@ -1586,6 +1588,8 @@ export interface UpdateMediaMetadata {
   credit?: string | null;
   tags?: string[];
   categories?: string[];
+  /** Null clears the library focal point back to center. */
+  focalPoint?: MediaFocalPoint | null;
 }
 
 export interface UpdateMediaMetadataResponse {
