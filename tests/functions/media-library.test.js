@@ -108,6 +108,16 @@ describe("media library contract", () => {
     }
   });
 
+  it("projects a valid image focal point and drops a malformed one (#1490)", () => {
+    const summary = mediaAssetSummary(assets[0].id, { ...assets[0], focalPoint: { x: 0.25, y: 1 } });
+    expect(summary.focalPoint).toEqual({ x: 0.25, y: 1 });
+    expect(mediaAssetSummary(summary.id, summary, { fromSummary: true })).toEqual(summary);
+    expect(mediaAssetSummary(assets[0].id, assets[0])).not.toHaveProperty("focalPoint");
+    for (const focalPoint of [{ x: 0.5 }, { x: 2, y: 0.5 }, { x: 0.5, y: 0.5, z: 0 }, null, "center"]) {
+      expect(mediaAssetSummary(assets[0].id, { ...assets[0], focalPoint })).not.toHaveProperty("focalPoint");
+    }
+  });
+
   it("names a failed background thumbnail through a second list projection and nothing else of the job", () => {
     const raw = { ...assets[0], thumbnailStatus: "failed",
       thumbnailJob: { state: "failed", contentHash: "d".repeat(64), attempts: 5, lastError: "TimeoutError" } };

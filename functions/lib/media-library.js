@@ -370,6 +370,23 @@ function mediaDisplayUrl(asset, displayWidth = 480, displayHeight = 0) {
   return selected?.url ?? asset.url;
 }
 
+/**
+ * A library focal point (#1490): where new crops of this image start. Exactly {x, y}, each a
+ * finite fraction from 0 to 1 (CSS object-position, as post crops store it). Absent means center.
+ * Posts copy it into their own placement when someone chooses it, so a later change here never
+ * moves a published post.
+ */
+function isMediaFocalPoint(value) {
+  if (!plainObject(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !keys.includes("x") || !keys.includes("y")) return false;
+  return [value.x, value.y].every((part) => typeof part === "number" && Number.isFinite(part) && part >= 0 && part <= 1);
+}
+
+function mediaFocalPoint(value) {
+  return isMediaFocalPoint(value) ? { x: value.x, y: value.y } : null;
+}
+
 function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
   if (!isMediaAssetId(id) || !plainObject(data) || data.lifecycle !== "active") return null;
   if (!Number.isSafeInteger(data.version) || data.version < 1) return null;
@@ -431,6 +448,7 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     metadataUpdateRequested: data.metadataUpdateRequested === true,
     license: data.license?.trim() ? data.license : null,
     credit: nullableString(data.credit),
+    ...(data.kind === "image" && mediaFocalPoint(data.focalPoint) ? { focalPoint: mediaFocalPoint(data.focalPoint) } : {}),
     mimeType: data.mimeType,
     kind: data.kind,
     sizeBytes: data.sizeBytes,
@@ -570,6 +588,8 @@ function selectMediaLibrary(records, query, pageSize = MEDIA_LIBRARY_PAGE_SIZE, 
 }
 
 module.exports = {
+  isMediaFocalPoint,
+  mediaFocalPoint,
   DEFAULT_MEDIA_KINDS,
   DEFAULT_MEDIA_QUERY,
   MAX_MEDIA_ASSET_IDS,

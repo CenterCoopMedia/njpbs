@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { libraryPlacement } from "../lib/media-focal-point";
 import { visibleLayoutBlocks, type LayoutBlock } from "../../../packages/content-core/src/content-layout";
 import { embedPlayer, xVideoLink } from "../../../packages/content-core/src/content-render";
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
@@ -164,7 +165,13 @@ export function PostLeadMediaEditor({
             if (!asset?.id) setEmptyKind("none");
             // The split sidebar starts each post from the library alt text; the inline form suggests it.
             const alt = part === "source" ? (asset?.altText ?? "") : "";
-            onChange(asset?.id ? { kind: "image", data: { assetId: asset.id, alt } } : null);
+            // A new image starts from its library focal point, copied so later library moves never shift it.
+            const placement = asset?.id ? libraryPlacement(asset) : undefined;
+            onChange(
+              asset?.id
+                ? { kind: "image", data: { assetId: asset.id, alt, ...(placement ? { placement } : {}) } }
+                : null,
+            );
           }
         }
       }}

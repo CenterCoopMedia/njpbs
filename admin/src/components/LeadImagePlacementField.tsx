@@ -17,6 +17,7 @@ import { FocalPointControl } from "./FocalPointControl";
 import { HomePreviewFrame } from "./HomePreviewFrame";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
+import { leadCropSource, libraryPlacement, type LeadCropSource } from "../lib/media-focal-point";
 import { Button, Select } from "./ui/Primitives";
 import { Checkbox } from "./ui/Checkbox";
 import { SegmentedControl } from "./ui/SegmentedControl";
@@ -26,7 +27,7 @@ const DESKTOP = 1280;
 const PHONE = 390;
 const CENTER = { x: 0.5, y: 0.5 };
 
-type CropSource = "library" | "custom" | "fit";
+type CropSource = LeadCropSource;
 const CROP_SOURCE_HINTS: Record<CropSource, string> = {
   library:
     "Homepage stories and listing cards crop the image from the library focal point, so every post starts from it. Move the focus point to crop this post only.",
@@ -259,7 +260,10 @@ export function LeadImagePlacementField({
 }) {
   const asset = useResolvedMediaAsset(assetId, loadMedia);
   const placement = isLeadImagePlacement(value) ? value : undefined;
-  const source: CropSource = placement?.mode === "fit" ? "fit" : placement?.mode === "focal" ? "custom" : "library";
+  // Choosing Custom before moving the point keeps the copied library point; the choice still shows.
+  const [customChosen, setCustomChosen] = useState(false);
+  const derivedSource = leadCropSource(placement, asset);
+  const source = derivedSource === "library" && customChosen && placement ? "custom" : derivedSource;
   const focal = placement?.mode === "focal" ? { x: placement.x, y: placement.y } : CENTER;
   const windowId = useId();
   // Frames crop different axes, so staff pick which measured frame the crop window draws.
@@ -297,14 +301,16 @@ export function LeadImagePlacementField({
   const ratio = ratios[windowFrame] ?? sourceRatio(image);
   // Moving the focus point always crops this post only; the library focal point stays as it is.
   const setFocal = ({ x, y }: { x: number; y: number }) => onChange({ mode: "focal", x, y });
-  const chooseSource = (next: CropSource) =>
+  const chooseSource = (next: CropSource) => {
+    setCustomChosen(next === "custom");
     onChange(
       next === "library"
-        ? undefined
+        ? libraryPlacement(asset)
         : next === "fit"
           ? { mode: "fit", background: "paper" }
           : { mode: "focal", ...focal },
     );
+  };
   const stage = (
     <>
       {!asset ? <PreviewUnavailable custom={source === "custom"} onReset={() => onChange(undefined)} /> : null}

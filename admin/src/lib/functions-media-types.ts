@@ -31,6 +31,11 @@ export interface ListMediaCategoriesResponse {
   categories: MediaCategoryDefinition[];
 }
 
+export interface MediaFocalPoint {
+  x: number;
+  y: number;
+}
+
 export interface MediaAssetSummary {
   id: string;
   name: string;
@@ -45,6 +50,8 @@ export interface MediaAssetSummary {
   metadataUpdateRequested?: boolean;
   license: string | null;
   credit: string | null;
+  /** Where new crops of this image start, as 0..1 fractions. Absent means center (#1490). */
+  focalPoint?: MediaFocalPoint;
   mimeType: string;
   kind: MediaAssetKind;
   sizeBytes: number;

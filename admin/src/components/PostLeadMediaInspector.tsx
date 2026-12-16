@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import type { MediaAssetSummary } from "../lib/functions";
+import { leadCropSource, libraryPlacement } from "../lib/media-focal-point";
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 import { isLeadImagePlacement } from "../../../packages/content-core/src/lead-image-placement";
 import { useHistoryLayer } from "../lib/history-layers";
@@ -49,11 +51,10 @@ function editableLead(record: Record<string, unknown>): Record<string, unknown> 
 function describeLead(
   record: Record<string, unknown>,
   storedData: Record<string, unknown>,
-  imageName: string | undefined,
+  image: (MediaAssetSummary & { name: string }) | null | undefined,
   libraryAlt: string,
 ) {
   const lead = readPostLeadMedia(record);
-  const image = imageName ? { name: imageName } : null;
   const kind =
     lead?.kind === "image"
       ? "Library image"
@@ -84,10 +85,11 @@ function describeLead(
           ? "Alt text from the library"
           : "Alt text for this post";
   const placement = isLeadImagePlacement(storedData.placement) ? storedData.placement : undefined;
+  const source = leadCropSource(placement, image);
   const cropState =
-    placement?.mode === "fit"
+    source === "fit"
       ? "Whole image on a background"
-      : placement?.mode === "focal"
+      : source === "custom"
         ? "Custom crop for this post"
         : "Crop from the library focal point";
   return { state, altState, cropState };
@@ -96,6 +98,8 @@ function describeLead(
 /** The crop dialog edits a copy of the lead; Apply writes it in one change, Cancel asks before discarding. */
 function useCropDraft(
   stored: Record<string, unknown> | null,
+  /** The library image; null while it is loading or could not be read. */
+  library: MediaAssetSummary | null,
   /** Null while the library asset is loading or could not be read. */
   libraryAlt: string | null,
   onChange: ((value: unknown) => void) | undefined,
@@ -153,15 +157,17 @@ function useCropDraft(
     if (!same(draft, stored)) onChange?.(draft);
     closeCrop();
   };
+  // Reset waits for the library image: until it is read, neither its alt text nor its focal point
+  // is known, and guessing would overwrite this post's own values.
+  const canReset = !!library && libraryAlt !== null;
   const resetToLibrary = () => {
-    if (!draft) return;
+    if (!draft || !library || libraryAlt === null) return;
     const data = { ...(object(draft.data) ? draft.data : {}) };
-    delete data.placement;
-    // Until the library alt text is known, Reset keeps this post's description and its mark.
-    if (libraryAlt !== null) {
-      delete data.altDecorative;
-      data.alt = libraryAlt;
-    }
+    const placement = libraryPlacement(library);
+    if (placement) data.placement = placement;
+    else delete data.placement;
+    delete data.altDecorative;
+    data.alt = libraryAlt;
     setDraft({ ...draft, data });
   };
   return {
@@ -176,6 +182,7 @@ function useCropDraft(
     cancelCrop,
     apply,
     resetToLibrary,
+    canReset,
   };
 }
 
@@ -255,7 +262,13 @@ function LeadCropDialog({
           />
         ) : (
           <>
-            <Button variant="ghost" className="post-lead-dialog__reset" onClick={crop.resetToLibrary}>
+            <Button
+              variant="ghost"
+              className="post-lead-dialog__reset"
+              disabled={!crop.canReset}
+              title={crop.canReset ? undefined : "Available once the library image loads"}
+              onClick={crop.resetToLibrary}
+            >
               Reset to library
             </Button>
             <Button variant="primary" onClick={crop.apply}>
@@ -324,7 +337,14 @@ export function PostLeadMediaInspector({
   const [pickFlow, setPickFlow] = useState<"none" | "requested" | "open">("none");
   const libraryAlt = lead?.kind !== "image" ? "" : image ? text(image.altText).trim() : null;
   const hasImage = stored?.kind === "image" && !!text(storedData.assetId);
-  const crop = useCropDraft(stored, libraryAlt, onChange, cropButton, onDirtyChange);
+  const crop = useCropDraft(
+    stored,
+    lead?.kind === "image" ? image : null,
+    libraryAlt,
+    onChange,
+    cropButton,
+    onDirtyChange,
+  );
   const { cropOpen, openCrop, closeCrop, cancelCrop } = crop;
 
   const closeSource = () => {
@@ -383,7 +403,7 @@ export function PostLeadMediaInspector({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cropOpen, hasImage]);
 
-  const { state, altState, cropState } = describeLead(record, storedData, image?.name, libraryAlt ?? "");
+  const { state, altState, cropState } = describeLead(record, storedData, image, libraryAlt ?? "");
   const canPick = !!loadMedia && !mediaPickerUnavailable;
   const empty = !lead && record.leadMedia == null;
 

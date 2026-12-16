@@ -683,6 +683,115 @@ describe("cmsUpdateMediaMetadata", () => {
     expect(await docsIn("admin_logs")).toHaveLength(0);
   });
 
+  it("accepts a library focal point only as null or exactly {x, y} from 0 to 1 (#1490)", () => {
+    const patch = (focalPoint) => validateMediaMetadataPatch({ assetId: "asset-one", metadata: { focalPoint } });
+    expect(patch({ x: 0.2, y: 0.8 })).toBeNull();
+    expect(patch({ x: 0, y: 1 })).toBeNull();
+    expect(patch(null)).toBeNull();
+    for (const invalid of [
+      { x: 0.2 },
+      { y: 0.2 },
+      { x: 0.2, y: 0.8, mode: "focal" },
+      { x: 1.2, y: 0.5 },
+      { x: -0.1, y: 0.5 },
+      { x: "0.5", y: 0.5 },
+      { x: Number.NaN, y: 0.5 },
+      { x: 0.5, y: Number.POSITIVE_INFINITY },
+      [0.5, 0.5],
+      "center",
+      0.5,
+    ]) {
+      expect(patch(invalid), JSON.stringify(invalid)).toMatch(/focalPoint must be null or exactly/);
+    }
+  });
+
+  it("saves, reports and clears a library focal point without touching the public projection (#1490)", async () => {
+    const before = record();
+    const projection = {
+      url: before.url, altText: before.altText, credit: before.credit, mimeType: before.mimeType, width: 1, height: 1,
+    };
+    await Promise.all([
+      db.collection("media_assets").doc("asset-one").set(before),
+      db.collection("media_assets_public").doc("asset-one").set(projection),
+    ]);
+    const handler = createCmsUpdateMediaMetadataHandler({
+      firestore: db,
+      requirePrincipalFn: async () => actor(),
+      now: () => "2026-12-15T14:00:00.000Z",
+    });
+    const send = async (version, focalPoint) => {
+      const res = makeRes();
+      await handler(makeReq({
+        headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", version) },
+        body: { assetId: "asset-one", metadata: { focalPoint } },
+      }), res);
+      return res;
+    };
+
+    const set = await send(2, { x: 0.25, y: 0.75 });
+    expect(set.statusCode).toBe(200);
+    expect(set.body).toMatchObject({ changed: true, asset: { version: 3, focalPoint: { x: 0.25, y: 0.75 } } });
+    expect((await db.collection("media_assets").doc("asset-one").get()).data()).toMatchObject({
+      focalPoint: { x: 0.25, y: 0.75 }, altText: "Old alt text", version: 3,
+    });
+    const publicRow = (await db.collection("media_assets_public").doc("asset-one").get()).data();
+    expect(publicRow).toEqual(projection);
+    expect(publicRow).not.toHaveProperty("focalPoint");
+    expect(await docsIn("admin_logs")).toEqual([
+      expect.objectContaining({
+        action: "media.metadata.update",
+        before: expect.objectContaining({ focalPoint: null, version: 2 }),
+        after: expect.objectContaining({ focalPoint: { x: 0.25, y: 0.75 }, version: 3 }),
+      }),
+    ]);
+
+    const same = await send(3, { x: 0.25, y: 0.75 });
+    expect(same.body).toMatchObject({ changed: false, asset: { version: 3 } });
+
+    // A colleague's newer save wins: the old version is refused and nothing is written.
+    const stale = await send(2, { x: 0.9, y: 0.1 });
+    expect(stale.statusCode).toBe(412);
+    expect((await db.collection("media_assets").doc("asset-one").get()).data().focalPoint).toEqual({ x: 0.25, y: 0.75 });
+
+    const cleared = await send(3, null);
+    expect(cleared.body).toMatchObject({ changed: true, asset: { version: 4 } });
+    expect(cleared.body.asset).not.toHaveProperty("focalPoint");
+    expect((await db.collection("media_assets").doc("asset-one").get()).data()).not.toHaveProperty("focalPoint");
+    expect((await db.collection("media_assets_public").doc("asset-one").get()).data()).toEqual(projection);
+    expect(await docsIn("admin_logs")).toHaveLength(2);
+  });
+
+  it("refuses a focal point on a document and denies a Viewer (#1490)", async () => {
+    await db.collection("media_assets").doc("asset-one").set(record({
+      mimeType: "application/pdf", kind: "document", originalName: "studio.pdf", width: null, height: null,
+    }));
+    const editor = createCmsUpdateMediaMetadataHandler({ firestore: db, requirePrincipalFn: async () => actor() });
+    const res = makeRes();
+    await editor(makeReq({
+      headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", 2) },
+      body: { assetId: "asset-one", metadata: { focalPoint: { x: 0.5, y: 0.5 } } },
+    }), res);
+    expect(res.statusCode).toBe(409);
+
+    await db.collection("media_assets").doc("asset-two").set(record({ id: "asset-two" }));
+    const viewer = createCmsUpdateMediaMetadataHandler({
+      firestore: db,
+      requirePrincipalFn: async () => actor([
+        { role: "staff", sections: ["watch"], registeredMediaSections: ["watch"] },
+      ]),
+      log: { warn: vi.fn(), error: vi.fn() },
+    });
+    const denied = makeRes();
+    await viewer(makeReq({
+      headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-two", 2) },
+      body: { assetId: "asset-two", metadata: { focalPoint: { x: 0.5, y: 0.5 } } },
+    }), denied);
+    // The same permission as other metadata: a person who cannot edit gets the masked refusal.
+    expect(denied.statusCode).toBe(404);
+    expect((await db.collection("media_assets").doc("asset-two").get()).data()).not.toHaveProperty("focalPoint");
+    expect(await docsIn("admin_logs")).toHaveLength(0);
+  });
+
   it("returns an unchanged current asset without an audit row", async () => {
     await db.collection("media_assets").doc("asset-one").set(record());
     const handler = createCmsUpdateMediaMetadataHandler({

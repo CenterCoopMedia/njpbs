@@ -1,3 +1,4 @@
+import { withSavedMetadata } from "../lib/media-focal-point";
 import { useState } from "react";
 import energyImage from "../../../site/public/brand/spotlight/energy-environment.jpg";
 import domeImage from "../../../site/public/brand/spotlight/under-the-dome.jpg";
@@ -88,8 +89,7 @@ function saveLocally(asset: MediaAssetSummary, metadata: UpdateMediaMetadata): P
     success: true,
     changed: true,
     asset: {
-      ...asset,
-      ...metadata,
+      ...withSavedMetadata(asset, metadata),
       version,
       etag: `"${asset.id}.${version}"`,
       updatedAt: "2026-09-25T16:00:00.000Z",
