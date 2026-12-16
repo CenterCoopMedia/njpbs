@@ -618,6 +618,9 @@ function replacementRecord(stored, claim, nowIso) {
     updatedAt: nowIso,
     updatedBy: claim.recordSeed.actor.uid,
   };
+  // The library focal point marks a spot in the old picture, so a new file starts from center
+  // (#1490). Posts keep the crops they copied.
+  delete record.focalPoint;
   // Reset the old binary's state before the new synchronous thumbnail attempt.
   if (record.kind === "image") record.thumbnailStatus = "retryable";
   else delete record.thumbnailStatus;

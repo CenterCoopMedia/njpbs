@@ -409,9 +409,11 @@ describe("cmsReplaceMediaBinary", () => {
     await db.collection("cmsPages/home/mediaUsage").doc("working").set({ state: "working", assetIds: [before.id] });
     expect((await invoke(handler().run)).statusCode).toBe(200);
     const after = (await db.collection("media_assets").doc(before.id).get()).data();
-    for (const field of ["id", "name", "altText", "description", "credit", "license", "tags", "category", "categories", "focalPoint"]) {
+    for (const field of ["id", "name", "altText", "description", "credit", "license", "tags", "category", "categories"]) {
       expect(after[field]).toEqual(before[field]);
     }
+    // The library focal point marks a spot in the old picture, so the new file starts from center (#1490).
+    expect(after).not.toHaveProperty("focalPoint");
     expect(after.master).toBeNull();
     const purgeEntryId = `version:${before.id}:${OLD_HASH}`;
     expect((await db.collection("mediaPurgeQueue").doc(purgeEntryId).get()).data()).toMatchObject({
