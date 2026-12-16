@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "The media library fits an iPad in landscape",
+  "body": "On an iPad in landscape or a window about 1,000 to 1,200 pixels wide, the video viewer gives the transcript a wider column beside the player. In the media library, the details and upload panels now open over the right side of the grid, so the grid keeps its columns. Close the panel to see the cards under it. The upload tray moves to the left while a panel is open.",
+  "prs": []
+}
