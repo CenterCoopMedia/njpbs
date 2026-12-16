@@ -173,9 +173,12 @@ for (const width of [390, 1280]) {
     const background = side.locator('#record-post-heroBackgroundImage');
     const storedBackground = await background.inputValue();
     await lead.getByRole("button", { name: "Choose lead media", exact: true }).click();
-    const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
+    const picker = page.getByRole("dialog", { name: "Choose lead media", exact: true });
     await expect(picker).toBeVisible();
-    await picker.locator(".media-picker-card").filter({ hasText: "Story image" }).click();
+    // A card click selects; the footer button confirms the choice.
+    await picker.locator(".media-chooser-grid").getByRole("button", { name: /^Story image, image,/ }).click();
+    await expect(picker.locator(".media-chooser-selected")).toHaveText("Selected: Story image");
+    await picker.getByRole("button", { name: "Use as lead media", exact: true }).click();
     await expect(picker).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "Lead media", exact: true })).toBeHidden();
     await expect(lead).toHaveAccessibleDescription("Library image · Story image");

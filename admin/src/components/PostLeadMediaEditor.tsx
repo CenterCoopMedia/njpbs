@@ -6,20 +6,16 @@ import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../packages/content-core/src/video-block";
 import { FieldRenderer } from "./FieldRenderer";
 import { LeadImagePlacementField } from "./LeadImagePlacementField";
-import { VideoBlockEditor } from "./VideoBlockEditor";
+import { chosenVideoData, VideoBlockEditor } from "./VideoBlockEditor";
+import { MediaChooserDialog, type MediaChoice } from "./media/MediaChooserDialog";
+import type { MediaAssetSummary } from "../lib/functions";
 import { Select } from "./ui/Primitives";
 import "./PostLeadMediaEditor.css";
 
 type MediaProps = Pick<
   ComponentProps<typeof FieldRenderer>,
-  | "loadMedia"
-  | "mediaPickerUnavailable"
-  | "uploadMedia"
-  | "mediaCategories"
-  | "defaultUploadCategory"
-  | "canUploadCategory"
-  | "onMediaPickerDirtyChange"
->;
+  "loadMedia" | "mediaPickerUnavailable" | "mediaCategories"
+> & { onMediaPickerDirtyChange?: (dirty: boolean) => void };
 type Draft = { kind: string; data: Record<string, unknown>; posterAssetId?: string };
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -108,9 +104,13 @@ export function PostLeadMediaEditor({
   const lead: Draft | null = object(raw) && object(raw.data) ? (raw as Draft) : null;
   // The common image path is ready in two actions without creating an empty lead.
   const [emptyKind, setEmptyKind] = useState<"image" | "none">("image");
+  // One "Choose lead media" dialog serves the image field and the library video's choose button.
+  const [localChooserOpen, setLocalChooserOpen] = useState(false);
+  const [videoChoices, setVideoChoices] = useState(0);
+  const chooser = imagePicker ?? { open: localChooserOpen, onOpenChange: setLocalChooserOpen };
   useEffect(() => {
-    if (imagePicker?.open && !lead) setEmptyKind("image");
-  }, [imagePicker?.open, lead]);
+    if (chooser.open && !lead) setEmptyKind("image");
+  }, [chooser.open, lead]);
   const kind = lead?.kind ?? emptyKind;
   const data = lead?.data ?? {};
   const imageAltError = !!error && leadImageAltNeedsFix(record);
@@ -128,10 +128,31 @@ export function PostLeadMediaEditor({
           : { kind: next, data: { url: "", title: "" } },
     );
   };
+  const chooseImage = (asset: MediaAssetSummary | null) => {
+    setSuggestion(asset?.altText ?? "");
+    if (asset?.id === data.assetId) return;
+    if (!asset?.id) setEmptyKind("none");
+    // The split sidebar starts each post from the library alt text; the inline form suggests it.
+    const alt = part === "source" ? (asset?.altText ?? "") : "";
+    // A new image starts from its library focal point, copied so later library moves never shift it.
+    const placement = asset?.id ? libraryPlacement(asset) : undefined;
+    onChange(
+      asset?.id ? { kind: "image", data: { assetId: asset.id, alt, ...(placement ? { placement } : {}) } } : null,
+    );
+  };
+  const chooseMedia = (choice: MediaChoice) => {
+    if (disabled) return;
+    if (choice.type === "image") return chooseImage(choice.asset);
+    setSuggestion("");
+    setVideoChoices((count) => count + 1);
+    // A video keeps the poster and the fields it already had; a change of type starts clean.
+    if (kind === "library-video") onChange({ ...lead, data: chosenVideoData(data, choice.asset) });
+    else onChange({ kind: "library-video", data: chosenVideoData({}, choice.asset) });
+  };
   const asset = (poster: boolean) => (
     <FieldRenderer
       {...media}
-      assetPicker={poster ? undefined : imagePicker}
+      assetPicker={poster ? undefined : { ...chooser, external: true }}
       field={{
         key: poster ? "posterAssetId" : "assetId",
         label: poster ? "Video poster" : imageLabel,
@@ -159,21 +180,7 @@ export function PostLeadMediaEditor({
       }}
       onAssetSelect={(asset) => {
         if (poster) onChange({ ...lead, posterAssetId: asset?.id ?? "" });
-        else {
-          setSuggestion(asset?.altText ?? "");
-          if (asset?.id !== data.assetId) {
-            if (!asset?.id) setEmptyKind("none");
-            // The split sidebar starts each post from the library alt text; the inline form suggests it.
-            const alt = part === "source" ? (asset?.altText ?? "") : "";
-            // A new image starts from its library focal point, copied so later library moves never shift it.
-            const placement = asset?.id ? libraryPlacement(asset) : undefined;
-            onChange(
-              asset?.id
-                ? { kind: "image", data: { assetId: asset.id, alt, ...(placement ? { placement } : {}) } }
-                : null,
-            );
-          }
-        }
+        else chooseImage(asset);
       }}
     />
   );
@@ -288,6 +295,8 @@ export function PostLeadMediaEditor({
           allowCaptionName
           readOnly={disabled}
           onMediaPickerDirtyChange={media.onMediaPickerDirtyChange}
+          onChooseVideo={() => chooser.onOpenChange(true)}
+          choices={videoChoices}
           block={{ id: fieldId, type: "video", order: 0, visible: true, data }}
           onChange={(next) => onChange({ ...lead, data: next })}
         />
@@ -331,6 +340,19 @@ export function PostLeadMediaEditor({
           {error}
         </p>
       ) : null}
+      <MediaChooserDialog
+        open={chooser.open && !disabled}
+        title={`Choose ${mediaLabel.toLowerCase()}`}
+        confirmLabel={`Use as ${mediaLabel.toLowerCase()}`}
+        // Someone who may not browse the image library (no loader) still chooses videos.
+        types={media.loadMedia ? ["image", "video"] : ["video"]}
+        initialType={kind === "library-video" || !media.loadMedia ? "video" : "image"}
+        currentId={string(data.assetId) || undefined}
+        loadMedia={media.loadMedia}
+        categories={media.mediaCategories}
+        onClose={() => chooser.onOpenChange(false)}
+        onChoose={chooseMedia}
+      />
     </fieldset>
   );
 }

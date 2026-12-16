@@ -6,16 +6,7 @@ import { AssetImage } from "./ui/AssetImage";
 import { mediaImageSources } from "../lib/media-image";
 import { mediaCategoryDescription, mediaCategoryLabel } from "../lib/use-media-categories";
 import { mediaOriginLabel } from "../lib/media-origin";
-import {
-  useEffect,
-  useLayoutEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   type ListMediaResponse,
   type MediaListQuery,
@@ -23,29 +14,16 @@ import {
   type MediaCategoryDefinition,
 } from "../lib/functions";
 import { ActionControl } from "./ui/ActionControl";
-import { MediaUploadForm } from "./MediaUploadForm";
-import {
-  partialUploadReceipt,
-  type MediaUploadBatchReceipt,
-  type MediaUploadBatchReuse,
-  type MediaUploader,
-} from "./media/useMediaUploadQueue";
 import { Button, EmptyState, InlineMessage } from "./ui/Primitives";
 import { mediaEmptyMessage } from "../lib/media-filters";
 import { LoadingIndicator, Spinner } from "./ui/LoadingIndicator";
-import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import { MediaFavoriteButton } from "./MediaFavoriteButton";
 import { useMediaFavorites } from "../lib/use-media-favorites";
 import type { MediaFavoriteRef } from "../lib/media-favorites";
 import { useOptionalShell } from "../routes/ShellContext";
-import { reusedUploadMessage } from "../lib/media-upload";
 import { MediaPaging } from "./media/MediaPaging";
-import {
-  closedUploadFinished,
-  markClosedUploadHandled,
-  newUploadOwner,
-  subscribeUploadBatches,
-} from "../lib/upload-batch-store";
+import { canUploadMedia } from "../lib/access";
+import { openUploadDialog } from "../lib/upload-dialog-store";
 
 export type MediaPickerLoader = (
   query: MediaListQuery,
@@ -86,11 +64,7 @@ export function MediaPickerDialog({
   kind = "image",
   currentAssetId,
   loadMedia,
-  uploadMedia,
-  defaultUploadCategory,
-  canUploadCategory,
   categories = [],
-  onDirtyChange,
   onClose,
   onSelect,
 }: {
@@ -98,11 +72,7 @@ export function MediaPickerDialog({
   kind?: "image" | "document";
   currentAssetId: string;
   loadMedia: MediaPickerLoader;
-  uploadMedia?: MediaUploader;
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
   categories?: readonly MediaCategoryDefinition[];
-  onDirtyChange?: (dirty: boolean) => void;
   onClose: () => void;
   onSelect: (asset: MediaAssetSummary) => void;
 }) {
@@ -119,9 +89,6 @@ export function MediaPickerDialog({
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const retargetFocus = useRef<HTMLElement | null>(null);
-  const uploadActionRef = useRef<HTMLButtonElement>(null);
-  const uploadReceiptRef = useRef<HTMLDivElement>(null);
-  const receiptFocusPendingRef = useRef(false);
   const pendingUploadedAssetRef = useRef<MediaAssetSummary | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -133,27 +100,7 @@ export function MediaPickerDialog({
   const [state, setState] = useState<PickerState>({ status: "loading" });
   // Names the search of the result on screen, not text whose request is still running.
   const emptyMessage = mediaEmptyMessage({ q: state.status === "ready" ? state.q : "", filterCount: 0, plural });
-  const [uploadOpen, setUploadOpen] = useState(false);
-  // Owners of the upload forms this picker opened. A form that closes before its upload finishes
-  // no longer calls back, so the store records the finish and the picker reloads for it.
-  const uploadOwners = useRef(new Set<string>());
-  const [uploadOwner, setUploadOwner] = useState<string | null>(null);
-  const closedUploadWaiting = useSyncExternalStore(subscribeUploadBatches, () =>
-    closedUploadFinished(uploadOwners.current),
-  );
-  const [uploadDirty, setUploadDirty] = useState(false);
-  const [activeUploadedAssets, setActiveUploadedAssets] = useState<MediaAssetSummary[]>([]);
-  const [activeReused, setActiveReused] = useState<MediaUploadBatchReuse[]>([]);
-  const [uploadReceipt, setUploadReceipt] = useState<MediaUploadBatchReceipt | null>(null);
-  const [focusUploadAction, setFocusUploadAction] = useState(false);
-  const [closeIntent, setCloseIntent] = useState<"upload" | "dialog" | null>(null);
-  const uploadCategories =
-    categories?.filter(
-      (category) => category.active && category.canUpload && canUploadCategory?.(category.id) === true,
-    ) ?? [];
-  const uploadCategory =
-    uploadCategories.find((category) => category.id === defaultUploadCategory)?.id ?? uploadCategories[0]?.id;
-  const mayUpload = Boolean(uploadMedia && uploadCategory && canUploadCategory);
+  const mayUpload = Boolean(shell?.principal && canUploadMedia(shell.principal));
   const loadError = state.status === "error" ? state.message : state.status === "ready" ? state.error : undefined;
   const favoriteRefs: MediaFavoriteRef[] =
     state.status === "ready" ? state.result.records.map((asset) => ({ backend: "r2", id: asset.id })) : [];
@@ -235,63 +182,6 @@ export function MediaPickerDialog({
     };
   }, [attempt, loadMedia, query, kind]);
 
-  // Reruns the current search, and its page unless that page is a cursor: a new upload moves the
-  // media discovery revision, which ends every cursor, so a cursor page restarts at page one.
-  // The grid stays until the result lands. An open upload form or close prompt holds it, so it
-  // never closes or selects into a newer upload flow.
-  useEffect(() => {
-    if (!closedUploadWaiting || uploadOpen || closeIntent) return;
-    for (const owner of uploadOwners.current) markClosedUploadHandled(owner);
-    if (query.cursor) {
-      setPreviousCursors([]);
-      setCursorRestartRequired(false);
-      setQuery({ q: query.q, page: 1 });
-    } else setAttempt((value) => value + 1);
-  }, [closedUploadWaiting, uploadOpen, closeIntent, query.cursor, query.q]);
-
-  useEffect(() => {
-    const owners = uploadOwners.current;
-    return () => {
-      for (const owner of owners) markClosedUploadHandled(owner);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!uploadOpen && focusUploadAction) {
-      uploadActionRef.current?.focus();
-      setFocusUploadAction(false);
-    }
-  }, [focusUploadAction, uploadOpen]);
-
-  useEffect(() => {
-    if (uploadOpen || !uploadReceipt || !receiptFocusPendingRef.current) {
-      return;
-    }
-    receiptFocusPendingRef.current = false;
-    uploadReceiptRef.current?.focus();
-  }, [uploadOpen, uploadReceipt]);
-
-  useEffect(() => {
-    onDirtyChange?.(uploadDirty);
-  }, [onDirtyChange, uploadDirty]);
-
-  useEffect(
-    () => () => {
-      onDirtyChange?.(false);
-    },
-    [onDirtyChange],
-  );
-
-  useEffect(() => {
-    if (!uploadDirty) return;
-    const preventDirtyUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", preventDirtyUnload);
-    return () => window.removeEventListener("beforeunload", preventDirtyUnload);
-  }, [uploadDirty]);
-
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // React submit events also bubble through the picker portal to its record form.
@@ -304,14 +194,9 @@ export function MediaPickerDialog({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    // The nested leave guard owns its keyboard interaction. In particular, its Escape-to-cancel
-    // event bubbles through this picker before React commits closeIntent=null; handling that same
-    // event here would immediately reopen the guard.
-    if (closeIntent) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      if (uploadOpen && uploadDirty) setCloseIntent("dialog");
-      else onClose();
+      onClose();
       return;
     }
     if (event.key !== "Tab") return;
@@ -359,13 +244,6 @@ export function MediaPickerDialog({
     setQuery((current) => ({ q: current.q, page: current.page + 1, cursor: nextCursor }));
   }
 
-  function recordUploadedAsset(asset: MediaAssetSummary, reuse?: MediaUploadBatchReuse) {
-    setActiveUploadedAssets((current) =>
-      current.some((candidate) => candidate.id === asset.id) ? current : [...current, asset],
-    );
-    if (reuse) setActiveReused((current) => [...current, reuse]);
-  }
-
   function refreshLibraryAfterUpload() {
     setSearchDraft("");
     setPreviousCursors([]);
@@ -374,17 +252,17 @@ export function MediaPickerDialog({
     setState({ status: "loading" });
   }
 
-  function finishUploadBatch(receipt: MediaUploadBatchReceipt) {
-    // A reused file shows the receipt, so its warning is seen before it is used.
-    const showReceipt = receipt.succeeded.length > 1 || receipt.failed.length > 0 || (receipt.reused?.length ?? 0) > 0;
-    pendingUploadedAssetRef.current = receipt.succeeded.length === 1 && !showReceipt ? receipt.succeeded[0] : null;
-    receiptFocusPendingRef.current = showReceipt;
-    setUploadReceipt(showReceipt ? receipt : null);
-    setActiveUploadedAssets([]);
-    setActiveReused([]);
-    setUploadDirty(false);
-    setUploadOpen(false);
-    refreshLibraryAfterUpload();
+  function startUpload() {
+    openUploadDialog({
+      caller: {
+        scope: kind,
+        // One new file is the one to insert; several stay in the list for the person to choose.
+        onUploaded: (assets) => {
+          pendingUploadedAssetRef.current = assets.length === 1 ? assets[0] : null;
+          refreshLibraryAfterUpload();
+        },
+      },
+    });
   }
 
   function useCommittedUpload() {
@@ -392,22 +270,6 @@ export function MediaPickerDialog({
     if (!uploaded) return;
     pendingUploadedAssetRef.current = null;
     onSelectRef.current(uploaded);
-  }
-
-  function closeUploadFlow() {
-    const hasCommittedUploads = activeUploadedAssets.length > 0;
-    if (hasCommittedUploads) {
-      receiptFocusPendingRef.current = true;
-      setUploadReceipt(partialUploadReceipt(activeUploadedAssets, activeReused));
-      setFocusUploadAction(false);
-      refreshLibraryAfterUpload();
-    } else {
-      setFocusUploadAction(true);
-    }
-    setActiveUploadedAssets([]);
-    setActiveReused([]);
-    setUploadDirty(false);
-    setUploadOpen(false);
   }
 
   return (
@@ -426,7 +288,6 @@ export function MediaPickerDialog({
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={descriptionId}
-          data-mode={uploadOpen ? "upload" : "browse"}
           tabIndex={-1}
           onKeyDown={handleKeyDown}
         >
@@ -435,312 +296,207 @@ export function MediaPickerDialog({
               <h2 id={titleId}>Choose {pdf ? "a PDF" : "an image"}</h2>
               <p id={descriptionId}>
                 {destination ? <>For {destination}. </> : null}
-                Select one {noun} to insert. You can upload several {plural} here, but this field uses only the one you
-                choose.
+                Select one {noun} to insert.
               </p>
             </div>
             <div className="media-picker-heading-actions">
-              {mayUpload && !uploadOpen ? (
-                <Button
-                  ref={uploadActionRef}
-                  variant="primary"
-                  onClick={() => {
-                    const owner = newUploadOwner();
-                    uploadOwners.current.add(owner);
-                    setUploadOwner(owner);
-                    setUploadOpen(true);
-                  }}
-                >
+              {mayUpload ? (
+                <Button variant="primary" onClick={startUpload}>
                   Upload {noun}
                 </Button>
               ) : null}
-              <ActionControl
-                action="close"
-                variant="ghost"
-                onClick={() => {
-                  if (uploadOpen && uploadDirty) setCloseIntent("dialog");
-                  else onClose();
-                }}
-              />
+              <ActionControl action="close" variant="ghost" onClick={onClose} />
             </div>
           </div>
 
-          {uploadOpen && uploadMedia && uploadCategory && canUploadCategory && categories ? (
-            <div className="media-picker-upload">
-              <MediaUploadForm
-                defaultCategory={uploadCategory}
-                categories={categories}
-                canUploadCategory={canUploadCategory}
-                imagesOnly={!pdf}
-                uploadScope={pdf ? "document" : "image"}
-                onBatchComplete={finishUploadBatch}
-                onCancel={() => {
-                  if (uploadDirty) setCloseIntent("upload");
-                  else closeUploadFlow();
-                }}
-                onDirtyChange={setUploadDirty}
-                onUploaded={recordUploadedAsset}
-                owner={uploadOwner ?? undefined}
-                uploadMedia={uploadMedia}
-              />
-              {uploadDirty ? (
-                <p className="sr-only" role="status">
-                  Upload details have unsaved changes.
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <>
-              {uploadReceipt ? (
-                <div ref={uploadReceiptRef} role="region" aria-label="Upload batch receipt" tabIndex={-1}>
-                  <InlineMessage
-                    tone={uploadReceipt.succeeded.length > 0 ? "success" : "error"}
-                    title={
-                      uploadReceipt.failed.length > 0
-                        ? `${pdf ? "PDF" : "Image"} batch finished with failures`
-                        : `${pdf ? "PDFs" : "Images"} uploaded`
-                    }
-                  >
-                    <p>Choose one uploaded {noun} to insert in this field.</p>
-                    {uploadReceipt.succeeded.length > 0 ? (
-                      <ul className="media-upload-receipt-list">
-                        {uploadReceipt.succeeded.map((asset) => (
-                          <li key={asset.id}>
-                            <span>{asset.name}</span>
-                            <Button
-                              variant="ghost"
-                              aria-label={`Use ${asset.name}`}
-                              disabled={pdf && asset.mimeType !== "application/pdf"}
-                              onClick={() => onSelect(asset)}
-                            >
-                              Use this {noun}
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {uploadReceipt.failed.length > 0 ? (
-                      <ul className="media-upload-receipt-list">
-                        {uploadReceipt.failed.map((failure, index) => (
-                          <li key={`${failure.fileName}-${index}`}>
-                            <strong>{failure.fileName}</strong>: {failure.message}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </InlineMessage>
-                  {uploadReceipt.reused?.length ? (
-                    <InlineMessage tone="warning" title={`Existing ${plural} were used`}>
-                      <ul className="media-upload-receipt-list">
-                        {uploadReceipt.reused.map((reuse, index) => (
-                          <li key={`${reuse.fileName}-${index}`}>
-                            {reusedUploadMessage(reuse.fileName, reuse.asset.name)}
-                          </li>
-                        ))}
-                      </ul>
-                    </InlineMessage>
-                  ) : null}
-                </div>
-              ) : null}
-              <form className="media-picker-search" role="search" onSubmit={submitSearch}>
-                <label htmlFor={`${titleId}-search`}>Search {plural}</label>
-                <div>
-                  <input
-                    ref={searchRef}
-                    className="field-control"
-                    id={`${titleId}-search`}
-                    type="search"
-                    maxLength={200}
-                    value={searchDraft}
-                    placeholder="Name, tag, or credit"
-                    onChange={(event) => setSearchDraft(event.target.value)}
-                  />
-                  <Button variant="primary" type="submit">
-                    Search
+          <>
+            <form className="media-picker-search" role="search" onSubmit={submitSearch}>
+              <label htmlFor={`${titleId}-search`}>Search {plural}</label>
+              <div>
+                <input
+                  ref={searchRef}
+                  className="field-control"
+                  id={`${titleId}-search`}
+                  type="search"
+                  maxLength={200}
+                  value={searchDraft}
+                  placeholder="Name, tag, or credit"
+                  onChange={(event) => setSearchDraft(event.target.value)}
+                />
+                <Button variant="primary" type="submit">
+                  Search
+                </Button>
+              </div>
+            </form>
+
+            {loadError ? (
+              <InlineMessage tone="error" title={`Cannot load ${plural}`}>
+                <span>
+                  {pendingUploadedAssetRef.current
+                    ? `${pendingUploadedAssetRef.current.name} was uploaded, but the ${noun} list did not refresh. ${loadError}`
+                    : loadError}
+                </span>
+                <Button onClick={cursorRestartRequired ? firstCursorPage : () => setAttempt((value) => value + 1)}>
+                  {cursorRestartRequired ? "Return to first page" : "Try again"}
+                </Button>
+                {pendingUploadedAssetRef.current ? (
+                  <Button variant="ghost" onClick={useCommittedUpload}>
+                    Use uploaded {noun}
                   </Button>
-                </div>
-              </form>
+                ) : null}
+              </InlineMessage>
+            ) : null}
 
-              {loadError ? (
-                <InlineMessage tone="error" title={`Cannot load ${plural}`}>
-                  <span>
-                    {pendingUploadedAssetRef.current
-                      ? `${pendingUploadedAssetRef.current.name} was uploaded, but the ${noun} list did not refresh. ${loadError}`
-                      : loadError}
-                  </span>
-                  <Button onClick={cursorRestartRequired ? firstCursorPage : () => setAttempt((value) => value + 1)}>
-                    {cursorRestartRequired ? "Return to first page" : "Try again"}
+            {favorites.loadError || favorites.saveError ? (
+              <InlineMessage tone="error" title="Favorites need attention">
+                <span>{favorites.loadError || favorites.saveError}</span>
+                {favorites.loadError ? (
+                  <Button disabled={favorites.retryDisabled} onClick={favorites.retry}>
+                    Try again
                   </Button>
-                  {pendingUploadedAssetRef.current ? (
-                    <Button variant="ghost" onClick={useCommittedUpload}>
-                      Use uploaded {noun}
-                    </Button>
-                  ) : null}
-                </InlineMessage>
-              ) : null}
+                ) : null}
+              </InlineMessage>
+            ) : null}
 
-              {favorites.loadError || favorites.saveError ? (
-                <InlineMessage tone="error" title="Favorites need attention">
-                  <span>{favorites.loadError || favorites.saveError}</span>
-                  {favorites.loadError ? (
-                    <Button disabled={favorites.retryDisabled} onClick={favorites.retry}>
-                      Try again
-                    </Button>
-                  ) : null}
-                </InlineMessage>
-              ) : null}
-
-              {state.status === "loading" ? (
-                <div className="media-picker-status">
-                  <LoadingIndicator
-                    label={`Loading ${plural}`}
-                    stages={[`Asking the CMS for ${plural}`, `Waiting for matching ${plural}`]}
-                  />
-                </div>
-              ) : state.status === "error" || (state.result.records.length === 0 && loadError) ? null : state.result
-                  .records.length === 0 &&
-                !(
-                  state.result.paging === "cursor" &&
-                  (state.result.nextCursor || state.result.page > 1 || (state.result.total ?? 0) > 0)
-                ) ? (
-                <EmptyState title={emptyMessage.title} description={emptyMessage.description} />
-              ) : (
-                <div
-                  className="media-picker-results"
-                  aria-busy={state.updating || undefined}
-                  data-updating={state.updating ? "true" : undefined}
-                >
-                  <div className="media-picker-count" role="status">
-                    {state.updating ? (
-                      <span className="loading-indicator loading-indicator-inline">
-                        <Spinner size="xs" />
-                        <span className="loading-indicator-copy">
-                          <span className="loading-indicator-label">
-                            {state.result.total === null
-                              ? `Updating ${state.result.records.length} ${state.result.records.length === 1 ? noun : plural} on this page`
-                              : `Updating ${plural}`}
-                          </span>
+            {state.status === "loading" ? (
+              <div className="media-picker-status">
+                <LoadingIndicator
+                  label={`Loading ${plural}`}
+                  stages={[`Asking the CMS for ${plural}`, `Waiting for matching ${plural}`]}
+                />
+              </div>
+            ) : state.status === "error" || (state.result.records.length === 0 && loadError) ? null : state.result
+                .records.length === 0 &&
+              !(
+                state.result.paging === "cursor" &&
+                (state.result.nextCursor || state.result.page > 1 || (state.result.total ?? 0) > 0)
+              ) ? (
+              <EmptyState title={emptyMessage.title} description={emptyMessage.description} />
+            ) : (
+              <div
+                className="media-picker-results"
+                aria-busy={state.updating || undefined}
+                data-updating={state.updating ? "true" : undefined}
+              >
+                <div className="media-picker-count" role="status">
+                  {state.updating ? (
+                    <span className="loading-indicator loading-indicator-inline">
+                      <Spinner size="xs" />
+                      <span className="loading-indicator-copy">
+                        <span className="loading-indicator-label">
+                          {state.result.total === null
+                            ? `Updating ${state.result.records.length} ${state.result.records.length === 1 ? noun : plural} on this page`
+                            : `Updating ${plural}`}
                         </span>
                       </span>
-                    ) : state.result.records.length === 0 ? (
-                      state.result.paging === "cursor" && state.result.nextCursor ? (
-                        "No matches on this page. Continue to search more items."
-                      ) : (
-                        "No matches on this page. Return to a previous page."
-                      )
-                    ) : state.result.total === null ? (
-                      `${state.result.records.length} ${state.result.records.length === 1 ? noun : plural} on this page`
+                    </span>
+                  ) : state.result.records.length === 0 ? (
+                    state.result.paging === "cursor" && state.result.nextCursor ? (
+                      "No matches on this page. Continue to search more items."
                     ) : (
-                      `${state.result.total} ${state.result.total === 1 ? noun : plural}`
-                    )}
-                  </div>
-                  {state.result.records.length === 0 ? (
-                    <EmptyState
-                      title={
-                        state.result.paging === "cursor" && state.result.nextCursor
-                          ? "Search continues"
-                          : "No matches on this page"
-                      }
-                      description={
-                        state.result.paging === "cursor" && state.result.nextCursor
-                          ? "Choose Next to check more items."
-                          : "Return to a previous page."
-                      }
-                    />
+                      "No matches on this page. Return to a previous page."
+                    )
+                  ) : state.result.total === null ? (
+                    `${state.result.records.length} ${state.result.records.length === 1 ? noun : plural} on this page`
                   ) : (
-                    <>
-                      <ul className="media-picker-grid" aria-label={`Available ${plural}`}>
-                        {state.result.records.map((asset) => (
-                          <li className="media-picker-card-item" key={asset.id}>
-                            <button
-                              type="button"
-                              className="media-picker-card"
-                              aria-pressed={asset.id === currentAssetId}
-                              disabled={pdf && asset.mimeType !== "application/pdf"}
-                              onClick={() => onSelect(asset)}
-                            >
-                              <span className="media-picker-thumb">
-                                {pdf ? (
-                                  <span aria-hidden="true">PDF</span>
-                                ) : (
-                                  <AssetImage
-                                    {...mediaImageSources(asset, 480)}
-                                    alt=""
-                                    loading="lazy"
-                                    decoding="async"
-                                    fallback={<span className="media-picker-thumb-fallback">Preview unavailable</span>}
-                                  />
-                                )}
-                              </span>
-                              <span className="media-picker-copy">
-                                <strong>{asset.name}</strong>
-                                <span>Category: {mediaCategoryLabel(categories, asset.category)}</span>
-                                <span className="media-picker-origin">Origin: {mediaOriginLabel(asset.source)}</span>
-                                <small className="media-picker-category-description">
-                                  {mediaCategoryDescription(categories, asset.category)}
-                                </small>
-                                {asset.width && asset.height ? (
-                                  <span className="media-picker-dimensions">
-                                    {asset.width} × {asset.height}
-                                  </span>
-                                ) : null}
-                              </span>
-                            </button>
-                            <MediaFavoriteButton
-                              className="media-picker-favorite"
-                              name={asset.name}
-                              favorite={favorites.value({ backend: "r2", id: asset.id })}
-                              pending={favorites.pending({ backend: "r2", id: asset.id })}
-                              onToggle={() => void favorites.toggle({ backend: "r2", id: asset.id })}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </>
+                    `${state.result.total} ${state.result.total === 1 ? noun : plural}`
                   )}
-                  {state.result.paging === "cursor" ? (
-                    state.result.page > 1 || state.result.nextCursor ? (
-                      <MediaPaging
-                        mode="cursor"
-                        label={pagingLabel}
-                        page={state.result.page}
-                        isLastPage={!state.result.nextCursor}
-                        loading={state.updating}
-                        onFirst={firstCursorPage}
-                        onPrevious={previousCursorPage}
-                        onNext={() =>
-                          state.result.paging === "cursor" && state.result.nextCursor
-                            ? nextCursorPage(state.result.nextCursor)
-                            : undefined
-                        }
-                      />
-                    ) : null
-                  ) : state.result.pageCount > 1 ? (
+                </div>
+                {state.result.records.length === 0 ? (
+                  <EmptyState
+                    title={
+                      state.result.paging === "cursor" && state.result.nextCursor
+                        ? "Search continues"
+                        : "No matches on this page"
+                    }
+                    description={
+                      state.result.paging === "cursor" && state.result.nextCursor
+                        ? "Choose Next to check more items."
+                        : "Return to a previous page."
+                    }
+                  />
+                ) : (
+                  <>
+                    <ul className="media-picker-grid" aria-label={`Available ${plural}`}>
+                      {state.result.records.map((asset) => (
+                        <li className="media-picker-card-item" key={asset.id}>
+                          <button
+                            type="button"
+                            className="media-picker-card"
+                            aria-pressed={asset.id === currentAssetId}
+                            disabled={pdf && asset.mimeType !== "application/pdf"}
+                            onClick={() => onSelect(asset)}
+                          >
+                            <span className="media-picker-thumb">
+                              {pdf ? (
+                                <span aria-hidden="true">PDF</span>
+                              ) : (
+                                <AssetImage
+                                  {...mediaImageSources(asset, 480)}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  fallback={<span className="media-picker-thumb-fallback">Preview unavailable</span>}
+                                />
+                              )}
+                            </span>
+                            <span className="media-picker-copy">
+                              <strong>{asset.name}</strong>
+                              <span>Category: {mediaCategoryLabel(categories, asset.category)}</span>
+                              <span className="media-picker-origin">Origin: {mediaOriginLabel(asset.source)}</span>
+                              <small className="media-picker-category-description">
+                                {mediaCategoryDescription(categories, asset.category)}
+                              </small>
+                              {asset.width && asset.height ? (
+                                <span className="media-picker-dimensions">
+                                  {asset.width} × {asset.height}
+                                </span>
+                              ) : null}
+                            </span>
+                          </button>
+                          <MediaFavoriteButton
+                            className="media-picker-favorite"
+                            name={asset.name}
+                            favorite={favorites.value({ backend: "r2", id: asset.id })}
+                            pending={favorites.pending({ backend: "r2", id: asset.id })}
+                            onToggle={() => void favorites.toggle({ backend: "r2", id: asset.id })}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {state.result.paging === "cursor" ? (
+                  state.result.page > 1 || state.result.nextCursor ? (
                     <MediaPaging
-                      mode="numbered"
+                      mode="cursor"
                       label={pagingLabel}
                       page={state.result.page}
-                      pageCount={state.result.pageCount}
+                      isLastPage={!state.result.nextCursor}
                       loading={state.updating}
-                      onPage={loadPage}
+                      onFirst={firstCursorPage}
+                      onPrevious={previousCursorPage}
+                      onNext={() =>
+                        state.result.paging === "cursor" && state.result.nextCursor
+                          ? nextCursorPage(state.result.nextCursor)
+                          : undefined
+                      }
                     />
-                  ) : null}
-                </div>
-              )}
-            </>
-          )}
+                  ) : null
+                ) : state.result.pageCount > 1 ? (
+                  <MediaPaging
+                    mode="numbered"
+                    label={pagingLabel}
+                    page={state.result.page}
+                    pageCount={state.result.pageCount}
+                    loading={state.updating}
+                    onPage={loadPage}
+                  />
+                ) : null}
+              </div>
+            )}
+          </>
         </div>
-        {closeIntent ? (
-          <LeaveGuardDialog
-            onCancel={() => setCloseIntent(null)}
-            onConfirm={() => {
-              const intent = closeIntent;
-              setCloseIntent(null);
-              if (intent === "upload") closeUploadFlow();
-              else onClose();
-            }}
-          />
-        ) : null}
       </div>
     </RetainedEditorHost>
   );

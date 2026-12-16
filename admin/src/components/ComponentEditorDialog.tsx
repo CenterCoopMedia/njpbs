@@ -268,8 +268,15 @@ function ComponentEditorDialogContent({
         // Moving a row's existing DOM host removes its dialog from the top layer
         // without clearing `open`. Restore modality without replacing the editor.
         const innerFocus = dialog.contains(document.activeElement) ? focusedElement() : null;
+        // A dialog nested inside this one (a chooser over its editor) was raised before this
+        // one, since child effects run first; raise it again so it stays on top.
+        const nested = [...dialog.querySelectorAll("dialog")].filter((child) => child.open);
         dialog.close();
         dialog.showModal();
+        for (const child of nested) {
+          child.close();
+          child.showModal();
+        }
         if (innerFocus?.isConnected) innerFocus.focus({ preventScroll: true });
       }
     } else if (dialog.open) {

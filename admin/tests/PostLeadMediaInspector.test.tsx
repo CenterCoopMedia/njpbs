@@ -8,7 +8,7 @@ import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView"
 
 afterEach(cleanup);
 
-const libraryImage = { id: "image", name: "The boardwalk", url: "/boardwalk.webp", width: 1600, height: 900, altText: "The boardwalk at dawn" };
+const libraryImage = { id: "image", name: "The boardwalk", url: "/boardwalk.webp", width: 1600, height: 900, altText: "The boardwalk at dawn", tags: [] };
 const loadMedia = vi.fn(async () => ({ success: true as const, records: [libraryImage], total: 1, allCount: 1, page: 1,
   pageCount: 1, categoryCounts: {}, kindCounts: { image: 1, document: 0 } }));
 const imageLead = (data: Record<string, unknown> = {}) => ({ leadMedia: { kind: "image", data: { assetId: "image", alt: "", ...data } } });
@@ -214,6 +214,7 @@ describe("Library focal point in the crop dialog (#1490, piece 14b)", () => {
     choose.focus();
     fireEvent.click(choose);
     fireEvent.click(await screen.findByRole("button", { name: /^The boardwalk/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
     await waitFor(() => expect(stored().leadMedia).toEqual({ kind: "image",
       data: { assetId: "image", alt: "The boardwalk at dawn", placement: { mode: "focal", x: 0.2, y: 0.3 } } }));
     expect(await screen.findByText("Crop from the library focal point")).toBeVisible();

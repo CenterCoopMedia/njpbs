@@ -469,3 +469,32 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* A picker card that cannot be chosen yet: greyed, with the reason in words. */
+.media-tile[data-unavailable] {
+  background: var(--cms-surface-muted);
+}
+
+.media-tile[data-unavailable] .media-tile-thumb > * {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.media-tile[data-unavailable] .media-tile-name {
+  color: var(--cms-ink-muted);
+}
+
+.media-tile-unavailable {
+  display: flex;
+  gap: var(--cms-space-1);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--cms-tag-warning-ink);
+  font-size: var(--cms-font-xs);
+  font-weight: 600;
+}
+
+.media-tile-unavailable > .icon {
+  flex: none;
+  margin-block-start: 0.1em;
+}

@@ -19,7 +19,11 @@ function libraryRecord(id: string, changes: Partial<SourceMediaAssetSummary>) {
 
 // Only the network boundary is faked: each cmsListSourceMedia call answers for the asked asset.
 function stubLibrary(assets: Record<string, Partial<SourceMediaAssetSummary> | "missing" | "error">) {
-  const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+  const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+    // The chooser also reads favorites; this library has none.
+    if (!String(url).endsWith("/cmsListSourceMedia"))
+      return { ok: true, status: 200, statusText: "", headers: { get: () => null },
+        json: async () => ({ success: true, states: [] }) } as unknown as Response;
     const { assetId } = JSON.parse(init.body as string) as { assetId?: string };
     if (!assetId) {
       const ids = Object.keys(assets).filter(id => typeof assets[id] === "object");
@@ -142,6 +146,7 @@ describe("video rights recheck (#2759)", () => {
     library["clip-1"] = { rightsStatus: "pending" };
     fireEvent.click(screen.getByRole("button", { name: "Choose a different video" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Clip clip-1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
     await waitFor(() => expect(screen.getAllByText(/Rights are not confirmed for this video/).length).toBeGreaterThan(0));
     const reads = fetchMock.mock.calls.filter(call => JSON.parse((call as unknown as [string, RequestInit])[1].body as string).assetId);
     expect(reads).toHaveLength(2);

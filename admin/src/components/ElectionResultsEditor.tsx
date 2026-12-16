@@ -16,7 +16,6 @@ import type { AdminBlock } from "../lib/block-factory";
 import type { EditorField } from "../../../packages/content-core/src/editor-admin";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { FieldRenderer } from "./FieldRenderer";
 import { ActionControl } from "./ui/ActionControl";
 import { Select, TextInput } from "./ui/Primitives";
@@ -65,11 +64,7 @@ export function ElectionResultsEditor({
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
   loadMedia?: MediaPickerLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
 }) {
   const host = useContext(ElectionResultsSourceHost);
   const sourceKnown = !host?.documentId || !host.version || host.connectionStates.has(block.id);

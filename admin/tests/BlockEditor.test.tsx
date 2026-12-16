@@ -17,6 +17,8 @@ import { BlockEditor } from "../src/components/BlockEditor";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { ControlPresentationProvider } from "../src/context/ControlPresentationContext";
 import { createBlock, type AdminBlock } from "../src/lib/block-factory";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import type {
   MediaAssetSummary,
   MediaCategoryDefinition,
@@ -26,8 +28,17 @@ import { pageCompositionRegionLabel, pageCompositionSeed } from "../../packages/
 
 afterEach(() => {
   cleanup();
+  closeUploadDialog();
   localStorage.clear();
 });
+
+const uploadShell: ShellData = {
+  principal: { id: "editor-1", grants: [{ role: "editor" }] },
+  user: { uid: "", email: "editor@example.org", displayName: "Editor" },
+  userDoc: null,
+  signOut: () => {},
+  getIdToken: async () => "id-token",
+};
 
 // A deterministic id generator so tests do not depend on crypto.randomUUID and ids are
 // stable across a run.
@@ -1687,32 +1698,16 @@ describe("BlockEditor component fields", () => {
     expect(screen.getByDisplayValue("News desk")).toBeVisible();
   });
 
-  it("keeps an unsaved Post image draft while inline upload commits and selects", async () => {
-    const loadMedia = vi
-      .fn()
-      .mockResolvedValueOnce({
-        success: true as const,
-        records: [pickerImage],
-        total: 1,
-        allCount: 1,
-        page: 1,
-        pageCount: 1,
-        categoryCounts: { news: 1 },
-        kindCounts: { image: 1, document: 0 },
-      })
-      .mockResolvedValue({
-        success: true as const,
-        records: [pickerImage],
-        total: 1,
-        allCount: 1,
-        page: 1,
-        pageCount: 1,
-        categoryCounts: { news: 1 },
-        kindCounts: { image: 1, document: 0 },
-      });
-    const uploadMedia = vi.fn().mockResolvedValue({
+  it("keeps an unsaved Post image draft while a shared-dialog upload is selected", async () => {
+    const loadMedia = vi.fn().mockResolvedValue({
       success: true as const,
-      asset: pickerImage,
+      records: [pickerImage],
+      total: 1,
+      allCount: 1,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: { news: 1 },
+      kindCounts: { image: 1, document: 0 },
     });
     const onDraftChange = vi.fn();
     const imageBlock: AdminBlock = {
@@ -1728,16 +1723,15 @@ describe("BlockEditor component fields", () => {
       },
     };
     render(
-      <BlockEditor
-        section="post"
-        initialBlocks={[imageBlock]}
-        loadMedia={loadMedia}
-        uploadMedia={uploadMedia}
-        mediaCategories={pickerCategories}
-        defaultUploadCategory="news"
-        canUploadCategory={() => true}
-        onDraftChange={onDraftChange}
-      />,
+      <ShellProvider value={uploadShell}>
+        <BlockEditor
+          section="post"
+          initialBlocks={[imageBlock]}
+          loadMedia={loadMedia}
+          mediaCategories={pickerCategories}
+          onDraftChange={onDraftChange}
+        />
+      </ShellProvider>,
     );
 
     editBlock("Edit image 1");
@@ -1748,27 +1742,17 @@ describe("BlockEditor component fields", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
     await screen.findByRole("button", { name: /^News desk/ });
     fireEvent.click(screen.getByRole("button", { name: "Upload image" }));
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: {
-        files: [
-          new File(["image bytes"], "news-desk.png", {
-            type: "image/png",
-          }),
-        ],
-      },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
+    const request = uploadDialogRequest();
+    expect(request?.caller?.scope).toBe("image");
     expect(onDraftChange).not.toHaveBeenCalled();
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
+    act(() =>
+      (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([pickerImage], { reused: [] }),
     );
 
     expect(
       await screen.findByDisplayValue("Unsaved field report caption"),
     ).toBeVisible();
-    expect(screen.getByDisplayValue("News desk")).toBeVisible();
+    expect(await screen.findByDisplayValue("News desk")).toBeVisible();
     expect(
       screen.getByRole("checkbox", { name: "Mark as decorative" }),
     ).not.toBeChecked();
@@ -1787,7 +1771,7 @@ describe("BlockEditor component fields", () => {
     ]);
   });
 
-  it("offers the same inline upload path for a Post gallery image", async () => {
+  it("opens the shared upload dialog from a Post gallery image picker and selects the upload", async () => {
     const loadMedia = vi.fn().mockResolvedValue({
       success: true as const,
       records: [pickerImage],
@@ -1798,40 +1782,25 @@ describe("BlockEditor component fields", () => {
       categoryCounts: { news: 1 },
       kindCounts: { image: 1, document: 0 },
     });
-    const uploadMedia = vi.fn().mockResolvedValue({
-      success: true as const,
-      asset: pickerImage,
-    });
     render(
-      <BlockEditor
-        section="post"
-        newId={counterIds()}
-        loadMedia={loadMedia}
-        uploadMedia={uploadMedia}
-        mediaCategories={pickerCategories}
-        defaultUploadCategory="news"
-        canUploadCategory={() => true}
-      />,
+      <ShellProvider value={uploadShell}>
+        <BlockEditor
+          section="post"
+          newId={counterIds()}
+          loadMedia={loadMedia}
+          mediaCategories={pickerCategories}
+        />
+      </ShellProvider>,
     );
     addBlock("image gallery");
     fireEvent.click(screen.getByRole("button", { name: "Add image" }));
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
     await screen.findByRole("button", { name: /^News desk/ });
     fireEvent.click(screen.getByRole("button", { name: "Upload image" }));
-    fireEvent.change(screen.getByLabelText(/File/), {
-      target: {
-        files: [
-          new File(["image bytes"], "news-desk.png", {
-            type: "image/png",
-          }),
-        ],
-      },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "License" }), {
-      target: { value: "NJ PBS owned" },
-    });
-    fireEvent.submit(
-      screen.getByRole("button", { name: "Upload" }).closest("form")!,
+    const request = uploadDialogRequest();
+    expect(request?.caller?.scope).toBe("image");
+    act(() =>
+      (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([pickerImage], { reused: [] }),
     );
 
     expect(await screen.findByDisplayValue("News desk")).toBeVisible();

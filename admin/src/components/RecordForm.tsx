@@ -54,7 +54,6 @@ import { fieldPathKey, hasFieldValue, readFieldValue, removeFieldValue, writeFie
 import { AsyncActionButton, Button, InlineMessage, Toolbar } from "./ui/Primitives";
 import { useWorkspaceActionsAvailable } from "./WorkspaceActions";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
 import type { BylineAuthorOption, MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { defaultStoryCredits, resolveStoryCredits } from "../../../packages/content-core/src/story-credits";
 import { hasExplicitPostTitle, normalizeBlankPostTitleOverrides } from "../lib/post-title-inheritance";
@@ -306,10 +305,7 @@ interface RecordFormProps {
   ) => Promise<void | { warnings?: string[]; publicationRequested?: boolean }>;
   loadMedia?: MediaPickerLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
   newId?: () => string;
   // The byline picker's feed (#1040). The host loads it once and hands it down;
@@ -464,10 +460,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     publishLiveBlogUpdate,
     loadMedia,
     mediaPickerUnavailable = false,
-    uploadMedia,
     mediaCategories,
-    defaultUploadCategory,
-    canUploadCategory,
     onMediaPickerDirtyChange,
     newId,
     bylineAuthors,
@@ -2003,7 +1996,6 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           canManageAuthorProfiles={canManageAuthorProfiles}
           canManageSettings={canManageSettings}
           canSave={canSave}
-          canUploadCategory={canUploadCategory}
           changeCoverageLabel={changeCoverageLabel}
           changeField={changeField}
           changeLiveBlog={changeLiveBlog}
@@ -2013,7 +2005,6 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           coverageRegistryMissing={coverageRegistryMissing}
           dataHubReportingFigure={dataHubReportingFigure}
           dataHubReportingTarget={dataHubReportingTarget}
-          defaultUploadCategory={defaultUploadCategory}
           editorView={editorView}
           electionSourceHost={electionSourceHost}
           errors={errors}
@@ -2069,7 +2060,6 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           startLiveBlog={startLiveBlog}
           startLiveBlogRef={startLiveBlogRef}
           submitPortalledForm={submitPortalledForm}
-          uploadMedia={uploadMedia}
           writingTarget={writingTarget}
         />
         {!workspaceActionsAvailable ? saveActions : null}

@@ -58,9 +58,8 @@ import {
 import { UnderwritingSettings, type UnderwritingSettingsTransport } from "../components/UnderwritingSettings";
 import { PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import type { PublicUnderwritingSettingsValues } from "../../../packages/content-core/src/public-underwriting";
-import { canManageSettings, canUploadMedia, canUseMediaLibrary } from "../lib/access";
+import { canManageSettings, canUseMediaLibrary } from "../lib/access";
 import { resetMediaCategoryRegistry, useMediaCategories } from "../lib/use-media-categories";
-import { defaultMediaUploadCategory, uploadMediaReusingDuplicates } from "../lib/media-upload";
 import { fetchAdminStatus, type AdminMilestoneStatus, type AdminStatusManifest } from "../lib/admin-status";
 import {
   cmsGetSettings,
@@ -699,7 +698,6 @@ function ConnectedNjDecidesSettings() {
   const { getIdToken, state } = useAuth();
   const principal = state?.status === "signed-in" ? state.principal : null;
   const mayReadMedia = Boolean(principal && canUseMediaLibrary(principal));
-  const mayUploadMedia = Boolean(principal && canUploadMedia(principal));
   const { state: mediaCategoryRegistry } = useMediaCategories(mayReadMedia);
   const load = useCallback(
     () => getIdToken().then((token) => cmsGetSettings<NjDecidesValues>(token, { id: NJ_DECIDES_SETTINGS_ID })),
@@ -717,23 +715,15 @@ function ConnectedNjDecidesSettings() {
     (query, options) => getIdToken().then((token) => cmsListMedia(token, query, options?.signal)),
     [getIdToken],
   );
-  const uploadMedia = useCallback<NonNullable<NjDecidesSettingsTransport["uploadMedia"]>>(
-    (file, metadata, signal) =>
-      getIdToken().then((token) => uploadMediaReusingDuplicates(token, file, metadata, signal)),
-    [getIdToken],
-  );
 
   return (
     <RoutedNjDecidesSettings
-      canUploadCategory={principal ? (category) => canUploadMedia(principal, category) : undefined}
-      defaultUploadCategory={principal ? defaultMediaUploadCategory(principal) : undefined}
       load={load}
       loadMedia={mayReadMedia ? loadMedia : undefined}
       mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
       mediaPickerUnavailable={!mayReadMedia}
       publish={publish}
       save={save}
-      uploadMedia={mayUploadMedia ? uploadMedia : undefined}
     />
   );
 }
@@ -747,7 +737,6 @@ function ConnectedUnderwritingSettings() {
   const { getIdToken, state } = useAuth();
   const principal = state?.status === "signed-in" ? state.principal : null;
   const mayReadMedia = Boolean(principal && canUseMediaLibrary(principal));
-  const mayUploadMedia = Boolean(principal && canUploadMedia(principal));
   const { state: mediaCategoryRegistry } = useMediaCategories(mayReadMedia);
   const load = useCallback(
     () =>
@@ -768,21 +757,13 @@ function ConnectedUnderwritingSettings() {
     (query, options) => getIdToken().then((token) => cmsListMedia(token, query, options?.signal)),
     [getIdToken],
   );
-  const uploadMedia = useCallback<NonNullable<UnderwritingSettingsTransport["uploadMedia"]>>(
-    (file, metadata, signal) =>
-      getIdToken().then((token) => uploadMediaReusingDuplicates(token, file, metadata, signal)),
-    [getIdToken],
-  );
   return (
     <UnderwritingSettings
-      canUploadCategory={principal ? (category) => canUploadMedia(principal, category) : undefined}
-      defaultUploadCategory={principal ? defaultMediaUploadCategory(principal) : undefined}
       load={load}
       loadMedia={mayReadMedia ? loadMedia : undefined}
       mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
       publish={publish}
       save={save}
-      uploadMedia={mayUploadMedia ? uploadMedia : undefined}
     />
   );
 }

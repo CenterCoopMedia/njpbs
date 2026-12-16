@@ -125,8 +125,12 @@ import { availableSelectionActions, type MediaTileActionId } from "../lib/media-
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import { closesSheet, stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../lib/media-step";
 import type { MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
-import { videoFilterProperties } from "../components/media/video-filter-properties";
-import { mediaAspect } from "../lib/media-browse-metadata";
+import {
+  videoListFilter,
+  videoListRequest,
+  videoListSort,
+  videoToolbarControls,
+} from "../components/media/video-filter-properties";
 import { SourceMediaLibraryBrowse } from "./SourceMediaLibraryBrowse";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { continuationRestartRequired } from "../lib/media-continuation";
@@ -137,12 +141,7 @@ import {
   type VideoMediaLocationQuery,
   type VideoMediaSort,
 } from "../lib/media-query";
-import {
-  clearVideoFilterChips,
-  setVideoStructuredFilter,
-  videoFilterChips,
-  type VideoStructuredFilter,
-} from "../lib/media-filters";
+import { clearVideoFilterChips, setVideoStructuredFilter } from "../lib/media-filters";
 import { useMediaDisplay } from "../lib/use-media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import {
@@ -197,13 +196,6 @@ import { useSourceVideoPreviewRead } from "../lib/use-source-video-preview-read"
 export { sharePosterRead, VideoPoster };
 
 const ACCESS_RENEWAL_LEAD_MS = 30_000;
-
-function videoListSort(sort: VideoMediaSort): { sort: MediaSortField; direction: MediaSortDirection } {
-  if (sort === "name_asc") return { sort: "name", direction: "asc" };
-  if (sort === "size_desc") return { sort: "sizeBytes", direction: "desc" };
-  if (sort === "size_asc") return { sort: "sizeBytes", direction: "asc" };
-  return { sort: "updatedAt", direction: sort === "updated_asc" ? "asc" : "desc" };
-}
 
 function videoSortFromList(sort: MediaSortField, direction: MediaSortDirection): VideoMediaSort {
   if (sort === "name") return "name_asc";
@@ -1531,30 +1523,8 @@ export function SourceMediaLibrary({
   const search = videoQuery.q;
   const view = display.layout;
   const allowedUploader = canFilterUploader || videoQuery.by === userId ? videoQuery.by : undefined;
-  const activeFilter = videoQuery.tag
-    ? { tag: videoQuery.tag }
-    : allowedUploader
-      ? { createdBy: allowedUploader }
-      : videoQuery.rights
-        ? { rightsStatus: videoQuery.rights }
-        : videoQuery.metadata
-          ? { metadataUpdateRequested: true as const }
-          : {
-              updatedFrom: videoQuery.updatedFrom,
-              updatedTo: videoQuery.updatedTo,
-              minDuration: videoQuery.minDuration,
-              maxDuration: videoQuery.maxDuration,
-              aspect: videoQuery.aspect,
-            };
-  const requestQuery: SourceMediaQuery = {
-    sourceId: source.id,
-    q: search,
-    cursor,
-    limit: videoQuery.limit,
-    ...activeFilter,
-  };
-  // A search orders results by best match on the server, so it sends no sort.
-  if (!search && videoQuery.sort !== "updated_desc") requestQuery.sort = videoQuery.sort;
+  const activeFilter = videoListFilter(videoQuery, allowedUploader);
+  const requestQuery = videoListRequest(videoQuery, { sourceId: source.id, cursor, uploader: allowedUploader });
   const queryKey = JSON.stringify(requestQuery);
   function resetPaging() {
     setPaging({ key: videoQueryKey, previous: [] });
@@ -2480,104 +2450,23 @@ export function SourceMediaLibrary({
     }
     if (uploader?.uid && uploader.name?.trim()) uploaderNames.set(uploader.uid, uploader.name);
   }
-  const filterState = { query: videoQuery, selectedId: videoLocation.selectedId };
-  const chips = videoFilterChips(filterState, (id) =>
-    id === userId ? "Me" : (uploaderNames.get(id) ?? "Staff uploader"),
-  );
-  function writeFilter(filter: VideoStructuredFilter | null) {
-    writeVideoQuery({ ...setVideoStructuredFilter(filterState, filter).query, q: searchDraft.current });
-  }
-  function changeStructuredFilter(property: string, value: string) {
-    if (property === "aspect") {
-      const aspect = videoQuery.aspect === value ? undefined : mediaAspect(value);
-      writeFilter({ bounds: { aspect } });
-      return;
-    }
-    if (property !== "tag" && property !== "by" && property !== "rights" && property !== "metadata") return;
-    if (property === "tag" && !value.trim()) {
-      setTagError("Enter a tag or choose another filter.");
-      return;
-    }
-    setTagError("");
-    const current = videoQuery[property];
-    const filter =
-      property !== "tag" && current === value ? null : ({ field: property, value } as VideoStructuredFilter);
-    writeFilter(filter);
-  }
-  const sortOptions = [
-    { value: "updated_desc", label: "Recently updated", directions: [{ value: "desc", label: "Newest first" }] },
-    { value: "updated_asc", label: "Oldest update", directions: [{ value: "asc", label: "Oldest first" }] },
-    { value: "name_asc", label: "Name", directions: [{ value: "asc", label: "A–Z" }] },
-    {
-      value: "size_desc",
-      label: "File size",
-      directions: [
-        { value: "desc", label: "Largest first" },
-        { value: "asc", label: "Smallest first" },
-      ],
-    },
-  ] as const;
   const currentSort = search ? "name_asc" : videoQuery.sort;
-  const currentSortOption = currentSort === "size_asc" ? "size_desc" : currentSort;
   const toolbar: MediaToolbarSurfaceConfiguration = {
     surface: "video",
-    search: {
-      value: search,
-      onCommit: (value) => {
-        if (!metadataDirty && !metadataSaving && !bulk.open) writeVideoQuery({ ...videoQuery, q: value }, true);
-      },
-      onSubmit: (value) => {
-        if (!metadataDirty && !metadataSaving && !bulk.open) writeVideoQuery({ ...videoQuery, q: value });
-      },
-      onDraftChange: (value) => {
-        searchDraft.current = value;
-      },
+    ...videoToolbarControls({
+      query: videoQuery,
+      selectedId: videoLocation.selectedId,
+      userId,
       syncKey: `${userId}:${source.id}`,
       locked: metadataDirty || metadataSaving || bulk.open,
-      id: "video-search",
-      maxLength: 160,
-      label: "Search video names, tags and descriptions",
-      landmarkLabel: "Video search",
-      placeholder: "Search videos",
-      title: "Search video names, tags and descriptions · /",
-    },
-    filter: {
-      properties: videoFilterProperties(videoQuery, {
-        tagOptions,
-        uploaderNames,
-        userId,
-        tag: {
-          value: tagInput,
-          error: tagError,
-          onChange: (value) => {
-            setTagInput(value);
-            setTagError("");
-          },
-        },
-        applyRange: (bounds) => writeFilter({ bounds }),
-      }),
-      chips,
-      note: "Videos filter by one property at a time.",
-      onSelect: changeStructuredFilter,
-      onRemove: () => writeFilter(null),
+      write: writeVideoQuery,
+      applySort: (sort) => applyDraftQuery({ sort }),
+      searchDraft,
+      tag: { value: tagInput, error: tagError, onChange: setTagInput, onError: setTagError },
+      tagOptions,
+      uploaderNames,
       onClearAll: clearFilters,
-    },
-    sort: {
-      model: {
-        value: currentSortOption,
-        direction: videoListSort(currentSort).direction,
-        options: [...sortOptions],
-        locked: search
-          ? { label: "Best match while searching", reason: "Clear search to choose another sort" }
-          : undefined,
-      },
-      onChange: ({ value, direction }) => {
-        if (!search)
-          applyDraftQuery({
-            sort: value === "size_desc" && direction === "asc" ? "size_asc" : (value as VideoMediaSort),
-          });
-      },
-    },
+    }),
     display: {
       rows: [
         {
@@ -2855,7 +2744,7 @@ export function SourceMediaLibrary({
         }
         retryLabel={restartRequired ? "Return to first page" : undefined}
         page={page}
-        filtered={Boolean(search || chips.length > 0)}
+        filtered={Boolean(search || toolbar.filter.chips.length > 0)}
         grid={{
           className: "source-video-tiles",
           handleRef: gridRef,

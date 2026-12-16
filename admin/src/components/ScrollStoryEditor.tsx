@@ -58,7 +58,6 @@ export function ScrollStoryEditor({
               fieldId={`${id}-${field.key}`}
               loadMedia={loadMedia}
               mediaPickerUnavailable={mediaPickerUnavailable}
-              onMediaPickerDirtyChange={onMediaPickerDirtyChange}
               error={
                 hasError
                   ? (editorFieldValidationMessage(field, item[field.key], { siblings: item, fields }) ?? undefined)
