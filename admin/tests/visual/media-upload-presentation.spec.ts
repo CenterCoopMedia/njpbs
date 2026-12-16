@@ -16,9 +16,14 @@ function overlaps(a: Box, b: Box) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-for (const width of [1280, 1024, 390]) {
+for (const width of [1280, 1024, 820, 390]) {
   test(`the Uploads tray floats over the library at ${width}px`, async ({ page }) => {
     await openSpecimen(page, { id: "media-upload-progress", presentation: "text", title: "Uploads tray", width });
+
+    // Upload stays in reach beside the tray: visible, in the viewport, and not covered.
+    const upload = page.getByRole("button", { name: "Upload media" });
+    await expect(upload).toBeInViewport();
+    await upload.click({ trial: true });
 
     const grid = page.getByRole("grid", { name: "Images" });
     const uploads = grid.getByRole("row", { name: "Uploads in progress" });
@@ -54,14 +59,17 @@ for (const width of [1280, 1024, 390]) {
       const pill = page.getByRole("button", { name: /^Open upload details,/ });
       await expect(pill).toBeVisible();
       await pill.click();
-      await expect(page.getByRole("button", { name: "Retry field-briefing.pdf" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Remove field-briefing.pdf" })).toBeVisible();
+      for (const name of ["Retry field-briefing.pdf", "Remove field-briefing.pdf"]) {
+        const action = page.getByRole("button", { name });
+        await expect(action).toBeInViewport();
+        await action.click({ trial: true });
+      }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
   });
 }
 
-for (const width of [1280, 390]) {
+for (const width of [1280, 820, 390]) {
   test(`the upload dialog fits with a mixed file list at ${width}px`, async ({ page }) => {
     await openSpecimen(page, { id: "media-upload-dialog", presentation: "text", title: "Upload dialog", width });
 
@@ -74,6 +82,10 @@ for (const width of [1280, 390]) {
     await expect(start).toBeVisible();
     await expect(start).toBeEnabled();
     await expect(dialog.getByText("4 files ready · 1 needs attention")).toBeVisible();
+    for (const control of [start, dialog.getByRole("button", { name: "Cancel" }), dialog.getByRole("button", { name: "Choose files" })]) {
+      await expect(control).toBeInViewport();
+      await control.click({ trial: true });
+    }
     const dialogBox = await box(dialog);
     expect(dialogBox.x).toBeGreaterThanOrEqual(0);
     expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(width);

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { useVideoOriginalStatus, VideoOriginalStatus as OriginalControls } from "../src/components/media/VideoOriginalStatus";
+import { useVideoOriginalStatus, VideoOriginalNotices, VideoOriginalStatus as OriginalControls } from "../src/components/media/VideoOriginalStatus";
+import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 const asset: SourceMediaAssetSummary = { id: "video-1", sourceId: "video-library", name: "News master", originalName: "news.mxf",
   description: null, mimeType: "application/mxf", kind: "video", sizeBytes: 1000, preview: "download_only",
@@ -109,4 +110,42 @@ it("does not apply an old file's delayed status to another video", async () => {
   await screen.findByText("Original available");
   await act(async () => resolveOld!(json({ success: true, original: original("archived") })));
   expect(screen.queryByRole("button", { name: "Restore original" })).not.toBeInTheDocument();
+});
+it("shows each saved restore outcome once as a notice; Open video opens it and Dismiss clears its record", async () => {
+  const open = vi.fn();
+  const notices = [
+    { id: "a".repeat(64), assetId: asset.id, sourceId: asset.sourceId, name: asset.name, outcome: "restored" },
+    { id: "b".repeat(64), assetId: "video-2", sourceId: asset.sourceId, name: "Night shoot", outcome: "stale" },
+  ];
+  const calls: { action: string; noticeId?: string }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_input, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    return body.action === "notices" ? json({ success: true, notices }) : json({ success: true });
+  }));
+  render(
+    <SuccessNoticeProvider routeKey="videos">
+      <VideoOriginalNotices sourceId={asset.sourceId} getIdToken={getIdToken} onOpen={open} />
+    </SuccessNoticeProvider>,
+  );
+  const region = await screen.findByRole("region", { name: "Notifications" });
+  await waitFor(() => expect(region).toHaveTextContent("Original restored. News master: The original is ready to use."));
+  fireEvent.click(screen.getByRole("button", { name: "Open video" }));
+  expect(open).toHaveBeenCalledWith(asset.id);
+
+  // A later check does not show the same notice again.
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(calls.filter((call) => call.action === "notices")).toHaveLength(2));
+  expect(region).toHaveTextContent("Original restored. News master");
+
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ action: "dismiss", noticeId: "a".repeat(64) })));
+  // The next outcome follows, in the wording the banner used.
+  await waitFor(() =>
+    expect(region).toHaveTextContent(
+      "Original restore needs attention. Night shoot: The video changed or was removed during restore. Reopen it to check its current original.",
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open video" }));
+  expect(open).toHaveBeenLastCalledWith("video-2");
 });

@@ -1,5 +1,9 @@
 import { originalStatusLabel } from "../lib/video-original";
-import { useVideoOriginalStatus, VideoOriginalStatus } from "../components/media/VideoOriginalStatus";
+import {
+  useVideoOriginalStatus,
+  VideoOriginalNotices,
+  VideoOriginalStatus,
+} from "../components/media/VideoOriginalStatus";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "../components/media/MediaViewerNavigation";
 import { Menu } from "../components/ui/Menu";
 import { createPortal } from "react-dom";
@@ -2768,6 +2772,19 @@ export function SourceMediaLibrary({
       data-density={display.density === "app" ? undefined : display.density}
       data-thumbnail={display.thumbnail}
     >
+      <VideoOriginalNotices
+        sourceId={source.id}
+        getIdToken={getIdToken}
+        onOpen={(assetId) => {
+          void getIdToken()
+            .then((token) => listSourceMedia(token, { sourceId: source.id, assetId }))
+            .then((result) => {
+              if (result.records[0]) openVideo(result.records[0]);
+              else setLinkError("This video is no longer available.");
+            })
+            .catch(() => setLinkError("This video could not be opened. Try again."));
+        }}
+      />
       <SourceMediaLibraryBrowse
         label={source.label}
         description={source.description}

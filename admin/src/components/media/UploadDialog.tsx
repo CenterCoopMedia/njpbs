@@ -52,6 +52,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { Button, InlineMessage, Select, Textarea, TextInput } from "../ui/Primitives";
 import { MediaUploadTagInput } from "./MediaTagInput";
+import { chooseFileAgain } from "./shell-video-rows";
 import { SCOPED_UPLOAD_ACCEPT, useMediaUploadQueue, type MediaUploadQueue } from "./useMediaUploadQueue";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
@@ -67,6 +68,9 @@ interface FileRow {
   selection: Selection;
   /** Absent while a chosen video waits for the video queue; the row cannot be removed until then. */
   onRemove?: () => void;
+  removeLabel?: string;
+  /** A saved video transfer whose file this tab lost (after a reload): staff choose the file again. */
+  resume?: { label: string; onResume?: () => void };
 }
 
 const VIDEO_LIBRARY_ID = "video-library";
@@ -337,6 +341,33 @@ export function UploadDialogBody({
       })),
   ];
   const rows: FileRow[] = [
+    ...video.restored.map((row): FileRow => {
+      const legacy = !row.session && row.startRequested === undefined;
+      const canceling = video.snapshot.cancelingIds.includes(row.id);
+      const disabled = !ownsQueue || video.snapshot.isClearing || canceling;
+      return {
+        key: `restored-${row.id}`,
+        name: row.name,
+        icon: "video",
+        meta: canceling
+          ? "Canceling upload."
+          : legacy
+            ? "Saved by an older version. Clear this browser record, then add the file again."
+            : `Video · ${formatVideoBytes(row.size)} · choose the file again to resume`,
+        error: video.snapshot.states[row.id]?.error,
+        selection: null,
+        onRemove: disabled ? undefined : () => queue!.startCancel(row),
+        removeLabel: legacy ? `Remove saved transfer ${row.name}` : `Cancel ${row.name}`,
+        ...(legacy
+          ? {}
+          : {
+              resume: {
+                label: `Choose ${row.name} again to resume`,
+                onResume: disabled ? undefined : () => chooseFileAgain(queue!, row.id),
+              },
+            }),
+      };
+    }),
     ...videoRows.map((row) => ({
       key: `video-${row.id}`,
       name: row.name,
@@ -389,7 +420,10 @@ export function UploadDialogBody({
   const readyCount =
     libraryItems.filter((item) => item.status === "pending").length + videoRows.length - videoTitleMissing.length;
   const attentionCount =
-    rejected.length + libraryItems.filter((item) => item.status === "failed").length + videoTitleMissing.length;
+    video.restored.length +
+    rejected.length +
+    libraryItems.filter((item) => item.status === "failed").length +
+    videoTitleMissing.length;
   // Files still waiting for their queue: Start waits for them, so its count stays true.
   const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length;
   const blocked = readyCount === 0 || videoTitleMissing.length > 0 || preparing > 0;
@@ -438,12 +472,21 @@ export function UploadDialogBody({
   // The dialog closes once, after the library batch is running, so its draft does not keep files
   // that are already uploading. A caller's dialog stays open until its files come back.
   const libraryWaiting = libraryItems.some((item) => item.status === "pending") && !library.uploadingBatch;
+  // A file whose details failed their check before its upload began is still in this dialog, which
+  // a closed dialog would lose. The dialog stays open with the error on its row; editing the file's
+  // details makes it ready again.
+  const libraryFailed = libraryItems.some((item) => item.status === "failed");
   useEffect(() => {
     if (!started || caller || libraryWaiting) return;
+    if (libraryFailed) {
+      starting.current = false;
+      setStarted(false);
+      return;
+    }
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, caller, libraryWaiting]);
+  }, [started, caller, libraryWaiting, libraryFailed]);
 
   const accept = !caller
     ? universalUploadAccept()
@@ -543,10 +586,20 @@ export function UploadDialogBody({
                       </span>
                     </span>
                   )}
+                  {row.resume ? (
+                    <Button
+                      className="upload-dialog-resume"
+                      aria-label={row.resume.label}
+                      disabled={!row.resume.onResume}
+                      onClick={row.resume.onResume}
+                    >
+                      Choose file
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     className="upload-dialog-remove"
-                    aria-label={`Remove ${row.name}`}
+                    aria-label={row.removeLabel ?? `Remove ${row.name}`}
                     disabled={working || !row.onRemove}
                     onClick={row.onRemove}
                   >
@@ -632,7 +685,12 @@ function useVideoIntake(
   onNotice: (message: string) => void,
   /** A caller's dialog gets the batch back once no transfer is left. */
   onBatchDone?: (assets: readonly VideoUploadResult[]) => void,
-): { queue: VideoTransferQueue | null; snapshot: VideoTransferSnapshot; prepared: readonly Transfer[] } {
+): {
+  queue: VideoTransferQueue | null;
+  snapshot: VideoTransferSnapshot;
+  prepared: readonly Transfer[];
+  restored: readonly Transfer[];
+} {
   const queue = sourceId ? videoTransferQueue(userId, sourceId) : null;
   const empty = useRef<VideoTransferSnapshot>({
     transfers: [],
@@ -653,6 +711,8 @@ function useVideoIntake(
   view.current = {
     getIdToken,
     presentation: "sheet",
+    // Without a caller, the dialog never shows a finished video: the shell tray's receipt does.
+    receiptsWhileOpen: !onBatchDone,
     onAdmissionFailed: onNotice,
     onMoreWork: (more) => {
       moreWork.current = more;
@@ -675,7 +735,10 @@ function useVideoIntake(
   const prepared = snapshot.transfers.filter(
     (row) => !row.session && row.startRequested === false && !row.queued && queue?.hasFile(row.id),
   );
-  return { queue, snapshot, prepared };
+  // Saved transfers whose file this tab no longer has. While the dialog shows the queue, the shell
+  // tray does not, so the dialog offers their recovery: choose the file again, or cancel.
+  const restored = queue ? snapshot.transfers.filter((row) => !queue.hasFile(row.id)) : [];
+  return { queue, snapshot, prepared, restored };
 }
 
 /**
@@ -944,7 +1007,12 @@ function LibraryDetails({
   const current = library.current!;
   const file = current.file!;
   const disabled = !library.canEditCurrent;
-  const update = library.updateCurrent;
+  // An edit to a file that failed its check makes it ready to start again.
+  const update: typeof library.updateCurrent = (patch) =>
+    library.updateCurrent((item) => ({
+      ...(typeof patch === "function" ? patch(item) : patch),
+      ...(item.status === "failed" ? { status: "pending" as const } : {}),
+    }));
   const choices = categories.filter(
     (candidate) => candidate.active && candidate.canUpload && canUploadCategory(candidate.id),
   );

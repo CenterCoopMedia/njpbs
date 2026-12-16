@@ -15,7 +15,7 @@ import type { UploadTrayRow } from "./UploadTray";
  * resume, retry and cancel here. Details to review open the upload dialog; a file the tab lost
  * (after a reload) is chosen again from the row.
  */
-function chooseFileAgain(queue: VideoTransferQueue, id: string) {
+export function chooseFileAgain(queue: VideoTransferQueue, id: string) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = VIDEO_UPLOAD_ACCEPT;

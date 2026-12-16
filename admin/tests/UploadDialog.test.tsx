@@ -8,6 +8,8 @@ import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload"
 import { resetUploadBatches, uploadBatchRows } from "../src/lib/upload-batch-store";
 import { closeUploadDialog, openUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { resetUploadRouter, routeChosenFiles } from "../src/lib/upload-router";
+import { cancelVideoUpload } from "../src/lib/source-media-upload";
+import { videoTransferReceipts } from "../src/lib/video-transfer-store";
 import { installTestLockManager } from "./helpers/web-locks";
 
 const categories = [
@@ -43,6 +45,9 @@ const CALLER_VIDEO_MESSAGE = "Choose an image file. Videos upload from Videos.";
 const image = () => new File(["shore"], "shore.png", { type: "image/png" });
 const video = () => new File(["clip"], "clip.mp4", { type: "video/mp4", lastModified: 42 });
 const emptyVideo = () => new File([], "empty-clip.mp4", { type: "video/mp4" });
+const pdf = () => new File(["%PDF"], "agenda.pdf", { type: "application/pdf" });
+const SAVED_TRANSFERS = "boardwalk-video-transfers:staff:video-library";
+const savedSession = { sessionId: "saved", assetId: "asset", partSize: 4, totalParts: 1, expiresAt: "2026-12-30T00:00:00Z", version: 1 };
 
 function renderDialog(request: Parameters<typeof openUploadDialog>[0] = { videoSourceId: "video-library" }) {
   openUploadDialog(request);
@@ -195,5 +200,71 @@ describe("upload dialog", () => {
     expect(screen.getByRole("button", { name: /Start upload/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(uploadDialogRequest()).toBeNull();
+  });
+
+  it("keeps the dialog open with the error when a file's details fail their check before it uploads", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([pdf()]));
+    const tags = await screen.findByRole("textbox", { name: "Tags" });
+    fireEvent.change(tags, { target: { value: Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", ") } });
+    fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText("Use 20 tags or fewer.")).toBeVisible();
+    expect(uploadDialogRequest()).not.toBeNull();
+    expect(uploadMediaReusingDuplicates).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Tags" })).toHaveValue(
+      Array.from({ length: 21 }, (_, index) => `tag${index}`).join(", "),
+    );
+
+    // Fixing the details makes the file ready again.
+    fireEvent.change(screen.getByRole("textbox", { name: "Tags" }), { target: { value: "budget, hearing" } });
+    const start = screen.getByRole("button", { name: /^Start upload \(1 file\)/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+  });
+
+  it("offers a saved video transfer whose file a reload lost: choose the file again, or cancel it", async () => {
+    localStorage.setItem(
+      SAVED_TRANSFERS,
+      JSON.stringify([
+        { id: "kept", name: "kept.mp4", size: 4, lastModified: 42, session: { ...savedSession, sessionId: "kept" } },
+        { id: "gone", name: "gone.mp4", size: 4, lastModified: 42, session: { ...savedSession, sessionId: "gone" } },
+      ]),
+    );
+    renderDialog();
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(await list.findByText("kept.mp4")).toBeVisible();
+    expect(list.getByText("gone.mp4")).toBeVisible();
+    const choose = await screen.findByRole("button", { name: "Choose kept.mp4 again to resume" });
+    await waitFor(() => expect(choose).toBeEnabled());
+
+    const picked = new File(["data"], "kept.mp4", { type: "video/mp4", lastModified: 42 });
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+      Object.defineProperty(this, "files", { configurable: true, value: [picked] });
+      this.dispatchEvent(new Event("change"));
+    });
+    fireEvent.click(choose);
+    click.mockRestore();
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
+    expect(vi.mocked(transferVideo).mock.calls[0]![0].file).toBe(picked);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel gone.mp4" }));
+    await waitFor(() => expect(list.queryByText("gone.mp4")).not.toBeInTheDocument());
+    expect(cancelVideoUpload).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem(SAVED_TRANSFERS)!).map((row: { id: string }) => row.id)).toEqual(["kept"]);
+  });
+
+  it("leaves a shell receipt for a video that finishes while the dialog is open", async () => {
+    const asset = { id: "asset", sourceId: "video-library", name: "clip", viewingCopy: { state: "processing" } };
+    vi.mocked(transferVideo).mockResolvedValueOnce(asset as Awaited<ReturnType<typeof transferVideo>>);
+    renderDialog();
+    act(() => routeChosenFiles([video()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
+    // The dialog view stays attached here, as when staff reopen Upload during a transfer.
+    await waitFor(() =>
+      expect(videoTransferReceipts()).toEqual([expect.objectContaining({ fileName: "clip.mp4", asset })]),
+    );
   });
 });

@@ -25,6 +25,7 @@ interface SuccessNotice {
   tone: "success" | "error";
   action?: SuccessNoticeAction;
   secondaryAction?: SuccessNoticeAction;
+  onDismiss?: () => void;
 }
 
 export interface SuccessNoticeOptions {
@@ -33,6 +34,8 @@ export interface SuccessNoticeOptions {
   action?: SuccessNoticeAction;
   /** A second step after the action, such as "Open recycle bin" after Undo. Needs an action. */
   secondaryAction?: SuccessNoticeAction;
+  /** Staff pressed Dismiss (not a timeout or a newer notice), such as to clear a saved record. */
+  onDismiss?: () => void;
 }
 
 export interface SuccessNoticeController {
@@ -122,6 +125,7 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
         tone,
         action: options?.action,
         secondaryAction: options?.action ? options.secondaryAction : undefined,
+        onDismiss: options?.onDismiss,
       });
       announcementTimer.current = window.setTimeout(() => {
         announcementTimer.current = null;
@@ -172,6 +176,11 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
     };
   }, [clearNotice, focused, hovered, notice]);
 
+  const dismiss = () => {
+    notice?.onDismiss?.();
+    clearNotice();
+  };
+
   const controller = useMemo<SuccessNoticeController>(
     () => ({
       available: true,
@@ -220,12 +229,12 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
                     {notice.secondaryAction.label}
                   </Button>
                 ) : null}
-                <Button onClick={clearNotice} type="button" variant="ghost">
+                <Button onClick={dismiss} type="button" variant="ghost">
                   Dismiss
                 </Button>
               </div>
             ) : (
-              <Button onClick={clearNotice} type="button" variant="ghost">
+              <Button onClick={dismiss} type="button" variant="ghost">
                 Dismiss
               </Button>
             )}

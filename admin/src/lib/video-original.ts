@@ -34,6 +34,15 @@ export function originalAvailableUntil(original?: OriginalAvailability): string 
   return `${date}, ${time} ET`;
 }
 
+export interface OriginalRestoreNotice {
+  id: string;
+  sourceId: string;
+  assetId: string;
+  name: string;
+  outcome: "restored" | "failed" | "stale";
+  completedAt: string;
+}
+
 export async function sourceMediaOriginal(
   token: string | null,
   sourceId: string,
@@ -48,6 +57,23 @@ export async function sourceMediaOriginal(
     { appCheck: action === "restore" },
   );
   return result.original;
+}
+
+export function originalRestoreNotices(token: string | null, sourceId: string) {
+  return postFunction<{ success: true; notices: OriginalRestoreNotice[] }>("cmsSourceMediaOriginal", token, {
+    sourceId,
+    action: "notices",
+  });
+}
+
+export function dismissOriginalRestoreNotice(token: string | null, sourceId: string, noticeId: string) {
+  return postFunction<{ success: true }>(
+    "cmsSourceMediaOriginal",
+    token,
+    { sourceId, noticeId, action: "dismiss" },
+    {},
+    { appCheck: true },
+  );
 }
 
 export function originalAccessMessage(error: unknown): string | null {

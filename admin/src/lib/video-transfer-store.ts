@@ -200,6 +200,8 @@ export interface VideoTransferView {
   getIdToken: () => Promise<string>;
   presentation: "inline" | "sheet";
   recordUpload?: ((fileName: string, asset: VideoUploadResult) => void) | null;
+  /** The view does not show finished transfers, so they become shell receipts as with no view. */
+  receiptsWhileOpen?: boolean;
   onUploaded?: (asset: VideoUploadResult) => void;
   onMoreWork?: (more: boolean) => void;
   onTransferStarted?: () => void;
@@ -564,7 +566,7 @@ export class VideoTransferQueue {
       this.files.delete(row.id);
       this.routedIds.delete(row.id);
       this.view?.onMoreWork?.(this.routedLeft(row.id));
-      if (this.alive && !this.panel) {
+      if (this.alive && (!this.panel || this.view?.receiptsWhileOpen)) {
         setMediaSourceCount(this.sourceId, null);
         addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, asset });
       } else if (this.alive) {
@@ -751,7 +753,7 @@ export class VideoTransferQueue {
       this.files.delete(row.id);
       clearProblemReceipt(row.id);
       // Cancellation lost the race with completion. Without a panel, only a receipt can say so.
-      if (completed && this.alive && !this.panel)
+      if (completed && this.alive && (!this.panel || this.view?.receiptsWhileOpen))
         addReceipt({
           id: row.id,
           fileName: row.name,

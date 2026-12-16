@@ -180,7 +180,8 @@
   outline-offset: 2px;
 }
 
-.upload-dialog-remove {
+.upload-dialog-remove,
+.upload-dialog-resume {
   flex: none;
 }
 
