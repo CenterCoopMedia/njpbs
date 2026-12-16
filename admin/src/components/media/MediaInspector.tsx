@@ -299,7 +299,6 @@ function MediaInspectorContent({
     return () => onSavingChange(false);
   }, [deleting, feedback.pending, saving, onSavingChange]);
 
-
   function reset() {
     feedback.resetReview();
     focalDraft?.onReset();
@@ -456,7 +455,8 @@ function MediaInspectorContent({
 
   /** The delete dialog's send. A conflict also offers Reload asset here once the dialog closes. */
   async function removeFromLibrary(): Promise<void> {
-    if (!canEdit || dirty || feedbackDirty || fieldsLocked) throw new Error("Save or discard your edits before deleting.");
+    if (!canEdit || dirty || feedbackDirty || fieldsLocked)
+      throw new Error("Save or discard your edits before deleting.");
     setDeleting(true);
     setDeleteError(null);
     setDeleteConflict(false);

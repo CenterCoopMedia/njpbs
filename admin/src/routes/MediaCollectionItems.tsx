@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { Checkbox } from "../components/ui/Checkbox";

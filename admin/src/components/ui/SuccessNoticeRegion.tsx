@@ -173,7 +173,9 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
   }, [clearNotice, focused, hovered, notice]);
 
   const controller = useMemo<SuccessNoticeController>(
-    () => ({ available: true, isCurrent: () => currentRouteKey.current === routeKey || committedRouteKey.current === routeKey,
+    () => ({
+      available: true,
+      isCurrent: () => currentRouteKey.current === routeKey || committedRouteKey.current === routeKey,
       show,
       isShowing: (id: number) => latestId.current === id,
     }),

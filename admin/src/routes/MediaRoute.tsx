@@ -671,7 +671,8 @@ export function MediaLibrarySurface({
   // The id a delete has just cleared from the URL. Until that write lands, a render can still show
   // it selected; a second write here would move the route again and drop the delete's notice.
   const clearingSelection = useRef<string | null>(null);
-  if (clearingSelection.current !== null && location.selectedId !== clearingSelection.current) clearingSelection.current = null;
+  if (clearingSelection.current !== null && location.selectedId !== clearingSelection.current)
+    clearingSelection.current = null;
   useEffect(() => {
     if (state.status !== "ready" || !location.selectedId) return;
     if (location.selectedId === clearingSelection.current) return;

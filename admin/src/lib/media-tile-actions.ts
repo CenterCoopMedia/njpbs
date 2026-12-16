@@ -78,8 +78,11 @@ export interface MediaTileActionInput {
 export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[] {
   const video = input.surface === "video";
   const uploader = video && input.uploader?.uid ? input.uploader : null;
-  const actions: MediaTileAction[] = [{ id: "open", label: "Open", icon: video ? "play" : "eye", group: "open", hidden: false }];
-  if (input.quickLook) actions.push({ id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false });
+  const actions: MediaTileAction[] = [
+    { id: "open", label: "Open", icon: video ? "play" : "eye", group: "open", hidden: false },
+  ];
+  if (input.quickLook)
+    actions.push({ id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false });
   actions.push({ id: "copy-link", label: "Copy link", icon: "link", group: "open", hidden: false });
   if (input.copyFileAddress && !video)
     actions.push({ id: "copy-file-address", label: "Copy file address", icon: "link", group: "open", hidden: false });
@@ -129,7 +132,14 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
       group: "organize",
       hidden: !uploader,
     });
-  actions.push({ id: "delete", label: "Delete…", icon: "trash", group: "danger", hidden: !input.canDelete, danger: true });
+  actions.push({
+    id: "delete",
+    label: "Delete…",
+    icon: "trash",
+    group: "danger",
+    hidden: !input.canDelete,
+    danger: true,
+  });
   return actions;
 }
 

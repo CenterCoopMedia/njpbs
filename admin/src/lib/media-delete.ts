@@ -5,7 +5,11 @@ import { cmsListMediaUsage, HttpError } from "./functions";
 // Shared steps for the one media delete dialog and its "moved to the recycle bin" notice (#1490).
 
 /** The first page of published and working usage for an active image or audio file, published first. */
-export async function readMediaUsage(idToken: string, assetId: string, signal: AbortSignal): Promise<MediaUsageSummary> {
+export async function readMediaUsage(
+  idToken: string,
+  assetId: string,
+  signal: AbortSignal,
+): Promise<MediaUsageSummary> {
   const [published, working] = await Promise.all([
     cmsListMediaUsage(idToken, assetId, "published", 1, signal),
     cmsListMediaUsage(idToken, assetId, "working", 1, signal),
@@ -41,7 +45,10 @@ export function deleteFailureMessage(failure: unknown, item: "image" | "audio fi
 /** The notice after a video Undo, with the bin's notes about the original and viewing copy. */
 export function videoRestoredMessage(
   name: string,
-  { originalState, viewingCopyUnavailable }: { originalState?: "archived" | "restoring"; viewingCopyUnavailable?: boolean },
+  {
+    originalState,
+    viewingCopyUnavailable,
+  }: { originalState?: "archived" | "restoring"; viewingCopyUnavailable?: boolean },
 ): string {
   const original =
     originalState === "archived"

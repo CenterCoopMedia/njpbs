@@ -67,7 +67,9 @@ export function useNoticeChain(notice: SuccessNoticeController) {
         const pending = preserve && state.landed === null && controller === state.offered;
         const id = controller.show(next, { ...nextOptions, preserveOnNextRoute: pending });
         state.carried =
-          pending && id !== undefined && nextOptions?.tone === "error" ? { id, message: next, options: nextOptions } : null;
+          pending && id !== undefined && nextOptions?.tone === "error"
+            ? { id, message: next, options: nextOptions }
+            : null;
         return true;
       },
     };
