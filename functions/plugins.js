@@ -112,7 +112,10 @@ const FIELD_CHECKS = Object.freeze({
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
   screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
-  authorProvider: [(value) => PLUGIN_AUTHOR_PROVIDERS.includes(value), "Choose who wrote the plugin's code."],
+  authorProvider: [
+    (value) => PLUGIN_AUTHOR_PROVIDERS.some((provider) => provider === value),
+    "Choose who wrote the plugin's code.",
+  ],
   pendingDigest: [matches(/^[a-f0-9]{64}$/), "Reload the plugin before approving its feed."],
   repositoryId: [
     (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0,
