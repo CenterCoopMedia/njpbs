@@ -247,7 +247,7 @@ export function RecycleBin({
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState("");
   // Types that did not load; the others stay usable.
-  const [failedParts, setFailedParts] = useState<string[]>([]);
+  const [failedParts, setFailedParts] = useState<{ label: string; kind: BinRow["kind"] }[]>([]);
   const revisionRef = useRef(revision);
   revisionRef.current = revision;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -281,11 +281,17 @@ export function RecycleBin({
         const token = await getIdToken();
         if (signal.aborted) return;
         // Each type loads on its own, so one failing endpoint does not hide the others.
-        const parts: { id: string; label: string; load: () => Promise<Stream & { canDelete?: boolean }> }[] = [];
+        const parts: {
+          id: string;
+          label: string;
+          kind: BinRow["kind"];
+          load: () => Promise<Stream & { canDelete?: boolean }>;
+        }[] = [];
         if (canManageImages) {
           parts.push({
             id: "image",
             label: "Images",
+            kind: "image",
             load: async () => {
               const images = await loadImages(token, signal);
               const rows = images.records.map((asset) => mediaRow("image", asset));
@@ -295,6 +301,7 @@ export function RecycleBin({
           parts.push({
             id: "audio",
             label: "Audio",
+            kind: "audio",
             load: async () => ({ id: "audio", kind: "audio", ...(await loadNext(token, { kind: "audio", page: 1 }, signal)) }),
           });
         }
@@ -302,6 +309,7 @@ export function RecycleBin({
           parts.push({
             id: `video:${source.id}`,
             label: source.label,
+            kind: "video",
             load: async () => ({
               id: `video:${source.id}`,
               kind: "video",
@@ -317,7 +325,7 @@ export function RecycleBin({
           const first = settled.find((result) => result.status === "rejected") as PromiseRejectedResult;
           throw first.reason;
         }
-        setFailedParts(failed.map((part) => part.label));
+        setFailedParts(failed.map(({ label, kind }) => ({ label, kind })));
         setCanDeletePermanently(loaded.find((stream) => stream.id === "image")?.canDelete ?? false);
         setStreams(loaded.map(({ canDelete: _canDelete, ...stream }) => stream));
         setNow(Date.now());
@@ -354,10 +362,14 @@ export function RecycleBin({
     .filter((row) => (horizon === null || row.deletedAt >= horizon) && (!needle || row.name.toLowerCase().includes(needle)))
     .sort((left, right) => right.deletedAt.localeCompare(left.deletedAt) || left.key.localeCompare(right.key));
   const hasMore = shownStreams.some((stream) => stream.next);
+  // One rule for every empty or missing message: a type that failed to load is unknown, never empty.
+  const unread = failedParts.filter((part) => !kind || part.kind === kind).map((part) => part.label);
+  const incomplete = hasMore || unread.length > 0;
   // A confirmation whose row a filter or search hides is cancelled, so Restore stays usable.
   const activeConfirm = confirming && rows.some((row) => row.key === confirming) ? confirming : null;
   const targetFound = Boolean(targetId && rows.some((row) => row.asset.id === targetId));
   const targetMissing = Boolean(streams && targetId && !targetFound);
+  const targetUnchecked = targetMissing && failedParts.length > 0;
 
   useEffect(() => {
     if (targetFound) targetRow.current?.focus();
@@ -521,7 +533,7 @@ export function RecycleBin({
       </WorkspaceBrowseToolbar>
       <p className="recycle-bin-result">
         <span>
-          {streams === null ? "Loading" : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}${hasMore ? " so far" : ""}`}{" "}
+          {streams === null ? "Loading" : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}${incomplete ? " so far" : ""}`}{" "}
           · newest first
         </span>
         <span className="recycle-bin-hint">
@@ -551,7 +563,8 @@ export function RecycleBin({
         <>
           {failedParts.length ? (
             <InlineMessage tone="warning" title="Part of the recycle bin could not be loaded">
-              {failedParts.join(", ")} did not load. The other items are shown.{" "}
+              {failedParts.map((part) => part.label).join(", ")} did not load.
+              {rows.length ? " The other items are shown." : ""}{" "}
               <Button size="compact" onClick={() => setRevision((value) => value + 1)}>
                 Try again
               </Button>
@@ -559,12 +572,14 @@ export function RecycleBin({
           ) : null}
           {targetMissing ? (
             <InlineMessage tone="warning">
-              {hasMore
-                ? "The matching item is not in the newest items. Use Show more to look further."
-                : "The matching item is no longer in the recycle bin."}
+              {targetUnchecked
+                ? "The matching item could not be checked because part of the recycle bin did not load."
+                : hasMore
+                  ? "The matching item is not in the newest items. Use Show more to look further."
+                  : "The matching item is no longer in the recycle bin."}
             </InlineMessage>
           ) : null}
-          {rows.length === 0 ? (
+          {rows.length === 0 && unread.length > 0 ? null : rows.length === 0 ? (
             <EmptyState
               title={query ? "Nothing in the recycle bin matches this search" : "The recycle bin is empty"}
               description={query ? "Clear the search to see every deleted item." : "Deleted media you can restore appears here."}

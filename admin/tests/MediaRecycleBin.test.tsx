@@ -306,6 +306,20 @@ describe("recycle bin", () => {
     expect(screen.getByText(/Audio did not load/)).toBeInTheDocument();
   });
 
+  it("never calls a type that failed to load empty or the pointed item gone", async () => {
+    bins({ audio: [asset("voice", 1)] });
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string }) => {
+      if (body.kind === "audio") return page([asset("voice", 1)]);
+      throw new HttpError(503, "Images are unavailable.");
+    });
+    open("?show=images&asset=photo");
+    expect(await screen.findByText(/Images did not load/)).toBeInTheDocument();
+    expect(screen.getByText("The matching item could not be checked because part of the recycle bin did not load.")).toBeInTheDocument();
+    expect(screen.queryByText("The recycle bin is empty")).toBeNull();
+    expect(screen.queryByText(/no longer in the recycle bin/)).toBeNull();
+    expect(screen.queryByText(/The other items are shown/)).toBeNull();
+  });
+
   it("keeps a refusal for an item on a later video page after the reload", async () => {
     bins({
       videos: [
