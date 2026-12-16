@@ -176,7 +176,7 @@ describe("SuccessNoticeProvider", () => {
   });
 
   it("ignores a late completion from a route that is no longer active", () => {
-    let staleShow: ReturnType<typeof useSuccessNotice>["show"] = () => {};
+    let staleShow: ReturnType<typeof useSuccessNotice>["show"] = () => undefined;
     let staleIsCurrent: ReturnType<typeof useSuccessNotice>["isCurrent"] = () => false;
     function CaptureController() {
       const notice = useSuccessNotice();
@@ -358,5 +358,33 @@ describe("SuccessNoticeProvider", () => {
     expect(screen.getByRole("button", { name: "Open recycle bin" })).toBeInTheDocument();
     view.rerender(tree("elsewhere"));
     expect(view.container.querySelector(".success-notice")).toBeNull();
+  });
+
+  it.each(["dismissed", "replaced"])("does not bring back a carried error that was %s before the route change", (how) => {
+    const chains: NoticeChain[] = [];
+    function ChainOwner() {
+      const notice = useSuccessNotice();
+      const show = useNoticeChain(notice);
+      return (
+        <>
+          <button onClick={() => chains.push(show("Moved to the recycle bin.", { preserveOnNextRoute: true }))}>Step</button>
+          <button onClick={() => notice.show("Upload finished.")}>Other</button>
+        </>
+      );
+    }
+    const tree = (route: string) => (
+      <SuccessNoticeProvider routeKey={route}>
+        <ChainOwner />
+      </SuccessNoticeProvider>
+    );
+    const view = render(tree("details"));
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    act(() => {
+      chains[0].show("Could not restore.", { tone: "error", action: { label: "Open recycle bin", onClick: () => {} } });
+    });
+    if (how === "dismissed") fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    else fireEvent.click(screen.getByRole("button", { name: "Other" }));
+    view.rerender(tree("library"));
+    expect(view.container.querySelector(".success-notice")?.textContent ?? "").not.toContain("Could not restore.");
   });
 });

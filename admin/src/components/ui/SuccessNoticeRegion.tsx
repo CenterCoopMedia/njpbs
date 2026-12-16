@@ -38,13 +38,17 @@ export interface SuccessNoticeOptions {
 export interface SuccessNoticeController {
   available: boolean;
   isCurrent: () => boolean;
-  show: (message: string, options?: SuccessNoticeOptions) => void;
+  /** Shows a notice and returns its id, or undefined when the route has gone away. */
+  show: (message: string, options?: SuccessNoticeOptions) => number | undefined;
+  /** True while the notice with this id is the one shown: not dismissed, timed out or replaced. */
+  isShowing: (id: number) => boolean;
 }
 
 const unavailableController: SuccessNoticeController = {
   available: false,
   isCurrent: () => false,
-  show: () => {},
+  show: () => undefined,
+  isShowing: () => false,
 };
 
 const SuccessNoticeContext = createContext<SuccessNoticeController>(unavailableController);
@@ -98,9 +102,9 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
       // A caller keeps the controller from the route where its request began. Refuse a late
       // completion after that route has gone away, so old work cannot report success on the
       // screen that replaced it.
-      if (currentRouteKey.current !== routeKey && committedRouteKey.current !== routeKey) return;
+      if (currentRouteKey.current !== routeKey && committedRouteKey.current !== routeKey) return undefined;
       const trimmed = message.trim();
-      if (!trimmed) return;
+      if (!trimmed) return undefined;
       // A notice shown on a new route before the route-change effect runs belongs to that route:
       // mark the change handled so the effect does not clear it.
       if (previousRouteKey.current !== routeKey) previousRouteKey.current = routeKey;
@@ -123,6 +127,7 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
         announcementTimer.current = null;
         if (latestId.current === id) setAnnouncement(trimmed);
       }, 0);
+      return id;
     },
     [clearAnnouncementTimer, routeKey],
   );
@@ -168,7 +173,10 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
   }, [clearNotice, focused, hovered, notice]);
 
   const controller = useMemo<SuccessNoticeController>(
-    () => ({ available: true, isCurrent: () => currentRouteKey.current === routeKey || committedRouteKey.current === routeKey, show }),
+    () => ({ available: true, isCurrent: () => currentRouteKey.current === routeKey || committedRouteKey.current === routeKey,
+      show,
+      isShowing: (id: number) => latestId.current === id,
+    }),
     [routeKey, show],
   );
 

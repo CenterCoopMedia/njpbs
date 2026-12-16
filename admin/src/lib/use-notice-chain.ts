@@ -15,8 +15,11 @@ import type { SuccessNoticeController, SuccessNoticeOptions } from "../component
 interface ChainState {
   offered: SuccessNoticeController;
   landed: SuccessNoticeController | null;
-  /** An error shown before the route change: the provider clears errors on a route change, so it is shown again on landing. */
-  carried: { message: string; options: SuccessNoticeOptions } | null;
+  /**
+   * An error shown before the route change. The provider clears errors on a route change, so it
+   * is shown again on landing, but only if it is still the notice shown: not dismissed or replaced.
+   */
+  carried: { id: number; message: string; options: SuccessNoticeOptions } | null;
 }
 
 export interface NoticeChain {
@@ -38,7 +41,8 @@ export function useNoticeChain(notice: SuccessNoticeController) {
       if (notice !== chain.offered) {
         chain.landed = notice;
         waiting.current.delete(chain);
-        if (chain.carried) notice.show(chain.carried.message, chain.carried.options);
+        if (chain.carried && chain.offered.isShowing(chain.carried.id))
+          notice.show(chain.carried.message, chain.carried.options);
         chain.carried = null;
       }
     }
@@ -61,8 +65,9 @@ export function useNoticeChain(notice: SuccessNoticeController) {
         if (!controller) return false;
         // Still waiting for the route change the first notice was kept for: keep this one too.
         const pending = preserve && state.landed === null && controller === state.offered;
-        controller.show(next, { ...nextOptions, preserveOnNextRoute: pending });
-        state.carried = pending && nextOptions?.tone === "error" ? { message: next, options: nextOptions } : null;
+        const id = controller.show(next, { ...nextOptions, preserveOnNextRoute: pending });
+        state.carried =
+          pending && id !== undefined && nextOptions?.tone === "error" ? { id, message: next, options: nextOptions } : null;
         return true;
       },
     };
