@@ -55,6 +55,7 @@ function Body({ context }: { context: MediaFullViewerBodyContext }) {
       onDirtyChange={context.onDirtyChange}
       onSavingChange={context.onSavingChange}
       onBusyChange={context.onBusyChange}
+      sheetEscape={context.sheetEscape}
       navigationBlocked={false}
       onDiscardNavigation={() => undefined}
       onKeepNavigation={() => undefined}

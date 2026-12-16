@@ -78,7 +78,7 @@ for (const coarse of [false, true]) {
 
 test("dirty close stays visible outside a deeply scrolled body and retains the native form", async ({ page }) => {
   await openMediaRefinement(page, 390);
-  const watch = page.getByRole("tab", { name: "Watch & details", exact: true });
+  const watch = page.locator(".video-viewer-create").getByRole("button", { name: "Details", exact: true });
   if (await watch.isVisible()) await watch.click();
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await title.fill("Unsaved local title");
@@ -106,7 +106,7 @@ for (const presentation of ["icons", "text"] as const) {
   test(`desktop ${presentation} context toolbar keys retain the asset and dirty form`, async ({ page }) => {
     await openMediaRefinement(page, 1280, presentation);
     const header = page.locator(".component-editor-dialog-header");
-    const watch = page.getByRole("tab", { name: "Watch & details", exact: true });
+    const watch = page.locator(".video-viewer-create").getByRole("button", { name: "Details", exact: true });
   if (await watch.isVisible()) await watch.click();
   const title = page.getByRole("textbox", { name: "Title", exact: true });
     await title.fill("Unchanged asset with a local draft");
@@ -216,7 +216,7 @@ test.describe('coarse enlarged Text frame', () => {
 
 test("declining a phone step keeps the draft and restores the mounted More trigger", async ({ page }) => {
   await openMediaRefinement(page, 390);
-  const watch = page.getByRole("tab", { name: "Watch & details", exact: true });
+  const watch = page.locator(".video-viewer-create").getByRole("button", { name: "Details", exact: true });
   if (await watch.isVisible()) await watch.click();
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await title.fill("Keep this local draft");
@@ -282,7 +282,7 @@ for (const width of [320, 390]) {
 
 test("resizing the shared frame preserves the mounted player, draft, caret and native Save form", async ({ page }) => {
   await openMediaRefinement(page, 1280);
-  const watch = page.getByRole("tab", { name: "Watch & details", exact: true });
+  const watch = page.locator(".video-viewer-create").getByRole("button", { name: "Details", exact: true });
   if (await watch.isVisible()) await watch.click();
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await title.fill("Draft retained across the media frame breakpoint");
@@ -392,7 +392,6 @@ test("a failed header transcript download stays visible and recoverable outside 
   await retry.click();
   await expect(transcript).not.toHaveAttribute("open", "");
   await expect(feedback).toBeHidden();
-  await expect(page.getByRole("tab", { name: "Transcript", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("searchbox", { name: "Search loaded transcript" })).toBeFocused();
   expect(requests.filter(endpoint => endpoint === "cmsGetVideoTranscript").length).toBe(checks + 1);
   expect(requests.some(endpoint => endpoint.startsWith("cmsRequest"))).toBe(false);

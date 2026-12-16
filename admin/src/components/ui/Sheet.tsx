@@ -1,8 +1,9 @@
 // Bottom sheet (#1490 "Sheets" layout, phone and narrow iPad widths). A layer that slides up over
 // its column with three snap heights and a drag handle; a sheet can open another above it.
-// Accessibility: role=dialog with a visible title; focus moves to the title on open and returns
-// to the opener on close; Escape closes the top sheet only; the handle resizes by pointer drag or
-// arrow keys (Home = peek, End = full); motion is off under prefers-reduced-motion.
+// Accessibility: role=dialog with a visible title; focus moves to the title on open (unless it is
+// already inside) and returns to the opener on close; Escape closes the top sheet only; the handle
+// resizes by pointer drag or arrow keys (Home = peek, End = full); motion is off under
+// prefers-reduced-motion.
 // Content stays mounted while closed, so unsaved edits survive closing and reopening.
 import { useEffect, useId, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "./Primitives";
@@ -27,6 +28,12 @@ export interface SheetProps {
    * stays the same either way, so switching widths never remounts them or loses unsaved edits.
    */
   inline?: boolean;
+  /** Names the sheet in `data-sheet`, at every width, so a caller can tell which sheet holds focus. */
+  name?: string;
+  /** False when the opening action keeps focus where it is, such as a keyboard step on a timeline. */
+  focusOnOpen?: boolean;
+  /** False when the caller closes its sheet stack on Escape itself, top sheet first. */
+  escapeCloses?: boolean;
 }
 
 export function Sheet({
@@ -39,21 +46,39 @@ export function Sheet({
   footer,
   children,
   inline = false,
+  name,
+  focusOnOpen = true,
+  escapeCloses = true,
 }: SheetProps) {
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const root = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const drag = useRef<{ y: number; snap: SheetSnap } | null>(null);
+  const focusOnOpenRef = useRef(focusOnOpen);
+  focusOnOpenRef.current = focusOnOpen;
 
   useEffect(() => {
     if (inline) return;
     if (open) {
+      // A sheet that opens around the focused control, when the width narrows, leaves focus there.
+      if (root.current?.contains(document.activeElement)) return;
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      requestAnimationFrame(() => titleRef.current?.focus());
+      // A control in the sheet that took focus first, such as a clip field, keeps it.
+      if (focusOnOpenRef.current) {
+        requestAnimationFrame(() => root.current?.contains(document.activeElement) || titleRef.current?.focus());
+      }
     } else if (opener.current) {
       const target = opener.current;
       opener.current = null;
-      requestAnimationFrame(() => target.isConnected && target.focus());
+      // Focus goes back to the opener only if it was in the sheet or was lost when the sheet hid;
+      // an action that closed the sheet to focus something else, such as a transcript field, keeps
+      // that focus.
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        const lost = !active || active === document.body || Boolean(root.current?.contains(active));
+        if (lost && target.isConnected) target.focus();
+      });
     }
   }, [open, inline]);
 
@@ -90,6 +115,8 @@ export function Sheet({
 
   return (
     <section
+      ref={root}
+      data-sheet={name}
       aria-labelledby={inline ? undefined : titleId}
       aria-modal={inline ? undefined : "false"}
       className={inline ? "ui-sheet-inline" : "ui-sheet"}
@@ -97,7 +124,7 @@ export function Sheet({
       data-snap={inline ? undefined : snap}
       hidden={!inline && !open}
       onKeyDown={(event) => {
-        if (inline || event.key !== "Escape") return;
+        if (inline || !escapeCloses || event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
         onClose();
@@ -120,7 +147,7 @@ export function Sheet({
           <h2 className="ui-sheet-title" id={titleId} ref={titleRef} tabIndex={-1}>
             {title}
           </h2>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" aria-label={`Close ${title}`} onClick={onClose}>
             Close
           </Button>
         </div>

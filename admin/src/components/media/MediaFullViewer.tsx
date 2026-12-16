@@ -7,10 +7,11 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MutableRefObject,
   type ReactNode,
 } from "react";
 import type { MediaAssetRef, R2MediaAssetRef, S3MediaAssetRef } from "../../lib/media-identity";
-import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
+import { closesSheet, stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
 import "./MediaFullViewer.css";
@@ -46,6 +47,8 @@ export interface MediaFullViewerBodyContext {
   onSavingChange: (saving: boolean) => void;
   /** Transient requests block this viewer, without marking the route as unsaved. */
   onBusyChange: (busy: boolean) => void;
+  /** A body with narrow-width sheets sets this; Escape from the frame closes its top sheet first. */
+  sheetEscape: MutableRefObject<(() => boolean) | null>;
 }
 
 interface MediaFullViewerPropsBase {
@@ -126,6 +129,7 @@ export function MediaFullViewer({
   const previousButton = useRef<HTMLButtonElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
   const promptOpener = useRef<HTMLElement | null>(null);
+  const sheetEscape = useRef<(() => boolean) | null>(null);
   const pendingStepFocus = useRef<{ direction: StepDirection; targetKey: string }>();
   const lastVisible = useRef<{ key: string; item: MediaFullViewerItem; items: readonly MediaFullViewerItem[] }>();
   const itemKeys = useMemo(() => items.map((item) => mediaFullViewerKey(item.ref)), [items]);
@@ -229,6 +233,7 @@ export function MediaFullViewer({
   function handleFrameKeyDown(event: ReactKeyboardEvent<HTMLDialogElement>) {
     const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
     if (keyOwner !== event.currentTarget) return;
+    if (closesSheet(event, sheetEscape.current)) return;
     const action = viewerKeyAction(
       {
         key: event.key,
@@ -302,6 +307,7 @@ export function MediaFullViewer({
         </div>
       }
       footerActions={<div className="media-viewer-footer-slot" ref={setFooterActionsTarget} />}
+      onFrameCancel={() => sheetEscape.current?.() ?? false}
       onFrameKeyDown={handleFrameKeyDown}
       body={
         <div
@@ -320,6 +326,7 @@ export function MediaFullViewer({
             onDirtyChange: setDirty,
             onSavingChange: setSaving,
             onBusyChange: setBusy,
+            sheetEscape,
           })}
         </div>
       }

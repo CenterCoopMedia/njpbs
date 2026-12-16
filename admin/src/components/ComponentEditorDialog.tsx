@@ -187,6 +187,7 @@ function ComponentEditorDialogContent({
   headerSteps,
   headerNavigation,
   onFrameKeyDown,
+  onFrameCancel,
   variant,
 }: {
   open: boolean;
@@ -219,6 +220,8 @@ function ComponentEditorDialogContent({
   headerSteps?: ReactNode;
   headerNavigation?: MediaDialogNavigation;
   onFrameKeyDown?: KeyboardEventHandler<HTMLDialogElement>;
+  /** Escape that reaches the dialog itself, such as with focus on the page: return true to keep it open. */
+  onFrameCancel?: () => boolean;
 }) {
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   const [noticeTarget, setNoticeTarget] = useState<HTMLDivElement | null>(null);
@@ -292,6 +295,7 @@ function ComponentEditorDialogContent({
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
         event.stopPropagation();
+        if (onFrameCancel?.()) return;
         if (!closeDisabled) onClose();
       }}
       onClose={(event) => {

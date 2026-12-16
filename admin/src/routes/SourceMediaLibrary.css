@@ -617,9 +617,6 @@ section.video-transcript-settings > h3 {
   color: var(--cms-brand);
   background: var(--cms-surface);
 }
-.video-workspace-tabs {
-  display: none;
-}
 @media (max-width: 1100px) {
   .component-editor-dialog[data-framing="media"]:has(.video-viewer-workspace) {
     width: calc(100vw - 16px);
@@ -629,25 +626,42 @@ section.video-transcript-settings > h3 {
     padding: var(--cms-space-3);
   }
 }
-.video-viewer-workspace[data-stacked] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+/* Narrow widths (#1490, sheets): the player and the transcript share one scroll, the Clip or
+   transcribe group is a dock at the bottom of the screen, and the clip tools and the details open
+   as sheets over them (components/ui/Sheet). The player scrolls with the transcript here, so it
+   never takes a fixed share of a phone screen. */
+.video-viewer-workspace[data-sheets] {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 5rem;
 }
-.video-viewer-workspace[data-stacked] > .video-viewer-resize {
+.video-viewer-workspace[data-sheets] > .video-viewer-resize {
   display: none;
 }
-.video-viewer-workspace[data-stacked] > .video-workspace-tabs {
-  display: flex;
-  grid-column: 1;
+.video-viewer-workspace[data-sheets] > :is(.video-viewer-context, .video-viewer-reading) {
+  overflow: visible;
+  border: 0;
 }
-.video-viewer-workspace[data-stacked] > .video-viewer-context,
-.video-viewer-workspace[data-stacked] > .video-viewer-reading {
-  grid-column: 1;
-  grid-row: 2;
+.video-viewer-workspace[data-sheets] .video-viewer-preview {
+  position: static;
 }
-.video-viewer-workspace[data-stacked][data-transcript][data-view="transcript"] > .video-viewer-context,
-.video-viewer-workspace[data-stacked][data-view="watch"] > .video-viewer-reading {
-  display: none;
+.video-viewer-workspace[data-sheets] .video-viewer-create {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 80;
+  min-height: 4.25rem;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: 0 -4px 12px var(--cms-shadow-strong, rgb(0 0 0 / 0.12));
+}
+.video-viewer-workspace[data-sheets] .ui-sheet .ui-action-group {
+  margin: var(--cms-space-3);
+}
+/* Sheets sit above the dock, so Clip, Transcribe and Details stay reachable to stack a second sheet. */
+.video-viewer-workspace[data-sheets] .ui-sheet {
+  bottom: 4.25rem;
+  --ui-sheet-full: calc(100dvh - var(--ui-sheet-top-clearance, 4.5rem) - 4.25rem);
 }
 @media (max-width: 780px) {
   .component-editor-dialog[data-framing="media"]:has(.video-viewer-workspace) {

@@ -12,4 +12,6 @@ export const mediaLabels = {
   clipGroup: "Clip or transcribe",
   /** Heading of the context column's production tools. */
   productionGroup: "Clip, broadcast copy and exports",
+  /** Title of the narrow-width sheet that holds the video details, comments and review. */
+  detailsSheet: "Details and comments",
 } as const;

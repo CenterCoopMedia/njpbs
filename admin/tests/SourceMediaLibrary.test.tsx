@@ -15,6 +15,7 @@ import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion"
 import type { MediaFavoriteRef } from "../src/lib/media-favorites";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import { useSourceMediaAssetRefresh } from "../src/lib/use-source-media-asset-refresh";
+import { HistoryLayersProvider } from "../src/lib/history-layers";
 
 vi.mock("../src/lib/media-collections", async importOriginal => ({
   ...await importOriginal<typeof import("../src/lib/media-collections")>(),
@@ -48,7 +49,9 @@ vi.mock("../src/lib/saved-media-view-store", () => ({
 }));
 vi.mock("../src/components/VideoProductionTools", async () => {
   const { useState } = await vi.importActual<typeof import("react")>("react");
-  return { useVideoProductionTools: ({ asset, canRequest }: { asset: SourceMediaAssetSummary; canRequest: boolean }) => {
+  return { useVideoProductionTools: ({ asset, canRequest, onWorkspacePaneChange }: {
+    asset: SourceMediaAssetSummary; canRequest: boolean; onWorkspacePaneChange?: (pane: "watch" | "transcript" | "clip") => void;
+  }) => {
     const [transcriptOpen, setTranscriptOpen] = useState(false);
     const [clipOpen, setClipOpen] = useState(false);
     return {
@@ -68,7 +71,8 @@ vi.mock("../src/components/VideoProductionTools", async () => {
       actions: <button type="button">Production action</button>,
       editorExportsItem: { key: "editor-export-settings", label: "Broadcast & editing exports…", onSelect: vi.fn() }, downloadItems: [],
       onTimeUpdate: vi.fn(),
-      clipAction: { onSelect: () => setClipOpen(true), expanded: clipOpen, controls: "test-clip-section" },
+      // Like the real tools, Clip asks the viewer to show the clip tools (#1490: the Clip sheet).
+      clipAction: { onSelect: () => { setClipOpen(true); onWorkspacePaneChange?.("clip"); }, expanded: clipOpen, controls: "test-clip-section" },
       transcriptAction: { onSelect: () => setTranscriptOpen(true), expanded: transcriptOpen, controls: "test-transcript-section" },
     };
   } };
@@ -138,7 +142,9 @@ function setViewport(width: number) {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: (query: string) => ({
-      matches: /max-width:\s*61\.99rem/.test(query) ? width < 992 : false,
+      matches: /max-width:\s*61\.99rem/.test(query) ? width < 992
+        : /min-width:\s*([\d.]+)rem/.test(query) ? width >= Number(/min-width:\s*([\d.]+)rem/.exec(query)![1]) * 16
+          : false,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -427,6 +433,100 @@ describe("private video library", () => {
       .toHaveAttribute("src", "https://media.example.test/poster");
   });
 
+  it("closes the Details sheet with Back at 390px and keeps the viewer and its draft", async () => {
+    setViewport(390);
+    const editable = { ...source, canEditMetadata: true };
+    const router = createMemoryRouter([
+      { path: "/media", element: <HistoryLayersProvider><SourceMediaLibrary principal={usersViewer} userId="staff" source={editable} getIdToken={getIdToken} /></HistoryLayersProvider> },
+      { path: "/away", element: <h1>Away</h1> },
+    ], { initialEntries: ["/away", "/media"] });
+    render(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
+    const viewer = screen.getByRole("dialog", { name: "News update" });
+    const open = within(viewer).getByRole("button", { name: "Details" });
+    fireEvent.click(open);
+    const sheet = screen.getByRole("dialog", { name: "Details and comments" });
+    fireEvent.change(within(sheet).getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved title" } });
+    await act(async () => { await router.navigate(-1); });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details and comments" })).not.toBeInTheDocument());
+    expect(open).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("dialog", { name: "News update" })).toBe(viewer);
+    expect(router.state.location.pathname).toBe("/media");
+    fireEvent.click(open);
+    expect(within(screen.getByRole("dialog", { name: "Details and comments" })).getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved title");
+  });
+
+  it("closes the Details sheet, not the viewer, with Escape from the viewer header or the page at 390px", async () => {
+    setViewport(390);
+    const router = createMemoryRouter([
+      { path: "/media", element: <HistoryLayersProvider><SourceMediaLibrary principal={usersViewer} userId="staff" source={{ ...source, canEditMetadata: true }} getIdToken={getIdToken} /></HistoryLayersProvider> },
+    ], { initialEntries: ["/media"] });
+    render(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
+    const viewer = screen.getByRole("dialog", { name: "News update" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeVisible();
+    // Escape that cancels an IME conversion in a sheet field leaves the sheet open.
+    fireEvent.keyDown(within(screen.getByRole("dialog", { name: "Details and comments" })).getByRole("textbox", { name: "Title" }), { key: "Escape", isComposing: true });
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeVisible();
+    const header = within(viewer).getByRole("button", { name: "Close" });
+    fireEvent.keyDown(header, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details and comments" })).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "News update" })).toBe(viewer);
+    // Escape with focus on the page reaches the dialog as cancel; it closes the sheet too.
+    fireEvent.click(within(viewer).getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeVisible();
+    fireEvent(viewer, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details and comments" })).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "News update" })).toBe(viewer);
+  });
+
+  it("keeps Back on the top sheet after reordering the stack and leaves no sheet entry after widening", async () => {
+    // A matchMedia that can change width while the viewer is open.
+    let width = 390;
+    const lists = new Set<{ query: string; listener: () => void }>();
+    const matches = (query: string) => {
+      const min = /min-width:\s*([\d.]+)rem/.exec(query);
+      return min ? width >= Number(min[1]) * 16 : /max-width:\s*61\.99rem/.test(query) ? width < 992 : false;
+    };
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        get matches() { return matches(query); },
+        media: query,
+        addEventListener: (_type: string, listener: () => void) => lists.add({ query, listener }),
+        removeEventListener: (_type: string, listener: () => void) => {
+          for (const item of lists) if (item.listener === listener) lists.delete(item);
+        },
+      }),
+    });
+    const layers = () => ((router.state.location.state as { historyLayers?: string[] } | null)?.historyLayers ?? []);
+    const router = createMemoryRouter([
+      { path: "/media", element: <HistoryLayersProvider><SourceMediaLibrary principal={usersViewer} userId="staff" source={source} getIdToken={getIdToken} /></HistoryLayersProvider> },
+      { path: "/away", element: <h1>Away</h1> },
+    ], { initialEntries: ["/away", "/media"] });
+    render(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
+    const viewer = screen.getByRole("dialog", { name: "News update" });
+    const dock = viewer.querySelector<HTMLElement>(".video-viewer-create")!;
+    const below = layers();
+    fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
+    fireEvent.click(within(dock).getByRole("button", { name: "Details" }));
+    // Clip again brings it to the top; Back closes it and leaves Details open.
+    fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
+    await act(async () => { await router.navigate(-1); });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Clip, broadcast copy and exports" })).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeInTheDocument();
+    // Both sheets open, then the window widens: no history entry is left for the closed sheets.
+    fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
+    await act(async () => {
+      width = 1280;
+      for (const item of [...lists]) item.listener();
+    });
+    await waitFor(() => expect(layers()).toEqual(below));
+    expect(screen.getByRole("dialog", { name: "News update" })).toBe(viewer);
+  });
+
   it("keeps production tools available without upload or metadata access", async () => {
     vi.mocked(listSourceMedia).mockResolvedValueOnce({
       success: true, records: [{ ...asset, steward: "Archive team" }], nextCursor: null, hasMore: false, total: 1,
@@ -439,10 +539,11 @@ describe("private video library", () => {
     const sections = dialog.querySelector(".video-viewer-production") as HTMLElement;
     expect(within(sections).getByText("Production access enabled")).toBeInTheDocument();
     expect(within(sections).getByRole("button", { name: "Production action" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("tab", { name: "Watch & details" })).toHaveAttribute("aria-selected", "true");
-    const watch = within(dialog).getByRole("tabpanel", { name: "Watch & details" });
+    // #1490: the two panes sit side by side at desktop width, with no Watch & details or Transcript tabs.
+    expect(within(dialog).queryByRole("tab", { name: "Watch & details" })).not.toBeInTheDocument();
+    const watch = within(dialog).getByRole("region", { name: "Watch & details" });
     expect(watch).toContainElement(sections);
-    expect(watch.parentElement).toContainElement(within(dialog).getByRole("tabpanel", { name: "Transcript" }));
+    expect(watch.parentElement).toContainElement(within(dialog).getByRole("region", { name: "Transcript" }));
     const notice = within(videoInspector()).getByText("Read-only media access").closest(".inline-message");
     expect(notice).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Title" })).not.toBeInTheDocument();
@@ -1727,6 +1828,8 @@ describe("private video library", () => {
     renderLibrary(editable);
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
     await waitFor(() => expect(createSourceMediaRead).toHaveBeenCalledTimes(1));
+    // #1490: at phone width the details open in the Details sheet from the bottom dock.
+    if (width === 390) fireEvent.click(screen.getByRole("button", { name: "Details" }));
     const inspector = videoInspector();
     const initial = {
       list: vi.mocked(listSourceMedia).mock.calls.length,
@@ -2658,6 +2761,24 @@ describe("video library organization", () => {
     await screen.findByText("No videos found");
   });
 
+  it("sends one deletion from the Details sheet at 390px when the confirmation is pressed twice", async () => {
+    setViewport(390);
+    let finishDelete!: () => void;
+    vi.mocked(deleteSourceMedia).mockImplementation(() => new Promise(resolve => { finishDelete = () => resolve({ success: true, deleted: true }); }));
+    renderLibrary({ ...source, canDelete: true });
+    fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    beginDeletion();
+    const confirm = screen.getByRole("button", { name: "Yes, delete from library" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(deleteSourceMedia).toHaveBeenCalledTimes(1));
+    fireEvent.click(confirm);
+    await act(async () => finishDelete());
+    await screen.findByText("Video deleted from library");
+    expect(deleteSourceMedia).toHaveBeenCalledTimes(1);
+  });
+
   it("hides deletion without server permission and labels legacy attribution honestly", async () => {
     renderLibrary();
     fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
@@ -3218,7 +3339,6 @@ describe("video permalinks", () => {
     vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [{ ...asset, viewingCopy: { state: "ready", durationSeconds: 120 } }], nextCursor: null, hasMore: false, total: 1 });
     const router = renderLibrary(source, "/media?asset=video-1&t=72");
     const player = await screen.findByLabelText("Preview News update");
-    expect(player.closest(".video-viewer-workspace")).toHaveAttribute("data-view", "watch");
     Object.defineProperty(player, "duration", { value: 120, configurable: true });
     fireEvent.loadedMetadata(player);
     expect((player as HTMLVideoElement).currentTime).toBe(72);

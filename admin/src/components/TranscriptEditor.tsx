@@ -370,6 +370,10 @@ export function TranscriptEditor({
     const box = row.getBoundingClientRect();
     const viewport = container.getBoundingClientRect();
     if (box.top >= viewport.top && box.bottom <= viewport.bottom) return;
+    // At narrow widths the player and the passages share one scroll (#1490). Following waits while
+    // the player is in view there, so it never scrolls the video away from someone watching it.
+    const player = container.querySelector("video")?.getBoundingClientRect();
+    if (player && player.bottom > viewport.top && player.top < viewport.bottom) return;
     // Scroll only the passage list's own scroll owner (the list, or the viewer's reading column
     // when the list has no inner scroll), without moving focus or the other viewer pane.
     container.scrollTo?.({

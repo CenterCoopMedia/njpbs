@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubViewportWidth } from './helpers/layout-stubs';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { SourceMediaLibrary } from '../src/routes/SourceMediaLibrary';
 import { getVideoTranscript, type TranscriptSettings } from '../src/lib/video-production';
@@ -58,6 +59,7 @@ async function openPreview() {
 }
 function closePreview(dialog: HTMLElement) { fireEvent.click(within(dialog).getAllByRole('button', { name: /^Close$/ })[0]); }
 beforeEach(() => {
+  stubViewportWidth();
   vi.mocked(getVideoTranscript).mockReset();
   searchMounts.count = 0;
   installMediaFeedbackFetch();

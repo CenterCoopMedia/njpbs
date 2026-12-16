@@ -57,3 +57,21 @@ export function viewerKeyAction(
   if (event.key === "Escape") return "close";
   return "none";
 }
+
+/** Escape that no control used first closes the top narrow-width sheet, if one is open. */
+export function closesSheet(
+  event: {
+    key: string;
+    defaultPrevented: boolean;
+    nativeEvent: { isComposing: boolean };
+    preventDefault(): void;
+    stopPropagation(): void;
+  },
+  closeTopSheet: (() => boolean) | null,
+): boolean {
+  if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return false;
+  if (!closeTopSheet?.()) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}

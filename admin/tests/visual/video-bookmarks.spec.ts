@@ -35,7 +35,6 @@ for (const width of [390, 1280]) test(`save and navigate personal video moments 
   await expect(open).toBeFocused();
   await expect(panel).toBeHidden();
 
-  if (width === 390) await page.getByRole("tab", { name: "Watch & details", exact: true }).press("Enter");
   await seek(48);
   await open.press("Enter");
   await panel.getByRole("button", { name: "Save resume position", exact: true }).press("Enter");

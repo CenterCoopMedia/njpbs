@@ -202,7 +202,8 @@ export function useVideoProductionTools({
   onOpenComment?: (comment: MediaComment) => void;
   commentsAction?: ReactNode;
   correctionReturnTarget?: HTMLElement | null;
-  onWorkspacePaneChange?: (pane: "watch" | "transcript") => void;
+  /** Shows a part of the viewer: the player, the transcript, or the clip and export tools. */
+  onWorkspacePaneChange?: (pane: "watch" | "transcript" | "clip") => void;
   onCredentialsDirtyChange?: (dirty: boolean) => void;
   onCredentialsBusyChange?: (busy: boolean) => void;
   asset: SourceMediaAssetSummary;
@@ -275,7 +276,7 @@ export function useVideoProductionTools({
   function openSection(section: "transcript" | "clip", { focusSummary = true }: { focusSummary?: boolean } = {}) {
     if (section === "transcript") setTranscriptOpen(true);
     else setClipOpen(true);
-    onWorkspacePaneChange?.(section === "transcript" ? "transcript" : "watch");
+    onWorkspacePaneChange?.(section);
     if (!focusSummary) return;
     requestAnimationFrame(() => {
       const target = section === "transcript" ? transcriptSection.current : clipSection.current;
@@ -965,7 +966,7 @@ export function useVideoProductionTools({
     setOutTime(videoTime(end / 1000));
     outEdited.current = true;
     setClipOpen(true);
-    onWorkspacePaneChange?.("watch");
+    onWorkspacePaneChange?.("clip");
     requestAnimationFrame(() => {
       if (mounted.current) clipInInput.current?.querySelector("input")?.focus();
     });
@@ -1156,7 +1157,7 @@ export function useVideoProductionTools({
     </InlineMessage>
   ) : null;
   const emptyTranscriptMessage = !ready
-    ? "A ready web copy is required to open a saved transcript. Check the preview in Watch & details."
+    ? "A ready web copy is required to open a saved transcript. Check the video preview."
     : transcriptError
       ? transcriptError
       : transcriptState
@@ -1942,7 +1943,7 @@ export function useVideoProductionTools({
     description: "Opens existing setup and review; does not request an export.",
     disabledReason: disabled ? "Wait for the current media action to finish." : undefined,
     onSelect: () => {
-      onWorkspacePaneChange?.("watch");
+      onWorkspacePaneChange?.("clip");
       const details = editorExportsHost.current?.querySelector("details");
       if (!details) return;
       details.open = true;
