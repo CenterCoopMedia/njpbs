@@ -2325,11 +2325,7 @@ export function SourceMediaLibrary({
     }
   }
   function openVideoBin() {
-    setRouteParams((current) => {
-      const params = new URLSearchParams(current);
-      params.set("bin", "1");
-      return params;
-    });
+    navigate(mediaRecycleBinPath({ show: "videos" }));
   }
   /** After a delete from the card or the viewer: refresh the list and offer Undo (#1490, F-42). */
   function finishVideoDelete(asset: SourceMediaAssetSummary, { urlChanges = false } = {}) {

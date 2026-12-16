@@ -327,7 +327,7 @@ export function RecycleBin({
         }
         setFailedParts(failed.map(({ label, kind }) => ({ label, kind })));
         setCanDeletePermanently(loaded.find((stream) => stream.id === "image")?.canDelete ?? false);
-        setStreams(loaded.map(({ canDelete: _canDelete, ...stream }) => stream));
+        setStreams(loaded.map(({ id, kind, rows, next }) => ({ id, kind, rows, next })));
         setNow(Date.now());
         const pending = recheck.current;
         recheck.current = null;

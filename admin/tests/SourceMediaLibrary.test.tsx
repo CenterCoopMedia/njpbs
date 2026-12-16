@@ -187,6 +187,7 @@ function renderLibraryWithNotices(
   }
   const router = createMemoryRouter([
     { path: "/media", element: <NoticedLibrary /> },
+    { path: "/media/recycle-bin", element: <h1>Recycle bin</h1> },
     { path: "/away", element: <h1>Away</h1> },
   ], { initialEntries: ["/away", initialEntry] });
   render(<RouterProvider router={router} />);
@@ -3114,7 +3115,8 @@ describe("video library grid", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await expectNotice("News update changed in the recycle bin. Open the recycle bin to check it.");
     fireEvent.click(screen.getByRole("button", { name: "Open recycle bin" }));
-    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("bin")).toBe("1"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/media/recycle-bin"));
+    expect(new URLSearchParams(router.state.location.search).get("show")).toBe("videos");
   });
 
   it("Delete… is left out of the card menu without delete permission", async () => {

@@ -163,7 +163,6 @@ import { MediaCollectionPicker } from "../components/MediaCollectionPicker";
 import { useMediaFavorites } from "../lib/use-media-favorites";
 import { setMediaFavorites, type MediaFavoriteRef } from "../lib/media-favorites";
 import type { MediaAssetRef } from "../lib/media-identity";
-import { mediaImageSources } from "../lib/media-image";
 import { MediaInspector, type MediaInspectorSaveReceipt } from "../components/media/MediaInspector";
 import { ImageViewer } from "../components/media/ImageViewer";
 import { MediaBulkInspector } from "../components/media/MediaBulkInspector";
@@ -920,11 +919,7 @@ export function MediaLibrarySurface({
     let used = false;
     const openBin = {
       label: "Open recycle bin",
-      onClick: () => {
-        const params = new URLSearchParams({ bin: "1" });
-        if (asset.kind !== "audio") params.set("binAsset", asset.id);
-        navigate(`${libraryPath}?${params}`);
-      },
+      onClick: () => navigate(mediaRecycleBinPath({ show: asset.kind === "audio" ? "audio" : "images", asset: asset.id })),
     };
     const reload = () => {
       invalidateMediaLists();

@@ -5615,8 +5615,9 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await expectNotice("This image changed in the recycle bin. Open the recycle bin to check it.");
     fireEvent.click(screen.getByRole("button", { name: "Open recycle bin" }));
-    await waitFor(() => expect(params(router).get("bin")).toBe("1"));
-    expect(params(router).get("binAsset")).toBe(asset.id);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/media/recycle-bin"));
+    expect(params(router).get("show")).toBe("images");
+    expect(params(router).get("asset")).toBe(asset.id);
   });
 
   it("names the content that uses an image, published first, and leaves Delete off", async () => {
