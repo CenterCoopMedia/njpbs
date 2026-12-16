@@ -580,7 +580,15 @@ export function UploadDialogBody({
   const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length;
   const blocked = readyCount === 0 || videoTitleMissing.length > 0 || preparing > 0;
   const otherAttention = attentionCount - videoTitleMissing.length;
-  const fileCount = libraryItems.length + videoRows.length;
+  // Every listed file that will upload counts, also one still waiting for its queue or for the video
+  // library: "Same details for every file" then appears with the rows and does not push the list's
+  // notices down once the files settle into their queues.
+  const fileCount =
+    libraryItems.length +
+    videoRows.length +
+    waitingLibrary.length +
+    waitingVideos.filter((file) => file.size > 0).length +
+    lookupVideos.length;
   const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0;
   const working = library.busy;
 
