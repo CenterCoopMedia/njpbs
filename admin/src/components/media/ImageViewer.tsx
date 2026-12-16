@@ -21,7 +21,7 @@ import {
   type StepContext,
   type StepDirection,
 } from "../../lib/media-step";
-import type { MediaAssetSummary } from "../../lib/functions";
+import type { MediaAssetSummary, MediaFocalPoint } from "../../lib/functions";
 import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
 import "./ImageViewer.css";
@@ -164,9 +164,20 @@ export function ImageViewerBody({
   sheetEscape,
   ...inspectorProps
 }: ImageViewerBodyProps) {
+  // The focal point draft lives here: the stage sets it and Details saves it with the other fields.
+  const [focalPoint, setFocalPoint] = useState<MediaFocalPoint | null>(asset.focalPoint ?? null);
+  useEffect(() => {
+    setFocalPoint(asset.focalPoint ?? null);
+    // A new asset or a saved version replaces the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asset.id, asset.etag]);
+  const focalEditable = inspectorProps.canEdit && asset.kind === "image" && !reloadBusy;
   const inspector = (
     <MediaInspector
       {...inspectorProps}
+      focalDraft={
+        focalEditable ? { value: focalPoint, onReset: () => setFocalPoint(asset.focalPoint ?? null) } : undefined
+      }
       asset={asset}
       getIdToken={getIdToken}
       docked
@@ -192,6 +203,7 @@ export function ImageViewerBody({
           inspector={inspector}
           comparisonAssets={comparisonAssets}
           sheetEscape={sheetEscape}
+          focal={focalEditable ? { value: focalPoint, onChange: setFocalPoint } : undefined}
         />
       </>
     );

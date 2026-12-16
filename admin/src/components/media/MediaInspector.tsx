@@ -33,9 +33,11 @@ import {
   type DeleteMediaResponse,
   type MediaAssetSummary,
   type MediaCategoryDefinition,
+  type MediaFocalPoint,
   type UpdateMediaMetadata,
   type UpdateMediaMetadataResponse,
 } from "../../lib/functions";
+import { sameStoredFocalPoint } from "../../lib/media-focal-point";
 import { mediaPreviewImage } from "../../lib/media-image";
 import { useMediaFeedback } from "../../lib/use-media-feedback";
 import { normalizeMediaTags } from "../../lib/media-upload";
@@ -162,6 +164,8 @@ interface MediaInspectorBaseProps {
   onTagsSaved?: (tags: readonly string[]) => void;
   confirmDeleteRequest?: number;
   onConfirmDeleteShown?: () => void;
+  /** The photo viewer's focal point draft (#1490); it saves with these details. */
+  focalDraft?: { value: MediaFocalPoint | null; onReset: () => void };
 }
 
 export interface MediaInspectorSaveReceipt {
@@ -217,7 +221,9 @@ function MediaInspectorContent({
   confirmDeleteRequest = 0,
   onConfirmDeleteShown,
   onOpenFullSize,
+  focalDraft,
 }: MediaInspectorProps) {
+  const focalChanged = !!focalDraft && !sameStoredFocalPoint(focalDraft.value, asset.focalPoint);
   const feedback = useMediaFeedback({ backend: "r2", id: asset.id }, getIdToken);
   const approvalVersions = asset.approvalVersions;
   const [commentDirty, setCommentDirty] = useState(false);
@@ -281,7 +287,8 @@ function MediaInspectorContent({
     credit !== (asset.credit ?? "") ||
     tagDraft.trim() !== "" ||
     JSON.stringify(currentTags) !== JSON.stringify(asset.tags) ||
-    JSON.stringify(assignedCategories) !== JSON.stringify(asset.categories);
+    JSON.stringify(assignedCategories) !== JSON.stringify(asset.categories) ||
+    focalChanged;
 
   useEffect(() => {
     onDirtyChange(dirty || feedbackDirty);
@@ -313,6 +320,7 @@ function MediaInspectorContent({
 
   function reset() {
     feedback.resetReview();
+    focalDraft?.onReset();
     setName(asset.name);
     setOriginalName(asset.originalName);
     setDescription(asset.description ?? "");
@@ -328,8 +336,9 @@ function MediaInspectorContent({
     committedTags.current = [];
   }
 
-  function previousMetadata(restoreOriginalName: boolean): UpdateMediaMetadata {
+  function previousMetadata(restoreOriginalName: boolean, restoreFocalPoint: boolean): UpdateMediaMetadata {
     return {
+      ...(restoreFocalPoint ? { focalPoint: asset.focalPoint ?? null } : {}),
       ...(restoreOriginalName ? { originalName: asset.originalName } : {}),
       name: asset.name,
       description: asset.description,
@@ -409,13 +418,15 @@ function MediaInspectorContent({
       credit: credit.trim() || null,
       tags: tagResult.tags,
       categories: [asset.category, ...assignedCategories.filter((category) => category !== asset.category)],
+      // Sent only when it changed, so an older server never sees the field otherwise.
+      ...(focalChanged ? { focalPoint: focalDraft.value } : {}),
     };
 
     const restoreOriginalName = metadata.originalName !== undefined;
     const canRestore =
       (!restoreOriginalName || !validateMediaFilename(asset.originalName, asset.mimeType)) &&
       (asset.altTextGenerated !== true || Boolean(asset.altText?.trim()));
-    const previous = previousMetadata(restoreOriginalName);
+    const previous = previousMetadata(restoreOriginalName, metadata.focalPoint !== undefined);
     setSaving(true);
     setError(null);
     setConflict(false);

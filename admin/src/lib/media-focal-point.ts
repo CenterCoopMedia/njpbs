@@ -28,6 +28,15 @@ export function sameFocalPoint(left: MediaFocalPoint | null | undefined, right: 
   return Math.abs(a.x - b.x) < 0.0005 && Math.abs(a.y - b.y) < 0.0005;
 }
 
+/** Equal stored values: both absent (center), or the same point. */
+export function sameStoredFocalPoint(
+  left: MediaFocalPoint | null | undefined,
+  right: MediaFocalPoint | null | undefined,
+) {
+  if (!left || !right) return !left && !right;
+  return sameFocalPoint(left, right);
+}
+
 /** A summary after a metadata save, for local fixtures: null clears the focal point. */
 export function withSavedMetadata(asset: MediaAssetSummary, metadata: UpdateMediaMetadata): MediaAssetSummary {
   const { focalPoint, ...rest } = metadata;

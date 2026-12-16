@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import type { MediaAssetSummary } from "../../lib/functions";
+import type { MediaAssetSummary, MediaFocalPoint } from "../../lib/functions";
 import { useHistoryLayer } from "../../lib/history-layers";
 import { mediaLabels } from "../../lib/media-labels";
 import { useMediaQuery } from "../ui/floating";
@@ -9,17 +9,41 @@ import { Button, InlineMessage } from "../ui/Primitives";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { Icon } from "../ui/Icon";
 
+/** The photo's library focal point draft (#1490): set here, saved with Details. */
+export interface ImageFocalDraft {
+  /** Null is center, as for an image without a point. */
+  value: MediaFocalPoint | null;
+  onChange: (value: MediaFocalPoint | null) => void;
+}
+
+const FOCAL_STEP = 0.01;
+const clampFraction = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000;
+const focalWords = (point: MediaFocalPoint | null) =>
+  point ? `${Math.round(point.x * 100)}% across, ${Math.round(point.y * 100)}% down` : "Center";
+
 function ImageViewingPane({
   asset,
   comparison = false,
   labeled,
   detailsOpen,
+  focal,
 }: {
   asset: MediaAssetSummary;
   comparison?: boolean;
   labeled?: boolean;
   detailsOpen: boolean;
+  focal?: ImageFocalDraft;
 }) {
+  const focalHintId = useId();
+  const imageRef = useRef<HTMLImageElement>(null);
+  // Placing is a mode of the stage: a click or tap on the photo, or the arrow keys, set the point.
+  const [placing, setPlacing] = useState(false);
+  const placingActive = placing && !!focal;
+  const point = focal?.value ?? null;
+  const moveFocal = (dx: number, dy: number) => {
+    const from = point ?? { x: 0.5, y: 0.5 };
+    focal?.onChange({ x: clampFraction(from.x + dx), y: clampFraction(from.y + dy) });
+  };
   const stage = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [size, setSize] = useState({ width: asset.width ?? 1, height: asset.height ?? 1 });
@@ -106,6 +130,28 @@ function ImageViewingPane({
           <span className="image-viewer-preview-size">
             {size.width} × {size.height} preview
           </span>
+          {focal ? (
+            <Button
+              variant="ghost"
+              aria-pressed={placingActive}
+              disabled={status !== "ready"}
+              onClick={() => setPlacing((value) => !value)}
+            >
+              Set focal point
+            </Button>
+          ) : null}
+          {placingActive ? (
+            <div className="image-viewer-focal-bar" role="group" aria-label="Focal point">
+              <output aria-live="polite">Focal point: {focalWords(point)}</output>
+              <Button variant="ghost" disabled={!point} onClick={() => focal?.onChange(null)}>
+                Use center
+              </Button>
+              <p id={focalHintId}>
+                Click or tap the photo, or use the arrow keys, then save Details. New crops start here; posts already
+                made keep their crop.
+              </p>
+            </div>
+          ) : null}
         </div>
       </ControlSizingProvider>
       <div
@@ -115,8 +161,18 @@ function ImageViewingPane({
         role="region"
         aria-label={comparison ? "Comparison image viewing surface" : "Image viewing surface"}
         tabIndex={0}
+        data-placing={placingActive || undefined}
+        aria-describedby={placingActive ? focalHintId : undefined}
         onKeyDown={(event) => {
-          if (event.key.startsWith("Arrow")) event.stopPropagation();
+          if (!event.key.startsWith("Arrow")) return;
+          event.stopPropagation();
+          if (!placingActive) return;
+          event.preventDefault();
+          const step = event.shiftKey ? FOCAL_STEP * 10 : FOCAL_STEP;
+          if (event.key === "ArrowLeft") moveFocal(-step, 0);
+          else if (event.key === "ArrowRight") moveFocal(step, 0);
+          else if (event.key === "ArrowUp") moveFocal(0, -step);
+          else if (event.key === "ArrowDown") moveFocal(0, step);
         }}
         onScroll={(event) => {
           if (event.currentTarget.getClientRects().length)
@@ -132,8 +188,27 @@ function ImageViewingPane({
             to try again.
           </InlineMessage>
         ) : null}
-        <div className="image-viewer-canvas" style={{ width: size.width * scale, height: size.height * scale }}>
+        <div
+          className="image-viewer-canvas"
+          style={{ width: size.width * scale, height: size.height * scale }}
+          onClick={(event) => {
+            const rect = imageRef.current?.getBoundingClientRect();
+            if (!placingActive || !rect?.width || !rect.height) return;
+            focal?.onChange({
+              x: clampFraction((event.clientX - rect.left) / rect.width),
+              y: clampFraction((event.clientY - rect.top) / rect.height),
+            });
+          }}
+        >
+          {placingActive ? (
+            <span
+              className="image-viewer-focal-marker"
+              aria-hidden="true"
+              style={{ left: `${(point?.x ?? 0.5) * 100}%`, top: `${(point?.y ?? 0.5) * 100}%` }}
+            />
+          ) : null}
           <img
+            ref={imageRef}
             alt={asset.altText ?? ""}
             decoding="async"
             draggable={false}
@@ -158,9 +233,12 @@ export function ImageViewingSurface({
   inspector,
   comparisonAssets = [],
   sheetEscape,
+  focal,
 }: {
   asset: MediaAssetSummary;
   inspector: ReactNode;
+  /** Present when this person can edit the photo's details. */
+  focal?: ImageFocalDraft;
   comparisonAssets?: readonly MediaAssetSummary[];
   /** The viewer frame calls this on Escape; it closes the Details sheet if one is open. */
   sheetEscape?: MutableRefObject<(() => boolean) | null>;
@@ -310,7 +388,13 @@ export function ImageViewingSurface({
         </Button>
       </div>
       <div className="image-viewer-panes" data-comparing={Boolean(comparison)}>
-        <ImageViewingPane key={asset.url} asset={asset} labeled={Boolean(comparison)} detailsOpen={detailsOpen} />
+        <ImageViewingPane
+          key={asset.url}
+          asset={asset}
+          labeled={Boolean(comparison)}
+          detailsOpen={detailsOpen}
+          focal={focal}
+        />
         {comparison ? (
           <ImageViewingPane
             key={`${comparison.id}:${comparison.version}:${comparison.url}`}
