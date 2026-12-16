@@ -1,7 +1,7 @@
 // Synthetic values only. Expected output follows jamditis/jawn-ops#1364's smoke cases (#1360).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { redactText } from '../../scripts/cms-debug-browser-redact.mjs';
+import { redactingTransport, redactText } from '../../scripts/cms-debug-browser-redact.mjs';
 
 test('a credential-named JSON field masks a value of any type', () => {
   assert.equal(redactText('{"tokens":["fake-array-1360"],"note":"kept"}'), '{"tokens":"[redacted]","note":"kept"}');
@@ -40,4 +40,26 @@ test('a credential value keeps its mask past a later ?name=', () => {
   assert.equal(redactText('#2 [GET] https://cms.example.org/pair?code=session_expired?hint=FAKE-1360&view=1'),
     '#2 [GET] https://cms.example.org/pair?code=[redacted]&view=1');
   assert.equal(redactText('/pair?code=session_expired&x=1'), '/pair?code=session_expired&x=1');
+});
+
+test('binary MCP content passes unchanged while its text parts are redacted', () => {
+  // Valid base64 that the text rules read as a "...jwt...=" pair (the screenshot "Invalid Base64 string" failure).
+  const data = 'AjwtAA==';
+  const sent = [];
+  const transport = redactingTransport({ send: (message) => sent.push(message) });
+  transport.send({
+    result: {
+      content: [
+        { type: 'text', text: 'token=fake-text-1791' },
+        { type: 'image', data, mimeType: 'image/jpeg' },
+        { type: 'audio', data, mimeType: 'audio/wav' },
+        { type: 'resource', resource: { uri: 'file:///shot.jpeg', blob: data } },
+      ],
+    },
+  });
+  const [text, image, audio, resource] = sent[0].result.content;
+  assert.equal(text.text, 'token=[redacted]');
+  assert.equal(image.data, data);
+  assert.equal(audio.data, data);
+  assert.equal(resource.resource.blob, data);
 });
