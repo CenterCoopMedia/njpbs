@@ -523,4 +523,25 @@ describe("upload dialog", () => {
       expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
     });
   });
+
+  it("refuses a video in plain words when the browser cannot hold the video queue, and starts the images", async () => {
+    Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    const row = (await list.findByText("clip.mp4")).closest("li")!;
+    expect(
+      within(row).getByText(
+        "Video uploads are unavailable in this browser. Remove this video, or upload it from another browser.",
+      ),
+    ).toBeVisible();
+    // The ready image does not wait for the video.
+    const start = screen.getByRole("button", { name: /^Start upload \(1 file\)/ });
+    expect(start).toBeEnabled();
+    fireEvent.click(within(row).getByRole("button", { name: "Remove clip.mp4" }));
+    expect(list.queryByText("clip.mp4")).not.toBeInTheDocument();
+    expect(uploadRouterSnapshot().video).toEqual([]);
+    fireEvent.click(start);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+  });
 });

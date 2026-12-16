@@ -76,6 +76,8 @@ interface FileRow {
 
 const VIDEO_LIBRARY_ID = "video-library";
 const VIDEO_LOOKUP_FAILED_MESSAGE = "The video library could not be reached. Try again, or remove this video.";
+const VIDEO_QUEUE_UNAVAILABLE_MESSAGE =
+  "Video uploads are unavailable in this browser. Remove this video, or upload it from another browser.";
 const noSubscribe = () => () => {};
 
 function libraryFileKind(file: File): { label: string; icon: IconName; destination: string } {
@@ -337,11 +339,14 @@ export function UploadDialogBody({
     setEmptyVideos((names) => [...names, ...router.video.map((file) => file.name)]);
     finishVideoUpload();
   }, [router.video, videoSourceId, videoLookup]);
-  const lookupVideos = videoLookup ? router.video : [];
+  // Without browser locks the video queue never becomes this tab's, so its videos are refused here
+  // in plain words instead of waiting, and the ready library files start without them.
+  const queueRefused = Boolean(videoSourceId && video.snapshot.ownershipUnavailable);
+  const lookupVideos = videoLookup || queueRefused ? router.video : [];
 
   const libraryItems = library.items.filter((item) => item.file && item.status !== "succeeded");
   const videoRows = video.prepared;
-  const waitingVideos = videoSourceId ? waiting.videos : [];
+  const waitingVideos = videoSourceId && !queueRefused ? waiting.videos : [];
   const waitingLibrary = libraryAllowed ? waiting.library : [];
   const rejected: FileRow[] = [
     ...router.rejected.map((name, index) => ({
@@ -432,14 +437,22 @@ export function UploadDialogBody({
       meta: videoLookup?.retrying
         ? "Looking for the video library…"
         : `Video · ${formatVideoBytes(file.size)} · goes to Videos`,
-      error: videoLookup?.retrying ? undefined : VIDEO_LOOKUP_FAILED_MESSAGE,
+      error: queueRefused
+        ? VIDEO_QUEUE_UNAVAILABLE_MESSAGE
+        : videoLookup?.retrying
+          ? undefined
+          : VIDEO_LOOKUP_FAILED_MESSAGE,
       selection: null,
       onRemove: () => removeHeldVideo(file),
-      resume: {
-        label: `Try again for ${file.name}`,
-        text: "Try again",
-        onResume: videoLookup?.retrying ? undefined : videoLookup?.retry,
-      },
+      ...(videoLookup
+        ? {
+            resume: {
+              label: `Try again for ${file.name}`,
+              text: "Try again",
+              onResume: videoLookup.retrying ? undefined : videoLookup.retry,
+            },
+          }
+        : {}),
     })),
     ...waitingVideos
       .filter((file) => file.size > 0)
