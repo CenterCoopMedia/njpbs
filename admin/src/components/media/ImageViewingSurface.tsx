@@ -89,6 +89,7 @@ function ImageViewingPane({
       <ControlSizingProvider size="compact">
         <div
           className="image-viewer-toolbar"
+          data-placing={placingActive || undefined}
           role="group"
           aria-label={comparison ? "Comparison image view controls" : "Image view controls"}
           onKeyDown={(event) => {

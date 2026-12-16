@@ -404,4 +404,14 @@
   .image-viewer-stage {
     padding: var(--cms-space-2);
   }
+  /* Placing a focal point: the floating bar wraps to the stage width to fit its readout and hint. */
+  .image-viewer-panes:not([data-comparing="true"]) .image-viewer-toolbar[data-placing] {
+    flex-wrap: wrap;
+    justify-content: center;
+    inline-size: calc(100% - var(--cms-space-4));
+    padding: var(--cms-space-1) var(--cms-space-2);
+  }
+}
+.image-viewer-toolbar > .button {
+  white-space: nowrap;
 }
