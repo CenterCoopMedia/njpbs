@@ -31,6 +31,7 @@ import {
   finishVideoUpload,
   registerLibraryUpload,
   registerVideoUpload,
+  removeHeldVideo,
   routeChosenFiles,
   subscribeUploadRouter,
   uploadRouterSnapshot,
@@ -70,10 +71,11 @@ interface FileRow {
   onRemove?: () => void;
   removeLabel?: string;
   /** A saved video transfer whose file this tab lost (after a reload): staff choose the file again. */
-  resume?: { label: string; onResume?: () => void };
+  resume?: { label: string; onResume?: () => void; text?: string };
 }
 
 const VIDEO_LIBRARY_ID = "video-library";
+const VIDEO_LOOKUP_FAILED_MESSAGE = "The video library could not be reached. Try again, or remove this video.";
 const noSubscribe = () => () => {};
 
 function libraryFileKind(file: File): { label: string; icon: IconName; destination: string } {
@@ -93,11 +95,13 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
   const { state: categoryRegistry, reload: reloadCategories } = useMediaCategories();
   const caller = request.caller;
   const takesVideo = !caller || caller.scope === "video";
-  const [videoSource, setVideoSource] = useState<{ id: string } | "loading" | "unavailable">(
+  // "unavailable" is a refusal: the account has no video library it can upload to. "failed" means
+  // the lookup itself failed (token or network); the chosen videos wait for Try again ("retrying").
+  const [videoSource, setVideoSource] = useState<{ id: string } | "loading" | "unavailable" | "failed" | "retrying">(
     !takesVideo ? "unavailable" : request.videoSourceId ? { id: request.videoSourceId } : "loading",
   );
   useEffect(() => {
-    if (videoSource !== "loading") return;
+    if (videoSource !== "loading" && videoSource !== "retrying") return;
     let alive = true;
     void (async () => {
       try {
@@ -105,7 +109,7 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
         const source = uploadableSharedVideoSource(result.sources);
         if (alive) setVideoSource(source ? { id: source.id } : "unavailable");
       } catch {
-        if (alive) setVideoSource("unavailable");
+        if (alive) setVideoSource("failed");
       }
     })();
     return () => {
@@ -149,6 +153,11 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
         onCloseRequestChange={setRequestClose}
         userId={user.uid}
         videoSourceId={typeof videoSource === "object" ? videoSource.id : null}
+        videoLookup={
+          videoSource === "failed" || videoSource === "retrying"
+            ? { retrying: videoSource === "retrying", retry: () => setVideoSource("retrying") }
+            : undefined
+        }
       />
     );
   }
@@ -212,6 +221,7 @@ export function UploadDialogBody({
   onCloseRequestChange,
   userId,
   videoSourceId,
+  videoLookup,
 }: {
   caller: UploadDialogRequest["caller"];
   categories: readonly MediaCategoryDefinition[];
@@ -222,6 +232,8 @@ export function UploadDialogBody({
   onCloseRequestChange: (close: () => void) => void;
   userId: string;
   videoSourceId: string | null;
+  /** The video library lookup failed; chosen videos wait in the router until it is tried again. */
+  videoLookup?: { retrying: boolean; retry: () => void };
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const descriptionId = useId();
@@ -318,12 +330,14 @@ export function UploadDialogBody({
       waiting.holdVideos([...empty, ...(queue.getSnapshot().transfers !== before ? files : [])]);
     });
   }, [ownsQueue, queue]);
-  // With no video library, videos are refused in plain words instead of waiting.
+  // With no video library, videos are refused in plain words instead of waiting. A failed lookup is
+  // not a refusal: its videos wait for Try again.
   useEffect(() => {
-    if (videoSourceId || router.video.length === 0) return;
+    if (videoSourceId || videoLookup || router.video.length === 0) return;
     setEmptyVideos((names) => [...names, ...router.video.map((file) => file.name)]);
     finishVideoUpload();
-  }, [router.video, videoSourceId]);
+  }, [router.video, videoSourceId, videoLookup]);
+  const lookupVideos = videoLookup ? router.video : [];
 
   const libraryItems = library.items.filter((item) => item.file && item.status !== "succeeded");
   const videoRows = video.prepared;
@@ -411,6 +425,22 @@ export function UploadDialogBody({
       selection: { kind: "video" as const, id: row.id },
       onRemove: () => queue?.startCancel(row),
     })),
+    ...lookupVideos.map((file, index): FileRow => ({
+      key: `lookup-video-${index}-${file.name}`,
+      name: file.name,
+      icon: "video",
+      meta: videoLookup?.retrying
+        ? "Looking for the video library…"
+        : `Video · ${formatVideoBytes(file.size)} · goes to Videos`,
+      error: videoLookup?.retrying ? undefined : VIDEO_LOOKUP_FAILED_MESSAGE,
+      selection: null,
+      onRemove: () => removeHeldVideo(file),
+      resume: {
+        label: `Try again for ${file.name}`,
+        text: "Try again",
+        onResume: videoLookup?.retrying ? undefined : videoLookup?.retry,
+      },
+    })),
     ...waitingVideos
       .filter((file) => file.size > 0)
       .map((file, index) => ({
@@ -454,6 +484,7 @@ export function UploadDialogBody({
   const readyCount =
     libraryItems.filter((item) => item.status === "pending").length + videoRows.length - videoTitleMissing.length;
   const attentionCount =
+    lookupVideos.length +
     video.restored.length +
     rejected.length +
     libraryItems.filter((item) => item.status === "failed").length +
@@ -463,7 +494,7 @@ export function UploadDialogBody({
   const blocked = readyCount === 0 || videoTitleMissing.length > 0 || preparing > 0;
   const otherAttention = attentionCount - videoTitleMissing.length;
   const fileCount = libraryItems.length + videoRows.length;
-  const unsent = library.dirty || videoRows.length > 0;
+  const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0;
   const working = library.busy;
 
   function close() {
@@ -523,14 +554,15 @@ export function UploadDialogBody({
       return;
     }
     if (libraryWaiting) return;
-    if (libraryFailed) {
+    // A video that still waits for its library stays here too, so closing does not drop it.
+    if (libraryFailed || lookupVideos.length > 0) {
       reset();
       return;
     }
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, caller, libraryWaiting, libraryFailed, working]);
+  }, [started, caller, libraryWaiting, libraryFailed, working, lookupVideos.length]);
 
   const accept = !caller
     ? universalUploadAccept()
@@ -637,7 +669,7 @@ export function UploadDialogBody({
                       disabled={!row.resume.onResume}
                       onClick={row.resume.onResume}
                     >
-                      Choose file
+                      {row.resume.text ?? "Choose file"}
                     </Button>
                   ) : null}
                   <Button

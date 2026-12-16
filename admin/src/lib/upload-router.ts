@@ -71,6 +71,13 @@ export function finishVideoUpload() {
   emit();
 }
 
+/** Staff removed a video that waits here (its library could not be found). */
+export function removeHeldVideo(file: File) {
+  if (!heldVideo.includes(file)) return;
+  heldVideo = heldVideo.filter((held) => held !== file);
+  emit();
+}
+
 export function resetUploadRouter() {
   heldLibrary = [];
   heldVideo = [];

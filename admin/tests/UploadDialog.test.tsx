@@ -14,7 +14,8 @@ import {
   subscribeUploadDialog,
   uploadDialogRequest,
 } from "../src/lib/upload-dialog-store";
-import { resetUploadRouter, routeChosenFiles } from "../src/lib/upload-router";
+import { resetUploadRouter, routeChosenFiles, uploadRouterSnapshot } from "../src/lib/upload-router";
+import { listMediaSources } from "../src/lib/source-media";
 import { cancelVideoUpload } from "../src/lib/source-media-upload";
 import { videoTransferQueue, videoTransferReceipts } from "../src/lib/video-transfer-store";
 import { installTestLockManager } from "./helpers/web-locks";
@@ -35,6 +36,10 @@ vi.mock("../src/lib/use-media-categories", () => ({
   }),
 }));
 vi.mock("../src/lib/access", () => ({ canUploadMedia: () => true }));
+vi.mock("../src/lib/source-media", async (original) => ({
+  ...(await original<typeof import("../src/lib/source-media")>()),
+  listMediaSources: vi.fn(),
+}));
 vi.mock("../src/lib/media-collections", () => ({
   listMediaCollections: vi.fn(async () => ({ success: true, collections: [], nextCursor: null, hasMore: false })),
 }));
@@ -58,7 +63,14 @@ const video = () => new File(["clip"], "clip.mp4", { type: "video/mp4", lastModi
 const emptyVideo = () => new File([], "empty-clip.mp4", { type: "video/mp4" });
 const pdf = () => new File(["%PDF"], "agenda.pdf", { type: "application/pdf" });
 const SAVED_TRANSFERS = "boardwalk-video-transfers:staff:video-library";
-const savedSession = { sessionId: "saved", assetId: "asset", partSize: 4, totalParts: 1, expiresAt: "2026-12-30T00:00:00Z", version: 1 };
+const savedSession = {
+  sessionId: "saved",
+  assetId: "asset",
+  partSize: 4,
+  totalParts: 1,
+  expiresAt: "2026-12-30T00:00:00Z",
+  version: 1,
+};
 
 function renderDialog(request: Parameters<typeof openUploadDialog>[0] = { videoSourceId: "video-library" }) {
   openUploadDialog(request);
@@ -76,7 +88,14 @@ beforeEach(() => {
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   vi.mocked(startVideoUpload).mockResolvedValue({
     success: true,
-    upload: { sessionId: "session", assetId: "asset", partSize: 4, totalParts: 1, expiresAt: "2026-12-30T00:00:00Z", version: 1 },
+    upload: {
+      sessionId: "session",
+      assetId: "asset",
+      partSize: 4,
+      totalParts: 1,
+      expiresAt: "2026-12-30T00:00:00Z",
+      version: 1,
+    },
   });
   vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
     onPhase("uploading");
@@ -125,7 +144,10 @@ describe("upload dialog", () => {
     const uploaded = { id: "asset-shore", name: "Shore", kind: "image" };
     let finish: (value: unknown) => void = () => {};
     vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
-      () => new Promise((resolve) => { finish = resolve as (value: unknown) => void; }),
+      () =>
+        new Promise((resolve) => {
+          finish = resolve as (value: unknown) => void;
+        }),
     );
     renderDialog({ caller: { scope: "image", onUploaded } });
     act(() => routeChosenFiles([image(), video()]));
@@ -139,7 +161,9 @@ describe("upload dialog", () => {
     expect(transferVideo).not.toHaveBeenCalled();
     // A caller's dialog stays open until its batch ends, then hands the assets back once.
     expect(uploadDialogRequest()).not.toBeNull();
-    await act(async () => { finish({ success: true, asset: uploaded }); });
+    await act(async () => {
+      finish({ success: true, asset: uploaded });
+    });
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
     expect(onUploaded).toHaveBeenCalledOnce();
     expect(onUploaded).toHaveBeenCalledWith([expect.objectContaining({ id: "asset-shore" })]);
@@ -284,7 +308,11 @@ describe("upload dialog", () => {
     vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
       (_token, _file, _metadata, signal) =>
         new Promise((_resolve, reject) =>
-          signal?.addEventListener("abort", () => reject(new DOMException("The user aborted a request.", "AbortError")), { once: true }),
+          signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("The user aborted a request.", "AbortError")),
+            { once: true },
+          ),
         ),
     );
     renderDialog();
@@ -436,5 +464,63 @@ describe("upload dialog", () => {
     await waitFor(() => expect(start).toBeEnabled());
     fireEvent.click(start);
     await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(2));
+  });
+
+  describe("when the video library lookup fails", () => {
+    const LOOKUP_FAILED = "The video library could not be reached. Try again, or remove this video.";
+    const videoLibrary = {
+      success: true,
+      sources: [
+        { id: "video-library", label: "Videos", description: "", mediaKind: "video", canBrowse: true, canUpload: true },
+      ],
+    } as Awaited<ReturnType<typeof listMediaSources>>;
+
+    it("keeps the chosen video, says the lookup failed, and finds the library on Try again", async () => {
+      vi.mocked(listMediaSources)
+        .mockRejectedValueOnce(new Error("Network unavailable"))
+        .mockResolvedValueOnce(videoLibrary);
+      renderDialog({});
+      act(() => routeChosenFiles([image(), video()]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      const row = (await list.findByText("clip.mp4")).closest("li")!;
+      expect(within(row).getByText(LOOKUP_FAILED)).toBeVisible();
+      expect(screen.queryByText("Video uploads are not available to your account.")).not.toBeInTheDocument();
+      expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
+      // The image does not wait for the video.
+      expect(screen.getByRole("button", { name: /^Start upload \(1 file\)/ })).toBeEnabled();
+
+      fireEvent.click(within(row).getByRole("button", { name: "Try again for clip.mp4" }));
+      // The video joins the video queue as a file to review.
+      await waitFor(() => expect(screen.getByRole("button", { name: /^Start upload \(2 files\)/ })).toBeEnabled());
+      expect(list.getByRole("button", { name: /^clip\.mp4/ })).toBeVisible();
+      expect(list.queryByText(LOOKUP_FAILED)).not.toBeInTheDocument();
+      expect(listMediaSources).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets staff remove the video and start the images without it", async () => {
+      vi.mocked(listMediaSources).mockRejectedValueOnce(new Error("Network unavailable"));
+      renderDialog({});
+      act(() => routeChosenFiles([image(), video()]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Remove clip.mp4" }));
+      expect(list.queryByText("clip.mp4")).not.toBeInTheDocument();
+      expect(uploadRouterSnapshot().video).toEqual([]);
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+      await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    });
+
+    it("keeps the dialog open after the images start while a video still waits for its library", async () => {
+      vi.mocked(listMediaSources).mockRejectedValueOnce(new Error("Network unavailable"));
+      renderDialog({});
+      act(() => routeChosenFiles([image(), video()]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+      expect(uploadDialogRequest()).not.toBeNull();
+      expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
+    });
   });
 });
