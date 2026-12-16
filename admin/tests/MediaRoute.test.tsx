@@ -1762,6 +1762,21 @@ describe("MediaRoute", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the server's reason when a delete is refused for a reason other than a change", async () => {
+    mocks.remove.mockRejectedValueOnce(
+      new HttpError(409, "This media asset is still used by content. Remove it from that content first."),
+    );
+    renderRoute("/media?selected=asset-one");
+
+    await detailsHeading("Studio control room");
+    await startMediaDelete();
+    const dialog = await confirmMediaDelete();
+    expect(
+      await within(dialog).findByText("This media asset is still used by content. Remove it from that content first."),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText("This image changed. Reload it before deleting.")).not.toBeInTheDocument();
+  });
+
   it("offers a fresh asset reload after a stale delete conflict", async () => {
     const freshAsset = {
       ...asset,

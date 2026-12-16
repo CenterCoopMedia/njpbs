@@ -28,8 +28,12 @@ export async function readMediaUsage(idToken: string, assetId: string, signal: A
 
 /** The dialog's error text for a failed delete. */
 export function deleteFailureMessage(failure: unknown, item: "image" | "audio file" | "video"): string {
-  if (failure instanceof HttpError && (failure.status === 409 || failure.status === 412))
-    return `This ${item} changed. Reload it before deleting.`;
+  // A photo or audio delete reports a version conflict as 412; its 409s are other refusals (still
+  // in use, a replacement running) whose server text says what to do. A video's 409 is its
+  // version conflict.
+  const conflict =
+    failure instanceof HttpError && (failure.status === 412 || (item === "video" && failure.status === 409));
+  if (conflict) return `This ${item} changed. Reload it before deleting.`;
   if (failure instanceof HttpError && failure.status >= 400 && failure.status < 500) return failure.message;
   return "Could not confirm deletion. Try again to check its status.";
 }

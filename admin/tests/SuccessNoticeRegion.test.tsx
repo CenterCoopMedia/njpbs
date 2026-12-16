@@ -331,4 +331,32 @@ describe("SuccessNoticeProvider", () => {
     });
     expect(view.container.querySelector(".success-notice")).toBeNull();
   });
+
+  it("keeps a chain's error follow-up through the route change it is waiting for", () => {
+    const chains: NoticeChain[] = [];
+    function ChainOwner() {
+      const show = useNoticeChain(useSuccessNotice());
+      return (
+        <button onClick={() => chains.push(show("Moved to the recycle bin.", { preserveOnNextRoute: true }))}>
+          Step
+        </button>
+      );
+    }
+    const tree = (route: string) => (
+      <SuccessNoticeProvider routeKey={route}>
+        <ChainOwner />
+      </SuccessNoticeProvider>
+    );
+    const view = render(tree("details"));
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    // Undo failed before the delete's route change committed.
+    act(() => {
+      expect(chains[0].show("Could not restore.", { tone: "error", action: { label: "Open recycle bin", onClick: () => {} } })).toBe(true);
+    });
+    view.rerender(tree("library"));
+    expect(view.container.querySelector(".success-notice")).toHaveTextContent("Could not restore.");
+    expect(screen.getByRole("button", { name: "Open recycle bin" })).toBeInTheDocument();
+    view.rerender(tree("elsewhere"));
+    expect(view.container.querySelector(".success-notice")).toBeNull();
+  });
 });

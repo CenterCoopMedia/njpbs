@@ -6,7 +6,8 @@
  * user has pressed Undo (React Router applies it in a transition), so the follow-ups ("Restoring",
  * "Restored", a conflict) may start on the old route and finish on the new one. A chain accepts
  * the route the notice was shown on and, when it was preserved, the one route it lands on; any
- * later route change ends it, as it would for any other notice.
+ * later route change ends it, as it would for any other notice. The provider never keeps an error
+ * through a route change, so an error shown while the change is pending is shown again on landing.
  */
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { SuccessNoticeController, SuccessNoticeOptions } from "../components/ui/SuccessNoticeRegion";
@@ -14,6 +15,8 @@ import type { SuccessNoticeController, SuccessNoticeOptions } from "../component
 interface ChainState {
   offered: SuccessNoticeController;
   landed: SuccessNoticeController | null;
+  /** An error shown before the route change: the provider clears errors on a route change, so it is shown again on landing. */
+  carried: { message: string; options: SuccessNoticeOptions } | null;
 }
 
 export interface NoticeChain {
@@ -35,13 +38,15 @@ export function useNoticeChain(notice: SuccessNoticeController) {
       if (notice !== chain.offered) {
         chain.landed = notice;
         waiting.current.delete(chain);
+        if (chain.carried) notice.show(chain.carried.message, chain.carried.options);
+        chain.carried = null;
       }
     }
   }, [notice]);
 
   return useCallback((message: string, options: SuccessNoticeOptions = {}): NoticeChain => {
     const preserve = Boolean(options.preserveOnNextRoute);
-    const state: ChainState = { offered: latest.current, landed: null };
+    const state: ChainState = { offered: latest.current, landed: null, carried: null };
     state.offered.show(message, options);
     if (preserve) waiting.current.add(state);
     const current = () => {
@@ -57,6 +62,7 @@ export function useNoticeChain(notice: SuccessNoticeController) {
         // Still waiting for the route change the first notice was kept for: keep this one too.
         const pending = preserve && state.landed === null && controller === state.offered;
         controller.show(next, { ...nextOptions, preserveOnNextRoute: pending });
+        state.carried = pending && nextOptions?.tone === "error" ? { message: next, options: nextOptions } : null;
         return true;
       },
     };
