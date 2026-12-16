@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { editorFieldsForBlock } from "../../../packages/content-core/src/editor-admin";
 import { VIDEO_BLOCK_LIMITS, VIDEO_BLOCK_SOURCE_ID } from "../../../packages/content-core/src/video-block";
 import { editorFieldValidationMessage } from "../lib/field-validation";
@@ -8,11 +8,9 @@ import { MediaChooserDialog } from "./media/MediaChooserDialog";
 import { useOptionalShell } from "../routes/ShellContext";
 import { useVideoRightsWarnings, videoRightsWarning, VIDEO_MISSING_WARNING } from "../lib/video-rights";
 import { FieldRenderer } from "./FieldRenderer";
-import { Button, TextInput } from "./ui/Primitives";
+import { Button } from "./ui/Primitives";
 import "./VideoBlockEditor.css";
 import { useVideoRightsReview } from "./useVideoRightsReview";
-
-type GetIdToken = () => Promise<string>;
 
 export { videoRightsWarning };
 
@@ -23,7 +21,9 @@ export function chosenVideoData(data: Record<string, unknown>, asset: { id: stri
     typeof data.title === "string" && data.title.trim()
       ? data.title
       : asset.name.trim().slice(0, VIDEO_BLOCK_LIMITS.title);
-  const { public: _server, ...rest } = data;
+  // The server writes `public` when it publishes; a new choice drops it.
+  const rest = { ...data };
+  delete rest.public;
   return { ...rest, sourceId: VIDEO_BLOCK_SOURCE_ID, assetId: asset.id, title };
 }
 
@@ -35,6 +35,7 @@ export function VideoBlockEditor({
   onChange,
   onMediaPickerDirtyChange,
   onChooseVideo,
+  choices = 0,
 }: {
   block: AdminBlock;
   readOnly?: boolean;
@@ -44,6 +45,8 @@ export function VideoBlockEditor({
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
   /** Opens the caller's chooser instead of this block's own (lead media chooses images and videos). */
   onChooseVideo?: () => void;
+  /** Counts choices made in the caller's chooser, so a repeat choice reads rights again too. */
+  choices?: number;
 }) {
   const shell = useOptionalShell();
   const getIdToken = shell?.getIdToken;
@@ -65,7 +68,7 @@ export function VideoBlockEditor({
   // The library's current rights, read when the block opens and on every pick, even of the
   // same video, since its rights may have changed (#2759).
   const [picks, setPicks] = useState(0);
-  const warning = useVideoRightsWarnings(assetId ? [assetId] : [], picks)[0]?.message ?? null;
+  const warning = useVideoRightsWarnings(assetId ? [assetId] : [], picks + choices)[0]?.message ?? null;
   const fields = editorFieldsForBlock("video")
     .filter((field) => field.key !== "assetId")
     .map((field) =>

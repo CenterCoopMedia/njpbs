@@ -96,6 +96,15 @@ describe("Post lead media authoring (#3582)", () => {
     expect(record().leadMedia).toEqual({ kind: "library-video", posterAssetId: "poster-1",
       data: { sourceId: "video-library", assetId: "video-two", title: "Harbor at noon", caption: "The boardwalk today" } });
     expect(screen.queryByRole("dialog", { name: "Choose lead media" })).toBeNull();
+
+    // Choosing the same video again reads its rights again (#2759).
+    const reads = () => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([, init]) => (JSON.parse(String((init as RequestInit | undefined)?.body ?? "{}")) as { assetId?: string }).assetId === "video-two").length;
+    await waitFor(() => expect(reads()).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Choose a different video" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Harbor at noon, video/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
+    await waitFor(() => expect(reads()).toBe(2));
   });
 
   it("explains an unavailable library picker beside its disabled action", () => {

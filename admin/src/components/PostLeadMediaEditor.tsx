@@ -112,6 +112,7 @@ export function PostLeadMediaEditor({
   const [emptyKind, setEmptyKind] = useState<"image" | "none">("image");
   // One "Choose lead media" dialog serves the image field and the library video's choose button.
   const [localChooserOpen, setLocalChooserOpen] = useState(false);
+  const [videoChoices, setVideoChoices] = useState(0);
   const chooser = imagePicker ?? { open: localChooserOpen, onOpenChange: setLocalChooserOpen };
   useEffect(() => {
     if (chooser.open && !lead) setEmptyKind("image");
@@ -149,6 +150,7 @@ export function PostLeadMediaEditor({
     if (disabled) return;
     if (choice.type === "image") return chooseImage(choice.asset);
     setSuggestion("");
+    setVideoChoices((count) => count + 1);
     // A video keeps the poster and the fields it already had; a change of type starts clean.
     if (kind === "library-video") onChange({ ...lead, data: chosenVideoData(data, choice.asset) });
     else onChange({ kind: "library-video", data: chosenVideoData({}, choice.asset) });
@@ -300,6 +302,7 @@ export function PostLeadMediaEditor({
           readOnly={disabled}
           onMediaPickerDirtyChange={media.onMediaPickerDirtyChange}
           onChooseVideo={() => chooser.onOpenChange(true)}
+          choices={videoChoices}
           block={{ id: fieldId, type: "video", order: 0, visible: true, data }}
           onChange={(next) => onChange({ ...lead, data: next })}
         />
