@@ -190,6 +190,43 @@ describe("source video recycle bin", () => {
     expect((await call(body, { firestore, requirePrincipal: async () => actor() })).statusCode).toBe(403);
   });
 
+  // A scroll story step can hold a video (#1490): the delete dialog must not call it unused.
+  async function scrollStoryUsage(stored) {
+    const { firestore } = binFixture();
+    const docs = [{ id: "story-post", ref: { parent: { id: "cmsPosts" } }, data: () => stored }];
+    const collection = firestore.collection;
+    const query = { orderBy: () => query, offset: () => query, select: () => query, limit: () => query };
+    firestore.collection = name => name === "cmsPosts" ? query : collection(name);
+    firestore.runTransaction = fn => fn({ get: ref => ref === query ? { docs } : ref.get() });
+    return (await call({ ...requestSource, action: "usage", assetId: "fixture-video" }, { firestore })).body.items;
+  }
+  const stepVideo = { ...requestSource, assetId: "fixture-video" };
+
+  it("counts a video in a working scroll story step, with or without step text", async () => {
+    for (const text of ["The council votes.", ""]) {
+      expect(await scrollStoryUsage({ type: "post", title: "Budget story", section: "news", blocks: [
+        { type: "scroll_story", data: { steps: [{ text: "Opening." }, { text, video: stepVideo }] } },
+      ] })).toEqual([
+        { collection: "cmsPosts", documentId: "story-post", title: "Budget story", working: true, published: false },
+      ]);
+    }
+    expect(await scrollStoryUsage({ type: "post", title: "Other video", section: "news", blocks: [
+      { type: "scroll_story", data: { steps: [{ text: "One.", video: { ...stepVideo, assetId: "other-video" } }] } },
+    ] })).toEqual([]);
+  });
+
+  it("counts a video in a published scroll story step", async () => {
+    const object = `https://media.njpbs.org/cms-media/video/fixture-video/${"b".repeat(64)}`;
+    const publicVideo = { ...stepVideo, public: {
+      url: `${object}.mp4`, posterUrl: `${object}.jpg`, width: 1920, height: 1080, mimeType: "video/mp4",
+    } };
+    expect(await scrollStoryUsage({ type: "post", title: "Published story", section: "news", publiclyVisible: true,
+      published: { blocks: [{ type: "scroll_story", visible: true, data: { steps: [{ text: "The vote.", video: publicVideo }] } }] },
+    })).toEqual([
+      { collection: "cmsPosts", documentId: "story-post", title: "Published story", working: false, published: true },
+    ]);
+  });
+
   it("returns only readable current usages with their content link targets", async () => {
     const { firestore } = binFixture();
     const video = { type: "video", visible: true, data: { ...requestSource, assetId: "fixture-video" } };

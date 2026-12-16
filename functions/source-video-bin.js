@@ -171,6 +171,14 @@ async function restoreBinnedVideo({ actor, firestore, request, source, verifyFil
   };
 }
 
+// A working copy uses a video in a video block or in any scroll story step, including a step
+// that has no text yet and so does not render: deleting the video would still break the draft.
+function workingVideoSelections(block) {
+  if (block?.type === "video") return [block.data];
+  if (block?.type !== "scroll_story" || !Array.isArray(block.data?.steps)) return [];
+  return block.data.steps.flatMap((step) => (step?.video && typeof step.video === "object" ? [step.video] : []));
+}
+
 function contentUsage(snapshot, actor, source, assetId) {
   const stored = snapshot.data();
   if (stored.deleted === true) return [];
@@ -182,7 +190,9 @@ function contentUsage(snapshot, actor, source, assetId) {
     ...(Array.isArray(stored.blocks) ? stored.blocks : []),
     ...leadVideoBlocks(stored.leadMedia),
     ...liveBlogVideoBlocks(stored.type === "post" ? stored.liveBlog : undefined),
-  ].some((block) => block?.type === "video" && block.data?.sourceId === source.id && block.data.assetId === assetId);
+  ]
+    .flatMap(workingVideoSelections)
+    .some((data) => data?.sourceId === source.id && data.assetId === assetId);
   const published = publicCopies(stored).some((copy) => copy.assetId === assetId);
   if (!working && !published) return [];
   const title =
