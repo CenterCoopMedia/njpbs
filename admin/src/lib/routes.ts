@@ -37,6 +37,7 @@ export const ROUTE_PATHS = {
   mediaCollections: "/media/collections",
   mediaVoiceovers: "/media/voiceovers",
   mediaSubmissions: "/media/submissions",
+  mediaRecycleBin: "/media/recycle-bin",
   voiceovers: "/voiceovers",
   publishQueue: "/publish-queue",
   reports: "/reports",
@@ -149,6 +150,17 @@ export function mediaSubmissionsPath(): string {
   return ROUTE_PATHS.mediaSubmissions;
 }
 
+export type RecycleBinFilter = "all" | "videos" | "images" | "audio";
+
+/** The media recycle bin. `asset` points at one binned image or audio file, as upload conflicts do. */
+export function mediaRecycleBinPath({ show, asset }: { show?: RecycleBinFilter; asset?: string } = {}): string {
+  const params = new URLSearchParams();
+  if (show && show !== "all") params.set("show", show);
+  if (asset) params.set("asset", asset);
+  const query = params.toString();
+  return query ? `${ROUTE_PATHS.mediaRecycleBin}?${query}` : ROUTE_PATHS.mediaRecycleBin;
+}
+
 export function voiceoversPath(): string {
   return ROUTE_PATHS.voiceovers;
 }
@@ -161,6 +173,7 @@ export type MediaWorkspaceRoute =
   | { kind: "collections"; collectionId: string | null }
   | { kind: "voiceovers" }
   | { kind: "submissions" }
+  | { kind: "recycle-bin" }
   | { kind: "not-found" };
 
 export function parseMediaWorkspacePath(pathname: string): MediaWorkspaceRoute {
@@ -172,6 +185,7 @@ export function parseMediaWorkspacePath(pathname: string): MediaWorkspaceRoute {
   if (path === ROUTE_PATHS.mediaCollections) return { kind: "collections", collectionId: null };
   if (path === ROUTE_PATHS.mediaVoiceovers) return { kind: "voiceovers" };
   if (path === ROUTE_PATHS.mediaSubmissions) return { kind: "submissions" };
+  if (path === ROUTE_PATHS.mediaRecycleBin) return { kind: "recycle-bin" };
 
   const prefixes = [
     [ROUTE_PATHS.mediaVideos, "videos"],

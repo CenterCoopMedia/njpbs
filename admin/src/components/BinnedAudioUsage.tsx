@@ -52,8 +52,10 @@ export function BinnedAudioUsage({
 
   return (
     <>
-      <div className="media-bin-actions">
+      <div className="recycle-bin-actions">
         <Button
+          size="compact"
+          variant="ghost"
           aria-expanded={open}
           aria-controls={panelId}
           aria-label={`View usage for ${asset.name}`}
@@ -101,7 +103,7 @@ export function BinnedAudioUsage({
               <p role="status">No indexed references on this page.</p>
             )}
             {page > 1 || (result?.pageCount ?? 0) > 1 ? (
-              <div className="media-bin-actions">
+              <div className="recycle-bin-actions">
                 <Button disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
                   Previous usage page
                 </Button>

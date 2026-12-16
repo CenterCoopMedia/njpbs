@@ -2,7 +2,7 @@ import { InfoTooltip } from "./ui/InfoTooltip";
 import { MediaUploadTagInput } from "./media/MediaTagInput";
 import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "../lib/media-tags";
 import { Link } from "react-router";
-import { mediaImagesPath } from "../lib/routes";
+import { mediaRecycleBinPath } from "../lib/routes";
 import { useEffect, useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import type {
   MediaCategoryDefinition,
@@ -300,9 +300,6 @@ export function MediaUploadForm({
   const resolvedUploadScope = imagesOnly ? "image" : uploadScope;
   const resolvedHeading = heading ?? uploadHeading(resolvedUploadScope);
   const headingId = useId();
-  const binParams = new URLSearchParams(librarySearch);
-  binParams.set("bin", "1");
-  binParams.delete("binAsset");
   const queueStatusId = useId();
   const batchLicenseInputId = useId();
   const batchLicenseHintId = useId();
@@ -1342,9 +1339,7 @@ export function MediaUploadForm({
                   ? "The matching image may be in the Recycle bin. Restore it from the Media library's Recycle bin."
                   : "The matching image may be in the Recycle bin. Ask a media manager to restore it."}{" "}
                 {canOpenRecycleBin && librarySearch !== undefined ? (
-                  <Link
-                    to={`${mediaImagesPath()}?${binParams}&binAsset=${encodeURIComponent(current.duplicateAssetId)}`}
-                  >
+                  <Link to={mediaRecycleBinPath({ show: "images", asset: current.duplicateAssetId })}>
                     Find it in the Recycle bin
                   </Link>
                 ) : null}

@@ -107,7 +107,7 @@ describe("unified Audio media route", () => {
     expect(router.state.location.pathname).toBe("/media/voiceovers");
     expect(router.state.location.search).toContain(`asset=${voiceover.id}`);
     const sources = screen.getByRole("navigation", {name:"Media sources"});
-    expect(within(sources).getAllByRole("link").map(link => link.textContent?.replace(/\d+$/, "").trim())).toEqual(["Images","Videos","Public submissions","Audio","Favorites","Collections"]);
+    expect(within(sources).getAllByRole("link").map(link => link.textContent?.replace(/\d+$/, "").trim())).toEqual(["Images","Videos","Public submissions","Audio","Favorites","Collections","Recycle bin"]);
     expect(within(sources).getByRole("link", {name:/^Audio/})).toHaveAttribute("aria-current","page");
     const details = await screen.findByRole("complementary", {name:"Asset details"});
     expect(await within(details).findByRole("textbox", {name:"Notes"})).toHaveValue("Original note");

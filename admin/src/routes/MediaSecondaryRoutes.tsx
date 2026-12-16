@@ -1,4 +1,3 @@
-import { useSearchParams } from "react-router";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { MediaSourceSummary } from "../lib/source-media";
 import type { CmsUserDoc } from "../lib/principal";
@@ -8,8 +7,6 @@ import { MediaFavoritesLibrary } from "./MediaFavoritesLibrary";
 import { MediaCollectionsLibrary } from "./MediaCollectionsLibrary";
 import { SourceMediaLibrary } from "./SourceMediaLibrary";
 import { UgcSubmissionsRoute } from "./UgcSubmissionsRoute";
-import { VideoRecycleBin } from "../components/VideoRecycleBin";
-import { DeferredMediaTransferGuard } from "./MediaRouteLeaveGuards";
 
 interface ExitRiskProps {
   onDiscardVideo: () => void;
@@ -92,17 +89,6 @@ function CollectionsMediaRoute({
 }
 
 function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "source" }>) {
-  const [params] = useSearchParams();
-  if (props.source.canDelete && params.get("bin") === "1") {
-    const back = new URLSearchParams(params);
-    back.delete("bin");
-    return (
-      <>
-        <VideoRecycleBin sourceId={props.source.id} getIdToken={props.getIdToken} backSearch={back.toString()} />
-        <DeferredMediaTransferGuard videoActive={props.routedVideoActive} onDiscardVideo={props.onDiscardVideo} />
-      </>
-    );
-  }
   return (
     <SourceMediaLibrary
       principal={props.principal}

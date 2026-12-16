@@ -1,0 +1,226 @@
+/* Below the width where the full table fits, each item becomes a stacked row (picture, name and type;
+   one date line; Restore and View usage on one line). The DOM and actions stay the same, and nothing scrolls sideways.
+   The breakpoint is on the bin's own width because the sidebar changes the space at a given screen width. */
+.recycle-bin {
+  container-type: inline-size;
+  /* The first paint reserves the table's opening height so the list does not push the page. */
+  min-height: 320px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.recycle-bin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-3);
+  width: 100%;
+}
+
+.recycle-bin-toolbar .media-search-field {
+  margin-left: auto;
+}
+
+.recycle-bin-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cms-space-2) var(--cms-space-4);
+  margin: 0 0 var(--cms-space-3);
+  color: var(--cms-ink);
+  font-size: var(--cms-font-control);
+  font-weight: 600;
+}
+
+.recycle-bin-hint {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+  font-weight: 400;
+}
+
+.recycle-bin-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.recycle-bin-table {
+  width: 100%;
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-collapse: collapse;
+  background: var(--cms-surface-content);
+  font-size: var(--cms-font-control);
+}
+
+.recycle-bin-table th,
+.recycle-bin-table td {
+  padding: var(--cms-space-2) var(--cms-space-3);
+  border-bottom: var(--cms-border-width) solid var(--cms-line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.recycle-bin-table th {
+  background: var(--cms-surface-chrome);
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+  font-weight: 600;
+}
+
+.recycle-bin-table tr[data-target] {
+  outline: 2px solid var(--cms-brand);
+  outline-offset: -2px;
+}
+
+.recycle-bin-item {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
+  min-width: 14rem;
+}
+
+.recycle-bin-item > span:last-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.recycle-bin-item img,
+.recycle-bin-thumb {
+  flex: none;
+  width: 96px;
+  height: 54px;
+  border-radius: var(--cms-radius-small);
+  object-fit: cover;
+  background: var(--cms-surface-chrome);
+}
+
+.recycle-bin-thumb {
+  display: grid;
+  place-items: center;
+  color: var(--cms-ink-muted);
+}
+
+.recycle-bin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cms-space-2);
+}
+
+/* The ghost View usage button lines its text up with the column heading and the image rows' hint. */
+.recycle-bin-usage-cell .button[aria-expanded] {
+  margin-inline-start: calc(-1 * (var(--cms-control-padding-inline) + var(--cms-border-width)));
+}
+
+.recycle-bin-stack-label {
+  display: none;
+}
+
+.recycle-bin-deleted {
+  white-space: nowrap;
+}
+
+.recycle-bin-usage ul {
+  margin: var(--cms-space-2) 0;
+  padding-left: var(--cms-space-4);
+}
+
+.recycle-bin-usage p {
+  margin: var(--cms-space-2) 0;
+}
+
+.recycle-bin-confirm p {
+  margin: 0 0 var(--cms-space-2);
+}
+
+.recycle-bin-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--cms-space-4);
+}
+
+@container (max-width: 699px) {
+  .recycle-bin-table,
+  .recycle-bin-table tbody,
+  .recycle-bin-table tr,
+  .recycle-bin-table td {
+    display: block;
+  }
+
+  .recycle-bin-table thead,
+  .recycle-bin-table .recycle-bin-wide,
+  .recycle-bin-time {
+    display: none;
+  }
+
+  .recycle-bin-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cms-space-2) 0;
+    padding: var(--cms-space-3);
+    border-bottom: var(--cms-border-width) solid var(--cms-line);
+  }
+
+  .recycle-bin-table td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .recycle-bin-table td:first-child {
+    flex: 1 0 100%;
+  }
+
+  /* Restore, the main action, comes right after the date line. View usage (or the image hint)
+     follows it on the same line, and an open usage panel takes the full width below. The
+     zero-height ::after item ends the date line; its negative margin cancels the extra row gap. */
+  .recycle-bin-table tr::after {
+    content: "";
+    order: 1;
+    flex: 1 0 100%;
+    margin-block-start: calc(-1 * var(--cms-space-2));
+  }
+
+  .recycle-bin-actions-cell {
+    order: 2;
+  }
+
+  .recycle-bin-table .recycle-bin-usage-cell {
+    display: contents;
+  }
+
+  .recycle-bin-usage-cell > :first-child {
+    order: 3;
+    margin-inline-start: var(--cms-space-2);
+  }
+
+  .recycle-bin-usage-cell .button[aria-expanded] {
+    margin-inline-start: 0;
+  }
+
+  .recycle-bin-usage-cell > .button[aria-expanded] {
+    margin-inline-start: var(--cms-space-2);
+  }
+
+  .recycle-bin-usage-cell > :not(:first-child) {
+    order: 4;
+    flex: 1 0 100%;
+  }
+
+  .recycle-bin-item {
+    min-width: 0;
+  }
+
+  .recycle-bin-stack-label {
+    display: inline;
+  }
+
+  .recycle-bin-deleted,
+  .recycle-bin-removal {
+    color: var(--cms-ink-secondary);
+    font-size: var(--cms-font-sm);
+  }
+
+  .recycle-bin-removal::before {
+    content: "\00a0·\00a0" / "";
+  }
+}

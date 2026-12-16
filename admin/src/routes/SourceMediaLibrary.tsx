@@ -25,7 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Principal } from "../../../packages/content-core/src/rbac";
-import { useBeforeUnload, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useBeforeUnload, useBlocker, useNavigate, useSearchParams } from "react-router";
 import { useVideoProductionTools } from "../components/VideoProductionTools";
 import { MediaDialogNotice } from "../context/MediaDialogContext";
 import { VideoMeaningSearch } from "../components/VideoMeaningSearch";
@@ -58,7 +58,7 @@ import {
 } from "../lib/source-media";
 import { useMediaProcessingPoll } from "../lib/use-media-processing-poll";
 import { boundedMediaTime, mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "../lib/media-permalink";
-import { mediaVideosPath } from "../lib/routes";
+import { mediaRecycleBinPath, mediaVideosPath } from "../lib/routes";
 import { HttpError, type MediaSortDirection, type MediaSortField } from "../lib/functions";
 import { DeleteMediaDialog } from "../components/media/DeleteMediaDialog";
 import { deleteFailureMessage, videoRestoredMessage } from "../lib/media-delete";
@@ -1495,12 +1495,7 @@ export function SourceMediaLibrary({
   const showNoticeChain = useNoticeChain(notice);
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
-  const location = useLocation();
   const routeKey = useBaseLocationKey();
-  const fromVideoBin = location.state?.fromVideoBin === true;
-  useEffect(() => {
-    if (fromVideoBin) document.getElementById("video-library-title")?.focus();
-  }, [fromVideoBin, routeKey]);
   const [routeParams, setRouteParams] = useSearchParams();
   const permalink = parseMediaPermalink(routeParams);
   const videoLocation = parseVideoMediaLocation(routeParams.toString());
@@ -2330,11 +2325,7 @@ export function SourceMediaLibrary({
     }
   }
   function openVideoBin() {
-    setRouteParams((current) => {
-      const params = new URLSearchParams(current);
-      params.set("bin", "1");
-      return params;
-    });
+    navigate(mediaRecycleBinPath({ show: "videos" }));
   }
   /** After a delete from the card or the viewer: refresh the list and offer Undo (#1490, F-42). */
   function finishVideoDelete(asset: SourceMediaAssetSummary, { urlChanges = false } = {}) {
@@ -2719,12 +2710,7 @@ export function SourceMediaLibrary({
               key: "recycle-bin",
               label: "Recycle bin",
               icon: "trash" as const,
-              onSelect: () =>
-                setRouteParams((current) => {
-                  const params = new URLSearchParams(current);
-                  params.set("bin", "1");
-                  return params;
-                }),
+              onSelect: () => navigate(mediaRecycleBinPath({ show: "videos" })),
             },
           ]
         : []),

@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useBeforeUnload, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { Icon } from "../components/ui/Icon";
@@ -68,7 +68,7 @@ import {
   type MediaTileActionId,
 } from "../lib/media-tile-actions";
 import { MediaCollectionPicker } from "../components/MediaCollectionPicker";
-import { mediaCollectionsPath } from "../lib/routes";
+import { mediaCollectionsPath, mediaRecycleBinPath } from "../lib/routes";
 import { MEDIA_CARD_FIELD_ORDER, listColumns } from "../lib/media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import { Checkbox } from "../components/ui/Checkbox";
@@ -395,7 +395,7 @@ export function MediaFavoritesLibrary({
     }
     const kind = parseMediaWorkspacePath(nextLocation.pathname).kind;
     const leavesWorkspace = kind === "not-found";
-    const opensRecycleBin = kind === "images" && new URLSearchParams(nextLocation.search).get("bin") === "1";
+    const opensRecycleBin = kind === "recycle-bin";
     discardUpload.current = leavesWorkspace || opensRecycleBin;
     discardVideo.current = leavesWorkspace;
     const moving =
@@ -1137,6 +1137,22 @@ export function MediaFavoritesLibrary({
         </ContextMenuArea>
       );
     }
+    const binned = record.available ? undefined : record.binned;
+    const missingName = binned?.name ?? "Unavailable favorite";
+    const selectLabel = binned ? `Select ${binned.name}` : "Select unavailable favorite";
+    const missingNote = binned
+      ? "In the recycle bin"
+      : `This saved ${record.ref.backend === "s3" ? "video" : "media item"} is unavailable.`;
+    const restoreLink = binned ? (
+      <Link
+        className="media-row-restore"
+        to={mediaRecycleBinPath({ show: record.ref.backend === "s3" ? "videos" : undefined, asset: record.ref.id })}
+        aria-label={`Restore ${binned.name} from the recycle bin`}
+        tabIndex={context.tabbable ? undefined : -1}
+      >
+        Restore
+      </Link>
+    ) : null;
     if (!record.available && display.layout === "list")
       return (
         <div
@@ -1155,7 +1171,7 @@ export function MediaFavoritesLibrary({
                   className="media-row-mark"
                   checked={context.selected}
                   hideLabel
-                  label="Select unavailable favorite"
+                  label={selectLabel}
                   disabled={batchSaving}
                   tabIndex={context.tabbable ? undefined : -1}
                   onChange={(event) => context.onSelectChange(event.currentTarget.checked, { shiftKey: false })}
@@ -1172,11 +1188,9 @@ export function MediaFavoritesLibrary({
                   tabIndex={context.tabbable ? 0 : -1}
                   onClick={() => context.onSelectChange(!context.selected, { shiftKey: false })}
                 >
-                  Unavailable favorite
+                  {missingName}
                 </button>
-                <span className="media-row-sub">
-                  This saved {record.ref.backend === "s3" ? "video" : "media item"} is unavailable.
-                </span>
+                <span className="media-row-sub">{missingNote}</span>
               </span>
               {listColumns(display.fields)
                 .filter((column) => column !== "name")
@@ -1192,12 +1206,13 @@ export function MediaFavoritesLibrary({
                   </span>
                 ))}
               <span className="media-row-actions" role="gridcell">
+                {restoreLink}
                 <ActionControl
                   action="media-favorite"
                   size="compact"
                   presentation="icons"
                   className="media-row-action media-row-unavailable-favorite"
-                  contextLabel="Unavailable favorite"
+                  contextLabel={missingName}
                   label={pendingRemoval ? "Saving favorite" : "Remove from favorites"}
                   aria-pressed="true"
                   aria-busy={pendingRemoval || undefined}
@@ -1223,25 +1238,28 @@ export function MediaFavoritesLibrary({
             type="button"
             data-media-open=""
             tabIndex={context.tabbable ? 0 : -1}
-            aria-label="Select unavailable favorite"
+            aria-label={selectLabel}
             onClick={() => context.onSelectChange(!context.selected, { shiftKey: false })}
           >
             <Icon name={record.ref.backend === "s3" ? "video" : "file"} />
-            <strong>Unavailable favorite</strong>
+            <strong>{missingName}</strong>
           </button>
           <p>
-            This saved {record.ref.backend === "s3" ? "video" : "media item"} is no longer available to this account.
+            {binned
+              ? missingNote
+              : `This saved ${record.ref.backend === "s3" ? "video" : "media item"} is no longer available to this account.`}
           </p>
+          {restoreLink}
           <Checkbox
             checked={context.selected}
             hideLabel
-            label="Select unavailable favorite"
+            label={selectLabel}
             disabled={batchSaving}
             tabIndex={context.tabbable ? undefined : -1}
             onChange={(event) => context.onSelectChange(event.currentTarget.checked, { shiftKey: false })}
           />
           <MediaFavoriteButton
-            name="Unavailable favorite"
+            name={missingName}
             favorite
             pending={pendingRemoval}
             tabIndex={context.tabbable ? undefined : -1}

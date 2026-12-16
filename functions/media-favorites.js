@@ -95,7 +95,8 @@ async function resolveFavoriteRecords({ firestore, actor, records, registryFn, a
   });
   return records.map((record, index) => {
     const asset = resolved[index];
-    return asset.available ? { ...record, available: true, asset: asset.summary } : { ...record, available: false };
+    if (asset.available) return { ...record, available: true, asset: asset.summary };
+    return asset.binned ? { ...record, available: false, binned: asset.binned } : { ...record, available: false };
   });
 }
 

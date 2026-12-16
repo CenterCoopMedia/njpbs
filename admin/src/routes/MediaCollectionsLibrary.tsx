@@ -248,7 +248,7 @@ export function MediaCollectionsLibrary({
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     const kind = parseMediaWorkspacePath(nextLocation.pathname).kind;
     const leavesWorkspace = kind === "not-found";
-    const opensRecycleBin = kind === "images" && new URLSearchParams(nextLocation.search).get("bin") === "1";
+    const opensRecycleBin = kind === "recycle-bin";
     discardUpload.current = leavesWorkspace || opensRecycleBin;
     discardVideo.current = leavesWorkspace;
     if (internalNavigation.current) {

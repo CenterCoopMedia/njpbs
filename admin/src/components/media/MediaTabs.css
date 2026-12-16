@@ -48,6 +48,11 @@
   white-space: nowrap;
 }
 
+/* The recycle bin holds deleted items, so it sits apart from the libraries. */
+.media-tab-end {
+  margin-left: auto;
+}
+
 .media-tab .icon {
   width: 18px;
   height: 18px;

@@ -22,6 +22,8 @@ export type MediaFavoriteRecord =
       ref: MediaFavoriteRef;
       createdAt: string;
       available: false;
+      /** Present when the item is in the recycle bin and this user may restore it. */
+      binned?: { name: string };
     };
 
 export interface MediaFavoritePage {

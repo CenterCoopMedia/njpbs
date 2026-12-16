@@ -838,6 +838,73 @@ describe("media favorite authorization", () => {
     expect(JSON.stringify(resolved)).not.toMatch(/Favorite image|url|name/);
   });
 
+  describe("a favorite in the recycle bin", () => {
+    const createdAt = "2026-09-22T17:00:00.000Z";
+    function binnedImageStore() {
+      return {
+        getAll: async () => [{ id: "binned-image", exists: true, data: () => storedR2({ lifecycle: "tombstoned" }) }],
+        collection: () => ({ doc: (id) => ({ id }) }),
+      };
+    }
+    function binnedVideoStore() {
+      return {
+        getAll: async (...refs) =>
+          refs.map((ref, index) =>
+            index === 0 ? { id: "video-1", exists: true, data: () => storedS3({ lifecycle: "deleted" }) } : { id: ref.id, exists: false, data: () => undefined },
+          ),
+        collection: () => ({ doc: (id) => ({ id }) }),
+      };
+    }
+    const videoRef = { backend: "s3", sourceId: "video-library", id: "video-1" };
+
+    it("names a binned image only for a user who may restore it", async () => {
+      const ref = { backend: "r2", id: "binned-image" };
+      const records = [{ ref, createdAt }];
+      const manager = await resolveFavoriteRecords({
+        firestore: binnedImageStore(),
+        actor: actor(),
+        records,
+        registryFn: vi.fn(),
+        authorizeFn: vi.fn(),
+      });
+      expect(manager).toEqual([{ ref, createdAt, available: false, binned: { name: "Favorite image" } }]);
+
+      const editor = await resolveFavoriteRecords({
+        firestore: binnedImageStore(),
+        actor: actor("editor-1", [{ role: "staff", sections: ["watch"], registeredMediaSections: ["watch"] }]),
+        records,
+        registryFn: vi.fn(),
+        authorizeFn: vi.fn(),
+      });
+      expect(editor).toEqual([{ ref, createdAt, available: false }]);
+    });
+
+    it("names a binned video only when the user may delete in its source", async () => {
+      const allowed = vi.fn(async () => true);
+      const resolved = await resolveFavoriteRecords({
+        firestore: binnedVideoStore(),
+        actor: actor(),
+        records: [{ ref: videoRef, createdAt }],
+        registryFn: () => new Map([["video-library", source()]]),
+        authorizeFn: allowed,
+      });
+      expect(resolved).toEqual([{ ref: videoRef, createdAt, available: false, binned: { name: "Favorite video" } }]);
+      expect(allowed.mock.calls.map(([call]) => call.operation)).toEqual(["browse", "delete"]);
+
+      const denied = await resolveFavoriteRecords({
+        firestore: binnedVideoStore(),
+        actor: actor(),
+        records: [{ ref: videoRef, createdAt }],
+        registryFn: () => new Map([["video-library", source()]]),
+        authorizeFn: vi.fn(async ({ operation }) => {
+          if (operation === "delete") throw new mediaSources.MediaSourceAccessError(403, "Delete denied");
+          return true;
+        }),
+      });
+      expect(denied).toEqual([{ ref: videoRef, createdAt, available: false }]);
+    });
+  });
+
   it("returns no metadata when an S3 asset belongs to another source", async () => {
     const ref = { backend: "s3", sourceId: "video-library", id: "video-1" };
     const resolved = await resolveFavoriteRecords({

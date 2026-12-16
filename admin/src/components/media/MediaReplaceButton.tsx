@@ -9,7 +9,7 @@ import {
   IMAGE_UPLOAD_MIME_TYPES,
   validateMediaUploadFile,
 } from "../../lib/media-upload";
-import { mediaImagesPath } from "../../lib/routes";
+import { mediaImagesPath, mediaRecycleBinPath } from "../../lib/routes";
 import { Button } from "../ui/Primitives";
 import "./MediaReplaceButton.css";
 
@@ -41,7 +41,6 @@ export function MediaReplaceButton({
   onReplaced,
   onReload,
   onBusyChange,
-  librarySearch = "",
   disabled = false,
 }: {
   asset: MediaAssetSummary;
@@ -50,7 +49,6 @@ export function MediaReplaceButton({
   onReplaced: (asset: MediaAssetSummary) => void;
   onReload: () => void;
   onBusyChange?: (busy: boolean) => void;
-  librarySearch?: string;
   disabled?: boolean;
 }) {
   const confirm = useRef<HTMLButtonElement>(null);
@@ -81,9 +79,6 @@ export function MediaReplaceButton({
   const [duplicate, setDuplicate] = useState<MediaAssetSummary | null>(null);
   const [binAssetId, setBinAssetId] = useState<string | null>(null);
   const canOpenRecycleBin = principal && hasCapability(principal, "media.manage");
-  const binParams = new URLSearchParams(librarySearch);
-  binParams.set("bin", "1");
-  binParams.delete("binAsset");
   const [success, setSuccess] = useState("");
   useEffect(() => {
     if (file) {
@@ -263,7 +258,7 @@ export function MediaReplaceButton({
             <>
               {" "}
               <Link
-                to={`${mediaImagesPath()}?${binParams}&binAsset=${encodeURIComponent(binAssetId)}`}
+                to={mediaRecycleBinPath({ show: "images", asset: binAssetId })}
                 onClick={(event) => {
                   if (inFlight.current) {
                     event.preventDefault();

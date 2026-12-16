@@ -381,7 +381,7 @@ function installMediaFeedbackFetch() {
 beforeAll(async () => {
   await Promise.all([
     import("../src/routes/MediaSecondaryRoutes"),
-    import("../src/components/MediaRecycleBin"),
+    import("../src/components/media/RecycleBin"),
   ]);
 });
 
@@ -505,13 +505,26 @@ beforeEach(() => {
 });
 
 describe("MediaRoute", () => {
-  it("opens the image recycle bin on demand without an active list request", async () => {
+  it("opens the recycle bin as the last media tab without an active list request", async () => {
     mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
-    renderRoute("/media/images?bin=1");
+    renderRoute("/media/recycle-bin");
     expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Recycle bin" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Recycle bin" })).toBeInTheDocument();
+    const tabs = within(screen.getByRole("navigation", { name: "Media sources" })).getAllByRole("link");
+    expect(tabs.at(-1)).toHaveAccessibleName("Recycle bin");
+    expect(tabs.at(-1)).toHaveAttribute("aria-current", "page");
     expect(mocks.list).not.toHaveBeenCalled();
-    expect(mocks.listBin).toHaveBeenCalledTimes(1);
+    expect(mocks.listBin).toHaveBeenCalled();
+  });
+  it("sends old bin links to the recycle bin tab", async () => {
+    mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
+    const { router } = renderRoute("/media/images?q=harbor&bin=1&binAsset=binned-image");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/media/recycle-bin"));
+    expect(router.state.location.search).toBe("?show=images&asset=binned-image");
+    act(() => { void router.navigate("/media/voiceovers?bin=1"); });
+    await waitFor(() => expect(router.state.location.search).toBe("?show=audio"));
+    act(() => { void router.navigate("/media/videos?bin=1"); });
+    await waitFor(() => expect(router.state.location.search).toBe("?show=videos"));
   });
   it("keeps the bin request deferred until the image view control is used", async () => {
     mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
@@ -521,6 +534,7 @@ describe("MediaRoute", () => {
     expect(mocks.listBin).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
+    expect(mocks.listBin).toHaveBeenCalled();
   });
   it("hides the bin destination while details have unsaved changes", async () => {
     renderRoute("/media/images?selected=asset-one");
@@ -531,13 +545,14 @@ describe("MediaRoute", () => {
     expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled();
   });
 
-  it("keeps saved view and filter parameters when visiting the bin and returning", async () => {
+  it("keeps saved view and filter parameters when visiting the bin and going back", async () => {
     mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
     const { router } = renderRoute("/media/images?q=harbor&view=bin");
     fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Recycle bin" }));
     await screen.findByText("The recycle bin is empty");
-    fireEvent.click(screen.getByRole("link", { name: "Back to Images" }));
+    expect(router.state.location.search).toBe("?show=images");
+    act(() => { void router.navigate(-1); });
     await waitFor(() => expect(router.state.location.search).toBe("?q=harbor&view=bin"));
     expect(screen.queryByRole("heading", { name: "Recycle bin" })).not.toBeInTheDocument();
   });
@@ -551,7 +566,7 @@ describe("MediaRoute", () => {
     await screen.findByText("duplicate.png");
     fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/images?bin=1&binAsset=binned-image");
+    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
     await act(async () => {});
     fireEvent.click(screen.getByRole("link", { name: "Find it in the Recycle bin" }));
     expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
@@ -559,7 +574,7 @@ describe("MediaRoute", () => {
     expect(screen.queryByText("duplicate.png")).not.toBeInTheDocument();
     expect(hasUnsavedUploadWork()).toBe(true);
 
-    fireEvent.click(screen.getByRole("link", { name: "Back to Images" }));
+    fireEvent.click(screen.getByRole("link", { name: /^Images/ }));
     expect(await screen.findByText("duplicate.png")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "License" })).toHaveValue("Owned");
   });
@@ -573,7 +588,7 @@ describe("MediaRoute", () => {
     await screen.findByText("duplicate.png");
     fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/images?q=harbor&view=bin&bin=1&binAsset=binned-image");
+    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
     // The failed file becomes unsaved work again once the upload settles; let the route's
     // navigation guard take that state before the click.
     await act(async () => {});
@@ -597,7 +612,7 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
   });
-  it("preserves filters in the inline library upload's bin pointer", async () => {
+  it("points the inline library upload's bin link at the matching image", async () => {
     mocks.upload.mockRejectedValue(new HttpError(409, "Duplicate file", { duplicateAssetId: "binned-image" }));
     mocks.list.mockImplementation(async (_token: string, query: { assetIds?: string[] }) => query.assetIds ? selection([]) : selection());
     renderRoute("/media/images?q=harbor&view=bin");
@@ -605,7 +620,7 @@ describe("MediaRoute", () => {
     fireEvent.change(screen.getByLabelText(/Files/), { target: { files: [new File(["image"], "duplicate.png", { type: "image/png" })] } });
     fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/images?q=harbor&view=bin&bin=1&binAsset=binned-image");
+    expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
   });
   it("opens Videos from the media root when this browser has no last tab", async () => {
     const { router } = renderRoute("/media");
@@ -1104,12 +1119,12 @@ describe("MediaRoute", () => {
     const strip = screen.getByRole("navigation", { name: "Media sources" });
     const links = within(strip).getAllByRole("link");
     expect(links.map(link => link.querySelector(".media-tab-label")?.textContent)).toEqual([
-      "Images", "Videos", "Audio", "Favorites", "Collections",
+      "Images", "Videos", "Audio", "Favorites", "Collections", "Recycle bin",
     ]);
     expect(within(strip).queryAllByRole("button")).toHaveLength(0);
     expect(links.filter(link => link.getAttribute("aria-current") === "page")).toEqual([links[0]]);
     expect(links.map(link => link.getAttribute("href"))).toEqual([
-      "/media/images", "/media/videos", "/media/voiceovers", "/media/favorites", "/media/collections",
+      "/media/images", "/media/videos", "/media/voiceovers", "/media/favorites", "/media/collections", "/media/recycle-bin",
     ]);
   });
 
@@ -5600,8 +5615,9 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await expectNotice("This image changed in the recycle bin. Open the recycle bin to check it.");
     fireEvent.click(screen.getByRole("button", { name: "Open recycle bin" }));
-    await waitFor(() => expect(params(router).get("bin")).toBe("1"));
-    expect(params(router).get("binAsset")).toBe(asset.id);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/media/recycle-bin"));
+    expect(params(router).get("show")).toBe("images");
+    expect(params(router).get("asset")).toBe(asset.id);
   });
 
   it("names the content that uses an image, published first, and leaves Delete off", async () => {
@@ -5966,7 +5982,7 @@ describe("MediaRoute images list", () => {
 });
 
 describe("replace file wiring", () => {
-  it("opens the bin from a replacement refusal with filters and no dialog left open", async () => {
+  it("opens the bin from a replacement refusal with no dialog left open", async () => {
     mocks.replace.mockRejectedValue(new HttpError(409, "Duplicate file", { duplicateAssetId: "binned-image" }));
     mocks.list.mockImplementation(async (_token: string, query: { assetIds?: string[] }) =>
       query.assetIds?.includes("binned-image") ? selection([]) : selection());
@@ -5982,10 +5998,11 @@ describe("replace file wiring", () => {
     fireEvent.change(chooser, { target: { files: [new File(["image"], "duplicate.png", { type: "image/png" })] } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
     const link = await screen.findByRole("link", { name: "Find it in the Recycle bin" });
-    expect(link).toHaveAttribute("href", "/media/images?selected=asset-one&q=studio&view=bin&bin=1&binAsset=binned-image");
+    expect(link).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
     fireEvent.click(link);
-    expect(await screen.findByRole("heading", { name: "Recycle bin" })).toBeVisible();
-    expect(router.state.location.search).toBe("?selected=asset-one&q=studio&view=bin&bin=1&binAsset=binned-image");
+    expect(await screen.findByRole("heading", { name: "Recycle bin" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/media/recycle-bin");
+    expect(router.state.location.search).toBe("?show=images&asset=binned-image");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unload);

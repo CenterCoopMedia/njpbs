@@ -4,6 +4,7 @@ import {
   mediaImagesPath,
   mediaVideosPath,
   mediaVoiceoversPath,
+  mediaRecycleBinPath,
   mediaSubmissionsPath,
   type MediaWorkspaceRoute,
 } from "./routes";
@@ -12,7 +13,7 @@ import {
 // click suppression, accessible names and scroll hints. Each tab is its own page; the strip
 // only links them.
 
-export type MediaTabIcon = "image" | "video" | "microphone" | "heart" | "folder";
+export type MediaTabIcon = "image" | "video" | "microphone" | "heart" | "folder" | "trash";
 
 export interface MediaTab {
   id: string;
@@ -20,6 +21,8 @@ export interface MediaTab {
   path: string;
   icon: MediaTabIcon;
   count?: number;
+  /** The tab sits apart at the end of the strip. */
+  end?: boolean;
 }
 
 export interface MediaTabSource {
@@ -33,11 +36,13 @@ const REVEAL_MARGIN = 16;
 export function mediaTabs({
   canUseImages,
   canReviewSubmissions = false,
+  canUseRecycleBin = false,
   sources,
   counts = {},
 }: {
   canUseImages: boolean;
   canReviewSubmissions?: boolean;
+  canUseRecycleBin?: boolean;
   sources: readonly MediaTabSource[];
   counts?: Readonly<Record<string, number | undefined>>;
 }): MediaTab[] {
@@ -64,6 +69,9 @@ export function mediaTabs({
     { id: "voiceovers", label: "Audio", path: mediaVoiceoversPath(), icon: "microphone" },
     { id: "favorites", label: "Favorites", path: mediaFavoritesPath(), icon: "heart" },
     { id: "collections", label: "Collections", path: mediaCollectionsPath(), icon: "folder" },
+    ...(canUseRecycleBin
+      ? [{ id: "recycle-bin", label: "Recycle bin", path: mediaRecycleBinPath(), icon: "trash" as const, end: true }]
+      : []),
   ];
   return tabs.map((tab) => (typeof counts[tab.id] === "number" ? { ...tab, count: counts[tab.id] } : tab));
 }
