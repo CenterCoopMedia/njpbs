@@ -48,6 +48,15 @@
     :is(.media-selection-dock, .media-upload-tray-dock) {
     margin-inline-end: calc(var(--cms-inspector-max) + var(--cms-space-4));
   }
+  /* A card that keyboard focus reaches under the panel paints above it, so focus is never hidden. */
+  :is(
+      .source-media-library-layout:has(> .ui-inspector:not([hidden], .ui-inspector-sheet)),
+      .source-video-results[data-bulk-open]
+    )
+    :is(.media-tile, .media-row):has(:focus-visible) {
+    position: relative;
+    z-index: calc(var(--cms-z-sticky) + 1);
+  }
 }
 .source-media-library {
   --media-grid-gap: var(--cms-space-4);

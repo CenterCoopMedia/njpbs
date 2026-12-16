@@ -185,7 +185,11 @@ export function Inspector({
     const initialTarget = alignTo ? panel.parentElement?.querySelector(alignTo) : null;
     const measure = () => {
       const target = alignTo ? panel.parentElement?.querySelector(alignTo) : null;
-      if (target && panel.parentElement) {
+      // A panel that CSS floats over the results (position: fixed, the media libraries at 62rem to
+      // 1200px) sits at its own top; an alignment margin would push it down past the window.
+      if (getComputedStyle(panel).position === "fixed") {
+        panel.style.removeProperty("margin-block-start");
+      } else if (target && panel.parentElement) {
         panel.style.marginBlockStart = `${Math.max(0, target.getBoundingClientRect().top - panel.parentElement.getBoundingClientRect().top)}px`;
       }
       const top = Math.max(0, panel.getBoundingClientRect().top);
