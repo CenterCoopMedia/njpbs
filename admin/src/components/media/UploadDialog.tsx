@@ -390,6 +390,10 @@ export function UploadDialogBody({
     libraryItems.filter((item) => item.status === "pending").length + videoRows.length - videoTitleMissing.length;
   const attentionCount =
     rejected.length + libraryItems.filter((item) => item.status === "failed").length + videoTitleMissing.length;
+  // Files still waiting for their queue: Start waits for them, so its count stays true.
+  const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length;
+  const blocked = readyCount === 0 || videoTitleMissing.length > 0 || preparing > 0;
+  const otherAttention = attentionCount - videoTitleMissing.length;
   const fileCount = libraryItems.length + videoRows.length;
   const unsent = library.dirty || videoRows.length > 0;
   const working = library.busy;
@@ -425,7 +429,7 @@ export function UploadDialogBody({
   useEffect(() => onCloseRequestChange(() => () => closeRef.current()), [onCloseRequestChange]);
 
   function start() {
-    if (starting.current || readyCount === 0 || videoTitleMissing.length > 0 || working) return;
+    if (starting.current || blocked || working) return;
     starting.current = true;
     if (libraryItems.some((item) => item.status === "pending")) void library.uploadAllFiles();
     if (videoRows.length > 0) queue?.startPreparedBatch();
@@ -587,16 +591,23 @@ export function UploadDialogBody({
             ? "Uploading. This closes when the upload finishes."
             : library.busy
               ? "Starting the upload…"
-              : `${plural(readyCount, "file")} ready${attentionCount ? ` · ${attentionCount} needs attention` : ""}`}
+              : preparing > 0
+                ? `Preparing ${plural(preparing, "file")}…`
+                : [
+                    `${plural(readyCount, "file")} ready`,
+                    // A video without a title holds the whole start, so the footer says why.
+                    videoTitleMissing.length
+                      ? `${plural(videoTitleMissing.length, "video")} ${videoTitleMissing.length === 1 ? "needs" : "need"} a title`
+                      : "",
+                    otherAttention ? `${otherAttention} needs attention` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
         </span>
         <Button disabled={working} onClick={close}>
           Cancel
         </Button>
-        <Button
-          variant="primary"
-          disabled={readyCount === 0 || videoTitleMissing.length > 0 || working || started}
-          onClick={start}
-        >
+        <Button variant="primary" disabled={blocked || working || started} onClick={start}>
           <Icon name="upload" /> {`Start upload (${plural(readyCount, "file")})`}
         </Button>
       </footer>

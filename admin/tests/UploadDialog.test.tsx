@@ -128,6 +128,40 @@ describe("upload dialog", () => {
     expect(onUploaded).toHaveBeenCalledWith([expect.objectContaining({ id: "asset-shore" })]);
   });
 
+  it("says files are preparing and holds Start until their queue lists them", async () => {
+    // The video queue is not this tab's yet, so the chosen video waits for it.
+    const request = installTestLockManager();
+    const grant = request.getMockImplementation()!;
+    let own = () => {};
+    const owned = new Promise<void>((resolve) => (own = resolve));
+    request.mockImplementation((name, options, callback) =>
+      grant(name, options, async (lock) => {
+        await owned;
+        return callback(lock);
+      }),
+    );
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(list.getByText("clip.mp4")).toBeVisible();
+    expect(await screen.findByText("Preparing 1 file…")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Start upload/ })).toBeDisabled();
+
+    await act(async () => own());
+    expect(await screen.findByText("2 files ready")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Start upload \(2 files\)/ })).toBeEnabled();
+  });
+
+  it("names a video without a title as what holds Start", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^clip\.mp4/ }));
+    fireEvent.change(screen.getByDisplayValue("clip"), { target: { value: "" } });
+
+    expect(await screen.findByText("1 file ready · 1 video needs a title")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Start upload/ })).toBeDisabled();
+  });
+
   it("shows the selected file's details and keeps them per file", async () => {
     renderDialog();
     act(() => routeChosenFiles([image(), video()]));

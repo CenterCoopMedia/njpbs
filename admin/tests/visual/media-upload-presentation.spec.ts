@@ -72,6 +72,8 @@ for (const width of [1280, 390]) {
     await expect(files.getByText("This file is empty (0 bytes). Export it again from the source, then add it.")).toBeVisible();
     const start = dialog.getByRole("button", { name: /^Start upload \(4 files\)/ });
     await expect(start).toBeVisible();
+    await expect(start).toBeEnabled();
+    await expect(dialog.getByText("4 files ready · 1 needs attention")).toBeVisible();
     const dialogBox = await box(dialog);
     expect(dialogBox.x).toBeGreaterThanOrEqual(0);
     expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(width);
