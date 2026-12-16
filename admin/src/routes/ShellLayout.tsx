@@ -80,6 +80,7 @@ import { useRouteAnnouncer, useRouteFocus } from "./route-focus";
 import { useShell } from "./ShellContext";
 import { canSubmitProblemReport, canUseContentStudio, canViewReports, isGuideOnly } from "../lib/access";
 import { PublicContentStatusProvider } from "../context/PublicContentStatusContext";
+import { ShellUploadDialog } from "../components/media/ShellUploadDialog";
 import { ShellUploadTray } from "../components/media/ShellUploadTray";
 
 // A visually hidden but screen-reader-audible live region. Inline so the announcer does not
@@ -1418,6 +1419,7 @@ function ShellLayoutContents() {
                           <Outlet />
                         </HistoryLayersProvider>
                         <ShellUploadTray />
+                        <ShellUploadDialog />
                       </main>
                       <EditorWorkspacePane pane="details" />
                     </div>

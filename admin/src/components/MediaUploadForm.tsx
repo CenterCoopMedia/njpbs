@@ -76,11 +76,10 @@ export function MediaUploadForm(
     removeCurrent,
     resolvedUploadScope,
     setBatchDescription,
-    setBatchMetadataRequested,
+    setBatchMetadataRequestedForAll,
     setBatchTitle,
     setCurrentIndex,
     setDraggingFiles,
-    setItems,
     stop,
     submit,
     succeeded,
@@ -196,17 +195,7 @@ export function MediaUploadForm(
           <input
             type="checkbox"
             checked={batchMetadataRequested}
-            onChange={(event) => {
-              const checked = event.target.checked;
-              setBatchMetadataRequested(checked);
-              setItems((existing) =>
-                existing.map((item) =>
-                  !item.metadataRequestOverridden && item.status !== "uploading" && item.status !== "succeeded"
-                    ? { ...item, metadataUpdateRequested: checked }
-                    : item,
-                ),
-              );
-            }}
+            onChange={(event) => setBatchMetadataRequestedForAll(event.target.checked)}
           />{" "}
           Request metadata update for the batch
         </label>

@@ -680,7 +680,7 @@ export class VideoTransferQueue {
       (row) => !row.session && row.startRequested === false && !row.queued && this.files.has(row.id),
     );
     const ids = new Set(prepared.map((row) => row.id));
-    if (ids.size < 2) return;
+    if (ids.size === 0) return;
     for (const row of prepared) {
       const error = metadataErrorFor(this.withAssignment(row));
       if (error) {

@@ -1,5 +1,6 @@
 import { connectUploadRouter } from "./upload-batch-store";
 import { splitUploadFiles } from "./upload-destination";
+import { openUploadDialog, type UploadDialogRequest } from "./upload-dialog-store";
 
 type FileHandler = (files: readonly File[]) => void;
 type Listener = () => void;
@@ -100,7 +101,8 @@ export function currentLibraryEpoch() {
   return libraryEpoch;
 }
 
-export function routeChosenFiles(files: Iterable<File>) {
+/** Files from any picker or drop. They wait for the upload dialog, which this opens. */
+export function routeChosenFiles(files: Iterable<File>, request?: UploadDialogRequest) {
   const split = splitUploadFiles(files);
   if (split.library.length > 0) libraryEpoch += 1;
   let changed = false;
@@ -124,7 +126,9 @@ export function routeChosenFiles(files: Iterable<File>) {
     rejectedNames = [...rejectedNames, ...split.unsupported.map((file) => file.name)];
     changed = true;
   }
-  if (changed) emit();
+  if (!changed) return;
+  emit();
+  openUploadDialog(request);
 }
 
 connectUploadRouter({ holdsLibraryFiles: () => heldLibrary.length > 0, finishLibrary: finishLibraryUpload });

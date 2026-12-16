@@ -1,0 +1,347 @@
+/* One upload dialog (#1490, piece 11), as in the approved prototype: centred at the top of the
+   window, file list on the left, the selected file's details on the right, a fixed footer. */
+.upload-dialog {
+  width: min(65rem, calc(100vw - 2 * var(--cms-space-5)));
+  height: min(45rem, calc(100dvh - 5rem));
+  max-width: none;
+  max-height: none;
+  margin: 3.5rem auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--cms-radius-panel);
+  box-shadow: 0 20px 48px var(--cms-shadow-strong);
+  background: var(--cms-surface-content);
+  color: var(--cms-ink);
+}
+
+.upload-dialog::backdrop {
+  background: var(--cms-scrim);
+}
+
+.upload-dialog-frame,
+.upload-dialog-loading {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.upload-dialog-loading {
+  justify-content: center;
+  padding: var(--cms-space-5);
+}
+
+.upload-dialog-frame[data-dragging] .upload-dialog-drop {
+  border-color: var(--cms-brand);
+  background: var(--cms-surface-muted);
+}
+
+.upload-dialog-head,
+.upload-dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-2) var(--cms-space-4);
+  padding: var(--cms-space-3) var(--cms-space-5);
+  background: var(--cms-surface-chrome);
+}
+
+.upload-dialog-head {
+  border-bottom: 1px solid var(--cms-line);
+}
+
+.upload-dialog-head h2 {
+  margin: 0;
+  font-size: var(--cms-font-lg);
+  white-space: nowrap;
+  color: var(--cms-ink);
+}
+
+.upload-dialog-close {
+  margin-inline-start: auto;
+}
+
+.upload-dialog-foot {
+  justify-content: flex-end;
+  border-top: 1px solid var(--cms-line);
+}
+
+.upload-dialog-foot > [role="status"] {
+  margin-inline-end: auto;
+}
+
+.upload-dialog-hint {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
+
+.upload-dialog-error {
+  color: var(--cms-danger);
+  font-size: var(--cms-font-sm);
+}
+
+.upload-dialog-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 22.5rem minmax(0, 1fr);
+}
+
+.upload-dialog-files {
+  display: grid;
+  align-content: start;
+  gap: var(--cms-space-3);
+  padding: var(--cms-space-4);
+  overflow: auto;
+  border-right: 1px solid var(--cms-line);
+  background: var(--cms-surface-chrome);
+}
+
+.upload-dialog-drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--cms-space-2);
+  padding: var(--cms-space-5);
+  border: 2px dashed var(--cms-boundary-strong);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface-content);
+  color: var(--cms-ink-secondary);
+  text-align: center;
+}
+
+.upload-dialog-drop p {
+  margin: 0;
+  font-size: var(--cms-font-control);
+}
+
+.upload-dialog-list {
+  display: grid;
+  gap: var(--cms-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upload-dialog-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cms-space-2);
+  padding: var(--cms-space-2) var(--cms-space-3);
+  border: 1px solid var(--cms-line);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface-content);
+  font-size: var(--cms-font-control);
+}
+
+.upload-dialog-list li > svg {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+.upload-dialog-list li[aria-current="true"] {
+  border-color: var(--cms-brand);
+  box-shadow: inset 3px 0 0 var(--cms-brand);
+}
+
+.upload-dialog-list li.is-error {
+  border-color: var(--cms-danger-line);
+  background: var(--cms-danger-soft);
+}
+
+.upload-dialog-list li.is-error > svg {
+  color: var(--cms-danger);
+}
+
+.upload-dialog-file {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.upload-dialog-file strong {
+  overflow-wrap: anywhere;
+}
+
+.upload-dialog-file:focus-visible {
+  outline: 2px solid var(--cms-brand);
+  outline-offset: 2px;
+}
+
+.upload-dialog-remove {
+  flex: none;
+}
+
+.upload-dialog-batch summary {
+  cursor: pointer;
+  font-size: var(--cms-font-control);
+  font-weight: 600;
+  color: var(--cms-brand-ink);
+}
+
+.upload-dialog-batch .upload-dialog-grid {
+  margin-top: var(--cms-space-3);
+}
+
+.upload-dialog-notice {
+  margin: 0;
+  font-size: var(--cms-font-sm);
+  color: var(--cms-ink-secondary);
+}
+
+.upload-dialog-details {
+  display: grid;
+  align-content: start;
+  gap: var(--cms-space-4);
+  padding: var(--cms-space-5);
+  overflow: auto;
+}
+
+.upload-dialog-details h3 {
+  margin: 0;
+  font-size: var(--cms-font-base);
+  overflow-wrap: anywhere;
+  color: var(--cms-ink);
+}
+
+.upload-dialog-details-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
+}
+
+.upload-dialog-details-head img {
+  width: 4rem;
+  height: 3rem;
+  object-fit: cover;
+  border-radius: var(--cms-radius-panel);
+}
+
+.upload-dialog-empty {
+  margin: 0;
+}
+
+.upload-dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cms-space-3) var(--cms-space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.upload-dialog-grid > label,
+.upload-dialog-grid > div > label,
+.upload-dialog-grid .video-inspector-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: var(--cms-font-sm);
+  font-weight: 600;
+  color: var(--cms-ink-secondary);
+}
+
+.upload-dialog-grid .field-control {
+  width: 100%;
+}
+
+.upload-dialog-grid .is-wide,
+.upload-dialog-categories {
+  grid-column: 1 / -1;
+}
+
+.upload-dialog-grid > .upload-dialog-check,
+.upload-dialog-check {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-2);
+  font-size: var(--cms-font-control);
+  font-weight: 400;
+  color: var(--cms-ink);
+}
+
+.upload-dialog-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.upload-dialog-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cms-space-2) var(--cms-space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.upload-dialog-categories legend {
+  width: 100%;
+  margin-bottom: var(--cms-space-2);
+  font-size: var(--cms-font-sm);
+  font-weight: 600;
+  color: var(--cms-ink-secondary);
+}
+
+@media (max-width: 64rem) {
+  .upload-dialog-body {
+    grid-template-columns: 18.75rem minmax(0, 1fr);
+  }
+}
+
+/* Phones: the file list sits above the details, and the whole body scrolls. */
+@media (max-width: 47.99rem) {
+  .upload-dialog {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .upload-dialog-head {
+    flex-wrap: wrap;
+  }
+
+  .upload-dialog-head .upload-dialog-hint {
+    order: 3;
+    width: 100%;
+  }
+
+  .upload-dialog-body {
+    display: block;
+    overflow: auto;
+  }
+
+  .upload-dialog-files {
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--cms-line);
+  }
+
+  .upload-dialog-details {
+    overflow: visible;
+  }
+
+  .upload-dialog-foot {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 30rem) {
+  .upload-dialog-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .upload-dialog-list li[aria-current="true"] {
+    border-width: 3px;
+    border-color: Highlight;
+  }
+}

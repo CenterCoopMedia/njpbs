@@ -656,15 +656,20 @@ export function useMediaUploadQueue({
   }
 
   function removeCurrent() {
-    if (!current || busy || current.status === "succeeded") return;
-    const next = items.filter((_, index) => index !== currentIndex);
+    if (current) removeItem(current.id);
+  }
+
+  function removeItem(id: string) {
+    const removed = items.findIndex((item) => item.id === id);
+    if (removed < 0 || busy || items[removed].status === "succeeded") return;
+    const next = items.filter((_, index) => index !== removed);
     if (next.length === 0) {
       setItems([makeItem(null)]);
       setCurrentIndex(0);
       return;
     }
     setItems(next);
-    setCurrentIndex(Math.min(currentIndex, next.length - 1));
+    setCurrentIndex(Math.min(removed < currentIndex ? currentIndex - 1 : currentIndex, next.length - 1));
     if (
       next.some((item) => item.status === "succeeded") &&
       !next.some((item) => item.status === "pending" || item.status === "failed")
@@ -836,7 +841,7 @@ export function useMediaUploadQueue({
   }
 
   async function uploadAllFiles() {
-    if (busy || pending.length < 2) return;
+    if (busy || pending.length === 0) return;
     stopBatchRequested.current = false;
     setUploadingBatch(true);
     setUploadBatchRunning(owner, true);
@@ -881,6 +886,16 @@ export function useMediaUploadQueue({
     controller?.abort();
     if (!controller && current) updateCurrent({ status: "failed", error: "The upload was canceled." });
   }
+  function setBatchMetadataRequestedForAll(checked: boolean) {
+    setBatchMetadataRequested(checked);
+    setItems((existing) =>
+      existing.map((item) =>
+        !item.metadataRequestOverridden && item.status !== "uploading" && item.status !== "succeeded"
+          ? { ...item, metadataUpdateRequested: checked }
+          : item,
+      ),
+    );
+  }
   /** Clears every file that is not uploading and the batch details. */
   function discard() {
     if (busy) return;
@@ -894,7 +909,6 @@ export function useMediaUploadQueue({
   }
   return {
     acceptsFiles,
-    activeController,
     activeFileNumber,
     addFiles,
     batchDescription,
@@ -915,6 +929,7 @@ export function useMediaUploadQueue({
     draggingFiles,
     failed,
     intakeErrors,
+    setIntakeErrors,
     items,
     nextPendingIndex,
     owner,
@@ -923,6 +938,8 @@ export function useMediaUploadQueue({
     previewUrl,
     realItems,
     removeCurrent,
+    removeItem,
+    setBatchMetadataRequestedForAll,
     resolvedUploadScope,
     setBatchDescription,
     setBatchMetadataRequested,
