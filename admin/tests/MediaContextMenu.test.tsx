@@ -46,10 +46,10 @@ const labels = () => screen.getAllByRole("menuitem").map((item) => item.textCont
 const openControl = () => screen.getByRole("button", { name: /^Sunset over Newark, image/ });
 
 describe("MediaContextMenu", () => {
-  it("offers only Open details, or only Clear selection on a selection, while actions are disabled", () => {
+  it("offers only Open, or only Clear selection on a selection, while actions are disabled", () => {
     const { container, unmount } = menu({ actionsDisabled: true });
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
-    expect(labels()).toEqual(["Open details"]);
+    expect(labels()).toEqual(["Open"]);
     unmount();
     const selected = menu({ actionsDisabled: true, selected: true, selectionMode: true, selectionCount: 3 });
     fireEvent.contextMenu(selected.container.querySelector(".media-tile-thumb") as HTMLElement);
@@ -61,7 +61,7 @@ describe("MediaContextMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions: Sunset over Newark" }));
     const fromMore = labels();
     expect(fromMore).toEqual([
-      "Open details", "Add to favorites", "Add to collection", "Select", "Copy link", "Copy file address", "Delete from library",
+      "Open", "Copy link", "Copy file address", "Add to favorites", "Add to collection…", "Select", "Delete…",
     ]);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 
@@ -84,22 +84,22 @@ describe("MediaContextMenu", () => {
       tile: { surface: "images", name: asset.name, favorite: false, available: false, selected: false, canDelete: false },
     });
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
-    expect(labels()).toEqual(["Open details", "Add to collection", "Select", "Copy link"]);
-    expect(screen.queryByRole("menuitem", { name: "Delete from library" })).toBeNull();
+    expect(labels()).toEqual(["Open", "Copy link", "Add to collection…", "Select"]);
+    expect(screen.queryByRole("menuitem", { name: "Delete…" })).toBeNull();
     expect(screen.getByRole("menu").querySelector("[aria-disabled], [disabled]")).toBeNull();
   });
 
   it("leaves Favorite out while the favorite state loads or saves", () => {
     const { container } = menu({ favoriteSettled: false });
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
-    expect(labels()).toEqual(["Open details", "Add to collection", "Select", "Copy link", "Copy file address", "Delete from library"]);
+    expect(labels()).toEqual(["Open", "Copy link", "Copy file address", "Add to collection…", "Select", "Delete…"]);
   });
 
   it("Delete is last in danger ink", () => {
     const { container } = menu();
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
     const items = screen.getAllByRole("menuitem");
-    expect(items.at(-1)).toHaveTextContent("Delete from library");
+    expect(items.at(-1)).toHaveTextContent("Delete…");
     expect(items.at(-1)).toHaveClass("ui-menu-item-danger");
     expect(items.slice(0, -1).some((item) => item.classList.contains("ui-menu-item-danger"))).toBe(false);
   });
@@ -111,7 +111,7 @@ describe("MediaContextMenu", () => {
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
     expect(fetch).not.toHaveBeenCalled();
     expect(props.onAction).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Add to collection" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add to collection…" }));
     expect(props.onAction).toHaveBeenCalledWith("collect");
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -119,7 +119,7 @@ describe("MediaContextMenu", () => {
   it("Escape returns focus to the tile", () => {
     const { container } = menu();
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
-    expect(screen.getByRole("menuitem", { name: "Open details" })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Open" })).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
     expect(openControl()).toHaveFocus();

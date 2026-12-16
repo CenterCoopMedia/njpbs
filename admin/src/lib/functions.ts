@@ -1548,7 +1548,18 @@ export function cmsListBinnedAudioUsage(
   return postFunction("cmsListMediaUsage", idToken, { scope: "audio-bin", assetId, state, page }, {}, { signal });
 }
 
-export async function cmsRestoreMedia(idToken: string, asset: BinnedMediaAsset) {
+/** Usage of an active image or audio file the reader may use, as the delete dialog shows it. */
+export function cmsListMediaUsage(
+  idToken: string,
+  assetId: string,
+  state: MediaUsageState,
+  page: number,
+  signal: AbortSignal,
+): Promise<MediaUsagePage> {
+  return postFunction("cmsListMediaUsage", idToken, { scope: "active", assetId, state, page }, {}, { signal });
+}
+
+export async function cmsRestoreMedia(idToken: string, asset: Pick<BinnedMediaAsset, "id" | "etag">) {
   const result = await invalidateAfterWrite(
     postFunction<{
       success: true;

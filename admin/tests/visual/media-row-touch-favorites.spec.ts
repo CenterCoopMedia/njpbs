@@ -71,9 +71,13 @@ test("keyboard focus reveals the row heart and More restores focus", async ({ pa
   await expect(favorite).toHaveAttribute("aria-pressed", "true");
   await more.focus();
   await more.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Open details", exact: true })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("menuitem", { name: "Remove from favorites", exact: true })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeFocused();
+  // The favorite action follows Open, the links and Download in the one card menu order (#1490).
+  const unfavorite = page.getByRole("menuitem", { name: "Remove from favorites", exact: true });
+  for (let step = 0; step < 6 && !(await unfavorite.evaluate((item) => item === document.activeElement)); step += 1) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(unfavorite).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(favorite).toHaveAttribute("aria-pressed", "false");
   await expect(more).toBeFocused();

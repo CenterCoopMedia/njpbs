@@ -71,19 +71,24 @@ afterEach(() => {
 });
 
 describe("video delete intent", () => {
-  it("does not reopen the delete confirmation when stepping back to the opening video", async () => {
+  it("opens only the delete dialog from a card, and a later open of the video asks nothing", async () => {
     const router = createMemoryRouter([{ path: "/media", element: <SourceMediaLibrary userId="staff" source={source} getIdToken={getIdToken} /> }], { initialEntries: ["/media"] });
     render(<RouterProvider router={router} />);
     const open = await screen.findByRole("button", { name: /^News update, video/ });
     fireEvent.keyDown(open, { key: "F10", shiftKey: true });
-    fireEvent.click(within(screen.getByRole("menu", { name: "News update" })).getByRole("menuitem", { name: "Delete from library" }));
-    await screen.findByRole("group", { name: "Confirm video deletion" });
-    fireEvent.click(screen.getByRole("button", { name: "Next file" }));
-    await screen.findByLabelText("Preview Weather brief");
-    fireEvent.click(screen.getByRole("button", { name: "Previous file" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "News update" })).getByRole("menuitem", { name: "Delete…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete “News update”?" });
+    expect(screen.queryByRole("dialog", { name: "News update" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete “News update”?" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /^News update, video/ }));
     await screen.findByLabelText("Preview News update");
-    expect(screen.queryByRole("group", { name: "Confirm video deletion" })).toBeNull();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Next file" })).toHaveFocus());
+    expect(screen.queryByRole("dialog", { name: "Delete “News update”?" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "News update" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Open related result" }));
+    await screen.findByLabelText("Preview Weather brief");
+    expect(screen.queryByRole("dialog", { name: /^Delete “/ })).toBeNull();
   });
 
   it("returns focus to the meaning-search result when the viewer closes without stepping", async () => {
@@ -119,22 +124,5 @@ describe("video delete intent", () => {
     await waitFor(() => expect(screen.getByRole("searchbox", { name: /Search video names/ })).toHaveFocus());
     expect(related.isConnected).toBe(false);
     expect(screen.queryByText(/no longer matches this view/)).toBeNull();
-  });
-
-  it("does not carry a card menu's delete intent into a later meaning-search open", async () => {
-    const router = createMemoryRouter([{ path: "/media", element: <SourceMediaLibrary userId="staff" source={source} getIdToken={getIdToken} /> }], { initialEntries: ["/media"] });
-    render(<RouterProvider router={router} />);
-    const open = await screen.findByRole("button", { name: /^News update, video/ });
-    fireEvent.keyDown(open, { key: "F10", shiftKey: true });
-    fireEvent.click(within(screen.getByRole("menu", { name: "News update" })).getByRole("menuitem", { name: "Delete from library" }));
-    const first = await screen.findByRole("dialog", { name: "News update" });
-    await waitFor(() => expect(screen.getByRole("group", { name: "Confirm video deletion" })).toHaveFocus());
-    const closeButtons = within(first).getAllByRole("button", { name: /^Close/ });
-    fireEvent.click(closeButtons[closeButtons.length - 1]);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "News update" })).toBeNull());
-
-    fireEvent.click(screen.getByRole("button", { name: "Open related result" }));
-    expect(await screen.findByRole("dialog", { name: "Weather brief" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Confirm video deletion" })).toBeNull();
   });
 });

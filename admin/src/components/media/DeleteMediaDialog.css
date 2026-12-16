@@ -1,0 +1,54 @@
+.delete-media-dialog {
+  width: min(30rem, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow: auto;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-surface);
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+.delete-media-dialog::backdrop {
+  background: var(--color-scrim);
+}
+
+.delete-media-dialog h2 {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.delete-media-dialog-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.delete-media-dialog-body p,
+.delete-media-dialog-posts {
+  margin: 0;
+}
+
+.delete-media-dialog-posts {
+  padding-inline-start: var(--space-5);
+}
+
+.delete-media-dialog .inline-message {
+  margin-top: var(--space-4);
+}
+
+.delete-media-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+@media (max-width: 30rem) {
+  .delete-media-dialog {
+    padding: var(--space-4);
+  }
+  .delete-media-dialog-actions > * {
+    flex: 1 1 auto;
+  }
+}

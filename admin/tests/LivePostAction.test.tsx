@@ -23,16 +23,17 @@ function publicReceipt(path?: string, receiptIdentity = identity) {
   };
 }
 
-function renderPublishedPost(path?: string) {
+function renderPublishedPost(path?: string, options: { pendingCheck?: boolean } = {}) {
   const actions = document.createElement("div");
   actions.dataset.testLivePostActions = "true";
   document.body.append(actions);
   vi.stubGlobal("crypto", webcrypto);
   let currentPath = path;
   let currentIdentity = identity;
-  const fetch = vi.fn(async (url: string) => Response.json(
-    url.includes("_content-status") ? publicReceipt(currentPath, currentIdentity) : currentIdentity,
-  ));
+  const fetch = vi.fn(async (url: string) => {
+    if (options.pendingCheck) return new Promise<Response>(() => {});
+    return Response.json(url.includes("_content-status") ? publicReceipt(currentPath, currentIdentity) : currentIdentity);
+  });
   vi.stubGlobal("fetch", fetch);
   render(
     <MemoryRouter>
@@ -102,6 +103,13 @@ describe("the live Post action", () => {
 
     await waitFor(() => expect(link).toHaveAttribute("href", "https://njpbs.org/posts/published-new-slug/"));
     expect(title).toHaveValue("Unsaved station update");
+  });
+
+  it("holds the live link's place, hidden, while the public site check is pending for a live Post", async () => {
+    const { actions } = renderPublishedPost("/posts/current-live-slug/", { pendingCheck: true });
+
+    await waitFor(() => expect(within(actions).getByText("View live post").closest("[aria-hidden='true']")).toHaveStyle({ visibility: "hidden" }));
+    expect(within(actions).queryByRole("link", { name: /View live post/ })).not.toBeInTheDocument();
   });
 
   it("does not offer a live link when the current public receipt has no route for the Post", async () => {

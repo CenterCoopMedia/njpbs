@@ -20,7 +20,6 @@ interface SourceMediaLibraryBrowseProps {
   linkError: string;
   /** The list's download note or failures (useMediaDownloads). */
   downloadNotice: ReactNode;
-  deletedName: string;
   originals: ComponentProps<typeof VideoOriginalNotices>;
   related: ReactNode;
   favoriteError: string;
@@ -60,7 +59,6 @@ export function SourceMediaLibraryBrowse({
   searchError,
   linkError,
   downloadNotice,
-  deletedName,
   originals,
   related,
   favoriteError,
@@ -115,11 +113,6 @@ export function SourceMediaLibraryBrowse({
           ) : null}
           {downloadNotice}
           {related}
-          {deletedName ? (
-            <InlineMessage tone="success" title="Video deleted from library">
-              {deletedName} was moved to the video recycle bin.
-            </InlineMessage>
-          ) : null}
           {favoriteError ? (
             <InlineMessage tone="error" title="Favorites need attention">
               <span>{favoriteError}</span>

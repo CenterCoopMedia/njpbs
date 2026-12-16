@@ -32,7 +32,10 @@ for (const route of routes) {
       const workspace = page.locator(".workspace-shell");
       // Rail adoption must leave the original workspace header owner in place.
       await expect(page.locator(".workspace-header")).toHaveClass(route.name === "Home" || route.name === "Activity"
-        ? "workspace-header workspace-header-context" : "workspace-header workspace-editor-document-bar");
+        ? "workspace-header workspace-header-context"
+        : route.name === "editor"
+          ? "workspace-header workspace-editor-document-bar workspace-record-bar"
+          : "workspace-header workspace-editor-document-bar");
       if (width === 390) {
         await expect(rail).toBeHidden();
         const trigger = page.getByRole("button", { name: "Open navigation", exact: true });

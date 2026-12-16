@@ -74,6 +74,9 @@ import {
 import { MediaTabs } from "../components/media/MediaTabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
+import { DeleteMediaDialog, type MediaUsageSummary } from "../components/media/DeleteMediaDialog";
+import { deleteFailureMessage, deleteKindFor, logDeleteUsageError, readMediaUsage } from "../lib/media-delete";
+import { useNoticeChain } from "../lib/use-notice-chain";
 import { useFavoriteUndo } from "../lib/use-favorite-undo";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
 import { currentMediaTabId, mediaTabs } from "../lib/media-tabs";
@@ -109,6 +112,7 @@ import {
 } from "../lib/access";
 import {
   cmsDeleteMedia,
+  cmsRestoreMedia,
   cmsListMedia,
   cmsListMediaCorpus,
   cmsUpdateMediaMetadata,
@@ -204,6 +208,7 @@ export function MediaLibrarySurface({
   loadCorpus,
   saveMetadata,
   deleteMedia,
+  loadDeleteUsage,
   uploadMedia,
   initialUploadState,
   onAllCountChange,
@@ -223,6 +228,8 @@ export function MediaLibrarySurface({
   loadCorpus: (request: MediaCorpusRequest) => Promise<MediaCorpusResponse>;
   saveMetadata: (asset: MediaAssetSummary, metadata: UpdateMediaMetadata) => Promise<UpdateMediaMetadataResponse>;
   deleteMedia: (asset: MediaAssetSummary) => Promise<DeleteMediaResponse>;
+  /** Reads what uses an asset for the delete dialog. Omitted, the dialog names no content. */
+  loadDeleteUsage?: (asset: MediaAssetSummary, signal: AbortSignal) => Promise<MediaUsageSummary>;
   uploadMedia: MediaUploader;
   initialUploadState?: MediaUploadInitialState;
   /**
@@ -236,6 +243,9 @@ export function MediaLibrarySurface({
 }) {
   const navigate = useNavigate();
   const notice = useSuccessNotice();
+  // A delete from details or a permalinked viewer changes the URL, so its Undo notice is a chain
+  // that may finish on the route it lands on (see use-notice-chain).
+  const showNoticeChain = useNoticeChain(notice);
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
   // Held in a ref so a new callback never restarts the list effect.
@@ -354,7 +364,6 @@ export function MediaLibrarySurface({
   const [uploadReceipt, setUploadReceipt] = useState<MediaUploadBatchReceipt | null>(null);
   const [activeUploadedAssets, setActiveUploadedAssets] = useState<MediaAssetSummary[]>([]);
   const [activeReused, setActiveReused] = useState<MediaUploadBatchReuse[]>([]);
-  const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
   const [collectionSelection, setCollectionSelection] = useState<MediaSelection<MediaAssetSummary>>(emptySelection);
   const [bulkSession, setBulkSession] = useState<{
     assets: readonly MediaAssetSummary[];
@@ -416,7 +425,7 @@ export function MediaLibrarySurface({
   const [favoritesStatus, setFavoritesStatus] = useState("");
   const [favoritesError, setFavoritesError] = useState("");
   // A card menu's Delete from library opens that item's details at the delete confirmation.
-  const [deleteRequest, setDeleteRequest] = useState<{ id: string; count: number } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MediaAssetSummary | null>(null);
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
   const [copyResult, setCopyResult] = useState<{ status: "copied" | "failed"; name: string; url: string } | null>(null);
   const downloads = useMediaDownloads();
@@ -659,8 +668,14 @@ export function MediaLibrarySurface({
     },
   });
 
+  // The id a delete has just cleared from the URL. Until that write lands, a render can still show
+  // it selected; a second write here would move the route again and drop the delete's notice.
+  const clearingSelection = useRef<string | null>(null);
+  if (clearingSelection.current !== null && location.selectedId !== clearingSelection.current)
+    clearingSelection.current = null;
   useEffect(() => {
     if (state.status !== "ready" || !location.selectedId) return;
+    if (location.selectedId === clearingSelection.current) return;
     if (relatedSelection?.context === selectionContext && relatedSelection.asset.id === location.selectedId) return;
     if (state.result.records.some((asset) => asset.id === location.selectedId)) return;
     writeLocation({ ...location, selectedId: null });
@@ -806,15 +821,21 @@ export function MediaLibrarySurface({
     viewerNeedsReload.current = true;
   }
 
-  function finishDelete(asset: MediaAssetSummary) {
+  function finishDelete(asset: MediaAssetSummary, response: DeleteMediaResponse) {
     invalidateMediaLists();
     setRelatedSelection((previous) => (previous?.asset.id === asset.id ? null : previous));
     setCollectionSelection((previous) =>
       previous.items.some((item) => item.id === asset.id) ? removeSelected(previous, asset.id) : previous,
     );
     setMetadataDirty(false);
-    setDeleteSuccess(asset.name);
-    writeLocation({ ...location, selectedId: null });
+    // A delete from details closes them, which changes the URL; a card's delete does not.
+    if (deleteKindFor(asset) === "document")
+      notice.show(`${asset.name} deleted.`, { preserveOnNextRoute: Boolean(location.selectedId) });
+    else offerImageDeleteUndo(asset, response, Boolean(location.selectedId));
+    if (location.selectedId) {
+      clearingSelection.current = location.selectedId;
+      writeLocation({ ...location, selectedId: null });
+    }
     setState({ status: "loading" });
     restartList();
   }
@@ -894,6 +915,56 @@ export function MediaLibrarySurface({
   activeImageViewerRef.current = activeImageViewer;
   const imageViewerAsset = activeImageViewer?.order.find((asset) => asset.id === activeImageViewer.id);
   const viewerOpen = Boolean(activeImageViewer);
+  /** "Moved to the recycle bin" with Undo and Open recycle bin (#1490, F-42). */
+  function offerImageDeleteUndo(asset: MediaAssetSummary, response: DeleteMediaResponse, preserveOnNextRoute = false) {
+    const requestUser = userId;
+    const noun = asset.kind === "audio" ? "audio file" : "image";
+    let used = false;
+    const openBin = {
+      label: "Open recycle bin",
+      onClick: () => {
+        const params = new URLSearchParams({ bin: "1" });
+        if (asset.kind !== "audio") params.set("binAsset", asset.id);
+        navigate(`${libraryPath}?${params}`);
+      },
+    };
+    const reload = () => {
+      invalidateMediaLists();
+      setState({ status: "loading" });
+      restartList();
+    };
+    const chain = showNoticeChain(`${asset.name} moved to the ${asset.kind === "audio" ? "audio " : ""}recycle bin.`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (used || currentUserId.current !== requestUser || !chain.show(`Restoring ${asset.name}.`)) return;
+          used = true;
+          // Restore checks the binned etag, so a second Undo or a restore from the bin in another
+          // tab gets a conflict instead of a second write.
+          void getIdToken()
+            .then((token) => cmsRestoreMedia(token, { id: asset.id, etag: response.asset.etag }))
+            .then(() => {
+              if (!chain.isCurrent() || currentUserId.current !== requestUser) return;
+              reload();
+              chain.show(`${asset.name} restored.`);
+            })
+            .catch((error) => {
+              if (!chain.isCurrent() || currentUserId.current !== requestUser) return;
+              reload();
+              chain.show(
+                error instanceof HttpError && error.status === 412
+                  ? `This ${noun} changed in the recycle bin. Open the recycle bin to check it.`
+                  : `Could not confirm that ${asset.name} was restored. Open the recycle bin to check it.`,
+                { tone: "error", action: openBin },
+              );
+            });
+        },
+      },
+      secondaryAction: openBin,
+      preserveOnNextRoute,
+    });
+  }
+
   function offerImageSaveUndo(receipt: MediaInspectorSaveReceipt, viewer = false) {
     const { asset, previous } = receipt;
     const requestUser = userId;
@@ -1080,7 +1151,6 @@ export function MediaLibrarySurface({
       setUploadReceipt(null);
       setActiveUploadedAssets([]);
       setActiveReused([]);
-      setDeleteSuccess(null);
       setIncomingLibrary(files ?? null);
     }
     if (continuing && files) setIncomingLibrary(files);
@@ -1164,11 +1234,10 @@ export function MediaLibrarySurface({
     focusSearch();
   }
 
-  function openAsset(asset: MediaAssetSummary, { inspector = false }: { inspector?: boolean } = {}) {
+  function openAsset(asset: MediaAssetSummary) {
     if (bulkSession) return;
-    // #1490: a photo opens in the same full viewer frame as a video. A card menu's Delete still
-    // opens the details inspector at its confirmation.
-    if (!inspector && !audioLibrary && asset.kind === "image" && !showUpload && !uploadDismissedByClick.current) {
+    // #1490: a photo opens in the same full viewer frame as a video.
+    if (!audioLibrary && asset.kind === "image" && !showUpload && !uploadDismissedByClick.current) {
       openFullSize(asset);
       return;
     }
@@ -1270,7 +1339,7 @@ export function MediaLibrarySurface({
     } else requestAnimationFrame(focusShownCard);
   }
 
-  function finishViewerDelete(asset: MediaAssetSummary) {
+  function finishViewerDelete(asset: MediaAssetSummary, response: DeleteMediaResponse) {
     if (activeImageViewer)
       pendingViewerFocus.current = {
         currentId: asset.id,
@@ -1288,7 +1357,7 @@ export function MediaLibrarySurface({
       previous.items.some((item) => item.id === asset.id) ? removeSelected(previous, asset.id) : previous,
     );
     setMetadataDirty(false);
-    setDeleteSuccess(asset.name);
+    offerImageDeleteUndo(asset, response, Boolean(permalinkId));
     if (permalinkId) {
       const next = new URLSearchParams(searchParams);
       next.delete("asset");
@@ -1349,17 +1418,11 @@ export function MediaLibrarySurface({
       return;
     }
     if (cardsLocked) return;
-    if (id === "open-full-size") {
-      openFullSize(asset);
-      return;
-    }
     if (id === "favorite") void favoriteUndo.toggle({ backend: "r2", id: asset.id }, asset.name);
     if (id === "collect") setPickerTarget({ assets: [asset], bulk: false, opener: document.activeElement });
     if (id === "select") changeCollectionSelection(toggleSelection(collectionSelection, asset));
-    if (id === "delete") {
-      setDeleteRequest((previous) => ({ id: asset.id, count: (previous?.count ?? 0) + 1 }));
-      openAsset(asset, { inspector: true });
-    }
+    if (id === "delete" && canManageMediaMetadata(principal, asset.category) && asset.source === "upload")
+      setDeleteTarget(asset);
   }
 
   function imageSelectionActions() {
@@ -1573,7 +1636,6 @@ export function MediaLibrarySurface({
           selected: context.selected,
           canDelete,
           quickLook: true,
-          openFullSize: true,
           download: mediaTileDownload({ asset }),
           copyFileAddress: asset.kind === "image" && Boolean(asset.url),
         }}
@@ -1592,7 +1654,6 @@ export function MediaLibrarySurface({
       onAction: (id: MediaTileActionId) => tileAction(asset, id),
       onOpen: () => openAsset(asset),
       quickLook: true,
-      openFullSize: true,
       download: true,
       onSelectChange: context.onSelectChange,
       selectionMenu,
@@ -1780,10 +1841,25 @@ export function MediaLibrarySurface({
         </div>
       ) : null}
 
-      {deleteSuccess ? (
-        <InlineMessage tone="success" title="Media deleted from library">
-          {deleteSuccess} is no longer available for new content.
-        </InlineMessage>
+      {deleteTarget ? (
+        <DeleteMediaDialog
+          kind={deleteKindFor(deleteTarget)}
+          name={deleteTarget.name}
+          loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(deleteTarget, signal) : undefined}
+          onUsageError={logDeleteUsageError}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={async () => {
+            const asset = deleteTarget;
+            let response: DeleteMediaResponse;
+            try {
+              response = await deleteMedia(asset);
+            } catch (failure) {
+              const kind = deleteKindFor(asset);
+              throw new Error(deleteFailureMessage(failure, kind === "audio" ? "audio file" : kind));
+            }
+            finishDelete(asset, response);
+          }}
+        />
       ) : null}
 
       {confirmCloseUpload ? (
@@ -2042,8 +2118,7 @@ export function MediaLibrarySurface({
             pageTags={pageTags}
             recentTags={recentTags}
             saveMetadata={saveMetadata}
-            confirmDeleteRequest={deleteRequest?.id === selectedAsset.id ? deleteRequest.count : 0}
-            onConfirmDeleteShown={() => setDeleteRequest(null)}
+            loadDeleteUsage={loadDeleteUsage}
             replaceControl={replaceControl(selectedAsset, replaceAsset, reloadSelectedAsset)}
             favoriteControl={
               <MediaFavoriteButton
@@ -2121,6 +2196,7 @@ export function MediaLibrarySurface({
           categories={categories}
           canEdit={canManageMediaMetadata(principal, imageViewerAsset.category)}
           deleteMedia={deleteMedia}
+          loadDeleteUsage={loadDeleteUsage}
           onDeleted={finishViewerDelete}
           onDirtyChange={setMetadataDirty}
           onSavingChange={setMetadataSaving}
@@ -2308,6 +2384,10 @@ function ImageMediaRoute({
     },
     [getIdToken],
   );
+  const loadDeleteUsage = useCallback(
+    async (asset: MediaAssetSummary, signal: AbortSignal) => readMediaUsage(await getIdToken(), asset.id, signal),
+    [getIdToken],
+  );
 
   return (
     <RequireCapability
@@ -2343,6 +2423,7 @@ function ImageMediaRoute({
           getIdToken={getIdToken}
           categories={categoryRegistry.categories}
           deleteMedia={deleteMedia}
+          loadDeleteUsage={loadDeleteUsage}
           loadMedia={loadMedia}
           loadCorpus={loadCorpus}
           saveMetadata={saveMetadata}

@@ -1247,6 +1247,8 @@
   border-bottom: 1px solid var(--cms-section-header-border);
 }
 .workspace-editor-document-bar .workspace-heading {
+  /* The bar's full height, so the two-line save status arriving after load does not move it. */
+  align-self: stretch;
   gap: 10px;
   min-width: 0;
 }
@@ -2503,6 +2505,17 @@
     flex: 0 1 auto;
     max-width: 100%;
     gap: 4px;
+  }
+  /* In a record editor the tools take the second row from the first paint, with the height of one
+     action row. The editor's actions arrive after its record loads; if the row only formed then,
+     the editing bar and the document under it would drop by one row (layout shift 0.36 at 390). */
+  .workspace-record-bar .workspace-tools {
+    flex: 1 0 100%;
+    min-height: max(var(--cms-control-standard-target), 42px); /* 42px: a primary action, as drawn here */
+  }
+  /* More keeps the row's end, so the actions arriving before it do not move it. */
+  .workspace-record-bar .workspace-more-actions {
+    margin-inline-start: auto;
   }
   .workspace-editor-document-bar .workspace-actions {
     flex-wrap: wrap;

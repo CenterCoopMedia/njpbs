@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ActionGroup, DangerZone } from "../ui/ActionGroup";
 import { Inspector, InspectorSection } from "../ui/Inspector";
@@ -6,6 +6,8 @@ import type { Token } from "../ui/TokenInput";
 import { MediaTagInput } from "./MediaTagInput";
 import { AsyncActionButton, Button, InlineMessage, TextInput, Textarea } from "../ui/Primitives";
 import { HttpError } from "../../lib/functions";
+import { deleteFailureMessage } from "../../lib/media-delete";
+import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
@@ -91,7 +93,6 @@ export function VideoDetailsInspector({
   contextId: suppliedContextId,
   contextView: suppliedContextView,
   commentTiming,
-  deleteConfirmationId,
   disabled = false,
   favoriteControl,
   fileActions,
@@ -99,7 +100,6 @@ export function VideoDetailsInspector({
   collapseFeedback,
   getIdToken,
   hasOtherDirty = false,
-  initialConfirmDelete = false,
   onDeleted,
   onContextViewChange,
   onDetailsRequested,
@@ -124,7 +124,6 @@ export function VideoDetailsInspector({
   contextView?: VideoContextView;
   /** Player controls for comments on a frame or range, when a player is shown. */
   commentTiming?: CommentTiming;
-  deleteConfirmationId: string;
   disabled?: boolean;
   favoriteControl?: ReactNode;
   /** File actions, such as Replace video, shown with the file facts and before the Save group. */
@@ -134,7 +133,6 @@ export function VideoDetailsInspector({
   collapseFeedback?: boolean;
   getIdToken: () => Promise<string>;
   hasOtherDirty?: boolean;
-  initialConfirmDelete?: boolean;
   onDeleted: () => void;
   onContextViewChange?: (view: VideoContextView) => void;
   onDetailsRequested?: () => void;
@@ -180,11 +178,10 @@ export function VideoDetailsInspector({
   const [saveMessage, setSaveMessage] = useState("");
   const [conflict, setConflict] = useState<SourceMediaAssetSummary>();
   const [deleting, setDeleting] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete && canDelete);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleteConflict, setDeleteConflict] = useState<SourceMediaAssetSummary>();
   const deleteTrigger = useRef<HTMLButtonElement>(null);
-  const deleteConfirmation = useRef<HTMLDivElement>(null);
   const committedTags = useRef<string[]>([]);
   const previousAsset = useRef(asset);
   const currentTags = tokensToTags(tags);
@@ -210,11 +207,6 @@ export function VideoDetailsInspector({
     onSavingChange(saving || deleting || feedback.pending);
     return () => onSavingChange(false);
   }, [deleting, feedback.pending, onSavingChange, saving]);
-  const focusDeleteConfirmation = useCallback(() => deleteConfirmation.current?.focus(), []);
-  useEffect(() => {
-    // A delete started from the library card opens the viewer with the confirmation already shown.
-    if (confirmDelete) focusDeleteConfirmation();
-  }, [confirmDelete, focusDeleteConfirmation]);
 
   function loadDetails(next: SourceMediaAssetSummary) {
     setName(next.name);
@@ -303,24 +295,25 @@ export function VideoDetailsInspector({
     }
   }
 
+  /** The delete dialog's send. A conflict also offers Reload details here once the dialog closes. */
   async function removeVideo() {
-    if (!canDelete || busy || dirty) return;
+    if (!canDelete || dirty) throw new Error("Save or discard your edits before deleting.");
     setDeleting(true);
     setDeleteError("");
     setDeleteConflict(undefined);
     try {
       await deleteSourceMedia(await getIdToken(), asset.sourceId, asset.id, asset.version);
-      onDeleted();
     } catch (error) {
-      setDeleteConflict(currentConflictAsset(error, asset) ?? undefined);
-      setDeleteError(
-        error instanceof HttpError && error.status >= 400 && error.status < 500
-          ? error.message
-          : "Could not confirm deletion. Try again to check its status.",
-      );
+      const current = currentConflictAsset(error, asset);
+      if (current) {
+        setDeleteConflict(current);
+        setDeleteError("This video changed. Reload its details before deleting.");
+      }
+      throw new Error(deleteFailureMessage(error, "video"));
     } finally {
       setDeleting(false);
     }
+    onDeleted();
   }
 
   const actions = (
@@ -584,7 +577,6 @@ export function VideoDetailsInspector({
                 onUpdated(deleteConflict);
                 setDeleteConflict(undefined);
                 setDeleteError("");
-                setConfirmDelete(false);
               }}
             >
               Reload details
@@ -592,49 +584,22 @@ export function VideoDetailsInspector({
           ) : null}
         </InlineMessage>
       ) : null}
+      <Button
+        ref={deleteTrigger}
+        variant="danger"
+        disabled={busy || dirty || Boolean(deleteConflict)}
+        onClick={() => setConfirmDelete(true)}
+      >
+        {mediaLabels.deleteMenuAction}
+      </Button>
       {confirmDelete ? (
-        <div
-          id={deleteConfirmationId}
-          role="group"
-          aria-label="Confirm video deletion"
-          tabIndex={-1}
-          ref={deleteConfirmation}
-        >
-          <p>Delete {asset.name} from the library?</p>
-          <div className="source-video-delete-actions">
-            <Button
-              variant="danger"
-              disabled={busy || dirty || Boolean(deleteConflict)}
-              onClick={() => void removeVideo()}
-            >
-              {deleting ? "Deleting video" : "Yes, delete from library"}
-            </Button>
-            <Button
-              disabled={deleting}
-              variant="ghost"
-              onClick={() => {
-                setConfirmDelete(false);
-                requestAnimationFrame(() => deleteTrigger.current?.focus());
-              }}
-            >
-              Keep video
-            </Button>
-          </div>
-          {deleting ? <p role="status">Deleting video from the library.</p> : null}
-        </div>
-      ) : (
-        <Button
-          ref={deleteTrigger}
-          variant="danger"
-          disabled={busy || dirty}
-          onClick={() => {
-            setConfirmDelete(true);
-            requestAnimationFrame(() => deleteConfirmation.current?.focus());
-          }}
-        >
-          Delete from library
-        </Button>
-      )}
+        <DeleteMediaDialog
+          kind="video"
+          name={asset.name}
+          onClose={() => setConfirmDelete(false)}
+          onDelete={removeVideo}
+        />
+      ) : null}
     </DangerZone>
   ) : null;
   const feedbackSections = (

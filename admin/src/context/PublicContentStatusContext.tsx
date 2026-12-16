@@ -355,10 +355,14 @@ export function usePublicContentStatus(options?: { watch?: boolean }) {
   return status;
 }
 
+/**
+ * The public route of a CMS record: undefined while the public site check or the record's key is
+ * still pending, null when the record has no public route or the check could not run.
+ */
 export function usePublicContentRoute(collection?: SaveCollection, id?: string) {
   const status = usePublicContentStatus();
   const identity = collection && id ? `${collection}/${id}` : null;
-  const [key, setKey] = useState<{ identity: string; value: string } | null>(null);
+  const [key, setKey] = useState<{ identity: string; value: string | null } | null>(null);
   useEffect(() => {
     if (!collection || !id || !identity) return;
     let stopped = false;
@@ -367,14 +371,16 @@ export function usePublicContentRoute(collection?: SaveCollection, id?: string) 
         if (!stopped) setKey({ identity, value });
       })
       .catch(() => {
-        if (!stopped) setKey(null);
+        if (!stopped) setKey({ identity, value: null });
       });
     return () => {
       stopped = true;
     };
   }, [collection, id, identity]);
-  if (status?.state !== "current" || key?.identity !== identity) return undefined;
-  return status.routes.find((route) => route.source === "cms" && route.contentKey === key.value);
+  if (!status || !identity || status.state === "unavailable") return null;
+  if (key?.identity === identity && key.value === null) return null;
+  if (status.state !== "current" || key?.identity !== identity) return undefined;
+  return status.routes.find((route) => route.source === "cms" && route.contentKey === key.value) ?? null;
 }
 
 export function usePublicationMetadata(collection?: SaveCollection, id?: string, revision?: number) {

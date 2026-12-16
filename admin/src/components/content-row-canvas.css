@@ -376,12 +376,8 @@
   border-radius: var(--cms-editor-frame-radius);
   background: var(--color-surface);
 }
-.content-row-preview-blocks .block-preview-image img {
-  width: 100%;
-  height: auto;
+.content-row-preview-blocks .block-preview-image-frame {
   max-height: 14rem;
-  object-fit: contain;
-  object-position: center;
 }
 .content-row-preview-column-actions {
   display: grid;

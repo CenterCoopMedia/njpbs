@@ -128,7 +128,7 @@ describe("library focal point in the photo viewer (#1490, piece 14b)", () => {
     stubViewportWidth(1440);
     const save = vi.fn(async (asset: MediaAssetSummary, metadata: UpdateMediaMetadata) => savedWith(asset, metadata));
     render(<Harness save={save} />);
-    fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), { target: { value: "Boardwalk, early" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Title/ }), { target: { value: "Boardwalk, early" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(save.mock.calls[0]![1]).not.toHaveProperty("focalPoint");

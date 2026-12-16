@@ -20,6 +20,8 @@ import { AssetImage } from "../ui/AssetImage";
 import { InfoTooltip } from "../ui/InfoTooltip";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import { DangerZone } from "../ui/ActionGroup";
+import { DeleteMediaDialog, type MediaUsageSummary } from "./DeleteMediaDialog";
+import { deleteFailureMessage, deleteKindFor, logDeleteUsageError } from "../../lib/media-delete";
 import { mediaLabels } from "../../lib/media-labels";
 import "./MediaViewerFrame.css";
 import type { Token } from "../ui/TokenInput";
@@ -147,7 +149,8 @@ interface MediaInspectorBaseProps {
   footerTarget?: HTMLElement | null;
   categories: readonly MediaCategoryDefinition[];
   canEdit: boolean;
-  onDeleted: (asset: MediaAssetSummary) => void;
+  /** After the delete dialog's delete; the response carries the binned etag for Undo. */
+  onDeleted: (asset: MediaAssetSummary, response: DeleteMediaResponse) => void;
   onDirtyChange: (dirty: boolean) => void;
   onSavingChange: (saving: boolean) => void;
   onReload: () => void;
@@ -157,13 +160,13 @@ interface MediaInspectorBaseProps {
   onSaved: (asset: MediaAssetSummary) => void;
   saveMetadata: (asset: MediaAssetSummary, metadata: UpdateMediaMetadata) => Promise<UpdateMediaMetadataResponse>;
   deleteMedia: (asset: MediaAssetSummary) => Promise<DeleteMediaResponse>;
+  /** Reads what uses the asset for the delete dialog. Omitted, the dialog names no content. */
+  loadDeleteUsage?: (asset: MediaAssetSummary, signal: AbortSignal) => Promise<MediaUsageSummary>;
   favoriteControl?: ReactNode;
   replaceControl?: ReactNode;
   pageTags?: readonly string[];
   recentTags?: readonly string[];
   onTagsSaved?: (tags: readonly string[]) => void;
-  confirmDeleteRequest?: number;
-  onConfirmDeleteShown?: () => void;
   /** The photo viewer's focal point draft (#1490); it saves with these details. */
   focalDraft?: { value: MediaFocalPoint | null; onReset: () => void };
 }
@@ -218,8 +221,7 @@ function MediaInspectorContent({
   pageTags = [],
   recentTags = [],
   onTagsSaved,
-  confirmDeleteRequest = 0,
-  onConfirmDeleteShown,
+  loadDeleteUsage,
   onOpenFullSize,
   focalDraft,
 }: MediaInspectorProps) {
@@ -252,9 +254,6 @@ function MediaInspectorContent({
   const [deleteConflict, setDeleteConflict] = useState(false);
   const localSaveEtag = useRef<string | null>(null);
   const committedTags = useRef<string[]>([]);
-  const deleteConfirmRef = useRef<HTMLDivElement | null>(null);
-  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const returnDeleteFocus = useRef(false);
   useEffect(() => {
     setName(asset.name);
     setOriginalName(asset.originalName);
@@ -299,24 +298,6 @@ function MediaInspectorContent({
     onSavingChange(saving || deleting || feedback.pending);
     return () => onSavingChange(false);
   }, [deleting, feedback.pending, saving, onSavingChange]);
-
-  useEffect(() => {
-    if (!confirmDeleteRequest) return;
-    onConfirmDeleteShown?.();
-    if (!canEdit || asset.source !== "upload") return;
-    returnDeleteFocus.current = false;
-    setConfirmingDelete(true);
-    // Only a new request opens the confirmation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmDeleteRequest]);
-
-  useEffect(() => {
-    if (confirmingDelete) deleteConfirmRef.current?.focus();
-    else if (returnDeleteFocus.current) {
-      returnDeleteFocus.current = false;
-      deleteTriggerRef.current?.focus();
-    }
-  }, [confirmDeleteRequest, confirmingDelete]);
 
   function reset() {
     feedback.resetReview();
@@ -472,27 +453,27 @@ function MediaInspectorContent({
     }
   }
 
+  /** The delete dialog's send. A conflict also offers Reload asset here once the dialog closes. */
   async function removeFromLibrary(): Promise<void> {
-    if (!canEdit || dirty || feedbackDirty || fieldsLocked || deleting) return;
+    if (!canEdit || dirty || feedbackDirty || fieldsLocked)
+      throw new Error("Save or discard your edits before deleting.");
     setDeleting(true);
     setDeleteError(null);
     setDeleteConflict(false);
+    let response: DeleteMediaResponse;
     try {
-      await deleteMedia(asset);
-      onDeleted(asset);
+      response = await deleteMedia(asset);
     } catch (deleteFailure) {
-      const isConflict = deleteFailure instanceof HttpError && deleteFailure.status === 412;
-      setDeleteConflict(isConflict);
-      setDeleteError(
-        isConflict
-          ? "This asset changed. Reload it before deleting."
-          : deleteFailure instanceof Error
-            ? deleteFailure.message
-            : "This media asset could not be deleted from the library.",
-      );
+      if (deleteFailure instanceof HttpError && deleteFailure.status === 412) {
+        setDeleteConflict(true);
+        setDeleteError(`This ${asset.kind === "audio" ? "audio file" : "asset"} changed. Reload it before deleting.`);
+      }
+      const kind = deleteKindFor(asset);
+      throw new Error(deleteFailureMessage(deleteFailure, kind === "audio" ? "audio file" : kind));
     } finally {
       setDeleting(false);
     }
+    onDeleted(asset, response);
   }
 
   const mediaDialog = useContext(MediaDialogContext);
@@ -725,7 +706,7 @@ function MediaInspectorContent({
             {canEdit ? (
               <>
                 <label className="media-inspector-field">
-                  Name
+                  {mediaLabels.title}
                   <TextInput
                     disabled={fieldsLocked}
                     maxLength={180}
@@ -771,12 +752,12 @@ function MediaInspectorContent({
                 {asset.kind !== "audio" ? (
                   <div className="media-inspector-field">
                     <div className="editor-field-label-row">
-                      <label htmlFor={`${descriptionId}-alt-input`}>Alt-text suggestion</label>
-                      <InfoTooltip label="Alt-text suggestion" content="Editors confirm alt text in context." />
+                      <label htmlFor={`${descriptionId}-alt-input`}>{mediaLabels.altText}</label>
+                      <InfoTooltip label="About alt text" content="Editors confirm alt text in context." />
                     </div>
                     <Textarea
                       aria-describedby={`${descriptionId}-alt`}
-                      aria-label="Alt-text suggestion"
+                      aria-label={mediaLabels.altText}
                       disabled={fieldsLocked}
                       id={`${descriptionId}-alt-input`}
                       maxLength={500}
@@ -792,10 +773,10 @@ function MediaInspectorContent({
               </>
             ) : (
               <>
-                <ReadOnlyField label="Name" value={name} />
+                <ReadOnlyField label={mediaLabels.title} value={name} />
                 {asset.source === "upload" ? <ReadOnlyField label="Filename" value={originalName} /> : null}
                 <ReadOnlyField label="Description" value={description} />
-                {asset.kind !== "audio" ? <ReadOnlyField label="Alt-text suggestion" value={altText} /> : null}
+                {asset.kind !== "audio" ? <ReadOnlyField label={mediaLabels.altText} value={altText} /> : null}
               </>
             )}
             {asset.metadataUpdateRequested ? (
@@ -1010,50 +991,23 @@ function MediaInspectorContent({
                   {deleteConflict ? <Button onClick={onReload}>Reload asset</Button> : null}
                 </InlineMessage>
               ) : null}
+              <Button
+                disabled={dirty || feedbackDirty || fieldsLocked || deleteConflict}
+                onClick={() => setConfirmingDelete(true)}
+                variant="danger"
+              >
+                {mediaLabels.deleteMenuAction}
+              </Button>
               {confirmingDelete ? (
-                <div
-                  aria-label="Confirm media deletion"
-                  aria-live="polite"
-                  ref={deleteConfirmRef}
-                  role="group"
-                  tabIndex={-1}
-                >
-                  <p>{`Delete ${asset.name} from the media library?`}</p>
-                  <div className="media-form-actions">
-                    <AsyncActionButton
-                      disabled={dirty || feedbackDirty || fieldsLocked}
-                      label="Yes, delete from library"
-                      onClick={() => void removeFromLibrary()}
-                      pending={deleting}
-                      pendingAnnouncement="Deleting media from the library."
-                      pendingLabel="Deleting…"
-                      variant="danger"
-                    />
-                    <Button
-                      disabled={deleting}
-                      onClick={() => {
-                        returnDeleteFocus.current = true;
-                        setConfirmingDelete(false);
-                      }}
-                      variant="ghost"
-                    >
-                      Keep media
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button
-                  disabled={dirty || feedbackDirty || fieldsLocked}
-                  onClick={() => {
-                    returnDeleteFocus.current = false;
-                    setConfirmingDelete(true);
-                  }}
-                  ref={deleteTriggerRef}
-                  variant="danger"
-                >
-                  Delete from library
-                </Button>
-              )}
+                <DeleteMediaDialog
+                  kind={deleteKindFor(asset)}
+                  name={asset.name}
+                  loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
+                  onUsageError={logDeleteUsageError}
+                  onClose={() => setConfirmingDelete(false)}
+                  onDelete={removeFromLibrary}
+                />
+              ) : null}
             </DangerZone>
           ) : null}
         </form>

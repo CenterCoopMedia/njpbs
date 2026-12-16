@@ -18,7 +18,7 @@ for (const width of [390, 1280]) {
     const viewer = page.getByRole("dialog");
     const primary = viewer.getByRole("region", { name: "Image viewing surface", exact: true });
     if (width === 390) await viewer.getByRole("button", { name: "Details", exact: true }).click();
-    await viewer.getByRole("textbox", { name: "Name", exact: true }).fill("Unsaved comparison draft");
+    await viewer.getByRole("textbox", { name: "Title", exact: true }).fill("Unsaved comparison draft");
     // At 1280 the inline Details close; at 390 the Details sheet's close ("Close Image details").
     await viewer.getByRole("button", { name: /^Close image details$/i }).click();
     await expect(primary.locator("img")).toBeVisible();
@@ -63,7 +63,7 @@ for (const width of [390, 1280]) {
     await selector.selectOption("");
     await expect(secondary).toHaveCount(0);
     await viewer.getByRole("button", { name: "Details", exact: true }).click();
-    await expect(viewer.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Unsaved comparison draft");
+    await expect(viewer.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Unsaved comparison draft");
     expect(api).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });

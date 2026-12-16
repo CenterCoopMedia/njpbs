@@ -2615,7 +2615,7 @@ describe("editor exit contract", () => {
         { timeout: 10_000 },
       ),
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
       target: { value: "Renamed room" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));

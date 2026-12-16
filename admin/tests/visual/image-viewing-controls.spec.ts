@@ -27,7 +27,7 @@ for (const id of ["image-viewer", "media-favorites-viewer-image", "media-collect
       expect(before.left).toBeGreaterThan(0);
       await viewer.getByRole("button", { name: "Details", exact: true }).click();
       const close = viewer.getByRole("button", { name: /^Close image details$/i });
-      const name = viewer.getByRole("textbox", { name: "Name", exact: true });
+      const name = viewer.getByRole("textbox", { name: "Title", exact: true });
       await expect(name).toBeVisible();
       if (width === 390) {
         // Details opens as a sheet over the photo, with focus on its title; the photo stays.
@@ -88,7 +88,7 @@ for (const value of ["", "   "]) {
   test(`header Save reveals closed Details for ${value ? "metadata validation" : "native required-field validation"}`, async ({ page }) => {
     await openSpecimen(page, { id: "image-viewer", title: "Image details save", width: 1280, presentation: "text" }, { normalizeGeneratedIds: false });
     const viewer = page.getByRole("dialog");
-    const name = viewer.getByRole("textbox", { name: "Name", exact: true });
+    const name = viewer.getByRole("textbox", { name: "Title", exact: true });
     await name.fill(value);
     await viewer.getByRole("button", { name: "Close image details", exact: true }).click();
     await expect(name).toBeHidden();
@@ -115,7 +115,7 @@ test("phone resize keeps focus where it was and Details opens as a sheet with it
   }
   // A focused Details field and its draft move into the sheet.
   await page.setViewportSize({ width: 1280, height: 900 });
-  const name = viewer.getByRole("textbox", { name: "Name", exact: true });
+  const name = viewer.getByRole("textbox", { name: "Title", exact: true });
   await name.fill("A resized image draft");
   await name.focus();
   await page.setViewportSize({ width: 390, height: 900 });

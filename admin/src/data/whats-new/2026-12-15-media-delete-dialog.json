@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "kind": "improved",
+  "title": "One delete dialog for photos and videos, with Undo",
+  "body": "Photos and videos now share one card menu: Open, Copy link, Download, Add to favorites, Add to collection…, Select and Delete…. Videos gain Copy link. Delete… opens a small dialog that says where the item goes. If posts still use a photo or an audio file, it lists them and you cannot delete it yet. After a delete, a message offers Undo and Open recycle bin. In photo and audio details, Name is now Title, as it is for videos, and Alt-text suggestion is now Alt text.",
+  "prs": []
+}

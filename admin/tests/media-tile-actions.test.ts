@@ -33,12 +33,12 @@ describe("media tile actions", () => {
     expect(labels(video({ copyFileAddress: true }))).not.toContain("Copy file address");
   });
 
-  it("images, one item: Open details, Add to favorites or Remove from favorites, Add to collection, Select or Deselect, Copy link, Delete from library last in danger", () => {
+  it("images, one item: Open, Copy link, Add to favorites or Remove from favorites, Add to collection…, Select or Deselect, Delete… last in danger", () => {
     expect(labels(image())).toEqual([
-      "Open details", "Add to favorites", "Add to collection", "Select", "Copy link", "Delete from library",
+      "Open", "Copy link", "Add to favorites", "Add to collection…", "Select", "Delete…",
     ]);
     expect(labels(image({ favorite: true, selected: true }))).toEqual([
-      "Open details", "Remove from favorites", "Add to collection", "Deselect", "Copy link", "Delete from library",
+      "Open", "Copy link", "Remove from favorites", "Add to collection…", "Deselect", "Delete…",
     ]);
     const actions = visible(image());
     expect(actions.at(-1)).toMatchObject({ id: "delete", danger: true, group: "danger" });
@@ -46,37 +46,36 @@ describe("media tile actions", () => {
   });
 
   it("hides Delete without canManageMediaMetadata and hides favorites for an unavailable item", () => {
-    expect(labels(image({ canDelete: false }))).not.toContain("Delete from library");
+    expect(labels(image({ canDelete: false }))).not.toContain("Delete…");
     expect(mediaTileActions(image({ canDelete: false })).find((action) => action.id === "delete")?.hidden).toBe(true);
     expect(labels(image({ available: false }))).toEqual([
-      "Open details", "Add to collection", "Select", "Copy link", "Delete from library",
+      "Open", "Copy link", "Add to collection…", "Select", "Delete…",
     ]);
   });
 
-  it("video: Open and play, favorites, Add to collection, Select, Show videos uploaded by NAME only with an uploader uid, Delete only with canDelete, no Copy link", () => {
+  it("video: the photo order, with Show videos uploaded by NAME only with an uploader uid and Delete only with canDelete (F-48)", () => {
     expect(labels(video())).toEqual([
-      "Open and play", "Add to favorites", "Add to collection", "Select", "Show videos uploaded by Pat Lee", "Delete from library",
+      "Open", "Copy link", "Add to favorites", "Add to collection…", "Select", "Show videos uploaded by Pat Lee", "Delete…",
     ]);
     expect(labels(video({ uploader: { name: "Pat Lee" } }))).not.toContain("Show videos uploaded by Pat Lee");
     expect(labels(video({ uploader: null }))).toEqual([
-      "Open and play", "Add to favorites", "Add to collection", "Select", "Delete from library",
+      "Open", "Copy link", "Add to favorites", "Add to collection…", "Select", "Delete…",
     ]);
-    expect(labels(video({ canDelete: false }))).not.toContain("Delete from library");
-    expect(labels(video())).not.toContain("Copy link");
+    expect(labels(video({ canDelete: false }))).not.toContain("Delete…");
   });
 
   it("gives an available Favorite open, Quick Look, removal, collection and selection actions", () => {
     expect(mediaFavoriteTileActions({ available: true, selected: false, video: false }))
       .toMatchObject([
-        { id: "open", label: "Open details", hidden: false },
+        { id: "open", label: "Open", hidden: false },
         { id: "quick-look", label: "Quick Look", hidden: false },
         { id: "favorite", label: "Remove from favorites", hidden: false },
-        { id: "collect", label: "Add to collection", hidden: false },
+        { id: "collect", label: "Add to collection…", hidden: false },
         { id: "select", label: "Select", hidden: false },
       ]);
     expect(mediaFavoriteTileActions({ available: true, selected: true, video: true }))
       .toMatchObject([
-        { id: "open", label: "Open and play" },
+        { id: "open", label: "Open" },
         { id: "quick-look" },
         { id: "favorite" },
         { id: "collect" },
@@ -98,14 +97,14 @@ describe("media tile actions", () => {
   it("gives available collection items open, Quick Look, removal and selection only", () => {
     expect(mediaCollectionTileActions({ available: true, selected: false, video: false }))
       .toMatchObject([
-        { id: "open", label: "Open details", hidden: false },
+        { id: "open", label: "Open", hidden: false },
         { id: "quick-look", label: "Quick Look", hidden: false },
         { id: "remove-collection", label: "Remove from collection", hidden: false },
         { id: "select", label: "Select", hidden: false },
       ]);
     const videoActions = mediaCollectionTileActions({ available: true, selected: true, video: true });
     expect(videoActions).toMatchObject([
-      { id: "open", label: "Open and play" },
+      { id: "open", label: "Open" },
       { id: "quick-look" },
       { id: "remove-collection" },
       { id: "select", label: "Deselect" },
@@ -247,39 +246,35 @@ describe("media tile actions", () => {
     const actions = mediaTileActions(image());
     expect(settledMenuActions(actions, true)).toBe(actions);
     expect(settledMenuActions(actions, false).map((action) => action.id)).toEqual([
-      "open", "collect", "select", "copy-link", "delete",
+      "open", "copy-link", "collect", "select", "delete",
     ]);
   });
 
-  it("keeps only Open details while details or an upload hold unsaved work", () => {
+  it("keeps only Open while details or an upload hold unsaved work", () => {
     const actions = mediaTileActions(image());
     expect(lockedMenuActions(actions, false)).toBe(actions);
     expect(lockedMenuActions(actions, true).map((action) => action.id)).toEqual(["open"]);
   });
 
-  it("images, one item: Open details, Quick Look, Open full size, then the phase 3 order", () => {
-    expect(labels(image({ quickLook: true, openFullSize: true }))).toEqual([
-      "Open details", "Quick Look", "Open full size", "Add to favorites", "Add to collection", "Select", "Copy link", "Delete from library",
+  it("Quick Look follows Open, then Copy link and Copy file address, then Download, the same for photos and videos", () => {
+    expect(labels(image({ quickLook: true, copyFileAddress: true }))).toEqual([
+      "Open", "Quick Look", "Copy link", "Copy file address", "Add to favorites", "Add to collection…", "Select", "Delete…",
     ]);
-    expect(visible(image({ quickLook: true, openFullSize: true })).slice(1, 3)).toMatchObject([
-      { id: "quick-look", group: "open" }, { id: "open-full-size", group: "open" },
+    expect(labels(video({ quickLook: true }))).toEqual([
+      "Open", "Quick Look", "Copy link", "Add to favorites", "Add to collection…", "Select", "Show videos uploaded by Pat Lee", "Delete…",
     ]);
-    // Video gains Quick Look after Open and play; Open full size is for images only.
-    expect(labels(video({ quickLook: true, openFullSize: true }))).toEqual([
-      "Open and play", "Quick Look", "Add to favorites", "Add to collection", "Select", "Show videos uploaded by Pat Lee", "Delete from library",
-    ]);
-    // A surface that has not wired them yet shows neither, so no menu item leads nowhere.
+    // Photos open in the full-size viewer, so there is no second Open full size item (F-12).
+    expect(mediaTileActions(image({ quickLook: true })).map((action) => action.id)).not.toContain("open-full-size");
+    // A surface that has not wired Quick Look shows none, so no menu item leads nowhere.
     expect(mediaTileActions(image()).map((action) => action.id)).not.toContain("quick-look");
-    expect(mediaTileActions(image()).map((action) => action.id)).not.toContain("open-full-size");
-    // Unsaved work keeps only Open details.
-    expect(lockedMenuActions(mediaTileActions(image({ quickLook: true, openFullSize: true })), true).map((action) => action.id)).toEqual(["open"]);
+    expect(lockedMenuActions(mediaTileActions(image({ quickLook: true })), true).map((action) => action.id)).toEqual(["open"]);
   });
 
-  it("Download follows the open actions, with the web copy beside the original where one exists", () => {
-    expect(labels(image({ openFullSize: true, download: { webCopy: false } }))).toEqual([
-      "Open details", "Open full size", "Download", "Add to favorites", "Add to collection", "Select", "Copy link", "Delete from library",
+  it("Download follows the links, with the web copy beside the original where one exists", () => {
+    expect(labels(image({ download: { webCopy: false } }))).toEqual([
+      "Open", "Copy link", "Download", "Add to favorites", "Add to collection…", "Select", "Delete…",
     ]);
-    expect(visible(video({ download: { webCopy: true } })).slice(1, 3)).toMatchObject([
+    expect(visible(video({ download: { webCopy: true } })).slice(2, 4)).toMatchObject([
       { id: "download", label: "Download original", group: "open" }, { id: "download-web", label: "Download web copy", group: "open" },
     ]);
     expect(mediaTileActions(image()).map((action) => action.id)).not.toContain("download");
@@ -304,9 +299,9 @@ describe("media tile actions", () => {
     const chosen: string[] = [];
     const items = mediaMenuItems(mediaTileActions(image({ canDelete: false })), (id) => chosen.push(id));
     expect(items.map((entry) => [entry.key, entry.hidden ?? false])).toEqual([
-      ["open", false], ["favorite", false], ["collect", false], ["select", false], ["copy-link", false], ["delete", true],
+      ["open", false], ["copy-link", false], ["favorite", false], ["collect", false], ["select", false], ["delete", true],
     ]);
-    items[2].onSelect();
+    items[3].onSelect();
     expect(chosen).toEqual(["collect"]);
     expect(items[5]).toMatchObject({ danger: true, icon: "trash", group: "danger" });
   });

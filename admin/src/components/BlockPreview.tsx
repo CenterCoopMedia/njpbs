@@ -2,7 +2,7 @@ import { lazyPage } from "./PageFileRecovery";
 import type { DataHubSectionData } from "../../../packages/content-core/src/data-hub-composition";
 import { deferEditor } from "./DeferredEditor";
 import { SectionSourcePreview, VideoResourcePreview } from "./EditorResourcePreview";
-import { createElement, Suspense, type ReactNode } from "react";
+import { createElement, Suspense, type CSSProperties, type ReactNode } from "react";
 import {
   isRichTextDoc,
   parseBlocks,
@@ -97,13 +97,22 @@ function Thumbnail({
           : "Image preview unavailable"}
     </span>
   );
+  // One frame holds the image, its loading state and its fallback, so the preview keeps its
+  // height while the asset resolves and the image loads or fails. Once the asset is known, the
+  // frame takes its proportions; until then it is 16:9.
+  const frameStyle =
+    asset?.width && asset.height
+      ? ({ "--block-preview-image-ratio": `${asset.width} / ${asset.height}` } as CSSProperties)
+      : undefined;
   return (
     <figure className="block-preview-image">
-      {image.src ? (
-        <AssetImage {...image} alt={description} loading="lazy" decoding="async" fallback={fallback} />
-      ) : (
-        fallback
-      )}
+      <div className="block-preview-image-frame" style={frameStyle}>
+        {image.src ? (
+          <AssetImage {...image} alt={description} loading="lazy" decoding="async" fallback={fallback} />
+        ) : (
+          fallback
+        )}
+      </div>
       {caption ? <figcaption>{caption}</figcaption> : null}
     </figure>
   );

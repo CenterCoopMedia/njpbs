@@ -306,7 +306,6 @@ interface MediaRowCommonProps extends Omit<HTMLAttributes<HTMLDivElement>, "chil
   onOpen: () => void;
   quickLook?: boolean;
   showUploaderFilter?: boolean;
-  openFullSize?: boolean;
   /** The host handles Download and Download web copy. */
   download?: boolean;
   onSelectChange: (checked: boolean, modifiers: { shiftKey: boolean }) => void;
@@ -430,7 +429,6 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
     onSelectChange,
     quickLook = false,
     showUploaderFilter = true,
-    openFullSize = false,
     download = false,
     selectionMenu,
     opened = false,
@@ -519,7 +517,6 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
       selected,
       canDelete,
       quickLook,
-      openFullSize,
       download: download ? mediaTileDownload(props) : undefined,
       copyFileAddress: props.surface !== "video" && props.asset.kind === "image" && Boolean(props.asset.url),
       uploader: props.surface === "video" && showUploaderFilter ? props.asset.uploadedBy : undefined,

@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SUCCESS_NOTICE_TIMEOUT_MS,
   SuccessNoticeProvider,
   useSuccessNotice,
 } from "../src/components/ui/SuccessNoticeRegion";
+import { useNoticeChain, type NoticeChain } from "../src/lib/use-notice-chain";
 
 function NoticeTrigger({
   message = "Draft saved.",
@@ -174,7 +176,7 @@ describe("SuccessNoticeProvider", () => {
   });
 
   it("ignores a late completion from a route that is no longer active", () => {
-    let staleShow: ReturnType<typeof useSuccessNotice>["show"] = () => {};
+    let staleShow: ReturnType<typeof useSuccessNotice>["show"] = () => undefined;
     let staleIsCurrent: ReturnType<typeof useSuccessNotice>["isCurrent"] = () => false;
     function CaptureController() {
       const notice = useSuccessNotice();
@@ -261,5 +263,128 @@ describe("SuccessNoticeProvider", () => {
     expect(view.container.querySelector(".success-notice")).toBeVisible();
     act(() => vi.advanceTimersByTime(1));
     expect(view.container.querySelector(".success-notice")).toBeNull();
+  });
+
+  it("keeps a notice shown on a new route before the route change is handled", () => {
+    // A child's effect runs before the provider's route effect, as a click can after commit.
+    function ShowOnRoute({ route }: { route: string }) {
+      const notice = useSuccessNotice();
+      useEffect(() => {
+        if (route === "second") notice.show("Shown on the new route.");
+      }, [notice, route]);
+      return null;
+    }
+    const view = render(
+      <SuccessNoticeProvider routeKey="first">
+        <ShowOnRoute route="first" />
+      </SuccessNoticeProvider>,
+    );
+    view.rerender(
+      <SuccessNoticeProvider routeKey="second">
+        <ShowOnRoute route="second" />
+      </SuccessNoticeProvider>,
+    );
+    expect(view.container.querySelector(".success-notice")).toHaveTextContent("Shown on the new route.");
+  });
+
+  it("lets a preserved notice's follow-ups finish on the route it lands on, and no later one", () => {
+    const chains: NoticeChain[] = [];
+    function ChainOwner() {
+      const show = useNoticeChain(useSuccessNotice());
+      const started = useRef(false);
+      return (
+        <button
+          onClick={() => {
+            if (!started.current) {
+              started.current = true;
+              chains.push(show("Moved to the recycle bin.", { preserveOnNextRoute: true }));
+            } else {
+              chains[0].show("Restoring.");
+            }
+          }}
+        >
+          Step
+        </button>
+      );
+    }
+    const tree = (route: string) => (
+      <SuccessNoticeProvider routeKey={route}>
+        <ChainOwner />
+      </SuccessNoticeProvider>
+    );
+    const view = render(tree("details"));
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    // Undo before the route change commits: the follow-up keeps the hop.
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    view.rerender(tree("library"));
+    expect(view.container.querySelector(".success-notice")).toHaveTextContent("Restoring.");
+    // The response arrives on the route the notice landed on.
+    act(() => {
+      expect(chains[0].show("Restored.")).toBe(true);
+    });
+    expect(view.container.querySelector(".success-notice")).toHaveTextContent("Restored.");
+    view.rerender(tree("elsewhere"));
+    expect(view.container.querySelector(".success-notice")).toBeNull();
+    expect(chains[0].isCurrent()).toBe(false);
+    act(() => {
+      expect(chains[0].show("Late.")).toBe(false);
+    });
+    expect(view.container.querySelector(".success-notice")).toBeNull();
+  });
+
+  it("keeps a chain's error follow-up through the route change it is waiting for", () => {
+    const chains: NoticeChain[] = [];
+    function ChainOwner() {
+      const show = useNoticeChain(useSuccessNotice());
+      return (
+        <button onClick={() => chains.push(show("Moved to the recycle bin.", { preserveOnNextRoute: true }))}>
+          Step
+        </button>
+      );
+    }
+    const tree = (route: string) => (
+      <SuccessNoticeProvider routeKey={route}>
+        <ChainOwner />
+      </SuccessNoticeProvider>
+    );
+    const view = render(tree("details"));
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    // Undo failed before the delete's route change committed.
+    act(() => {
+      expect(chains[0].show("Could not restore.", { tone: "error", action: { label: "Open recycle bin", onClick: () => {} } })).toBe(true);
+    });
+    view.rerender(tree("library"));
+    expect(view.container.querySelector(".success-notice")).toHaveTextContent("Could not restore.");
+    expect(screen.getByRole("button", { name: "Open recycle bin" })).toBeInTheDocument();
+    view.rerender(tree("elsewhere"));
+    expect(view.container.querySelector(".success-notice")).toBeNull();
+  });
+
+  it.each(["dismissed", "replaced"])("does not bring back a carried error that was %s before the route change", (how) => {
+    const chains: NoticeChain[] = [];
+    function ChainOwner() {
+      const notice = useSuccessNotice();
+      const show = useNoticeChain(notice);
+      return (
+        <>
+          <button onClick={() => chains.push(show("Moved to the recycle bin.", { preserveOnNextRoute: true }))}>Step</button>
+          <button onClick={() => notice.show("Upload finished.")}>Other</button>
+        </>
+      );
+    }
+    const tree = (route: string) => (
+      <SuccessNoticeProvider routeKey={route}>
+        <ChainOwner />
+      </SuccessNoticeProvider>
+    );
+    const view = render(tree("details"));
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    act(() => {
+      chains[0].show("Could not restore.", { tone: "error", action: { label: "Open recycle bin", onClick: () => {} } });
+    });
+    if (how === "dismissed") fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    else fireEvent.click(screen.getByRole("button", { name: "Other" }));
+    view.rerender(tree("library"));
+    expect(view.container.querySelector(".success-notice")?.textContent ?? "").not.toContain("Could not restore.");
   });
 });
