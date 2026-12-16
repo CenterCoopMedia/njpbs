@@ -4,10 +4,15 @@ import { MemoryRouter } from "react-router";
 import { useSyncExternalStore } from "react";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadDialog";
-import type { MediaCategoryDefinition } from "../src/lib/functions";
+import { cmsUpdateMediaMetadata, type MediaCategoryDefinition } from "../src/lib/functions";
 import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
-import { closedUploadsWaiting, resetUploadBatches, uploadBatchRows } from "../src/lib/upload-batch-store";
+import {
+  closedUploadsWaiting,
+  hasUnsavedUploadWork,
+  resetUploadBatches,
+  uploadBatchRows,
+} from "../src/lib/upload-batch-store";
 import {
   closeUploadDialog,
   openUploadDialog,
@@ -36,6 +41,10 @@ vi.mock("../src/lib/use-media-categories", () => ({
   }),
 }));
 vi.mock("../src/lib/access", () => ({ canUploadMedia: () => true }));
+vi.mock("../src/lib/functions", async (original) => ({
+  ...(await original<typeof import("../src/lib/functions")>()),
+  cmsUpdateMediaMetadata: vi.fn(),
+}));
 vi.mock("../src/lib/source-media", async (original) => ({
   ...(await original<typeof import("../src/lib/source-media")>()),
   listMediaSources: vi.fn(),
@@ -165,8 +174,8 @@ describe("upload dialog", () => {
       finish({ success: true, asset: uploaded });
     });
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
-    expect(onUploaded).toHaveBeenCalledOnce();
-    expect(onUploaded).toHaveBeenCalledWith([expect.objectContaining({ id: "asset-shore" })]);
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+    expect(onUploaded).toHaveBeenCalledWith([expect.objectContaining({ id: "asset-shore" })], { reused: [] });
   });
 
   it("says files are preparing and holds Start until their queue lists them", async () => {
@@ -543,5 +552,107 @@ describe("upload dialog", () => {
     expect(uploadRouterSnapshot().video).toEqual([]);
     fireEvent.click(start);
     await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+  });
+
+  describe("a caller's uploads", () => {
+    const existing = {
+      id: "asset-shore",
+      name: "Shore",
+      kind: "image",
+      etag: '"shore.1"',
+      credit: null,
+      license: null,
+      altText: null,
+    };
+    async function typeDetails() {
+      fireEvent.change(await screen.findByRole("textbox", { name: "Credit" }), { target: { value: "Shore desk" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "Alt text" }), { target: { value: "Waves at dawn" } });
+    }
+
+    it("count as unsaved work, so leaving the page warns", async () => {
+      renderDialog({ caller: { scope: "image", onUploaded: vi.fn() } });
+      expect(hasUnsavedUploadWork()).toBe(false);
+      act(() => routeChosenFiles([image()]));
+      await screen.findByRole("button", { name: /^Start upload \(1 file\)/ });
+      await waitFor(() => expect(hasUnsavedUploadWork()).toBe(true));
+    });
+
+    it("save the typed credit, license and alt text onto a reused asset and tell the caller", async () => {
+      const updated = {
+        ...existing,
+        credit: "Shore desk",
+        license: "NJ PBS owned",
+        altText: "Waves at dawn",
+        etag: '"shore.2"',
+      };
+      vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
+        success: true,
+        asset: existing,
+        reusedDuplicate: true,
+      } as never);
+      vi.mocked(cmsUpdateMediaMetadata).mockResolvedValue({ success: true, changed: true, asset: updated } as never);
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([image()]));
+      await typeDetails();
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", existing, {
+        credit: "Shore desk",
+        license: "NJ PBS owned",
+        altText: "Waves at dawn",
+      });
+      expect(onUploaded).toHaveBeenCalledWith([updated], {
+        reused: [{ assetId: "asset-shore", fileName: "shore.png", savedDetails: true }],
+      });
+      expect(uploadBatchRows()).toEqual([
+        expect.objectContaining({ name: "shore.png", message: expect.stringContaining("were saved to it") }),
+      ]);
+    });
+
+    it("say so when the typed details could not be saved onto a reused asset", async () => {
+      vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
+        success: true,
+        asset: existing,
+        reusedDuplicate: true,
+      } as never);
+      vi.mocked(cmsUpdateMediaMetadata).mockRejectedValue(new Error("The file changed. Reload it."));
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([image()]));
+      await typeDetails();
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      expect(onUploaded).toHaveBeenCalledWith([existing], {
+        reused: [{ assetId: "asset-shore", fileName: "shore.png", savedDetails: false }],
+      });
+      expect(uploadBatchRows()).toEqual([
+        expect.objectContaining({ name: "shore.png", message: expect.stringContaining("could not be saved to it") }),
+      ]);
+    });
+
+    it("return every uploaded asset once when staff discard a failed file and close", async () => {
+      const shore = { id: "asset-shore", name: "Shore", kind: "image" };
+      vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => {
+        if (file.name === "dune.png") throw new Error("The connection dropped.");
+        return { success: true, asset: shore } as never;
+      });
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([image(), new File(["dune"], "dune.png", { type: "image/png" })]));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(2 files\)/ }));
+      const list = within(screen.getByRole("list", { name: "Files to upload" }));
+      expect(await list.findByText("The connection dropped.")).toBeVisible();
+      expect(onUploaded).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Discard files" }));
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      expect(onUploaded).toHaveBeenCalledWith([shore], { reused: [] });
+      expect(uploadDialogRequest()).toBeNull();
+    });
   });
 });

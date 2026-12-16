@@ -12,7 +12,13 @@ import { useShell } from "../../routes/ShellContext";
 import { LeaveGuardDialog } from "../../routes/LeaveGuardDialog";
 import { canUploadMedia } from "../../lib/access";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
-import type { MediaCategoryDefinition, UploadMediaMetadata } from "../../lib/functions";
+import {
+  cmsUpdateMediaMetadata,
+  type MediaAssetSummary,
+  type MediaCategoryDefinition,
+  type UpdateMediaMetadata,
+  type UploadMediaMetadata,
+} from "../../lib/functions";
 import { invalidateMediaLists, setMediaSourceCount } from "../../lib/media-session-cache";
 import { formatVideoBytes } from "../../lib/media-format";
 import { uploadMediaTagsText } from "../../lib/media-tags";
@@ -36,8 +42,13 @@ import {
   subscribeUploadRouter,
   uploadRouterSnapshot,
 } from "../../lib/upload-router";
-import { reloadLibraryForUpload, routedLibraryDraftStore } from "../../lib/upload-batch-store";
-import { closeUploadDialog, type UploadDialogRequest } from "../../lib/upload-dialog-store";
+import {
+  reloadLibraryForUpload,
+  routedLibraryDraftStore,
+  setUploadOwnerDirty,
+  updateUploadRow,
+} from "../../lib/upload-batch-store";
+import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
 import { useVideoUploadCollections } from "../../lib/use-video-upload-collections";
 import {
@@ -258,13 +269,17 @@ export function UploadDialogBody({
     canUploadCategory,
     defaultCategory,
     draftStore: caller ? undefined : routedLibraryDraftStore,
-    onBatchComplete: (receipt) => {
+    onBatchComplete: () => {
       invalidateMediaLists();
       if (!caller || caller.scope === "video") return;
-      caller.onUploaded(receipt.succeeded);
-      closeUploadDialog();
+      // The caller gets its assets after this render, which lists every file's final state.
+      setCallerBatchDone(true);
     },
-    onDirtyChange: () => {},
+    // A caller's files have no draft to come back to, so until they upload they are unsaved work
+    // the shell's leave warning counts.
+    onDirtyChange: (dirty) => {
+      if (caller) setUploadOwnerDirty(libraryOwner.current, dirty);
+    },
     onUploaded: () => {
       invalidateMediaLists();
       // The dialog closes once a batch runs, so an upload that lands while it is still open means a
@@ -276,6 +291,37 @@ export function UploadDialogBody({
   });
   const libraryOwner = useRef(library.owner);
   libraryOwner.current = library.owner;
+  const [callerBatchDone, setCallerBatchDone] = useState(false);
+  const delivered = useRef(false);
+  /**
+   * Hands a caller every asset that uploaded, once. A reused asset gets the credit, license and
+   * alt text typed for its file, and its tray row says whether they were saved.
+   */
+  function deliverToCaller() {
+    if (!caller || caller.scope === "video" || delivered.current) return;
+    const done = libraryRef.current.items.filter((item) => item.status === "succeeded" && item.asset);
+    if (done.length === 0) return;
+    delivered.current = true;
+    const owner = libraryOwner.current;
+    const onUploaded = caller.onUploaded;
+    void Promise.all(
+      done.map((item) =>
+        item.reused ? keepTypedDetails(item, owner, getIdToken) : Promise.resolve({ asset: item.asset!, reuse: null }),
+      ),
+    ).then((results) =>
+      onUploaded(
+        results.map((result) => result.asset),
+        { reused: results.flatMap((result) => (result.reuse ? [result.reuse] : [])) },
+      ),
+    );
+  }
+  useEffect(() => {
+    if (!callerBatchDone) return;
+    deliverToCaller();
+    closeUploadDialog();
+    // deliverToCaller reads the latest items through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callerBatchDone]);
   const video = useVideoIntake(
     userId,
     videoSourceId,
@@ -283,7 +329,7 @@ export function UploadDialogBody({
     setNotice,
     caller?.scope === "video"
       ? (assets) => {
-          caller.onUploaded(assets);
+          caller.onUploaded(assets, { reused: [] });
           closeUploadDialog();
         }
       : undefined,
@@ -519,12 +565,15 @@ export function UploadDialogBody({
     finish();
   }
   function finish() {
+    deliverToCaller();
     clearRejectedUploads();
     finishLibraryUpload();
     finishVideoUpload();
     closeUploadDialog();
   }
   function discard() {
+    // The files that uploaded go back to the caller before the discarded ones are cleared.
+    deliverToCaller();
     library.discard();
     for (const row of videoRows) queue?.startCancel(row);
     queue?.updateAssignment({
@@ -768,6 +817,44 @@ export function UploadDialogBody({
       ) : null}
     </section>
   );
+}
+
+/**
+ * A caller's file matched an asset already in the library. The credit, license and alt text typed
+ * for it are saved onto that asset through the media metadata save, and its tray row says how
+ * that went, so nothing typed is dropped without a word.
+ */
+async function keepTypedDetails(
+  item: MediaUploadQueue["items"][number],
+  owner: string,
+  getIdToken: () => Promise<string>,
+): Promise<{ asset: MediaAssetSummary; reuse: UploadDialogReuse }> {
+  const asset = item.asset!;
+  const fileName = item.file?.name ?? item.name;
+  const typed: UpdateMediaMetadata = {};
+  const credit = item.credit.trim();
+  const license = item.license.trim();
+  const altText = item.altText.trim();
+  if (credit && credit !== (asset.credit ?? "")) typed.credit = credit;
+  if (license && license !== (asset.license ?? "")) typed.license = license;
+  if (altText && altText !== (asset.altText ?? "")) typed.altText = altText;
+  const reuse = (savedDetails: boolean) => ({ assetId: asset.id, fileName, savedDetails });
+  if (Object.keys(typed).length === 0) return { asset, reuse: reuse(true) };
+  const used = `${fileName} is already in the media library as "${asset.name}", so the existing file was used`;
+  try {
+    const saved = await cmsUpdateMediaMetadata(await getIdToken(), asset, typed);
+    updateUploadRow(owner, item.id, {
+      message: `${used}. The details you entered were saved to it.`,
+      asset: saved.asset,
+    });
+    return { asset: saved.asset, reuse: reuse(true) };
+  } catch (error) {
+    const reason = error instanceof Error && error.message ? ` ${error.message}` : "";
+    updateUploadRow(owner, item.id, {
+      message: `${used}. The details you entered could not be saved to it.${reason} Add them to the existing file.`,
+    });
+    return { asset, reuse: reuse(false) };
+  }
 }
 
 /** The video queue for the dialog. With no video library, the dialog takes no videos. */
