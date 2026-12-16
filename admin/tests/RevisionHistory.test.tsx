@@ -521,7 +521,7 @@ describe("RevisionHistory", () => {
         <RevisionHistory
           collection="cmsPosts"
           documentId="post-1"
-          loadRevisions={vi.fn(async () => ({ entries: [], nextCursor: null }))}
+          loadRevisions={vi.fn(async () => ({ success: true as const, entries: [], nextCursor: null }))}
           loadRevision={vi.fn()}
         />
       </EditorWorkspaceViewProvider>,

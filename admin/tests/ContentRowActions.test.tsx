@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import { ContentRowActions, type ContentRowTarget } from "../src/components/ContentRowActions";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
-import { ContentQuickActionsBoundary, type ContentQuickActionsApi } from "../src/context/ContentQuickActionsContext";
+import {
+  ContentQuickActionsBoundary,
+  useRegisterContentQuickEditGuard,
+  type ContentQuickActionsApi,
+} from "../src/context/ContentQuickActionsContext";
 import { HttpError } from "../src/lib/functions";
 
 const admin: Principal = { id: "a1", grants: [{ role: "admin" }] };
@@ -57,16 +61,30 @@ function Where() {
   return <p data-testid="where">{`${location.pathname}${location.hash}`}</p>;
 }
 
+function DirtyQuickEdit() {
+  useRegisterContentQuickEditGuard({
+    label: "Quick edit",
+    dirty: true,
+    saving: false,
+    save: async () => ({ status: "saved" }),
+  });
+  return null;
+}
+
 function renderRow({
   quick = api(),
   target = post,
   details,
   onChanged = vi.fn(),
+  persistentEditorDirty,
+  quickEditDirty = false,
 }: {
   quick?: ContentQuickActionsApi | null;
   target?: ContentRowTarget;
   details?: { expanded: boolean; toggle: () => void };
   onChanged?: () => void;
+  persistentEditorDirty?: boolean;
+  quickEditDirty?: boolean;
 } = {}) {
   render(
     <MemoryRouter initialEntries={["/content"]}>
@@ -76,12 +94,16 @@ function renderRow({
             <Route
               path="/content"
               element={
-                <ContentRowActions
-                  target={target}
-                  details={details}
-                  onChanged={onChanged}
-                  primaryAction={<a href={target.editorPath}>Edit</a>}
-                />
+                <>
+                  {quickEditDirty ? <DirtyQuickEdit /> : null}
+                  <ContentRowActions
+                    target={target}
+                    details={details}
+                    persistentEditorDirty={persistentEditorDirty}
+                    onChanged={onChanged}
+                    primaryAction={<a href={target.editorPath}>Edit</a>}
+                  />
+                </>
               }
             />
             <Route path="*" element={<Where />} />
@@ -123,6 +145,20 @@ describe("ContentRowActions", () => {
       "Revert to draft Takes it off the public site",
       "Move to recycle bin",
     ]);
+  });
+
+  it.each([
+    [{ quickEditDirty: true }, "Save or discard your quick edits first."],
+    [{ persistentEditorDirty: true }, "Save or discard the full editor draft first."],
+  ])("holds status changes while unsaved work is open (%o)", (options, reason) => {
+    const { quick } = renderRow(options);
+    const menu = openMenu();
+    const recycle = within(menu).getByRole("menuitem", { name: new RegExp(`^Move to recycle bin ${reason}`) });
+    expect(recycle).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu).getByRole("menuitem", { name: /^Revert to draft/ })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(recycle);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(quick!.transition).not.toHaveBeenCalled();
   });
 
   it("adds the row's Details toggle only where the row hides it", () => {
@@ -189,9 +225,16 @@ describe("ContentRowActions", () => {
     await expectNotice(`“${post.title}” is back as a draft.`);
   });
 
-  it("closes and reloads when the row changed before Revert to draft", async () => {
+  it("says Undo brings a live item back as a draft", async () => {
+    renderRow();
+    fireEvent.click(within(openMenu()).getByRole("menuitem", { name: "Move to recycle bin" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Move to recycle bin" }));
+    await expectNotice(`“${post.title}” moved to recycle bin. Undo brings it back as a draft.`);
+  });
+
+  it("closes, reloads and keeps the server's reason when Revert to draft is refused", async () => {
     const transition = vi.fn(async () => {
-      throw new HttpError(409, "Version conflict");
+      throw new HttpError(409, "This document changed since you opened it. Reload before changing its lifecycle.");
     });
     const { onChanged } = renderRow({ quick: api({ transition }) });
     fireEvent.click(within(openMenu()).getByRole("menuitem", { name: /^Revert to draft/ }));
@@ -202,7 +245,7 @@ describe("ContentRowActions", () => {
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(onChanged).toHaveBeenCalledTimes(1);
-    await expectNotice(/It changed since this list loaded, so nothing was changed/);
+    await expectNotice("This document changed since you opened it. Reload before changing its lifecycle.");
   });
 
   it("keeps the dialog open with the reason when the server refuses for another cause", async () => {

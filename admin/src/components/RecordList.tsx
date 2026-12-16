@@ -365,6 +365,7 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
                             }}
                             details={{ expanded, toggle: () => togglePostDetails(record.id) }}
                             origin={origin}
+                            persistentEditorDirty={persistentEditorDirty}
                             onChanged={() => setAttempt((value) => value + 1)}
                             primaryAction={
                               <Link
@@ -503,6 +504,7 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
                             resource: {},
                           }}
                           origin={origin}
+                          persistentEditorDirty={persistentEditorDirty}
                           onChanged={() => setAttempt((value) => value + 1)}
                           primaryAction={
                             <Link

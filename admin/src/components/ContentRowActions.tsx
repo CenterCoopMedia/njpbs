@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useHref, useNavigate } from "react-router";
 import { can, type Resource } from "../../../packages/content-core/src/rbac";
-import { useContentQuickActions } from "../context/ContentQuickActionsContext";
+import { useContentQuickActions, useContentQuickEditGuard } from "../context/ContentQuickActionsContext";
 import { usePublicContentRoute } from "../context/PublicContentStatusContext";
 import { publicSiteUrl } from "../lib/dev-origins";
 import { HttpError } from "../lib/functions";
@@ -42,7 +42,7 @@ const CONFIRM_COPY: Record<
   },
   archive: {
     title: (name) => `Move “${name}” to recycle bin?`,
-    body: "It leaves this list and, if it is live, comes off the public site. You can restore it from the recycle bin.",
+    body: "It leaves this list. If it is live or scheduled, it comes off the public site and its schedule ends. You can restore it from the recycle bin as a draft, then publish it again.",
     label: "Move to recycle bin",
     pending: "Moving…",
   },
@@ -56,11 +56,8 @@ function readString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-/** A stale version means the row changed before this request; the server made no change. */
+/** The server explains each refusal, such as a changed version or a page it cannot remove. */
 function failureMessage(error: unknown, fallback: string): string {
-  if (error instanceof HttpError && error.status === 409) {
-    return "It changed since this list loaded, so nothing was changed. The list is reloading; check it and try again.";
-  }
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
@@ -77,6 +74,7 @@ export function ContentRowActions({
   liveInRow = false,
   details,
   origin,
+  persistentEditorDirty = false,
   onChanged,
 }: {
   target: ContentRowTarget;
@@ -87,9 +85,12 @@ export function ContentRowActions({
   /** The row's Details toggle, repeated in the menu where the row hides it. */
   details?: { expanded: boolean; toggle: () => void };
   origin?: unknown;
+  /** The full editor holds an unsaved draft. */
+  persistentEditorDirty?: boolean;
   onChanged: () => void;
 }) {
   const api = useContentQuickActions();
+  const quickEdit = useContentQuickEditGuard();
   const notice = useSuccessNotice();
   const navigate = useNavigate();
   const editorHref = useHref(target.editorPath);
@@ -115,6 +116,15 @@ export function ContentRowActions({
   const canUnpublish =
     changeable && publiclyVisible && principal !== undefined && can(principal, "content.unpublish", target.resource);
   const canArchive = changeable && principal !== undefined && can(principal, "content.delete", target.resource);
+  // A lifecycle change reloads the list, which would close an open quick edit and lose its fields,
+  // so it waits for unsaved work, as the quick edit's own lifecycle actions do.
+  const unsavedWorkReason = () =>
+    persistentEditorDirty
+      ? "Save or discard the full editor draft first."
+      : quickEdit.saving || quickEdit.hasUnsavedWork()
+        ? "Save or discard your quick edits first."
+        : undefined;
+  const lifecycleHeld = unsavedWorkReason();
 
   async function copy(text: string, what: string) {
     try {
@@ -174,6 +184,8 @@ export function ContentRowActions({
   /** Resolves when the dialog should close; rejects with the message the dialog shows. */
   async function confirm(action: Confirming) {
     if (!api || version === undefined || busy.current) return;
+    const held = unsavedWorkReason();
+    if (held) throw new Error(held);
     busy.current = true;
     let failure: unknown = null;
     try {
@@ -185,7 +197,8 @@ export function ContentRowActions({
       });
       setConfirming(null);
       if (action === "archive") {
-        notice.show(`“${target.title}” moved to recycle bin.`, {
+        const leftSite = publiclyVisible || target.status === "scheduled";
+        notice.show(`“${target.title}” moved to recycle bin.${leftSite ? " Undo brings it back as a draft." : ""}`, {
           action: { label: "Undo", onClick: () => void restore(result) },
         });
       } else {
@@ -269,6 +282,7 @@ export function ContentRowActions({
       icon: "undo",
       group: "change",
       hidden: !canUnpublish,
+      disabledReason: lifecycleHeld,
       onSelect: () => setConfirming("unpublish"),
     },
     {
@@ -278,6 +292,7 @@ export function ContentRowActions({
       group: "delete",
       danger: true,
       hidden: !canArchive,
+      disabledReason: lifecycleHeld,
       onSelect: () => setConfirming("archive"),
     },
   ];

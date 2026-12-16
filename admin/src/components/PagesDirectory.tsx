@@ -785,6 +785,7 @@ function PagesDirectoryContent({
                           liveInRow
                           details={{ expanded, toggle: () => toggleDetails(page.id) }}
                           origin={origin}
+                          persistentEditorDirty={persistentEditorDirty}
                           onChanged={() => setLoadAttempt((attempt) => attempt + 1)}
                           primaryAction={
                             <Link

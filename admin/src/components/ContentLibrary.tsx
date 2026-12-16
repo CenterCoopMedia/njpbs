@@ -1349,6 +1349,7 @@ function ContentLibraryContent({
                                   : undefined
                               }
                               origin={origin}
+                              persistentEditorDirty={persistentEditorDirty}
                               onChanged={() => setAttempt((value) => value + 1)}
                               primaryAction={
                                 <Link
