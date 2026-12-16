@@ -346,7 +346,7 @@ function ResultLine({ type, total, notReady }: { type: MediaChoiceType; total: n
   return text ? <p className="media-chooser-result-line">{text}</p> : null;
 }
 
-export function MediaChooserDialog({
+function ChooserSession({
   open,
   title,
   confirmLabel,
@@ -373,11 +373,6 @@ export function MediaChooserDialog({
   const selectedId = useId();
   const [type, setType] = useState<MediaChoiceType>(initialType);
   const [chosen, setChosen] = useState<MediaChoice | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    setType(initialType);
-    setChosen(null);
-  }, [open, initialType]);
   const images = useImageList(loadMedia, open && type === "image");
   const videos = useVideoList(shell, open && type === "video");
 
@@ -493,7 +488,9 @@ export function MediaChooserDialog({
         </>
       }
       body={
-        <div className="media-chooser-body">
+        // The toolbar's search and popovers are forms. Their submits stop here, so they never
+        // reach the post editor's form around this dialog and save the post.
+        <div className="media-chooser-body" onSubmit={(event) => event.stopPropagation()}>
           {type === "image" ? imageToolbar : videos.toolbar}
           <ResultLine
             type={type}
@@ -566,4 +563,14 @@ export function MediaChooserDialog({
       }
     />
   );
+}
+
+type MediaChooserProps = Parameters<typeof ChooserSession>[0];
+
+/** Each opening starts a new session: first page, the caller's type, nothing chosen. */
+export function MediaChooserDialog(props: MediaChooserProps) {
+  // Set during render, so the closed session never renders open again with its old page.
+  const [session, setSession] = useState({ open: props.open, key: 0 });
+  if (session.open !== props.open) setSession({ open: props.open, key: props.open ? session.key + 1 : session.key });
+  return <ChooserSession key={session.key} {...props} />;
 }

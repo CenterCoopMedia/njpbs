@@ -3,7 +3,8 @@ import { editorFieldsForBlock } from "../../../packages/content-core/src/editor-
 import { VIDEO_BLOCK_LIMITS, VIDEO_BLOCK_SOURCE_ID } from "../../../packages/content-core/src/video-block";
 import { editorFieldValidationMessage } from "../lib/field-validation";
 import type { AdminBlock } from "../lib/block-factory";
-import { createSourceMediaRead, listSourceMedia, type SourceMediaAssetSummary } from "../lib/source-media";
+import { createSourceMediaRead } from "../lib/source-media";
+import { MediaChooserDialog } from "./media/MediaChooserDialog";
 import { useOptionalShell } from "../routes/ShellContext";
 import { useVideoRightsWarnings, videoRightsWarning, VIDEO_MISSING_WARNING } from "../lib/video-rights";
 import { FieldRenderer } from "./FieldRenderer";
@@ -14,199 +15,6 @@ import { useVideoRightsReview } from "./useVideoRightsReview";
 type GetIdToken = () => Promise<string>;
 
 export { videoRightsWarning };
-
-function isReady(asset: SourceMediaAssetSummary) {
-  return asset.viewingCopy?.state === "ready";
-}
-
-function duration(seconds?: number) {
-  if (seconds === undefined) return "";
-  const whole = Math.round(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
-export function VideoPickerDialog({
-  open,
-  getIdToken,
-  onClose,
-  onChoose,
-}: {
-  open: boolean;
-  getIdToken: GetIdToken | undefined;
-  onClose: () => void;
-  onChoose: (asset: SourceMediaAssetSummary) => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const searchId = useId();
-  const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState("");
-  // A new value reruns the first-page request (search, retry). `cursor` loads more.
-  const [request, setRequest] = useState<{ attempt: number; cursor: string | null }>({ attempt: 0, cursor: null });
-  const [state, setState] = useState<{
-    busy: boolean;
-    error: string;
-    records: SourceMediaAssetSummary[];
-    posters: Map<string, string>;
-    nextCursor: string | null;
-  }>({ busy: false, error: "", records: [], posters: new Map(), nextCursor: null });
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) {
-      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      element.showModal();
-      element.querySelector("input")?.focus();
-    } else if (!open && element.open) {
-      element.close();
-      opener.current?.focus();
-    }
-  }, [open]);
-
-  // A closed picker starts again at the first page, so a reopen never repeats the last cursor.
-  useEffect(() => {
-    if (open) return;
-    setRequest((previous) => (previous.cursor === null ? previous : { ...previous, cursor: null }));
-    setState((previous) =>
-      previous.records.length === 0 && previous.nextCursor === null
-        ? previous
-        : { ...previous, records: [], posters: new Map(), nextCursor: null },
-    );
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !getIdToken) return;
-    let current = true;
-    const more = request.cursor !== null;
-    setState((previous) => ({ ...previous, busy: true, error: "" }));
-    getIdToken()
-      .then((token) =>
-        listSourceMedia(token, {
-          sourceId: VIDEO_BLOCK_SOURCE_ID,
-          limit: 48,
-          posters: true,
-          ...(submitted ? { q: submitted } : {}),
-          ...(more ? { cursor: request.cursor as string } : {}),
-        }),
-      )
-      .then((page) => {
-        if (!current) return;
-        const posters = (page.posters ?? []).map((poster) => [poster.assetId, poster.url] as const);
-        setState((previous) => ({
-          busy: false,
-          error: "",
-          records: [...(more ? previous.records : []), ...page.records.filter(isReady)],
-          posters: new Map([...(more ? previous.posters : []), ...posters]),
-          nextCursor: page.hasMore ? page.nextCursor : null,
-        }));
-      })
-      .catch((error: unknown) => {
-        if (!current) return;
-        setState((previous) => ({
-          ...previous,
-          busy: false,
-          error: error instanceof Error ? error.message : "Videos could not be loaded.",
-        }));
-      });
-    return () => {
-      current = false;
-    };
-  }, [open, getIdToken, submitted, request]);
-
-  const search = () => {
-    setSubmitted(query.trim());
-    setRequest((previous) => ({ attempt: previous.attempt + 1, cursor: null }));
-  };
-
-  // The picker renders inside the editor's RecordForm, so it must not be a form or
-  // submit one: a search would also save the post.
-  return (
-    <dialog
-      className="video-picker-dialog"
-      ref={dialog}
-      aria-label="Choose a video"
-      onCancel={onClose}
-      onClose={onClose}
-    >
-      <div className="video-picker-header">
-        <h2>Choose a video</h2>
-        <Button onClick={onClose}>Close</Button>
-      </div>
-      <p>Only videos with a ready viewing copy are listed. The page plays that 1080p copy.</p>
-      <div className="video-picker-search" role="search">
-        <label htmlFor={searchId}>Search videos</label>
-        <TextInput
-          id={searchId}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            search();
-          }}
-        />
-        <Button onClick={search}>Search</Button>
-      </div>
-      {!getIdToken ? (
-        <p role="alert">Sign in to choose a video.</p>
-      ) : state.busy && state.records.length === 0 ? (
-        <p role="status">Loading videos…</p>
-      ) : state.error ? (
-        <div role="alert">
-          <p>{state.error}</p>
-          <Button onClick={() => setRequest((previous) => ({ ...previous, attempt: previous.attempt + 1 }))}>
-            Try again
-          </Button>
-        </div>
-      ) : (
-        <>
-          <p role="status">
-            {state.records.length} {state.records.length === 1 ? "ready video" : "ready videos"} found
-          </p>
-          <ul className="video-picker-results">
-            {state.records.map((asset) => {
-              const warning = videoRightsWarning(asset);
-              const poster = state.posters.get(asset.id);
-              return (
-                <li key={asset.id}>
-                  <Button
-                    className="video-picker-choice"
-                    aria-label={`${asset.name}${warning ? `. ${warning}` : ""}`}
-                    onClick={() => {
-                      onChoose(asset);
-                      onClose();
-                    }}
-                  >
-                    {poster ? (
-                      <img src={poster} alt="" loading="lazy" />
-                    ) : (
-                      <span className="video-picker-noposter" aria-hidden="true" />
-                    )}
-                    <strong>{asset.name}</strong>
-                    <small>
-                      {[duration(asset.viewingCopy?.durationSeconds), asset.credit].filter(Boolean).join(" · ")}
-                    </small>
-                    {warning ? <small className="video-picker-warning">{warning}</small> : null}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-          {state.nextCursor ? (
-            <Button
-              className="video-picker-load-more"
-              disabled={state.busy}
-              onClick={() => setRequest((previous) => ({ ...previous, cursor: state.nextCursor }))}
-            >
-              {state.busy ? "Loading more videos…" : "Load more videos"}
-            </Button>
-          ) : null}
-        </>
-      )}
-    </dialog>
-  );
-}
 
 export function VideoBlockEditor({
   block,
@@ -341,11 +149,13 @@ export function VideoBlockEditor({
       ) : hasError ? (
         <p role="alert">Choose a video to complete this block.</p>
       ) : null}
-      <VideoPickerDialog
+      <MediaChooserDialog
         open={pickerOpen}
-        getIdToken={getIdToken}
+        title="Choose a video"
+        confirmLabel="Use this video"
+        types={["video"]}
         onClose={() => setPickerOpen(false)}
-        onChoose={(asset) => {
+        onChoose={({ asset }) => {
           if (readOnly) return;
           setPreview(null);
           setPicks((previous) => previous + 1);

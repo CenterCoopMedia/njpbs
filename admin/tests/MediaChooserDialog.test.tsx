@@ -1,0 +1,162 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
+import type { SourceMediaAssetSummary } from "../src/lib/source-media";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+
+// Only the network boundary is faked. Video list pages answer in order; any other request
+// (favorites, saved views) gets an empty success.
+type Page = { status?: number; body: Record<string, unknown> };
+function stubVideoPages(pages: Page[]) {
+  const fetchMock = vi.fn(async (url: string) => {
+    const endpoint = String(url).split("/").at(-1)!;
+    const reply: Page =
+      endpoint === "cmsListSourceMedia" ? pages.shift()! : { body: { success: true, records: [], states: [] } };
+    const status = reply.status ?? 200;
+    return {
+      ok: status < 400,
+      status,
+      statusText: "",
+      headers: { get: () => null },
+      json: async () => reply.body,
+    } as unknown as Response;
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+function listBodies(fetchMock: ReturnType<typeof vi.fn>) {
+  return fetchMock.mock.calls
+    .filter(([url]) => String(url).endsWith("/cmsListSourceMedia"))
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string));
+}
+const page = (records: SourceMediaAssetSummary[], nextCursor: string | null = null) => ({
+  body: { success: true, records, nextCursor, hasMore: nextCursor !== null, total: records.length },
+});
+const asset = (changes: Partial<SourceMediaAssetSummary>): SourceMediaAssetSummary => ({
+  id: "clip-1",
+  sourceId: "video-library",
+  name: "Station clip",
+  description: null,
+  originalName: "clip.mov",
+  mimeType: "video/quicktime",
+  kind: "video",
+  sizeBytes: 10,
+  preview: "browser",
+  viewingCopy: { state: "ready", durationSeconds: 65 },
+  license: "Station owned",
+  credit: null,
+  tags: [],
+  rightsStatus: "complete",
+  version: 1,
+  createdAt: null,
+  updatedAt: null,
+  ...changes,
+});
+
+const shell: ShellData = {
+  principal: { id: "editor-1", grants: [{ role: "editor" }] },
+  user: { uid: "", email: "editor@example.org", displayName: "Editor" },
+  userDoc: null,
+  signOut: () => {},
+  getIdToken: async () => "id-token",
+};
+function chooser(props: { open?: boolean; onChoose?: (choice: unknown) => void } = {}) {
+  return (
+    <ShellProvider value={shell}>
+      <MediaChooserDialog
+        open={props.open ?? true}
+        title="Choose a video"
+        confirmLabel="Use this video"
+        types={["video"]}
+        onClose={() => {}}
+        onChoose={props.onChoose ?? (() => {})}
+      />
+    </ShellProvider>
+  );
+}
+const card = (name: RegExp) => screen.findByRole("button", { name });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("choosing a video", () => {
+  it("lets staff choose a video whose rights are pending, then confirm it", async () => {
+    const pending = asset({ name: "Pending clip", rightsStatus: "pending" });
+    const fetchMock = stubVideoPages([page([pending])]);
+    const onChoose = vi.fn();
+    render(chooser({ onChoose }));
+
+    fireEvent.click(await card(/^Pending clip, video, 1:05, needs review/));
+    fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "video", asset: pending });
+    expect(listBodies(fetchMock)[0]).toMatchObject({ sourceId: "video-library" });
+  });
+
+  it("lists a video without a web copy, greyed with the reason, and does not choose it", async () => {
+    stubVideoPages([page([asset({ name: "Still processing", viewingCopy: { state: "processing" } })])]);
+    render(chooser());
+
+    fireEvent.click(await card(/^Still processing, video/));
+    expect(screen.getAllByText(/Web copy still processing/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Nothing selected")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Use this video" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("loads the next page with the cursor", async () => {
+    const fetchMock = stubVideoPages([
+      page([asset({ id: "clip-0" })], "page-2"),
+      page([asset({ id: "clip-2", name: "Later clip" })]),
+    ]);
+    render(chooser());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(await card(/^Later clip/)).toBeTruthy();
+    expect(listBodies(fetchMock)[1]).toMatchObject({ sourceId: "video-library", cursor: "page-2" });
+  });
+
+  it("sends a new request when staff retry after a failed list", async () => {
+    const fetchMock = stubVideoPages([
+      { status: 500, body: { error: "Source unavailable" } },
+      page([asset({ name: "Recovered clip" })]),
+    ]);
+    render(chooser());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await card(/^Recovered clip/)).toBeTruthy();
+    expect(listBodies(fetchMock)).toHaveLength(2);
+  });
+
+  it("searches without submitting the post form it renders inside", async () => {
+    const fetchMock = stubVideoPages([page([asset({})]), page([asset({})])]);
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(<form onSubmit={onSubmit}>{chooser()}</form>);
+    await card(/^Station clip/);
+
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "  storm  " } });
+    fireEvent.submit(search.closest("form")!);
+    await waitFor(() => expect(listBodies(fetchMock)).toHaveLength(2));
+    expect(listBodies(fetchMock)[1]).toMatchObject({ sourceId: "video-library", q: "storm" });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("starts again at the first page with nothing chosen when staff reopen it", async () => {
+    const first = asset({ id: "clip-1", name: "First clip" });
+    const fetchMock = stubVideoPages([
+      page([first], "page-2"),
+      page([asset({ id: "clip-2", name: "Later clip" })]),
+      page([first], "page-2"),
+    ]);
+    const view = render(chooser());
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    fireEvent.click(await card(/^Later clip/));
+    expect(screen.getByText("Selected: Later clip")).toBeTruthy();
+
+    view.rerender(chooser({ open: false }));
+    view.rerender(chooser());
+    await waitFor(() => expect(listBodies(fetchMock)).toHaveLength(3));
+    expect(listBodies(fetchMock)[2]).not.toHaveProperty("cursor");
+    await card(/^First clip/);
+    expect(screen.queryByRole("button", { name: /^Later clip/ })).toBeNull();
+    expect(within(document.body).getByText("Nothing selected")).toBeTruthy();
+  });
+});
