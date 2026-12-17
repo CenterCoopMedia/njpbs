@@ -75,6 +75,25 @@ describe("underwritingSlot", () => {
     expect(classes("banner")).toEqual([["underwriting__link--wide", "underwriting__link--phone"]]);
     expect(classes("rail")).toEqual([]);
   });
+  it("resolves in-article placements using the 300x250 rectangle creative for inline slots", () => {
+    const inArticleData: UnderwritingBuildData = {
+      ...data({ rect: asset(600, 500) }),
+      items: [
+        {
+          ...data({}).items[0],
+          spots: ["in-article"],
+          sites: ["njpbs", "spotlight"],
+          creatives: { rectangle: { assetId: "rect", alt: "NJEA in-article" } },
+        },
+      ],
+    };
+    const njpbs = underwritingPlacements(inArticleData, "in-article", context);
+    const spotlight = underwritingPlacements(inArticleData, "in-article", { ...context, site: "spotlight" });
+    expect(njpbs).toHaveLength(1);
+    expect(spotlight).toHaveLength(1);
+    expect(njpbs[0]?.images.rectangle).toMatchObject({ width: 300, height: 250, url: "/media/600x500.png" });
+    expect(underwritingSlot({ placements: njpbs, variant: "inline", lazy: true }).placements).toHaveLength(1);
+  });
 });
 
 describe("blocksUnderwriting", () => {

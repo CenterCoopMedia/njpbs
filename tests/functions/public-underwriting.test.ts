@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import * as core from "../../packages/content-core/src/public-underwriting";
+import { contentLayoutError } from "../../packages/content-core/src/content-layout";
 import * as cms from "../../packages/content-core/src/cms-settings";
 
 const mirror = createRequire(import.meta.url)("../../functions/lib/public-underwriting.js");
@@ -21,6 +22,12 @@ describe.each([["content-core", core.validateUnderwritingItems], ["functions mir
     it("refuses two live bookings in one spot on one site", () => {
       expect(validate([booking(), booking({ id: "rival", advertiser: "Rival", spots: ["rail"], creatives: { rectangle: image("r2") } })]))
         .toBe("NJEA and Rival overlap in the rail spot on NJ PBS.");
+      expect(
+        validate([
+          booking({ spots: ["in-article"], creatives: { rectangle: image("r1") } }),
+          booking({ id: "rival", advertiser: "Rival", spots: ["in-article"], creatives: { rectangle: image("r2") } }),
+        ]),
+      ).toBe("NJEA and Rival overlap in the in-article spot on NJ PBS.");
     });
     it("allows the same window on another site, or when one booking is paused", () => {
       expect(validate([booking(), booking({ id: "spot", sites: ["spotlight"] })])).toBeNull();
@@ -38,12 +45,20 @@ describe.each([["content-core", core.validateUnderwritingItems], ["functions mir
     });
     it("names the missing creative size for a spot", () => {
       expect(validate([booking({ creatives: { rectangle: image("rect") } })])).toBe("NJEA: add the 970x250 image for the banner.");
+      expect(validate([booking({ spots: ["in-article"], creatives: { billboard: image("bill") } })])).toBe(
+        "NJEA: add the 300x250 image for the in-article spot.",
+      );
+    });
+    it("accepts an in-article booking with a 300x250 creative on either or both sites", () => {
+      expect(
+        validate([booking({ spots: ["in-article"], sites: ["njpbs", "spotlight"], creatives: { rectangle: image("rect") } })]),
+      ).toBeNull();
     });
     it.each([
       [{ href: "http://www.njea.org/" }, "NJEA: the link must be an https web address."],
       [{ endsAt: "2026-12-01T05:00:00.000Z" }, "NJEA: the end must come after the start."],
       [{ excludedTags: ["NJEA", "njea "] }, "NJEA: use at most 20 different story tags."],
-      [{ spots: [] }, "NJEA: choose the banner, the rail, or both."],
+      [{ spots: [] }, "NJEA: choose at least one spot."],
       [{ id: "Bad Id" }, "Each booking needs a unique valid id."],
     ])("refuses %o", (patch, message) => {
       expect(validate([booking(patch as Partial<core.UnderwritingItem>)])).toBe(message);
@@ -68,6 +83,86 @@ describe("underwritingSchedule", () => {
     expect(ids([booking()], { site: "spotlight" })).toEqual([]);
     expect(ids([booking({ spots: ["rail"] })])).toEqual([]);
     expect(ids([booking({ paused: true })])).toEqual([]);
+  });
+});
+
+describe("splitBlocksAfterParagraph", () => {
+  const para = (text: string) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text }] });
+  const heading = (text: string) => ({
+    type: "heading" as const,
+    attrs: { level: 2 as const },
+    content: [{ type: "text" as const, text }],
+  });
+  const prose = (id: string, order: number, nodes: ReturnType<typeof para | typeof heading>[], extra: Record<string, unknown> = {}) => ({
+    id,
+    type: "prose" as const,
+    order,
+    visible: true,
+    data: { content: { type: "doc" as const, content: nodes } },
+    ...extra,
+  });
+
+  it("skips stories with fewer than three visible paragraphs", () => {
+    const blocks = [prose("p1", 0, [para("One"), heading("Section"), para("Two")])];
+    const result = core.splitBlocksAfterParagraph(blocks as never, 3);
+    expect(result.insertAt).toBeNull();
+    expect(result.blocks).toHaveLength(1);
+  });
+
+  it("splits a multi-paragraph prose block right after the third paragraph", () => {
+    const blocks = [prose("body", 0, [para("One"), para("Two"), heading("Mid"), para("Three"), para("Four")])];
+    const result = core.splitBlocksAfterParagraph(blocks as never, 3);
+    expect(result.insertAt).toBe(1);
+    expect(result.blocks).toHaveLength(2);
+    expect((result.blocks[0] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(4);
+    expect((result.blocks[1] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(1);
+    expect(result.blocks[0].id).toBe("body");
+    expect(result.blocks[1].id).toBe("body-uw-after");
+  });
+
+  it("inserts after the third paragraph when an article has exactly three paragraphs across multiple blocks", () => {
+    const blocks = [
+      prose("a", 0, [para("One"), para("Two")]),
+      { id: "div", type: "divider" as const, order: 1, visible: true, data: {} },
+      prose("hidden", 2, [para("Ignored hidden")], { visible: false }),
+      prose("b", 3, [para("Three")]),
+    ];
+    const result = core.splitBlocksAfterParagraph(blocks as never, 3);
+    expect(result.insertAt).toBe(4);
+    expect(result.blocks).toHaveLength(4);
+  });
+
+  it("splits single-column rows right after the third paragraph and preserves valid row layout", () => {
+    const blocks = [
+      { id: "row-1", type: "row" as const, order: 0, visible: true, data: { columns: [12] } },
+      prose("body", 1, [para("One"), para("Two"), para("Three"), para("Four"), para("Five")], {
+        layout: { rowId: "row-1", column: 0 },
+      }),
+      prose("tail", 2, [para("Six")], { layout: { rowId: "row-1", column: 0 } }),
+    ];
+    const result = core.splitBlocksAfterParagraph(blocks as never, 3);
+    expect(result.insertAt).toBe(2);
+    expect(result.blocks.map((block) => block.id)).toEqual(["row-1", "body", "row-1-uw-after", "body-uw-after", "tail"]);
+    expect((result.blocks[1] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(3);
+    expect((result.blocks[3] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(2);
+    expect(result.blocks[3].layout).toEqual({ rowId: "row-1-uw-after", column: 0 });
+    expect(result.blocks[4].layout).toEqual({ rowId: "row-1-uw-after", column: 0 });
+    expect(contentLayoutError(result.blocks.slice(0, result.insertAt!))).toBeNull();
+    expect(
+      contentLayoutError(result.blocks.slice(result.insertAt!).map((block, order) => ({ ...block, order }))),
+    ).toBeNull();
+  });
+
+  it("keeps multi-column rows intact by placing the split after the row", () => {
+    const blocks = [
+      { id: "row-1", type: "row" as const, order: 0, visible: true, data: { columns: [6, 6] } },
+      prose("left", 1, [para("One"), para("Two"), para("Three"), para("Four")], { layout: { rowId: "row-1", column: 0 } }),
+      prose("right", 2, [para("Side")], { layout: { rowId: "row-1", column: 1 } }),
+      prose("after", 3, [para("Bottom")]),
+    ];
+    const result = core.splitBlocksAfterParagraph(blocks as never, 3);
+    expect(result.insertAt).toBe(3);
+    expect(result.blocks).toHaveLength(4);
   });
 });
 

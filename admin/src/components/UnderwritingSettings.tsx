@@ -50,7 +50,11 @@ export interface UnderwritingSettingsTransport {
 
 const schema = currentCmsSettingsSchemaFor(PUBLIC_UNDERWRITING_SETTINGS_ID)!;
 const EMPTY: PublicUnderwritingSettingsValues = { label: DEFAULT_UNDERWRITING_LABEL, items: [] };
-const SPOT_LABELS: Record<UnderwritingSpot, string> = { banner: "Premium banner", rail: "Standard right rail display" };
+const SPOT_LABELS: Record<UnderwritingSpot, string> = {
+  banner: "Premium banner",
+  rail: "Standard right rail display",
+  "in-article": "In-article display (after paragraph 3)",
+};
 const SITE_LABELS: Record<UnderwritingSite, string> = { njpbs: "NJ PBS", spotlight: "NJ Spotlight News" };
 const DATE_FIELDS: Record<"startsAt" | "endsAt", EditorField> = {
   startsAt: { key: "startsAt", label: "Start date and time", help: "Eastern Time.", kind: "datetime", required: true },
@@ -294,8 +298,9 @@ export function UnderwritingSettings({
         <div>
           <h2 id="underwriting-heading">Underwriting</h2>
           <p>
-            Website display: book the premium banner and the standard right rail on stories and the home page. One
-            booking can hold each spot on each site at a time. Each spot takes one image for the whole flight.
+            Website display: book the premium banner, the standard right rail, and the in-article spot (after paragraph
+            3 on stories with 3 or more paragraphs) on NJ PBS and NJ Spotlight News. One booking can hold each spot on
+            each site at a time. Each spot takes one image for the whole flight.
           </p>
           {draft.contact ? <p>Questions: {draft.contact}</p> : null}
         </div>
