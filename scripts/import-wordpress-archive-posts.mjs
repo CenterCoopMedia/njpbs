@@ -14,17 +14,22 @@ import { mapArchiveTaxonomy, storyTermMapper } from "./lib/wordpress-archive-tax
 import {
   IMPORT_ACTOR,
   archiveDraft,
+  archiveMediaAssetId,
   archivePostId,
+  assertDevArchiveProject,
   bylineNames,
   importExclusion,
+  parseBylineMap,
   preferredSlug,
 } from "./lib/wordpress-archive-posts.mjs";
 import postSlugContract from "../functions/lib/post-slug-contract.js";
 
 const RECORDS = "wordpressArchivePosts";
+const MEDIA_LOOKUP_BATCH = 200;
+const MAX_BYLINE_MAP_BYTES = 1024 * 1024;
 const { postSlugCandidate } = postSlugContract;
 
-async function readRows(file) {
+export async function readArchiveRows(file) {
   const rows = [];
   let source;
   for await (const item of readWordPressArchive(createReadStream(file))) {
@@ -32,6 +37,90 @@ async function readRows(file) {
     rows.push(item.row);
   }
   return { source, rows };
+}
+
+export async function loadBylineMap(file) {
+  const chunks = [];
+  let bytes = 0;
+  try {
+    for await (const chunk of createReadStream(file)) {
+      bytes += chunk.length;
+      if (bytes > MAX_BYLINE_MAP_BYTES) {
+        throw new ArchiveInputError("Byline map exceeds the 1 MiB size limit.");
+      }
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    if (error instanceof ArchiveInputError) throw error;
+    throw new ArchiveInputError("Could not read the byline map file.");
+  }
+  return parseBylineMap(Buffer.concat(chunks).toString("utf8"));
+}
+
+function normalizeMediaUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Look up active registered archive media in `media_assets` for the interchange's
+ * attachment rows. Ambiguous URLs that resolve to multiple distinct asset IDs are
+ * omitted so body conversion flags them for manual review instead of guessing.
+ */
+export async function loadRegisteredArchiveMedia(firestore, source, attachments) {
+  const mediaByUrl = new Map();
+  const ambiguousUrls = new Set();
+  const featuredMediaByPostId = new Map();
+  if (!attachments.length) return { mediaByUrl, featuredMediaByPostId };
+
+  const byPostId = new Map();
+  for (const row of attachments) {
+    if (!byPostId.has(row.postId)) byPostId.set(row.postId, row);
+  }
+  const entries = [...byPostId.values()];
+  for (let offset = 0; offset < entries.length; offset += MEDIA_LOOKUP_BATCH) {
+    const chunk = entries.slice(offset, offset + MEDIA_LOOKUP_BATCH);
+    const refs = chunk.map((row) => firestore.collection("media_assets").doc(archiveMediaAssetId(source, row.postId)));
+    const snapshots = await firestore.getAll(...refs);
+    for (let index = 0; index < chunk.length; index++) {
+      const row = chunk[index];
+      const snapshot = snapshots[index];
+      if (!snapshot.exists) continue;
+      const data = snapshot.data();
+      if (
+        data?.lifecycle !== "active" ||
+        data.archiveImport?.source !== source ||
+        data.archiveImport?.postId !== row.postId
+      ) {
+        continue;
+      }
+      const assetId = snapshot.id;
+      featuredMediaByPostId.set(row.postId, {
+        assetId,
+        kind: data.kind,
+        altText: typeof data.altText === "string" ? data.altText : "",
+        description: typeof data.description === "string" ? data.description : "",
+      });
+      if (data.kind === "image") {
+        const url = normalizeMediaUrl(row.attachmentUrl);
+        if (url && !ambiguousUrls.has(url)) {
+          const existing = mediaByUrl.get(url);
+          if (existing !== undefined && existing !== assetId) {
+            mediaByUrl.delete(url);
+            ambiguousUrls.add(url);
+          } else {
+            mediaByUrl.set(url, assetId);
+          }
+        }
+      }
+    }
+  }
+  return { mediaByUrl, featuredMediaByPostId };
 }
 
 async function slugTaken(tx, firestore, slug, id) {
@@ -99,7 +188,13 @@ async function commitDraft(firestore, story, context) {
       after: { status: "draft", blockCount: draft.post.blocks.length, created: true },
       ...stamp,
     });
-    return { action: "create", slug, slugChanged: slug !== story.slug, conversion: draft.record.conversion.status };
+    return {
+      action: "create",
+      slug,
+      slugChanged: slug !== story.slug,
+      conversion: draft.record.conversion.status,
+      ...(draft.post.leadMedia ? { leadMediaAttached: true } : {}),
+    };
   });
 }
 
@@ -117,7 +212,13 @@ async function previewDraft(firestore, story, context) {
   const draft = archiveDraft(story, { ...context, slug, now: new Date(0).toISOString() });
   if (draft.error) return { action: "review", reason: draft.error };
   context.planned.set(id, draft.record);
-  return { action: "create", slug, slugChanged: slug !== story.slug, conversion: draft.record.conversion.status };
+  return {
+    action: "create",
+    slug,
+    slugChanged: slug !== story.slug,
+    conversion: draft.record.conversion.status,
+    ...(draft.post.leadMedia ? { leadMediaAttached: true } : {}),
+  };
 }
 
 const increment = (counts, key) => {
@@ -125,16 +226,34 @@ const increment = (counts, key) => {
 };
 
 /** Import every published article and special report; count everything else. */
-export async function importArchivePosts({ firestore, file, apply = false, report = async () => {} }) {
-  const { source, rows } = await readRows(file);
+export async function importArchivePosts({
+  firestore,
+  file,
+  apply = false,
+  extraBylines = null,
+  report = async () => {},
+}) {
+  const { source, rows } = await readArchiveRows(file);
   const stories = rows.filter((row) => row.kind === "story");
+  const attachments = rows.filter((row) => row.kind === "attachment");
+  const { mediaByUrl, featuredMediaByPostId } = await loadRegisteredArchiveMedia(firestore, source, attachments);
   const context = {
     source,
     terms: storyTermMapper(mapArchiveTaxonomy(stories)),
-    names: bylineNames(rows),
+    names: bylineNames(rows, extraBylines),
+    mediaByUrl,
+    featuredMediaByPostId,
     planned: new Map(),
   };
-  const counts = { stories: {}, excluded: {}, actions: {}, reasons: {}, conversion: {}, slugChanged: 0 };
+  const counts = {
+    stories: {},
+    excluded: {},
+    actions: {},
+    reasons: {},
+    conversion: {},
+    slugChanged: 0,
+    leadMediaAttached: 0,
+  };
   for (const story of stories) {
     increment(counts.stories, `${story.postType}|${story.sourceStatus}`);
     const exclusion = importExclusion(story);
@@ -147,6 +266,7 @@ export async function importArchivePosts({ firestore, file, apply = false, repor
     if (result.reason) increment(counts.reasons, result.reason);
     if (result.conversion) increment(counts.conversion, result.conversion);
     if (result.slugChanged) counts.slugChanged++;
+    if (result.leadMediaAttached) counts.leadMediaAttached++;
     await report({
       phase: apply ? "apply" : "plan",
       postId: story.postId,
@@ -160,6 +280,7 @@ export async function importArchivePosts({ firestore, file, apply = false, repor
     phase: apply ? "apply-complete" : "plan-complete",
     source,
     ...counts,
+    registeredMedia: { byUrl: mediaByUrl.size, byAttachmentId: featuredMediaByPostId.size },
     totals: { stories: stories.length, imported, excluded, balanced: imported + excluded === stories.length },
   };
   await report(summary);
@@ -173,19 +294,23 @@ async function main() {
       allowPositionals: true,
       options: {
         project: { type: "string" },
+        "byline-map": { type: "string" },
         apply: { type: "boolean", default: false },
       },
     });
-    if (positionals.length !== 1 || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(values.project ?? "")) {
+    if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-wordpress-archive-posts.mjs <archive.ndjson> --project <project-id> [--apply]",
+        "Usage: node scripts/import-wordpress-archive-posts.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--apply]",
       );
     }
+    assertDevArchiveProject(values.project);
+    const extraBylines = values["byline-map"] ? await loadBylineMap(values["byline-map"]) : null;
     app = initializeApp(await firebaseOptions(values.project), "wordpress-archive-posts");
     const summary = await importArchivePosts({
       firestore: getFirestore(app),
       file: positionals[0],
       apply: values.apply,
+      extraBylines,
       report: writeArchiveReportRow,
     });
     if (!summary.totals.balanced) process.exitCode = 1;
