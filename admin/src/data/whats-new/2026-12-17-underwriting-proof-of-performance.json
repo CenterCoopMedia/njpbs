@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-17",
+  "kind": "new",
+  "title": "Export monthly underwriting impressions and clicks from Boardwalk Analytics",
+  "body": "Analytics now includes an Underwriting tab showing monthly rendered-in-view impressions, creative clicks, and click-through rates per booking, site, and spot from the site's existing consented GA4 path. Use Export underwriting CSV to download rows formatted for staff tracking sheets.",
+  "prs": []
+}

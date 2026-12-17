@@ -4,10 +4,12 @@ import {
   ANALYTICS_CONSENT_DENIED,
   ANALYTICS_CONSENT_GRANTED,
   initAnalyticsConsent,
+  initUnderwritingImpressions,
   isGa4MeasurementId,
   readAnalyticsConsent,
   recordDonateClick,
   recordSiteSearch,
+  recordUnderwritingClick,
 } from "../src/lib/analytics-consent";
 import { donateUrl } from "../src/data/launch-fallback";
 
@@ -404,5 +406,198 @@ describe("analytics consent", () => {
 
     expect(loadMailchimp).toHaveBeenCalledOnce();
     expect(document.cookie).toContain("mc_user_optin=false");
+  });
+});
+
+describe("underwriting proof-of-performance analytics", () => {
+  function setupConsentedPage(markup: string) {
+    document.body.innerHTML = `
+      <aside data-analytics-consent data-measurement-id="G-TEST123456" hidden>
+        <p data-consent-choice></p>
+        <p data-consent-gpc hidden></p>
+        <button data-consent-deny></button>
+        <button data-consent-grant></button>
+        <button data-consent-close hidden></button>
+      </aside>
+      ${markup}
+    `;
+    const root = document.querySelector<HTMLElement>("[data-analytics-consent]")!;
+    vi.spyOn(document.head, "append").mockImplementation(() => undefined);
+    initAnalyticsConsent(root);
+    return root;
+  }
+
+  it("records select_promotion clicks and middle-button auxclicks only when consented, visible, and valid", () => {
+    const root = setupConsentedPage(`
+      <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="in-article" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
+      </aside>
+      <aside class="underwriting" hidden data-underwriting-booking="future-2027" data-underwriting-spot="banner" data-underwriting-site="spotlight">
+        <a class="underwriting__link" href="https://future.example.org/"><img alt="Future Sponsor" /></a>
+      </aside>
+    `);
+    const gtag = vi.fn();
+    (window as TestWindow).gtag = gtag;
+    const link = document.querySelector<HTMLAnchorElement>('[data-underwriting-booking="sponsor-2027"] a')!;
+    const hiddenLink = document.querySelector<HTMLAnchorElement>('[data-underwriting-booking="future-2027"] a')!;
+
+    // Denied/unset consent produces zero events.
+    recordUnderwritingClick({ type: "click", button: 0, target: link } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+
+    // Grant consent -> primary click sends select_promotion.
+    root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
+    gtag.mockClear();
+    recordUnderwritingClick({ type: "click", button: 0, target: link } as unknown as MouseEvent);
+    expect(gtag).toHaveBeenCalledWith("event", "select_promotion", {
+      promotion_id: "sponsor-2027",
+      creative_slot: "in-article",
+      creative_name: "njpbs",
+      items: [
+        {
+          item_id: "sponsor-2027",
+          promotion_id: "sponsor-2027",
+          creative_slot: "in-article",
+          creative_name: "njpbs",
+        },
+      ],
+    });
+
+    // Middle-button auxclick sends select_promotion; right-button auxclick is ignored.
+    gtag.mockClear();
+    recordUnderwritingClick({ type: "auxclick", button: 2, target: link } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+    recordUnderwritingClick({ type: "auxclick", button: 1, target: link } as unknown as MouseEvent);
+    expect(gtag).toHaveBeenCalledTimes(1);
+
+    // Hidden booking click is ignored.
+    gtag.mockClear();
+    recordUnderwritingClick({ type: "click", button: 0, target: hiddenLink } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+
+    // GPC blocks events even after grant.
+    setGpc(true);
+    recordUnderwritingClick({ type: "click", button: 0, target: link } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it("records rendered-in-view impressions once per booking, spot and site, waiting for consent, visibility, and loaded creative", () => {
+    const root = setupConsentedPage(`
+      <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
+      </aside>
+      <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
+      </aside>
+      <aside class="underwriting" hidden data-underwriting-booking="sponsor-2027" data-underwriting-spot="in-article" data-underwriting-site="spotlight">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor in-article" /></a>
+      </aside>
+    `);
+    const slots = [...document.querySelectorAll<HTMLElement>("aside[data-underwriting-booking]")];
+    const imgs = [...document.querySelectorAll<HTMLImageElement>("aside[data-underwriting-booking] img")];
+    const setImageLoaded = (img: HTMLImageElement, complete: boolean, naturalWidth: number) => {
+      Object.defineProperty(img, "complete", { configurable: true, value: complete });
+      Object.defineProperty(img, "naturalWidth", { configurable: true, value: naturalWidth });
+    };
+    for (const img of imgs) {
+      vi.spyOn(img, "getBoundingClientRect").mockReturnValue({
+        width: 300,
+        height: 250,
+        top: 0,
+        left: 0,
+        bottom: 250,
+        right: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    }
+    setImageLoaded(imgs[0], true, 300);
+    setImageLoaded(imgs[1], true, 300);
+    // Third creative starts unloaded (lazy image).
+    setImageLoaded(imgs[2], false, 0);
+
+    let ioCallback: IntersectionObserverCallback | undefined;
+    const unobserved: Element[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          ioCallback = callback;
+        }
+        observe = vi.fn();
+        unobserve = vi.fn((el: Element) => unobserved.push(el));
+        disconnect = vi.fn();
+      },
+    );
+
+    const gtag = vi.fn();
+    (window as TestWindow).gtag = gtag;
+    const stop = initUnderwritingImpressions();
+
+    // Partial visibility (< 0.5) does not record.
+    ioCallback?.(
+      [{ target: imgs[0], isIntersecting: true, intersectionRatio: 0.3 } as unknown as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    expect(gtag).not.toHaveBeenCalled();
+
+    // Full visibility before consent is remembered but not sent yet.
+    ioCallback?.(
+      [
+        { target: imgs[0], isIntersecting: true, intersectionRatio: 0.75 } as unknown as IntersectionObserverEntry,
+        { target: imgs[1], isIntersecting: true, intersectionRatio: 0.9 } as unknown as IntersectionObserverEntry,
+        { target: imgs[2], isIntersecting: true, intersectionRatio: 1 } as unknown as IntersectionObserverEntry,
+      ],
+      {} as IntersectionObserver,
+    );
+    expect(gtag).not.toHaveBeenCalled();
+
+    // Granting consent flushes visible non-hidden loaded creatives and deduplicates rail copies.
+    root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
+    const promotionCalls = gtag.mock.calls.filter((call) => call[0] === "event" && call[1] === "view_promotion");
+    expect(promotionCalls).toHaveLength(1);
+    expect(promotionCalls[0][2]).toEqual({
+      promotion_id: "sponsor-2027",
+      creative_slot: "rail",
+      creative_name: "njpbs",
+      items: [
+        {
+          item_id: "sponsor-2027",
+          promotion_id: "sponsor-2027",
+          creative_slot: "rail",
+          creative_name: "njpbs",
+        },
+      ],
+    });
+
+    // Unhiding the third slot while image has not loaded yet does not record.
+    slots[2].hidden = false;
+    ioCallback?.(
+      [{ target: imgs[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    expect(gtag.mock.calls.filter((call) => call[1] === "view_promotion")).toHaveLength(1);
+
+    // Broken image (complete=true, naturalWidth=0) does not record.
+    setImageLoaded(imgs[2], true, 0);
+    imgs[2].dispatchEvent(new Event("load"));
+    expect(gtag.mock.calls.filter((call) => call[1] === "view_promotion")).toHaveLength(1);
+
+    // Once image loads with non-zero naturalWidth, impression fires once.
+    setImageLoaded(imgs[2], true, 300);
+    ioCallback?.(
+      [{ target: imgs[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    const allViews = gtag.mock.calls.filter((call) => call[1] === "view_promotion");
+    expect(allViews).toHaveLength(2);
+    expect(allViews[1][2]).toMatchObject({
+      promotion_id: "sponsor-2027",
+      creative_slot: "in-article",
+      creative_name: "spotlight",
+    });
+
+    stop();
   });
 });

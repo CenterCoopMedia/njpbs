@@ -47,12 +47,20 @@ const { measurementId, activeCampaign = false } = Astro.props;
 </aside>
 
 <script>
-  import { initAnalyticsConsent, recordDonateClick } from "../lib/analytics-consent";
+  import {
+    initAnalyticsConsent,
+    initUnderwritingImpressions,
+    recordDonateClick,
+    recordUnderwritingClick,
+  } from "../lib/analytics-consent";
 
   const root = document.querySelector<HTMLElement>("[data-analytics-consent]");
   if (root) {
     initAnalyticsConsent(root);
+    initUnderwritingImpressions();
     document.addEventListener("click", recordDonateClick);
+    document.addEventListener("click", recordUnderwritingClick);
+    document.addEventListener("auxclick", recordUnderwritingClick);
   }
 </script>
 

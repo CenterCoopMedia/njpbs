@@ -11,7 +11,16 @@ import { HttpError } from "../src/lib/functions";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { eligibleNavDestinations } from "../src/lib/nav-destinations";
 import { canOpenAdminPath } from "../src/lib/route-memory";
-import { engagementPerUser, exportFilteredPages, exportRows, filterPages, insights, isPostPath, publicPageUrl } from "../src/components/analytics/analytics-model";
+import {
+  engagementPerUser,
+  exportFilteredPages,
+  exportRows,
+  exportUnderwritingProofOfPerformance,
+  filterPages,
+  insights,
+  isPostPath,
+  publicPageUrl,
+} from "../src/components/analytics/analytics-model";
 
 const getIdToken = vi.hoisted(() => vi.fn());
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken }) }));
@@ -246,4 +255,48 @@ it("exports raw metadata, safe links, and one CSV formula rule", () => {
   expect(String(filtered[1][4])).toContain("Public hosts");
   const all = exportRows(analyticsFixture);
   expect(all.some(row => row[5] === "Audience" && row[1] === "" && row[4] === "CURRENT audience, not historical")).toBe(true);
+  expect(all.some(row => row[5] === "Underwriting" && row[7] === "impressions")).toBe(true);
+});
+
+it("displays monthly underwriting proof of performance, filters by month/query, and exports CSV", async () => {
+  render(<AnalyticsSurface load={vi.fn().mockResolvedValue(report())} initialDays={30} />);
+  await screen.findByRole("heading", { name: "Your audience at a glance" });
+  fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
+  expect(screen.getByRole("heading", { name: "Underwriting proof of performance" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Export underwriting CSV" })).toBeEnabled();
+  const table = screen.getByRole("region", { name: "Monthly underwriting delivery by booking" });
+  expect(within(table).getAllByRole("row")).toHaveLength(4);
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Underwriting month" }), { target: { value: "2026-09" } });
+  expect(within(table).getAllByRole("row")).toHaveLength(3);
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter underwriting bookings" }), { target: { value: "In-article" } });
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+
+  const truncatedReport = structuredClone(analyticsFixture);
+  truncatedReport.ga4.data!.underwriting!.truncated = true;
+  truncatedReport.ga4.data!.notes.push("Google used sampled data in this report.");
+  const csvRows = exportUnderwritingProofOfPerformance(truncatedReport, [
+    { ...analyticsFixture.ga4.data!.underwriting!.rows[0], advertiser: "=HYPERLINK(1)" },
+    { ...analyticsFixture.ga4.data!.underwriting!.rows[1], impressions: 0, clicks: 2, clickThroughRate: null },
+  ]);
+  expect(csvRows[0].slice(0, 8)).toEqual(["Month", "Booking ID", "Advertiser", "Site", "Spot", "Impressions", "Clicks", "CTR"]);
+  expect(csvRows[1].slice(0, 8)).toEqual(["2026-09", "sponsor-2026", "=HYPERLINK(1)", "NJ Spotlight News", "Premium banner", 14200, 118, "0.83%"]);
+  expect(csvRows[2][7]).toBe("Unavailable");
+  expect(String(csvRows[1][12])).toContain("TRUNCATED");
+  expect(String(csvRows[1][12])).toContain("sampled data");
+  expect(analyticsCsv(csvRows)).toContain('"\'=HYPERLINK(1)"');
+});
+
+it("shows unavailable dashes instead of zeros in underwriting KPI cards when GA4 is unavailable", async () => {
+  const unavailable = {
+    ...report(),
+    ga4: { status: "unavailable" as const, data: null, message: "GA4 unavailable." },
+  };
+  render(<AnalyticsSurface load={vi.fn().mockResolvedValue(unavailable)} initialDays={30} />);
+  await screen.findByRole("heading", { name: "Your audience at a glance" });
+  fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
+  expect(screen.getByText("GA4 data is unavailable. Check the source notice above.")).toBeInTheDocument();
+  const values = [...document.querySelectorAll(".bw-metric .bw-value")].map((node) => node.textContent);
+  expect(values).toEqual(["—", "—", "—", "—"]);
 });

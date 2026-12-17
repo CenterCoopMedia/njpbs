@@ -6,6 +6,7 @@ const { fetchMailchimp } = require("./mailchimp-analytics");
 const { GoogleAuth } = require("google-auth-library");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { cmsOnRequest } = require("./lib/cms-edge");
+const { db } = require("./lib/firebase");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
 
 const { can } = require("./lib/rbac");
@@ -24,6 +25,8 @@ const CF_ZONE = defineString("CMS_ANALYTICS_CF_ZONE_ID", {
 const HOSTS = ["njpbs.org", "www.njpbs.org"];
 const CACHE_MS = 10 * 60 * 1000;
 const DAY_MS = 86400000;
+const UNDERWRITING_ROW_LIMIT = 500;
+const UNDERWRITING_LOOKBACK_MONTHS = 12;
 const METRICS = [
   "activeUsers",
   "newUsers",
@@ -153,7 +156,77 @@ function fillDaily(rows, start, end, keys) {
   return daily;
 }
 
-async function fetchGa4(days, now, config, fetchFn = fetch) {
+function underwritingStartDate(now) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date(now));
+  const year = Number(parts.find((part) => part.type === "year")?.value);
+  const month = Number(parts.find((part) => part.type === "month")?.value);
+  const start = new Date(Date.UTC(year, month - 1 - UNDERWRITING_LOOKBACK_MONTHS, 1));
+  return `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
+
+function underwritingRows(report, advertisers = new Map()) {
+  const expectedMetrics = ["itemsViewedInPromotion", "itemsClickedInPromotion"];
+  if (
+    !report ||
+    !Array.isArray(report.metricHeaders) ||
+    report.metricHeaders.length !== expectedMetrics.length ||
+    expectedMetrics.some((name, index) => report.metricHeaders[index]?.name !== name) ||
+    (report.rows !== undefined && !Array.isArray(report.rows))
+  ) {
+    throw new Error("Invalid underwriting analytics report");
+  }
+  const rows = [];
+  for (const row of report.rows || []) {
+    const rawMonth = String(row.dimensionValues?.[0]?.value ?? "");
+    const bookingId = String(row.dimensionValues?.[1]?.value ?? "").slice(0, 128);
+    const spot = String(row.dimensionValues?.[2]?.value ?? "(not set)").slice(0, 64);
+    const site = String(row.dimensionValues?.[3]?.value ?? "(not set)").slice(0, 64);
+    if (!/^\d{6}$/.test(rawMonth) || !bookingId || bookingId === "(not set)") continue;
+    const impressions = number(row.metricValues?.[0]?.value);
+    const clicks = number(row.metricValues?.[1]?.value);
+    const advertiser = advertisers.get(bookingId);
+    rows.push({
+      month: `${rawMonth.slice(0, 4)}-${rawMonth.slice(4, 6)}`,
+      bookingId,
+      ...(advertiser ? { advertiser } : {}),
+      spot,
+      site,
+      impressions,
+      clicks,
+      clickThroughRate: impressions > 0 ? clicks / impressions : null,
+    });
+  }
+  const truncated = Boolean(
+    (Number.isFinite(Number(report.rowCount)) && Number(report.rowCount) > (report.rows || []).length) ||
+    (report.rows || []).length >= UNDERWRITING_ROW_LIMIT,
+  );
+  return { rows, truncated };
+}
+
+async function loadUnderwritingAdvertisers() {
+  try {
+    const snapshot = await db.collection("cmsSettings").doc("public-underwriting").get();
+    if (!snapshot?.exists) return new Map();
+    const data = snapshot.data() || {};
+    const map = new Map();
+    const items = data.published?.values?.items;
+    if (!Array.isArray(items)) return map;
+    for (const item of items) {
+      if (typeof item?.id === "string" && typeof item?.advertiser === "string" && item.advertiser.trim()) {
+        map.set(item.id, item.advertiser.trim().slice(0, 120));
+      }
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Map()) {
   if (!/^\d+$/.test(config.propertyId)) throw new Error("Invalid analytics property");
   const token = await (config.getAccessToken || googleToken)();
   const filter = {
@@ -182,6 +255,7 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
       : {}),
     limit,
   });
+  /** @type {Array<Record<string, unknown>>} */
   const requests = [
     report(METRICS),
     report(METRICS, null, true),
@@ -213,6 +287,23 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
     },
   };
   requests.push(regionReport);
+  const underwritingStart = underwritingStartDate(now);
+  requests.push({
+    dateRanges: [{ startDate: underwritingStart, endDate: "yesterday" }],
+    dimensions: [
+      { name: "yearMonth" },
+      { name: "itemPromotionId" },
+      { name: "itemPromotionCreativeSlot" },
+      { name: "itemPromotionCreativeName" },
+    ],
+    metrics: [{ name: "itemsViewedInPromotion" }, { name: "itemsClickedInPromotion" }],
+    dimensionFilter: filter,
+    orderBys: [
+      { dimension: { dimensionName: "yearMonth" }, desc: true },
+      { metric: { metricName: "itemsViewedInPromotion" }, desc: true },
+    ],
+    limit: UNDERWRITING_ROW_LIMIT,
+  });
   // The batch API admits at most five reports per request.
   const requestBatches = [];
   for (let offset = 0; offset < requests.length; offset += 5) requestBatches.push(requests.slice(offset, offset + 5));
@@ -263,6 +354,15 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
   const firstActive = daily.find((row) => row.activeUsers > 0 || row.sessions > 0 || row.views > 0);
   if (firstActive && firstActive.date > dates.start)
     notes.push(`No traffic was reported before ${firstActive.date} in this range; those days are shown as zero.`);
+  const underwritingParsed = underwritingRows(reports[11], advertisers);
+  const underwritingNotes = [
+    "Consented GA4 view_promotion (50% in view) and select_promotion events on njpbs.org and www.njpbs.org.",
+    "Covers up to 12 prior calendar months plus the current month through yesterday, independent of the 7/30/90-day audience selector.",
+    "Visitors who decline analytics, send Global Privacy Control, or block Google Analytics are not counted; pages with video or children's content carry no underwriting.",
+  ];
+  if (underwritingParsed.truncated) {
+    underwritingNotes.push("GA4 returned the maximum underwriting rows for this range; older rows may be omitted.");
+  }
   return {
     period: { start: dates.start, end: dates.end, timezone },
     previousPeriod: {
@@ -282,6 +382,12 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
     sources: gaRows(reports[8], ["sessions", "engagedSessions"]),
     landingPages: gaRows(reports[9], ["sessions", "engagedSessions"]),
     regions: gaRows(reports[10], ["activeUsers"]),
+    underwriting: {
+      period: { start: underwritingStart, end: dates.end, timezone },
+      rows: underwritingParsed.rows,
+      truncated: underwritingParsed.truncated,
+      notes: underwritingNotes,
+    },
     notes,
   };
 }
@@ -464,7 +570,10 @@ function createCmsGetAnalyticsHandler(deps = {}) {
         const promise = Promise.all([
           source(
             config.ga4.propertyId,
-            () => (deps.fetchGa4Fn || fetchGa4)(body.days, now, config.ga4),
+            async () => {
+              const advertisers = await (deps.loadUnderwritingAdvertisersFn || loadUnderwritingAdvertisers)();
+              return (deps.fetchGa4Fn || fetchGa4)(body.days, now, config.ga4, fetch, advertisers);
+            },
             "Google Analytics",
           ),
           source(
@@ -514,4 +623,5 @@ module.exports = {
   fetchCloudflare,
   periods,
   requestJson,
+  underwritingStartDate,
 };
