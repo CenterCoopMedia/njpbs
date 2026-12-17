@@ -255,9 +255,6 @@
 .data-table tbody tr:focus-within {
   background: var(--color-brand-soft);
 }
-:where(.media-grid-item, .media-picker-option):focus-within {
-  outline-color: var(--color-focus);
-}
 
 /* Motion explains interaction without delaying navigation or moving editor focus targets. */
 .button {

@@ -37,7 +37,7 @@ import { FieldRenderer } from "../components/FieldRenderer";
 import { PostLeadMediaEditor } from "../components/PostLeadMediaEditor";
 import { PostLeadMediaReview } from "../components/PostLeadMediaReview";
 import { recommendedFieldWarning } from "../lib/field-validation";
-import type { MediaPickerLoader } from "../components/MediaPickerDialog";
+import type { MediaChooserLoader } from "../components/media/MediaChooserDialog";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
   AsyncActionButton,
@@ -191,7 +191,7 @@ export function PostTemplatesPage({
   canCreate?: boolean;
   media?: {
     mediaPickerUnavailable?: boolean;
-    loadMedia?: MediaPickerLoader;
+    loadMedia?: MediaChooserLoader;
     mediaCategories?: Parameters<typeof FieldRenderer>[0]["mediaCategories"];
   };
 }) {

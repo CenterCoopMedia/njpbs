@@ -19,7 +19,7 @@ import { instantToStationLocal, stationLocalToInstant } from "../../../packages/
 import { Button, Select, Textarea, TextInput } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
-import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
+import { MediaChooserDialog, type MediaChooserLoader } from "./media/MediaChooserDialog";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { StoryCreditsField } from "./StoryCreditsField";
@@ -103,7 +103,7 @@ interface FieldRendererProps {
   // purpose-built control. The headline level setting uses this path because its model
   // field is numeric while the shared descriptor catalog has no numeric field kind.
   control?: ReactNode;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   mediaCategories?: readonly MediaCategoryDefinition[];
   /** A controlled picker. `external`: the caller renders its own chooser and applies the choice. */
@@ -480,17 +480,24 @@ function AssetField({
         </div>
       </div>
       {pickerOpen && !assetPicker?.external ? (
-        <MediaPickerDialog
-          destination={field.label}
-          currentAssetId={assetId}
+        <MediaChooserDialog
+          open
+          title="Choose an image"
+          confirmLabel="Use this image"
+          types={["image"]}
+          description={`For ${field.label}.`}
+          currentId={assetId}
           loadMedia={loadMedia}
           categories={mediaCategories}
           onClose={() => setPickerOpen(false)}
-          onSelect={(asset) => {
-            setSelectedAsset(asset);
-            setPickerOpen(false);
-            if (onAssetSelect) onAssetSelect(asset);
-            else onChange(asset.id);
+          onChoose={(choice) => {
+            if (choice.type !== "video")
+              ((asset) => {
+                setSelectedAsset(asset);
+                setPickerOpen(false);
+                if (onAssetSelect) onAssetSelect(asset);
+                else onChange(asset.id);
+              })(choice.asset);
           }}
         />
       ) : null}
@@ -904,7 +911,7 @@ interface ListFieldProps {
   labelId: string;
   invalid: boolean;
   describedBy: string | undefined;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
 }
 

@@ -7,26 +7,25 @@ import { RecordForm, type RecordSaveReceipt } from "../src/components/RecordForm
 import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { HttpError } from "../src/lib/functions";
-import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import type { RichTextDoc } from "../../packages/content-core/src/content-model";
 import type {
   ListMediaResponse,
-  MediaAssetSummary,
   MediaCategoryDefinition,
 } from "../src/lib/functions";
 
-const editorShell: ShellData = {
+afterEach(cleanup);
+afterEach(() => localStorage.clear());
+afterEach(() => closeUploadDialog());
+
+const uploaderShell: ShellData = {
   principal: { id: "editor-1", grants: [{ role: "editor" }] },
-  user: { uid: "editor-1", email: "editor@example.org", displayName: "Editor" },
+  user: { uid: "", email: "editor@example.org", displayName: "Editor" },
   userDoc: null,
   signOut: () => {},
   getIdToken: async () => "id-token",
 };
-
-afterEach(cleanup);
-afterEach(() => closeUploadDialog());
-afterEach(() => localStorage.clear());
 
 const filledBio: RichTextDoc = {
   type: "doc",
@@ -1119,50 +1118,48 @@ describe("RecordForm", () => {
     await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ leadMedia: null })));
   });
 
-  it("selects an image uploaded from the Post social image picker without making a Post save request", async () => {
+  it("uploads from the Post lead media chooser without making a Post save request", async () => {
     const onSave = vi.fn(async (record) => ({ ...record, version: 2 }));
-    render(<ShellProvider value={editorShell}>
+    render(<ShellProvider value={uploaderShell}>
       <RecordForm kind="post" initial={{ title: "A Garden State update", date: "2026-08-13", tags: [] }}
         loadMedia={async () => pickerResult} mediaCategories={pickerCategories}
         onSave={onSave} canSave allowIncomplete />
     </ShellProvider>);
-    fireEvent.click(screen.getByRole("button", { name: "Social sharing" }));
-    fireEvent.click(screen.getByRole("button", { name: "Choose social image" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Upload image" }));
-    const request = uploadDialogRequest();
-    expect(request?.caller?.scope).toBe("image");
-    act(() =>
-      (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([pickerResult.records[0]!], { reused: [] }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose an image" })).toBeNull());
+    fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose lead image" }));
+    const picker = await screen.findByRole("dialog", { name: "Choose lead media" });
+    await within(picker).findByRole("button", { name: /^Garden State newsroom, image/ });
+    // Upload media hands off to the shell's shared upload dialog; the upload comes back selected.
+    fireEvent.click(within(picker).getByRole("button", { name: "Upload media" }));
+    const caller = uploadDialogRequest()?.caller;
+    expect(caller?.scope).toBe("image");
+    act(() => (caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded([pickerResult.records[0]!], { reused: [] }));
+    expect(within(picker).getByText("Selected: Garden State newsroom")).toBeTruthy();
+    fireEvent.click(within(picker).getByRole("button", { name: "Use as lead media" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose lead media" })).toBeNull());
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-      social: expect.objectContaining({ imageAssetId: "asset-garden" }),
+      leadMedia: expect.objectContaining({ kind: "image", data: expect.objectContaining({ assetId: "asset-garden" }) }),
     }));
   });
 
-  it("keeps a metadata picker choose-only when category permission denies upload", async () => {
-    render(
-      <RecordForm
-        kind="page"
-        initial={{ title: "About NJ PBS" }}
-        loadMedia={vi.fn(async () => pickerResult)}
-        mediaCategories={pickerCategories}
-        onSave={() => {}}
-        canSave
-      />,
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Choose social image" }),
-    );
-    await screen.findByRole("dialog", { name: "Choose an image" });
-
-    expect(
-      screen.queryByRole("button", { name: "Upload image" }),
-    ).not.toBeInTheDocument();
+  it("keeps the lead media chooser choose-only for a role without upload permission", async () => {
+    const contributorShell: ShellData = {
+      ...uploaderShell,
+      principal: { id: "contributor-1", grants: [{ role: "contributor" }] },
+    };
+    render(<ShellProvider value={contributorShell}>
+      <RecordForm kind="post" initial={{ title: "A Garden State update", date: "2026-08-13", tags: [] }}
+        loadMedia={async () => pickerResult} mediaCategories={pickerCategories}
+        onSave={() => {}} canSave allowIncomplete />
+    </ShellProvider>);
+    fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose lead image" }));
+    const picker = await screen.findByRole("dialog", { name: "Choose lead media" });
+    await within(picker).findByRole("button", { name: /^Garden State newsroom, image/ });
+    expect(within(picker).queryByRole("button", { name: "Upload media" })).toBeNull();
   });
 
   it("hydrates a saved post lead image from its exact media record", async () => {

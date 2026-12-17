@@ -56,10 +56,10 @@ export type MediaChooserLoader = (
 type Shell = ReturnType<typeof useOptionalShell>;
 const noToken = async () => null;
 const libraryQuery = (kind: LibraryKind): MediaListQuery => ({ ...DEFAULT_MEDIA_QUERY, kinds: [kind] });
-const TYPE_LABEL: Record<MediaChoiceType, { plural: string; one: string }> = {
-  image: { plural: "Images", one: "image" },
-  document: { plural: "PDFs", one: "PDF" },
-  video: { plural: "Videos", one: "video" },
+const TYPE_LABEL: Record<MediaChoiceType, { plural: string; one: string; pages: string }> = {
+  image: { plural: "Images", one: "image", pages: "Image pages" },
+  document: { plural: "PDFs", one: "PDF", pages: "PDF pages" },
+  video: { plural: "Videos", one: "video", pages: "Video pages" },
 };
 
 /** Why a video cannot be chosen yet, in plain words, or null when it can. */
@@ -158,7 +158,7 @@ function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: Library
     pager = (
       <MediaPaging
         mode="cursor"
-        label={`${TYPE_LABEL[kind].one} pages`}
+        label={TYPE_LABEL[kind].pages}
         page={cursors.page}
         isLastPage={!result.nextCursor}
         loading={updating}
@@ -171,14 +171,15 @@ function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: Library
     pager = (
       <MediaPaging
         mode="numbered"
-        label={`${TYPE_LABEL[kind].one} pages`}
+        label={TYPE_LABEL[kind].pages}
         page={result.page}
         pageCount={result.pageCount}
         loading={updating}
         onPage={(page) => setLocation((current) => ({ ...current, query: { ...current.query, page } }))}
       />
     );
-  return { location, setLocation, list, pager, restart: cursors.first, total: result?.total ?? null };
+  const hasMore = result?.paging === "cursor" && !!result.nextCursor;
+  return { location, setLocation, list, pager, hasMore, restart: cursors.first, total: result?.total ?? null };
 }
 
 function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
@@ -299,7 +300,8 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
     ) : null;
   const posters = new Map((page?.posters ?? []).map((poster) => [poster.assetId, poster.url]));
   const notReady = records.filter((video) => videoUnavailableReason(video)).length;
-  return { list, toolbar, pager, posters, notReady, restart: cursors.first, total: page?.total ?? null };
+  const hasMore = !!page?.hasMore;
+  return { list, toolbar, pager, posters, notReady, hasMore, restart: cursors.first, total: page?.total ?? null };
 }
 
 /** The card grid with one choice: a click, Enter or Space chooses; an unusable card cannot be chosen. */
@@ -311,6 +313,7 @@ function ChoiceGrid<T extends { id: string }>({
   unavailable,
   renderTile,
   pager,
+  hasMore,
   onRetry,
   onRestart,
 }: {
@@ -321,6 +324,8 @@ function ChoiceGrid<T extends { id: string }>({
   unavailable: (item: T) => string | null;
   renderTile: (item: T, tile: { tabbable: boolean; selected: boolean; choose: () => void }) => ReactNode;
   pager: ReactNode;
+  /** A search page can come back empty while later pages still hold matches. */
+  hasMore: boolean;
   onRetry: () => void;
   onRestart: () => void;
 }) {
@@ -349,7 +354,11 @@ function ChoiceGrid<T extends { id: string }>({
         </InlineMessage>
       ) : null}
       {load.records.length === 0 ? (
-        <EmptyState title={`No ${label.toLowerCase()} match`} />
+        hasMore ? (
+          <EmptyState title="Search continues" description={`Choose Next to check more ${label.toLowerCase()}.`} />
+        ) : (
+          <EmptyState title={`No ${label.toLowerCase()} match`} />
+        )
       ) : (
         <MediaGrid<T>
           className="media-chooser-grid"
@@ -606,6 +615,7 @@ function ChooserSession({
                   onChoose={(asset) => setChosen(asset ? { type: kind, asset } : null)}
                   unavailable={() => null}
                   pager={library.pager}
+                  hasMore={library.hasMore}
                   onRetry={library.list.retry}
                   onRestart={library.restart}
                   renderTile={(asset, tile) => (
@@ -627,6 +637,7 @@ function ChooserSession({
                   onChoose={(asset) => setChosen(asset ? { type: "video", asset } : null)}
                   unavailable={videoUnavailableReason}
                   pager={videos.pager}
+                  hasMore={videos.hasMore}
                   onRetry={videos.list.retry}
                   onRestart={videos.restart}
                   renderTile={(asset, tile) => {

@@ -16,9 +16,9 @@ import {
   type PageContent,
 } from "../src/components/EditorWorkspace";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
-import { PublicContentStatusProvider } from "../src/context/PublicContentStatusContext";
-import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import { ShellProvider } from "../src/routes/ShellContext";
+import { PublicContentStatusProvider } from "../src/context/PublicContentStatusContext";
 import type { AdminBlock } from "../src/lib/block-factory";
 import type {
   RecordKind,
@@ -49,6 +49,14 @@ afterEach(() => {
   cleanup();
   closeUploadDialog();
 });
+
+/** The chooser's Upload media opens the shell's shared upload dialog for images. */
+function expectImageUpload(button: HTMLElement) {
+  expect(button).toBeVisible();
+  fireEvent.click(button);
+  expect(uploadDialogRequest()?.caller?.scope).toBe("image");
+  closeUploadDialog();
+}
 
 // A deterministic id generator so the page editor does not depend on crypto.randomUUID.
 function counterIds() {
@@ -135,13 +143,6 @@ function deferred<T>() {
 // site-wide grants. Use that real boundary for general editor behavior and reserve the scoped
 // fixture for tests that deliberately prove an unsectioned resource is denied.
 const editor: Principal = { id: "e", grants: [{ role: "editor" }] };
-const editorShell: ShellData = {
-  principal: editor,
-  user: { uid: "e", email: "editor@example.org", displayName: "Editor" },
-  userDoc: null,
-  signOut: () => {},
-  getIdToken: async () => "id-token",
-};
 const scopedEditor: Principal = {
   id: "e",
   grants: [{ role: "editor", sections: ["news"] }],
@@ -1106,7 +1107,7 @@ describe("EditorWorkspace surfaces", () => {
     ));
   });
 
-  it("opens the shared image upload dialog from Page block and metadata image pickers", async () => {
+  it("offers the shared upload dialog in Page block and metadata image choosers", async () => {
     const loadMedia = vi.fn(async () => ({
       success: true as const,
       records: [],
@@ -1118,45 +1119,49 @@ describe("EditorWorkspace surfaces", () => {
       kindCounts: { image: 0, document: 0 },
     }));
     render(
-      <ShellProvider value={editorShell}>
-      <EditorWorkspace
-        principal={editor}
-        loadPage={async () => ({
-          blocks: [],
-          metadata: { title: "Home" },
-          version: 1,
-        })}
-        loadMedia={loadMedia}
-        mediaCategories={[
-          {
-            id: "newsroom",
-            label: "Newsroom",
-            description: "Newsroom media",
-            order: 10,
-            active: true,
-            reserved: false,
+      <ShellProvider value={{
+        principal: editor,
+        user: { uid: "", email: "editor@example.org", displayName: "Editor" },
+        userDoc: null,
+        signOut: () => {},
+        getIdToken: async () => "id-token",
+      }}>
+        <EditorWorkspace
+          principal={editor}
+          loadPage={async () => ({
+            blocks: [],
+            metadata: { title: "Home" },
             version: 1,
-            etag: '"media-category.bmV3c3Jvb20.1"',
-            canUpload: true,
-            canManage: false,
-            createdAt: null,
-            createdBy: null,
-            updatedAt: null,
-            updatedBy: null,
-          },
-        ]}
-        newId={counterIds()}
-      />
+          })}
+          loadMedia={loadMedia}
+          mediaCategories={[
+            {
+              id: "newsroom",
+              label: "Newsroom",
+              description: "Newsroom media",
+              order: 10,
+              active: true,
+              reserved: false,
+              version: 1,
+              etag: '"media-category.bmV3c3Jvb20.1"',
+              canUpload: true,
+              canManage: false,
+              createdAt: null,
+              createdBy: null,
+              updatedAt: null,
+              updatedBy: null,
+            },
+          ]}
+          newId={counterIds()}
+        />
       </ShellProvider>,
     );
 
     await screen.findByRole("button", { name: /^Add (?:block|content): position 1$/ });
     addBlock("image");
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Upload image" }));
-    expect(uploadDialogRequest()?.caller?.scope).toBe("image");
-    act(() => closeUploadDialog());
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expectImageUpload(await screen.findByRole("button", { name: "Upload media" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Choose an image" })).toBeNull(),
     );
@@ -1165,8 +1170,7 @@ describe("EditorWorkspace surfaces", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Choose social image" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Upload image" }));
-    expect(uploadDialogRequest()?.caller?.scope).toBe("image");
+    expectImageUpload(await screen.findByRole("button", { name: "Upload media" }));
   });
 
   it("does not claim page metadata was saved when metadata persistence is absent", async () => {

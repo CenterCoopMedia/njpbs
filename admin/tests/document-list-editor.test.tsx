@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DocumentListEditor } from "../src/components/DocumentListEditor";
-import { MediaPickerDialog } from "../src/components/MediaPickerDialog";
+import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
 import type { MediaAssetSummary, ListMediaResponse } from "../src/lib/functions";
 const block = { id: "list", type: "document_list" as const, order: 0, visible: true, data: { documents: [] } };
 const pdf: MediaAssetSummary = { id: "pdf-one", name: "Board notice.pdf", originalName: "Board notice.pdf", category: "news", categories: ["news"],
@@ -18,6 +18,7 @@ describe("PDF notice editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add PDF notice" }));
     expect(await screen.findByRole("heading", { name: "Choose a PDF" })).toBeVisible();
     fireEvent.click(await screen.findByRole("button", { name: /^Board notice\.pdf/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this PDF" }));
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     const item = onChange.mock.calls[0][0].documents[0];
     expect(item).toMatchObject({ title: "Board notice", assetId: pdf.id, publisher: "njpba" });
@@ -30,15 +31,16 @@ describe("PDF notice editor", () => {
     render(<DocumentListEditor block={{ ...block, data: { documents: [item] } }} loadMedia={loadMedia} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Change PDF for Existing notice" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Board notice\.pdf/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this PDF" }));
     expect(onChange.mock.calls[0][0].documents[0]).toEqual({ ...item, assetId: pdf.id });
   });
   it("prevents edits in the read-only preview", () => {
     render(<DocumentListEditor block={block} readOnly loadMedia={vi.fn()} onChange={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Add PDF notice" })).toBeDisabled();
   });
-  it("retains image-only requests for the existing image picker", async () => {
+  it("asks for images only when the chooser is for an image", async () => {
     const loadMedia = vi.fn(async () => response([]));
-    render(<MediaPickerDialog currentAssetId="" loadMedia={loadMedia} onClose={vi.fn()} onSelect={vi.fn()} />);
+    render(<MediaChooserDialog open title="Choose an image" confirmLabel="Use this image" types={["image"]} loadMedia={loadMedia} onClose={vi.fn()} onChoose={vi.fn()} />);
     await waitFor(() => expect(loadMedia).toHaveBeenCalledWith(expect.objectContaining({ kinds: ["image"] })));
     expect(screen.getByRole("heading", { name: "Choose an image" })).toBeVisible();
   });

@@ -26,7 +26,7 @@ import {
   type PublishSettingsRequest,
   type SaveSettingsRequest,
 } from "../lib/functions";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { FieldRenderer } from "./FieldRenderer";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
@@ -41,7 +41,7 @@ export interface NjDecidesSettingsTransport {
   load: () => Promise<GetSettingsResponse<NjDecidesValues>>;
   save: (request: SaveSettingsRequest<NjDecidesValues>) => Promise<MutateSettingsResponse<NjDecidesValues>>;
   publish: (request: PublishSettingsRequest) => Promise<MutateSettingsResponse<NjDecidesValues>>;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   mediaCategories?: readonly MediaCategoryDefinition[];
 }
@@ -502,7 +502,7 @@ export function NjDecidesSettings({
     };
   }, [loadMedia, mediaAttempt, savedAssetKey]);
 
-  const cachedLoadMedia = useCallback<MediaPickerLoader>(
+  const cachedLoadMedia = useCallback<MediaChooserLoader>(
     async (query, options) => {
       if (query.assetIds && query.assetIds.every((id) => resolvedAssetIds.has(id))) {
         return exactMediaResponse(

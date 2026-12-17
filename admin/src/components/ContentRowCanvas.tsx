@@ -32,7 +32,7 @@ import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { ComponentPhonePreview } from "./ComponentPhonePreview";
 import { BlockPreview } from "./BlockPreview";
 import { CustomHtmlEditing } from "./InlineBlockSurface";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 export { AddContent } from "./ContentPicker";
 import "./content-row-canvas.css";
 
@@ -55,7 +55,7 @@ interface ContentRowCanvasProps {
   blocks: AdminBlock[];
   palette: readonly BlockType[];
   readOnly?: boolean;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   showPageSeedAssets?: boolean;
   allowRows?: boolean;
   hideInsertionControls?: boolean;

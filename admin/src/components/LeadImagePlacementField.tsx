@@ -15,7 +15,7 @@ import {
 import { mediaPreviewUrl } from "../lib/media-image";
 import { FocalPointControl } from "./FocalPointControl";
 import { HomePreviewFrame } from "./HomePreviewFrame";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { leadCropSource, libraryPlacement, type LeadCropSource } from "../lib/media-focal-point";
 import { Button, Select } from "./ui/Primitives";
@@ -252,7 +252,7 @@ export function LeadImagePlacementField({
   assetId: string;
   value: unknown;
   onChange: (value: LeadImagePlacement | undefined) => void;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   title: string;
   summary: string;
   topics?: readonly string[];

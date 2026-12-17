@@ -4,7 +4,7 @@ import { AuthorAvatar } from "./ui/AuthorAvatar";
 import { AuthorPhotoField } from "./AuthorPhotoField";
 import { normalizeSocialLink, type AuthorPhotoRightsBasis } from "../../../packages/content-core/src/author-profiles";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import {
   AUTHOR_PLATFORMS,
   AUTHOR_PROFILE_LIMITS,
@@ -37,7 +37,7 @@ export interface AuthorProfileFieldsProps {
   ) => Promise<MediaAssetSummary>;
   /** Saves a newly uploaded photo immediately instead of leaving it unsaved. */
   onPhotoUploaded?: (value: AuthorPhotoFormValue) => Promise<void>;
-  loadPhotoMedia?: MediaPickerLoader;
+  loadPhotoMedia?: MediaChooserLoader;
   mediaCategories?: readonly MediaCategoryDefinition[];
   /** Whose profile this is, so the photo copy reads right on both surfaces. */
   photoSubject?: "self" | "other";

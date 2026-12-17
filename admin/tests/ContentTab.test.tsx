@@ -12,9 +12,9 @@ import {
 import { MemoryRouter } from "react-router";
 import type { ComponentProps } from "react";
 import { ContentTab as ProductionContentTab } from "../src/components/ContentTab";
-import { HttpError, type MediaAssetSummary } from "../src/lib/functions";
-import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { HttpError } from "../src/lib/functions";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import { ShellProvider } from "../src/routes/ShellContext";
 import type { PreviewSessionResult } from "../src/lib/staff-site";
 import { createBlock, type AdminBlock } from "../src/lib/block-factory";
 import { editorWorkRecoveryKey } from "../src/lib/editor-work-recovery";
@@ -215,13 +215,6 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
 // scoped-grant denial belongs in the dedicated access tests.
 const editor: Principal = { id: "e", grants: [{ role: "editor" }] };
 const siteWideEditor: Principal = { id: "e", grants: [{ role: "editor" }] };
-const editorShell: ShellData = {
-  principal: siteWideEditor,
-  user: { uid: "e", email: "editor@example.org", displayName: "Editor" },
-  userDoc: null,
-  signOut: () => {},
-  getIdToken: async () => "id-token",
-};
 const adminPrincipal: Principal = { id: "a", grants: [{ role: "admin" }] };
 const siteWideContributor: Principal = {
   id: "c",
@@ -2499,7 +2492,7 @@ describe("ContentTab records (cmsPosts)", () => {
     expect(functionsMocks.cmsListMedia).not.toHaveBeenCalled();
   });
 
-  it("selects a Post body image uploaded through the shared upload dialog without saving the Post", async () => {
+  it("offers the shared upload dialog from the Post body image chooser and selects the upload", async () => {
     const bodyImage: AdminBlock = {
       id: "image-1",
       type: "image",
@@ -2512,12 +2505,11 @@ describe("ContentTab records (cmsPosts)", () => {
         caption: "Unsaved caption",
       },
     };
-    const asset: MediaAssetSummary = {
+    const asset = {
       id: "asset-field-report",
       name: "Field report",
       originalName: "field-report.png",
       category: "news",
-      categories: ["news"],
       tags: [],
       description: null,
       altText: "A reporter interviewing a guest outdoors",
@@ -2556,15 +2548,22 @@ describe("ContentTab records (cmsPosts)", () => {
       categoryCounts: { news: 1 },
       kindCounts: { image: 1, document: 0 },
     });
+
     render(
-      <MemoryRouter>
-        <ShellProvider value={editorShell}>
+      <ShellProvider value={{
+        principal: siteWideEditor,
+        user: { uid: "", email: "editor@example.org", displayName: "Editor" },
+        userDoc: null,
+        signOut: () => {},
+        getIdToken: async () => "id-token",
+      }}>
+        <MemoryRouter>
           <ContentTab
             principal={siteWideEditor}
             surface={{ kind: "record", record: "post", id: "post-1" }}
           />
-        </ShellProvider>
-      </MemoryRouter>,
+        </MemoryRouter>
+      </ShellProvider>,
     );
 
     const imageRegion = await screen.findByRole(
@@ -2578,18 +2577,19 @@ describe("ContentTab records (cmsPosts)", () => {
     fireEvent.click(
       within(imageRegion).getByRole("button", { name: "Choose image" }),
     );
-    await screen.findByRole("button", { name: /^Field report/ });
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload image" }),
-    );
-    const request = uploadDialogRequest();
-    expect(request?.caller?.scope).toBe("image");
-    act(() =>
-      (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([asset], { reused: [] }),
-    );
+    await screen.findByRole("button", { name: /^Field report, image/ });
+    // The chooser hands the upload to the shell's shared upload dialog, which owns the
+    // authenticated upload; the uploaded image comes back selected.
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    const caller = uploadDialogRequest()?.caller;
+    expect(caller?.scope).toBe("image");
+    act(() => (caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded([asset], { reused: [] }));
+    expect(screen.getByText("Selected: Field report")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
 
     expect(await screen.findByDisplayValue("Field report")).toBeVisible();
     expect(screen.getByDisplayValue("Unsaved caption")).toBeVisible();
+    expect(functionsMocks.cmsUploadMedia).not.toHaveBeenCalled();
     expect(functionsMocks.cmsSaveContent).not.toHaveBeenCalled();
   });
 

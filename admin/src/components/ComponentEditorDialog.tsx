@@ -259,7 +259,8 @@ function ComponentEditorDialogContent({
     if (!dialog) return;
     if (open && !disabled && !dialog.closest("[inert]")) {
       if (!dialog.open) {
-        opener.current = focusOpener instanceof HTMLElement ? focusOpener : focusedElement();
+        // A dialog that was only hidden by an inert region keeps its first opener.
+        opener.current ??= focusOpener instanceof HTMLElement ? focusOpener : focusedElement();
         const target = document.getElementById(focusTargetId ?? (variant === "media" ? titleId : ""));
         if (variant === "media" && target && dialog.contains(target)) target.setAttribute("autofocus", "");
         dialog.showModal();
@@ -279,9 +280,11 @@ function ComponentEditorDialogContent({
         }
         if (innerFocus?.isConnected) innerFocus.focus({ preventScroll: true });
       }
-    } else if (dialog.open) {
-      dialog.close();
-      restoreFocus();
+    } else {
+      if (dialog.open) dialog.close();
+      // An open dialog inside an inert region (a history step hid its page) keeps its opener for when
+      // the page returns. Closing or disabling it hands focus back, even when it was hidden first.
+      if (!open || disabled) restoreFocus();
     }
   });
 

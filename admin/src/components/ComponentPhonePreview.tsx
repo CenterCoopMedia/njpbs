@@ -28,7 +28,7 @@ import { installApEmbedControls } from "../../../packages/content-core/src/ap-em
 import countyComparisonStyles from "../../../packages/content-core/src/county-comparison.css?inline";
 import townLookupStyles from "../../../packages/content-core/src/town-lookup.css?inline";
 import type { AdminBlock } from "../lib/block-factory";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { HomePreviewFrame } from "./HomePreviewFrame";
 import { HomeNewscastPreview } from "./HomeNewscastEditor";
 import { installHomeNewscastPlayers } from "../../../packages/content-core/src/home-newscast-player";
@@ -88,7 +88,7 @@ interface ComponentPhonePreviewProps {
   block: AdminBlock;
   blocks?: AdminBlock[];
   headingContext?: AdminBlock[];
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   showPageSeedAssets?: boolean;
   generatedHeadingLevel?: number;
   loadHomeSources?: (signal: AbortSignal) => Promise<HomeSourceSnapshot>;
@@ -258,7 +258,7 @@ function AuthoredComponentPhonePreview({
   const key = JSON.stringify([...new Set(source.flatMap(assetIds))].sort());
   const [resolved, setResolved] = useState<{
     key: string;
-    loader: MediaPickerLoader | undefined;
+    loader: MediaChooserLoader | undefined;
     seeds: boolean;
     assets: Record<string, ResolvedRenderAsset>;
   }>();

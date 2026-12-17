@@ -15,7 +15,7 @@ import { useRemovalNotice, useRemovalNoticeAvailable } from "../context/RemovalN
 import type { AdminBlock } from "../lib/block-factory";
 import type { EditorField } from "../../../packages/content-core/src/editor-admin";
 import type { MediaCategoryDefinition } from "../lib/functions";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { FieldRenderer } from "./FieldRenderer";
 import { ActionControl } from "./ui/ActionControl";
 import { Select, TextInput } from "./ui/Primitives";
@@ -62,7 +62,7 @@ export function ElectionResultsEditor({
   block: AdminBlock;
   readOnly?: boolean;
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   mediaCategories?: readonly MediaCategoryDefinition[];
 }) {

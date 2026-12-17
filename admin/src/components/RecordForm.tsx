@@ -53,7 +53,7 @@ import {
 import { fieldPathKey, hasFieldValue, readFieldValue, removeFieldValue, writeFieldValue } from "../lib/field-path";
 import { AsyncActionButton, Button, InlineMessage, Toolbar } from "./ui/Primitives";
 import { useWorkspaceActionsAvailable } from "./WorkspaceActions";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import type { BylineAuthorOption, MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { defaultStoryCredits, resolveStoryCredits } from "../../../packages/content-core/src/story-credits";
 import { hasExplicitPostTitle, normalizeBlankPostTitleOverrides } from "../lib/post-title-inheritance";
@@ -303,7 +303,7 @@ interface RecordFormProps {
     liveBlog: LiveBlogDraft,
     baseVersion: number,
   ) => Promise<void | { warnings?: string[]; publicationRequested?: boolean }>;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   mediaCategories?: readonly MediaCategoryDefinition[];
   onMediaPickerDirtyChange?: (dirty: boolean) => void;

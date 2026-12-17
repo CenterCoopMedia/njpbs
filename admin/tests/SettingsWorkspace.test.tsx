@@ -222,7 +222,7 @@ describe("Settings workspace state release gate", () => {
     }
   });
 
-  it("keeps a logo uploaded through the shared dialog within the retained brand host and exit guard", async () => {
+  it("keeps a logo uploaded from the chooser within the retained brand host and exit guard", async () => {
     const logo: MediaAssetSummary = {
       id: "asset-election-logo", name: "Election logo", originalName: "election.png", category: "general", categories: ["general"],
       tags: [], description: null, altText: "NJ Decides logo", license: "NJ PBS owned", credit: null, mimeType: "image/png",
@@ -237,10 +237,11 @@ describe("Settings workspace state release gate", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Choose custom logo" }));
     const picker = await screen.findByRole("dialog", { name: "Choose an image" });
     const host = picker.closest('[data-settings-section="nj-decides-brand"]');
-    fireEvent.click(within(picker).getByRole("button", { name: "Upload image" }));
+    fireEvent.click(within(picker).getByRole("button", { name: "Upload media" }));
     const request = uploadDialogRequest();
     expect(request?.caller?.scope).toBe("image");
     act(() => (request!.caller as { onUploaded: (assets: MediaAssetSummary[], result: { reused: never[] }) => void }).onUploaded([logo], { reused: [] }));
+    fireEvent.click(within(picker).getByRole("button", { name: "Use this image" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /NJ Decides brand.*Unsaved changes/ })).toBeInTheDocument());
     await act(async () => { await api.router.navigate("/admin/settings?section=public-homepage-banner"); });
     expect(host).toHaveAttribute("hidden");

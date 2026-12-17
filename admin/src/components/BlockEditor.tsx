@@ -81,7 +81,7 @@ import { AsyncActionButton, Button, EmptyState, InlineMessage, Toolbar } from ".
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { Icon } from "./ui/Icon";
 import { ActionControl } from "./ui/ActionControl";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { readLayoutDisclosure, writeLayoutDisclosure } from "../lib/layout-preferences";
 import { deferEditor } from "./DeferredEditor";
 import { WorkspaceActions, WorkspaceSecondaryActions } from "./WorkspaceActions";
@@ -196,7 +196,7 @@ interface BlockEditorProps {
   commandLabel?: string;
   // The authenticated image browser is injected by the workspace so this editor stays
   // independent of authentication and remains directly renderable in tests.
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
   mediaCategories?: readonly MediaCategoryDefinition[];
   onMediaPickerDirtyChange?: (dirty: boolean) => void;

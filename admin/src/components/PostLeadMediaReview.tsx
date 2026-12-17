@@ -3,7 +3,7 @@ import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-
 import { embedPlayer, xVideoLink } from "../../../packages/content-core/src/embed-player";
 import { safeHref } from "../../../packages/content-core/src/safe-href";
 import { mediaImageSources } from "../lib/media-image";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { VideoBlockEditor } from "./VideoBlockEditor";
 import "./PostLeadMediaReview.css";
@@ -17,7 +17,7 @@ export function PostLeadMediaReview({
   onMediaPickerDirtyChange,
 }: {
   record: Record<string, unknown>;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   template?: boolean;
   context?: "post" | "entry";
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
