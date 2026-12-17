@@ -12,6 +12,7 @@ const { parseFragment } = createRequire(new URL("../../functions/wordpress-archi
   "parse5",
 );
 const { isMintablePostSlug, postSlugCandidate } = require("../../functions/lib/post-slug-contract.js");
+const { visibleLayoutBlocks } = require("../../functions/lib/content-layout.js");
 
 const SKIPPED_HTML_TAGS = new Set([
   "script",
@@ -89,12 +90,15 @@ function richTextPlain(node, parts) {
   }
 }
 
-/** Extract normalized plain text from Boardwalk Post blocks. */
+/** Extract normalized plain text from visible Boardwalk Post blocks in render order. */
 export function blocksPlainText(blocks) {
   if (!Array.isArray(blocks)) return "";
+  const ordered = blocks
+    .filter((block) => block && typeof block === "object")
+    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
   const parts = [];
-  for (const block of blocks) {
-    if (!block || typeof block !== "object" || !block.data) continue;
+  for (const block of visibleLayoutBlocks(ordered)) {
+    if (!block.data) continue;
     if (block.type === "prose") {
       richTextPlain(block.data.content, parts);
     } else if (block.type === "image") {

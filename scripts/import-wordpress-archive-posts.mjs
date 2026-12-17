@@ -3,6 +3,7 @@
 // default; --apply writes. A rerun skips Posts it already created.
 
 import { createReadStream } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -23,6 +24,13 @@ import {
   preferredSlug,
 } from "./lib/wordpress-archive-posts.mjs";
 import postSlugContract from "../functions/lib/post-slug-contract.js";
+
+const require = createRequire(import.meta.url);
+const {
+  MediaUsageError,
+  collectWorkingMediaUsage,
+  prepareMediaUsageWrite,
+} = require("../functions/lib/media-usage.js");
 
 const RECORDS = "wordpressArchivePosts";
 const MEDIA_LOOKUP_BATCH = 200;
@@ -101,13 +109,14 @@ export async function loadRegisteredArchiveMedia(firestore, source, attachments)
         continue;
       }
       const assetId = snapshot.id;
+      const isImage = data.kind === "image" && typeof data.mimeType === "string" && data.mimeType.startsWith("image/");
       featuredMediaByPostId.set(row.postId, {
         assetId,
-        kind: data.kind,
+        kind: isImage ? "image" : data.kind,
         altText: typeof data.altText === "string" ? data.altText : "",
         description: typeof data.description === "string" ? data.description : "",
       });
-      if (data.kind === "image") {
+      if (isImage) {
         const url = normalizeMediaUrl(row.attachmentUrl);
         if (url && !ambiguousUrls.has(url)) {
           const existing = mediaByUrl.get(url);
@@ -163,12 +172,28 @@ async function commitDraft(firestore, story, context) {
     }
     const draft = archiveDraft(story, { ...context, slug, now: new Date().toISOString() });
     if (draft.error) return { action: "review", reason: draft.error };
+    let workingMediaUsageWrite;
+    try {
+      workingMediaUsageWrite = await prepareMediaUsageWrite({
+        firestore,
+        transaction: tx,
+        collection: "cmsPosts",
+        documentId: id,
+        state: "working",
+        sourceVersion: draft.post.version,
+        usage: collectWorkingMediaUsage({ collection: "cmsPosts", document: draft.post }),
+      });
+    } catch (error) {
+      if (error instanceof MediaUsageError) return { action: "review", reason: "media-usage-unavailable" };
+      throw error;
+    }
     const stamp = {
       timestamp: FieldValue.serverTimestamp(),
       at: draft.post.createdAt,
       source: "wordpress-archive-import",
     };
     tx.create(postRef, draft.post);
+    tx.set(workingMediaUsageWrite.ref, workingMediaUsageWrite.document);
     tx.create(recordRef, draft.record);
     tx.create(firestore.collection("cmsVersionHistory").doc(), {
       collection: "cmsPosts",
@@ -212,6 +237,12 @@ async function previewDraft(firestore, story, context) {
   const slug = preferredSlug(story);
   const draft = archiveDraft(story, { ...context, slug, now: new Date(0).toISOString() });
   if (draft.error) return { action: "review", reason: draft.error };
+  try {
+    collectWorkingMediaUsage({ collection: "cmsPosts", document: draft.post });
+  } catch (error) {
+    if (error instanceof MediaUsageError) return { action: "review", reason: "media-usage-unavailable" };
+    throw error;
+  }
   context.planned.set(id, draft.record);
   return {
     action: "create",

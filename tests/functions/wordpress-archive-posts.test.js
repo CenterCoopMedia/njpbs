@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { DEV_TARGETS } from "../../scripts/assert-dev-cms-targets.mjs";
 import { importArchivePosts, loadBylineMap } from "../../scripts/import-wordpress-archive-posts.mjs";
@@ -14,6 +15,9 @@ import {
 import { checkImportedSlug } from "../../scripts/lib/wordpress-archive-posts-verify.mjs";
 import { verifyArchivePosts } from "../../scripts/verify-wordpress-archive-posts.mjs";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
+
+const require = createRequire(import.meta.url);
+const { mediaProjection } = require("../../functions/lib/media-contract.js");
 
 const fixture = fileURLToPath(new URL("../fixtures/wordpress-archive/interchange.ndjson", import.meta.url));
 const firestore = isolatedFirestore("wordpress-archive-posts");
@@ -176,17 +180,44 @@ it("resolves unexported byline slugs from the byline map while keeping export pr
   expect(() => parseBylineMap(JSON.stringify({ "cap-a": "   " }))).toThrow(/non-empty/);
 });
 
-it("wires active registered archive media into body image blocks and draft leadMedia", async () => {
+function archiveImageRecord(assetId, revisionSha256, overrides = {}) {
+  return {
+    id: assetId,
+    name: "Train",
+    originalName: "train.jpg",
+    category: "general",
+    categories: ["general"],
+    tags: [],
+    description: "A train at the station.",
+    altText: "A train alongside a platform",
+    license: null,
+    credit: "Archive Photography",
+    mimeType: "image/jpeg",
+    kind: "image",
+    sizeBytes: 1234,
+    width: 800,
+    height: 600,
+    contentHash: "a".repeat(64),
+    storageKey: `general/${assetId}-${"a".repeat(64)}.jpg`,
+    url: `https://media.example.org/general/${assetId}-${"a".repeat(64)}.jpg`,
+    lifecycle: "active",
+    source: "upload",
+    version: 1,
+    createdAt: "2026-12-09T00:00:00.000Z",
+    createdBy: "system:wordpress-archive-media",
+    updatedAt: "2026-12-09T00:00:00.000Z",
+    updatedBy: "system:wordpress-archive-media",
+    archiveImport: { source: "example-news", postId: "63", revisionSha256 },
+    ...overrides,
+  };
+}
+
+it("wires active registered archive media into body image blocks, draft leadMedia, and working mediaUsage", async () => {
   const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
   const assetId = archiveMediaAssetId("example-news", "63");
-  await firestore.doc(`media_assets/${assetId}`).set({
-    id: assetId,
-    kind: "image",
-    lifecycle: "active",
-    altText: "A train alongside a platform",
-    description: "A train at the station.",
-    archiveImport: { source: "example-news", postId: "63", revisionSha256: attachment.revision.sha256 },
-  });
+  const mediaRecord = archiveImageRecord(assetId, attachment.revision.sha256);
+  await firestore.doc(`media_assets/${assetId}`).set(mediaRecord);
+  await firestore.doc(`media_assets_public/${assetId}`).set(mediaProjection(mediaRecord));
   const file = await changedFixture({
     html: '<p>Lead text.</p><p><img src="https://example.org/uploads/train.jpg" alt="Train photo"></p>',
   });
@@ -210,30 +241,48 @@ it("wires active registered archive media into body image blocks and draft leadM
     data: { assetId, alt: "Train photo" },
   });
   expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).data().leadMediaAssetId).toBe(assetId);
+  expect((await firestore.doc(`cmsPosts/${id}/mediaUsage/working`).get()).data()).toEqual({
+    state: "working",
+    sourceVersion: 1,
+    assetIds: [assetId],
+    occurrenceCount: 2,
+  });
 });
 
-it("ignores inactive, stale-revision, or foreign-source media_assets records during import", async () => {
+it("sends a draft to review when a registered image is unavailable at transaction commit time", async () => {
   const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
   const assetId = archiveMediaAssetId("example-news", "63");
-  await firestore.doc(`media_assets/${assetId}`).set({
-    id: assetId,
-    kind: "image",
-    lifecycle: "deleted",
-    altText: "Deleted photo",
-    archiveImport: { source: "example-news", postId: "63", revisionSha256: attachment.revision.sha256 },
+  const mediaRecord = archiveImageRecord(assetId, attachment.revision.sha256);
+  // Private asset exists without its public projection, so prepareMediaUsageWrite refuses it.
+  await firestore.doc(`media_assets/${assetId}`).set(mediaRecord);
+  await expect(importArchivePosts({ firestore, file: fixture, apply: true })).resolves.toMatchObject({
+    actions: { review: 1 },
+    reasons: { "media-usage-unavailable": 1 },
   });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
+  expect((await firestore.doc(`cmsPosts/${id}/mediaUsage/working`).get()).exists).toBe(false);
+});
+
+it("ignores inactive media_assets records during import", async () => {
+  const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
+  const assetId = archiveMediaAssetId("example-news", "63");
+  await firestore.doc(`media_assets/${assetId}`).set(
+    archiveImageRecord(assetId, attachment.revision.sha256, {
+      lifecycle: "deleted",
+      altText: "Deleted photo",
+    }),
+  );
   await importArchivePosts({ firestore, file: fixture, apply: true });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
+});
 
-  await firestore.doc(`cmsPosts/${id}`).delete();
-  await firestore.doc(`wordpressArchivePosts/${id}`).delete();
-  await firestore.doc(`media_assets/${assetId}`).set({
-    id: assetId,
-    kind: "image",
-    lifecycle: "active",
-    altText: "Stale revision photo",
-    archiveImport: { source: "example-news", postId: "63", revisionSha256: "0".repeat(64) },
-  });
+it("ignores stale-revision media_assets records during import", async () => {
+  const assetId = archiveMediaAssetId("example-news", "63");
+  await firestore.doc(`media_assets/${assetId}`).set(
+    archiveImageRecord(assetId, "0".repeat(64), {
+      altText: "Stale revision photo",
+    }),
+  );
   await importArchivePosts({ firestore, file: fixture, apply: true });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
 });
@@ -322,6 +371,41 @@ it("classifies manual_review body differences as known conversion gaps and catch
     permalink: 1,
     body: 1,
   });
+});
+
+it("fails body verification when blocks are hidden or reordered", async () => {
+  const file = await changedFixture({
+    html: '<p>First paragraph.</p><p>Second paragraph.</p>',
+  });
+  await importArchivePosts({ firestore, file, apply: true });
+  const stored = (await firestore.doc(`cmsPosts/${id}`).get()).data();
+  const [block] = stored.blocks;
+
+  // Hide the sole block: rendered body disappears and verification must fail.
+  await firestore.doc(`cmsPosts/${id}`).update({ blocks: [{ ...block, visible: false }] });
+  const hidden = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  expect(hidden.ok).toBe(false);
+  expect(hidden.sample.mismatchFields).toMatchObject({ body: 1 });
+
+  // Split into two visible prose blocks with reversed `order` values: render order flips.
+  const first = {
+    ...block,
+    id: "b-first",
+    order: 1,
+    visible: true,
+    data: { content: { type: "doc", content: [block.data.content.content[0]] } },
+  };
+  const second = {
+    ...block,
+    id: "b-second",
+    order: 0,
+    visible: true,
+    data: { content: { type: "doc", content: [block.data.content.content[1]] } },
+  };
+  await firestore.doc(`cmsPosts/${id}`).update({ blocks: [first, second] });
+  const reordered = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  expect(reordered.ok).toBe(false);
+  expect(reordered.sample.mismatchFields).toMatchObject({ body: 1 });
 });
 
 it("samples deterministically by seed across multiple imported posts", async () => {
