@@ -41,7 +41,6 @@ import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import "./CoverageLabelsSettings.css";
-import "./ui/SegmentedControl.css";
 import "./UnderwritingSettings.css";
 
 export { PUBLIC_UNDERWRITING_SETTINGS_ID };
@@ -674,20 +673,20 @@ function InArticlePlacement({
         <span className="underwriting-settings__size-label" id={`${idBase}-size`}>
           Image size
         </span>
-        <div className="ui-segmented" role="radiogroup" aria-labelledby={`${idBase}-size`} data-control-size="standard">
+        <div className="underwriting-settings__sizes" role="radiogroup" aria-labelledby={`${idBase}-size`}>
           {(Object.keys(UNDERWRITING_CREATIVE_SIZES) as UnderwritingCreativeSize[]).map((size) => {
             const { width, height } = UNDERWRITING_CREATIVE_SIZES[size];
             return (
-              <label className="ui-segmented-option" key={size}>
+              <label className="underwriting-settings__size-option" key={size}>
                 <input
-                  className="ui-segmented-input"
+                  className="underwriting-settings__size-input"
                   type="radio"
                   name={`${idBase}-size`}
                   value={size}
                   checked={current === size}
                   onChange={() => onSize(size)}
                 />
-                <span className="ui-segmented-face">
+                <span className="underwriting-settings__size-face">
                   <SizeShape width={width} height={height} />
                   <span>
                     {SIZE_NAMES[size]} {width}×{height}

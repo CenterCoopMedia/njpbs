@@ -37,13 +37,60 @@
 .underwriting-settings__size-label {
   font-weight: 600;
 }
-.underwriting-settings__size .ui-segmented {
+/* The size picker keeps its own styles: the shared segmented control CSS
+   belongs to the media chunk group, and importing it here links the settings
+   route to that chunk. */
+.underwriting-settings__sizes {
   display: flex;
   flex-wrap: wrap;
+  gap: 3px;
 }
-.underwriting-settings__size .ui-segmented-face {
-  padding-inline: var(--cms-space-3);
+.underwriting-settings__size-option {
+  position: relative;
+  display: grid;
+}
+.underwriting-settings__size-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.underwriting-settings__size-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cms-space-2);
+  min-height: var(--cms-control-standard-target);
+  padding: 0 var(--cms-space-3);
   border: 1px solid var(--color-border);
+  border-radius: var(--cms-radius-control);
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-control);
+  white-space: nowrap;
+  transition: background-color var(--cms-motion-fast) var(--cms-ease);
+}
+.underwriting-settings__size-input:checked + .underwriting-settings__size-face {
+  background: var(--cms-surface-selected);
+  color: var(--cms-brand);
+  font-weight: 700;
+  box-shadow: inset 0 -2px var(--cms-brand);
+}
+@media (hover: hover) {
+  .underwriting-settings__size-input:not(:checked):hover + .underwriting-settings__size-face {
+    background: var(--cms-action-quiet-hover);
+  }
+}
+.underwriting-settings__size-input:focus-visible + .underwriting-settings__size-face {
+  outline: var(--cms-focus-outline);
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  .underwriting-settings__size-input:checked + .underwriting-settings__size-face {
+    outline: 2px solid Highlight;
+  }
 }
 .underwriting-settings__shape {
   flex: none;
