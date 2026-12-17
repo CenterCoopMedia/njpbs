@@ -27,7 +27,7 @@ export interface AnalyticsUnderwritingRow {
   site: string;
   impressions: number;
   clicks: number;
-  clickThroughRate: number;
+  clickThroughRate: number | null;
 }
 export interface AnalyticsUnderwriting {
   period: AnalyticsPeriod;

@@ -244,7 +244,7 @@ describe("provider reports", () => {
                     { value: "banner" },
                     { value: "spotlight" },
                   ],
-                  metricValues: [{ value: "0" }, { value: "0" }],
+                  metricValues: [{ value: "0" }, { value: "3" }],
                 },
               ],
             };
@@ -282,8 +282,8 @@ describe("provider reports", () => {
         spot: "banner",
         site: "spotlight",
         impressions: 0,
-        clicks: 0,
-        clickThroughRate: 0,
+        clicks: 3,
+        clickThroughRate: null,
       },
     ]);
   });

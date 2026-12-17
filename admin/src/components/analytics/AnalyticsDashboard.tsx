@@ -1155,7 +1155,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
               underwritingSpotLabel(row.spot),
               count(row.impressions),
               count(row.clicks),
-              `${(row.clickThroughRate * 100).toFixed(2)}%`,
+              row.clickThroughRate === null ? "—" : `${(row.clickThroughRate * 100).toFixed(2)}%`,
             ])}
           />
         </Card>

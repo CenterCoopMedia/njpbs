@@ -371,12 +371,20 @@ export function exportRows(report: AnalyticsReport): CsvValue[][] {
       );
     ga.notes.forEach((note) => put("Notes", "", "note", note));
     if (ga.underwriting) {
-      const uwScope = `${hosts}; consented GA4 view_promotion (50% in view) and select_promotion; monthly proof of performance`;
+      const uwScope = underwritingExportScope(report, ga);
       ga.underwriting.rows.forEach((row) => {
         const item = `${row.month} | ${row.bookingId} | ${row.site} | ${row.spot}`;
         add("GA4", ga.underwriting!.period, uwScope, "Underwriting", item, "impressions", row.impressions);
         add("GA4", ga.underwriting!.period, uwScope, "Underwriting", item, "clicks", row.clicks);
-        add("GA4", ga.underwriting!.period, uwScope, "Underwriting", item, "clickThroughRate", row.clickThroughRate);
+        add(
+          "GA4",
+          ga.underwriting!.period,
+          uwScope,
+          "Underwriting",
+          item,
+          "clickThroughRate",
+          row.clickThroughRate ?? "Unavailable",
+        );
       });
     }
   }
@@ -540,13 +548,28 @@ export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[]): 
   ];
 }
 
+function underwritingExportScope(report: AnalyticsReport, audience: AnalyticsAudience | null): string {
+  const parts = [
+    `Public hosts: ${report.hosts.join(", ")}`,
+    "consented GA4 view_promotion (50% of loaded creative in view) and select_promotion",
+  ];
+  if (audience?.underwriting?.truncated) {
+    parts.push("TRUNCATED (GA4 row limit reached; older rows may be omitted)");
+  }
+  const qualityNotes = (audience?.notes ?? []).filter((note) =>
+    /privacy thresholds|other row|sampled data/i.test(note),
+  );
+  if (qualityNotes.length) parts.push(...qualityNotes);
+  return parts.join("; ");
+}
+
 export function exportUnderwritingProofOfPerformance(
   report: AnalyticsReport,
   rows: readonly AnalyticsUnderwritingRow[],
 ): CsvValue[][] {
   const audience = ready(report.ga4);
   const period = audience?.underwriting?.period ?? audience?.period;
-  const scope = `Public hosts: ${report.hosts.join(", ")}; consented GA4 view_promotion (50% in view) and select_promotion`;
+  const scope = underwritingExportScope(report, audience);
   return [
     [
       "Month",
@@ -572,7 +595,7 @@ export function exportUnderwritingProofOfPerformance(
       underwritingSpotLabel(row.spot),
       row.impressions,
       row.clicks,
-      `${(row.clickThroughRate * 100).toFixed(2)}%`,
+      row.clickThroughRate === null ? "Unavailable" : `${(row.clickThroughRate * 100).toFixed(2)}%`,
       "GA4",
       period?.start ?? "",
       period?.end ?? "",

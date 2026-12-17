@@ -474,15 +474,26 @@ describe("underwriting proof-of-performance analytics", () => {
     expect(gtag).not.toHaveBeenCalled();
   });
 
-  it("records rendered-in-view impressions once per booking, spot and site, waiting for consent and visibility", () => {
+  it("records rendered-in-view impressions once per booking, spot and site, waiting for consent, visibility, and loaded creative", () => {
     const root = setupConsentedPage(`
-      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs"></aside>
-      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs"></aside>
-      <aside class="underwriting" hidden data-underwriting-booking="njea-2027" data-underwriting-spot="in-article" data-underwriting-site="spotlight"></aside>
+      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA" /></a>
+      </aside>
+      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA" /></a>
+      </aside>
+      <aside class="underwriting" hidden data-underwriting-booking="njea-2027" data-underwriting-spot="in-article" data-underwriting-site="spotlight">
+        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA in-article" /></a>
+      </aside>
     `);
     const slots = [...document.querySelectorAll<HTMLElement>("aside[data-underwriting-booking]")];
-    for (const slot of slots) {
-      vi.spyOn(slot, "getBoundingClientRect").mockReturnValue({
+    const imgs = [...document.querySelectorAll<HTMLImageElement>("aside[data-underwriting-booking] img")];
+    const setImageLoaded = (img: HTMLImageElement, complete: boolean, naturalWidth: number) => {
+      Object.defineProperty(img, "complete", { configurable: true, value: complete });
+      Object.defineProperty(img, "naturalWidth", { configurable: true, value: naturalWidth });
+    };
+    for (const img of imgs) {
+      vi.spyOn(img, "getBoundingClientRect").mockReturnValue({
         width: 300,
         height: 250,
         top: 0,
@@ -494,6 +505,11 @@ describe("underwriting proof-of-performance analytics", () => {
         toJSON: () => ({}),
       });
     }
+    setImageLoaded(imgs[0], true, 300);
+    setImageLoaded(imgs[1], true, 300);
+    // Third creative starts unloaded (lazy image).
+    setImageLoaded(imgs[2], false, 0);
+
     let ioCallback: IntersectionObserverCallback | undefined;
     const unobserved: Element[] = [];
     vi.stubGlobal(
@@ -514,7 +530,7 @@ describe("underwriting proof-of-performance analytics", () => {
 
     // Partial visibility (< 0.5) does not record.
     ioCallback?.(
-      [{ target: slots[0], isIntersecting: true, intersectionRatio: 0.3 } as unknown as IntersectionObserverEntry],
+      [{ target: imgs[0], isIntersecting: true, intersectionRatio: 0.3 } as unknown as IntersectionObserverEntry],
       {} as IntersectionObserver,
     );
     expect(gtag).not.toHaveBeenCalled();
@@ -522,15 +538,15 @@ describe("underwriting proof-of-performance analytics", () => {
     // Full visibility before consent is remembered but not sent yet.
     ioCallback?.(
       [
-        { target: slots[0], isIntersecting: true, intersectionRatio: 0.75 } as unknown as IntersectionObserverEntry,
-        { target: slots[1], isIntersecting: true, intersectionRatio: 0.9 } as unknown as IntersectionObserverEntry,
-        { target: slots[2], isIntersecting: true, intersectionRatio: 1 } as unknown as IntersectionObserverEntry,
+        { target: imgs[0], isIntersecting: true, intersectionRatio: 0.75 } as unknown as IntersectionObserverEntry,
+        { target: imgs[1], isIntersecting: true, intersectionRatio: 0.9 } as unknown as IntersectionObserverEntry,
+        { target: imgs[2], isIntersecting: true, intersectionRatio: 1 } as unknown as IntersectionObserverEntry,
       ],
       {} as IntersectionObserver,
     );
     expect(gtag).not.toHaveBeenCalled();
 
-    // Granting consent flushes visible non-hidden slots and deduplicates rail copies.
+    // Granting consent flushes visible non-hidden loaded creatives and deduplicates rail copies.
     root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
     const promotionCalls = gtag.mock.calls.filter((call) => call[0] === "event" && call[1] === "view_promotion");
     expect(promotionCalls).toHaveLength(1);
@@ -548,28 +564,23 @@ describe("underwriting proof-of-performance analytics", () => {
       ],
     });
 
-    // Zero-dimension hidden/responsive slot does not record.
-    vi.spyOn(slots[2], "getBoundingClientRect").mockReturnValueOnce({
-      width: 0,
-      height: 0,
-      top: 0,
-      left: 0,
-      bottom: 0,
-      right: 0,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    });
+    // Unhiding the third slot while image has not loaded yet does not record.
     slots[2].hidden = false;
     ioCallback?.(
-      [{ target: slots[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
+      [{ target: imgs[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
       {} as IntersectionObserver,
     );
     expect(gtag.mock.calls.filter((call) => call[1] === "view_promotion")).toHaveLength(1);
 
-    // Once laid out with non-zero dimensions, it fires once.
+    // Broken image (complete=true, naturalWidth=0) does not record.
+    setImageLoaded(imgs[2], true, 0);
+    imgs[2].dispatchEvent(new Event("load"));
+    expect(gtag.mock.calls.filter((call) => call[1] === "view_promotion")).toHaveLength(1);
+
+    // Once image loads with non-zero naturalWidth, impression fires once.
+    setImageLoaded(imgs[2], true, 300);
     ioCallback?.(
-      [{ target: slots[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
+      [{ target: imgs[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
       {} as IntersectionObserver,
     );
     const allViews = gtag.mock.calls.filter((call) => call[1] === "view_promotion");

@@ -197,7 +197,7 @@ function underwritingRows(report, advertisers = new Map()) {
       site,
       impressions,
       clicks,
-      clickThroughRate: impressions > 0 ? clicks / impressions : 0,
+      clickThroughRate: impressions > 0 ? clicks / impressions : null,
     });
   }
   const truncated = Boolean(
@@ -213,12 +213,11 @@ async function loadUnderwritingAdvertisers() {
     if (!snapshot?.exists) return new Map();
     const data = snapshot.data() || {};
     const map = new Map();
-    for (const source of [data.published?.values?.items, data.values?.items]) {
-      if (!Array.isArray(source)) continue;
-      for (const item of source) {
-        if (typeof item?.id === "string" && typeof item?.advertiser === "string" && item.advertiser.trim()) {
-          map.set(item.id, item.advertiser.trim().slice(0, 120));
-        }
+    const items = data.published?.values?.items;
+    if (!Array.isArray(items)) return map;
+    for (const item of items) {
+      if (typeof item?.id === "string" && typeof item?.advertiser === "string" && item.advertiser.trim()) {
+        map.set(item.id, item.advertiser.trim().slice(0, 120));
       }
     }
     return map;

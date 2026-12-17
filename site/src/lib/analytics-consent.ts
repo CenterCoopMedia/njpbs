@@ -176,41 +176,47 @@ export function recordUnderwritingClick(event: MouseEvent, windowRef: AnalyticsW
 
 /**
  * Count rendered-in-view underwriting impressions once per booking, spot and site
- * per page view through the existing consented GA4 path. Requires at least half
- * of the rendered slot to intersect a visible viewport with non-zero layout box.
+ * per page view through the existing consented GA4 path. Measures the loaded
+ * creative image itself (at least half visible with non-zero layout box and
+ * naturalWidth > 0).
  */
 export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window): () => void {
   const documentRef = windowRef.document;
-  const slots = [...documentRef.querySelectorAll<HTMLElement>("aside[data-underwriting-booking]")];
-  if (!slots.length || typeof windowRef.IntersectionObserver !== "function") return () => {};
+  const images = [
+    ...documentRef.querySelectorAll<HTMLImageElement>("aside[data-underwriting-booking] a.underwriting__link img"),
+  ];
+  if (!images.length || typeof windowRef.IntersectionObserver !== "function") return () => {};
 
   const recorded = new Set<string>();
-  const inView = new Set<HTMLElement>();
+  const inView = new Set<HTMLImageElement>();
+  const loadListeners = new Map<HTMLImageElement, () => void>();
 
   let io: IntersectionObserver | null = null;
   const flush = (): void => {
     if (documentRef.visibilityState !== "visible" || !canTrackAnalytics(windowRef)) return;
-    for (const aside of [...inView]) {
+    for (const img of [...inView]) {
+      const aside = img.closest<HTMLElement>("aside[data-underwriting-booking]");
       const target = readUnderwritingTarget(aside);
       if (!target) continue;
-      const rect = aside.getBoundingClientRect();
+      const rect = img.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
+      if (!img.complete || img.naturalWidth <= 0) continue;
       const key = `${target.booking}|${target.spot}|${target.site}`;
       if (!recorded.has(key)) {
         recorded.add(key);
         trackEvent("view_promotion", underwritingPromotionParams(target.booking, target.spot, target.site), windowRef);
       }
-      inView.delete(aside);
-      io?.unobserve(aside);
+      inView.delete(img);
+      io?.unobserve(img);
     }
   };
 
   const observer = new windowRef.IntersectionObserver(
     (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) {
-        const element = entry.target as HTMLElement;
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.5) inView.add(element);
-        else inView.delete(element);
+        const img = entry.target as HTMLImageElement;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.5) inView.add(img);
+        else inView.delete(img);
       }
       flush();
     },
@@ -222,9 +228,22 @@ export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window)
   if (typeof windowRef.MutationObserver === "function") {
     mutationObserver = new windowRef.MutationObserver(() => flush());
   }
-  for (const slot of slots) {
-    observer.observe(slot);
-    mutationObserver?.observe(slot, { attributes: true, attributeFilter: ["hidden"] });
+  const observedAsides = new Set<HTMLElement>();
+  for (const img of images) {
+    observer.observe(img);
+    const aside = img.closest<HTMLElement>("aside[data-underwriting-booking]");
+    if (aside && !observedAsides.has(aside)) {
+      observedAsides.add(aside);
+      mutationObserver?.observe(aside, { attributes: true, attributeFilter: ["hidden"] });
+    }
+    if (!img.complete) {
+      const onLoad = () => {
+        loadListeners.delete(img);
+        flush();
+      };
+      loadListeners.set(img, onLoad);
+      img.addEventListener("load", onLoad, { once: true });
+    }
   }
 
   const onVisible = (): void => {
@@ -236,6 +255,8 @@ export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window)
   return () => {
     io?.disconnect();
     mutationObserver?.disconnect();
+    for (const [img, onLoad] of loadListeners) img.removeEventListener("load", onLoad);
+    loadListeners.clear();
     documentRef.removeEventListener("visibilitychange", onVisible);
     windowRef.removeEventListener(CONSENT_GRANTED_EVENT, flush);
   };
