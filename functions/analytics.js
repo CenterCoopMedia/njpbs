@@ -255,6 +255,7 @@ async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Ma
       : {}),
     limit,
   });
+  /** @type {Array<Record<string, unknown>>} */
   const requests = [
     report(METRICS),
     report(METRICS, null, true),

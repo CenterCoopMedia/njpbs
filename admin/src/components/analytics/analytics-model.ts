@@ -511,11 +511,11 @@ export function filterUnderwritingRows(
     );
 }
 
-export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[]): Metric[] {
-  const impressions = rows.reduce((sum, row) => sum + row.impressions, 0);
-  const clicks = rows.reduce((sum, row) => sum + row.clicks, 0);
-  const ctr = impressions > 0 ? clicks / impressions : null;
-  const bookings = new Set(rows.map((row) => row.bookingId)).size;
+export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[] | null): Metric[] {
+  const impressions = rows ? rows.reduce((sum, row) => sum + row.impressions, 0) : null;
+  const clicks = rows ? rows.reduce((sum, row) => sum + row.clicks, 0) : null;
+  const ctr = impressions !== null && clicks !== null && impressions > 0 ? clicks / impressions : null;
+  const bookings = rows ? new Set(rows.map((row) => row.bookingId)).size : null;
   return [
     {
       key: "uw-impressions",

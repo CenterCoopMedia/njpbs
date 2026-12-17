@@ -427,63 +427,70 @@ describe("underwriting proof-of-performance analytics", () => {
     return root;
   }
 
-  it("records select_promotion clicks only when consented, visible, and valid", () => {
+  it("records select_promotion clicks and middle-button auxclicks only when consented, visible, and valid", () => {
     const root = setupConsentedPage(`
-      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="in-article" data-underwriting-site="njpbs">
-        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA" /></a>
+      <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="in-article" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
       </aside>
       <aside class="underwriting" hidden data-underwriting-booking="future-2027" data-underwriting-spot="banner" data-underwriting-site="spotlight">
-        <a class="underwriting__link" href="https://example.org/"><img alt="Future" /></a>
+        <a class="underwriting__link" href="https://future.example.org/"><img alt="Future Sponsor" /></a>
       </aside>
     `);
     const gtag = vi.fn();
     (window as TestWindow).gtag = gtag;
-    const link = document.querySelector<HTMLAnchorElement>('[data-underwriting-booking="njea-2027"] a')!;
+    const link = document.querySelector<HTMLAnchorElement>('[data-underwriting-booking="sponsor-2027"] a')!;
     const hiddenLink = document.querySelector<HTMLAnchorElement>('[data-underwriting-booking="future-2027"] a')!;
 
     // Denied/unset consent produces zero events.
-    recordUnderwritingClick({ target: link } as unknown as MouseEvent);
+    recordUnderwritingClick({ type: "click", button: 0, target: link } as unknown as MouseEvent);
     expect(gtag).not.toHaveBeenCalled();
 
-    // Grant consent -> click sends select_promotion.
+    // Grant consent -> primary click sends select_promotion.
     root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
     gtag.mockClear();
-    recordUnderwritingClick({ target: link } as unknown as MouseEvent);
+    recordUnderwritingClick({ type: "click", button: 0, target: link } as unknown as MouseEvent);
     expect(gtag).toHaveBeenCalledWith("event", "select_promotion", {
-      promotion_id: "njea-2027",
+      promotion_id: "sponsor-2027",
       creative_slot: "in-article",
       creative_name: "njpbs",
       items: [
         {
-          item_id: "njea-2027",
-          promotion_id: "njea-2027",
+          item_id: "sponsor-2027",
+          promotion_id: "sponsor-2027",
           creative_slot: "in-article",
           creative_name: "njpbs",
         },
       ],
     });
 
+    // Middle-button auxclick sends select_promotion; right-button auxclick is ignored.
+    gtag.mockClear();
+    recordUnderwritingClick({ type: "auxclick", button: 2, target: link } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+    recordUnderwritingClick({ type: "auxclick", button: 1, target: link } as unknown as MouseEvent);
+    expect(gtag).toHaveBeenCalledTimes(1);
+
     // Hidden booking click is ignored.
     gtag.mockClear();
-    recordUnderwritingClick({ target: hiddenLink } as unknown as MouseEvent);
+    recordUnderwritingClick({ type: "click", button: 0, target: hiddenLink } as unknown as MouseEvent);
     expect(gtag).not.toHaveBeenCalled();
 
     // GPC blocks events even after grant.
     setGpc(true);
-    recordUnderwritingClick({ target: link } as unknown as MouseEvent);
+    recordUnderwritingClick({ type: "click", button: 0, target: link } as unknown as MouseEvent);
     expect(gtag).not.toHaveBeenCalled();
   });
 
   it("records rendered-in-view impressions once per booking, spot and site, waiting for consent, visibility, and loaded creative", () => {
     const root = setupConsentedPage(`
-      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
-        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA" /></a>
+      <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
       </aside>
-      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
-        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA" /></a>
+      <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
       </aside>
-      <aside class="underwriting" hidden data-underwriting-booking="njea-2027" data-underwriting-spot="in-article" data-underwriting-site="spotlight">
-        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA in-article" /></a>
+      <aside class="underwriting" hidden data-underwriting-booking="sponsor-2027" data-underwriting-spot="in-article" data-underwriting-site="spotlight">
+        <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor in-article" /></a>
       </aside>
     `);
     const slots = [...document.querySelectorAll<HTMLElement>("aside[data-underwriting-booking]")];
@@ -551,13 +558,13 @@ describe("underwriting proof-of-performance analytics", () => {
     const promotionCalls = gtag.mock.calls.filter((call) => call[0] === "event" && call[1] === "view_promotion");
     expect(promotionCalls).toHaveLength(1);
     expect(promotionCalls[0][2]).toEqual({
-      promotion_id: "njea-2027",
+      promotion_id: "sponsor-2027",
       creative_slot: "rail",
       creative_name: "njpbs",
       items: [
         {
-          item_id: "njea-2027",
-          promotion_id: "njea-2027",
+          item_id: "sponsor-2027",
+          promotion_id: "sponsor-2027",
           creative_slot: "rail",
           creative_name: "njpbs",
         },
@@ -586,7 +593,7 @@ describe("underwriting proof-of-performance analytics", () => {
     const allViews = gtag.mock.calls.filter((call) => call[1] === "view_promotion");
     expect(allViews).toHaveLength(2);
     expect(allViews[1][2]).toMatchObject({
-      promotion_id: "njea-2027",
+      promotion_id: "sponsor-2027",
       creative_slot: "in-article",
       creative_name: "spotlight",
     });

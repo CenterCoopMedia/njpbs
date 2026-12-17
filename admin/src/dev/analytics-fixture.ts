@@ -117,8 +117,8 @@ export const analyticsFixture: AnalyticsReport = {
         rows: [
           {
             month: "2026-09",
-            bookingId: "njea-2026",
-            advertiser: "NJEA",
+            bookingId: "sponsor-2026",
+            advertiser: "Example Sponsor",
             spot: "banner",
             site: "spotlight",
             impressions: 14200,
@@ -127,8 +127,8 @@ export const analyticsFixture: AnalyticsReport = {
           },
           {
             month: "2026-09",
-            bookingId: "njea-2026",
-            advertiser: "NJEA",
+            bookingId: "sponsor-2026",
+            advertiser: "Example Sponsor",
             spot: "in-article",
             site: "njpbs",
             impressions: 9850,
@@ -137,8 +137,8 @@ export const analyticsFixture: AnalyticsReport = {
           },
           {
             month: "2026-08",
-            bookingId: "njea-2026",
-            advertiser: "NJEA",
+            bookingId: "sponsor-2026",
+            advertiser: "Example Sponsor",
             spot: "rail",
             site: "njpbs",
             impressions: 18400,

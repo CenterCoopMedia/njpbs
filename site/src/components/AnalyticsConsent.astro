@@ -60,6 +60,7 @@ const { measurementId, activeCampaign = false } = Astro.props;
     initUnderwritingImpressions();
     document.addEventListener("click", recordDonateClick);
     document.addEventListener("click", recordUnderwritingClick);
+    document.addEventListener("auxclick", recordUnderwritingClick);
   }
 </script>
 

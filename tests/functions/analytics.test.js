@@ -222,7 +222,7 @@ describe("provider reports", () => {
                 {
                   dimensionValues: [
                     { value: "202609" },
-                    { value: "njea-2026" },
+                    { value: "sponsor-2026" },
                     { value: "in-article" },
                     { value: "njpbs" },
                   ],
@@ -257,7 +257,7 @@ describe("provider reports", () => {
         }),
       });
     });
-    const advertisers = new Map([["njea-2026", "NJEA"]]);
+    const advertisers = new Map([["sponsor-2026", "Example Sponsor"]]);
     const report = await fetchGa4(30, now, config.ga4, fetchFn, advertisers);
     expect(report.underwriting.period).toEqual({
       start: "2025-09-01",
@@ -268,8 +268,8 @@ describe("provider reports", () => {
     expect(report.underwriting.rows).toEqual([
       {
         month: "2026-09",
-        bookingId: "njea-2026",
-        advertiser: "NJEA",
+        bookingId: "sponsor-2026",
+        advertiser: "Example Sponsor",
         spot: "in-article",
         site: "njpbs",
         impressions: 1000,

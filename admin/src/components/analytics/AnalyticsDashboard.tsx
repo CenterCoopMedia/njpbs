@@ -1241,10 +1241,14 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
         },
       ];
     if (view === "underwriting") {
-      const uwRows = audience?.underwriting?.rows ?? [];
-      const activeMonth =
-        this.state.uwMonth && uwRows.some((row) => row.month === this.state.uwMonth) ? this.state.uwMonth : "";
-      metrics = underwritingMetrics(filterUnderwritingRows(uwRows, activeMonth, this.state.uwQuery));
+      const uwData = audience?.underwriting;
+      if (!uwData) {
+        metrics = underwritingMetrics(null);
+      } else {
+        const activeMonth =
+          this.state.uwMonth && uwData.rows.some((row) => row.month === this.state.uwMonth) ? this.state.uwMonth : "";
+        metrics = underwritingMetrics(filterUnderwritingRows(uwData.rows, activeMonth, this.state.uwQuery));
+      }
     }
     const selected = this.state.selected,
       selectedUrl = selected ? publicPageUrl(selected.name) : null;

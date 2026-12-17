@@ -281,9 +281,22 @@ it("displays monthly underwriting proof of performance, filters by month/query, 
     { ...analyticsFixture.ga4.data!.underwriting!.rows[1], impressions: 0, clicks: 2, clickThroughRate: null },
   ]);
   expect(csvRows[0].slice(0, 8)).toEqual(["Month", "Booking ID", "Advertiser", "Site", "Spot", "Impressions", "Clicks", "CTR"]);
-  expect(csvRows[1].slice(0, 8)).toEqual(["2026-09", "njea-2026", "=HYPERLINK(1)", "NJ Spotlight News", "Premium banner", 14200, 118, "0.83%"]);
+  expect(csvRows[1].slice(0, 8)).toEqual(["2026-09", "sponsor-2026", "=HYPERLINK(1)", "NJ Spotlight News", "Premium banner", 14200, 118, "0.83%"]);
   expect(csvRows[2][7]).toBe("Unavailable");
   expect(String(csvRows[1][12])).toContain("TRUNCATED");
   expect(String(csvRows[1][12])).toContain("sampled data");
   expect(analyticsCsv(csvRows)).toContain('"\'=HYPERLINK(1)"');
+});
+
+it("shows unavailable dashes instead of zeros in underwriting KPI cards when GA4 is unavailable", async () => {
+  const unavailable = {
+    ...report(),
+    ga4: { status: "unavailable" as const, data: null, message: "GA4 unavailable." },
+  };
+  render(<AnalyticsSurface load={vi.fn().mockResolvedValue(unavailable)} initialDays={30} />);
+  await screen.findByRole("heading", { name: "Your audience at a glance" });
+  fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
+  expect(screen.getByText("GA4 data is unavailable. Check the source notice above.")).toBeInTheDocument();
+  const values = [...document.querySelectorAll(".bw-metric .bw-value")].map((node) => node.textContent);
+  expect(values).toEqual(["—", "—", "—", "—"]);
 });

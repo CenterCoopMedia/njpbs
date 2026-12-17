@@ -167,6 +167,8 @@ function underwritingPromotionParams(booking: string, spot: string, site: string
 }
 
 export function recordUnderwritingClick(event: MouseEvent, windowRef: AnalyticsWindow = window): void {
+  if (event.type === "auxclick" && event.button !== 1) return;
+  if (event.type === "click" && typeof event.button === "number" && event.button !== 0) return;
   const anchor = (event.target as Element | null)?.closest?.("a.underwriting__link[href]") as HTMLAnchorElement | null;
   if (!anchor) return;
   const target = readUnderwritingTarget(anchor.closest<HTMLElement>("aside[data-underwriting-booking]"));
