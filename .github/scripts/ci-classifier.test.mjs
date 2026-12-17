@@ -349,6 +349,22 @@ describe("CI path classifier", () => {
     }
   });
 
+  it("routes root tests outside Policy to Firebase by default", () => {
+    for (const path of [
+      "tests/data-figure.test.ts",
+      "tests/live-blog-feed.test.ts",
+      "tests/no-build-page-worker.test.ts",
+      "tests/new-root-suite.test.mjs",
+    ]) {
+      assert.deepEqual(classifyPath(path), gates(false, false, false, true), path);
+      assert.equal(classifyChangedPaths([path]).classification, "exact");
+    }
+    assert.deepEqual(
+      classifyPath("tests/repository-identity.test.mjs"),
+      gates(false, false, false, false),
+    );
+  });
+
   it("routes storage rules, preview workers to Firebase", () => {
     for (const path of [
       "storage.rules",
@@ -1184,6 +1200,50 @@ describe("Admin reads of Site files", () => {
     // #854 changed only Admin; tests/functions/cms-public-contract.test.ts renders it.
     assert.equal(classifyChangedPaths(["admin/src/components/ui/Primitives.tsx"], { root: repositoryDirectory }).gates.firebase, true);
     assert.deepEqual(classifyChangedPaths(["docs/cms/plugins.md", "README.md"], { root: repositoryDirectory }).gates, gates(true, false, false, false));
+  });
+
+  it("selects Firebase for Site, Admin and doc files imported or read by root and workflow-named Firebase tests", () => {
+    const root = checkout({
+      ".github/workflows/firebase-ci.yml": "jobs:\n  test:\n    steps:\n      - run: node --test tests/scripts/sample.test.mjs\n",
+      "tests/sample.test.ts": 'import { helper } from "../site/src/lib/helper";\n' +
+        'import { client } from "../admin/src/lib/client";\n',
+      "site/src/lib/helper.ts": 'import { nested } from "./nested.js";\nexport const helper = nested;\n',
+      "site/src/lib/nested.ts": "export const nested = 1;\n",
+      "site/src/lib/unused.ts": "export const unused = 1;\n",
+      "admin/src/lib/client.ts": 'import { transport } from "./transport";\nexport const client = transport;\n',
+      "admin/src/lib/transport.ts": "export const transport = 1;\n",
+      "admin/src/lib/unused.ts": "export const unused = 1;\n",
+      "tests/scripts/sample.test.mjs": 'import { tool } from "../../site/scripts/tool.js";\n' +
+        'readFileSync(join(root, "docs/sample.md"), "utf8");\n',
+      "site/scripts/tool.ts": "export const tool = 1;\n",
+      "docs/sample.md": "# Sample\n",
+    });
+    for (const path of [
+      "site/src/lib/helper.ts",
+      "site/src/lib/nested.ts",
+      "site/scripts/tool.ts",
+      "admin/src/lib/client.ts",
+      "admin/src/lib/transport.ts",
+      "docs/sample.md",
+    ]) {
+      assert.equal(classifyPath(path).firebase, false, path);
+      assert.equal(classifyChangedPaths([path], { root }).gates.firebase, true, path);
+    }
+    assert.deepEqual(classifyChangedPaths(["site/src/lib/unused.ts"], { root }).gates, gates(false, true, false, false));
+    assert.deepEqual(classifyChangedPaths(["admin/src/lib/unused.ts"], { root }).gates, gates(false, false, true, false));
+  });
+
+  it("selects Firebase for real repository files imported by root and Firebase-named tests", () => {
+    for (const path of [
+      "site/tests/fixtures/hub-electricity.ts",
+      "site/tests/fixtures/live-blog.ts",
+      "site/src/data/schedule-fixture.json",
+      "admin/src/lib/schedule-source-snapshot.ts",
+      "docs/config/development-rendering.md",
+    ]) {
+      assert.equal(classifyPath(path).firebase, false, path);
+      assert.equal(classifyChangedPaths([path], { root: repositoryDirectory }).gates.firebase, true, path);
+    }
   });
 
   it("selects Admin for the Site files Admin reads in this checkout", () => {
