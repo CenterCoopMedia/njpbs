@@ -8,14 +8,18 @@ const MAX_UNDERWRITING_ITEMS = 50;
 // (media-usage.js), so the bookings say so first.
 const MAX_UNDERWRITING_CREATIVE_ASSETS = 100;
 const MAX_UNDERWRITING_EXCLUDED_TAGS = 20;
-const UNDERWRITING_SPOTS = ["banner", "rail"];
+const UNDERWRITING_SPOTS = ["banner", "rail", "in-article"];
 const UNDERWRITING_SITES = ["njpbs", "spotlight"];
 const UNDERWRITING_CREATIVE_SIZES = Object.freeze({
   billboard: Object.freeze({ width: 970, height: 250 }),
   mobile: Object.freeze({ width: 320, height: 100 }),
   rectangle: Object.freeze({ width: 300, height: 250 }),
 });
-const UNDERWRITING_SPOT_CREATIVES = Object.freeze({ banner: ["billboard"], rail: ["rectangle"] });
+const UNDERWRITING_SPOT_CREATIVES = Object.freeze({
+  banner: ["billboard"],
+  rail: ["rectangle"],
+  "in-article": ["rectangle"],
+});
 
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const only = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
@@ -99,7 +103,7 @@ function validateUnderwritingItems(value) {
     ids.add(item.id);
     if (!plainText(item.advertiser, 120)) return "Give each booking an advertiser name of at most 120 bytes.";
     if (!httpsHref(item.href)) return `${item.advertiser}: the link must be an https web address.`;
-    if (!subset(item.spots, UNDERWRITING_SPOTS)) return `${item.advertiser}: choose the banner, the rail, or both.`;
+    if (!subset(item.spots, UNDERWRITING_SPOTS)) return `${item.advertiser}: choose at least one spot.`;
     if (!subset(item.sites, UNDERWRITING_SITES))
       return `${item.advertiser}: choose NJ PBS, NJ Spotlight News, or both.`;
     if (!instant(item.startsAt) || !instant(item.endsAt) || Date.parse(item.startsAt) >= Date.parse(item.endsAt))
@@ -128,7 +132,8 @@ function validateUnderwritingItems(value) {
       const missing = UNDERWRITING_SPOT_CREATIVES[spot].find((size) => !object(item.creatives[size]));
       if (missing) {
         const { width, height } = UNDERWRITING_CREATIVE_SIZES[missing];
-        return `${item.advertiser}: add the ${width}x${height} image for the ${spot}.`;
+        const spotName = spot === "in-article" ? "in-article spot" : spot;
+        return `${item.advertiser}: add the ${width}x${height} image for the ${spotName}.`;
       }
     }
   }

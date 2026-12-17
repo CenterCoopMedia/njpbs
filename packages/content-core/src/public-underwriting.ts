@@ -1,3 +1,5 @@
+import { visibleLayoutBlocks } from "./content-layout.ts";
+import type { PageBlock } from "./content-model.ts";
 import { safeHref } from "./safe-href.ts";
 
 // Direct-sold underwriting placements. One published settings document holds
@@ -7,10 +9,13 @@ export const MAX_UNDERWRITING_EXCLUDED_TAGS = 20;
 // Saving refuses a settings document that uses more than 100 media assets
 // (functions/lib/media-usage.js), so the bookings say so first.
 export const MAX_UNDERWRITING_CREATIVE_ASSETS = 100;
-export const UNDERWRITING_SPOTS = ["banner", "rail"] as const;
+export const UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH = 3;
+export const UNDERWRITING_SPOTS = ["banner", "rail", "in-article"] as const;
 export const UNDERWRITING_SITES = ["njpbs", "spotlight"] as const;
 // The rate guide asks for one static creative per flight, so each spot needs
-// one image and scales it. The banner may add a phone image.
+// one image and scales it. The banner may add a phone image. In-article reuses
+// the 300x250 rectangle so one creative serves both rail and mid-article spots
+// and fits desktop and phone columns at 1:1.
 export const UNDERWRITING_CREATIVE_SIZES = Object.freeze({
   billboard: Object.freeze({ width: 970, height: 250 }),
   mobile: Object.freeze({ width: 320, height: 100 }),
@@ -19,10 +24,12 @@ export const UNDERWRITING_CREATIVE_SIZES = Object.freeze({
 export const UNDERWRITING_SPOT_CREATIVES = Object.freeze({
   banner: Object.freeze(["billboard"] as const),
   rail: Object.freeze(["rectangle"] as const),
+  "in-article": Object.freeze(["rectangle"] as const),
 });
 export const UNDERWRITING_OPTIONAL_CREATIVES = Object.freeze({
   banner: Object.freeze(["mobile"] as const),
   rail: Object.freeze([] as const),
+  "in-article": Object.freeze([] as const),
 });
 
 export type UnderwritingSpot = (typeof UNDERWRITING_SPOTS)[number];
@@ -138,7 +145,7 @@ export function validateUnderwritingItems(value: unknown): string | null {
     ids.add(item.id);
     if (!plainText(item.advertiser, 120)) return "Give each booking an advertiser name of at most 120 bytes.";
     if (!httpsHref(item.href)) return `${item.advertiser}: the link must be an https web address.`;
-    if (!subset(item.spots, UNDERWRITING_SPOTS)) return `${item.advertiser}: choose the banner, the rail, or both.`;
+    if (!subset(item.spots, UNDERWRITING_SPOTS)) return `${item.advertiser}: choose at least one spot.`;
     if (!subset(item.sites, UNDERWRITING_SITES))
       return `${item.advertiser}: choose NJ PBS, NJ Spotlight News, or both.`;
     if (!instant(item.startsAt) || !instant(item.endsAt) || Date.parse(item.startsAt) >= Date.parse(item.endsAt))
@@ -168,7 +175,8 @@ export function validateUnderwritingItems(value: unknown): string | null {
       const missing = UNDERWRITING_SPOT_CREATIVES[spot].find((size) => !object(creatives[size]));
       if (missing) {
         const { width, height } = UNDERWRITING_CREATIVE_SIZES[missing];
-        return `${item.advertiser}: add the ${width}x${height} image for the ${spot}.`;
+        const spotName = spot === "in-article" ? "in-article spot" : spot;
+        return `${item.advertiser}: add the ${width}x${height} image for the ${spotName}.`;
       }
     }
   }
@@ -211,4 +219,64 @@ export function underwritingSchedule(
 
 export function underwritingCreativeAssetIds(items: readonly UnderwritingItem[]): string[] {
   return [...new Set(items.flatMap((item) => Object.values(item.creatives).map((creative) => creative!.assetId)))];
+}
+
+/**
+ * Split story body blocks after the Nth visible prose paragraph (matching
+ * story-cta-rules.ts paragraph counting) so an in-article underwriting slot
+ * can render between the two halves. Stories with fewer than N paragraphs
+ * return `insertAt: null`. When the Nth paragraph sits inside a multi-column
+ * row, the split lands after that row so the row stays intact.
+ */
+export function splitBlocksAfterParagraph(
+  blocks: readonly PageBlock[],
+  afterParagraph = UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH,
+): { blocks: PageBlock[]; insertAt: number | null } {
+  if (!Number.isSafeInteger(afterParagraph) || afterParagraph < 1) {
+    return { blocks: [...blocks], insertAt: null };
+  }
+  const visibleIds = new Set(visibleLayoutBlocks(blocks).map((block) => block.id));
+  const ids = new Set(blocks.map((block) => block.id));
+  const uniqueId = (base: string) => {
+    let candidate = base;
+    while (ids.has(candidate)) candidate += "-uw";
+    ids.add(candidate);
+    return candidate;
+  };
+  let paragraphs = 0;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (block.type !== "prose" || !visibleIds.has(block.id)) continue;
+    const nodes = block.data.content.content;
+    for (let n = 0; n < nodes.length; n += 1) {
+      if (nodes[n].type !== "paragraph") continue;
+      paragraphs += 1;
+      if (paragraphs !== afterParagraph) continue;
+      if (block.layout?.rowId) {
+        let end = i;
+        while (end + 1 < blocks.length && blocks[end + 1].layout?.rowId === block.layout.rowId) end += 1;
+        return { blocks: [...blocks], insertAt: end + 1 };
+      }
+      const beforeNodes = nodes.slice(0, n + 1);
+      const afterNodes = nodes.slice(n + 1);
+      if (!afterNodes.length) {
+        return { blocks: [...blocks], insertAt: i + 1 };
+      }
+      const firstHalf: PageBlock = {
+        ...block,
+        data: { ...block.data, content: { ...block.data.content, content: beforeNodes } },
+      };
+      const secondHalf: PageBlock = {
+        ...block,
+        id: uniqueId(`${block.id}-uw-after`),
+        data: { ...block.data, content: { ...block.data.content, content: afterNodes } },
+      };
+      const next = [...blocks.slice(0, i), firstHalf, secondHalf, ...blocks.slice(i + 1)].map((item, order) => ({
+        ...item,
+        order,
+      }));
+      return { blocks: next, insertAt: i + 1 };
+    }
+  }
+  return { blocks: [...blocks], insertAt: null };
 }

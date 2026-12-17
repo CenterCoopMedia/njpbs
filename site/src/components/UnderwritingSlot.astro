@@ -72,12 +72,21 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
     display: none;
   }
 
-  .underwriting__label {
+  aside.underwriting .underwriting__label {
     margin: 0;
     color: var(--text-dim);
     font-size: 0.75rem;
     letter-spacing: 0.06em;
+    line-height: 1.4;
     text-transform: uppercase;
+  }
+
+  aside.underwriting a.underwriting__label {
+    color: var(--text-dim);
+  }
+
+  aside.underwriting a.underwriting__label:hover {
+    color: var(--text);
   }
 
   .underwriting__link {
@@ -91,10 +100,12 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
     outline-offset: 2px;
   }
 
-  .underwriting img {
+  aside.underwriting img {
     display: block;
     width: 100%;
     height: auto;
+    border-radius: 0;
+    background: transparent;
   }
 
   .underwriting--banner .underwriting__link {

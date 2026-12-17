@@ -23,7 +23,11 @@ interface UnderwritingPost {
 export async function postUnderwriting(
   locals: App.Locals,
   post: UnderwritingPost,
-): Promise<{ banner: UnderwritingPlacement[]; rail: UnderwritingPlacement[] }> {
+): Promise<{
+  banner: UnderwritingPlacement[];
+  rail: UnderwritingPlacement[];
+  inArticle: UnderwritingPlacement[];
+}> {
   const data = post.liveBlog ? undefined : await underwritingSettings(locals);
   const context = {
     site: post.spotlightNews || post.spotlightArchive ? ("spotlight" as const) : ("njpbs" as const),
@@ -32,5 +36,6 @@ export async function postUnderwriting(
   return {
     banner: underwritingPlacements(data, "banner", context),
     rail: underwritingPlacements(data, "rail", context),
+    inArticle: underwritingPlacements(data, "in-article", context),
   };
 }

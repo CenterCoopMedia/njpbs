@@ -49,6 +49,19 @@ describe("UnderwritingSettings", () => {
     await waitFor(() => expect((screen.getByLabelText("Keep off stories tagged") as HTMLInputElement).value).toBe("Saved tag"));
   });
 
+  it("lets staff choose the in-article spot and reuses the 300x250 image picker with rail", async () => {
+    const values = { label: "Underwriting", items: [booking] };
+    const save = vi.fn(async request => ({ ...loaded(request.values), changed: true, settings: { schemaVersion: 1, version: 4, values: request.values } }) as unknown as MutateSettingsResponse<PublicUnderwritingSettingsValues>);
+    render(<UnderwritingSettings load={async () => loaded(values)} save={save} publish={vi.fn()} />);
+    const inArticle = await screen.findByLabelText("In-article display (after paragraph 3)");
+    fireEvent.click(inArticle);
+    // Rail + in-article share one 300x250 creative picker.
+    expect(screen.getAllByText(/300x250 image/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0].values.items[0].spots).toEqual(["rail", "in-article"]);
+  });
+
   it("blocks saving while a date is unfinished or cleared", async () => {
     render(<UnderwritingSettings load={async () => loaded({ label: "Underwriting", items: [booking] })} save={vi.fn()} publish={vi.fn()} />);
     const end = await screen.findByLabelText(/^End date and time/) as HTMLInputElement;

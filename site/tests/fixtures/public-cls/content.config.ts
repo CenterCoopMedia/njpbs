@@ -21,8 +21,8 @@ const underwriting: UnderwritingBuildData = {
     ...booking,
     advertiser: "Fixture sponsor",
     href: "https://example.org/",
-    spots: ["banner", "rail"],
-    sites: ["njpbs"],
+    spots: ["banner", "rail", "in-article"],
+    sites: ["njpbs", "spotlight"],
     paused: false,
     excludedTags: [],
     creatives: {
@@ -46,8 +46,35 @@ function collection(name: string, rows: { id: string; data: object }[]) {
   });
 }
 
+const paragraph = (text: string) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text }] });
+const fourParagraphBlocks = [
+  {
+    id: "body",
+    type: "prose" as const,
+    visible: true,
+    order: 0,
+    data: {
+      content: {
+        type: "doc" as const,
+        content: [
+          paragraph("First reporting paragraph introduces the New Jersey story."),
+          paragraph("Second reporting paragraph adds regional background and context."),
+          paragraph("Third reporting paragraph precedes the in-article underwriting slot."),
+          paragraph("Fourth reporting paragraph follows the in-article underwriting slot."),
+        ],
+      },
+    },
+  },
+];
+
 const posts = [
-  { ...post, categories: ["News"], tags: ["Education"], credits: [{ name: "NJ PBS staff" }] },
+  {
+    ...post,
+    blocks: fourParagraphBlocks,
+    categories: ["News"],
+    tags: ["Education"],
+    credits: [{ name: "NJ PBS staff" }],
+  },
   {
     ...post,
     postId: "cls-second-post",
@@ -60,6 +87,7 @@ const posts = [
   },
   {
     ...post,
+    blocks: fourParagraphBlocks,
     postId: "cls-spotlight-post",
     slug: "spotlight-community-reporting",
     previousSlugs: [],

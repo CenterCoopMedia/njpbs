@@ -102,7 +102,13 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     )}
 
     <div class="special-report__story">
-      <PostBlockList entry={entry} className="special-report__body" presentation="special-report" chapters={chapters} />
+      <PostBlockList
+        entry={entry}
+        className="special-report__body"
+        presentation="special-report"
+        chapters={chapters}
+        inArticleUnderwriting={underwriting.inArticle}
+      />
 
       <UnderwritingSlot placements={underwriting.rail} variant="inline" />
       <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />

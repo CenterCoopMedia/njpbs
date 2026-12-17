@@ -83,7 +83,12 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 
   <div class="multimedia-feature__story">
-    <PostBlockList entry={entry} className="multimedia-feature__body" presentation="multimedia" />
+    <PostBlockList
+      entry={entry}
+      className="multimedia-feature__body"
+      presentation="multimedia"
+      inArticleUnderwriting={underwriting.inArticle}
+    />
 
     <UnderwritingSlot placements={underwriting.rail} variant="inline" />
     <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />

@@ -149,7 +149,13 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     )}
 
     <div class="interactive-data__story">
-      <PostBlockList entry={entry} className="interactive-data__body" presentation="interactive" chapters={chapters} />
+      <PostBlockList
+        entry={entry}
+        className="interactive-data__body"
+        presentation="interactive"
+        chapters={chapters}
+        inArticleUnderwriting={underwriting.inArticle}
+      />
       <UnderwritingSlot placements={underwriting.rail} variant="inline" />
       <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
     </div>
