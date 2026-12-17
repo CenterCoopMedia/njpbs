@@ -102,6 +102,11 @@ const ADMIN_PATHS = new Set([
   "scripts/admin-status-manifest.mjs",
 ]);
 
+// Every root tests/*.test.{ts,mjs,js} file outside SOURCE_POLICY_PATHS runs in
+// Firebase CI (either a named step or `npm run test:root`, matching
+// scripts/run-root-tests.mjs).
+const ROOT_FIREBASE_TEST = /^tests\/[\w.-]+\.test\.(?:ts|mjs|js)$/;
+
 const SITE_FIREBASE_PATHS = new Set([
   // Site workflow policy tests read the Firestore indexes.
   "firestore.indexes.json",
@@ -326,8 +331,7 @@ export function classifyPath(value) {
     path.startsWith("tests/rules/") ||
     path.startsWith("tests/helpers/") ||
     path.startsWith("tests/setup/") ||
-    path === "tests/public-worker.test.ts" ||
-    path === "tests/preview-worker.test.ts"
+    ROOT_FIREBASE_TEST.test(path)
   ) {
     return mergeSelections(result, selected("firebase"));
   }
@@ -398,9 +402,20 @@ const READ_SOURCE = /\.(?:[cm]?[jt]sx?|css|html|astro)$/;
 const UNSCANNED_DIRECTORIES = new Set(["node_modules", "dist", "coverage", "test-results", "playwright-report"]);
 const PATH_LITERAL = /["'`(]\s*((?:\.\.?\/|[\w-]+\/)[^"'`)\s]*)/g;
 const MODULE_SUFFIXES = ["", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".cjs", "/index.ts", "/index.js"];
+const TS_EXTENSION_FALLBACK = {
+  ".js": [".ts", ".tsx"],
+  ".mjs": [".mts"],
+  ".cjs": [".cts"],
+};
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 // Whole-line comments name paths in prose; they are not reads.
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*).*$/gm;
+const CONSUMER_WORKFLOW_FILES = [
+  ".github/workflows/admin-ci.yml",
+  ".github/workflows/firebase-ci.yml",
+];
+const YAML_COMMENT = /(?:^|\s)#.*$/gm;
+const WORKFLOW_TEST_PATH = /\b((?:[\w-]+\/)+[\w.-]+\.(?:test|spec)\.[cm]?[jt]sx?)\b/g;
 
 function sourceFiles(root) {
   const files = [];
@@ -428,7 +443,39 @@ function existingRead(root, target) {
       if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
     }
   }
+  const jsExtension = /\.[cm]?js$/.exec(target);
+  if (jsExtension) {
+    const stem = target.slice(0, -jsExtension[0].length);
+    for (const suffix of TS_EXTENSION_FALLBACK[jsExtension[0]]) {
+      try {
+        if (statSync(join(root, stem + suffix)).isFile()) return stem + suffix;
+      } catch (error) {
+        if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      }
+    }
+  }
   return null;
+}
+
+function workflowTestGates(root) {
+  const map = new Map();
+  for (const workflow of CONSUMER_WORKFLOW_FILES) {
+    const selection = classifyWorkflow(workflow);
+    if (!selection) continue;
+    let text;
+    try {
+      text = readFileSync(join(root, workflow), "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    for (const [, path] of text.replace(YAML_COMMENT, "").matchAll(WORKFLOW_TEST_PATH)) {
+      if (existingRead(root, path) !== path) continue;
+      if (!map.has(path)) map.set(path, selected());
+      mergeSelections(map.get(path), selection);
+    }
+  }
+  return map;
 }
 
 /**
@@ -476,7 +523,7 @@ function readGraph(root) {
       }
     }
   }
-  return { imports, named, prefixes };
+  return { imports, named, prefixes, workflowTests: workflowTestGates(root) };
 }
 
 
@@ -490,9 +537,12 @@ function readerGates(graph, paths) {
     if (counted.has(reader)) return;
     counted.add(reader);
     // A reader with no narrow classification is not filtered on its own, so
-    // it adds no gate; the files that import it still do.
+    // it adds no gate; the files that import it still do. A test file named
+    // directly in a consumer CI workflow still contributes that workflow's gate.
     const readerSelection = classifyPath(reader);
     if (readerSelection) mergeSelections(gates, readerSelection);
+    const workflowSelection = graph.workflowTests.get(reader);
+    if (workflowSelection) mergeSelections(gates, workflowSelection);
   };
   // Every reader of a changed path counts. A file reached through imports has
   // unchanged text, so only its importers count, and only an imported non-test
