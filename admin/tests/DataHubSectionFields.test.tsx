@@ -18,10 +18,10 @@ it("uses the reviewed section copy and figure values without copying them into a
     const source = dataHubSectionSource(id);
     expect(source.introduction).toBeTruthy(); expect(source.display).toBeTruthy(); expect(source.period).toBeTruthy(); expect(source.checked).toBeTruthy();
   }
-  expect(dataHubSectionSource("unemployment")).toMatchObject({ heading: "Unemployment rate", display: "4.2%", period: "October 2026", checked: "2026-11-19" });
+  expect(dataHubSectionSource("unemployment")).toMatchObject({ heading: "Unemployment rate", display: "4.1%", period: "November 2026", checked: "2026-12-17" });
   expect(dataHubSectionSource("featured").benchmarks).toEqual([
-    { label: "Statewide net change", display: "−900 jobs", period: "October 2026 · seasonally adjusted" },
-    { label: "Private education and health services", display: "+5,900 jobs", period: "October 2026 · seasonally adjusted" },
+    { label: "Statewide net change", display: "−2,700 jobs", period: "November 2026 · seasonally adjusted" },
+    { label: "Financial activities", display: "−2,300 jobs", period: "November 2026 · seasonally adjusted" },
   ]);
   const changed = vi.fn();
   function Fields() {
@@ -31,7 +31,7 @@ it("uses the reviewed section copy and figure values without copying them into a
   render(<Fields />);
   expect(screen.getByRole("textbox", { name: "Heading" })).toHaveValue("");
   expect(screen.getByRole("textbox", { name: "Heading" })).toHaveAttribute("placeholder", "Unemployment rate");
-  expect(screen.getByRole("textbox", { name: "Introduction" })).toHaveAttribute("placeholder", "Share of the New Jersey labor force unemployed in October 2026, seasonally adjusted.");
+  expect(screen.getByRole("textbox", { name: "Introduction" })).toHaveAttribute("placeholder", "Share of the New Jersey labor force unemployed in November 2026, seasonally adjusted.");
   expect(changed).not.toHaveBeenCalled();
   fireEvent.change(screen.getByRole("textbox", { name: "Heading" }), { target: { value: "Employment context" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Heading" }), { target: { value: "" } });
@@ -49,14 +49,14 @@ it("inherits compiled heading and introduction for whitespace-only overrides", (
   render(<DataHubSectionPreview level={2} data={{ sectionId: "unemployment", heading: "  ", introduction: "\n " }} />);
   expect(outlineSummary({ ...createBlock("data_hub_section", "blank"), data: { sectionId: "unemployment", heading: "  ", introduction: "" } })).toBe("Unemployment");
   expect(screen.getByRole("heading", { name: "Unemployment rate" })).toBeInTheDocument();
-  expect(screen.getByText("Share of the New Jersey labor force unemployed in October 2026, seasonally adjusted.")).toBeInTheDocument();
+  expect(screen.getByText("Share of the New Jersey labor force unemployed in November 2026, seasonally adjusted.")).toBeInTheDocument();
 });
 
 it("previews staff text beside compiled values as inert text", () => {
   const { container } = render(<DataHubSectionPreview level={2} data={{ sectionId: "unemployment", heading: "<img src=x onerror=alert(1)>", introduction: "Staff context" }} />);
   expect(screen.getByRole("heading", { name: "<img src=x onerror=alert(1)>" })).toBeInTheDocument();
   expect(screen.getByText("Staff context")).toBeInTheDocument();
-  expect(screen.getByText("4.2%")).toBeInTheDocument();
-  expect(screen.getByText(/October 2026/)).toBeInTheDocument();
+  expect(screen.getByText("4.1%")).toBeInTheDocument();
+  expect(screen.getByText(/November 2026/)).toBeInTheDocument();
   expect(container.querySelector("img")).toBeNull();
 });
