@@ -203,6 +203,44 @@ describe("upload dialog", () => {
     expect(screen.getByRole("button", { name: /Start upload \(2 files\)/ })).toBeEnabled();
   });
 
+  it("says nothing about another tab while this tab's video lock request is only pending", async () => {
+    const request = installTestLockManager();
+    const grant = request.getMockImplementation()!;
+    let own = () => {};
+    const owned = new Promise<void>((resolve) => (own = resolve));
+    request.mockImplementation((name, options, callback) =>
+      grant(name, options, async (lock) => {
+        await owned;
+        return callback(lock);
+      }),
+    );
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    expect(await screen.findByText("Preparing 1 file…")).toBeVisible();
+    await act(async () => {});
+    expect(screen.queryByText(/another Boardwalk tab/)).toBeNull();
+    await act(async () => own());
+    expect(await screen.findByText("2 files ready")).toBeVisible();
+    expect(screen.queryByText(/another Boardwalk tab/)).toBeNull();
+  });
+
+  it("says video uploads are open in another tab when another tab holds the video queue", async () => {
+    const request = installTestLockManager();
+    const grant = request.getMockImplementation()!;
+    // Another tab took the queue's lock first and keeps it.
+    request.mockImplementationOnce((name, options, callback) => {
+      void grant(name, {}, () => new Promise(() => {}));
+      return grant(name, options, callback);
+    });
+    renderDialog();
+    act(() => routeChosenFiles([image(), video()]));
+    expect(
+      await screen.findByText(
+        "Video uploads are open in another Boardwalk tab. Videos can be added here when that tab finishes.",
+      ),
+    ).toBeVisible();
+  });
+
   it("names a video without a title as what holds Start", async () => {
     renderDialog();
     act(() => routeChosenFiles([image(), video()]));

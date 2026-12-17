@@ -52,6 +52,13 @@ export function installTestLockManager() {
     startNext(name);
   }));
 
-  Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+  // A snapshot like LockManager.query(): held locks, then requests still waiting.
+  const query = vi.fn(async () => ({
+    held: [...active].map((name) => ({ name, mode: "exclusive" as const })),
+    pending: [...waiting].flatMap(([name, queue]) =>
+      queue.filter((entry) => !entry.canceled && !entry.started).map(() => ({ name, mode: "exclusive" as const })),
+    ),
+  }));
+  Object.defineProperty(navigator, "locks", { configurable: true, value: { request, query } });
   return request;
 }

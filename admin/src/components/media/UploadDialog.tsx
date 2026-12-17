@@ -789,7 +789,8 @@ export function UploadDialogBody({
               {notice}
             </p>
           ) : null}
-          {queue && !ownsQueue ? (
+          {/* While the lock request is only pending, the notice waits, so it does not flash and move the details. */}
+          {queue && !ownsQueue && (video.snapshot.ownershipUnavailable || video.snapshot.ownershipBlocked) ? (
             <p className="upload-dialog-notice" role="status">
               {video.snapshot.ownershipUnavailable
                 ? "Video uploads are unavailable in this browser."
@@ -956,6 +957,7 @@ function useVideoIntake(
     isClearing: false,
     ownsQueue: false,
     ownershipUnavailable: false,
+    ownershipBlocked: false,
     assignment: { name: "", description: "", tags: { committed: "", draft: "" }, metadataUpdateRequested: false },
   });
   const snapshot = useSyncExternalStore(queue?.subscribe ?? noSubscribe, queue?.getSnapshot ?? (() => empty.current));
