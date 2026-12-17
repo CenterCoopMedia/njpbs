@@ -28,11 +28,10 @@ async function expectChooserFits(page: Page, picker: Locator) {
   }
   expect(await picker.evaluate(element => {
     const bounds = element.getBoundingClientRect();
-    // A control inside a horizontal scroller (the filter and sort row) is reached by scrolling it.
+    // Only the filter and sort row scrolls sideways; its controls are reached by scrolling it.
     const scrolled = (control: Element) => {
-      for (let node = control.parentElement; node && node !== element; node = node.parentElement)
-        if (/auto|scroll/.test(getComputedStyle(node).overflowX)) return true;
-      return false;
+      const row = control.closest('[aria-label="Filter and sort"], [aria-label="Filters"]');
+      return !!row && element.contains(row) && /auto|scroll/.test(getComputedStyle(row).overflowX + getComputedStyle(row.parentElement!).overflowX);
     };
     return [...element.querySelectorAll("input, select, button")].filter(control => control.getClientRects().length && !scrolled(control)).every(control => {
       const rect = control.getBoundingClientRect();

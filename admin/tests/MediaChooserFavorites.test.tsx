@@ -99,6 +99,7 @@ describe("Choose an image: favorites", () => {
       true,
     ));
     expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByText("Nothing selected")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Choose an image" })).toBeInTheDocument();
   });
 });

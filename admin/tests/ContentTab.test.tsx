@@ -2590,6 +2590,7 @@ describe("ContentTab records (cmsPosts)", () => {
     expect(await screen.findByDisplayValue("Field report")).toBeVisible();
     expect(screen.getByDisplayValue("Unsaved caption")).toBeVisible();
     expect(functionsMocks.cmsUploadMedia).not.toHaveBeenCalled();
+    expect(functionsMocks.cmsSaveContent).not.toHaveBeenCalled();
   });
 
   it("shows event times without discarding stored instants on an unrelated save", async () => {
