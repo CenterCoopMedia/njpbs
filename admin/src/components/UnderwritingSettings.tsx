@@ -125,6 +125,18 @@ const parseTags = (text: string) =>
     .map((tag) => tag.trim())
     .filter(Boolean);
 
+/** A new in-article size drops the images no spot of the booking shows any more. */
+function withInArticleSize(item: UnderwritingItem, size: UnderwritingCreativeSize): Partial<UnderwritingItem> {
+  const next = { ...item, inArticleSize: size };
+  const used = new Set(
+    next.spots.flatMap((spot) => [...underwritingSpotCreatives(next, spot), ...UNDERWRITING_OPTIONAL_CREATIVES[spot]]),
+  );
+  const creatives = Object.fromEntries(
+    Object.entries(item.creatives).filter(([key]) => used.has(key as UnderwritingCreativeSize)),
+  );
+  return { inArticleSize: size, creatives };
+}
+
 export function UnderwritingSettings({
   load,
   save,
@@ -198,7 +210,7 @@ export function UnderwritingSettings({
     setMessage(undefined);
   }
   /** An empty optional booking field is absent, so the site-wide default applies. */
-  function setBookingOptional<K extends "label" | "credit" | "inArticleSize" | "inArticleAfterParagraph">(
+  function setBookingOptional<K extends "label" | "credit" | "inArticleAfterParagraph">(
     key: K,
     value: UnderwritingItem[K] | "",
   ) {
@@ -480,7 +492,7 @@ export function UnderwritingSettings({
                     idBase={advertiserInputId}
                     size={inArticleSize}
                     afterParagraph={selected.inArticleAfterParagraph}
-                    onSize={(size) => setBookingOptional("inArticleSize", size)}
+                    onSize={(size) => edit(withInArticleSize(selected, size))}
                     onAfterParagraph={(value) => setBookingOptional("inArticleAfterParagraph", value)}
                   />
                 ) : null}

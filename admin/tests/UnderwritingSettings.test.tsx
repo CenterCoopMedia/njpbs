@@ -64,7 +64,7 @@ describe("UnderwritingSettings", () => {
   });
 
   it("lets staff set the booking's label, credit, in-article size and paragraph, and clears them back to defaults", async () => {
-    const values = { label: "Support provided by", items: [{ ...booking, spots: ["in-article"] as UnderwritingItem["spots"] }] };
+    const values = { label: "Support provided by", items: [{ ...booking, spots: ["rail", "in-article"] as UnderwritingItem["spots"] }] };
     render(<UnderwritingSettings load={async () => loaded(values)} save={vi.fn()} publish={vi.fn()} />);
     const label = await screen.findByLabelText("Label (optional)") as HTMLInputElement;
     expect(label.placeholder).toBe("Support provided by");
@@ -84,6 +84,19 @@ describe("UnderwritingSettings", () => {
     fireEvent.change(label, { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("After paragraph"), { target: { value: "" } });
     expect(screen.getAllByText("Support provided by").length).toBeGreaterThan(0);
+  });
+
+  it("drops the image a new in-article size leaves unused and keeps one another spot shows", async () => {
+    const values = { label: "Underwriting", items: [{ ...booking, spots: ["banner", "in-article"] as UnderwritingItem["spots"],
+      creatives: { billboard: image("bill"), rectangle: image("rect") } }] };
+    const save = vi.fn(async request => ({ ...loaded(request.values), changed: true, settings: { schemaVersion: 1, version: 4, values: request.values } }) as unknown as MutateSettingsResponse<PublicUnderwritingSettingsValues>);
+    render(<UnderwritingSettings load={async () => loaded(values)} save={save} publish={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Billboard 970×250/ }));
+    expect(screen.queryByText(/300x250 image/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0].values.items[0]).toMatchObject({ inArticleSize: "billboard", creatives: { billboard: image("bill") } });
+    expect(save.mock.calls[0][0].values.items[0].creatives).not.toHaveProperty("rectangle");
   });
 
   it("blocks saving while a date is unfinished or cleared", async () => {
