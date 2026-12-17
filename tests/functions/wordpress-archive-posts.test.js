@@ -3,9 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { importArchivePosts } from "../../scripts/import-wordpress-archive-posts.mjs";
+import { DEV_TARGETS } from "../../scripts/assert-dev-cms-targets.mjs";
+import { importArchivePosts, loadBylineMap } from "../../scripts/import-wordpress-archive-posts.mjs";
+import {
+  archiveMediaAssetId,
+  assertDevArchiveProject,
+  parseBylineMap,
+} from "../../scripts/lib/wordpress-archive-posts.mjs";
+import { checkImportedSlug } from "../../scripts/lib/wordpress-archive-posts-verify.mjs";
+import { verifyArchivePosts } from "../../scripts/verify-wordpress-archive-posts.mjs";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
+
+const require = createRequire(import.meta.url);
+const { mediaProjection } = require("../../functions/lib/media-contract.js");
 
 const fixture = fileURLToPath(new URL("../fixtures/wordpress-archive/interchange.ndjson", import.meta.url));
 const firestore = isolatedFirestore("wordpress-archive-posts");
@@ -123,4 +135,328 @@ it("sends a draft that Firestore would nest too deep to review", async () => {
   await expect(importArchivePosts({ firestore, file, apply: true }))
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "draft-depth-limit": 1 } });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
+});
+
+it("refuses non-dev Firebase targets outside a local demo emulator", () => {
+  expect(() => assertDevArchiveProject(DEV_TARGETS.FIREBASE_PROJECT_ID, null)).not.toThrow();
+  expect(() => assertDevArchiveProject("example-prod-project", null)).toThrow(/target only/i);
+  expect(() => assertDevArchiveProject("demo-archive", "127.0.0.1:8080")).not.toThrow();
+  expect(() => assertDevArchiveProject(DEV_TARGETS.FIREBASE_PROJECT_ID, "127.0.0.1:8080")).toThrow(/demo project/i);
+  expect(() => assertDevArchiveProject("demo-archive", "10.0.0.5:8080")).toThrow(/loopback/i);
+});
+
+it("resolves unexported byline slugs from the byline map while keeping export profiles authoritative", async () => {
+  const fixtureStory = JSON.parse((await readFile(fixture, "utf8")).split("\n")[2]);
+  const file = await changedFixture({
+    taxonomy: [
+      ...fixtureStory.taxonomy,
+      { label: "guest-anchor", slug: "cap-guest-anchor", taxonomy: "author" },
+      { label: "missing-writer", slug: "cap-missing-writer", taxonomy: "author" },
+      { label: "cap-jane", slug: "cap-cap-jane", taxonomy: "author" },
+    ],
+  });
+  const mapFile = join(scratch, "bylines.json");
+  await writeFile(
+    mapFile,
+    JSON.stringify({
+      "cap-missing-writer": "Missing &amp; Writer",
+      "cap-cap-jane": "Jane Cap",
+      "cap-guest-anchor": "Should Not Override Guest",
+    }),
+  );
+  const extraBylines = await loadBylineMap(mapFile);
+  await expect(importArchivePosts({ firestore, file, apply: true, extraBylines })).resolves.toMatchObject({
+    actions: { create: 1 },
+    totals: { balanced: true },
+  });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).data().credits).toEqual([
+    { kind: "custom", name: "Guest Anchor" },
+    { kind: "custom", name: "Missing & Writer" },
+    { kind: "custom", name: "Jane Cap" },
+  ]);
+
+  expect(() => parseBylineMap("[]")).toThrow(/JSON object/);
+  expect(() => parseBylineMap(JSON.stringify({ "cap-a": "One", a: "Two" }))).toThrow(/conflicting/);
+  expect(() => parseBylineMap(JSON.stringify({ "cap-a": "   " }))).toThrow(/non-empty/);
+});
+
+function archiveImageRecord(assetId, revisionSha256, overrides = {}) {
+  return {
+    id: assetId,
+    name: "Train",
+    originalName: "train.jpg",
+    category: "general",
+    categories: ["general"],
+    tags: [],
+    description: "A train at the station.",
+    altText: "A train alongside a platform",
+    license: null,
+    credit: "Archive Photography",
+    mimeType: "image/jpeg",
+    kind: "image",
+    sizeBytes: 1234,
+    width: 800,
+    height: 600,
+    contentHash: "a".repeat(64),
+    storageKey: `general/${assetId}-${"a".repeat(64)}.jpg`,
+    url: `https://media.example.org/general/${assetId}-${"a".repeat(64)}.jpg`,
+    lifecycle: "active",
+    source: "upload",
+    version: 1,
+    createdAt: "2026-12-09T00:00:00.000Z",
+    createdBy: "system:wordpress-archive-media",
+    updatedAt: "2026-12-09T00:00:00.000Z",
+    updatedBy: "system:wordpress-archive-media",
+    archiveImport: { source: "example-news", postId: "63", revisionSha256 },
+    ...overrides,
+  };
+}
+
+it("wires active registered archive media into body image blocks, draft leadMedia, and working mediaUsage", async () => {
+  const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
+  const assetId = archiveMediaAssetId("example-news", "63");
+  const mediaRecord = archiveImageRecord(assetId, attachment.revision.sha256);
+  await firestore.doc(`media_assets/${assetId}`).set(mediaRecord);
+  await firestore.doc(`media_assets_public/${assetId}`).set(mediaProjection(mediaRecord));
+  const file = await changedFixture({
+    html: '<p>Lead text.</p><p><img src="https://example.org/uploads/train.jpg" alt="Train photo"></p>',
+  });
+  await expect(importArchivePosts({ firestore, file, apply: true })).resolves.toMatchObject({
+    actions: { create: 1 },
+    conversion: { complete: 1 },
+    leadMediaAttached: 1,
+    registeredMedia: { byUrl: 1, byAttachmentId: 1 },
+  });
+  const post = (await firestore.doc(`cmsPosts/${id}`).get()).data();
+  expect(post.leadMedia).toEqual({
+    kind: "image",
+    data: {
+      assetId,
+      alt: "A train alongside a platform",
+      caption: "A train at the station.",
+    },
+  });
+  expect(post.blocks.find((block) => block.type === "image")).toMatchObject({
+    type: "image",
+    data: { assetId, alt: "Train photo" },
+  });
+  expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).data().leadMediaAssetId).toBe(assetId);
+  expect((await firestore.doc(`cmsPosts/${id}/mediaUsage/working`).get()).data()).toEqual({
+    state: "working",
+    sourceVersion: 1,
+    assetIds: [assetId],
+    occurrenceCount: 2,
+  });
+});
+
+it("sends a draft to review when a registered image is unavailable at transaction commit time", async () => {
+  const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
+  const assetId = archiveMediaAssetId("example-news", "63");
+  const mediaRecord = archiveImageRecord(assetId, attachment.revision.sha256);
+  // Private asset exists without its public projection, so prepareMediaUsageWrite refuses it.
+  await firestore.doc(`media_assets/${assetId}`).set(mediaRecord);
+  await expect(importArchivePosts({ firestore, file: fixture, apply: true })).resolves.toMatchObject({
+    actions: { review: 1 },
+    reasons: { "media-usage-unavailable": 1 },
+  });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
+  expect((await firestore.doc(`cmsPosts/${id}/mediaUsage/working`).get()).exists).toBe(false);
+});
+
+it("ignores inactive media_assets records during import", async () => {
+  const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
+  const assetId = archiveMediaAssetId("example-news", "63");
+  await firestore.doc(`media_assets/${assetId}`).set(
+    archiveImageRecord(assetId, attachment.revision.sha256, {
+      lifecycle: "deleted",
+      altText: "Deleted photo",
+    }),
+  );
+  await importArchivePosts({ firestore, file: fixture, apply: true });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
+});
+
+it("ignores stale-revision media_assets records during import", async () => {
+  const assetId = archiveMediaAssetId("example-news", "63");
+  await firestore.doc(`media_assets/${assetId}`).set(
+    archiveImageRecord(assetId, "0".repeat(64), {
+      altText: "Stale revision photo",
+    }),
+  );
+  await importArchivePosts({ firestore, file: fixture, apply: true });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
+});
+
+it("accepts collision slugs starting with 1 such as -10 while rejecting invalid suffixes", () => {
+  const story = { slug: "transit", title: "Transit" };
+  expect(checkImportedSlug(story, "transit-10", "transit-10")).toEqual({ ok: true, slugChanged: true });
+  expect(checkImportedSlug(story, "transit-100", "transit-100")).toEqual({ ok: true, slugChanged: true });
+  expect(checkImportedSlug(story, "transit-1", "transit-1")).toEqual({ ok: false, slugChanged: true });
+  expect(checkImportedSlug(story, "transit-02", "transit-02")).toEqual({ ok: false, slugChanged: true });
+});
+
+it("verifies imported counts, permalinks, taxonomy, slugs, and random sample fields", async () => {
+  await firestore.doc("cmsPosts/existing-transit").set({ type: "post", slug: "transit", previousSlugs: [] });
+  await importArchivePosts({ firestore, file: fixture, apply: true });
+
+  const rows = [];
+  const summary = await verifyArchivePosts({
+    firestore,
+    file: fixture,
+    sampleSize: 100,
+    seed: 42,
+    report: async (row) => rows.push(row),
+  });
+  expect(summary).toMatchObject({
+    phase: "verify-complete",
+    seed: 42,
+    ok: true,
+    corpus: { checked: 1, matched: 1, mismatched: 0, taxonomyMatched: 1, permalinksMatched: 1 },
+    sample: {
+      checked: 1,
+      matched: 1,
+      mismatched: 0,
+      slugChanged: 1,
+      sourceTextComparison: { exact: 1 },
+    },
+    totals: { stories: 3, eligible: 1, excluded: 2, balanced: true },
+  });
+  expect(rows.find((row) => row.phase === "sample")).toMatchObject({
+    postId: "62",
+    ok: true,
+    mismatches: [],
+    slugChanged: true,
+    sourceTextComparison: "exact",
+  });
+});
+
+it("classifies manual_review body differences as known conversion gaps and catches tampering", async () => {
+  const file = await changedFixture({
+    html: '<p>Opening paragraph.</p><p>[spotlight-img id="99"]</p>',
+  });
+  await importArchivePosts({ firestore, file, apply: true });
+
+  const clean = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  expect(clean).toMatchObject({
+    ok: true,
+    sample: {
+      checked: 1,
+      matched: 1,
+      sourceTextComparison: { "known-conversion-gap": 1 },
+      conversionIssues: { shortcode: 1 },
+    },
+  });
+
+  // Tamper with categories, permalink, title, bylines, and body to verify detection.
+  await firestore.doc(`cmsPosts/${id}`).update({
+    title: "Tampered title",
+    categories: ["Wrong"],
+    credits: [{ kind: "custom", name: "Someone Else" }],
+    blocks: [{ id: "b0", type: "prose", order: 0, visible: true, data: { content: { type: "doc", content: [] } } }],
+  });
+  await firestore.doc(`wordpressArchivePosts/${id}`).update({ permalink: "https://example.org/wrong/" });
+
+  const tampered = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  expect(tampered.ok).toBe(false);
+  expect(tampered.corpus).toMatchObject({
+    mismatched: 1,
+    taxonomyMatched: 0,
+    permalinksMatched: 0,
+    reasons: { "categories-mismatch": 1, "permalink-mismatch": 1 },
+  });
+  expect(tampered.sample.mismatchFields).toMatchObject({
+    title: 1,
+    bylines: 1,
+    categories: 1,
+    permalink: 1,
+    body: 1,
+  });
+});
+
+it("fails body verification when blocks are hidden or reordered", async () => {
+  const file = await changedFixture({
+    html: '<p>First paragraph.</p><p>Second paragraph.</p>',
+  });
+  await importArchivePosts({ firestore, file, apply: true });
+  const stored = (await firestore.doc(`cmsPosts/${id}`).get()).data();
+  const [block] = stored.blocks;
+
+  // Hide the sole block: rendered body disappears and verification must fail.
+  await firestore.doc(`cmsPosts/${id}`).update({ blocks: [{ ...block, visible: false }] });
+  const hidden = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  expect(hidden.ok).toBe(false);
+  expect(hidden.sample.mismatchFields).toMatchObject({ body: 1 });
+
+  // Split into two visible prose blocks with reversed `order` values: render order flips.
+  const first = {
+    ...block,
+    id: "b-first",
+    order: 1,
+    visible: true,
+    data: { content: { type: "doc", content: [block.data.content.content[0]] } },
+  };
+  const second = {
+    ...block,
+    id: "b-second",
+    order: 0,
+    visible: true,
+    data: { content: { type: "doc", content: [block.data.content.content[1]] } },
+  };
+  await firestore.doc(`cmsPosts/${id}`).update({ blocks: [first, second] });
+  const reordered = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  expect(reordered.ok).toBe(false);
+  expect(reordered.sample.mismatchFields).toMatchObject({ body: 1 });
+});
+
+it("samples deterministically by seed across multiple imported posts", async () => {
+  const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n");
+  const baseStory = JSON.parse(lines[2]);
+  const summary = JSON.parse(lines.pop());
+  for (let n = 100; n < 104; n++) {
+    const { revision, ...story } = {
+      ...baseStory,
+      postId: String(n),
+      slug: `story-${n}`,
+      title: `Story ${n}`,
+      permalink: `https://example.org/2020/05/story-${n}/`,
+    };
+    const canonical = Object.fromEntries(Object.keys(story).sort().map((key) => [key, story[key]]));
+    lines.push(
+      JSON.stringify({
+        ...story,
+        revision: { ...revision, sha256: createHash("sha256").update(JSON.stringify(canonical)).digest("hex") },
+      }),
+    );
+    summary.counts.story += 1;
+  }
+  lines.push(JSON.stringify(summary));
+  scratch = await mkdtemp(join(tmpdir(), "wordpress-posts-sample-"));
+  const file = join(scratch, "multi.ndjson");
+  await writeFile(file, `${lines.join("\n")}\n`);
+
+  await importArchivePosts({ firestore, file, apply: true });
+  const runA = [];
+  const runB = [];
+  const resA = await verifyArchivePosts({
+    firestore,
+    file,
+    sampleSize: 3,
+    seed: 12345,
+    report: async (row) => {
+      if (row.phase === "sample") runA.push(row.postId);
+    },
+  });
+  const resB = await verifyArchivePosts({
+    firestore,
+    file,
+    sampleSize: 3,
+    seed: 12345,
+    report: async (row) => {
+      if (row.phase === "sample") runB.push(row.postId);
+    },
+  });
+  expect(resA.ok).toBe(true);
+  expect(resB.ok).toBe(true);
+  expect(runA).toHaveLength(3);
+  expect(runA).toEqual(runB);
 });
