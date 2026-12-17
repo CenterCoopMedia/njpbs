@@ -190,18 +190,16 @@
   --color-newsletter-action-hover-text: #101940;
 
   /* Underwriting credit plate (UnderwritingSlot). Each theme picks its own
-     values: dark lifts a navy plate off the night page with a periwinkle slate
-     rule; light sets a cool paper plate with the PBS blue rule. */
+     values: dark lifts a navy plate off the night page; light sets a cool paper
+     plate. */
   --color-underwriting-dark-surface: #0d1129;
   --color-underwriting-dark-edge: #262c52;
-  --color-underwriting-dark-accent: #8a97ff;
   --color-underwriting-dark-label: #b5c7ff;
   --color-underwriting-dark-sponsor: #f3f4fb;
   --color-underwriting-dark-credit: #c0c5dc;
   --color-underwriting-dark-link: #aeb7ff;
   --color-underwriting-light-surface: #f3f5fc;
   --color-underwriting-light-edge: #dde2f2;
-  --color-underwriting-light-accent: #2638c4;
   --color-underwriting-light-label: #2230a8;
   --color-underwriting-light-sponsor: #10143f;
   --color-underwriting-light-credit: #3a4152;
@@ -469,7 +467,6 @@ html:not([data-theme="light"]) {
   --color-button-disabled-text: var(--text-quiet);
   --color-underwriting-surface: var(--color-underwriting-dark-surface);
   --color-underwriting-edge: var(--color-underwriting-dark-edge);
-  --color-underwriting-accent: var(--color-underwriting-dark-accent);
   --color-underwriting-label: var(--color-underwriting-dark-label);
   --color-underwriting-sponsor: var(--color-underwriting-dark-sponsor);
   --color-underwriting-credit: var(--color-underwriting-dark-credit);
@@ -542,7 +539,6 @@ html[data-theme="light"] {
   --color-button-disabled-text: var(--color-light-text-muted);
   --color-underwriting-surface: var(--color-underwriting-light-surface);
   --color-underwriting-edge: var(--color-underwriting-light-edge);
-  --color-underwriting-accent: var(--color-underwriting-light-accent);
   --color-underwriting-label: var(--color-underwriting-light-label);
   --color-underwriting-sponsor: var(--color-underwriting-light-sponsor);
   --color-underwriting-credit: var(--color-underwriting-light-credit);

@@ -91,7 +91,6 @@
   --uwp-page: #ffffff;
   --uwp-surface: #f3f5fc;
   --uwp-edge: #dde2f2;
-  --uwp-accent: #2638c4;
   --uwp-label: #2230a8;
   --uwp-sponsor: #10143f;
   --uwp-credit: #3a4152;
@@ -102,7 +101,6 @@
   --uwp-page: #06070f;
   --uwp-surface: #0d1129;
   --uwp-edge: #262c52;
-  --uwp-accent: #8a97ff;
   --uwp-label: #b5c7ff;
   --uwp-sponsor: #f3f4fb;
   --uwp-credit: #c0c5dc;
@@ -145,19 +143,9 @@
   min-width: 0;
 }
 .underwriting-preview__label {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
   color: var(--uwp-label);
   font-size: 0.75rem;
   font-weight: 700;
-}
-.underwriting-preview__label::before {
-  content: "";
-  width: 1rem;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--uwp-accent);
 }
 .underwriting-preview__sponsor {
   color: var(--uwp-sponsor);

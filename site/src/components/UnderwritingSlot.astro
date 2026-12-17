@@ -110,25 +110,12 @@ const plate = variant === "in-article" || variant === "inline";
     margin: 0;
   }
 
-  /* A short accent rule leads the label, like the slate before an on-air credit. */
   aside.underwriting .underwriting__label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
     color: var(--color-underwriting-label);
     font-size: 0.875rem;
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1.3;
-  }
-
-  aside.underwriting .underwriting__label::before {
-    content: "";
-    flex: none;
-    width: 1.5rem;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--color-underwriting-accent);
   }
 
   aside.underwriting .underwriting__sponsor {

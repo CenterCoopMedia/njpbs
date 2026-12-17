@@ -192,16 +192,6 @@ const NON_TEXT_PAIRINGS: TokenPairing[] = [
   { name: "focus ring on light surface", fg: "color-focus-ring-on-light", bg: "color-paper" },
   { name: "green progress on track", fg: "color-status", bg: "color-progress-track" },
   { name: "schedule print border on paper", fg: "color-schedule-print-border", bg: "color-paper" },
-  {
-    name: "underwriting dark slate rule on plate",
-    fg: "color-underwriting-dark-accent",
-    bg: "color-underwriting-dark-surface",
-  },
-  {
-    name: "underwriting light slate rule on plate",
-    fg: "color-underwriting-light-accent",
-    bg: "color-underwriting-light-surface",
-  },
 ];
 
 const FOCUS_RING_PAIRINGS: MeasuredTokenPairing[] = [
