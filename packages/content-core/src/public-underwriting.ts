@@ -253,9 +253,49 @@ export function splitBlocksAfterParagraph(
       paragraphs += 1;
       if (paragraphs !== afterParagraph) continue;
       if (block.layout?.rowId) {
+        const rowId = block.layout.rowId;
+        const row = blocks.find((candidate) => candidate.type === "row" && candidate.id === rowId);
+        const columns = (row?.data as { columns?: readonly number[] } | undefined)?.columns;
         let end = i;
-        while (end + 1 < blocks.length && blocks[end + 1].layout?.rowId === block.layout.rowId) end += 1;
-        return { blocks: [...blocks], insertAt: end + 1 };
+        while (end + 1 < blocks.length && blocks[end + 1].layout?.rowId === rowId) end += 1;
+        if (!row || !columns || columns.length > 1) {
+          return { blocks: [...blocks], insertAt: end + 1 };
+        }
+        const beforeNodes = nodes.slice(0, n + 1);
+        const afterNodes = nodes.slice(n + 1);
+        const trailingRowBlocks = blocks.slice(i + 1, end + 1);
+        if (!afterNodes.length && !trailingRowBlocks.length) {
+          return { blocks: [...blocks], insertAt: i + 1 };
+        }
+        const afterRowId = uniqueId(`${rowId}-uw-after`);
+        const afterRow: PageBlock = { ...row, id: afterRowId };
+        const firstHalf: PageBlock = {
+          ...block,
+          data: { ...block.data, content: { ...block.data.content, content: beforeNodes } },
+        };
+        const secondHalf: PageBlock[] = afterNodes.length
+          ? [
+              {
+                ...block,
+                id: uniqueId(`${block.id}-uw-after`),
+                layout: { rowId: afterRowId, column: 0 },
+                data: { ...block.data, content: { ...block.data.content, content: afterNodes } },
+              },
+            ]
+          : [];
+        const movedTrailing = trailingRowBlocks.map((item) => ({
+          ...item,
+          layout: { rowId: afterRowId, column: 0 },
+        }));
+        const next = [
+          ...blocks.slice(0, i),
+          firstHalf,
+          afterRow,
+          ...secondHalf,
+          ...movedTrailing,
+          ...blocks.slice(end + 1),
+        ].map((item, order) => ({ ...item, order }));
+        return { blocks: next, insertAt: i + 1 };
       }
       const beforeNodes = nodes.slice(0, n + 1);
       const afterNodes = nodes.slice(n + 1);

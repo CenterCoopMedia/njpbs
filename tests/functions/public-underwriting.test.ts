@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import * as core from "../../packages/content-core/src/public-underwriting";
+import { contentLayoutError } from "../../packages/content-core/src/content-layout";
 import * as cms from "../../packages/content-core/src/cms-settings";
 
 const mirror = createRequire(import.meta.url)("../../functions/lib/public-underwriting.js");
@@ -129,6 +130,27 @@ describe("splitBlocksAfterParagraph", () => {
     const result = core.splitBlocksAfterParagraph(blocks as never, 3);
     expect(result.insertAt).toBe(4);
     expect(result.blocks).toHaveLength(4);
+  });
+
+  it("splits single-column rows right after the third paragraph and preserves valid row layout", () => {
+    const blocks = [
+      { id: "row-1", type: "row" as const, order: 0, visible: true, data: { columns: [12] } },
+      prose("body", 1, [para("One"), para("Two"), para("Three"), para("Four"), para("Five")], {
+        layout: { rowId: "row-1", column: 0 },
+      }),
+      prose("tail", 2, [para("Six")], { layout: { rowId: "row-1", column: 0 } }),
+    ];
+    const result = core.splitBlocksAfterParagraph(blocks as never, 3);
+    expect(result.insertAt).toBe(2);
+    expect(result.blocks.map((block) => block.id)).toEqual(["row-1", "body", "row-1-uw-after", "body-uw-after", "tail"]);
+    expect((result.blocks[1] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(3);
+    expect((result.blocks[3] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(2);
+    expect(result.blocks[3].layout).toEqual({ rowId: "row-1-uw-after", column: 0 });
+    expect(result.blocks[4].layout).toEqual({ rowId: "row-1-uw-after", column: 0 });
+    expect(contentLayoutError(result.blocks.slice(0, result.insertAt!))).toBeNull();
+    expect(
+      contentLayoutError(result.blocks.slice(result.insertAt!).map((block, order) => ({ ...block, order }))),
+    ).toBeNull();
   });
 
   it("keeps multi-column rows intact by placing the split after the row", () => {
