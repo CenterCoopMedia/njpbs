@@ -27,6 +27,9 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
           hidden={!placement.live}
           data-starts-at={placement.startsAt}
           data-ends-at={placement.endsAt}
+          data-underwriting-booking={placement.id}
+          data-underwriting-spot={placement.spot}
+          data-underwriting-site={placement.site}
           data-schedule-pending
           data-pagefind-ignore
         >

@@ -28,6 +28,11 @@ import {
   niceMaximum,
   downloadCsv,
   exportFilteredPages,
+  exportUnderwritingProofOfPerformance,
+  filterUnderwritingRows,
+  underwritingMetrics,
+  underwritingSiteLabel,
+  underwritingSpotLabel,
   type AnalyticsView,
   type Metric,
   type PageKind,
@@ -62,6 +67,8 @@ type State = {
   ascending: boolean;
   page: number;
   selected: PageRow | null;
+  uwMonth: string;
+  uwQuery: string;
 };
 const PAGE_SIZE = 8;
 let instanceCounter = 0;
@@ -719,6 +726,8 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
     ascending: false,
     page: 0,
     selected: null,
+    uwMonth: "",
+    uwQuery: "",
   };
   private readonly uid = `bw-analytics-${++instanceCounter}`;
   private trigger: HTMLElement | null = null;
@@ -1077,6 +1086,89 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
       </>
     );
   }
+  private underwriting(audience: AnalyticsAudience) {
+    const data = audience.underwriting;
+    const allRows = data?.rows ?? [];
+    const months = [...new Set(allRows.map((row) => row.month))].sort((a, b) => b.localeCompare(a));
+    const activeMonth = this.state.uwMonth && months.includes(this.state.uwMonth) ? this.state.uwMonth : "";
+    const filtered = filterUnderwritingRows(allRows, activeMonth, this.state.uwQuery);
+    const exportName = `njpbs-underwriting-proof-of-performance-${activeMonth || "all"}-${this.props.report.generatedAt.slice(0, 10)}.csv`;
+    return (
+      <>
+        {data && (
+          <div className="bw-period-caption">
+            <span>
+              Underwriting proof of performance: {periodLabel(data.period)} (monthly totals through yesterday)
+            </span>
+            {data.truncated && <span>Row limit reached; older rows may be omitted.</span>}
+          </div>
+        )}
+        <Card
+          title="Monthly delivery by booking"
+          subtitle="Consented GA4 rendered-in-view impressions and clicks · paste exported CSV into staff tracking sheets"
+          source="GA4"
+          action={
+            <button
+              className="bw-button bw-primary"
+              disabled={!filtered.length}
+              onClick={() => downloadCsv(exportUnderwritingProofOfPerformance(this.props.report, filtered), exportName)}
+            >
+              <Glyph name="download" />
+              Export underwriting CSV
+            </button>
+          }
+        >
+          <div className="bw-table-tools">
+            <label className="bw-search">
+              <span className="bw-sr-only">Filter underwriting bookings</span>
+              <Glyph name="search" />
+              <input
+                type="search"
+                placeholder="Filter by booking, advertiser, site, or spot…"
+                value={this.state.uwQuery}
+                onChange={(event) => this.setState({ uwQuery: event.target.value })}
+              />
+            </label>
+            <label className="bw-inline-label">
+              Month{" "}
+              <select
+                aria-label="Underwriting month"
+                value={activeMonth}
+                onChange={(event) => this.setState({ uwMonth: event.target.value })}
+              >
+                <option value="">All reported months</option>
+                {months.map((month) => (
+                  <option key={month} value={month}>
+                    {dateLabel(month, true)} ({month})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <RowsTable
+            title="Monthly underwriting delivery by booking"
+            headings={["Month", "Booking", "Site", "Spot", "Impressions", "Clicks", "CTR"]}
+            rows={filtered.map((row) => [
+              row.month,
+              row.advertiser ? `${row.advertiser} (${row.bookingId})` : row.bookingId,
+              underwritingSiteLabel(row.site),
+              underwritingSpotLabel(row.spot),
+              count(row.impressions),
+              count(row.clicks),
+              `${(row.clickThroughRate * 100).toFixed(2)}%`,
+            ])}
+          />
+        </Card>
+        <Notes notes={data?.notes}>
+          <p>
+            Proof-of-performance counts use the site&apos;s existing consented GA4 path with no third-party ad server
+            and no personal data. Impressions fire once per booking, spot, and site per page view when at least half of
+            the visible creative enters the viewport.
+          </p>
+        </Notes>
+      </>
+    );
+  }
   render() {
     const { report, refreshing = false, preview = false } = this.props,
       view = this.props.view ?? this.state.localView,
@@ -1148,6 +1240,12 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
           detail: "Response bytes, not a bill or cost estimate.",
         },
       ];
+    if (view === "underwriting") {
+      const uwRows = audience?.underwriting?.rows ?? [];
+      const activeMonth =
+        this.state.uwMonth && uwRows.some((row) => row.month === this.state.uwMonth) ? this.state.uwMonth : "";
+      metrics = underwritingMetrics(filterUnderwritingRows(uwRows, activeMonth, this.state.uwQuery));
+    }
     const selected = this.state.selected,
       selectedUrl = selected ? publicPageUrl(selected.name) : null;
     return (
@@ -1163,6 +1261,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
                   audience: "Who is visiting",
                   newsletter: "How newsletters are performing",
                   delivery: "How the site is being delivered",
+                  underwriting: "Underwriting proof of performance",
                 }[view]
               }
             </h2>
@@ -1174,6 +1273,8 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
                   audience: "Compare visits, engaged visits, and approximate location.",
                   newsletter: "Review the current audience and results for selected campaign sends.",
                   delivery: "Review edge requests, errors, cache, and reporting coverage.",
+                  underwriting:
+                    "Review monthly rendered-in-view impressions and clicks per booking, and export CSV for delivery tracking.",
                 }[view]
               }
             </p>
@@ -1335,6 +1436,12 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
                     this.newsletter(email)
                   ) : (
                     <Empty>Mailchimp data is unavailable. Check the source notice above.</Empty>
+                  )
+                ) : view === "underwriting" ? (
+                  audience ? (
+                    this.underwriting(audience)
+                  ) : (
+                    <Empty>GA4 data is unavailable. Check the source notice above.</Empty>
                   )
                 ) : edge ? (
                   this.delivery(edge)

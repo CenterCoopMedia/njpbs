@@ -19,6 +19,22 @@ export interface AnalyticsAudienceTotals {
   engagementRate: number;
   averageSessionDuration: number;
 }
+export interface AnalyticsUnderwritingRow {
+  month: string;
+  bookingId: string;
+  advertiser?: string;
+  spot: string;
+  site: string;
+  impressions: number;
+  clicks: number;
+  clickThroughRate: number;
+}
+export interface AnalyticsUnderwriting {
+  period: AnalyticsPeriod;
+  rows: AnalyticsUnderwritingRow[];
+  truncated: boolean;
+  notes: string[];
+}
 export interface AnalyticsAudience {
   period: AnalyticsPeriod;
   previousPeriod: AnalyticsPeriod;
@@ -53,6 +69,7 @@ export interface AnalyticsAudience {
   countries: Array<{ name: string; activeUsers: number }>;
   devices: Array<{ name: string; activeUsers: number }>;
   events: Array<{ name: string; count: number }>;
+  underwriting?: AnalyticsUnderwriting;
   notes: string[];
 }
 export interface AnalyticsEdge {

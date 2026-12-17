@@ -10,11 +10,17 @@ export const ANALYTICS_CONSENT_DENIED =
 const CONSENT_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 const MEASUREMENT_ID = /^G-[A-Z0-9]+$/;
 const CONSENT_CHANNEL = "njpbs-analytics-consent";
+const CONSENT_GRANTED_EVENT = "njpbs-analytics-consent-granted";
+const UNDERWRITING_BOOKING_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const UNDERWRITING_SPOTS = new Set(["banner", "rail", "in-article"]);
+const UNDERWRITING_SITES = new Set(["njpbs", "spotlight"]);
 
 type ConsentDecision = "granted" | "denied" | null;
 type Gtag = (...args: unknown[]) => void;
 type AnalyticsWindow = Window & {
   BroadcastChannel?: new (name: string) => BroadcastChannel;
+  IntersectionObserver?: typeof IntersectionObserver;
+  MutationObserver?: typeof MutationObserver;
   dataLayer?: IArguments[];
   gtag?: Gtag;
   njpbsLoadMailchimp?: () => void;
@@ -24,6 +30,20 @@ type AnalyticsWindow = Window & {
     createCookie(name: string, value: boolean, expirationDays: number): void;
     enableOptIn(): void;
   };
+};
+
+type UnderwritingPromotionParams = {
+  promotion_id: string;
+  creative_slot: string;
+  creative_name: string;
+  items: [
+    {
+      item_id: string;
+      promotion_id: string;
+      creative_slot: string;
+      creative_name: string;
+    },
+  ];
 };
 
 type EventParams = {
@@ -36,6 +56,8 @@ type EventParams = {
     placement: "header" | "content" | "footer";
     currency: "USD";
   };
+  view_promotion: UnderwritingPromotionParams;
+  select_promotion: UnderwritingPromotionParams;
 };
 
 export function isGa4MeasurementId(value: string | undefined): value is string {
@@ -88,18 +110,135 @@ function isGlobalPrivacyControlEnabled(navigatorRef: Navigator): boolean {
   return (navigatorRef as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
 }
 
+function canTrackAnalytics(windowRef: AnalyticsWindow): boolean {
+  const consentRoot = windowRef.document.querySelector<HTMLElement>("[data-analytics-consent]");
+  const measurementId = consentRoot?.dataset.measurementId;
+  if (!isGa4MeasurementId(measurementId)) return false;
+  try {
+    if (readAnalyticsConsent(windowRef.document.cookie) !== "granted") return false;
+  } catch {
+    return false;
+  }
+  if (isGlobalPrivacyControlEnabled(windowRef.navigator)) return false;
+  return (windowRef as unknown as Record<string, unknown>)[`ga-disable-${measurementId}`] === false;
+}
+
 export function trackEvent<Name extends keyof EventParams>(
   name: Name,
   params: EventParams[Name],
   windowRef: AnalyticsWindow = window,
 ): void {
-  const consentRoot = windowRef.document.querySelector<HTMLElement>("[data-analytics-consent]");
-  const measurementId = consentRoot?.dataset.measurementId;
-  if (!isGa4MeasurementId(measurementId)) return;
-  if (readAnalyticsConsent(windowRef.document.cookie) !== "granted") return;
-  if (isGlobalPrivacyControlEnabled(windowRef.navigator)) return;
-  if ((windowRef as unknown as Record<string, unknown>)[`ga-disable-${measurementId}`] !== false) return;
+  if (!canTrackAnalytics(windowRef)) return;
   windowRef.gtag?.("event", name, params);
+}
+
+function readUnderwritingTarget(aside: HTMLElement | null): { booking: string; spot: string; site: string } | null {
+  if (!aside || aside.hidden) return null;
+  const booking = aside.dataset.underwritingBooking;
+  const spot = aside.dataset.underwritingSpot;
+  const site = aside.dataset.underwritingSite;
+  if (
+    !booking ||
+    !UNDERWRITING_BOOKING_ID.test(booking) ||
+    !spot ||
+    !UNDERWRITING_SPOTS.has(spot) ||
+    !site ||
+    !UNDERWRITING_SITES.has(site)
+  ) {
+    return null;
+  }
+  return { booking, spot, site };
+}
+
+function underwritingPromotionParams(booking: string, spot: string, site: string): UnderwritingPromotionParams {
+  return {
+    promotion_id: booking,
+    creative_slot: spot,
+    creative_name: site,
+    items: [
+      {
+        item_id: booking,
+        promotion_id: booking,
+        creative_slot: spot,
+        creative_name: site,
+      },
+    ],
+  };
+}
+
+export function recordUnderwritingClick(event: MouseEvent, windowRef: AnalyticsWindow = window): void {
+  const anchor = (event.target as Element | null)?.closest?.("a.underwriting__link[href]") as HTMLAnchorElement | null;
+  if (!anchor) return;
+  const target = readUnderwritingTarget(anchor.closest<HTMLElement>("aside[data-underwriting-booking]"));
+  if (!target) return;
+  trackEvent("select_promotion", underwritingPromotionParams(target.booking, target.spot, target.site), windowRef);
+}
+
+/**
+ * Count rendered-in-view underwriting impressions once per booking, spot and site
+ * per page view through the existing consented GA4 path. Requires at least half
+ * of the rendered slot to intersect a visible viewport with non-zero layout box.
+ */
+export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window): () => void {
+  const documentRef = windowRef.document;
+  const slots = [...documentRef.querySelectorAll<HTMLElement>("aside[data-underwriting-booking]")];
+  if (!slots.length || typeof windowRef.IntersectionObserver !== "function") return () => {};
+
+  const recorded = new Set<string>();
+  const inView = new Set<HTMLElement>();
+
+  let io: IntersectionObserver | null = null;
+  const flush = (): void => {
+    if (documentRef.visibilityState !== "visible" || !canTrackAnalytics(windowRef)) return;
+    for (const aside of [...inView]) {
+      const target = readUnderwritingTarget(aside);
+      if (!target) continue;
+      const rect = aside.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const key = `${target.booking}|${target.spot}|${target.site}`;
+      if (!recorded.has(key)) {
+        recorded.add(key);
+        trackEvent("view_promotion", underwritingPromotionParams(target.booking, target.spot, target.site), windowRef);
+      }
+      inView.delete(aside);
+      io?.unobserve(aside);
+    }
+  };
+
+  const observer = new windowRef.IntersectionObserver(
+    (entries: IntersectionObserverEntry[]) => {
+      for (const entry of entries) {
+        const element = entry.target as HTMLElement;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.5) inView.add(element);
+        else inView.delete(element);
+      }
+      flush();
+    },
+    { threshold: [0.5] },
+  );
+  io = observer;
+
+  let mutationObserver: MutationObserver | null = null;
+  if (typeof windowRef.MutationObserver === "function") {
+    mutationObserver = new windowRef.MutationObserver(() => flush());
+  }
+  for (const slot of slots) {
+    observer.observe(slot);
+    mutationObserver?.observe(slot, { attributes: true, attributeFilter: ["hidden"] });
+  }
+
+  const onVisible = (): void => {
+    if (documentRef.visibilityState === "visible") flush();
+  };
+  documentRef.addEventListener("visibilitychange", onVisible);
+  windowRef.addEventListener(CONSENT_GRANTED_EVENT, flush);
+
+  return () => {
+    io?.disconnect();
+    mutationObserver?.disconnect();
+    documentRef.removeEventListener("visibilitychange", onVisible);
+    windowRef.removeEventListener(CONSENT_GRANTED_EVENT, flush);
+  };
 }
 
 export function recordSiteSearch(term: string, resultsCount: number, windowRef: AnalyticsWindow = window): void {
@@ -319,6 +458,7 @@ export function initAnalyticsConsent(root: HTMLElement, windowRef: AnalyticsWind
       return;
     }
     grantAnalytics(documentRef, windowRef, measurementId);
+    windowRef.dispatchEvent(new Event(CONSENT_GRANTED_EVENT));
     root.hidden = true;
   });
 

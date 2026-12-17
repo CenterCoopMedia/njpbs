@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import analytics from "../../functions/analytics.js";
-const { createCmsGetAnalyticsHandler, fetchCloudflare, fetchGa4, periods } =
+const { createCmsGetAnalyticsHandler, fetchCloudflare, fetchGa4, periods, underwritingStartDate } =
   analytics;
 const now = Date.parse("2026-09-16T03:00:00Z");
 const config = {
@@ -30,6 +30,7 @@ function setup(overrides = {}) {
     getConfig: () => config,
     now: () => now,
     fetchGa4Fn: vi.fn().mockResolvedValue({ audience: true }),
+    loadUnderwritingAdvertisersFn: vi.fn().mockResolvedValue(new Map()),
     fetchCloudflareFn: vi.fn().mockResolvedValue({ edge: true }),
     fetchMailchimpFn: vi.fn().mockResolvedValue({ email: true }),
     ...overrides,
@@ -171,7 +172,7 @@ describe("provider reports", () => {
       timezone: "America/New_York",
     });
     expect(calls).toHaveLength(3);
-    expect(calls.map((batch) => batch.requests.length)).toEqual([5, 5, 1]);
+    expect(calls.map((batch) => batch.requests.length)).toEqual([5, 5, 2]);
     const regionFilter =
       calls[2].requests[0].dimensionFilter.andGroup.expressions;
     expect(regionFilter[1].filter).toEqual({
@@ -182,7 +183,8 @@ describe("provider reports", () => {
         caseSensitive: false,
       },
     });
-    for (const request of calls.flatMap((batch) => batch.requests)) {
+    const allRequests = calls.flatMap((batch) => batch.requests);
+    for (const request of allRequests) {
       const hostFilter =
         request.dimensionFilter.filter ||
         request.dimensionFilter.andGroup.expressions[0].filter;
@@ -190,7 +192,10 @@ describe("provider reports", () => {
         "njpbs.org",
         "www.njpbs.org",
       ]);
-      expect(request.limit).toBeLessThanOrEqual(90);
+      const isUnderwriting = request.metrics.some(
+        (m) => m.name === "itemsViewedInPromotion",
+      );
+      expect(request.limit).toBeLessThanOrEqual(isUnderwriting ? 500 : 90);
     }
     expect(report.totals.activeUsers).toBe(0);
     expect(report.daily).toHaveLength(7);
@@ -201,6 +206,88 @@ describe("provider reports", () => {
       views: 0,
     });
   });
+  it("parses monthly GA4 underwriting impressions and clicks with advertiser enrichment", async () => {
+    expect(underwritingStartDate(Date.parse("2026-09-16T03:00:00Z"))).toBe("2025-09-01");
+    expect(underwritingStartDate(Date.parse("2027-01-15T12:00:00Z"))).toBe("2026-01-01");
+    const fetchFn = vi.fn(async (_url, options) => {
+      const body = JSON.parse(options.body);
+      return json({
+        reports: body.requests.map((request) => {
+          if (request.metrics.some((m) => m.name === "itemsViewedInPromotion")) {
+            return {
+              metricHeaders: request.metrics,
+              metadata: { timeZone: "America/New_York" },
+              rowCount: 3,
+              rows: [
+                {
+                  dimensionValues: [
+                    { value: "202609" },
+                    { value: "njea-2026" },
+                    { value: "in-article" },
+                    { value: "njpbs" },
+                  ],
+                  metricValues: [{ value: "1000" }, { value: "25" }],
+                },
+                {
+                  dimensionValues: [
+                    { value: "202608" },
+                    { value: "(not set)" },
+                    { value: "banner" },
+                    { value: "spotlight" },
+                  ],
+                  metricValues: [{ value: "10" }, { value: "0" }],
+                },
+                {
+                  dimensionValues: [
+                    { value: "202608" },
+                    { value: "legacy-flight" },
+                    { value: "banner" },
+                    { value: "spotlight" },
+                  ],
+                  metricValues: [{ value: "0" }, { value: "0" }],
+                },
+              ],
+            };
+          }
+          return {
+            metricHeaders: request.metrics,
+            metadata: { timeZone: "America/New_York" },
+            rows: [],
+          };
+        }),
+      });
+    });
+    const advertisers = new Map([["njea-2026", "NJEA"]]);
+    const report = await fetchGa4(30, now, config.ga4, fetchFn, advertisers);
+    expect(report.underwriting.period).toEqual({
+      start: "2025-09-01",
+      end: "2026-09-14",
+      timezone: "America/New_York",
+    });
+    expect(report.underwriting.truncated).toBe(false);
+    expect(report.underwriting.rows).toEqual([
+      {
+        month: "2026-09",
+        bookingId: "njea-2026",
+        advertiser: "NJEA",
+        spot: "in-article",
+        site: "njpbs",
+        impressions: 1000,
+        clicks: 25,
+        clickThroughRate: 0.025,
+      },
+      {
+        month: "2026-08",
+        bookingId: "legacy-flight",
+        spot: "banner",
+        site: "spotlight",
+        impressions: 0,
+        clicks: 0,
+        clickThroughRate: 0,
+      },
+    ]);
+  });
+
   it("treats an empty GA4 comparison period as zero totals", async () => {
     const fetchFn = vi.fn(async (_url, options) => {
       const body = JSON.parse(options.body);

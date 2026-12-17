@@ -300,7 +300,8 @@ export function UnderwritingSettings({
           <p>
             Website display: book the premium banner, the standard right rail, and the in-article spot (after paragraph
             3 on stories with 3 or more paragraphs) on NJ PBS and NJ Spotlight News. One booking can hold each spot on
-            each site at a time. Each spot takes one image for the whole flight.
+            each site at a time. Each spot takes one image for the whole flight. Monthly delivery counts and CSV exports
+            are in Analytics under Underwriting.
           </p>
           {draft.contact ? <p>Questions: {draft.contact}</p> : null}
         </div>

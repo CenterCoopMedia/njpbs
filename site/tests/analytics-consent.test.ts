@@ -4,10 +4,12 @@ import {
   ANALYTICS_CONSENT_DENIED,
   ANALYTICS_CONSENT_GRANTED,
   initAnalyticsConsent,
+  initUnderwritingImpressions,
   isGa4MeasurementId,
   readAnalyticsConsent,
   recordDonateClick,
   recordSiteSearch,
+  recordUnderwritingClick,
 } from "../src/lib/analytics-consent";
 import { donateUrl } from "../src/data/launch-fallback";
 
@@ -404,5 +406,180 @@ describe("analytics consent", () => {
 
     expect(loadMailchimp).toHaveBeenCalledOnce();
     expect(document.cookie).toContain("mc_user_optin=false");
+  });
+});
+
+describe("underwriting proof-of-performance analytics", () => {
+  function setupConsentedPage(markup: string) {
+    document.body.innerHTML = `
+      <aside data-analytics-consent data-measurement-id="G-TEST123456" hidden>
+        <p data-consent-choice></p>
+        <p data-consent-gpc hidden></p>
+        <button data-consent-deny></button>
+        <button data-consent-grant></button>
+        <button data-consent-close hidden></button>
+      </aside>
+      ${markup}
+    `;
+    const root = document.querySelector<HTMLElement>("[data-analytics-consent]")!;
+    vi.spyOn(document.head, "append").mockImplementation(() => undefined);
+    initAnalyticsConsent(root);
+    return root;
+  }
+
+  it("records select_promotion clicks only when consented, visible, and valid", () => {
+    const root = setupConsentedPage(`
+      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="in-article" data-underwriting-site="njpbs">
+        <a class="underwriting__link" href="https://www.njea.org/"><img alt="NJEA" /></a>
+      </aside>
+      <aside class="underwriting" hidden data-underwriting-booking="future-2027" data-underwriting-spot="banner" data-underwriting-site="spotlight">
+        <a class="underwriting__link" href="https://example.org/"><img alt="Future" /></a>
+      </aside>
+    `);
+    const gtag = vi.fn();
+    (window as TestWindow).gtag = gtag;
+    const link = document.querySelector<HTMLAnchorElement>('[data-underwriting-booking="njea-2027"] a')!;
+    const hiddenLink = document.querySelector<HTMLAnchorElement>('[data-underwriting-booking="future-2027"] a')!;
+
+    // Denied/unset consent produces zero events.
+    recordUnderwritingClick({ target: link } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+
+    // Grant consent -> click sends select_promotion.
+    root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
+    gtag.mockClear();
+    recordUnderwritingClick({ target: link } as unknown as MouseEvent);
+    expect(gtag).toHaveBeenCalledWith("event", "select_promotion", {
+      promotion_id: "njea-2027",
+      creative_slot: "in-article",
+      creative_name: "njpbs",
+      items: [
+        {
+          item_id: "njea-2027",
+          promotion_id: "njea-2027",
+          creative_slot: "in-article",
+          creative_name: "njpbs",
+        },
+      ],
+    });
+
+    // Hidden booking click is ignored.
+    gtag.mockClear();
+    recordUnderwritingClick({ target: hiddenLink } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+
+    // GPC blocks events even after grant.
+    setGpc(true);
+    recordUnderwritingClick({ target: link } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it("records rendered-in-view impressions once per booking, spot and site, waiting for consent and visibility", () => {
+    const root = setupConsentedPage(`
+      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs"></aside>
+      <aside class="underwriting" data-underwriting-booking="njea-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs"></aside>
+      <aside class="underwriting" hidden data-underwriting-booking="njea-2027" data-underwriting-spot="in-article" data-underwriting-site="spotlight"></aside>
+    `);
+    const slots = [...document.querySelectorAll<HTMLElement>("aside[data-underwriting-booking]")];
+    for (const slot of slots) {
+      vi.spyOn(slot, "getBoundingClientRect").mockReturnValue({
+        width: 300,
+        height: 250,
+        top: 0,
+        left: 0,
+        bottom: 250,
+        right: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    }
+    let ioCallback: IntersectionObserverCallback | undefined;
+    const unobserved: Element[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          ioCallback = callback;
+        }
+        observe = vi.fn();
+        unobserve = vi.fn((el: Element) => unobserved.push(el));
+        disconnect = vi.fn();
+      },
+    );
+
+    const gtag = vi.fn();
+    (window as TestWindow).gtag = gtag;
+    const stop = initUnderwritingImpressions();
+
+    // Partial visibility (< 0.5) does not record.
+    ioCallback?.(
+      [{ target: slots[0], isIntersecting: true, intersectionRatio: 0.3 } as unknown as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    expect(gtag).not.toHaveBeenCalled();
+
+    // Full visibility before consent is remembered but not sent yet.
+    ioCallback?.(
+      [
+        { target: slots[0], isIntersecting: true, intersectionRatio: 0.75 } as unknown as IntersectionObserverEntry,
+        { target: slots[1], isIntersecting: true, intersectionRatio: 0.9 } as unknown as IntersectionObserverEntry,
+        { target: slots[2], isIntersecting: true, intersectionRatio: 1 } as unknown as IntersectionObserverEntry,
+      ],
+      {} as IntersectionObserver,
+    );
+    expect(gtag).not.toHaveBeenCalled();
+
+    // Granting consent flushes visible non-hidden slots and deduplicates rail copies.
+    root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
+    const promotionCalls = gtag.mock.calls.filter((call) => call[0] === "event" && call[1] === "view_promotion");
+    expect(promotionCalls).toHaveLength(1);
+    expect(promotionCalls[0][2]).toEqual({
+      promotion_id: "njea-2027",
+      creative_slot: "rail",
+      creative_name: "njpbs",
+      items: [
+        {
+          item_id: "njea-2027",
+          promotion_id: "njea-2027",
+          creative_slot: "rail",
+          creative_name: "njpbs",
+        },
+      ],
+    });
+
+    // Zero-dimension hidden/responsive slot does not record.
+    vi.spyOn(slots[2], "getBoundingClientRect").mockReturnValueOnce({
+      width: 0,
+      height: 0,
+      top: 0,
+      left: 0,
+      bottom: 0,
+      right: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    slots[2].hidden = false;
+    ioCallback?.(
+      [{ target: slots[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    expect(gtag.mock.calls.filter((call) => call[1] === "view_promotion")).toHaveLength(1);
+
+    // Once laid out with non-zero dimensions, it fires once.
+    ioCallback?.(
+      [{ target: slots[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    const allViews = gtag.mock.calls.filter((call) => call[1] === "view_promotion");
+    expect(allViews).toHaveLength(2);
+    expect(allViews[1][2]).toMatchObject({
+      promotion_id: "njea-2027",
+      creative_slot: "in-article",
+      creative_name: "spotlight",
+    });
+
+    stop();
   });
 });

@@ -3,10 +3,11 @@ import type {
   AnalyticsPeriod,
   AnalyticsReport,
   AnalyticsSource,
+  AnalyticsUnderwritingRow,
 } from "../../../../packages/content-core/src/analytics";
 import { postSlugForPath } from "../../../../packages/content-core/src/post-slugs";
 
-export const VIEWS = ["overview", "content", "audience", "newsletter", "delivery"] as const;
+export const VIEWS = ["overview", "content", "audience", "newsletter", "delivery", "underwriting"] as const;
 export type AnalyticsView = (typeof VIEWS)[number];
 export const VIEW_LABELS: Record<AnalyticsView, string> = {
   overview: "Overview",
@@ -14,6 +15,7 @@ export const VIEW_LABELS: Record<AnalyticsView, string> = {
   audience: "Audience",
   newsletter: "Newsletters",
   delivery: "Website delivery",
+  underwriting: "Underwriting",
 };
 export const parseView = (value: string | null): AnalyticsView =>
   VIEWS.includes(value as AnalyticsView) ? (value as AnalyticsView) : "overview";
@@ -368,6 +370,15 @@ export function exportRows(report: AnalyticsReport): CsvValue[][] {
         }),
       );
     ga.notes.forEach((note) => put("Notes", "", "note", note));
+    if (ga.underwriting) {
+      const uwScope = `${hosts}; consented GA4 view_promotion (50% in view) and select_promotion; monthly proof of performance`;
+      ga.underwriting.rows.forEach((row) => {
+        const item = `${row.month} | ${row.bookingId} | ${row.site} | ${row.spot}`;
+        add("GA4", ga.underwriting!.period, uwScope, "Underwriting", item, "impressions", row.impressions);
+        add("GA4", ga.underwriting!.period, uwScope, "Underwriting", item, "clicks", row.clicks);
+        add("GA4", ga.underwriting!.period, uwScope, "Underwriting", item, "clickThroughRate", row.clickThroughRate);
+      });
+    }
   }
   if (cf) {
     const scope = cf.complete
@@ -455,6 +466,123 @@ export function exportFilteredPages(report: AnalyticsReport, pages: PageRow[]): 
     ]),
   ];
 }
+export function underwritingSiteLabel(site: string): string {
+  if (site === "njpbs") return "NJ PBS";
+  if (site === "spotlight") return "NJ Spotlight News";
+  return site;
+}
+
+export function underwritingSpotLabel(spot: string): string {
+  if (spot === "banner") return "Premium banner";
+  if (spot === "rail") return "Standard right rail";
+  if (spot === "in-article") return "In-article";
+  return spot;
+}
+
+export function filterUnderwritingRows(
+  rows: readonly AnalyticsUnderwritingRow[],
+  month: string,
+  query: string,
+): AnalyticsUnderwritingRow[] {
+  const needle = query.trim().toLocaleLowerCase("en-US");
+  return rows
+    .filter((row) => {
+      if (month && row.month !== month) return false;
+      if (!needle) return true;
+      return (
+        row.bookingId.toLocaleLowerCase("en-US").includes(needle) ||
+        (row.advertiser ?? "").toLocaleLowerCase("en-US").includes(needle) ||
+        underwritingSiteLabel(row.site).toLocaleLowerCase("en-US").includes(needle) ||
+        underwritingSpotLabel(row.spot).toLocaleLowerCase("en-US").includes(needle)
+      );
+    })
+    .slice()
+    .sort(
+      (a, b) =>
+        b.month.localeCompare(a.month) || b.impressions - a.impressions || a.bookingId.localeCompare(b.bookingId, "en"),
+    );
+}
+
+export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[]): Metric[] {
+  const impressions = rows.reduce((sum, row) => sum + row.impressions, 0);
+  const clicks = rows.reduce((sum, row) => sum + row.clicks, 0);
+  const ctr = impressions > 0 ? clicks / impressions : null;
+  const bookings = new Set(rows.map((row) => row.bookingId)).size;
+  return [
+    {
+      key: "uw-impressions",
+      label: "Rendered-in-view impressions",
+      value: count(impressions),
+      source: "GA4",
+      detail: "Consented GA4 view_promotion counts when at least 50% of the creative is in the visible viewport.",
+    },
+    {
+      key: "uw-clicks",
+      label: "Creative clicks",
+      value: count(clicks),
+      source: "GA4",
+      detail: "Consented GA4 select_promotion clicks on rendered underwriting creatives.",
+    },
+    {
+      key: "uw-ctr",
+      label: "Click-through rate",
+      value: ctr === null ? "—" : percent(ctr),
+      source: "GA4",
+      detail: "Creative clicks divided by rendered-in-view impressions for the shown rows.",
+    },
+    {
+      key: "uw-bookings",
+      label: "Bookings reported",
+      value: count(bookings),
+      source: "GA4",
+      detail: "Distinct underwriting booking IDs with reported activity in the shown rows.",
+    },
+  ];
+}
+
+export function exportUnderwritingProofOfPerformance(
+  report: AnalyticsReport,
+  rows: readonly AnalyticsUnderwritingRow[],
+): CsvValue[][] {
+  const audience = ready(report.ga4);
+  const period = audience?.underwriting?.period ?? audience?.period;
+  const scope = `Public hosts: ${report.hosts.join(", ")}; consented GA4 view_promotion (50% in view) and select_promotion`;
+  return [
+    [
+      "Month",
+      "Booking ID",
+      "Advertiser",
+      "Site",
+      "Spot",
+      "Impressions",
+      "Clicks",
+      "CTR",
+      "Source",
+      "Period start",
+      "Period end",
+      "Timezone",
+      "Scope / coverage",
+      "Generated at",
+    ],
+    ...rows.map((row) => [
+      row.month,
+      row.bookingId,
+      row.advertiser ?? "",
+      underwritingSiteLabel(row.site),
+      underwritingSpotLabel(row.spot),
+      row.impressions,
+      row.clicks,
+      `${(row.clickThroughRate * 100).toFixed(2)}%`,
+      "GA4",
+      period?.start ?? "",
+      period?.end ?? "",
+      period?.timezone ?? "",
+      scope,
+      report.generatedAt,
+    ]),
+  ];
+}
+
 export function downloadCsv(rows: CsvValue[][], filename: string): void {
   const url = URL.createObjectURL(new Blob(["\uFEFF", encodeCsv(rows)], { type: "text/csv;charset=utf-8" }));
   const anchor = document.createElement("a");

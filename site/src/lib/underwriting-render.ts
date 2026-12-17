@@ -18,6 +18,8 @@ export interface UnderwritingImage {
 }
 export interface UnderwritingPlacement {
   id: string;
+  spot: UnderwritingSpot;
+  site: UnderwritingSite;
   label: string;
   labelHref?: string;
   href: string;
@@ -60,6 +62,8 @@ export function underwritingPlacements(
     return [
       {
         id: item.id,
+        spot,
+        site,
         label: data.label,
         ...(data.labelHref ? { labelHref: data.labelHref } : {}),
         href: item.href,
