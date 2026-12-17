@@ -9,19 +9,19 @@ for (const width of [1280, 1920, 390]) {
     await page.getByRole("button", { name: /^Edit image / }).click();
     await page.locator("#editor-details-selection-panel").getByRole("button", { name: "Change image", exact: true }).click();
     const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
-    const search = picker.getByRole("searchbox", { name: "Search images", exact: true });
+    const search = picker.getByRole("searchbox");
     await search.fill("no-m26-search-match");
     await search.press("Enter");
-    await expect(picker.getByText('No images match "no-m26-search-match"', { exact: true })).toBeVisible();
+    await expect(picker.getByText("No images match", { exact: true })).toBeVisible();
     await expect(page.getByText("Draft saved.", { exact: true })).toHaveCount(0);
     // Once results settle, Enter also exercises the unchanged-query path.
     await search.press("Enter");
     await expect(page.getByText("Draft saved.", { exact: true })).toHaveCount(0);
     await search.fill("");
-    await picker.getByRole("button", { name: "Search", exact: true }).click();
-    await expect(picker.getByRole("list", { name: "Available images", exact: true })).toBeVisible();
+    await search.press("Enter");
+    await expect(picker.locator(".media-chooser-grid .media-tile").first()).toBeVisible();
     await expect(page.getByText("Draft saved.", { exact: true })).toHaveCount(0);
-    await picker.getByRole("button", { name: "Close", exact: true }).click();
+    await picker.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(headline).toHaveValue("Retained search draft");
     if (width < 780) await page.getByRole("button", { name: "Close details", exact: true }).click();
     await page.getByRole("button", { name: "Save draft", exact: true }).click();

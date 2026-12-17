@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createPortal } from "react-dom";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { MediaPickerDialog } from "../src/components/MediaPickerDialog";
+import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
 import { ComponentEditorDialog, useOverlayOwner } from "../src/components/ComponentEditorDialog";
 
 
@@ -46,15 +46,47 @@ describe("component editor dialog", () => {
     expect(dialog).not.toHaveAttribute("open");
   });
 
+  it("returns focus to its first opener after an inert region hid and restored it", () => {
+    function InertHost({ hidden }: { hidden: boolean }) {
+      const [open, setOpen] = useState(false);
+      return <><button onClick={() => setOpen(true)}>Edit text</button><button>Elsewhere</button>
+        <div {...(hidden ? { inert: "" } : {})}>
+          <ComponentEditorDialog open={open} onClose={() => setOpen(false)} title="Text">
+            <input aria-label="Draft text" />
+          </ComponentEditorDialog>
+        </div></>;
+    }
+    const view = render(<InertHost hidden={false} />);
+    const trigger = screen.getByRole("button", { name: "Edit text" });
+    trigger.focus(); fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Text" });
+    view.rerender(<InertHost hidden />);
+    expect(dialog).not.toHaveAttribute("open");
+    screen.getByRole("button", { name: "Elsewhere" }).focus();
+    view.rerender(<InertHost hidden={false} />);
+    expect(dialog).toHaveAttribute("open");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("hands focus back when editing becomes disabled", () => {
+    const view = render(<Host />);
+    const trigger = screen.getByRole("button", { name: "Edit text" });
+    trigger.focus(); fireEvent.click(trigger);
+    screen.getByRole("textbox", { name: "Draft text" }).focus();
+    view.rerender(<Host disabled />);
+    expect(trigger).toHaveFocus();
+  });
+
   it("keeps a nested media picker inside the modal and leaves the editor open on Escape", async () => {
     function PickerHost() {
       const [picker, setPicker] = useState(false);
       return <ComponentEditorDialog open onClose={() => {}} title="Image">
         <button onClick={() => setPicker(true)}>Choose image</button>
-        {picker ? <MediaPickerDialog currentAssetId="" loadMedia={async () => ({
+        {picker ? <MediaChooserDialog open title="Choose an image" confirmLabel="Use this image" types={["image"]} loadMedia={async () => ({
           success: true, records: [], total: 0, allCount: 0, page: 1, pageCount: 1,
           categoryCounts: {}, kindCounts: { image: 0, document: 0 },
-        })} onClose={() => setPicker(false)} onSelect={() => {}} /> : null}
+        })} onClose={() => setPicker(false)} onChoose={() => {}} /> : null}
       </ComponentEditorDialog>;
     }
     render(<PickerHost />);
@@ -62,8 +94,8 @@ describe("component editor dialog", () => {
     const modal = screen.getByRole("dialog", { name: "Image" });
     const picker = (await screen.findAllByRole("dialog")).find(node => node !== modal)!;
     expect(modal).toContainElement(picker);
-    fireEvent.keyDown(picker, { key: "Escape" });
-    expect(picker).not.toBeInTheDocument();
+    fireEvent(picker, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(picker).not.toBeInTheDocument());
     expect(modal).toHaveAttribute("open");
   });
 

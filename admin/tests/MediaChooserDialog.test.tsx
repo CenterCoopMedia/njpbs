@@ -1,0 +1,482 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
+import type { SourceMediaAssetSummary } from "../src/lib/source-media";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+
+// Only the network boundary is faked. Video list pages answer in order; any other request
+// (favorites, saved views) gets an empty success.
+type Page = { status?: number; body: Record<string, unknown> };
+function stubVideoPages(pages: Page[]) {
+  const fetchMock = vi.fn(async (url: string) => {
+    const endpoint = String(url).split("/").at(-1)!;
+    const reply: Page =
+      endpoint === "cmsListSourceMedia" ? pages.shift()! : { body: { success: true, records: [], states: [] } };
+    const status = reply.status ?? 200;
+    return {
+      ok: status < 400,
+      status,
+      statusText: "",
+      headers: { get: () => null },
+      json: async () => reply.body,
+    } as unknown as Response;
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+function listBodies(fetchMock: ReturnType<typeof vi.fn>) {
+  return fetchMock.mock.calls
+    .filter(([url]) => String(url).endsWith("/cmsListSourceMedia"))
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string));
+}
+const page = (records: SourceMediaAssetSummary[], nextCursor: string | null = null) => ({
+  body: { success: true, records, nextCursor, hasMore: nextCursor !== null, total: records.length },
+});
+const asset = (changes: Partial<SourceMediaAssetSummary>): SourceMediaAssetSummary => ({
+  id: "clip-1",
+  sourceId: "video-library",
+  name: "Station clip",
+  description: null,
+  originalName: "clip.mov",
+  mimeType: "video/quicktime",
+  kind: "video",
+  sizeBytes: 10,
+  preview: "browser",
+  viewingCopy: { state: "ready", durationSeconds: 65 },
+  license: "Station owned",
+  credit: null,
+  tags: [],
+  rightsStatus: "complete",
+  version: 1,
+  createdAt: null,
+  updatedAt: null,
+  ...changes,
+});
+
+const shell: ShellData = {
+  principal: { id: "editor-1", grants: [{ role: "editor" }] },
+  user: { uid: "", email: "editor@example.org", displayName: "Editor" },
+  userDoc: null,
+  signOut: () => {},
+  getIdToken: async () => "id-token",
+};
+function chooser(props: { open?: boolean; onChoose?: (choice: unknown) => void } = {}) {
+  return (
+    <ShellProvider value={shell}>
+      <MediaChooserDialog
+        open={props.open ?? true}
+        title="Choose a video"
+        confirmLabel="Use this video"
+        types={["video"]}
+        onClose={() => {}}
+        onChoose={props.onChoose ?? (() => {})}
+      />
+    </ShellProvider>
+  );
+}
+const card = (name: RegExp) => screen.findByRole("button", { name });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("choosing a video", () => {
+  it("lets staff choose a video whose rights are pending, then confirm it", async () => {
+    const pending = asset({ name: "Pending clip", rightsStatus: "pending" });
+    const fetchMock = stubVideoPages([page([pending])]);
+    const onChoose = vi.fn();
+    render(chooser({ onChoose }));
+
+    fireEvent.click(await card(/^Pending clip, video, 1:05, needs review/));
+    fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "video", asset: pending });
+    expect(listBodies(fetchMock)[0]).toMatchObject({ sourceId: "video-library" });
+  });
+
+  it("lists a video without a web copy, greyed with the reason, and does not choose it", async () => {
+    stubVideoPages([page([asset({ name: "Still processing", viewingCopy: { state: "processing" } })])]);
+    render(chooser());
+
+    fireEvent.click(await card(/^Still processing, video/));
+    expect(screen.getAllByText(/Web copy still processing/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Nothing selected")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Use this video" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("does not start with the current video chosen when it has no usable web copy", async () => {
+    stubVideoPages([
+      page([asset({ id: "clip-busy", name: "Still processing", viewingCopy: { state: "processing" } })]),
+    ]);
+    render(
+      <ShellProvider value={shell}>
+        <MediaChooserDialog
+          open
+          title="Choose a video"
+          confirmLabel="Use this video"
+          types={["video"]}
+          currentId="clip-busy"
+          onClose={() => {}}
+          onChoose={() => {}}
+        />
+      </ShellProvider>,
+    );
+    await card(/^Still processing, video/);
+    expect(screen.getByText("Nothing selected")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Use this video" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("loads the next page with the cursor", async () => {
+    const fetchMock = stubVideoPages([
+      page([asset({ id: "clip-0" })], "page-2"),
+      page([asset({ id: "clip-2", name: "Later clip" })]),
+    ]);
+    render(chooser());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(await card(/^Later clip/)).toBeTruthy();
+    expect(listBodies(fetchMock)[1]).toMatchObject({ sourceId: "video-library", cursor: "page-2" });
+  });
+
+  it("sends a new request when staff retry after a failed list", async () => {
+    const fetchMock = stubVideoPages([
+      { status: 500, body: { error: "Source unavailable" } },
+      page([asset({ name: "Recovered clip" })]),
+    ]);
+    render(chooser());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await card(/^Recovered clip/)).toBeTruthy();
+    expect(listBodies(fetchMock)).toHaveLength(2);
+  });
+
+  it("keeps the page and retries the same next page after it fails", async () => {
+    const fetchMock = stubVideoPages([
+      page([asset({ id: "clip-0", name: "First clip" })], "page-2"),
+      { status: 500, body: { error: "Source unavailable" } },
+      page([asset({ id: "clip-2", name: "Later clip" })]),
+    ]);
+    render(chooser());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Source unavailable")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^First clip/ })).toBeTruthy();
+    // Paging waits for the failed page: another Next would stack the same cursor.
+    expect((screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await card(/^Later clip/)).toBeTruthy();
+    expect(listBodies(fetchMock).slice(1)).toEqual([
+      expect.objectContaining({ cursor: "page-2" }),
+      expect.objectContaining({ cursor: "page-2" }),
+    ]);
+  });
+
+  it("says when favorites cannot load and offers to try again", async () => {
+    const fetchMock = stubVideoPages([page([asset({})])]);
+    fetchMock.mockImplementation((async (url: string) => {
+      const endpoint = String(url).split("/").at(-1)!;
+      const failed = endpoint === "cmsListMediaFavorites";
+      const body =
+        endpoint === "cmsListSourceMedia"
+          ? page([asset({})]).body
+          : failed
+            ? { error: "Favorites are offline" }
+            : { success: true, records: [], states: [] };
+      return {
+        ok: !failed,
+        status: failed ? 500 : 200,
+        statusText: "",
+        headers: { get: () => null },
+        json: async () => body,
+      } as unknown as Response;
+    }) as never);
+    render(
+      <ShellProvider value={{ ...shell, user: { ...shell.user, uid: "editor-1" } }}>
+        <MediaChooserDialog
+          open
+          title="Choose a video"
+          confirmLabel="Use this video"
+          types={["video"]}
+          onClose={() => {}}
+          onChoose={() => {}}
+        />
+      </ShellProvider>,
+    );
+    expect(await screen.findByText("Favorites need attention")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("searches without submitting the post form it renders inside", async () => {
+    const fetchMock = stubVideoPages([page([asset({})]), page([asset({})])]);
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(<form onSubmit={onSubmit}>{chooser()}</form>);
+    await card(/^Station clip/);
+
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "  storm  " } });
+    fireEvent.submit(search.closest("form")!);
+    await waitFor(() => expect(listBodies(fetchMock)).toHaveLength(2));
+    expect(listBodies(fetchMock)[1]).toMatchObject({ sourceId: "video-library", q: "storm" });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("starts again at the first page with nothing chosen when staff reopen it", async () => {
+    const first = asset({ id: "clip-1", name: "First clip" });
+    const fetchMock = stubVideoPages([
+      page([first], "page-2"),
+      page([asset({ id: "clip-2", name: "Later clip" })]),
+      page([first], "page-2"),
+    ]);
+    const view = render(chooser());
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    fireEvent.click(await card(/^Later clip/));
+    expect(screen.getByText("Selected: Later clip")).toBeTruthy();
+
+    view.rerender(chooser({ open: false }));
+    view.rerender(chooser());
+    await waitFor(() => expect(listBodies(fetchMock)).toHaveLength(3));
+    expect(listBodies(fetchMock)[2]).not.toHaveProperty("cursor");
+    await card(/^First clip/);
+    expect(screen.queryByRole("button", { name: /^Later clip/ })).toBeNull();
+    expect(within(document.body).getByText("Nothing selected")).toBeTruthy();
+  });
+});
+
+describe("choosing an image", () => {
+  const image = (id: string, name: string) =>
+    ({ id, name, kind: "image", tags: [], sizeBytes: 1000, url: `/${id}.webp`, width: 1600, height: 900 }) as never;
+  const loader = (records: unknown[]) =>
+    vi.fn(async () => ({
+      success: true as const,
+      records,
+      total: records.length,
+      allCount: records.length,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: {},
+      kindCounts: { image: records.length, document: 0 },
+    })) as never;
+  function imageChooser(loadMedia: never, onChoose = vi.fn(), currentId?: string, principal = shell.principal) {
+    return (
+      <ShellProvider value={{ ...shell, principal }}>
+        <MediaChooserDialog
+          open
+          title="Choose an image"
+          confirmLabel="Use this image"
+          types={["image"]}
+          currentId={currentId}
+          loadMedia={loadMedia}
+          onClose={() => {}}
+          onChoose={onChoose}
+        />
+      </ShellProvider>
+    );
+  }
+  afterEach(() => closeUploadDialog());
+
+  it("asks for images only and returns the chosen one", async () => {
+    stubVideoPages([]);
+    const garden = image("garden", "Garden State newsroom");
+    const loadMedia = loader([garden]);
+    const onChoose = vi.fn();
+    render(imageChooser(loadMedia, onChoose));
+    fireEvent.click(await card(/^Garden State newsroom, image/));
+    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "image", asset: garden });
+    expect((loadMedia as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ kinds: ["image"] });
+  });
+
+  it("starts with the caller's current image selected", async () => {
+    stubVideoPages([]);
+    render(imageChooser(loader([image("one", "First"), image("two", "Second")]), vi.fn(), "two"));
+    expect(await screen.findByText("Selected: Second")).toBeTruthy();
+  });
+
+  it("uploads through the shared upload dialog and selects the first upload in a fresh list", async () => {
+    stubVideoPages([]);
+    const fresh = image("fresh", "Fresh upload");
+    const loadMedia = loader([image("one", "First")]);
+    render(imageChooser(loadMedia));
+    await card(/^First, image/);
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    const request = uploadDialogRequest();
+    expect(request?.caller?.scope).toBe("image");
+    act(() =>
+      (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded(
+        [fresh],
+        { reused: [] },
+      ),
+    );
+    expect(screen.getByText("Selected: Fresh upload")).toBeTruthy();
+    await waitFor(() => expect((loadMedia as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(2));
+  });
+
+  it("keeps an upload chosen when the refresh after it fails", async () => {
+    stubVideoPages([]);
+    const fresh = image("fresh", "Fresh upload");
+    const first = image("one", "First");
+    const loadMedia = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true,
+        records: [first],
+        total: 1,
+        allCount: 1,
+        page: 1,
+        pageCount: 1,
+        categoryCounts: {},
+        kindCounts: { image: 1, document: 0 },
+      })
+      .mockRejectedValueOnce(new Error("The library could not refresh."));
+    const onChoose = vi.fn();
+    render(imageChooser(loadMedia as never, onChoose));
+    await card(/^First, image/);
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    const request = uploadDialogRequest();
+    act(() =>
+      (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded(
+        [fresh],
+        { reused: [] },
+      ),
+    );
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByText("Selected: Fresh upload")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "image", asset: fresh });
+  });
+
+  it("uploads a PDF from the PDF chooser and chooses it", async () => {
+    stubVideoPages([]);
+    const pdf = (id: string, name: string) =>
+      ({
+        id,
+        name,
+        kind: "document",
+        tags: [],
+        sizeBytes: 1000,
+        url: `/${id}.pdf`,
+        contentType: "application/pdf",
+      }) as never;
+    const minutes = pdf("minutes", "Board minutes");
+    const loadMedia = vi.fn(async () => ({
+      success: true as const,
+      records: [pdf("notice", "Meeting notice")],
+      total: 1,
+      allCount: 1,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: {},
+      kindCounts: { image: 0, document: 1 },
+    }));
+    const onChoose = vi.fn();
+    render(
+      <ShellProvider value={shell}>
+        <MediaChooserDialog
+          open
+          title="Choose a PDF"
+          confirmLabel="Use this PDF"
+          types={["document"]}
+          loadMedia={loadMedia as never}
+          onClose={() => {}}
+          onChoose={onChoose}
+        />
+      </ShellProvider>,
+    );
+    await card(/^Meeting notice/);
+    expect((loadMedia.mock.calls[0] as unknown[])[0]).toMatchObject({ kinds: ["document"] });
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    const request = uploadDialogRequest();
+    expect(request?.caller?.scope).toBe("document");
+    act(() =>
+      (request!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded(
+        [minutes],
+        { reused: [] },
+      ),
+    );
+    expect(screen.getByText("Selected: Board minutes")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use this PDF" }));
+    expect(onChoose).toHaveBeenCalledWith({ type: "document", asset: minutes });
+  });
+
+  it("says the search continues when a cursor page is empty but more pages follow", async () => {
+    stubVideoPages([]);
+    const loadMedia = vi.fn(async () => ({
+      success: true as const,
+      paging: "cursor" as const,
+      records: [],
+      total: null,
+      allCount: 3,
+      page: 1,
+      pageCount: 1,
+      nextCursor: "page-2",
+      categoryCounts: {},
+      kindCounts: { image: 3, document: 0 },
+    }));
+    render(imageChooser(loadMedia as never));
+    expect(await screen.findByText("Search continues")).toBeTruthy();
+    expect(screen.getByText("Choose Next to check more images.")).toBeTruthy();
+    expect(screen.queryByText("No images match")).toBeNull();
+  });
+
+  it("pages a numbered image list and asks for the next page", async () => {
+    stubVideoPages([]);
+    const pageOf = (n: number, name: string) => ({
+      success: true as const,
+      records: [image(`p${n}`, name)],
+      total: 2,
+      allCount: 2,
+      page: n,
+      pageCount: 2,
+      categoryCounts: {},
+      kindCounts: { image: 2, document: 0 },
+    });
+    const loadMedia = vi.fn(async (query: { page?: number }) =>
+      pageOf(query.page ?? 1, query.page === 2 ? "Second page image" : "First page image"),
+    );
+    render(imageChooser(loadMedia as never));
+    await card(/^First page image, image/);
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Image pages" })).getByRole("button", { name: "Next page" }),
+    );
+    await card(/^Second page image, image/);
+    expect(loadMedia.mock.calls.at(-1)?.[0]).toMatchObject({ page: 2 });
+  });
+
+  it("pages a cursor image list forward and back", async () => {
+    stubVideoPages([]);
+    const cursorPage = (name: string, nextCursor: string | null) => ({
+      success: true as const,
+      paging: "cursor" as const,
+      records: [image(name.toLowerCase().replace(/ /g, "-"), name)],
+      total: null,
+      allCount: 2,
+      page: 1,
+      pageCount: 1,
+      nextCursor,
+      categoryCounts: {},
+      kindCounts: { image: 2, document: 0 },
+    });
+    const loadMedia = vi.fn(async (query: { cursor?: string }) =>
+      query.cursor === "after-one" ? cursorPage("Later image", null) : cursorPage("Earlier image", "after-one"),
+    );
+    render(imageChooser(loadMedia as never));
+    await card(/^Earlier image, image/);
+    const pager = () => within(screen.getByRole("navigation", { name: "Image pages" }));
+    fireEvent.click(pager().getByRole("button", { name: "Next page" }));
+    await card(/^Later image, image/);
+    expect(loadMedia.mock.calls.at(-1)?.[0]).toMatchObject({ cursor: "after-one" });
+    fireEvent.click(pager().getByRole("button", { name: "Previous page" }));
+    await card(/^Earlier image, image/);
+    expect(loadMedia.mock.calls.at(-1)?.[0]).not.toHaveProperty("cursor");
+  });
+
+  it("offers no upload to someone who may not upload", async () => {
+    stubVideoPages([]);
+    render(
+      imageChooser(loader([image("one", "First")]), vi.fn(), undefined, {
+        id: "viewer",
+        grants: [{ role: "viewer" }],
+      } as never),
+    );
+    await card(/^First, image/);
+    expect(screen.queryByRole("button", { name: "Upload media" })).toBeNull();
+  });
+});

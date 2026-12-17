@@ -16,6 +16,8 @@ import {
   type PageContent,
 } from "../src/components/EditorWorkspace";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import { ShellProvider } from "../src/routes/ShellContext";
 import { PublicContentStatusProvider } from "../src/context/PublicContentStatusContext";
 import type { AdminBlock } from "../src/lib/block-factory";
 import type {
@@ -43,7 +45,18 @@ import {
 // These flows include modal editing, save receipts, and surface navigation.
 vi.setConfig({ testTimeout: 10_000 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  closeUploadDialog();
+});
+
+/** The chooser's Upload media opens the shell's shared upload dialog for images. */
+function expectImageUpload(button: HTMLElement) {
+  expect(button).toBeVisible();
+  fireEvent.click(button);
+  expect(uploadDialogRequest()?.caller?.scope).toBe("image");
+  closeUploadDialog();
+}
 
 // A deterministic id generator so the page editor does not depend on crypto.randomUUID.
 function counterIds() {
@@ -1094,7 +1107,7 @@ describe("EditorWorkspace surfaces", () => {
     ));
   });
 
-  it("offers the existing upload flow in Page block and metadata image pickers", async () => {
+  it("offers the shared upload dialog in Page block and metadata image choosers", async () => {
     const loadMedia = vi.fn(async () => ({
       success: true as const,
       records: [],
@@ -1106,46 +1119,49 @@ describe("EditorWorkspace surfaces", () => {
       kindCounts: { image: 0, document: 0 },
     }));
     render(
-      <EditorWorkspace
-        principal={editor}
-        loadPage={async () => ({
-          blocks: [],
-          metadata: { title: "Home" },
-          version: 1,
-        })}
-        loadMedia={loadMedia}
-        uploadMedia={vi.fn()}
-        mediaCategories={[
-          {
-            id: "newsroom",
-            label: "Newsroom",
-            description: "Newsroom media",
-            order: 10,
-            active: true,
-            reserved: false,
+      <ShellProvider value={{
+        principal: editor,
+        user: { uid: "", email: "editor@example.org", displayName: "Editor" },
+        userDoc: null,
+        signOut: () => {},
+        getIdToken: async () => "id-token",
+      }}>
+        <EditorWorkspace
+          principal={editor}
+          loadPage={async () => ({
+            blocks: [],
+            metadata: { title: "Home" },
             version: 1,
-            etag: '"media-category.bmV3c3Jvb20.1"',
-            canUpload: true,
-            canManage: false,
-            createdAt: null,
-            createdBy: null,
-            updatedAt: null,
-            updatedBy: null,
-          },
-        ]}
-        defaultUploadCategory="newsroom"
-        canUploadCategory={(category) => category === "newsroom"}
-        newId={counterIds()}
-      />,
+          })}
+          loadMedia={loadMedia}
+          mediaCategories={[
+            {
+              id: "newsroom",
+              label: "Newsroom",
+              description: "Newsroom media",
+              order: 10,
+              active: true,
+              reserved: false,
+              version: 1,
+              etag: '"media-category.bmV3c3Jvb20.1"',
+              canUpload: true,
+              canManage: false,
+              createdAt: null,
+              createdBy: null,
+              updatedAt: null,
+              updatedBy: null,
+            },
+          ]}
+          newId={counterIds()}
+        />
+      </ShellProvider>,
     );
 
     await screen.findByRole("button", { name: /^Add (?:block|content): position 1$/ });
     addBlock("image");
     fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    expect(
-      await screen.findByRole("button", { name: "Upload image" }),
-    ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expectImageUpload(await screen.findByRole("button", { name: "Upload media" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Choose an image" })).toBeNull(),
     );
@@ -1154,9 +1170,7 @@ describe("EditorWorkspace surfaces", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Choose social image" }),
     );
-    expect(
-      await screen.findByRole("button", { name: "Upload image" }),
-    ).toBeVisible();
+    expectImageUpload(await screen.findByRole("button", { name: "Upload media" }));
   });
 
   it("does not claim page metadata was saved when metadata persistence is absent", async () => {

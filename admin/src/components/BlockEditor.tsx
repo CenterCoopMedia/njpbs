@@ -81,8 +81,7 @@ import { AsyncActionButton, Button, EmptyState, InlineMessage, Toolbar } from ".
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { Icon } from "./ui/Icon";
 import { ActionControl } from "./ui/ActionControl";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { readLayoutDisclosure, writeLayoutDisclosure } from "../lib/layout-preferences";
 import { deferEditor } from "./DeferredEditor";
 import { WorkspaceActions, WorkspaceSecondaryActions } from "./WorkspaceActions";
@@ -197,12 +196,9 @@ interface BlockEditorProps {
   commandLabel?: string;
   // The authenticated image browser is injected by the workspace so this editor stays
   // independent of authentication and remains directly renderable in tests.
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -367,10 +363,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     commandLabel = "Page editing commands",
     loadMedia,
     mediaPickerUnavailable = false,
-    uploadMedia,
     mediaCategories,
-    defaultUploadCategory,
-    canUploadCategory,
     onMediaPickerDirtyChange,
   },
   ref,
@@ -1496,11 +1489,8 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
         loadMedia={loadMedia}
         loadHomeSources={loadHomeSources}
         mediaPickerUnavailable={mediaPickerUnavailable}
-        uploadMedia={uploadMedia}
         mediaCategories={mediaCategories}
-        defaultUploadCategory={defaultUploadCategory}
         onReportingSelectionChange={onReportingSelectionChange}
-        canUploadCategory={canUploadCategory}
         onMediaPickerDirtyChange={onMediaPickerDirtyChange}
         onActivate={activateBlock}
         onChange={changeBlockData}
@@ -1847,11 +1837,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
                           onChange={(data, discrete) => changeBlockData(block.id, data, discrete)}
                           loadMedia={loadMedia}
                           mediaPickerUnavailable={mediaPickerUnavailable}
-                          uploadMedia={uploadMedia}
                           mediaCategories={mediaCategories}
-                          defaultUploadCategory={defaultUploadCategory}
-                          canUploadCategory={canUploadCategory}
-                          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
                         />
                       ))}
                     </Suspense>

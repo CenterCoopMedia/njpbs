@@ -29,8 +29,7 @@ import {
   type SaveSettingsRequest,
 } from "../lib/functions";
 import { FieldRenderer } from "./FieldRenderer";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { ActionControl } from "./ui/ActionControl";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
@@ -45,11 +44,8 @@ export interface UnderwritingSettingsTransport {
     request: SaveSettingsRequest<PublicUnderwritingSettingsValues>,
   ) => Promise<MutateSettingsResponse<PublicUnderwritingSettingsValues>>;
   publish: (request: PublishSettingsRequest) => Promise<MutateSettingsResponse<PublicUnderwritingSettingsValues>>;
-  loadMedia?: MediaPickerLoader;
-  uploadMedia?: MediaUploader;
+  loadMedia?: MediaChooserLoader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
 }
 
 const schema = currentCmsSettingsSchemaFor(PUBLIC_UNDERWRITING_SETTINGS_ID)!;
@@ -118,10 +114,7 @@ export function UnderwritingSettings({
   save,
   publish,
   loadMedia,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
 }: UnderwritingSettingsTransport) {
   const [ready, setReady] = useState<Ready>();
   const [draft, setDraft] = useState<PublicUnderwritingSettingsValues>(EMPTY);
@@ -465,10 +458,7 @@ export function UnderwritingSettings({
                       onChange={(value) => setCreative(size, { assetId: typeof value === "string" ? value : "" })}
                       loadMedia={loadMedia}
                       mediaPickerUnavailable={!loadMedia}
-                      uploadMedia={uploadMedia}
                       mediaCategories={mediaCategories}
-                      defaultUploadCategory={defaultUploadCategory}
-                      canUploadCategory={canUploadCategory}
                     />
                     {selected.creatives[size] ? (
                       <label className="editor-field">

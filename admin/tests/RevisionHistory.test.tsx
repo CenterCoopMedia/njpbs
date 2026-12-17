@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { RevisionHistory } from "../src/components/RevisionHistory";
+import { EditorWorkspaceViewProvider, useEditorWorkspaceView } from "../src/context/EditorWorkspaceView";
 import type {
   GetRevisionResponse,
   ListRevisionsResponse,
@@ -506,5 +507,27 @@ describe("RevisionHistory", () => {
     expect(await screen.findByText("Version 2 could not be restored.")).toBeInTheDocument();
     expect(screen.getByText(/changed since you opened/i)).toBeInTheDocument();
     expect(onRestored).not.toHaveBeenCalled();
+  });
+
+  it("opens the history once when the editor is opened at #history", async () => {
+    window.history.replaceState(null, "", "/content/post/post-1/edit#history");
+    function Probe() {
+      const view = useEditorWorkspaceView();
+      return <p data-testid="history-state">{`${view?.historyOpen} ${view?.detailsOpen}`}</p>;
+    }
+    render(
+      <EditorWorkspaceViewProvider kind="post">
+        <Probe />
+        <RevisionHistory
+          collection="cmsPosts"
+          documentId="post-1"
+          loadRevisions={vi.fn(async () => ({ success: true as const, entries: [], nextCursor: null }))}
+          loadRevision={vi.fn()}
+        />
+      </EditorWorkspaceViewProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("history-state")).toHaveTextContent("true true"));
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toBe("/content/post/post-1/edit");
   });
 });

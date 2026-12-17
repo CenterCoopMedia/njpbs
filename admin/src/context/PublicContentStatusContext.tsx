@@ -360,8 +360,9 @@ export function usePublicContentStatus(options?: { watch?: boolean }) {
  * still pending, null when the record has no public route or the check could not run.
  */
 export function usePublicContentRoute(collection?: SaveCollection, id?: string) {
-  const status = usePublicContentStatus();
   const identity = collection && id ? `${collection}/${id}` : null;
+  // A caller without a record (a list row that is not public) starts no public site check.
+  const status = usePublicContentStatus({ watch: identity !== null });
   const [key, setKey] = useState<{ identity: string; value: string | null } | null>(null);
   useEffect(() => {
     if (!collection || !id || !identity) return;

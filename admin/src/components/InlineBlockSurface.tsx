@@ -22,8 +22,7 @@ import { DEFAULT_CONTENT_QUERY } from "../lib/content-query";
 import type { LibrarySelection } from "../lib/content-library";
 import { editRecordPath } from "../lib/routes";
 import { FieldRenderer } from "./FieldRenderer";
-import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import { MediaChooserDialog, type MediaChooserLoader } from "./media/MediaChooserDialog";
 import { RichTextEditor } from "./RichTextEditor";
 import { useResolvedMediaAsset, useResolvedMediaAssets } from "./useResolvedMediaAsset";
 import { Button, Select, TextInput } from "./ui/Primitives";
@@ -279,12 +278,9 @@ interface BlockSurfaceProps {
   errorId?: string;
   generatedHeadingLevel?: number;
   hasError: boolean;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
   onRemoveImage?: (trigger: HTMLButtonElement) => void;
@@ -305,10 +301,7 @@ export function InlineBlockSurface({
   hasError,
   loadMedia,
   mediaPickerUnavailable = false,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
   onMediaPickerDirtyChange,
   onChange,
   onRemoveImage,
@@ -326,11 +319,7 @@ export function InlineBlockSurface({
           block={block}
           readOnly={readOnly}
           loadMedia={loadMedia}
-          uploadMedia={uploadMedia}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           onChange={onChange}
         />
       );
@@ -343,11 +332,7 @@ export function InlineBlockSurface({
           onChange={onChange}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={uploadMedia}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
         />
       );
     case "video":
@@ -402,11 +387,7 @@ export function InlineBlockSurface({
           errorId={errorId}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={uploadMedia}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           onChange={onChange}
           onRemoveImage={onRemoveImage}
         />
@@ -423,6 +404,7 @@ export function InlineBlockSurface({
           generatedHeadingLevel={generatedHeadingLevel}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
+          mediaCategories={mediaCategories}
           onMediaPickerDirtyChange={onMediaPickerDirtyChange}
         />
       );
@@ -450,11 +432,7 @@ export function InlineBlockSurface({
               }
               loadMedia={loadMedia}
               mediaPickerUnavailable={mediaPickerUnavailable}
-              uploadMedia={uploadMedia}
               mediaCategories={mediaCategories}
-              defaultUploadCategory={defaultUploadCategory}
-              canUploadCategory={canUploadCategory}
-              onMediaPickerDirtyChange={onMediaPickerDirtyChange}
               value={block.data[field.key]}
               onChange={(value) => onChange({ ...block.data, [field.key]: value })}
             />
@@ -482,11 +460,7 @@ export function InlineBlockSurface({
           errorId={errorId}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={uploadMedia}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           onChange={onChange}
         />
       );
@@ -573,11 +547,7 @@ export function InlineBlockSurface({
             readOnly={readOnly}
             loadMedia={loadMedia}
             mediaPickerUnavailable={mediaPickerUnavailable}
-            uploadMedia={uploadMedia}
             mediaCategories={mediaCategories}
-            defaultUploadCategory={defaultUploadCategory}
-            canUploadCategory={canUploadCategory}
-            onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           />
         </Suspense>
       );
@@ -914,13 +884,9 @@ interface InlineImageEditorProps {
   labelSuffix?: string;
   hasError: boolean;
   errorId?: string;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
   onChange: (image: ImageData) => void;
   onRemove?: (trigger: HTMLButtonElement) => void;
   hasImageLink?: boolean;
@@ -935,11 +901,7 @@ function InlineImageEditor({
   errorId,
   loadMedia,
   mediaPickerUnavailable = false,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   onChange,
   onRemove,
   hasImageLink = false,
@@ -1150,17 +1112,19 @@ function InlineImageEditor({
         ) : null}
       </div>
       {pickerOpen && loadMedia ? (
-        <MediaPickerDialog
-          destination={`Image${suffix}`}
-          currentAssetId={image.assetId}
+        <MediaChooserDialog
+          open
+          title="Choose an image"
+          confirmLabel="Use this image"
+          types={["image"]}
+          description={`For Image${suffix}.`}
+          currentId={image.assetId}
           loadMedia={loadMedia}
-          uploadMedia={uploadMedia}
           categories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onDirtyChange={onMediaPickerDirtyChange}
           onClose={() => setPickerOpen(false)}
-          onSelect={chooseAsset}
+          onChoose={(choice) => {
+            if (choice.type !== "video") chooseAsset(choice.asset);
+          }}
         />
       ) : null}
     </div>
@@ -1173,11 +1137,7 @@ function InlineImage({
   errorId,
   loadMedia,
   mediaPickerUnavailable,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   onChange,
   onRemoveImage,
 }: BlockSurfaceProps) {
@@ -1201,11 +1161,7 @@ function InlineImage({
         errorId={errorId}
         loadMedia={loadMedia}
         mediaPickerUnavailable={mediaPickerUnavailable}
-        uploadMedia={uploadMedia}
         mediaCategories={mediaCategories}
-        defaultUploadCategory={defaultUploadCategory}
-        canUploadCategory={canUploadCategory}
-        onMediaPickerDirtyChange={onMediaPickerDirtyChange}
         onChange={(next) => onChange({ ...block.data, ...next })}
         onRemove={onRemoveImage}
         hasImageLink={hasImageLink}
@@ -1462,11 +1418,7 @@ function InlineImageGallery({
   errorId,
   loadMedia,
   mediaPickerUnavailable,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   onChange,
 }: BlockSurfaceProps) {
   // The stored values carry persisted itemId values. Edits preserve the current id, adds mint
@@ -1559,11 +1511,7 @@ function InlineImageGallery({
               errorId={errorId}
               loadMedia={loadMedia}
               mediaPickerUnavailable={mediaPickerUnavailable}
-              uploadMedia={uploadMedia}
               mediaCategories={mediaCategories}
-              defaultUploadCategory={defaultUploadCategory}
-              canUploadCategory={canUploadCategory}
-              onMediaPickerDirtyChange={onMediaPickerDirtyChange}
               onChange={(next) => updateImage(index, next)}
             />
             <div className="inline-collection-controls">
@@ -1628,7 +1576,7 @@ interface InlineCardImageProps {
   assetId: string;
   fieldId: string;
   itemNumber: number;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaCategories?: readonly MediaCategoryDefinition[];
   mediaPickerUnavailable?: boolean;
   onChange: (assetId: string) => void;
@@ -1764,13 +1712,19 @@ function InlineCardImage({
         </>
       )}
       {pickerOpen && loadMedia ? (
-        <MediaPickerDialog
-          destination={`Card ${itemNumber} image`}
-          categories={mediaCategories}
-          currentAssetId={assetId}
+        <MediaChooserDialog
+          open
+          title="Choose an image"
+          confirmLabel="Use this image"
+          types={["image"]}
+          description={`For Card ${itemNumber} image.`}
+          currentId={assetId}
           loadMedia={loadMedia}
+          categories={mediaCategories}
           onClose={() => setPickerOpen(false)}
-          onSelect={chooseAsset}
+          onChoose={(choice) => {
+            if (choice.type !== "video") chooseAsset(choice.asset);
+          }}
         />
       ) : null}
     </>

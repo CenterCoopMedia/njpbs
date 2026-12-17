@@ -1,9 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import {
-  ContentQuickEdit,
-  type ContentQuickEditTarget,
-} from "../src/components/ContentQuickEdit";
+import { ContentQuickEdit, type ContentQuickEditTarget } from "../src/components/ContentQuickEdit";
 import {
   ContentQuickActionsBoundary,
   useContentQuickEditGuard,
@@ -51,9 +48,7 @@ function renderQuickEdit(
   };
 }
 
-function postApi(
-  overrides: Partial<ContentQuickActionsApi> = {},
-): ContentQuickActionsApi {
+function postApi(overrides: Partial<ContentQuickActionsApi> = {}): ContentQuickActionsApi {
   return {
     principal,
     loadPage: vi.fn(async () => null),
@@ -81,6 +76,7 @@ function postApi(
       version: baseVersion + 1,
       updatedAt: "2026-09-01T15:30:00.000Z",
     })),
+    duplicatePost: vi.fn(async () => ({})),
     transition: vi.fn(async (request) => ({
       id: request.id,
       type: "post",
@@ -108,40 +104,37 @@ const publishedStationUpdate = vi.fn(async () => ({
 }));
 
 describe("ContentQuickEdit", () => {
-  it.each(["program", "event"] as const)(
-    "loads and restores an archived %s as restore-only content",
-    async (kind) => {
-      const document = {
-        id: `${kind}-1`,
-        type: kind,
-        title: `Archived ${kind}`,
-        status: "archived",
-        createdBy: "sa",
-        version: 7,
-      };
-      const api = postApi({
-        loadRecord: vi.fn(async () => document),
-        transition: vi.fn(async () => ({ ...document, status: "draft", version: 8 })),
-      });
-      renderQuickEdit(api, { kind, recordId: document.id }, document.title);
+  it.each(["program", "event"] as const)("loads and restores an archived %s as restore-only content", async (kind) => {
+    const document = {
+      id: `${kind}-1`,
+      type: kind,
+      title: `Archived ${kind}`,
+      status: "archived",
+      createdBy: "sa",
+      version: 7,
+    };
+    const api = postApi({
+      loadRecord: vi.fn(async () => document),
+      duplicatePost: vi.fn(async () => ({})),
+      transition: vi.fn(async () => ({ ...document, status: "draft", version: 8 })),
+    });
+    renderQuickEdit(api, { kind, recordId: document.id }, document.title);
 
-      expect(await screen.findByRole("heading", { name: "Restore deleted content" }))
-        .toBeInTheDocument();
-      expect(api.loadRecord).toHaveBeenCalledWith(kind, document.id);
-      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Confirm restore to draft" }));
+    expect(await screen.findByRole("heading", { name: "Restore deleted content" })).toBeInTheDocument();
+    expect(api.loadRecord).toHaveBeenCalledWith(kind, document.id);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm restore to draft" }));
 
-      await waitFor(() => {
-        expect(api.transition).toHaveBeenCalledWith({
-          collection: "cmsPosts",
-          id: document.id,
-          action: "restore",
-          baseVersion: 7,
-        });
+    await waitFor(() => {
+      expect(api.transition).toHaveBeenCalledWith({
+        collection: "cmsPosts",
+        id: document.id,
+        action: "restore",
+        baseVersion: 7,
       });
-      expect(api.saveRecordMetadata).not.toHaveBeenCalled();
-    },
-  );
+    });
+    expect(api.saveRecordMetadata).not.toHaveBeenCalled();
+  });
 
   it("loads and saves bounded Post metadata against the opened version", async () => {
     const api = postApi();
@@ -179,6 +172,42 @@ describe("ContentQuickEdit", () => {
     );
   });
 
+  it("reloads when the list row reports a version this form did not write", async () => {
+    const api = postApi();
+    const target = { kind: "post" as const, recordId: "post-1" };
+    const view = (rowVersion: number) => (
+      <ContentQuickActionsBoundary value={api}>
+        <ContentQuickEdit label="Station update" target={target} rowVersion={rowVersion} />
+      </ContentQuickActionsBoundary>
+    );
+    const { rerender } = render(view(4));
+    await screen.findByRole("textbox", { name: "Title" });
+    expect(api.loadRecord).toHaveBeenCalledTimes(1);
+
+    rerender(view(4));
+    expect(api.loadRecord).toHaveBeenCalledTimes(1);
+
+    rerender(view(6));
+    await waitFor(() => expect(api.loadRecord).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps unsaved quick edits when the list row reports a new version", async () => {
+    const api = postApi();
+    const target = { kind: "post" as const, recordId: "post-1" };
+    const view = (rowVersion: number) => (
+      <ContentQuickActionsBoundary value={api}>
+        <ContentQuickEdit label="Station update" target={target} rowVersion={rowVersion} />
+      </ContentQuickActionsBoundary>
+    );
+    const { rerender } = render(view(4));
+    const title = await screen.findByRole("textbox", { name: "Title" });
+    fireEvent.change(title, { target: { value: "Unsaved title" } });
+
+    rerender(view(6));
+    expect(api.loadRecord).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved title");
+  });
+
   it("registers unsaved fields with the shared content exit guard", async () => {
     const api = postApi();
     renderQuickEdit(api, { kind: "post", recordId: "post-1" });
@@ -190,9 +219,7 @@ describe("ContentQuickEdit", () => {
       expect(screen.getByTestId("quick-edit-dirty")).toHaveTextContent("true");
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Save registered quick edits" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Save registered quick edits" }));
     await waitFor(() => {
       expect(api.saveRecordMetadata).toHaveBeenCalledWith(
         "post",
@@ -204,9 +231,7 @@ describe("ContentQuickEdit", () => {
   });
 
   it("keeps metadata fields disabled for the whole save mutation", async () => {
-    let resolveSave:
-      | ((document: Record<string, unknown>) => void)
-      | undefined;
+    let resolveSave: ((document: Record<string, unknown>) => void) | undefined;
     const api = postApi({
       saveRecordMetadata: vi.fn(
         () =>
@@ -275,12 +300,14 @@ describe("ContentQuickEdit", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm edit" }));
 
-    await waitFor(() => expect(api.transition).toHaveBeenCalledWith({
-      collection: "cmsPosts",
-      id: "post-1",
-      action: "edit",
-      baseVersion: 5,
-    }));
+    await waitFor(() =>
+      expect(api.transition).toHaveBeenCalledWith({
+        collection: "cmsPosts",
+        id: "post-1",
+        action: "edit",
+        baseVersion: 5,
+      }),
+    );
   });
 
   it("offers no quick status action for a draft", async () => {
@@ -299,33 +326,19 @@ describe("ContentQuickEdit", () => {
     const title = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(title, { target: { value: "Unsaved title" } });
 
-    expect(
-      screen.getByRole("button", { name: "Unpublish" }),
-    ).toBeDisabled();
-    expect(
-      screen.getByText("Save or discard your quick edits before changing status."),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unpublish" })).toBeDisabled();
+    expect(screen.getByText("Save or discard your quick edits before changing status.")).toBeVisible();
     expect(api.transition).not.toHaveBeenCalled();
   });
 
   it("blocks workflow transitions while the full editor retains a draft", async () => {
     const api = postApi({ loadRecord: publishedStationUpdate });
-    renderQuickEdit(
-      api,
-      { kind: "post", recordId: "post-1" },
-      "Station update",
-      vi.fn(),
-      true,
-    );
+    renderQuickEdit(api, { kind: "post", recordId: "post-1" }, "Station update", vi.fn(), true);
 
     expect(
-      await screen.findByText(
-        "Save or discard the full editor draft before changing status here.",
-      ),
+      await screen.findByText("Save or discard the full editor draft before changing status here."),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Unpublish" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Unpublish" })).toBeDisabled();
     expect(api.transition).not.toHaveBeenCalled();
   });
 
@@ -343,11 +356,7 @@ describe("ContentQuickEdit", () => {
         version: 7,
       })),
     });
-    renderQuickEdit(
-      api,
-      { kind: "post", recordId: "post-1" },
-      "Published station update",
-    );
+    renderQuickEdit(api, { kind: "post", recordId: "post-1" }, "Published station update");
 
     const title = await screen.findByRole("textbox", { name: "Title" });
     expect(title).toBeEnabled();
@@ -357,9 +366,14 @@ describe("ContentQuickEdit", () => {
     expect(api.saveRecordMetadata).not.toHaveBeenCalled();
     fireEvent.change(title, { target: { value: "Edited station update" } });
     fireEvent.click(screen.getByRole("button", { name: "Save quick edits" }));
-    await waitFor(() => expect(api.saveRecordMetadata).toHaveBeenCalledWith(
-      "post", "post-1", { title: "Edited station update", summary: "Published summary." }, 7,
-    ));
+    await waitFor(() =>
+      expect(api.saveRecordMetadata).toHaveBeenCalledWith(
+        "post",
+        "post-1",
+        { title: "Edited station update", summary: "Published summary." },
+        7,
+      ),
+    );
     expect(api.transition).not.toHaveBeenCalled();
   });
 
@@ -367,9 +381,15 @@ describe("ContentQuickEdit", () => {
     // #2761: cancellation must not suggest the saved version was approved.
     const api = postApi({
       loadRecord: vi.fn(async () => ({
-        id: "post-1", type: "post", title: "Station update",
-        slug: "station-update", summary: "Original summary.",
-        status: "scheduled", section: "station", createdBy: "sa", version: 4,
+        id: "post-1",
+        type: "post",
+        title: "Station update",
+        slug: "station-update",
+        summary: "Original summary.",
+        status: "scheduled",
+        section: "station",
+        createdBy: "sa",
+        version: 4,
       })),
     });
     renderQuickEdit(api, { kind: "post", recordId: "post-1" });
@@ -377,14 +397,21 @@ describe("ContentQuickEdit", () => {
     const title = await screen.findByRole("textbox", { name: "Title" });
     expect(title).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel scheduled publication" }));
-    expect(screen.getByText(
-      "Cancel the scheduled publication and return this saved version to draft for editing or rescheduling.",
-    )).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Cancel the scheduled publication and return this saved version to draft for editing or rescheduling.",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm cancel scheduled publication" }));
 
-    await waitFor(() => expect(api.transition).toHaveBeenCalledWith({
-      collection: "cmsPosts", id: "post-1", action: "unschedule", baseVersion: 4,
-    }));
+    await waitFor(() =>
+      expect(api.transition).toHaveBeenCalledWith({
+        collection: "cmsPosts",
+        id: "post-1",
+        action: "unschedule",
+        baseVersion: 4,
+      }),
+    );
     expect(await screen.findByText("Scheduled publication cancelled.")).toBeInTheDocument();
     expect(title).toBeEnabled();
     expect(screen.getByRole("textbox", { name: "Summary" })).toBeEnabled();
@@ -405,15 +432,9 @@ describe("ContentQuickEdit", () => {
         version: 7,
       })),
     });
-    renderQuickEdit(
-      api,
-      { kind: "post", recordId: "post-1" },
-      "Published station update",
-    );
+    renderQuickEdit(api, { kind: "post", recordId: "post-1" }, "Published station update");
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Move to recycle bin" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Move to recycle bin" }));
     const confirmation = screen.getByRole("group", {
       name: "Move to recycle bin?",
     });
@@ -463,9 +484,7 @@ describe("ContentQuickEdit", () => {
     fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), {
       target: { value: "NJ PBS home" },
     });
-    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue(
-      seedDescription,
-    );
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue(seedDescription);
     fireEvent.click(screen.getByRole("button", { name: "Save quick edits" }));
 
     await waitFor(() => {

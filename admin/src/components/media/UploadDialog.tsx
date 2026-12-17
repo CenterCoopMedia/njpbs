@@ -12,7 +12,13 @@ import { useShell } from "../../routes/ShellContext";
 import { LeaveGuardDialog } from "../../routes/LeaveGuardDialog";
 import { canUploadMedia } from "../../lib/access";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
-import type { MediaCategoryDefinition, UploadMediaMetadata } from "../../lib/functions";
+import {
+  cmsUpdateMediaMetadata,
+  type MediaAssetSummary,
+  type MediaCategoryDefinition,
+  type UpdateMediaMetadata,
+  type UploadMediaMetadata,
+} from "../../lib/functions";
 import { invalidateMediaLists, setMediaSourceCount } from "../../lib/media-session-cache";
 import { formatVideoBytes } from "../../lib/media-format";
 import { uploadMediaTagsText } from "../../lib/media-tags";
@@ -31,12 +37,22 @@ import {
   finishVideoUpload,
   registerLibraryUpload,
   registerVideoUpload,
+  removeHeldVideo,
   routeChosenFiles,
   subscribeUploadRouter,
   uploadRouterSnapshot,
 } from "../../lib/upload-router";
-import { reloadLibraryForUpload, routedLibraryDraftStore } from "../../lib/upload-batch-store";
-import { closeUploadDialog, type UploadDialogRequest } from "../../lib/upload-dialog-store";
+import {
+  holdUploadWorkUntil,
+  keepFinishedUploads,
+  reloadLibraryForUpload,
+  routedLibraryDraftStore,
+  setUploadOwnerDirty,
+  subscribeUploadBatches,
+  updateUploadRow,
+  uploadBatchRows,
+} from "../../lib/upload-batch-store";
+import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
 import { useVideoUploadCollections } from "../../lib/use-video-upload-collections";
 import {
@@ -70,10 +86,13 @@ interface FileRow {
   onRemove?: () => void;
   removeLabel?: string;
   /** A saved video transfer whose file this tab lost (after a reload): staff choose the file again. */
-  resume?: { label: string; onResume?: () => void };
+  resume?: { label: string; onResume?: () => void; text?: string };
 }
 
 const VIDEO_LIBRARY_ID = "video-library";
+const VIDEO_LOOKUP_FAILED_MESSAGE = "The video library could not be reached. Try again, or remove this video.";
+const VIDEO_QUEUE_UNAVAILABLE_MESSAGE =
+  "Video uploads are unavailable in this browser. Remove this video, or upload it from another browser.";
 const noSubscribe = () => () => {};
 
 function libraryFileKind(file: File): { label: string; icon: IconName; destination: string } {
@@ -93,11 +112,13 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
   const { state: categoryRegistry, reload: reloadCategories } = useMediaCategories();
   const caller = request.caller;
   const takesVideo = !caller || caller.scope === "video";
-  const [videoSource, setVideoSource] = useState<{ id: string } | "loading" | "unavailable">(
+  // "unavailable" is a refusal: the account has no video library it can upload to. "failed" means
+  // the lookup itself failed (token or network); the chosen videos wait for Try again ("retrying").
+  const [videoSource, setVideoSource] = useState<{ id: string } | "loading" | "unavailable" | "failed" | "retrying">(
     !takesVideo ? "unavailable" : request.videoSourceId ? { id: request.videoSourceId } : "loading",
   );
   useEffect(() => {
-    if (videoSource !== "loading") return;
+    if (videoSource !== "loading" && videoSource !== "retrying") return;
     let alive = true;
     void (async () => {
       try {
@@ -105,7 +126,7 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
         const source = uploadableSharedVideoSource(result.sources);
         if (alive) setVideoSource(source ? { id: source.id } : "unavailable");
       } catch {
-        if (alive) setVideoSource("unavailable");
+        if (alive) setVideoSource("failed");
       }
     })();
     return () => {
@@ -149,6 +170,11 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
         onCloseRequestChange={setRequestClose}
         userId={user.uid}
         videoSourceId={typeof videoSource === "object" ? videoSource.id : null}
+        videoLookup={
+          videoSource === "failed" || videoSource === "retrying"
+            ? { retrying: videoSource === "retrying", retry: () => setVideoSource("retrying") }
+            : undefined
+        }
       />
     );
   }
@@ -212,6 +238,7 @@ export function UploadDialogBody({
   onCloseRequestChange,
   userId,
   videoSourceId,
+  videoLookup,
 }: {
   caller: UploadDialogRequest["caller"];
   categories: readonly MediaCategoryDefinition[];
@@ -222,6 +249,8 @@ export function UploadDialogBody({
   onCloseRequestChange: (close: () => void) => void;
   userId: string;
   videoSourceId: string | null;
+  /** The video library lookup failed; chosen videos wait in the router until it is tried again. */
+  videoLookup?: { retrying: boolean; retry: () => void };
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const descriptionId = useId();
@@ -244,13 +273,17 @@ export function UploadDialogBody({
     canUploadCategory,
     defaultCategory,
     draftStore: caller ? undefined : routedLibraryDraftStore,
-    onBatchComplete: (receipt) => {
+    onBatchComplete: () => {
       invalidateMediaLists();
       if (!caller || caller.scope === "video") return;
-      caller.onUploaded(receipt.succeeded);
-      closeUploadDialog();
+      // The caller gets its assets after this render, which lists every file's final state.
+      setCallerBatchDone(true);
     },
-    onDirtyChange: () => {},
+    // A caller's files have no draft to come back to, so until they upload they are unsaved work
+    // the shell's leave warning counts.
+    onDirtyChange: (dirty) => {
+      if (caller) setUploadOwnerDirty(libraryOwner.current, dirty);
+    },
     onUploaded: () => {
       invalidateMediaLists();
       // The dialog closes once a batch runs, so an upload that lands while it is still open means a
@@ -262,6 +295,47 @@ export function UploadDialogBody({
   });
   const libraryOwner = useRef(library.owner);
   libraryOwner.current = library.owner;
+  // Uploads can finish while a waiting file keeps the dialog open. Their rows, and any warning on
+  // them, go to the shell tray when it closes; a caller gets its assets back, so only warnings go.
+  useEffect(() => keepFinishedUploads(library.owner, caller ? "notes" : "all"), [library.owner, caller]);
+  const [callerBatchDone, setCallerBatchDone] = useState(false);
+  const delivered = useRef(false);
+  /**
+   * Hands a caller every asset that uploaded, once. A reused asset gets the credit, license and
+   * alt text typed for its file, and its tray row says whether they were saved.
+   */
+  function deliverToCaller() {
+    if (!caller || caller.scope === "video" || delivered.current) return;
+    const done = libraryRef.current.items.filter((item) => item.status === "succeeded" && item.asset);
+    if (done.length === 0) return;
+    delivered.current = true;
+    const owner = libraryOwner.current;
+    const onUploaded = caller.onUploaded;
+    // Files with the same bytes reuse one asset: save its details once and hand it over once.
+    const reusedByAsset = new Map<string, (typeof done)[number][]>();
+    for (const item of done) {
+      if (!item.reused) continue;
+      const group = reusedByAsset.get(item.asset!.id) ?? [];
+      group.push(item);
+      reusedByAsset.set(item.asset!.id, group);
+    }
+    const saves = Promise.all([...reusedByAsset.values()].map((group) => keepTypedDetails(group, owner, getIdToken)));
+    // The dialog closes before the saves settle, so the page warns on unload until they do.
+    holdUploadWorkUntil(saves);
+    void saves.then((kept) => {
+      const assets = new Map<string, MediaAssetSummary>();
+      for (const item of done) if (!assets.has(item.asset!.id)) assets.set(item.asset!.id, item.asset!);
+      for (const result of kept) assets.set(result.asset.id, result.asset);
+      onUploaded([...assets.values()], { reused: kept.flatMap((result) => result.reuse) });
+    });
+  }
+  useEffect(() => {
+    if (!callerBatchDone) return;
+    deliverToCaller();
+    closeUploadDialog();
+    // deliverToCaller reads the latest items through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callerBatchDone]);
   const video = useVideoIntake(
     userId,
     videoSourceId,
@@ -269,7 +343,7 @@ export function UploadDialogBody({
     setNotice,
     caller?.scope === "video"
       ? (assets) => {
-          caller.onUploaded(assets);
+          caller.onUploaded(assets, { reused: [] });
           closeUploadDialog();
         }
       : undefined,
@@ -318,16 +392,24 @@ export function UploadDialogBody({
       waiting.holdVideos([...empty, ...(queue.getSnapshot().transfers !== before ? files : [])]);
     });
   }, [ownsQueue, queue]);
-  // With no video library, videos are refused in plain words instead of waiting.
+  // With no video library, videos are refused in plain words instead of waiting. A failed lookup is
+  // not a refusal: its videos wait for Try again.
   useEffect(() => {
-    if (videoSourceId || router.video.length === 0) return;
+    if (videoSourceId || videoLookup || router.video.length === 0) return;
     setEmptyVideos((names) => [...names, ...router.video.map((file) => file.name)]);
     finishVideoUpload();
-  }, [router.video, videoSourceId]);
+  }, [router.video, videoSourceId, videoLookup]);
+  // Without browser locks the video queue never becomes this tab's, so its videos are refused here
+  // in plain words instead of waiting, and the ready library files start without them.
+  const queueRefused = Boolean(videoSourceId && video.snapshot.ownershipUnavailable);
+  const lookupVideos = videoLookup || queueRefused ? router.video : [];
 
   const libraryItems = library.items.filter((item) => item.file && item.status !== "succeeded");
+  // Uploads that finished while the dialog stays open, with the note their tray row carries.
+  const batchRows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
+  const finishedItems = library.items.filter((item) => item.file && item.status === "succeeded");
   const videoRows = video.prepared;
-  const waitingVideos = videoSourceId ? waiting.videos : [];
+  const waitingVideos = videoSourceId && !queueRefused ? waiting.videos : [];
   const waitingLibrary = libraryAllowed ? waiting.library : [];
   const rejected: FileRow[] = [
     ...router.rejected.map((name, index) => ({
@@ -411,6 +493,30 @@ export function UploadDialogBody({
       selection: { kind: "video" as const, id: row.id },
       onRemove: () => queue?.startCancel(row),
     })),
+    ...lookupVideos.map((file, index): FileRow => ({
+      key: `lookup-video-${index}-${file.name}`,
+      name: file.name,
+      icon: "video",
+      meta: videoLookup?.retrying
+        ? "Looking for the video library…"
+        : `Video · ${formatVideoBytes(file.size)} · goes to Videos`,
+      error: queueRefused
+        ? VIDEO_QUEUE_UNAVAILABLE_MESSAGE
+        : videoLookup?.retrying
+          ? undefined
+          : VIDEO_LOOKUP_FAILED_MESSAGE,
+      selection: null,
+      onRemove: () => removeHeldVideo(file),
+      ...(videoLookup
+        ? {
+            resume: {
+              label: `Try again for ${file.name}`,
+              text: "Try again",
+              onResume: videoLookup.retrying ? undefined : videoLookup.retry,
+            },
+          }
+        : {}),
+    })),
     ...waitingVideos
       .filter((file) => file.size > 0)
       .map((file, index) => ({
@@ -430,6 +536,17 @@ export function UploadDialogBody({
         error: item.status === "failed" ? (item.error ?? undefined) : undefined,
         selection: { kind: "library" as const, id: item.id },
         onRemove: () => library.removeItem(item.id),
+      };
+    }),
+    ...finishedItems.map((item) => {
+      const kind = libraryFileKind(item.file!);
+      const note = batchRows.find((row) => row.owner === library.owner && row.id === item.id)?.message;
+      return {
+        key: `finished-${item.id}`,
+        name: item.file!.name,
+        icon: "check" as const,
+        meta: note ?? `${kind.label} · uploaded to ${kind.destination}`,
+        selection: null,
       };
     }),
     ...waitingLibrary.map((file, index) => {
@@ -454,6 +571,7 @@ export function UploadDialogBody({
   const readyCount =
     libraryItems.filter((item) => item.status === "pending").length + videoRows.length - videoTitleMissing.length;
   const attentionCount =
+    lookupVideos.length +
     video.restored.length +
     rejected.length +
     libraryItems.filter((item) => item.status === "failed").length +
@@ -462,8 +580,16 @@ export function UploadDialogBody({
   const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length;
   const blocked = readyCount === 0 || videoTitleMissing.length > 0 || preparing > 0;
   const otherAttention = attentionCount - videoTitleMissing.length;
-  const fileCount = libraryItems.length + videoRows.length;
-  const unsent = library.dirty || videoRows.length > 0;
+  // Every listed file that will upload counts, also one still waiting for its queue or for the video
+  // library: "Same details for every file" then appears with the rows and does not push the list's
+  // notices down once the files settle into their queues.
+  const fileCount =
+    libraryItems.length +
+    videoRows.length +
+    waitingLibrary.length +
+    waitingVideos.filter((file) => file.size > 0).length +
+    lookupVideos.length;
+  const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0;
   const working = library.busy;
 
   function close() {
@@ -475,12 +601,15 @@ export function UploadDialogBody({
     finish();
   }
   function finish() {
+    deliverToCaller();
     clearRejectedUploads();
     finishLibraryUpload();
     finishVideoUpload();
     closeUploadDialog();
   }
   function discard() {
+    // The files that uploaded go back to the caller before the discarded ones are cleared.
+    deliverToCaller();
     library.discard();
     for (const row of videoRows) queue?.startCancel(row);
     queue?.updateAssignment({
@@ -523,14 +652,15 @@ export function UploadDialogBody({
       return;
     }
     if (libraryWaiting) return;
-    if (libraryFailed) {
+    // A video that still waits for its library stays here too, so closing does not drop it.
+    if (libraryFailed || lookupVideos.length > 0) {
       reset();
       return;
     }
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, caller, libraryWaiting, libraryFailed, working]);
+  }, [started, caller, libraryWaiting, libraryFailed, working, lookupVideos.length]);
 
   const accept = !caller
     ? universalUploadAccept()
@@ -637,7 +767,7 @@ export function UploadDialogBody({
                       disabled={!row.resume.onResume}
                       onClick={row.resume.onResume}
                     >
-                      Choose file
+                      {row.resume.text ?? "Choose file"}
                     </Button>
                   ) : null}
                   <Button
@@ -659,7 +789,8 @@ export function UploadDialogBody({
               {notice}
             </p>
           ) : null}
-          {queue && !ownsQueue ? (
+          {/* While the lock request is only pending, the notice waits, so it does not flash and move the details. */}
+          {queue && !ownsQueue && (video.snapshot.ownershipUnavailable || video.snapshot.ownershipBlocked) ? (
             <p className="upload-dialog-notice" role="status">
               {video.snapshot.ownershipUnavailable
                 ? "Video uploads are unavailable in this browser."
@@ -725,6 +856,82 @@ export function UploadDialogBody({
   );
 }
 
+/**
+ * A caller's file matched an asset already in the library. The credit, license and alt text typed
+ * for it are saved onto that asset through the media metadata save, and its tray row says how
+ * that went, so nothing typed is dropped without a word.
+ */
+const TYPED_FIELDS = [
+  ["credit", "credit"],
+  ["license", "license"],
+  ["altText", "alt text"],
+] as const;
+
+/**
+ * Saves the details typed for files that all reused one asset, once. Files with the same bytes
+ * share the asset, so their details merge in the order the files were added: a later file's value
+ * replaces an earlier one, and the earlier file's tray row says so.
+ */
+async function keepTypedDetails(
+  items: readonly MediaUploadQueue["items"][number][],
+  owner: string,
+  getIdToken: () => Promise<string>,
+): Promise<{ asset: MediaAssetSummary; reuse: UploadDialogReuse[] }> {
+  const asset = items[0].asset!;
+  const fileName = (item: MediaUploadQueue["items"][number]) => item.file?.name ?? item.name;
+  const merged: Partial<Record<(typeof TYPED_FIELDS)[number][0], { value: string; from: string[] }>> = {};
+  const replaced = new Map<string, string[]>();
+  for (const item of items) {
+    for (const [field, label] of TYPED_FIELDS) {
+      const value = item[field].trim();
+      if (!value) continue;
+      const earlier = merged[field];
+      if (earlier?.value === value) {
+        earlier.from.push(item.id);
+        continue;
+      }
+      // Every file that gave the value being replaced is told, not only the last one.
+      for (const from of earlier?.from ?? []) {
+        const notes = replaced.get(from) ?? [];
+        notes.push(`The ${label} you entered for it was replaced by the one entered for ${fileName(item)}.`);
+        replaced.set(from, notes);
+      }
+      merged[field] = { value, from: [item.id] };
+    }
+  }
+  const typed: UpdateMediaMetadata = {};
+  for (const [field] of TYPED_FIELDS) {
+    const value = merged[field]?.value;
+    if (value && value !== (asset[field] ?? "")) typed[field] = value;
+  }
+  const reuse = (savedDetails: boolean) =>
+    items.map((item) => ({ assetId: asset.id, fileName: fileName(item), savedDetails }));
+  if (Object.keys(typed).length === 0 && replaced.size === 0) return { asset, reuse: reuse(true) };
+  const tell = (outcome: string, saved?: MediaAssetSummary) => {
+    for (const item of items) {
+      const used = `${fileName(item)} is already in the media library as "${asset.name}", so the existing file was used`;
+      const notes = replaced.get(item.id) ?? [];
+      updateUploadRow(owner, item.id, {
+        message: [`${used}.${outcome}`, ...notes].join(" "),
+        ...(saved ? { asset: saved } : {}),
+      });
+    }
+  };
+  if (Object.keys(typed).length === 0) {
+    tell("");
+    return { asset, reuse: reuse(true) };
+  }
+  try {
+    const saved = await cmsUpdateMediaMetadata(await getIdToken(), asset, typed);
+    tell(" The details you entered were saved to it.", saved.asset);
+    return { asset: saved.asset, reuse: reuse(true) };
+  } catch (error) {
+    const reason = error instanceof Error && error.message ? ` ${error.message}` : "";
+    tell(` The details you entered could not be saved to it.${reason} Add them to the existing file.`);
+    return { asset, reuse: reuse(false) };
+  }
+}
+
 /** The video queue for the dialog. With no video library, the dialog takes no videos. */
 function useVideoIntake(
   userId: string,
@@ -750,6 +957,7 @@ function useVideoIntake(
     isClearing: false,
     ownsQueue: false,
     ownershipUnavailable: false,
+    ownershipBlocked: false,
     assignment: { name: "", description: "", tags: { committed: "", draft: "" }, metadataUpdateRequested: false },
   });
   const snapshot = useSyncExternalStore(queue?.subscribe ?? noSubscribe, queue?.getSnapshot ?? (() => empty.current));

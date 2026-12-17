@@ -1,0 +1,126 @@
+/* Choose lead media: the library toolbar pins to the top of the dialog body, the grid scrolls. */
+.component-editor-dialog.media-chooser-dialog {
+  width: min(82rem, calc(100vw - var(--space-6)));
+  height: min(56rem, calc(100dvh - var(--space-6)));
+}
+
+.media-chooser-dialog .component-editor-dialog-body[data-settings] {
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.media-chooser-body {
+  --workspace-header-height: 0px;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.media-chooser-body > .media-chrome {
+  padding-inline: var(--space-6);
+}
+
+.media-chooser-result-line {
+  /* The line is kept while the list loads, so the count arriving never moves the cards. */
+  box-sizing: content-box;
+  min-height: 1lh;
+  margin: 0;
+  padding: var(--space-3) var(--space-6) 0;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
+.media-chooser-result-line strong {
+  color: var(--cms-ink);
+}
+
+.media-chooser-content {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+
+.media-chooser-grid {
+  --media-grid-thumb: 14rem;
+}
+
+/* The chosen card carries the same mark as a selected library card, plus a heavier frame. */
+.media-chooser-grid .media-tile[data-selected] {
+  outline: 2px solid var(--cms-focus, var(--color-focus));
+  outline-offset: 2px;
+}
+
+.media-chooser-selected {
+  margin: 0 auto 0 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
+@media (max-width: 47.99rem) {
+  .component-editor-dialog.media-chooser-dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+
+  .media-chooser-body > .media-chrome,
+  .media-chooser-result-line,
+  .media-chooser-content {
+    padding-inline: var(--space-4);
+  }
+
+  .media-chooser-grid {
+    --media-grid-thumb: 9.5rem;
+  }
+
+  /* With large text the title, toolbar and footer must leave the cards room: the close button
+     sits beside the title, search and Upload wrap onto two lines, the footer buttons share a
+     row, and the cards keep a minimum height while the dialog itself scrolls. */
+  .component-editor-dialog.media-chooser-dialog .component-editor-dialog-header {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .component-editor-dialog.media-chooser-dialog .component-editor-dialog-header > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* On a phone the toolbar scrolls away with the cards, so it never covers the card in use. */
+  .media-chooser-body > .media-chrome {
+    position: static;
+  }
+
+  .media-chooser-body .ui-overflow-toolbar-trailing {
+    flex-wrap: wrap;
+    min-width: 0;
+    row-gap: var(--space-2);
+  }
+
+  .media-chooser-body .ui-overflow-toolbar-search {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  .media-chooser-dialog .component-editor-dialog-body {
+    min-height: 12rem;
+  }
+
+  .media-chooser-dialog .component-editor-dialog-footer {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .media-chooser-dialog .component-editor-dialog-footer > .media-chooser-selected {
+    flex: 1 0 100%;
+  }
+}

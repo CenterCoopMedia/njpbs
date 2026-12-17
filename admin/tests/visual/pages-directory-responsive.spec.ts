@@ -16,9 +16,17 @@ for (const width of [320, 1280]) {
     const box = (await more.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
-    await more.click();
-    await page.getByRole("dialog", { name: "Home actions", exact: true })
-      .getByRole("button", { name: "Show details for Home", exact: true }).click();
+    if (width <= 1100) {
+      // The row hides Details at this width; the row menu offers it instead.
+      await more.click();
+      await page.getByRole("menu", { name: "Home actions", exact: true })
+        .getByRole("menuitem", { name: "Show details", exact: true }).click();
+    } else {
+      // Inline row actions are revealed by hover or focus, as for a keyboard user.
+      const toggle = home.getByRole("button", { name: "Show details for Home", exact: true });
+      await toggle.focus();
+      await toggle.press("Enter");
+    }
     const details = page.getByRole("region", { name: "Home details" });
     await expect(details).toBeVisible();
     await page.getByRole("searchbox", { name: "Search pages" }).fill("donate");

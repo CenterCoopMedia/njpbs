@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { InlineBlockSurface } from "../src/components/InlineBlockSurface";
 import { ContentShelfSources } from "../src/components/ContentShelfPicker";
-import type { MediaPickerLoader } from "../src/components/MediaPickerDialog";
+import type { MediaChooserLoader } from "../src/components/media/MediaChooserDialog";
 import type { AdminBlock } from "../src/lib/block-factory";
 import type { MediaAssetSummary } from "../src/lib/functions";
 import { COVERAGE_LIST_LIMITS, type PromotionPlaylistData } from "../../packages/content-core/src/content-model";
@@ -330,7 +330,7 @@ describe("InlineBlockSurface content shelf", () => {
 
 describe("InlineBlockSurface custom shelf preview", () => {
   it("loads saved images once and keeps successful results when an asset is missing", async () => {
-    const loadMedia = vi.fn<MediaPickerLoader>(async () => ({
+    const loadMedia = vi.fn<MediaChooserLoader>(async () => ({
       success: true as const,
       records: [shelfImage],
       total: 1,

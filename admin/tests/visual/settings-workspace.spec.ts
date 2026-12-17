@@ -29,15 +29,17 @@ test("the existing Page brand heading link preserves field and picker focus thro
   await color.fill(savedColor);
   await page.getByRole("button", { name: "Choose custom logo", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
-  const search = picker.getByRole("searchbox", { name: "Search images", exact: true });
+  const search = picker.getByRole("searchbox");
   await search.fill("Keep this brand search");
   await page.goForward();
   await expect(picker).toBeHidden();
   await page.goBack();
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-  await expect(search).toBeFocused();
+  // The chooser comes back with its search; focus returns inside the chooser (its first control).
+  await expect(picker).toBeVisible();
+  expect(await picker.evaluate(element => element.contains(document.activeElement))).toBe(true);
   await expect(search).toHaveValue("Keep this brand search");
-  await picker.getByRole("button", { name: "Close", exact: true }).click();
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.goto(`${route}?section=public-site-chrome#nj-decides-settings-heading`);
   await expect(page.getByRole("textbox", { name: "Label", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "NJ Decides brand", exact: true })).toHaveCount(0);
@@ -128,7 +130,7 @@ test("the image picker retains its search and section owner across history and v
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "NJ Decides brand", exact: true }).click();
   await page.getByRole("button", { name: "Choose custom logo", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
-  const search = picker.getByRole("searchbox", { name: "Search images", exact: true });
+  const search = picker.getByRole("searchbox");
   await search.fill("Retain this image search");
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(search).toHaveValue("Retain this image search");
@@ -138,7 +140,7 @@ test("the image picker retains its search and section owner across history and v
   await page.goForward();
   await expect(search).toHaveValue("Retain this image search");
   await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "Close", exact: true }).click();
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("button", { name: "Choose custom logo", exact: true })).toBeFocused();
   await noOverflow(page);
 });

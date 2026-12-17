@@ -13,14 +13,14 @@ import { parseBlocks } from "../../../packages/content-core/src/content-model";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { postShelfCard, type ContentShelfSources } from "../components/ContentShelfPicker";
 import type { ContextType } from "react";
-import type { MediaPickerLoader } from "../components/MediaPickerDialog";
+import type { MediaChooserLoader } from "../components/media/MediaChooserDialog";
 
 /** Missing from the bounded transport does not mean withdrawn. Read only settled published metadata. */
 export async function loadBoundHomeHeroCatalog(
   snapshot: HomeSourceSnapshot,
   items: readonly HomeHeroManualItem[],
   sources: ContextType<typeof ContentShelfSources>,
-  loadMedia: MediaPickerLoader | undefined,
+  loadMedia: MediaChooserLoader | undefined,
   signal: AbortSignal,
 ): Promise<{ catalog: HomeHeroCatalogItem[]; unverifiedIds: string[] }> {
   const catalog = readHomeHeroCatalog(snapshot.heroCatalog);

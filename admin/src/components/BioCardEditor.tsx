@@ -6,8 +6,7 @@ import type { AdminBlock } from "../lib/block-factory";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import { BioPickerDialog } from "./BioPickerDialog";
 import { FieldRenderer } from "./FieldRenderer";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { Button } from "./ui/Primitives";
 import "./BioCardEditor.css";
 
@@ -46,13 +45,9 @@ export function BioCardEditor({
   readOnly?: boolean;
   hasError?: boolean;
   onChange: (value: Record<string, unknown>) => void;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const fields = editorFieldsForBlock("bio_card")

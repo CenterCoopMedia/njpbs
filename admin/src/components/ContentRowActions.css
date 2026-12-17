@@ -1,0 +1,44 @@
+.row-action-dialog {
+  width: min(30rem, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow: auto;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-surface);
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+.row-action-dialog::backdrop {
+  background: var(--color-scrim);
+}
+
+.row-action-dialog h2 {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.row-action-dialog p {
+  margin: 0;
+}
+
+.row-action-dialog .inline-message {
+  margin-top: var(--space-4);
+}
+
+.row-action-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+@media (max-width: 30rem) {
+  .row-action-dialog {
+    padding: var(--space-4);
+  }
+  .row-action-dialog-actions > * {
+    flex: 1 1 auto;
+  }
+}

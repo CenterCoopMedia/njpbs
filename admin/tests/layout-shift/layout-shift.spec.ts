@@ -20,7 +20,7 @@ const NETWORK = { offline: false, latency: 150, downloadThroughput: (1638.4 * 10
 const QUIET_MS = 1500;
 const SETTLE_LIMIT_MS = 10_000;
 
-type ClickTarget = { role: "button" | "tab" | "link" | "combobox"; name: string | RegExp };
+type ClickTarget = { role: "button" | "tab" | "link" | "combobox" | "radio"; name: string | RegExp };
 
 /**
  * The main click on a screen, by accessible role and name. A specimen without an entry
@@ -28,8 +28,12 @@ type ClickTarget = { role: "button" | "tab" | "link" | "combobox"; name: string 
  */
 const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "analytics": { role: "tab", name: "Content performance" },
+  // The row "..." menu opens over the list; the rows below must not move.
+  "content-library": { role: "button", name: "Transit funding explained actions" },
   "cost-ledger-wide": { role: "tab", name: "History" },
   "guide-unsaved-changes": { role: "button", name: "Save and leave" },
+  "lead-media-picker": { role: "radio", name: "Videos" },
+  "lead-media-picker-videos": { role: "radio", name: "Images" },
   "media-collections": { role: "button", name: "New collection" },
   "media-collections-list": { role: "button", name: "Filter, 2 applied" },
   "media-collections-filter": { role: "button", name: "Status" },
@@ -41,6 +45,7 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   // The tray's own control: Collapse at desktop widths, the summary pill on phones.
   "media-upload-progress": { role: "button", name: /^(?:Collapse upload tray|Open upload details,)/ },
   "newsroom-home": { role: "button", name: "Customize Home shortcuts" },
+  "page-directory": { role: "button", name: "Home actions" },
 };
 
 // Buttons the default must not press: they would reload or leave the page.

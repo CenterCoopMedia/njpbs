@@ -3,7 +3,7 @@ import { useLayoutEffect, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BlockPreview } from "../src/components/BlockPreview";
 import { useResolvedMediaAsset, useResolvedMediaAssets } from "../src/components/useResolvedMediaAsset";
-import type { MediaPickerLoader } from "../src/components/MediaPickerDialog";
+import type { MediaChooserLoader } from "../src/components/media/MediaChooserDialog";
 import type { MediaAssetSummary, ListMediaResponse } from "../src/lib/functions";
 import type { AdminBlock } from "../src/lib/block-factory";
 import { invalidateMediaLists, publishFavoritesChange, setMediaCachePrincipal, setMediaCacheUser } from "../src/lib/media-session-cache";
@@ -84,7 +84,7 @@ describe("block preview", () => {
 
   it("reads gallery image descriptions beside their captions", async () => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const block: AdminBlock = { id: "gallery", type: "image_gallery", order: 0, visible: true, data: { images: [
       { assetId: shelfImage.id, alt: "Anchor at the news desk", caption: "Election night" },
       { assetId: shelfImage.id, alt: "Same text", caption: "Same text" },
@@ -99,7 +99,7 @@ describe("block preview", () => {
 
   it("keeps an image description readable when the image cannot load", async () => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const block: AdminBlock = { id: "image", type: "image", order: 0, visible: true, data: { assetId: "missing-asset", alt: "Voters in line", caption: "Trenton" } };
     render(<BlockPreview block={block} loadMedia={loader} complete />);
     await act(async () => request.resolve(result([])));
@@ -133,7 +133,7 @@ describe("block preview", () => {
 
   it("keeps the image, its loading state and its fallback in one frame that takes the asset's proportions", async () => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const block: AdminBlock = { id: "image", type: "image", order: 0, visible: true, data: { assetId: shelfImage.id, caption: "Studio" } };
     const view = render(<BlockPreview block={block} loadMedia={loader} />);
     const frame = view.container.querySelector(".block-preview-image-frame") as HTMLElement;
@@ -147,7 +147,7 @@ describe("block preview", () => {
 
   it("uses the authoritative asset URL and clears it when loader authority changes", async () => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const block: AdminBlock = { id: "image", type: "image", order: 0, visible: true, data: { assetId: shelfImage.id, alt: "Alpha", caption: "Studio" } };
     const view = render(<BlockPreview block={block} loadMedia={loader} />);
     expect(view.container.querySelector("img")).toBeNull();
@@ -162,7 +162,7 @@ describe("block preview", () => {
 describe("media preview request ownership", () => {
   it("keeps mounted images during writes and refreshes the next acquisition", async () => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const first = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     const second = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     await act(async () => {});
@@ -189,7 +189,7 @@ describe("media preview request ownership", () => {
   it("delivers a pre-write response only to its mounted consumers", async () => {
     const oldRequest = deferred();
     const freshRequest = deferred();
-    const loader = vi.fn<MediaPickerLoader>().mockReturnValueOnce(oldRequest.promise).mockReturnValue(freshRequest.promise);
+    const loader = vi.fn<MediaChooserLoader>().mockReturnValueOnce(oldRequest.promise).mockReturnValue(freshRequest.promise);
     const mounted = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     await act(async () => {});
     await act(async () => invalidateMediaLists());
@@ -209,7 +209,7 @@ describe("media preview request ownership", () => {
     setMediaCachePrincipal("original-account", "editor");
     const oldRequest = deferred();
     const newRequest = deferred();
-    const loader = vi.fn<MediaPickerLoader>().mockResolvedValueOnce(result([shelfImage]))
+    const loader = vi.fn<MediaChooserLoader>().mockResolvedValueOnce(result([shelfImage]))
       .mockReturnValueOnce(oldRequest.promise).mockReturnValue(newRequest.promise);
     const mounted = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     await waitFor(() => expect(mounted.result.current).toBe(shelfImage));
@@ -229,8 +229,8 @@ describe("media preview request ownership", () => {
   it("isolates loader authority and ignores a stale response after an asset change", async () => {
     const oldRequest = deferred();
     const newRequest = deferred();
-    const oldLoader = vi.fn<MediaPickerLoader>(() => oldRequest.promise);
-    const newLoader = vi.fn<MediaPickerLoader>(() => newRequest.promise);
+    const oldLoader = vi.fn<MediaChooserLoader>(() => oldRequest.promise);
+    const newLoader = vi.fn<MediaChooserLoader>(() => newRequest.promise);
     const hook = renderHook(({ id, loader }) => useResolvedMediaAsset(id, loader), { initialProps: { id: shelfImage.id, loader: oldLoader } });
     const separate = renderHook(() => useResolvedMediaAsset(shelfImage.id, newLoader));
     await act(async () => {});
@@ -245,7 +245,7 @@ describe("media preview request ownership", () => {
 
   it("recovers when identity changes between rendering and acquiring the image", async () => {
     setMediaCachePrincipal("layout-account", "editor");
-    const loader = vi.fn<MediaPickerLoader>(async () => result([shelfImage]));
+    const loader = vi.fn<MediaChooserLoader>(async () => result([shelfImage]));
     function IdentityChange({ children }: PropsWithChildren) {
       useLayoutEffect(() => setMediaCachePrincipal("layout-account", "viewer"), []);
       return children;
@@ -255,7 +255,7 @@ describe("media preview request ownership", () => {
   });
 
   it("handles a loader that throws before returning its promise", async () => {
-    const loader = vi.fn<MediaPickerLoader>(() => { throw new Error("No media authority"); });
+    const loader = vi.fn<MediaChooserLoader>(() => { throw new Error("No media authority"); });
     const hook = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     await act(async () => {});
     expect(hook.result.current).toBeNull();
@@ -264,7 +264,7 @@ describe("media preview request ownership", () => {
 
   it.each(["rejected", "malformed"])("releases %s requests so another mount can retry", async failure => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const first = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     await act(async () => failure === "rejected"
       ? request.reject(new Error("Permission changed"))
@@ -278,7 +278,7 @@ describe("media preview request ownership", () => {
   it("batches a mounted gallery within server and concurrency limits and advances its queue", async () => {
     const requests = Array.from({ length: 5 }, () => deferred());
     let next = 0;
-    const loader = vi.fn<MediaPickerLoader>(() => requests[next++]!.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => requests[next++]!.promise);
     const hooks = Array.from({ length: 60 }, (_, index) =>
       renderHook(() => useResolvedMediaAsset(`image-${index}`, loader)));
     await act(async () => {});
@@ -293,7 +293,7 @@ describe("media preview request ownership", () => {
 
   it("drops undispatched work when its consumers leave", async () => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const hooks = Array.from({ length: 60 }, (_, index) =>
       renderHook(() => useResolvedMediaAsset(`image-${index}`, loader)));
     await act(async () => {});
@@ -306,7 +306,7 @@ describe("media preview request ownership", () => {
 
   it("evicts old results from a large document while keeping recent previews reusable", async () => {
     const ids = Array.from({ length: 140 }, (_, index) => `image-${index}`);
-    const loader = vi.fn<MediaPickerLoader>(async query => result(
+    const loader = vi.fn<MediaChooserLoader>(async query => result(
       (query.assetIds ?? []).map(id => ({ ...shelfImage, id })),
     ));
     const all = renderHook(() => useResolvedMediaAssets(ids, loader));
@@ -323,7 +323,7 @@ describe("media preview request ownership", () => {
 
   it("aborts only after the last shared consumer leaves and ignores an uncancellable late result", async () => {
     const request = deferred();
-    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const loader = vi.fn<MediaChooserLoader>(() => request.promise);
     const first = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     const second = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     await act(async () => {});
@@ -341,7 +341,7 @@ describe("media preview request ownership", () => {
   it("expires results and forgets them when the same account's authority changes", async () => {
     let now = 1_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
-    const loader = vi.fn<MediaPickerLoader>(async () => result([shelfImage]));
+    const loader = vi.fn<MediaChooserLoader>(async () => result([shelfImage]));
     setMediaCachePrincipal("preview-account", "editor");
     const first = renderHook(() => useResolvedMediaAsset(shelfImage.id, loader));
     await waitFor(() => expect(first.result.current).toBe(shelfImage));

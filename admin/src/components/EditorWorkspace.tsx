@@ -147,8 +147,7 @@ import {
   type ScheduledPublishFailure,
 } from "../../../packages/content-core/src/content-model";
 import type { SavedContentView, SavedContentViewMutation } from "../lib/saved-content-views";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { contentStatusTone, displayContentStatus, livePublishedSourceVersion } from "../lib/content-status";
 
 const ACTIVE_DRAFT_RECONCILE_MS = 250;
@@ -464,7 +463,7 @@ interface EditorWorkspaceProps {
   loadHomeSources?: (signal: AbortSignal) => Promise<HomeSourceSnapshot>;
   // ContentTab supplies the authenticated station-image browser. Keeping it injectable
   // preserves this workspace as a direct test and design-gallery surface.
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   // The byline picker's feed (#1040). Read once per mounted workspace and shared by
   // every record form it renders, so opening five posts is one request, not five.
   // Paged: called again with the previous page's cursor until the feed is exhausted.
@@ -472,10 +471,7 @@ interface EditorWorkspaceProps {
   loadBylineAuthors?: (body?: { startAfter?: string | null }) => Promise<BylineAuthorsResponse>;
   loadCoverageLabels?: CoverageLabelsLoader;
   loadPublishedVocabulary?: import("../lib/use-published-vocabulary").VocabularyLoader;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
   // ContentTab sets this when the principal can edit content but cannot use the
   // private media library. The editor then preserves saved ids without exposing
   // the old raw-id control or offering a request the server will refuse.
@@ -630,10 +626,7 @@ function EditorWorkspaceContent({
   loadMedia,
   loadBylineAuthors,
   loadPublishedVocabulary,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
   mediaPickerUnavailable = false,
   autoSaveEnabled = false,
   requestSavedPreview,
@@ -2921,10 +2914,7 @@ function EditorWorkspaceContent({
           selfAuthorId={bylineSelfAuthorId}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={recordSurface.record === "post" ? uploadMedia : undefined}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
           onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           newId={newId}
           sections={restoredCreate ? (recoveryAreas.length ? recoveryAreas : undefined) : contentSections}
@@ -3387,10 +3377,7 @@ function EditorWorkspaceContent({
       allowIncomplete: autosaveDraft,
       loadMedia,
       mediaPickerUnavailable,
-      uploadMedia,
       mediaCategories,
-      defaultUploadCategory,
-      canUploadCategory,
       onMediaPickerDirtyChange,
       onReload: reloadPage,
       allowConflictOverwrite: !expectedAbsent.current && !homeCanvas,
@@ -3990,10 +3977,7 @@ function EditorWorkspaceContent({
                       newId={newId}
                       loadMedia={loadMedia}
                       mediaPickerUnavailable={mediaPickerUnavailable}
-                      uploadMedia={uploadMedia}
                       mediaCategories={mediaCategories}
-                      defaultUploadCategory={defaultUploadCategory}
-                      canUploadCategory={canUploadCategory}
                       onMediaPickerDirtyChange={onMediaPickerDirtyChange}
                       onSave={
                         savePage

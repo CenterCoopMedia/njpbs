@@ -16,7 +16,7 @@ import { scrollStoryParagraphs } from "../../../packages/content-core/src/scroll
 import { pageSeedAsset } from "../../../packages/content-core/src/page-composition-seeds";
 import type { AdminBlock } from "../lib/block-factory";
 import { outlineSummary } from "../lib/content-outline";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { AssetImage } from "./ui/AssetImage";
 import { mediaImageSources, mediaPreviewUrl } from "../lib/media-image";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
@@ -81,7 +81,7 @@ function Thumbnail({
   assetId: string;
   caption?: string;
   alt?: string;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   showPageSeedAssets: boolean;
 }) {
   const asset = useResolvedMediaAsset(assetId, loadMedia);
@@ -169,7 +169,7 @@ function SupportAppealPreview({
   generatedHeadingLevel,
 }: {
   block: AdminBlock;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   generatedHeadingLevel: number;
 }) {
   const imageId = typeof block.data.backgroundImageAssetId === "string" ? block.data.backgroundImageAssetId : "";
@@ -216,7 +216,7 @@ export function BlockPreview({
   /** Read-only documents show every item and expose the preview to assistive technology. */
   complete?: boolean;
   block: AdminBlock;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   showPageSeedAssets?: boolean;
   generatedHeadingLevel?: number;
   editorFrame?: "page" | "post";

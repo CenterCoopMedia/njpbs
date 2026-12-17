@@ -47,7 +47,6 @@ import {
   type BulkArchiveItem,
   type GetContentResponse,
   type MediaListQuery,
-  type UploadMediaMetadata,
   type PublicRuntimeReceipt,
 } from "../lib/functions";
 import { loadAssignableUsers as loadAssignmentStaff } from "../lib/assignments";
@@ -71,8 +70,7 @@ import { can, hasCapability, type Principal } from "../../../packages/content-co
 import type { PageDirectoryApi } from "./PagesDirectory";
 import { pageCompositionSeed } from "../../../packages/content-core/src/page-composition-seeds";
 import { homeCompositionDefaults } from "../../../packages/content-core/src/home-composition";
-import { canSaveContent, canUploadMedia, canUseEditorLocks, canUseMediaLibrary } from "../lib/access";
-import { defaultMediaUploadCategory, uploadMediaReusingDuplicates } from "../lib/media-upload";
+import { canSaveContent, canUseEditorLocks, canUseMediaLibrary } from "../lib/access";
 import { pageMetadataFromDocument, pageMetadataSaveDocument } from "../lib/page-metadata";
 import { editorLockClient } from "../lib/editor-lock-store";
 import { loadContentLibraryViews, mutateContentLibraryViews } from "../lib/saved-content-view-store";
@@ -1055,14 +1053,6 @@ export function ContentTab({
     [getIdToken],
   );
 
-  const uploadMedia = useCallback(
-    async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) => {
-      const idToken = await getIdToken();
-      return uploadMediaReusingDuplicates(idToken, file, metadata, signal);
-    },
-    [getIdToken],
-  );
-
   // The byline picker's feed (#1040). Open to every approved active account, so
   // it is not capability-gated here the way the media loaders above are.
   const loadBylineAuthors = useCallback(
@@ -1189,10 +1179,7 @@ export function ContentTab({
         loadPublishedVocabulary={loadPublishedVocabulary}
         reportingTransport={reportingTransport}
         loadMedia={canUseMediaLibrary(principal) ? loadMedia : undefined}
-        uploadMedia={canUploadMedia(principal) ? uploadMedia : undefined}
         mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
-        defaultUploadCategory={defaultMediaUploadCategory(principal)}
-        canUploadCategory={(category) => canUploadMedia(principal, category)}
         mediaPickerUnavailable={!canUseMediaLibrary(principal)}
         autoSaveEnabled
         requestSavedPreview={previewEnabled ? requestSavedPreview : undefined}

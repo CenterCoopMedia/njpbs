@@ -307,11 +307,27 @@ export function RevisionHistory({
   headless = false,
 }: RevisionHistoryProps) {
   const editorView = useEditorWorkspaceView();
+  const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!editorView?.kind) return;
     editorView.setHistoryAvailable(true);
     return () => editorView.setHistoryAvailable(false);
   }, [editorView?.kind, editorView?.setHistoryAvailable]);
+  // A list row's Version history opens the editor at #history. Open the history once, then drop
+  // the hash so a later remount of this panel does not open it again.
+  useEffect(() => {
+    if (window.location.hash !== "#history") return;
+    const { pathname, search } = window.location;
+    window.history.replaceState(window.history.state, "", `${pathname}${search}`);
+    if (editorView?.kind) {
+      editorView.openPane("details");
+      editorView.setHistoryOpen(true);
+    } else {
+      sectionRef.current?.scrollIntoView({ block: "start" });
+    }
+    // Runs once, when the editor first shows this document's history.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const headingId = useId();
   const [retryKey, setRetryKey] = useState(0);
   const [timeline, setTimeline] = useState<TimelineState>({ status: "loading" });
@@ -453,6 +469,7 @@ export function RevisionHistory({
   return (
     <RetainedEditorHost target={editorView?.kind ? editorView.historyTarget : null}>
       <section
+        ref={sectionRef}
         className="revision-history"
         aria-label={headless ? "Revision history" : undefined}
         aria-labelledby={headless ? undefined : headingId}

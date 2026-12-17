@@ -10,11 +10,10 @@ import {
   type PostPresentation,
 } from "../../../packages/content-core/src/post-formats";
 import { useAuth } from "../context/AuthContext";
-import { canUploadMedia, canUseContentStudio, canUseMediaLibrary } from "../lib/access";
+import { canUseContentStudio, canUseMediaLibrary } from "../lib/access";
 import { createRecordPath, editRecordPath, postTemplatesPath, recordListPath } from "../lib/routes";
 import { recordsEqual } from "../lib/record-equality";
 import { useMediaCategories } from "../lib/use-media-categories";
-import { defaultMediaUploadCategory, uploadMediaReusingDuplicates } from "../lib/media-upload";
 import {
   HttpError,
   cmsChangePostTemplate,
@@ -28,7 +27,6 @@ import {
   type PostTemplateContent,
   type PostTemplateSummary,
   type MediaListQuery,
-  type UploadMediaMetadata,
 } from "../lib/functions";
 import { encodeContentQuery, type ContentQuery } from "../lib/content-query";
 import type { AdminBlock } from "../lib/block-factory";
@@ -39,8 +37,7 @@ import { FieldRenderer } from "../components/FieldRenderer";
 import { PostLeadMediaEditor } from "../components/PostLeadMediaEditor";
 import { PostLeadMediaReview } from "../components/PostLeadMediaReview";
 import { recommendedFieldWarning } from "../lib/field-validation";
-import type { MediaPickerLoader } from "../components/MediaPickerDialog";
-import type { MediaUploader } from "../components/media/useMediaUploadQueue";
+import type { MediaChooserLoader } from "../components/media/MediaChooserDialog";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import {
   AsyncActionButton,
@@ -194,11 +191,8 @@ export function PostTemplatesPage({
   canCreate?: boolean;
   media?: {
     mediaPickerUnavailable?: boolean;
-    loadMedia?: MediaPickerLoader;
-    uploadMedia?: MediaUploader;
+    loadMedia?: MediaChooserLoader;
     mediaCategories?: Parameters<typeof FieldRenderer>[0]["mediaCategories"];
-    defaultUploadCategory?: string;
-    canUploadCategory?: (category: string) => boolean;
   };
 }) {
   const principal = useOptionalShell()?.principal;
@@ -666,7 +660,6 @@ export function PostTemplatesPage({
                       changeValues({ ...values, document });
                     }}
                     {...media}
-                    onMediaPickerDirtyChange={setMediaDirty}
                   />
                 ))}
               </fieldset>
@@ -767,11 +760,6 @@ export function PostTemplatesRoute() {
       cmsListMedia(await getIdToken(), query, options?.signal),
     [getIdToken],
   );
-  const uploadMedia = useCallback(
-    async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) =>
-      uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal),
-    [getIdToken],
-  );
   const sources = useMemo(
     () => ({
       loadPages: async () => (await cmsListPages(await getIdToken())).pages,
@@ -794,10 +782,7 @@ export function PostTemplatesRoute() {
           media={{
             mediaPickerUnavailable: !canUseMediaLibrary(principal),
             loadMedia: canUseMediaLibrary(principal) ? loadMedia : undefined,
-            uploadMedia: canUploadMedia(principal) ? uploadMedia : undefined,
             mediaCategories: categories.status === "ready" ? categories.categories : undefined,
-            defaultUploadCategory: defaultMediaUploadCategory(principal),
-            canUploadCategory: (category) => canUploadMedia(principal, category),
           }}
         />
       </ContentShelfSources.Provider>

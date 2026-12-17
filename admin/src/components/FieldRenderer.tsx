@@ -19,9 +19,8 @@ import { instantToStationLocal, stationLocalToInstant } from "../../../packages/
 import { Button, Select, Textarea, TextInput } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
-import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
+import { MediaChooserDialog, type MediaChooserLoader } from "./media/MediaChooserDialog";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { StoryCreditsField } from "./StoryCreditsField";
 import type { BylineAuthorOption } from "../lib/functions";
@@ -104,14 +103,11 @@ interface FieldRendererProps {
   // purpose-built control. The headline level setting uses this path because its model
   // field is numeric while the shared descriptor catalog has no numeric field kind.
   control?: ReactNode;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
-  assetPicker?: { open: boolean; onOpenChange: (open: boolean) => void };
+  /** A controlled picker. `external`: the caller renders its own chooser and applies the choice. */
+  assetPicker?: { open: boolean; onOpenChange: (open: boolean) => void; external?: boolean };
   onAssetSelect?: (asset: MediaAssetSummary | null) => void;
   suggestion?: string;
   onUseSuggestion?: () => void;
@@ -155,11 +151,7 @@ export function FieldRenderer({
   control,
   loadMedia,
   mediaPickerUnavailable,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   assetPicker,
   onAssetSelect,
   suggestion,
@@ -257,11 +249,7 @@ export function FieldRenderer({
           describedBy={describedBy}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={uploadMedia}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           assetPicker={assetPicker}
           invalid={Boolean(shownError) || Boolean(externallyInvalid)}
           labelId={labelId}
@@ -332,11 +320,7 @@ function AssetField({
   invalid,
   loadMedia,
   mediaPickerUnavailable,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   onAssetSelect,
   assetPicker,
 }: Pick<
@@ -350,11 +334,7 @@ function AssetField({
   | "invalid"
   | "loadMedia"
   | "mediaPickerUnavailable"
-  | "uploadMedia"
   | "mediaCategories"
-  | "defaultUploadCategory"
-  | "canUploadCategory"
-  | "onMediaPickerDirtyChange"
   | "onAssetSelect"
   | "assetPicker"
 >) {
@@ -499,22 +479,25 @@ function AssetField({
           </div>
         </div>
       </div>
-      {pickerOpen ? (
-        <MediaPickerDialog
-          destination={field.label}
-          currentAssetId={assetId}
+      {pickerOpen && !assetPicker?.external ? (
+        <MediaChooserDialog
+          open
+          title="Choose an image"
+          confirmLabel="Use this image"
+          types={["image"]}
+          description={`For ${field.label}.`}
+          currentId={assetId}
           loadMedia={loadMedia}
-          uploadMedia={uploadMedia}
           categories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onDirtyChange={onMediaPickerDirtyChange}
           onClose={() => setPickerOpen(false)}
-          onSelect={(asset) => {
-            setSelectedAsset(asset);
-            setPickerOpen(false);
-            if (onAssetSelect) onAssetSelect(asset);
-            else onChange(asset.id);
+          onChoose={(choice) => {
+            if (choice.type !== "video")
+              ((asset) => {
+                setSelectedAsset(asset);
+                setPickerOpen(false);
+                if (onAssetSelect) onAssetSelect(asset);
+                else onChange(asset.id);
+              })(choice.asset);
           }}
         />
       ) : null}
@@ -642,11 +625,7 @@ function FieldControl({
   labelId,
   loadMedia,
   mediaPickerUnavailable,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   onAssetSelect,
   assetPicker,
   bylineAuthors,
@@ -844,11 +823,7 @@ function FieldControl({
           invalid={invalid}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={uploadMedia}
           mediaCategories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           onAssetSelect={onAssetSelect}
         />
       );
@@ -936,7 +911,7 @@ interface ListFieldProps {
   labelId: string;
   invalid: boolean;
   describedBy: string | undefined;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
 }
 

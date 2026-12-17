@@ -10,8 +10,7 @@ import { useRemovalNotice, useRemovalNoticeAvailable } from "../context/RemovalN
 import { listItemName } from "../lib/destructive-actions";
 import { mintCollectionItemId } from "../lib/collection-item-keys";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
-import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import { MediaChooserDialog, type MediaChooserLoader } from "./media/MediaChooserDialog";
 import { Button, TextInput, Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import "./DocumentListEditor.css";
@@ -20,21 +19,13 @@ export function DocumentListEditor({
   block,
   readOnly = false,
   loadMedia,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
   onChange,
 }: {
   block: AdminBlock;
   readOnly?: boolean;
-  loadMedia?: MediaPickerLoader;
-  uploadMedia?: MediaUploader;
+  loadMedia?: MediaChooserLoader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
 }) {
   const labelId = useId();
@@ -181,18 +172,19 @@ export function DocumentListEditor({
         {message}
       </p>
       {target !== undefined && loadMedia && !readOnly ? (
-        <MediaPickerDialog
-          kind="document"
-          destination="meeting notices"
-          currentAssetId={documents.find((item) => item.itemId === target)?.assetId ?? ""}
+        <MediaChooserDialog
+          open
+          title="Choose a PDF"
+          confirmLabel="Use this PDF"
+          types={["document"]}
+          description="For meeting notices."
+          currentId={documents.find((item) => item.itemId === target)?.assetId ?? ""}
           loadMedia={loadMedia}
-          uploadMedia={uploadMedia}
           categories={mediaCategories}
-          defaultUploadCategory={defaultUploadCategory}
-          canUploadCategory={canUploadCategory}
-          onDirtyChange={onMediaPickerDirtyChange}
           onClose={() => setTarget(undefined)}
-          onSelect={choose}
+          onChoose={(choice) => {
+            if (choice.type !== "video") choose(choice.asset);
+          }}
         />
       ) : null}
     </section>

@@ -26,8 +26,7 @@ import type { AdminBlock } from "../lib/block-factory";
 import { blockHasSettings } from "../lib/block-settings";
 import type { RemovalPrompt } from "../lib/destructive-actions";
 import type { MediaCategoryDefinition } from "../lib/functions";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
 import { Button, InlineMessage, Panel } from "./ui/Primitives";
@@ -104,10 +103,7 @@ export const BlockCard = memo(function BlockCard({
   errors,
   loadMedia,
   mediaPickerUnavailable,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
   onMediaPickerDirtyChange,
   onActivate,
   onChange,
@@ -148,12 +144,9 @@ export const BlockCard = memo(function BlockCard({
   generatedHeadingLevel: number;
   index: number;
   errors?: string[];
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
   onActivate: (id: string) => void;
   onChange: (id: string, data: Record<string, unknown>, discrete?: boolean) => void;
@@ -612,11 +605,7 @@ export const BlockCard = memo(function BlockCard({
                     onChange={changeData}
                     loadMedia={loadMedia}
                     mediaPickerUnavailable={mediaPickerUnavailable}
-                    uploadMedia={uploadMedia}
                     mediaCategories={mediaCategories}
-                    defaultUploadCategory={defaultUploadCategory}
-                    canUploadCategory={canUploadCategory}
-                    onMediaPickerDirtyChange={onMediaPickerDirtyChange}
                   />
                 ) : null}
                 {errors ? (
@@ -680,10 +669,7 @@ export const BlockCard = memo(function BlockCard({
                       showPageSeedAssets={showPageSeedAssets}
                       loadMedia={loadMedia}
                       mediaPickerUnavailable={mediaPickerUnavailable}
-                      uploadMedia={uploadMedia}
                       mediaCategories={mediaCategories}
-                      defaultUploadCategory={defaultUploadCategory}
-                      canUploadCategory={canUploadCategory}
                       onMediaPickerDirtyChange={onMediaPickerDirtyChange}
                     />
                   ) : null}

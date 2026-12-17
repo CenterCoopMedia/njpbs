@@ -1,10 +1,10 @@
 import { expect, test } from "./fixtures";
 import { openSpecimen } from "./capture";
 
-test("Enter in picker upload metadata cannot submit the surrounding record form", async ({ page }) => {
-  await openSpecimen(page, { id: "media-picker-upload", title: "Picker", width: 1280, presentation: "icons" }, { normalizeGeneratedIds: false });
-  // Model the legacy record form around the picker's React origin. Native form
-  // ownership, rather than the overlay's DOM ancestry, controls implicit submit.
+test("Enter in the image chooser's search cannot submit the surrounding record form", async ({ page }) => {
+  await openSpecimen(page, { id: "media-picker", title: "Picker", width: 1280, presentation: "icons" }, { normalizeGeneratedIds: false });
+  // Model the legacy record form around the chooser's React origin. The chooser's search is
+  // its own form; its submit must not reach a record form the chooser renders inside.
   await page.getByRole("button", { name: "Choose image", exact: true }).evaluate(button => {
     const origin = button.parentElement!;
     const form = document.createElement("form");
@@ -20,11 +20,15 @@ test("Enter in picker upload metadata cannot submit the surrounding record form"
   });
   await page.getByRole("button", { name: "Choose image", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
-  await picker.getByRole("button", { name: "Upload image", exact: true }).click();
-  const license = picker.getByRole("textbox", { name: "Batch license default", exact: true });
-  expect(await license.evaluate(element => (element as HTMLInputElement).form === null)).toBe(true);
-  await license.fill("NJ PBS owned");
-  await license.press("Enter");
+  await expect(picker).toBeVisible();
+  const search = picker.getByRole("searchbox");
+  expect(await search.evaluate(element => (element as HTMLInputElement).form?.id !== "native-record-form")).toBe(true);
+  await search.fill("Garden");
+  await search.press("Enter");
+  await expect(picker).toBeVisible();
+  await expect(page.locator("#native-record-form")).toHaveAttribute("data-submissions", "0");
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(picker).toHaveCount(0);
   await expect(page.locator("#native-record-form")).toHaveAttribute("data-submissions", "0");
   // Prove this fixture's native submit observer is active.
   await page.getByRole("button", { name: "Save record", exact: true }).evaluate(button => (button as HTMLButtonElement).click());

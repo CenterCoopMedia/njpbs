@@ -1,6 +1,6 @@
 import { revealInlineFocus } from "../lib/reveal-inline-focus";
 import { WorkspaceBrowseToolbar } from "./WorkspaceActions";
-import { BrowseRowActions } from "./BrowseRowActions";
+import { ContentRowActions } from "./ContentRowActions";
 import { buttonClassName, Select, TextInput } from "./ui/Primitives";
 import { Checkbox } from "./ui/Checkbox";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
@@ -1329,8 +1329,28 @@ function ContentLibraryContent({
                         </td>
                         <td data-label="Actions" className="content-index-actions-cell">
                           {!archiving && !isRetiredRecordKind(record.kind) ? (
-                            <BrowseRowActions
-                              name={record.title}
+                            <ContentRowActions
+                              target={{
+                                collection: "cmsPosts",
+                                id: record.id,
+                                kind: record.kind,
+                                title: record.title,
+                                status: record.status,
+                                version: record.version,
+                                liveSourceVersion: record.liveSourceVersion,
+                                editorPath: editRecordPath(record.kind, record.id),
+                                // List rows do not carry the owner or desk, so only site-wide
+                                // rights show an action here, as with Select for recycle bin.
+                                resource: {},
+                              }}
+                              details={
+                                record.kind === "post"
+                                  ? { expanded, toggle: () => togglePostDetails(record.id) }
+                                  : undefined
+                              }
+                              origin={origin}
+                              persistentEditorDirty={persistentEditorDirty}
+                              onChanged={() => setAttempt((value) => value + 1)}
                               primaryAction={
                                 <Link
                                   className={buttonClassName("secondary", "compact", "browse-row-edit")}
@@ -1356,7 +1376,7 @@ function ContentLibraryContent({
                                   {expanded ? "Hide details" : "Details"}
                                 </Button>
                               ) : null}
-                            </BrowseRowActions>
+                            </ContentRowActions>
                           ) : null}
                         </td>
                       </tr>
@@ -1377,6 +1397,7 @@ function ContentLibraryContent({
                                 {record.version ? ` · Working version ${record.contentVersion ?? record.version}` : ""}
                               </p>
                               <ContentQuickEdit
+                                rowVersion={record.version}
                                 label={record.title}
                                 persistentEditorDirty={persistentEditorDirty}
                                 target={{ kind: "post", recordId: record.id }}

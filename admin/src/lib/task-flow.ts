@@ -10,7 +10,8 @@
 // An activation is one deliberate pointer or key action: a click, or the key that stands in for
 // it. Typing into a field the caret already sits in is not an activation, and neither is reading.
 // Component editing uses three deliberate actions: open its editor, focus the paragraph,
-// then choose Done to return to the canvas. Other stages keep their direct controls.
+// then choose Done to return to the canvas. Media uses three: open Choose lead media, select a
+// card, then Use as lead media, as Joe approved for #1490. Other stages keep their direct controls.
 // Additional navigation or recovery actions remain outside the declared budget.
 //
 // Pure: no React and no router import, so the contract is readable on its own.
@@ -28,7 +29,7 @@ export interface TaskFlowStage {
 export const EDITORIAL_TASK_FLOW: readonly TaskFlowStage[] = [
   { id: "open", label: "Open a post from the list", activationBudget: 1 },
   { id: "edit", label: "Edit a paragraph", activationBudget: 3 },
-  { id: "media", label: "Add or select media", activationBudget: 2 },
+  { id: "media", label: "Add or select media", activationBudget: 3 },
   { id: "save", label: "Save", activationBudget: 1 },
   { id: "return", label: "Return to the originating list", activationBudget: 1 },
 ] as const;

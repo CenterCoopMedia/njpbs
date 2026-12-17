@@ -71,10 +71,11 @@ for (const presentation of ["icons", "text"] as const) {
     expect(target.x).toBeGreaterThanOrEqual(outer.x);
     expect(target.x + target.width).toBeLessThanOrEqual(outer.x + outer.width);
     await more.press("Enter");
-    const actions = page.getByRole("dialog", { name: "Transit funding explained actions", exact: true });
-    await expect(actions.getByRole("link", { name: "Edit Transit funding explained", exact: true }))
-      .toHaveAttribute("href", (await title.getAttribute("href"))!);
-    await expect(actions.getByRole("button", { name: "Show details for Transit funding explained", exact: true })).toBeVisible();
+    const actions = page.getByRole("menu", { name: "Transit funding explained actions", exact: true });
+    // The row hides Details at this width, so the menu offers it; Edit stays in the row only.
+    await expect(actions.getByRole("menuitem", { name: "Show details", exact: true })).toBeVisible();
+    await expect(actions.getByRole("menuitem", { name: "Version history", exact: true })).toBeVisible();
+    await expect(actions.getByRole("menuitem", { name: /^Edit/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(more).toBeFocused();
     await more.press("Shift+Tab");
@@ -88,8 +89,16 @@ for (const presentation of ["icons", "text"] as const) {
 for (const width of [390, 1280]) {
   test(`Pages search keeps a same-frame type-then-clear edit at ${width}px`, async ({ page }) => {
     await openSpecimen(page, { id: "page-directory", title: "Directory", width, presentation: "text" }, { normalizeGeneratedIds: false });
-    await page.getByRole("button", { name: "Home actions", exact: true }).click();
-    await page.getByRole("dialog", { name: "Home actions", exact: true }).getByRole("button", { name: "Show details for Home", exact: true }).click();
+    if (width <= 1100) {
+      // The row hides Details at this width; the row menu offers it instead.
+      await page.getByRole("button", { name: "Home actions", exact: true }).click();
+      await page.getByRole("menu", { name: "Home actions", exact: true }).getByRole("menuitem", { name: "Show details", exact: true }).click();
+    } else {
+      // Inline row actions are revealed by hover or focus, as for a keyboard user.
+      const details = page.getByRole("button", { name: "Show details for Home", exact: true });
+      await details.focus();
+      await details.press("Enter");
+    }
     const search = page.getByRole("searchbox", { name: "Search pages" });
     await search.focus();
     const edits = await search.evaluate((element: HTMLInputElement) => {
@@ -140,9 +149,7 @@ test("table selection survives hover and keeps its own edge independently of key
   await mark.focus();
   await expect(mark).toBeFocused();
   await expect(mark).toBeChecked();
-  await row.getByRole("button", { name: "Transit funding explained actions", exact: true }).click();
-  await page.getByRole("dialog", { name: "Transit funding explained actions", exact: true })
-    .getByRole("button", { name: "Show details for Transit funding explained", exact: true }).click();
+  await row.getByRole("button", { name: "Show details for Transit funding explained", exact: true }).click();
   await expect(mark).toBeChecked();
   await expect(row).toHaveAttribute("data-expanded", "true");
   await row.hover();

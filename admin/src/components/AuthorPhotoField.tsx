@@ -20,7 +20,7 @@ import {
   type AuthorPhotoRightsBasis,
 } from "../../../packages/content-core/src/author-profiles";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
-import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
+import { MediaChooserDialog, type MediaChooserLoader } from "./media/MediaChooserDialog";
 import { AUTHOR_PROFILE_RELEASE_COPY, authorPhotoActionCopy } from "../lib/author-profile-release";
 
 // The photograph half of an author profile: choose a file, say what the right to
@@ -55,7 +55,7 @@ export interface AuthorPhotoFieldProps {
    */
   onUploaded?: (value: AuthorPhotoFormValue) => Promise<void>;
   /** Lists profile-photo assets the signed-in caller may attach. */
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaCategories?: readonly MediaCategoryDefinition[];
   disabled?: boolean;
   /**
@@ -547,13 +547,19 @@ export function AuthorPhotoField({
         </div>
       </div>
       {pickerOpen && loadMedia ? (
-        <MediaPickerDialog
-          destination="Profile photo"
-          currentAssetId={value?.assetId ?? ""}
+        <MediaChooserDialog
+          open
+          title="Choose an image"
+          confirmLabel="Use this image"
+          types={["image"]}
+          description="For Profile photo."
+          currentId={value?.assetId ?? ""}
           loadMedia={loadMedia}
           categories={mediaCategories ?? categoryRegistry.categories}
           onClose={() => setPickerOpen(false)}
-          onSelect={chooseExistingAsset}
+          onChoose={(choice) => {
+            if (choice.type !== "video") chooseExistingAsset(choice.asset);
+          }}
         />
       ) : null}
     </section>

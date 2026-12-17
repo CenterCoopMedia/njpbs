@@ -267,8 +267,6 @@ import type {
   MediaListQuery,
   ListMediaResponse,
   MediaAssetSummary,
-  UploadMediaMetadata,
-  UploadMediaResponse,
   UpdateMediaMetadata,
   UpdateMediaMetadataResponse,
 } from "../lib/functions";
@@ -280,6 +278,7 @@ import { pageCompositionSeed } from "../../../packages/content-core/src/page-com
 import { parseBlocks, type RichTextDoc } from "../../../packages/content-core/src/content-model";
 import { ShellLayout } from "../routes/ShellLayout";
 import { ShellProvider, type ShellData } from "../routes/ShellContext";
+import { MediaChooserSpecimen } from "./MediaChooserSpecimen";
 import type { RouteHandle } from "../routes/buildRoutes";
 import { MediaLibrarySurface } from "../routes/MediaRoute";
 import { galleryMediaCorpusLoader } from "./media-corpus-fixture";
@@ -305,7 +304,7 @@ import { cmsListMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
 import "../routes/VoiceoverLibraryRoute.css";
 import { ActivitySurface } from "../routes/ActivityRoute";
-import { MediaPickerDialog, type MediaPickerLoader } from "../components/MediaPickerDialog";
+import { MediaChooserDialog, type MediaChooserLoader } from "../components/media/MediaChooserDialog";
 import { FieldRenderer } from "../components/FieldRenderer";
 import { BlockEditor } from "../components/BlockEditor";
 import { hasServiceCanvas } from "../components/ServiceCanvas";
@@ -316,6 +315,7 @@ import homeNews from "../../../site/src/data/spotlight-news.json";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { ControlPresentationProvider } from "../context/ControlPresentationContext";
 import { SuccessNoticeProvider } from "../components/ui/SuccessNoticeRegion";
+import { ContentQuickActionsBoundary, type ContentQuickActionsApi } from "../context/ContentQuickActionsContext";
 import { CONTROL_PRESENTATIONS, type ControlPresentation } from "../lib/control-presentation";
 import type { GallerySpecimen } from "../lib/visual-specimens";
 import { normalizeGeneratedIds } from "../lib/visual-id-normalization";
@@ -1177,7 +1177,7 @@ const queryGalleryMedia = async (
   };
 };
 
-const loadGalleryMedia: MediaPickerLoader = (query) => queryGalleryMedia(query);
+const loadGalleryMedia: MediaChooserLoader = (query) => queryGalleryMedia(query);
 
 // Cursor response fixtures exercise the production shared surfaces without live credentials.
 const loadIndexedGalleryMedia = async (query: MediaListQuery): Promise<ListMediaResponse> => {
@@ -1804,30 +1804,6 @@ const deleteGalleryMedia = async (asset: MediaAssetSummary): Promise<DeleteMedia
   },
 });
 
-const uploadGalleryMedia = async (file: File, metadata: UploadMediaMetadata): Promise<UploadMediaResponse> => ({
-  success: true,
-  asset: {
-    ...GALLERY_MEDIA[1],
-    id: "media-upload-preview",
-    name: metadata.name ?? file.name,
-    originalName: file.name,
-    category: metadata.category,
-    categories: metadata.categories ?? [metadata.category],
-    tags: metadata.tags ?? [],
-    description: metadata.description ?? null,
-    altText: metadata.altText ?? null,
-    license: metadata.license ?? null,
-    credit: metadata.credit ?? null,
-    mimeType: file.type,
-    kind: file.type === "audio/wav" ? "audio" : file.type === "application/pdf" ? "document" : "image",
-    sizeBytes: file.size,
-    version: 1,
-    etag: '"media.bWVkaWEtdXBsb2FkLXByZXZpZXc.1"',
-    createdAt: "2026-08-13T12:30:00.000Z",
-    updatedAt: "2026-08-13T12:30:00.000Z",
-  },
-});
-
 let idCounter = 0;
 const galleryIds = () => `gx${++idCounter}`;
 
@@ -1987,9 +1963,23 @@ function BrowsingFamilyShellSpecimen() {
     navigationShares: [],
     uploadDialog: ShellGalleryUploadDialog,
   };
+  // ?quickActions shows the signed-in row actions (the row "..." menu and Details) with local results.
+  const quickActions: ContentQuickActionsApi | null = query.has("quickActions")
+    ? {
+        principal,
+        loadPage: async () => null,
+        savePageMetadata: async () => ({}),
+        loadRecord: async () => null,
+        saveRecordMetadata: async () => ({}),
+        transition: async (request) => ({ id: request.id, version: request.baseVersion + 1 }),
+        duplicatePost: async () => ({ id: "gallery-copy", version: 1 }),
+      }
+    : null;
   return (
     <ShellProvider value={shell}>
-      <RouterProvider router={router} />
+      <ContentQuickActionsBoundary value={quickActions}>
+        <RouterProvider router={router} />
+      </ContentQuickActionsBoundary>
     </ShellProvider>
   );
 }
@@ -2129,9 +2119,7 @@ function ShellSpecimen({
   navigationShares,
   loadRecord,
   loadMedia,
-  uploadMedia,
   mediaCategories,
-  canUploadCategory,
   pageId = "home",
   principal = superAdmin,
   profileRole = "super_admin",
@@ -2164,9 +2152,7 @@ function ShellSpecimen({
   navigationShares?: readonly NavigationShare[];
   loadRecord?: ComponentProps<typeof EditorWorkspace>["loadRecord"];
   loadMedia?: ComponentProps<typeof EditorWorkspace>["loadMedia"];
-  uploadMedia?: ComponentProps<typeof EditorWorkspace>["uploadMedia"];
   mediaCategories?: ComponentProps<typeof EditorWorkspace>["mediaCategories"];
-  canUploadCategory?: ComponentProps<typeof EditorWorkspace>["canUploadCategory"];
   pageId?: PublicPageId;
   principal?: Principal;
   profileRole?: "admin" | "super_admin" | null;
@@ -2236,9 +2222,7 @@ function ShellSpecimen({
                   pageDirectoryApi={pageDirectoryApi}
                   loadRecord={loadRecord}
                   loadMedia={loadMedia}
-                  uploadMedia={uploadMedia}
                   mediaCategories={mediaCategories}
-                  canUploadCategory={canUploadCategory}
                   savePage={savePage}
                   savePageMetadata={savePageMetadata}
                   saveRecord={saveRecord}
@@ -2678,12 +2662,12 @@ function MediaLibraryGallery({
 
 function MediaPickerGallery({
   loadMedia = loadGalleryMedia,
-  upload = false,
 }: {
   loadMedia?: (query: MediaListQuery) => Promise<ListMediaResponse>;
-  upload?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // The gallery transport answers the chooser's favorites read, so the specimen shows no favorites error.
+  const getIdToken = useGalleryMediaTransport();
   const shell: ShellData = {
     principal: editor,
     user: {
@@ -2693,7 +2677,7 @@ function MediaPickerGallery({
     },
     userDoc: null,
     signOut: () => {},
-    getIdToken: async () => "local-gallery-fixture",
+    getIdToken,
   };
   return (
     <ShellProvider value={shell}>
@@ -2702,17 +2686,19 @@ function MediaPickerGallery({
           Choose image
         </button>
         {open ? (
-          <MediaPickerDialog
-            currentAssetId="media-garden-state"
+          <MediaChooserDialog
+            open
+            title="Choose an image"
+            confirmLabel="Use this image"
+            types={["image"]}
+            currentId="media-garden-state"
             loadMedia={loadMedia}
-            uploadMedia={uploadGalleryMedia}
-            defaultUploadCategory="general"
-            canUploadCategory={() => true}
-            categories={upload ? GALLERY_MEDIA_CATEGORIES : undefined}
+            categories={GALLERY_MEDIA_CATEGORIES}
             onClose={() => setOpen(false)}
-            onSelect={() => setOpen(false)}
+            onChoose={() => {}}
           />
         ) : null}
+        <GalleryUploadDialogHost principal={editor} userId="gallery" />
       </div>
     </ShellProvider>
   );
@@ -3724,9 +3710,7 @@ export const SHOTS: Shot[] = [
           record: { ...GALLERY_POST_RECORD, status: "draft", blocks: MOBILE_POST_BLOCKS },
         })}
         loadMedia={loadGalleryMedia}
-        uploadMedia={uploadGalleryMedia}
         mediaCategories={GALLERY_MEDIA_CATEGORIES}
-        canUploadCategory={() => true}
         saveRecord={saveSponsor}
         surface={{ kind: "record", record: "post", id: "post-station-update" }}
       />
@@ -3756,9 +3740,7 @@ export const SHOTS: Shot[] = [
           },
         })}
         loadMedia={loadGalleryMedia}
-        uploadMedia={uploadGalleryMedia}
         mediaCategories={GALLERY_MEDIA_CATEGORIES}
-        canUploadCategory={() => true}
         saveRecord={saveSponsor}
         surface={{ kind: "record", record: "post", id: "post-station-update" }}
       />
@@ -4903,16 +4885,24 @@ export const SHOTS: Shot[] = [
     render: () => <VideoViewerInspectorGallery />,
   },
   {
-    id: "media-picker",
-    title: "Post editor — image picker",
-    note: "The compact station-image picker used by image and gallery blocks. An authorized Post editor can upload a local image here; selection still returns an asset id while alt text stays contextual to the Post.",
-    render: () => <MediaPickerGallery />,
+    id: "lead-media-picker",
+    title: "Post editor — Choose lead media",
+    note: "One dialog for a post's lead image or video, built from the media library's toolbar, grid and cards. Videos without a ready web copy are greyed with the reason. Browser-local fixtures only.",
+    isolateDocument: true,
+    render: () => <MediaChooserSpecimen loadMedia={loadGalleryMedia} />,
   },
   {
-    id: "media-picker-upload",
-    title: "Image picker — upload metadata",
-    note: "Managed local categories enable the picker upload flow; fixture saves only.",
-    render: () => <MediaPickerGallery upload />,
+    id: "lead-media-picker-videos",
+    title: "Post editor — Choose lead media, Videos",
+    note: "The Videos side of Choose lead media: every video, unusable ones greyed with the reason, one rights badge per card.",
+    isolateDocument: true,
+    render: () => <MediaChooserSpecimen loadMedia={loadGalleryMedia} initialType="video" />,
+  },
+  {
+    id: "media-picker",
+    title: "Post editor — image picker",
+    note: "Choose an image: the library's toolbar and cards with one choice, used by image, card and gallery blocks and image fields. Upload opens the shared upload dialog; the choice returns an asset id while alt text stays contextual to the Post.",
+    render: () => <MediaPickerGallery />,
   },
   {
     id: "record-list",

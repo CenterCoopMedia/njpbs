@@ -7,6 +7,8 @@ import { RecordForm, type RecordSaveReceipt } from "../src/components/RecordForm
 import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { HttpError } from "../src/lib/functions";
+import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
+import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import type { RichTextDoc } from "../../packages/content-core/src/content-model";
 import type {
   ListMediaResponse,
@@ -15,6 +17,15 @@ import type {
 
 afterEach(cleanup);
 afterEach(() => localStorage.clear());
+afterEach(() => closeUploadDialog());
+
+const uploaderShell: ShellData = {
+  principal: { id: "editor-1", grants: [{ role: "editor" }] },
+  user: { uid: "", email: "editor@example.org", displayName: "Editor" },
+  userDoc: null,
+  signOut: () => {},
+  getIdToken: async () => "id-token",
+};
 
 const filledBio: RichTextDoc = {
   type: "doc",
@@ -1039,6 +1050,7 @@ describe("RecordForm", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: /^Garden State newsroom/ }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
 
     expect(screen.getByText(/Suggestion: A reporter at the NJ PBS newsroom desk/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Use suggestion" }));
@@ -1093,6 +1105,7 @@ describe("RecordForm", () => {
       loadMedia={vi.fn(async () => pickerResult)} onSave={onSave} canSave allowIncomplete />);
     fireEvent.click(screen.getByRole("button", { name: "Change lead image" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Garden State newsroom/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
     const expected = initialAsset === "asset-garden" ? "Photo: NJ PBS" : "";
     expect(screen.getByRole("textbox", { name: "Lead image caption" })).toHaveValue(expected);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -1105,70 +1118,25 @@ describe("RecordForm", () => {
     await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ leadMedia: null })));
   });
 
-  it("offers the existing upload flow in a Post metadata picker and reports its dirty state", async () => {
-    const onMediaPickerDirtyChange = vi.fn();
-    render(
-      <RecordForm
-        kind="post"
-        initial={{
-          title: "A Garden State update",
-          date: "2026-08-13",
-          tags: [],
-        }}
-        loadMedia={vi.fn(async () => pickerResult)}
-        uploadMedia={vi.fn(async () => ({
-          success: true as const,
-          asset: pickerResult.records[0]!,
-        }))}
-        mediaCategories={pickerCategories}
-        defaultUploadCategory="newsroom"
-        canUploadCategory={(category) => category === "newsroom"}
-        onMediaPickerDirtyChange={onMediaPickerDirtyChange}
-        onSave={() => {}}
-        canSave
-      />,
-    );
-
-    fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
-    const heroImage = screen.getByRole("group", { name: "Hero image" });
-    fireEvent.click(
-      within(heroImage).getByRole("button", { name: "Choose lead image" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Upload image" }),
-    );
-    fireEvent.change(screen.getByLabelText(/^File/), {
-      target: {
-        files: [
-          new File(["image bytes"], "field-report.png", {
-            type: "image/png",
-          }),
-        ],
-      },
-    });
-
-    await waitFor(() =>
-      expect(onMediaPickerDirtyChange).toHaveBeenLastCalledWith(true),
-    );
-  });
-
-  it("uploads from the Post picker portal without making a Post save request", async () => {
+  it("uploads from the Post lead media chooser without making a Post save request", async () => {
     const onSave = vi.fn(async (record) => ({ ...record, version: 2 }));
-    const uploadMedia = vi.fn(async () => ({ success: true as const, asset: pickerResult.records[0]! }));
-    render(<RecordForm kind="post" initial={{ title: "A Garden State update", date: "2026-08-13", tags: [] }}
-      loadMedia={async () => pickerResult} uploadMedia={uploadMedia} mediaCategories={pickerCategories}
-      defaultUploadCategory="newsroom" canUploadCategory={category => category === "newsroom"}
-      onSave={onSave} canSave allowIncomplete />);
+    render(<ShellProvider value={uploaderShell}>
+      <RecordForm kind="post" initial={{ title: "A Garden State update", date: "2026-08-13", tags: [] }}
+        loadMedia={async () => pickerResult} mediaCategories={pickerCategories}
+        onSave={onSave} canSave allowIncomplete />
+    </ShellProvider>);
     fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
     fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose lead image" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Upload image" }));
-    const picker = screen.getByRole("dialog", { name: "Choose an image" });
-    fireEvent.change(within(picker).getByLabelText(/^Files/), {
-      target: { files: [new File(["image bytes"], "field-report.png", { type: "image/png" })] },
-    });
-    fireEvent.click(within(picker).getByRole("button", { name: "Upload" }));
-    await waitFor(() => expect(uploadMedia).toHaveBeenCalledOnce());
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose an image" })).toBeNull());
+    const picker = await screen.findByRole("dialog", { name: "Choose lead media" });
+    await within(picker).findByRole("button", { name: /^Garden State newsroom, image/ });
+    // Upload media hands off to the shell's shared upload dialog; the upload comes back selected.
+    fireEvent.click(within(picker).getByRole("button", { name: "Upload media" }));
+    const caller = uploadDialogRequest()?.caller;
+    expect(caller?.scope).toBe("image");
+    act(() => (caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded([pickerResult.records[0]!], { reused: [] }));
+    expect(within(picker).getByText("Selected: Garden State newsroom")).toBeTruthy();
+    fireEvent.click(within(picker).getByRole("button", { name: "Use as lead media" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose lead media" })).toBeNull());
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
@@ -1177,32 +1145,21 @@ describe("RecordForm", () => {
     }));
   });
 
-  it("keeps a metadata picker choose-only when category permission denies upload", async () => {
-    render(
-      <RecordForm
-        kind="page"
-        initial={{ title: "About NJ PBS" }}
-        loadMedia={vi.fn(async () => pickerResult)}
-        uploadMedia={vi.fn(async () => ({
-          success: true as const,
-          asset: pickerResult.records[0]!,
-        }))}
-        mediaCategories={pickerCategories}
-        defaultUploadCategory="newsroom"
-        canUploadCategory={() => false}
-        onSave={() => {}}
-        canSave
-      />,
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Choose social image" }),
-    );
-    await screen.findByRole("dialog", { name: "Choose an image" });
-
-    expect(
-      screen.queryByRole("button", { name: "Upload image" }),
-    ).not.toBeInTheDocument();
+  it("keeps the lead media chooser choose-only for a role without upload permission", async () => {
+    const contributorShell: ShellData = {
+      ...uploaderShell,
+      principal: { id: "contributor-1", grants: [{ role: "contributor" }] },
+    };
+    render(<ShellProvider value={contributorShell}>
+      <RecordForm kind="post" initial={{ title: "A Garden State update", date: "2026-08-13", tags: [] }}
+        loadMedia={async () => pickerResult} mediaCategories={pickerCategories}
+        onSave={() => {}} canSave allowIncomplete />
+    </ShellProvider>);
+    fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose lead image" }));
+    const picker = await screen.findByRole("dialog", { name: "Choose lead media" });
+    await within(picker).findByRole("button", { name: /^Garden State newsroom, image/ });
+    expect(within(picker).queryByRole("button", { name: "Upload media" })).toBeNull();
   });
 
   it("hydrates a saved post lead image from its exact media record", async () => {

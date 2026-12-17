@@ -617,6 +617,3 @@
 }
 
 /* Nested media selection must cover the floating text toolbar and phone panel. */
-.component-editor-dialog > .media-picker-overlay {
-  z-index: 120;
-}

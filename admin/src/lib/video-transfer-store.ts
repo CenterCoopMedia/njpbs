@@ -224,6 +224,8 @@ export interface VideoTransferSnapshot {
   isClearing: boolean;
   ownsQueue: boolean;
   ownershipUnavailable: boolean;
+  /** Another tab holds the queue's lock while this tab waits for it. False while the request is only pending. */
+  ownershipBlocked: boolean;
   assignment: BatchAssignment;
 }
 
@@ -287,6 +289,7 @@ export class VideoTransferQueue {
       isClearing: false,
       ownsQueue: false,
       ownershipUnavailable: false,
+      ownershipBlocked: false,
       assignment: this.assignment,
     };
   }
@@ -377,7 +380,7 @@ export class VideoTransferQueue {
     this.lockAbort = abort;
     const setOwner = (value: boolean, unavailable = false) => {
       this.ownsQueue = value;
-      this.set({ ownsQueue: value, ownershipUnavailable: unavailable });
+      this.set({ ownsQueue: value, ownershipUnavailable: unavailable, ownershipBlocked: false });
       if (unavailable) this.view?.onOwnershipUnavailable?.();
       if (!value) this.abortAll();
     };
@@ -399,6 +402,16 @@ export class VideoTransferQueue {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setOwner(false, true);
       });
+    // A new request waits briefly even when no one holds the lock. Only a holder while this request
+    // still waits means another tab owns the queue; until then the dialog says nothing about tabs.
+    void navigator.locks
+      .query?.()
+      .then(({ held = [], pending = [] }) => {
+        const waiting = pending.some((lock) => lock.name === this.ownerKey);
+        const elsewhere = held.some((lock) => lock.name === this.ownerKey);
+        if (waiting && elsewhere && !this.ownsQueue && !abort.signal.aborted) this.set({ ownershipBlocked: true });
+      })
+      .catch(() => undefined);
   }
 
   /** Ends the queue: transfers stop, and the lock goes once pending server calls settle. */

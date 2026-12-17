@@ -93,6 +93,8 @@ export interface MediaToolbarProps {
   initialPopover?: MediaToolbarPopover;
   initialFilterProperty?: MediaFilterProperty;
   handleRef?: Ref<MediaToolbarHandle>;
+  /** A post picker lists one kind: no Type filter and no Display rows; saved views stay. */
+  pickerKind?: MediaKind;
 }
 
 export interface MediaToolbarSearchConfiguration extends MediaSearchFieldProps {}
@@ -134,10 +136,10 @@ export type MediaToolbarSurfaceConfiguration =
       search: MediaToolbarSearchConfiguration;
       filter: MediaToolbarFilterConfiguration;
       sort: MediaToolbarSortConfiguration;
-      display: MediaDisplayConfiguration;
+      display: MediaDisplayConfiguration | null;
       upload: MediaToolbarUploadConfiguration | null;
       moreItems: readonly MenuItem[];
-      shortcuts: "images";
+      shortcuts: "images" | null;
       onOpenRecycleBin?: () => void;
     }
   | {
@@ -145,7 +147,7 @@ export type MediaToolbarSurfaceConfiguration =
       search: MediaToolbarSearchConfiguration;
       filter: MediaToolbarFilterConfiguration;
       sort: MediaToolbarSortConfiguration;
-      display: MediaDisplayConfiguration;
+      display: MediaDisplayConfiguration | null;
       upload: MediaToolbarUploadConfiguration | null;
       moreItems: readonly MenuItem[];
       shortcuts: null;
@@ -437,7 +439,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       },
     }),
   ];
-  const chips = filterChips(state.query, categoryLabel);
+  const chips = filterChips(state.query, categoryLabel).filter((chip) => !props.pickerKind || chip.field !== "kind");
   const configuration: MediaToolbarSurfaceConfiguration = {
     surface: "images",
     search: {
@@ -447,7 +449,8 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       locked: detailsDirty,
     },
     filter: {
-      properties: props.audioLibrary ? properties.filter((property) => property.id !== "kind") : properties,
+      properties:
+        props.audioLibrary || props.pickerKind ? properties.filter((property) => property.id !== "kind") : properties,
       chips,
       onSelect: (property, value) => {
         if (property === "kind") draft.toggleKind(value as MediaKind);
@@ -477,23 +480,27 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       },
     },
     sort: { model: imageSortModel(state), onChange: changeSort },
-    display: imageDisplayConfiguration({
-      direction: state.query.direction,
-      display,
-      onDisplayChange,
-      onReset: onDisplayReset,
-      onSortChange: changeSort,
-      sort: state.query.sort,
-    }),
+    display: props.pickerKind
+      ? null
+      : imageDisplayConfiguration({
+          direction: state.query.direction,
+          display,
+          onDisplayChange,
+          onReset: onDisplayReset,
+          onSortChange: changeSort,
+          sort: state.query.sort,
+        }),
     upload: mayUpload
       ? {
           buttonLabel: "Upload",
           accessibleLabel: "Upload media",
           title: detailsDirty
             ? "Save or discard details first."
-            : props.audioLibrary
-              ? "Upload WAV audio or videos"
-              : "Upload images, PDFs, or videos",
+            : props.pickerKind
+              ? `Upload ${props.pickerKind === "document" ? "PDFs" : "images"} to the library`
+              : props.audioLibrary
+                ? "Upload WAV audio or videos"
+                : "Upload images, PDFs, or videos",
           onUpload: () => onUpload?.(),
           onFiles: onPickFiles,
           accept: universalUploadAccept(),
@@ -514,7 +521,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
           },
         ]
       : [],
-    shortcuts: "images",
+    shortcuts: props.pickerKind ? null : "images",
     onOpenRecycleBin: props.onOpenRecycleBin,
   };
   return (
@@ -956,7 +963,7 @@ interface MediaToolbarSurfaceRules {
 function mediaToolbarSurfaceRules(configuration: MediaToolbarSurfaceConfiguration): MediaToolbarSurfaceRules {
   switch (configuration.surface) {
     case "images":
-      return { hideMoreItemsOnPhone: true, imageShortcuts: true };
+      return { hideMoreItemsOnPhone: true, imageShortcuts: configuration.shortcuts === "images" };
     case "video":
     case "favorites":
     case "voiceovers":

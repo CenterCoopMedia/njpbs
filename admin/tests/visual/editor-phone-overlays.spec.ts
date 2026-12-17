@@ -1,22 +1,54 @@
 import { expect, test, type Locator, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
 
-async function expectUsablePicker(root: Locator | Page, page: Page, width: number) {
-  const picker = root.getByRole('dialog', { name: 'Choose an image', exact: true });
+// The lead media path opens "Choose lead media"; image fields open "Choose an image".
+const pickerName = (lead: boolean) => (lead ? 'Choose lead media' : 'Choose an image');
+const confirmName = (lead: boolean) => (lead ? 'Use as lead media' : 'Use this image');
+
+async function expectUsablePicker(root: Locator | Page, page: Page, width: number, lead = false) {
+  const picker = root.getByRole('dialog', { name: pickerName(lead), exact: true });
   await expect(picker).toBeVisible();
-  const card = picker.locator('.media-picker-card').filter({ hasText: 'Story image' });
+  const card = picker.locator('.media-chooser-grid .media-tile').filter({ hasText: 'Story image' });
   await expect(card).toBeVisible();
+  // The card is not covered by editor chrome or another layer.
   expect(await card.evaluate(element => {
     const box = element.getBoundingClientRect();
     return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
   })).toBe(true);
+  // At phone width the chooser fills the viewport without horizontal overflow.
+  if (width < 780) {
+    const box = (await picker.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  }
   if (width === 1280) {
+    // The modal chooser sits above the editor chrome: the Preview button's point belongs to it.
     const point = await page.getByRole('button', { name: 'Preview', exact: true }).evaluate(element => {
       const box = element.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     });
-    expect(await page.locator('.media-picker-overlay').evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), point)).toBe(true);
+    expect(await picker.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), point)).toBe(true);
   }
   return { picker, card };
+}
+
+/** Escape in the library search clears it, then leaves the field; the next Escape closes the chooser. */
+async function escapeFromSearch(page: Page, picker: Locator) {
+  const search = picker.getByRole('searchbox');
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(search).not.toBeFocused();
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+}
+
+/** A click on a card selects it; the footer button confirms the choice. */
+async function chooseStoryImage(picker: Locator, lead = false) {
+  await picker.locator('.media-chooser-grid').getByRole('button', { name: /^Story image, image,/ }).click();
+  await expect(picker.locator('.media-chooser-selected')).toHaveText('Selected: Story image');
+  await picker.getByRole('button', { name: confirmName(lead), exact: true }).click();
 }
 
 test('an open image picker retains search focus and DOM when Details changes modality', async ({ page }) => {
@@ -27,8 +59,8 @@ test('an open image picker retains search focus and DOM when Details changes mod
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   const opener = page.getByRole('button', { name: 'Choose lead media', exact: true });
   await opener.click();
-  const picker = page.getByRole('dialog', { name: 'Choose an image', exact: true });
-  const search = picker.getByRole('searchbox', { name: 'Search images', exact: true });
+  const picker = page.getByRole('dialog', { name: 'Choose lead media', exact: true });
+  const search = picker.getByRole('searchbox');
   await search.fill('Draft search');
   await search.evaluate(element => { (window as any).__pickerSearch = element; });
   for (const width of [1280, 390]) {
@@ -41,7 +73,7 @@ test('an open image picker retains search focus and DOM when Details changes mod
     expect(await picker.evaluate(element => element.contains(document.activeElement))).toBe(true);
     await page.keyboard.press('Shift+Tab'); await expect(search).toBeFocused();
   }
-  await page.keyboard.press('Escape'); await expect(picker).toHaveCount(0);
+  await escapeFromSearch(page, picker); await expect(picker).toHaveCount(0);
   // Without an image, the lead media dialog stays open on its type choice; a second Escape closes it.
   await expect(page.getByRole('combobox', { name: 'Lead media type', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
@@ -74,21 +106,22 @@ for (const role of ['heroImage', 'heroBackgroundImage']) {
       opener = details.getByRole('button', { name: /Change.*background image/i });
       await opener.click();
     }
-    const { picker, card } = await expectUsablePicker(pickerRoot, page, width);
-    await picker.getByRole('searchbox', { name: /Search/ }).fill('image');
-    await page.keyboard.press('Escape');
+    const { picker } = await expectUsablePicker(pickerRoot, page, width, lead);
+    await picker.getByRole('searchbox').fill('image');
+    await escapeFromSearch(page, picker);
     await expect(picker).toHaveCount(0);
     await expect(pane).toHaveAttribute('open');
     if (lead) await expect(leadDialog).toBeVisible();
     else await expect(opener).toBeFocused();
     await details.getByRole('button', { name: /(?:Choose|Change).*image/i }).click();
-    await expectUsablePicker(pickerRoot, page, width);
-    await card.click();
+    await expectUsablePicker(pickerRoot, page, width, lead);
+    await chooseStoryImage(picker, lead);
     await expect(picker).toHaveCount(0);
     await expect(selected).toHaveValue('Story image');
     await expect(other).toHaveValue(otherValue);
     await details.getByRole('button', { name: /Change.*image/i }).click();
-    await expect((await expectUsablePicker(pickerRoot, page, width)).card).toHaveAttribute('aria-pressed', 'true');
+    // The current image starts selected when the chooser reopens.
+    await expect((await expectUsablePicker(pickerRoot, page, width, lead)).card).toHaveAttribute('data-selected', 'true');
     await page.keyboard.press('Escape');
     if (lead) {
       await expect(picker).toHaveCount(0);
@@ -109,8 +142,9 @@ test(`${width}px Home hero artwork picker uses its modal layer with the same can
   const image = pane.getByRole('textbox', { name: 'Story image', exact: true });
   await image.evaluate(element => { (window as any).__heroImageField = element; });
   await pane.getByRole('button', { name: /Choose story image/i }).click();
-  const { card } = await expectUsablePicker(width === 390 ? pane : page, page, width);
-  await card.click();
+  const { picker } = await expectUsablePicker(width === 390 ? pane : page, page, width);
+  await chooseStoryImage(picker);
+  await expect(picker).toHaveCount(0);
   await expect(image).toHaveValue('Story image');
   expect(await image.evaluate(element => (window as any).__heroImageField === element)).toBe(true);
   await page.getByRole('button', { name: 'Close details', exact: true }).click();

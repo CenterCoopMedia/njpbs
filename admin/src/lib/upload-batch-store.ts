@@ -37,6 +37,8 @@ interface OwnerState {
   mounted: boolean;
   batchRunning: boolean;
   controller: AbortController | null;
+  /** Finished rows that stay in the shell tray when the form closes with nothing in flight. */
+  keepFinished?: "all" | "notes";
 }
 
 interface RoutedLibrary {
@@ -55,7 +57,7 @@ let ownerCounter = 0;
 let routedClaims = 0;
 // The upload router connects here when it loads. The store does not import the router, so the
 // store stays free of the media and Firebase modules the router pulls in.
-let uploadRouter = { holdsLibraryFiles: () => false, finishLibrary: () => {} };
+let uploadRouter = { holdsFiles: () => false, finishLibrary: () => {} };
 let routedFormOpen = false;
 let closedUploadPending = false;
 // Owners whose upload finished after their form closed, for a host that tracks its own forms.
@@ -118,10 +120,22 @@ export function attachUploadOwner(owner: string): () => void {
     // Only a running batch or an upload in flight continues, and the shell tray then shows the
     // whole batch. A file the closed form held but had not started can no longer start.
     const continues = rows.some((row) => row.owner === owner && inFlight(row));
-    rows = rows.filter((row) => row.owner !== owner || (continues && (row.status !== "pending" || state.batchRunning)));
+    const kept = (row: UploadBatchRow) =>
+      row.status === "succeeded" && (state.keepFinished === "all" || (state.keepFinished === "notes" && !!row.message));
+    rows = rows.filter(
+      (row) => row.owner !== owner || (continues && (row.status !== "pending" || state.batchRunning)) || kept(row),
+    );
     forgetOwnerIfIdle(owner);
     emit();
   };
+}
+
+/**
+ * A form that can finish uploads while it stays open (the upload dialog) keeps their rows for the
+ * shell tray when it closes: every finished row, or only the ones with a note such as a warning.
+ */
+export function keepFinishedUploads(owner: string, which: "all" | "notes") {
+  ownerState(owner).keepFinished = which;
 }
 
 /** Replaces the owner's rows with the mounted form's queue. */
@@ -381,14 +395,26 @@ export function uploadWorkChanged() {
   emit();
 }
 
+let pendingSaves = 0;
+/** Counts a save that must finish before the page may close, such as details for a reused asset. */
+export function holdUploadWorkUntil(save: Promise<unknown>) {
+  pendingSaves += 1;
+  emit();
+  void save.finally(() => {
+    pendingSaves -= 1;
+    emit();
+  });
+}
+
 export function hasUnsavedUploadWork(): boolean {
   return (
+    pendingSaves > 0 ||
     hasActiveUploads() ||
     videoTransfers.hasUnsavedWork() ||
     dirtyOwners.size > 0 ||
     keptUploads.size > 0 ||
     (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null)) ||
-    uploadRouter.holdsLibraryFiles()
+    uploadRouter.holdsFiles()
   );
 }
 

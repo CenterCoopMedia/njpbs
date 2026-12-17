@@ -26,8 +26,7 @@ import {
   type PublishSettingsRequest,
   type SaveSettingsRequest,
 } from "../lib/functions";
-import type { MediaPickerLoader } from "./MediaPickerDialog";
-import type { MediaUploader } from "./media/useMediaUploadQueue";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { FieldRenderer } from "./FieldRenderer";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
@@ -42,12 +41,9 @@ export interface NjDecidesSettingsTransport {
   load: () => Promise<GetSettingsResponse<NjDecidesValues>>;
   save: (request: SaveSettingsRequest<NjDecidesValues>) => Promise<MutateSettingsResponse<NjDecidesValues>>;
   publish: (request: PublishSettingsRequest) => Promise<MutateSettingsResponse<NjDecidesValues>>;
-  loadMedia?: MediaPickerLoader;
+  loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
-  uploadMedia?: MediaUploader;
   mediaCategories?: readonly MediaCategoryDefinition[];
-  defaultUploadCategory?: string;
-  canUploadCategory?: (category: string) => boolean;
 }
 
 interface NjDecidesDraft {
@@ -403,13 +399,8 @@ export function NjDecidesSettings({
   publish,
   loadMedia,
   mediaPickerUnavailable,
-  uploadMedia,
   mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
 }: NjDecidesSettingsTransport & { focusHeading?: boolean }) {
-  const [logoPickerDirty, setLogoPickerDirty] = useState(false);
-  const [backgroundPickerDirty, setBackgroundPickerDirty] = useState(false);
   const successNotice = useSuccessNotice();
   const [attempt, setAttempt] = useState(0);
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
@@ -511,7 +502,7 @@ export function NjDecidesSettings({
     };
   }, [loadMedia, mediaAttempt, savedAssetKey]);
 
-  const cachedLoadMedia = useCallback<MediaPickerLoader>(
+  const cachedLoadMedia = useCallback<MediaChooserLoader>(
     async (query, options) => {
       if (query.assetIds && query.assetIds.every((id) => resolvedAssetIds.has(id))) {
         return exactMediaResponse(
@@ -649,8 +640,7 @@ export function NjDecidesSettings({
   }
 
   useSettingsDirty(
-    loadState.status === "ready" &&
-      (!valuesEqual(canonicalValues(draft), loadState.values) || logoPickerDirty || backgroundPickerDirty),
+    loadState.status === "ready" && !valuesEqual(canonicalValues(draft), loadState.values),
     pending !== null || retrying,
   );
 
@@ -754,18 +744,14 @@ export function NjDecidesSettings({
             <div className="nj-decides-asset-grid">
               <div>
                 <FieldRenderer
-                  canUploadCategory={canUploadCategory}
-                  defaultUploadCategory={defaultUploadCategory}
                   error={validation.field === "logoAssetId" ? (validation.message ?? undefined) : undefined}
                   field={LOGO_FIELD}
                   fieldId="nj-decides-logo-asset"
-                  onMediaPickerDirtyChange={setLogoPickerDirty}
                   loadMedia={fieldMediaLoader}
                   mediaCategories={mediaCategories}
                   mediaPickerUnavailable={Boolean(mediaPickerUnavailable || !loadMedia || !mediaReady)}
                   onAssetSelect={(asset) => selectAsset("logoAssetId", asset)}
                   onChange={(value) => edit({ logoAssetId: typeof value === "string" ? value : "" })}
-                  uploadMedia={uploadMedia}
                   value={draft.logoAssetId}
                 />
                 {draft.logoAssetId ? (
@@ -785,18 +771,14 @@ export function NjDecidesSettings({
               </div>
 
               <FieldRenderer
-                canUploadCategory={canUploadCategory}
-                defaultUploadCategory={defaultUploadCategory}
                 error={validation.field === "backgroundAssetId" ? (validation.message ?? undefined) : undefined}
                 field={BACKGROUND_FIELD}
                 fieldId="nj-decides-background-asset"
-                onMediaPickerDirtyChange={setBackgroundPickerDirty}
                 loadMedia={fieldMediaLoader}
                 mediaCategories={mediaCategories}
                 mediaPickerUnavailable={Boolean(mediaPickerUnavailable || !loadMedia || !mediaReady)}
                 onAssetSelect={(asset) => selectAsset("backgroundAssetId", asset)}
                 onChange={(value) => edit({ backgroundAssetId: typeof value === "string" ? value : "" })}
-                uploadMedia={uploadMedia}
                 value={draft.backgroundAssetId}
               />
             </div>

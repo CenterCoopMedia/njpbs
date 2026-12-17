@@ -1,6 +1,7 @@
 import { revealInlineFocus } from "../lib/reveal-inline-focus";
 import { WorkspaceBrowseToolbar } from "./WorkspaceActions";
-import { BrowseRowActions } from "./BrowseRowActions";
+import { ContentRowActions } from "./ContentRowActions";
+import { pageLifecycleResource } from "../lib/editor-save-decisions";
 import { buttonClassName } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { ActionControl } from "./ui/ActionControl";
@@ -106,6 +107,8 @@ interface DirectoryPage {
   published: boolean;
   family: keyof typeof FAMILY_LABELS;
   sectionLabel: string;
+  /** The stored area of a custom page; built-in pages take theirs from the page registry. */
+  section?: string;
   editorTemplate: SectionId;
   aliases?: readonly string[];
   thumbnailUrl?: string;
@@ -185,6 +188,7 @@ function mergeDirectoryPages(
       published: entry.published === true,
       family: "article",
       sectionLabel: entry.section ? (sectionLabels.get(entry.section) ?? entry.section) : "No area",
+      section: entry.section,
       editorTemplate: "genericPage",
       ...publicationFields(entry),
     }));
@@ -761,8 +765,28 @@ function PagesDirectoryContent({
                         )}
                       </td>
                       <td data-label="Actions" className="content-index-actions-cell">
-                        <BrowseRowActions
-                          name={page.title}
+                        <ContentRowActions
+                          target={{
+                            collection: "cmsPages",
+                            id: page.id,
+                            kind: "page",
+                            title: page.title,
+                            status: page.status,
+                            version: page.version,
+                            liveSourceVersion: page.liveSourceVersion,
+                            editorPath,
+                            liveUrl,
+                            resource: pageLifecycleResource(page.id, {
+                              expectedAbsent: false,
+                              pageStatus: page.status,
+                              editingSection: page.section,
+                            }),
+                          }}
+                          liveInRow
+                          details={{ expanded, toggle: () => toggleDetails(page.id) }}
+                          origin={origin}
+                          persistentEditorDirty={persistentEditorDirty}
+                          onChanged={() => setLoadAttempt((attempt) => attempt + 1)}
                           primaryAction={
                             <Link
                               className={buttonClassName("secondary", "compact", "browse-row-edit")}
@@ -797,7 +821,7 @@ function PagesDirectoryContent({
                             aria-expanded={expanded}
                             onClick={() => toggleDetails(page.id)}
                           />
-                        </BrowseRowActions>
+                        </ContentRowActions>
                       </td>
                     </tr>
                     {openedPageIds.has(page.id) ? (
@@ -842,6 +866,7 @@ function PagesDirectoryContent({
                             <details className="pages-directory-quick-edit">
                               <summary>Quick edit and lifecycle</summary>
                               <ContentQuickEdit
+                                rowVersion={page.version}
                                 label={page.title}
                                 persistentEditorDirty={persistentEditorDirty}
                                 target={{ kind: "page", pageId: page.id as PublicPageId }}

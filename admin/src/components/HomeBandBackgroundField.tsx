@@ -4,13 +4,7 @@ import { FieldRenderer } from "./FieldRenderer";
 
 type MediaProps = Pick<
   ComponentProps<typeof FieldRenderer>,
-  | "loadMedia"
-  | "mediaPickerUnavailable"
-  | "uploadMedia"
-  | "mediaCategories"
-  | "defaultUploadCategory"
-  | "canUploadCategory"
-  | "onMediaPickerDirtyChange"
+  "loadMedia" | "mediaPickerUnavailable" | "mediaCategories"
 >;
 
 export function HomeBandBackgroundField({

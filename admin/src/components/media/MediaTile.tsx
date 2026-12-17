@@ -48,6 +48,8 @@ interface MediaTileCommonProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
   favoritePending?: boolean;
   /** False for an archived or unavailable item; its favorite action is hidden. */
   available?: boolean;
+  /** A picker shows why this item cannot be chosen yet; the card is greyed and cannot be selected. */
+  unavailableReason?: string;
   selected: boolean;
   /** A selection exists on this surface: every mark shows and the quick actions hide. */
   selectionMode: boolean;
@@ -166,6 +168,7 @@ export function MediaTile(props: MediaTileProps) {
     actionsDisabled = false,
     asset,
     available = true,
+    unavailableReason,
     canDelete,
     className,
     favorite,
@@ -387,6 +390,7 @@ export function MediaTile(props: MediaTileProps) {
       data-selected={selected || undefined}
       data-selection-mode={selectionMode || undefined}
       data-surface={surface}
+      data-unavailable={unavailableReason ? "" : undefined}
     >
       <div className="media-tile-caption">
         <h3 className="media-tile-name">
@@ -397,7 +401,7 @@ export function MediaTile(props: MediaTileProps) {
             label={`Details for ${name}`}
           >
             <button
-              aria-describedby={description ? factsId : undefined}
+              aria-describedby={description || unavailableReason ? factsId : undefined}
               aria-label={mediaTileOpenLabel(props)}
               className="media-tile-open"
               data-media-open=""
@@ -410,9 +414,15 @@ export function MediaTile(props: MediaTileProps) {
           </HoverCard>
         </h3>
         {caption}
-        {description ? (
+        {unavailableReason ? (
+          <p className="media-tile-unavailable">
+            <Icon name="info" />
+            <span>{unavailableReason}</span>
+          </p>
+        ) : null}
+        {description || unavailableReason ? (
           <span className="sr-only" id={factsId}>
-            {description}
+            {[unavailableReason, description].filter(Boolean).join(". ")}
           </span>
         ) : null}
       </div>
@@ -421,7 +431,7 @@ export function MediaTile(props: MediaTileProps) {
         <Checkbox
           checked={selected}
           className="media-tile-mark"
-          disabled={actionsDisabled}
+          disabled={actionsDisabled || Boolean(unavailableReason)}
           hideLabel
           label={`Select ${name}`}
           onChange={(event) =>

@@ -1891,6 +1891,7 @@ describe("navigation protection", () => {
         version: 7,
       })),
       saveRecordMetadata: vi.fn(async () => ({})),
+      duplicatePost: vi.fn(async () => ({})),
       transition: vi.fn(async () => ({})),
     };
     const router = createMemoryRouter(buildRoutes(), {
@@ -1974,6 +1975,7 @@ describe("navigation protection", () => {
         version: 7,
       })),
       saveRecordMetadata: vi.fn(async () => ({})),
+      duplicatePost: vi.fn(async () => ({})),
       transition: vi.fn(
         () =>
           new Promise<Record<string, unknown>>((resolve) => {
@@ -3339,16 +3341,17 @@ describe("the canonical editorial task flow (#1036)", () => {
     expect(spentSinceMark()).toBe(3);
     expect(spentSinceMark()).toBeLessThanOrEqual(taskFlowStage("edit").activationBudget);
 
-    // Add or select media: Choose lead media opens the picker, and one image finishes the choice
-    // with the library alt text (#1490).
+    // Add or select media: Choose lead media opens the chooser, a card click selects one image,
+    // and Use as lead media finishes the choice with the library alt text (#1490).
     mark = activations;
     // A pointer click focuses the button first; jsdom's fireEvent does not, so the test does.
     const chooseLead = within(postPane).getByRole("button", { name: "Choose lead media" });
     chooseLead.focus();
     spend(() => fireEvent.click(chooseLead));
-    const asset = await screen.findByRole("button", { name: /^Studio control room/ });
+    const asset = await screen.findByRole("button", { name: /^Studio control room, image/ });
     spend(() => fireEvent.click(asset));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lead media" })).toBeNull());
+    spend(() => fireEvent.click(screen.getByRole("button", { name: "Use as lead media" })));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose lead media" })).toBeNull());
     expect(within(postPane).getByText("Alt text from the library")).toBeInTheDocument();
     expect(spentSinceMark()).toBe(taskFlowStage("media").activationBudget);
 
@@ -3386,6 +3389,6 @@ describe("the canonical editorial task flow (#1036)", () => {
     expect(spentSinceMark()).toBe(taskFlowStage("return").activationBudget);
 
     expect(activations).toBeLessThanOrEqual(taskFlowActivationBudget());
-    expect(activations).toBe(8);
+    expect(activations).toBe(9);
   }, 30_000);
 });
