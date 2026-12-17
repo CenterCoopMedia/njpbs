@@ -18,11 +18,7 @@ import { sponsorCardsFromRecordCards } from "../lib/record-card-resolution";
 import { newsletterSignupResolution } from "../lib/newsletter-signup";
 import { isPrivatePreviewRender, renderDatasetFigures, renderRecordCards } from "../lib/cms-render-context";
 import UnderwritingSlot from "./UnderwritingSlot.astro";
-import type { UnderwritingPlacement } from "../lib/underwriting-render";
-import {
-  splitBlocksAfterParagraph,
-  UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH,
-} from "../../../packages/content-core/src/public-underwriting";
+import { inArticleSegments, placeInArticleUnderwriting, type UnderwritingPlacement } from "../lib/underwriting-render";
 
 interface Props {
   entry: CollectionEntry<"cmsPosts">;
@@ -37,10 +33,7 @@ const post = entry.data;
 const settings =
   Astro.locals.cmsRender?.content.settings ?? (await getCollection("cmsPublicSiteChrome")).map((item) => item.data);
 const composedBlocks = storyCtaComposition(post.blocks, settings, { optOut: post.disableStoryCtas }).body;
-const splitBody =
-  inArticleUnderwriting.length > 0
-    ? splitBlocksAfterParagraph(composedBlocks, UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH)
-    : { blocks: composedBlocks, insertAt: null };
+const splitBody = placeInArticleUnderwriting(composedBlocks, inArticleUnderwriting);
 const blocks = splitBody.blocks;
 const recordCards = renderRecordCards(
   Astro.locals.cmsRender,
@@ -73,29 +66,23 @@ const renderSubset = (subset: typeof blocks, indexOffset = 0) =>
       publicElectionResults: !draftPreview,
     }),
   }));
-const beforeGroups = groupLinkCardDirectories(
-  splitBody.insertAt !== null ? renderSubset(blocks.slice(0, splitBody.insertAt), 0) : renderSubset(blocks),
-);
-const afterGroups =
-  splitBody.insertAt !== null
-    ? groupLinkCardDirectories(renderSubset(blocks.slice(splitBody.insertAt), splitBody.insertAt))
-    : [];
+const segments = inArticleSegments(blocks, splitBody.slots).map((segment) => ({
+  groups: groupLinkCardDirectories(renderSubset(segment.blocks, segment.start)),
+  after: segment.after,
+}));
 ---
 
 <div class={className} data-post-block-presentation={presentation}>
-  {beforeGroups.map((item) =>
-    item.kind === "link-card-directory" ? (
-      <LinkCardDirectory groups={item.groups} />
-    ) : (
-      <CmsBlockGroup group={item.group} cards={recordCards} />
-    ),
-  )}
-  {splitBody.insertAt !== null && <UnderwritingSlot placements={inArticleUnderwriting} variant="inline" lazy />}
-  {afterGroups.map((item) =>
-    item.kind === "link-card-directory" ? (
-      <LinkCardDirectory groups={item.groups} />
-    ) : (
-      <CmsBlockGroup group={item.group} cards={recordCards} />
-    ),
-  )}
+  {segments.map((segment) => (
+    <>
+      {segment.groups.map((item) =>
+        item.kind === "link-card-directory" ? (
+          <LinkCardDirectory groups={item.groups} />
+        ) : (
+          <CmsBlockGroup group={item.group} cards={recordCards} />
+        ),
+      )}
+      {segment.after.length > 0 && <UnderwritingSlot placements={segment.after} variant="in-article" lazy />}
+    </>
+  ))}
 </div>

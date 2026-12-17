@@ -1,5 +1,10 @@
 import { getCollection } from "astro:content";
-import { underwritingPlacements, type UnderwritingPlacement } from "./underwriting-render.ts";
+import type { PageBlock } from "../../../packages/content-core/src/content-model.ts";
+import {
+  placeInArticleUnderwriting,
+  underwritingPlacements,
+  type UnderwritingPlacement,
+} from "./underwriting-render.ts";
 import { isUnderwritingBuildData, type UnderwritingBuildData } from "./underwriting-settings.ts";
 
 /** The published settings for this render, from the no-build context or the build collection. */
@@ -14,6 +19,7 @@ interface UnderwritingPost {
   spotlightNews?: boolean;
   spotlightArchive?: boolean;
   tags?: readonly string[];
+  blocks?: readonly PageBlock[];
 }
 
 /**
@@ -33,9 +39,17 @@ export async function postUnderwriting(
     site: post.spotlightNews || post.spotlightArchive ? ("spotlight" as const) : ("njpbs" as const),
     tags: post.tags ?? [],
   };
+  const inArticle = underwritingPlacements(data, "in-article", context);
+  // A booking the story shows in-article stays out of the rail on the same
+  // page, so one creative never appears twice on one screen.
+  const shownInArticle = new Set(
+    placeInArticleUnderwriting(post.blocks ?? [], inArticle).slots.flatMap((slot) =>
+      slot.placements.map((placement) => placement.id),
+    ),
+  );
   return {
     banner: underwritingPlacements(data, "banner", context),
-    rail: underwritingPlacements(data, "rail", context),
-    inArticle: underwritingPlacements(data, "in-article", context),
+    rail: underwritingPlacements(data, "rail", context).filter((placement) => !shownInArticle.has(placement.id)),
+    inArticle,
   };
 }

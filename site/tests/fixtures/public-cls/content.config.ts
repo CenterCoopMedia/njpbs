@@ -11,7 +11,7 @@ const underwriting: UnderwritingBuildData = {
   settingId: "public-underwriting",
   sourceVersion: 1,
   publishedAt: "2020-01-01T00:00:00.000Z",
-  label: "Underwriting",
+  label: "Support provided by",
   labelHref: "/sponsorship/",
   // Two back-to-back bookings in every spot; the audit crosses their boundary.
   items: [
@@ -20,6 +20,7 @@ const underwriting: UnderwritingBuildData = {
   ].map((booking) => ({
     ...booking,
     advertiser: "Fixture sponsor",
+    credit: "Supporting reporting on New Jersey schools and the communities around them.",
     href: "https://example.org/",
     spots: ["banner", "rail", "in-article"],
     sites: ["njpbs", "spotlight"],

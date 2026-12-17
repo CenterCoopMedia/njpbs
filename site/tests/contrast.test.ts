@@ -108,7 +108,19 @@ const LIGHT_SURFACE_TEXT_PAIRINGS: TokenPairing[] = [
   { name: "schedule fallback hover link on paper", fg: "color-light-heading", bg: "color-paper" },
 ];
 
+// Underwriting copy sits on its plate and, in the rail and banner, on the page.
+const UNDERWRITING_TEXT_PAIRINGS: TokenPairing[] = (["dark", "light"] as const).flatMap((theme) =>
+  ["label", "sponsor", "credit", "link"].flatMap((role) =>
+    [`color-underwriting-${theme}-surface`, theme === "dark" ? "color-dark-page" : "color-paper"].map((bg) => ({
+      name: `underwriting ${theme} ${role} on ${bg}`,
+      fg: `color-underwriting-${theme}-${role}`,
+      bg,
+    })),
+  ),
+);
+
 const TEXT_PAIRINGS: TokenPairing[] = [
+  ...UNDERWRITING_TEXT_PAIRINGS,
   ...["page", "panel", "elevated", "current"].flatMap((surface) => [
     {
       name: `primary text on ${surface}`,
@@ -180,6 +192,16 @@ const NON_TEXT_PAIRINGS: TokenPairing[] = [
   { name: "focus ring on light surface", fg: "color-focus-ring-on-light", bg: "color-paper" },
   { name: "green progress on track", fg: "color-status", bg: "color-progress-track" },
   { name: "schedule print border on paper", fg: "color-schedule-print-border", bg: "color-paper" },
+  {
+    name: "underwriting dark slate rule on plate",
+    fg: "color-underwriting-dark-accent",
+    bg: "color-underwriting-dark-surface",
+  },
+  {
+    name: "underwriting light slate rule on plate",
+    fg: "color-underwriting-light-accent",
+    bg: "color-underwriting-light-surface",
+  },
 ];
 
 const FOCUS_RING_PAIRINGS: MeasuredTokenPairing[] = [

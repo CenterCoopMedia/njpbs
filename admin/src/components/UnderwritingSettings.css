@@ -1,0 +1,178 @@
+/* Underwriting booking controls and the in-article preview. The preview
+   colors are the public site's underwriting plate values for each theme
+   (site/src/styles/design-tokens.css, --color-underwriting-light-* and
+   --color-underwriting-dark-*). */
+.underwriting-settings__spots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.underwriting-settings__spot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control, 4px);
+  cursor: pointer;
+}
+.underwriting-settings__spot:has(input:checked) {
+  border-color: var(--color-brand);
+  box-shadow: inset 0 0 0 1px var(--color-brand);
+}
+.underwriting-settings__spot:has(input:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+.underwriting-settings__spot svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+.underwriting-settings__size {
+  display: grid;
+  gap: 0.375rem;
+}
+.underwriting-settings__size-label {
+  font-weight: 600;
+}
+.underwriting-settings__size .ui-segmented {
+  display: flex;
+  flex-wrap: wrap;
+}
+.underwriting-settings__size .ui-segmented-face {
+  padding-inline: var(--cms-space-3);
+  border: 1px solid var(--color-border);
+}
+.underwriting-settings__shape {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.underwriting-settings__paragraph .field-control {
+  max-width: 7rem;
+}
+.underwriting-settings__count {
+  font-variant-numeric: tabular-nums;
+}
+.underwriting-settings__booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.underwriting-settings__preview {
+  display: grid;
+  gap: 0.75rem;
+}
+.underwriting-settings__preview h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1rem;
+}
+.underwriting-settings__preview h4 svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.underwriting-preview {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+}
+.underwriting-preview--light {
+  --uwp-page: #ffffff;
+  --uwp-surface: #f3f5fc;
+  --uwp-edge: #dde2f2;
+  --uwp-accent: #2638c4;
+  --uwp-label: #2230a8;
+  --uwp-sponsor: #10143f;
+  --uwp-credit: #3a4152;
+  --uwp-art: #e3e7f5;
+  background: var(--uwp-page);
+}
+.underwriting-preview--dark {
+  --uwp-page: #06070f;
+  --uwp-surface: #0d1129;
+  --uwp-edge: #262c52;
+  --uwp-accent: #8a97ff;
+  --uwp-label: #b5c7ff;
+  --uwp-sponsor: #f3f4fb;
+  --uwp-credit: #c0c5dc;
+  --uwp-art: #1b2147;
+  background: var(--uwp-page);
+}
+.underwriting-preview__theme {
+  color: var(--uwp-credit);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.underwriting-preview__plate {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--uwp-edge);
+  border-radius: 4px 18px 4px 4px;
+  background: var(--uwp-surface);
+}
+.underwriting-preview--billboard .underwriting-preview__plate {
+  grid-template-columns: minmax(0, 1fr);
+}
+.underwriting-preview--billboard .underwriting-preview__art {
+  order: 2;
+}
+.underwriting-preview__art {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--uwp-edge);
+  background: var(--uwp-art);
+  color: var(--uwp-credit);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.underwriting-preview__copy {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.underwriting-preview__label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--uwp-label);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.underwriting-preview__label::before {
+  content: "";
+  width: 1rem;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--uwp-accent);
+}
+.underwriting-preview__sponsor {
+  color: var(--uwp-sponsor);
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.underwriting-preview__credit {
+  color: var(--uwp-credit);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.underwriting-preview__about {
+  color: var(--uwp-label);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
