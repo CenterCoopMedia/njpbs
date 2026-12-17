@@ -180,8 +180,8 @@ describe("compiled Data Hub Page composition", () => {
     const exported = JSON.parse(await downloads.at(-1)!.text());
     expect(exported.metric).toMatchObject({
       title: "Unemployment rate",
-      value: 4.2,
-      description: "Share of the New Jersey labor force unemployed in October 2026, seasonally adjusted.",
+      value: 4.1,
+      description: "Share of the New Jersey labor force unemployed in November 2026, seasonally adjusted.",
     });
     expect(JSON.stringify(exported)).not.toContain("Staff heading");
   });
@@ -192,9 +192,9 @@ describe("composed reader accessibility and source content", () => {
     const sections = defaultDataHubBlocks();
     const featured = dataHubSectionHtml(html, sections.find((block) => block.data.sectionId === "featured")!.data, 2);
     for (const text of [
-      "−900 jobs",
-      "+5,900 jobs",
-      "Nov. 19, 2026",
+      "−2,700 jobs",
+      "−2,300 jobs",
+      "Dec. 17, 2026",
       "preliminary, seasonally adjusted",
       "not occupations",
     ])
