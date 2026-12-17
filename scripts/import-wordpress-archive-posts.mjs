@@ -95,7 +95,8 @@ export async function loadRegisteredArchiveMedia(firestore, source, attachments)
       if (
         data?.lifecycle !== "active" ||
         data.archiveImport?.source !== source ||
-        data.archiveImport?.postId !== row.postId
+        data.archiveImport?.postId !== row.postId ||
+        data.archiveImport?.revisionSha256 !== row.revision?.sha256
       ) {
         continue;
       }

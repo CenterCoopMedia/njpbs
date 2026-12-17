@@ -10,9 +10,12 @@ items and other statuses are counted and left out; staff decide them when the
 site moves (#1414).
 
 ```sh
-node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev [--byline-map bylines.json] 3<&0
-node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev [--byline-map bylines.json] --apply 3<&0
+node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev 3<&0
+node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev --apply 3<&0
 ```
+
+Pass `--byline-map bylines.json` when the export has Co-Authors Plus byline
+slugs whose accounts are absent from the WXR author list.
 
 The first command previews and writes nothing. Both import and verification
 commands accept only the dev project (`njpbs-site-dev`) or a loopback `demo-`
@@ -71,8 +74,12 @@ check corpus counts, stored original permalinks, mapped categories and tags on
 every imported Post, and a random sample field comparison (default 100 posts):
 
 ```sh
-node scripts/verify-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev [--byline-map bylines.json] [--sample 100] [--seed 42] 3<&0
+node scripts/verify-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev 3<&0
 ```
+
+Optional verifier flags: `--byline-map bylines.json` (same map used for
+import), `--sample 100` (sample size, default 100), and `--seed 42`
+(deterministic sample seed).
 
 The verifier prints one `sample` row per sampled Post with field match status
 and known conversion issue codes (no raw article text), any `mismatch` rows,

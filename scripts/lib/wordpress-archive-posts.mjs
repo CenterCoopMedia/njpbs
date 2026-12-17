@@ -111,7 +111,17 @@ export function bylineNames(rows, extraBylines = null) {
   }
   let extra;
   if (extraBylines instanceof Map) {
-    extra = normalizeBylineEntries(extraBylines.entries());
+    extra = new Map();
+    for (const [login, rawName] of extraBylines.entries()) {
+      if (typeof login !== "string" || typeof rawName !== "string") {
+        throw new ArchiveInputError("Byline map entries must map string logins to string display names.");
+      }
+      const name = termLabel(rawName);
+      if (!login.trim() || !name) {
+        throw new ArchiveInputError("Byline map entries must have non-empty logins and display names.");
+      }
+      extra.set(login, name);
+    }
   } else if (extraBylines && typeof extraBylines === "object" && !Array.isArray(extraBylines)) {
     extra = normalizeBylineEntries(Object.entries(extraBylines));
   } else {

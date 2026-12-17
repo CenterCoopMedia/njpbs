@@ -144,8 +144,9 @@ export function checkImportedSlug(story, postSlug, recordSlug) {
   if (postSlug === root) {
     return { ok: true, slugChanged: postSlug !== story.slug };
   }
-  const suffix = /-([2-9]\d*)$/.exec(postSlug);
-  const validCollision = suffix !== null && postSlugCandidate(root, Number(suffix[1])) === postSlug;
+  const suffix = /-([1-9]\d*)$/.exec(postSlug);
+  const attempt = suffix ? Number(suffix[1]) : 0;
+  const validCollision = Number.isSafeInteger(attempt) && attempt >= 2 && postSlugCandidate(root, attempt) === postSlug;
   return { ok: validCollision, slugChanged: true };
 }
 

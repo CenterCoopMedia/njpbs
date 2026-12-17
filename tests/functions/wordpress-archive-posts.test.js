@@ -11,6 +11,7 @@ import {
   assertDevArchiveProject,
   parseBylineMap,
 } from "../../scripts/lib/wordpress-archive-posts.mjs";
+import { checkImportedSlug } from "../../scripts/lib/wordpress-archive-posts-verify.mjs";
 import { verifyArchivePosts } from "../../scripts/verify-wordpress-archive-posts.mjs";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
@@ -147,6 +148,7 @@ it("resolves unexported byline slugs from the byline map while keeping export pr
       ...fixtureStory.taxonomy,
       { label: "guest-anchor", slug: "cap-guest-anchor", taxonomy: "author" },
       { label: "missing-writer", slug: "cap-missing-writer", taxonomy: "author" },
+      { label: "cap-jane", slug: "cap-cap-jane", taxonomy: "author" },
     ],
   });
   const mapFile = join(scratch, "bylines.json");
@@ -154,6 +156,7 @@ it("resolves unexported byline slugs from the byline map while keeping export pr
     mapFile,
     JSON.stringify({
       "cap-missing-writer": "Missing &amp; Writer",
+      "cap-cap-jane": "Jane Cap",
       "cap-guest-anchor": "Should Not Override Guest",
     }),
   );
@@ -165,6 +168,7 @@ it("resolves unexported byline slugs from the byline map while keeping export pr
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().credits).toEqual([
     { kind: "custom", name: "Guest Anchor" },
     { kind: "custom", name: "Missing & Writer" },
+    { kind: "custom", name: "Jane Cap" },
   ]);
 
   expect(() => parseBylineMap("[]")).toThrow(/JSON object/);
@@ -173,6 +177,7 @@ it("resolves unexported byline slugs from the byline map while keeping export pr
 });
 
 it("wires active registered archive media into body image blocks and draft leadMedia", async () => {
+  const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
   const assetId = archiveMediaAssetId("example-news", "63");
   await firestore.doc(`media_assets/${assetId}`).set({
     id: assetId,
@@ -180,7 +185,7 @@ it("wires active registered archive media into body image blocks and draft leadM
     lifecycle: "active",
     altText: "A train alongside a platform",
     description: "A train at the station.",
-    archiveImport: { source: "example-news", postId: "63" },
+    archiveImport: { source: "example-news", postId: "63", revisionSha256: attachment.revision.sha256 },
   });
   const file = await changedFixture({
     html: '<p>Lead text.</p><p><img src="https://example.org/uploads/train.jpg" alt="Train photo"></p>',
@@ -207,18 +212,38 @@ it("wires active registered archive media into body image blocks and draft leadM
   expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).data().leadMediaAssetId).toBe(assetId);
 });
 
-it("ignores inactive or foreign-source media_assets records during import", async () => {
+it("ignores inactive, stale-revision, or foreign-source media_assets records during import", async () => {
+  const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
   const assetId = archiveMediaAssetId("example-news", "63");
   await firestore.doc(`media_assets/${assetId}`).set({
     id: assetId,
     kind: "image",
     lifecycle: "deleted",
     altText: "Deleted photo",
-    archiveImport: { source: "example-news", postId: "63" },
+    archiveImport: { source: "example-news", postId: "63", revisionSha256: attachment.revision.sha256 },
   });
   await importArchivePosts({ firestore, file: fixture, apply: true });
-  const post = (await firestore.doc(`cmsPosts/${id}`).get()).data();
-  expect(post.leadMedia).toBeUndefined();
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
+
+  await firestore.doc(`cmsPosts/${id}`).delete();
+  await firestore.doc(`wordpressArchivePosts/${id}`).delete();
+  await firestore.doc(`media_assets/${assetId}`).set({
+    id: assetId,
+    kind: "image",
+    lifecycle: "active",
+    altText: "Stale revision photo",
+    archiveImport: { source: "example-news", postId: "63", revisionSha256: "0".repeat(64) },
+  });
+  await importArchivePosts({ firestore, file: fixture, apply: true });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
+});
+
+it("accepts collision slugs starting with 1 such as -10 while rejecting invalid suffixes", () => {
+  const story = { slug: "transit", title: "Transit" };
+  expect(checkImportedSlug(story, "transit-10", "transit-10")).toEqual({ ok: true, slugChanged: true });
+  expect(checkImportedSlug(story, "transit-100", "transit-100")).toEqual({ ok: true, slugChanged: true });
+  expect(checkImportedSlug(story, "transit-1", "transit-1")).toEqual({ ok: false, slugChanged: true });
+  expect(checkImportedSlug(story, "transit-02", "transit-02")).toEqual({ ok: false, slugChanged: true });
 });
 
 it("verifies imported counts, permalinks, taxonomy, slugs, and random sample fields", async () => {
