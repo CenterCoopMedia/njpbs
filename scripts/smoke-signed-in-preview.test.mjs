@@ -209,6 +209,8 @@ function fixtureBrowser(
           resourceType: () => (adminLoadFailure === "document" ? "document" : "script"),
           failure: () => ({ errorText: "net::ERR_TIMED_OUT" }),
         });
+      // Playwright rejects goto when the document itself fails.
+      if (adminLoadFailure === "document") throw new Error("page.goto: net::ERR_TIMED_OUT");
       if (scriptError) page.emit("pageerror", new TypeError("x is undefined"));
       return { status: () => 200 };
     },
@@ -522,6 +524,13 @@ test("ends on a refused sign-in and an editor that cannot load its record", asyn
     await checkSignedInPreview(fixtureBrowser(settings, { signInFailure: "net::ERR_CONNECTION_RESET" }), settings),
     { ok: false, code: "staff_sign_in_failed", signIn: { failed: "net::ERR_CONNECTION_RESET" } },
   );
+  // Admin's document failing ends the page load before sign-in; the receipt names it and no path.
+  assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings, { adminLoadFailure: "document" }), settings), {
+    ok: false,
+    code: "admin_unavailable",
+    reason: "admin_load_failed",
+    request: { type: "document", failed: "net::ERR_TIMED_OUT" },
+  });
   for (const editorError of [
     "You do not have permission to edit this record.",
     "Deleted records cannot be edited here.",
@@ -543,11 +552,6 @@ test("ends the sign-in wait on what Admin shows instead of the workspace", async
     [
       { adminLoadFailure: true },
       { reason: "admin_load_failed", request: { type: "script", asset: "index-abc.js", failed: "net::ERR_TIMED_OUT" } },
-    ],
-    // A failed document names no path.
-    [
-      { adminLoadFailure: "document" },
-      { reason: "admin_load_failed", request: { type: "document", failed: "net::ERR_TIMED_OUT" } },
     ],
     [{ scriptError: true }, { reason: "admin_script_error" }],
     [{ signInAlert: network }, { reason: "sign_in_alert", screen: "Sign in to Boardwalk", alert: network }],

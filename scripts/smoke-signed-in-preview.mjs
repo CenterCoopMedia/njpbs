@@ -302,7 +302,13 @@ export async function checkSignedInPreview(
       };
     }
     if (phase !== "private_preview_unavailable" && phase !== "preview_heading_missing") {
-      return { ok: false, code, ...(saw.reason ? { reason: saw.reason } : {}) };
+      // Admin's own document failing rejects the page load, so its receipt names that request too.
+      return {
+        ok: false,
+        code,
+        ...(saw.reason ? { reason: saw.reason } : {}),
+        ...(saw.request ? { request: saw.request } : {}),
+      };
     }
     // The tab history is read after the tab description, so events that arrive while it settles are in it
     // (a browser that exits closes Admin first and reports the tab and the disconnect later).
