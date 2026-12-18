@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ledger from "../../functions/lib/cost-ledger.js";
 import store from "../../functions/lib/cost-ledger-store.js";

@@ -1,3 +1,4 @@
+// Functions test group: unit
 // Section-scoped content authorization (#845). #619 gave a record a `section` and gave a
 // grant a list of them; this is the contract that makes the two meet at every content
 // boundary. Kept pure -- no emulator, no document, no transaction -- because the decision

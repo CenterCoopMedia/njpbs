@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 
 import httpHeaders from "../../functions/lib/http-headers.js";

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import confirmation from "../../functions/lib/no-build-page-settings-confirmation.js";
 

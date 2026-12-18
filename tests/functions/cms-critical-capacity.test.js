@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import { RESET_VALUE } from "firebase-functions/v2/options";
 import authorProfilesPkg from "../../functions/author-profiles.js";

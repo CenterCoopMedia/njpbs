@@ -1,3 +1,4 @@
+// Functions test group: unit
 // cmsListAudit, the admin-only server boundary for the append-only activity log (#205).
 // Query fakes keep authorization, pagination, and response-shaping tests deterministic.
 

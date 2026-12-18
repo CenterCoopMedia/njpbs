@@ -1,3 +1,4 @@
+// Functions test group: unit
 // Every action code an audit writer can emit has newsroom language (#1038).
 //
 // The readable label map lives next to the reader, not the writers, so it can

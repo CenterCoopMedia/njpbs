@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import { fakeFirestore } from "../helpers/master-cleanup-firestore.js";
 import { argumentsFor, backfillPage } from "../../scripts/backfill-private-video-copies.mjs";

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import Module from "node:module";
 import { execFileSync } from "node:child_process";

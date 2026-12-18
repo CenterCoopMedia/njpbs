@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import metadata from "../../functions/lib/content-metadata.js";
 

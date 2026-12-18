@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import emailModule from "../../functions/staff-access-email.js";

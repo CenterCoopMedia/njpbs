@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterAll, expect, it, vi } from "vitest";
 const originalRepairId = vi.hoisted(() => {
   const original = process.env.CMS_MEDIA_PUBLIC_CREDIT_REPAIR_ID;

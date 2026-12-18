@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { memoryMediaStore } from "../helpers/memory-media-store.js";

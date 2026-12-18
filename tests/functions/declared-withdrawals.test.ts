@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import background from "../../functions/lib/post-background-outputs.js";
 import { declaredWithdrawals } from "../../functions/lib/listed-withdrawal.js";

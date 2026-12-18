@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, rm, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";

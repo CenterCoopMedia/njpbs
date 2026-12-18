@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from 'vitest';
 import { parseArguments, retryFailedPreview } from '../../scripts/backfill-video-previews.mjs';
 import previews from '../../functions/lib/video-preview-job.js';

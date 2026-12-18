@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import slackReports from "../../functions/lib/bug-report-slack.js";
 import progressContract from "../../functions/lib/bug-report-progress.js";

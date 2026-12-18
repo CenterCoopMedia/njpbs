@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { serviceCompositionError } from "../../packages/content-core/src/service-composition";

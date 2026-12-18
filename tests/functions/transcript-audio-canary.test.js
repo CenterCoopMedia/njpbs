@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterAll, describe, expect, it, vi } from "vitest";
 vi.stubEnv("CMS_MEDIA_AWS_VIDEO_ACCOUNT_ID", "123456789012");
 const { validateManifest } = await import("../../scripts/transcript-audio-provider-canary.mjs");

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import rank from "../../functions/lib/media-search-rank.js";
 import mediaLibrary from "../../functions/lib/media-library.js";

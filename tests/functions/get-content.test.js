@@ -1,3 +1,4 @@
+// Functions test group: unit
 // cmsGetContent, the capability-authorized single-record read boundary (#536).
 // The handler takes its Firestore and its principal resolver by injection, so
 // these run against fakes rather than the emulator: the decision under test is

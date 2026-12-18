@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it, vi } from "vitest";
 import { createInstalledConsumerProvider } from "../../site/scripts/public-release-installed-consumer-provider";
 import consumers from "../../functions/lib/public-release-installed-consumers.js";

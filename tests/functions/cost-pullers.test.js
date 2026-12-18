@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import pullers from "../../functions/lib/cost-pullers.js";

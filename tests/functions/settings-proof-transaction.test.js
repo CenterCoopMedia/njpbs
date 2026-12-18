@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, expect, it, vi } from "vitest";
 import proofReads from "../../functions/lib/settings-proof-transaction.js";
 

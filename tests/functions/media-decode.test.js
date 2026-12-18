@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import sharp from "sharp";
 import media from "../../functions/media.js";

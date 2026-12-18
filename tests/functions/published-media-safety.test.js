@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import publishedMediaSafety from "../../functions/lib/published-media-safety.js";
 

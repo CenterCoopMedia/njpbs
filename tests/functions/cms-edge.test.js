@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, describe, expect, it, vi } from "vitest";
 import cmsEdge from "../../functions/lib/cms-edge.js";
 import { cmsEdgeFetch } from "../setup/cms-edge-fetch.js";

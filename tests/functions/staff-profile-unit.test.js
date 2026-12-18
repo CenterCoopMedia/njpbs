@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRegisterStaffProfileHandler } from "../../functions/staff-profile";
 import authPkg from "../../functions/lib/auth.js";

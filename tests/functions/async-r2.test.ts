@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";

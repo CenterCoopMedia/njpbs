@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";

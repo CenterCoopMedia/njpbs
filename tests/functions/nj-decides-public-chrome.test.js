@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import reader from "../../functions/published-post-reader.js";
 import contract from "../../functions/lib/cms-settings-contract.js";

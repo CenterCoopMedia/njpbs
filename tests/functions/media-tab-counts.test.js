@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import tabCounts from "../../functions/lib/media-tab-counts.js";
 import mediaSources from "../../functions/lib/media-sources.js";

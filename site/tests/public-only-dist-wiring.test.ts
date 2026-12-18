@@ -8,31 +8,81 @@ import { classifyChangedPaths, classifyPath } from "../../.github/scripts/ci-cla
 const read = (relativePath: string) =>
   readFileSync(new URL(relativePath, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-function workflowJob(source: string, name: string): string {
-  const jobs = source.split("\njobs:\n", 2)[1] ?? "";
-  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const start = jobs.search(new RegExp(`^  ${escapedName}:`, "m"));
-  if (start === -1) return "";
-  const rest = jobs.slice(start);
-  const next = rest.slice(1).search(/^  [\w-]+:/m);
-  return next === -1 ? rest : rest.slice(0, next + 1);
+// Workflows are parsed, and steps are found by what they run, use or check
+// out. Step names, key order and YAML layout can change without an edit here.
+type Step = {
+  name?: string;
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+  with?: Record<string, unknown>;
+  "working-directory"?: string;
+};
+type Job = { needs?: string | string[]; if?: string; environment?: string; uses?: string; steps?: Step[] };
+type Workflow = { on?: Record<string, unknown>; jobs: Record<string, Job> };
+type Match = { label: string; test: (step: Step) => boolean };
+
+const workflow = (source: string) => parse(source) as Workflow;
+const readWorkflow = (file: string) => workflow(read(`../../.github/workflows/${file}`));
+
+function jobOf(source: Workflow, name: string): Job {
+  const job = source.jobs[name];
+  expect(job, `${name} job missing`).toBeDefined();
+  return job;
+}
+const stepsOf = (source: Workflow, name: string) => jobOf(source, name).steps ?? [];
+const allSteps = (source: Workflow) => Object.values(source.jobs).flatMap((job) => job.steps ?? []);
+const commands = (step: Step) => (step.run ?? "").split("\n").map((line) => line.trim());
+
+const runs = (text: string | RegExp): Match => ({
+  label: `run ${text}`,
+  test: (step) => (typeof text === "string" ? (step.run ?? "").includes(text) : text.test(step.run ?? "")),
+});
+const pinnedAction = (action: string): Match => ({
+  label: `${action} pinned to a commit`,
+  test: (step) => new RegExp(`^${action.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}@[a-f0-9]{40}$`).test(step.uses ?? ""),
+});
+const setupNode: Match = {
+  label: "actions/setup-node",
+  test: (step) => step.uses?.startsWith("actions/setup-node@") ?? false,
+};
+const checkoutTo = (path: string): Match => ({
+  label: `checkout to ${path}`,
+  test: (step) => (step.uses?.startsWith("actions/checkout@") ?? false) && step.with?.path === path,
+});
+// The scan of the checked-out workspace, as opposed to a scan of a nested gate checkout.
+const workspaceScan: Match = {
+  label: "workspace metered-API source scan",
+  test: (step) => runs("metered-api-scan.mjs").test(step) && step["working-directory"] === undefined,
+};
+const nestedScan = (directory: string): Match => ({
+  label: `metered-API source scan in ${directory}`,
+  test: (step) =>
+    step["working-directory"] === `\${{ runner.temp }}/${directory}` &&
+    commands(step).includes("node .github/scripts/metered-api-scan.mjs"),
+});
+
+function stepIndex(steps: Step[], match: Match): number {
+  const index = steps.findIndex(match.test);
+  expect(index, `${match.label} missing`).toBeGreaterThanOrEqual(0);
+  return index;
 }
 
-function workflowStep(job: string, name: string): string {
-  const marker = `      - name: ${name}\n`;
-  const start = job.indexOf(marker);
-  if (start === -1) return "";
-  const rest = job.slice(start + marker.length);
-  const next = rest.search(/\n {6}- (?:name:|uses:)/);
-  return next === -1 ? rest : rest.slice(0, next);
+function expectOrdered(steps: Step[], first: Match, second: Match): void {
+  expect(stepIndex(steps, first), `${first.label} must come before ${second.label}`).toBeLessThan(
+    stepIndex(steps, second),
+  );
 }
 
-function expectOrdered(source: string, first: string, second: string | RegExp): void {
-  const firstIndex = source.indexOf(first);
-  const secondIndex = typeof second === "string" ? source.indexOf(second) : source.search(second);
-  expect(firstIndex, `${first} missing`).toBeGreaterThanOrEqual(0);
-  expect(secondIndex, `${second} missing`).toBeGreaterThanOrEqual(0);
-  expect(firstIndex, `${first} must come before ${second}`).toBeLessThan(secondIndex);
+// Every npm install keeps lifecycle scripts off, so no dependency hook runs
+// before or after the source scan.
+function expectInstallHooksDisabled(steps: Step[]): void {
+  for (const command of steps.flatMap(commands).flatMap((line) => line.split(/&&|\|\||;/))) {
+    const words = command.trim().split(/\s+/);
+    if (words[0] !== "npm" || ["run", "exec", "x"].includes(words[1])) continue;
+    if (words.some((word) => ["ci", "install", "i"].includes(word))) expect(command).toContain("--ignore-scripts");
+    expect(words).not.toContain("rebuild");
+  }
 }
 
 describe("Workers Builds public endpoint contract", () => {
@@ -48,13 +98,16 @@ describe("Workers Builds public endpoint contract", () => {
 });
 
 describe("PUBLIC_ONLY artifact assertion wiring", () => {
-  const ci = read("../../.github/workflows/ci.yml");
+  const ci = readWorkflow("ci.yml");
   const packageJson = read("../package.json");
 
   it("runs guardrails with PUBLIC_ONLY set after the public-only build", () => {
-    expect(ci).toMatch(
-      /name:\s*Guardrail scan over public build[\s\S]*?env:\s*\n\s*PUBLIC_ONLY:\s*"1"[\s\S]*?run:\s*npm run guardrails/,
-    );
+    expect(
+      allSteps(ci).some(
+        (step) =>
+          step.env?.PUBLIC_ONLY === "1" && commands(step).some((command) => command.startsWith("npm run guardrails")),
+      ),
+    ).toBe(true);
   });
 
   it("keeps the local public verifier running guardrails in PUBLIC_ONLY mode", () => {
@@ -76,13 +129,11 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   // the whole job because dependency manifests are outside the first-party scan.
   // Lock that guarantee here per workflow: a future reorder or rebuild that
   // defeats it would otherwise stay green in every other test.
-  const ci = read("../../.github/workflows/ci.yml");
-  const devPublish = read("../../.github/workflows/cms-dev-publish.yml");
-  const preview = read("../../.github/workflows/preview.yml");
-  const probeMediaManager = read("../../.github/workflows/probe-media-manager.yml");
-  const adminCi = read("../../.github/workflows/admin-ci.yml");
-  const firebaseCi = read("../../.github/workflows/firebase-ci.yml");
-  const cmsStaging = readCmsDeployWorkflow();
+  const ci = readWorkflow("ci.yml");
+  const devPublish = readWorkflow("cms-dev-publish.yml");
+  const adminCi = readWorkflow("admin-ci.yml");
+  const firebaseCi = readWorkflow("firebase-ci.yml");
+  const cmsStaging = workflow(readCmsDeployWorkflow());
   const packageJsonSource = read("../package.json");
   const rootPackageJsonSource = read("../../package.json");
   const bootstrap = read("../../.github/scripts/metered-api-scan.mjs");
@@ -98,65 +149,59 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   // keep lifecycle hooks disabled. Required CI instead scans once in its policy
   // job before either reusable package workflow can start.
   const protectedWorkflows = [
-    ["preview.yml", preview],
-    ["probe-media-manager.yml", probeMediaManager],
+    ["preview.yml", "build"],
+    ["probe-media-manager.yml", "probe"],
   ] as const;
 
-  it.each(protectedWorkflows)("disables lifecycle scripts before the source scan in %s", (_name, workflow) => {
-    const scan = workflow.indexOf("- name: Metered-API source scan (before any scanned code runs)");
-    expect(scan).toBeGreaterThanOrEqual(0);
-    expect(workflow.lastIndexOf("run: npm ci --ignore-scripts", scan)).toBeGreaterThanOrEqual(0);
-    expect(workflow.slice(0, scan)).not.toContain("run: npm ci\n");
+  it.each(protectedWorkflows)("disables lifecycle scripts before the source scan in %s", (file, jobName) => {
+    const steps = stepsOf(readWorkflow(file), jobName);
+    const scan = stepIndex(steps, workspaceScan);
+    expect(steps.slice(0, scan).some((step) => commands(step).includes("npm ci --ignore-scripts"))).toBe(true);
+    expectInstallHooksDisabled(steps);
   });
 
   it("scans the code health candidate before installing or running the report", () => {
-    const workflow = read("../../.github/workflows/code-health.yml");
-    const job = workflowJob(workflow, "code-health");
-    const scan = "run: node candidate/.github/scripts/metered-api-scan.mjs";
-    expectOrdered(job, scan, "- name: Install report dependencies");
-    expectOrdered(job, scan, "node --test candidate/.github/scripts/report-code-health.test.mjs");
-    expectOrdered(job, scan, "node candidate/.github/scripts/report-code-health.mjs");
+    const steps = stepsOf(readWorkflow("code-health.yml"), "code-health");
+    const scan = runs("node candidate/.github/scripts/metered-api-scan.mjs");
+    expectOrdered(steps, scan, runs(/^\s*npm --prefix \S+ ci\b/m));
+    expectOrdered(steps, scan, runs("node --test candidate/.github/scripts/report-code-health.test.mjs"));
+    expectOrdered(steps, scan, runs("node candidate/.github/scripts/report-code-health.mjs"));
   });
 
   it("scans each dev publication job before executing repository code", () => {
     for (const name of ["prepare", "build", "finalize"]) {
-      const job = workflowJob(devPublish, name);
-      const scan = job.indexOf("run: node .github/scripts/metered-api-scan.mjs");
-      expect(scan, name).toBeGreaterThanOrEqual(0);
-      const beforeScan = job.slice(0, scan);
-      expect(beforeScan).not.toMatch(/run: npm ci\s*$/m);
-      expect(beforeScan).not.toContain("site/scripts/");
-      expect(beforeScan).not.toContain("node <<");
-      expect(job).not.toMatch(/run: npm ci\s*$/m);
+      const steps = stepsOf(devPublish, name);
+      const beforeScan = steps.slice(0, stepIndex(steps, runs("node .github/scripts/metered-api-scan.mjs")));
+      for (const step of beforeScan) {
+        expect(step.run ?? "", name).not.toContain("site/scripts/");
+        expect(step.run ?? "", name).not.toContain("node <<");
+      }
+      expectInstallHooksDisabled(steps);
     }
   });
 
   it("runs source-policy guards before either package consumer", () => {
-    const policy = workflowJob(ci, "policy");
-    const scan = policy.indexOf("name: Metered-API source scan (before any scanned code runs)");
-    const identity = policy.indexOf("name: Identity boundary guard");
-    const setup = policy.indexOf("uses: actions/setup-node@");
-    expect(scan).toBeGreaterThanOrEqual(0);
-    expect(identity).toBeGreaterThan(scan);
-    expect(setup).toBeGreaterThan(identity);
+    const policy = stepsOf(ci, "policy");
+    const identityGuard = runs("node .github/scripts/identity-boundary-guard.mjs");
+    expectOrdered(policy, workspaceScan, identityGuard);
+    expectOrdered(policy, identityGuard, setupNode);
     for (const jobName of ["admin", "firebase"]) {
-      const consumer = workflowJob(ci, jobName);
-      expect(consumer).toContain("needs: [policy]");
-      expect(consumer).toContain("needs.policy.result == 'success'");
+      const consumer = jobOf(ci, jobName);
+      expect(consumer.needs).toEqual(["policy"]);
+      expect(consumer.if).toContain("needs.policy.result == 'success'");
     }
-    for (const workflow of [adminCi, firebaseCi]) {
-      expect(workflow).toContain("workflow_call:");
-      expect(workflow).not.toContain("pull_request:");
-      expect(workflow).not.toContain("name: Identity boundary guard");
+    for (const reusable of [adminCi, firebaseCi]) {
+      expect(Object.keys(reusable.on ?? {})).toContain("workflow_call");
+      expect(Object.keys(reusable.on ?? {})).not.toContain("pull_request");
+      expect(allSteps(reusable).some(identityGuard.test)).toBe(false);
     }
   });
 
   it.each([
     ["admin-ci.yml", adminCi],
     ["firebase-ci.yml", firebaseCi],
-  ])("keeps install hooks disabled in %s", (_name, workflow) => {
-    expect(workflow).not.toMatch(/^\s*run: npm ci\s*$/m);
-    expect(workflow.match(/run: npm ci --ignore-scripts/g)?.length).toBe(workflow.match(/run: npm ci/g)?.length);
+  ])("keeps install hooks disabled in %s", (_name, reusable) => {
+    expectInstallHooksDisabled(allSteps(reusable));
   });
 
   it("runs the root public Worker suite in Firebase CI", () => {
@@ -172,10 +217,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     ]) {
       expect(classifyPath(path)?.firebase, path).toBe(true);
     }
-    const step = parse(firebaseCi).jobs.firebase.steps.find(
-      (candidate: { name?: string }) => candidate.name === "Public Worker tests",
-    );
-    expect(step?.run?.split("\n").map((command: string) => command.trim())).toContain("npm run test:public-worker");
+    expect(stepsOf(firebaseCi, "firebase").flatMap(commands)).toContain("npm run test:public-worker");
   });
 
   it("runs the private preview Worker checks in Firebase CI", () => {
@@ -192,10 +234,12 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     ]) {
       expect(classifyPath(path)?.firebase, path).toBe(true);
     }
-    expect(firebaseCi).toContain("- name: Private preview Worker checks");
-    expect(firebaseCi).toContain("npm run check:preview-worker");
-    expect(firebaseCi).toContain("npm run test:preview-worker");
-    expect(firebaseCi).toContain("wrangler deploy --config workers/wrangler.preview.jsonc --dry-run");
+    const firebaseCommands = stepsOf(firebaseCi, "firebase").flatMap(commands);
+    expect(firebaseCommands).toContain("npm run check:preview-worker");
+    expect(firebaseCommands).toContain("npm run test:preview-worker");
+    expect(firebaseCommands).toContain(
+      "npx --no-install wrangler deploy --config workers/wrangler.preview.jsonc --dry-run",
+    );
   });
 
   it("retains the approved HTTPS apex route and protects owned paths before Assets", () => {
@@ -207,82 +251,74 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   });
 
   it("scans every selected staging tree with the current trusted scanner", () => {
-    const stagingJobs = [
-      ["verify", ".release-gate", "run: npm ci --ignore-scripts"],
-      ["admin-build", ".admin-status-gate", "run: npm ci --ignore-scripts"],
-      [
-        "firebase-preflight",
-        ".cms-smoke-gate",
-        /^[ \t]*(?:-[ \t]+)?uses: google-github-actions\/auth@[a-f0-9]{40}[ \t]*(?:#.*)?$/m,
-      ],
-      ["cms-api", ".release-gate", "run: npm ci --ignore-scripts"],
-      ["firebase", ".release-gate", "run: npm ci --ignore-scripts"],
-      ["preview-renderer", ".release-gate", "npm ci --ignore-scripts --no-audit --no-fund"],
-      ["live-smoke", ".cms-smoke-gate", "node scripts/component-runner.mjs functions smoke"],
-      [
-        "admin-deploy",
-        ".metered-api-gate",
-        /^[ \t]*(?:-[ \t]+)?uses: cloudflare\/wrangler-action@[a-f0-9]{40}[ \t]*(?:#.*)?$/m,
-      ],
-    ] as const;
+    const stagingJobs: [string, string, Match][] = [
+      ["verify", ".release-gate", runs(/^npm ci --ignore-scripts/m)],
+      ["admin-build", ".admin-status-gate", runs(/^npm ci --ignore-scripts/m)],
+      ["firebase-preflight", ".cms-smoke-gate", pinnedAction("google-github-actions/auth")],
+      ["cms-api", ".release-gate", runs(/^npm ci --ignore-scripts/m)],
+      ["firebase", ".release-gate", runs(/^npm ci --ignore-scripts/m)],
+      ["preview-renderer", ".release-gate", runs("npm ci --ignore-scripts --no-audit --no-fund")],
+      ["live-smoke", ".cms-smoke-gate", runs("node scripts/component-runner.mjs functions smoke")],
+      ["admin-deploy", ".metered-api-gate", pinnedAction("cloudflare/wrangler-action")],
+    ];
 
     for (const [name, gateDirectory, execution] of stagingJobs) {
-      const job = workflowJob(cmsStaging, name);
-      const scan = workflowStep(job, "Metered-API source scan (before any scanned code runs)");
-      const trustedCommand = `run: node "$RUNNER_TEMP/${gateDirectory.slice(1)}"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"`;
-      expect(job, `${name} job missing`).not.toBe("");
-      expect(job).toContain(`ref: \${{ github.sha }}`);
-      expectOrdered(job, `path: ${gateDirectory}`, trustedCommand);
-      expectOrdered(job, "name: Metered-API source scan (before any scanned code runs)", execution);
-      expect(scan).toContain(trustedCommand);
-      expect(scan).not.toContain("run: node .github/scripts/metered-api-scan.mjs");
+      const steps = stepsOf(cmsStaging, name);
+      const trustedCommand = `node "$RUNNER_TEMP/${gateDirectory.slice(1)}"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"`;
+      const gateCheckout = steps[stepIndex(steps, checkoutTo(gateDirectory))];
+      expect(gateCheckout.with?.ref, name).toBe("${{ github.sha }}");
+      expectOrdered(steps, checkoutTo(gateDirectory), workspaceScan);
+      expectOrdered(steps, workspaceScan, execution);
+      expect(commands(steps[stepIndex(steps, workspaceScan)]), name).toContain(trustedCommand);
     }
   });
 
   it("checks the CMS deploy's owner and commit, then scans, before code or secrets can run", () => {
-    const job = workflowJob(read("../../.github/workflows/cms-deploy.yml"), "deploy");
+    const job = jobOf(readWorkflow("cms-deploy.yml"), "deploy");
+    const steps = job.steps ?? [];
     for (const check of [
       "github.repository_id == vars.CANONICAL_GITHUB_REPOSITORY_ID",
       "github.triggering_actor == vars.CMS_DEPLOY_OWNER",
       "github.ref == 'refs/heads/main'",
     ])
-      expect(job).toContain(check);
-    expect(job).toContain('git merge-base --is-ancestor "$DEPLOY_SHA" "$GITHUB_SHA"');
-    expect(job).toContain("environment: ${{ inputs.target == 'development' && 'development' || 'production' }}");
-    const scan = "run: node .github/scripts/metered-api-scan.mjs";
-    expectOrdered(job, "- name: Require a full commit SHA", "uses: actions/checkout@");
-    expectOrdered(job, "- name: Require a commit on main", "run: node .github/scripts/require-main-ci.mjs");
-    expectOrdered(
-      job,
-      "CANONICAL_GITHUB_REPOSITORY_ID: ${{ vars.CANONICAL_GITHUB_REPOSITORY_ID }}",
-      "run: node .github/scripts/require-main-ci.mjs",
+      expect(job.if).toContain(check);
+    expect(job.environment).toBe("${{ inputs.target == 'development' && 'development' || 'production' }}");
+    const requireFullSha = runs('[[ "$DEPLOY_SHA" =~ ^[a-f0-9]{40}$ ]]');
+    const requireMain = runs('git merge-base --is-ancestor "$DEPLOY_SHA" "$GITHUB_SHA"');
+    const requireMainCi = runs("node .github/scripts/require-main-ci.mjs");
+    const checkoutDeploySha = runs('git checkout --quiet --detach "$DEPLOY_SHA"');
+    expectOrdered(steps, requireFullSha, {
+      label: "checkout",
+      test: (step) => step.uses?.startsWith("actions/checkout@") ?? false,
+    });
+    expectOrdered(steps, requireMain, requireMainCi);
+    expect(steps[stepIndex(steps, requireMainCi)].env?.CANONICAL_GITHUB_REPOSITORY_ID).toBe(
+      "${{ vars.CANONICAL_GITHUB_REPOSITORY_ID }}",
     );
     // The CI check runs main's copy, before the selected commit is checked out.
-    expectOrdered(job, "run: node .github/scripts/require-main-ci.mjs", 'git checkout --quiet --detach "$DEPLOY_SHA"');
-    expectOrdered(job, 'git checkout --quiet --detach "$DEPLOY_SHA"', scan);
-    expectOrdered(job, scan, 'run: node scripts/deploy-cms.mjs "$TARGET"');
-    expect(job.slice(0, job.indexOf(scan))).not.toContain("secrets.");
+    expectOrdered(steps, requireMainCi, checkoutDeploySha);
+    expectOrdered(steps, checkoutDeploySha, workspaceScan);
+    expectOrdered(steps, workspaceScan, runs('node scripts/deploy-cms.mjs "$TARGET"'));
+    const beforeScan = { ...job, steps: steps.slice(0, stepIndex(steps, workspaceScan)) };
+    expect(JSON.stringify(beforeScan)).not.toContain("secrets.");
   });
 
   it("checks the selected CMS rollback floor before code or secrets can run", () => {
-    const adminBuild = workflowJob(cmsStaging, "admin-build");
-    const compatibilityCommand =
-      'run: node "$RUNNER_TEMP/admin-status-gate"/.github/scripts/cms-deploy-compatibility.mjs --target-root "$GITHUB_WORKSPACE"';
-    expect(adminBuild).toContain(`ref: \${{ github.sha }}`);
-    expectOrdered(adminBuild, "path: .admin-status-gate", compatibilityCommand);
-    expectOrdered(adminBuild, "name: Require reviewed deploy ref", "name: Require CMS deploy compatibility floor");
-    expectOrdered(
-      adminBuild,
-      "name: Metered-API source scan (before any scanned code runs)",
-      "name: Require CMS deploy compatibility floor",
+    const steps = stepsOf(cmsStaging, "admin-build");
+    const compatibilityFloor = runs(
+      'node "$RUNNER_TEMP/admin-status-gate"/.github/scripts/cms-deploy-compatibility.mjs --target-root "$GITHUB_WORKSPACE"',
     );
-    expectOrdered(
-      adminBuild,
-      "name: Metered-API source scan for current Admin status gate",
-      "name: Require CMS deploy compatibility floor",
-    );
-    expectOrdered(adminBuild, "name: Require CMS deploy compatibility floor", "uses: actions/setup-node@");
-    expectOrdered(adminBuild, "name: Require CMS deploy compatibility floor", "name: Preflight admin env");
+    const adminEnvPreflight: Match = {
+      label: "Admin environment preflight",
+      test: (step) => step.env?.VITE_FIREBASE_API_KEY !== undefined,
+    };
+    expect(steps[stepIndex(steps, checkoutTo(".admin-status-gate"))].with?.ref).toBe("${{ github.sha }}");
+    expectOrdered(steps, checkoutTo(".admin-status-gate"), compatibilityFloor);
+    expectOrdered(steps, runs("require-release-source.mjs"), compatibilityFloor);
+    expectOrdered(steps, workspaceScan, compatibilityFloor);
+    expectOrdered(steps, nestedScan("admin-status-gate"), compatibilityFloor);
+    expectOrdered(steps, compatibilityFloor, setupNode);
+    expectOrdered(steps, compatibilityFloor, adminEnvPreflight);
   });
 
   it.each([
@@ -291,13 +327,11 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     ["preview-renderer", ".release-gate"],
     ["admin-deploy", ".metered-api-gate"],
   ])("keeps trusted scripts separate from release operators in the gate checkout for %s", (name, directory) => {
-    const job = workflowJob(cmsStaging, name);
-    const checkout = parse(cmsStaging).jobs[name].steps.find(
-      (step: { with?: { path?: string } }) => step.with?.path === directory,
-    );
-    expect(checkout.with.ref).toBe("${{ github.sha }}");
-    expect(checkout.with["persist-credentials"]).toBe(false);
-    const paths = checkout.with["sparse-checkout"].trim().split("\n");
+    const steps = stepsOf(cmsStaging, name);
+    const checkout = steps[stepIndex(steps, checkoutTo(directory))];
+    expect(checkout.with?.ref).toBe("${{ github.sha }}");
+    expect(checkout.with?.["persist-credentials"]).toBe(false);
+    const paths = String(checkout.with?.["sparse-checkout"]).trim().split("\n");
     const releaseGate = [".github/scripts", "scripts/render-development-config.mjs", "config/development-inputs.json"];
     // The Firebase job also runs the rules and cleanup policy readback from the trusted commit.
     const firebaseReadback = [
@@ -319,12 +353,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   it.each(["verify", "admin-build", "firebase-preflight", "cms-api", "firebase"])(
     "validates the selected staging ref before its scanner runs in %s",
     (name) => {
-      const job = workflowJob(cmsStaging, name);
-      expectOrdered(
-        job,
-        "name: Require reviewed deploy ref",
-        "name: Metered-API source scan (before any scanned code runs)",
-      );
+      expectOrdered(stepsOf(cmsStaging, name), runs("require-release-source.mjs"), workspaceScan);
     },
   );
 
@@ -338,10 +367,9 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     ["firebase-preflight", ".cms-smoke-gate", "node scripts/component-runner.mjs functions verify-config"],
     ["live-smoke", ".cms-smoke-gate", "node scripts/component-runner.mjs functions smoke"],
   ])("scans the nested current gate checkout before it runs in %s", (jobName, gateDirectory, execution) => {
-    const job = workflowJob(cmsStaging, jobName);
-    const nestedScan = `working-directory: \${{ runner.temp }}/${gateDirectory.slice(1)}\n        run: node .github/scripts/metered-api-scan.mjs`;
-    expectOrdered(job, `path: ${gateDirectory}`, nestedScan);
-    expectOrdered(job, nestedScan, execution);
+    const steps = stepsOf(cmsStaging, jobName);
+    expectOrdered(steps, checkoutTo(gateDirectory), nestedScan(gateDirectory.slice(1)));
+    expectOrdered(steps, nestedScan(gateDirectory.slice(1)), runs(execution));
   });
 
   it("keeps only isolated Admin changes out of the Astro consumer gate", () => {
@@ -382,21 +410,17 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   });
 
   it("keeps isolated Admin scans in the required CI job", () => {
-    const policy = workflowJob(ci, "policy");
-    expect(policy).toContain("name: Metered-API source scan (before any scanned code runs)");
-    expect(policy).toContain("steps.changes.outputs");
-    expect(policy).not.toContain("needs.classify.outputs");
+    const policy = jobOf(ci, "policy");
+    stepIndex(policy.steps ?? [], workspaceScan);
+    expect(JSON.stringify(policy)).toContain("steps.changes.outputs");
+    expect(JSON.stringify(policy)).not.toContain("needs.classify.outputs");
   });
 
-  it.each(protectedWorkflows)(
-    "runs the dependency-free bootstrap without re-enabling hooks in %s",
-    (_name, workflow) => {
-      const scan = workflow.indexOf("- name: Metered-API source scan (before any scanned code runs)");
-      const directBootstrap = workflow.indexOf("run: node ../.github/scripts/metered-api-scan.mjs", scan);
-      expect(directBootstrap).toBeGreaterThan(scan);
-      expect(workflow).not.toMatch(/run: npm rebuild(?:\s|$)/);
-    },
-  );
+  it.each(protectedWorkflows)("runs the dependency-free bootstrap without re-enabling hooks in %s", (file, jobName) => {
+    const steps = stepsOf(readWorkflow(file), jobName);
+    expect(commands(steps[stepIndex(steps, workspaceScan)])).toContain("node ../.github/scripts/metered-api-scan.mjs");
+    expectInstallHooksDisabled(steps);
+  });
 
   it("keeps docs-only PRs in the source scan", () => {
     // The docs pointer guardrail runs under vitest on docs-only PRs, which
@@ -408,7 +432,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       admin: false,
       firebase: false,
     });
-    expect(workflowJob(ci, "policy")).toContain("name: Metered-API source scan (before any scanned code runs)");
+    stepIndex(stepsOf(ci, "policy"), workspaceScan);
   });
 
   it("classifies scanner, manifest, source, and nested lint-config changes", () => {
@@ -425,26 +449,31 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     }
   });
 
+  // A job that waits for a successful policy job runs after its source scan.
+  function expectAfterPolicyScan(match: Match): void {
+    stepIndex(stepsOf(ci, "policy"), workspaceScan);
+    const [jobName] = Object.entries(ci.jobs).find(([, job]) => (job.steps ?? []).some(match.test)) ?? [];
+    expect(jobName, `${match.label} missing`).toBeDefined();
+    if (jobName === "policy") return expectOrdered(stepsOf(ci, "policy"), workspaceScan, match);
+    const job = jobOf(ci, jobName!);
+    expect([job.needs].flat()).toContain("policy");
+    expect(job.if).toContain("needs.policy.result == 'success'");
+  }
+
   it("runs the source scan before Markdown lint can load a local custom rule", () => {
-    const scan = ci.indexOf("- name: Metered-API source scan (before any scanned code runs)");
-    expect(scan).toBeGreaterThanOrEqual(0);
-    expect(ci.indexOf("- name: Markdown lint")).toBeGreaterThan(scan);
+    expectAfterPolicyScan(runs(/^npx --yes markdownlint-cli2@/m));
   });
 
   it("runs the offline link check before dependency READMEs enter its glob", () => {
-    const linkCheck = ci.indexOf("- name: Check relative links (offline)");
-    const install = ci.indexOf("- name: Install docs gate dependencies");
-    expect(linkCheck).toBeGreaterThanOrEqual(0);
-    expect(install).toBeGreaterThan(linkCheck);
+    const linkCheck = runs(/lychee" --offline/);
+    const [jobName] = Object.entries(ci.jobs).find(([, job]) => (job.steps ?? []).some(linkCheck.test)) ?? [];
+    expect(jobName, `${linkCheck.label} missing`).toBeDefined();
+    expectOrdered(stepsOf(ci, jobName!), linkCheck, runs(/^npm ci\b/m));
   });
 
-  it.each([["QA harness unit tests", "python3 -m unittest discover -s qa -p 'test_*.py'"]])(
-    "runs the source scan before the CI %s",
-    (name, command) => {
-      expect(workflowStep(ci, name)).toContain(command);
-      expectOrdered(ci, "- name: Metered-API source scan (before any scanned code runs)", `- name: ${name}\n`);
-    },
-  );
+  it("runs the source scan before the CI QA harness unit tests", () => {
+    expectAfterPolicyScan(runs("python3 -m unittest discover -s qa -p 'test_*.py'"));
+  });
 
   it("keeps the local scan shortcut dependency-free", () => {
     // Workflows invoke Node directly so npm cannot run a PR-added pre-script

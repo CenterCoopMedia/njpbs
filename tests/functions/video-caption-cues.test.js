@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect } from 'vitest';
 import captions from '../../functions/lib/video-caption-cues.js';
 import contract from '../../functions/lib/video-transcript-contract.js';

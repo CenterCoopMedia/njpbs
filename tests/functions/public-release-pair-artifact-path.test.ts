@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import protocol from "../../functions/lib/public-release-pair.js";
 import codec from "../../functions/lib/public-release-pair-view.js";

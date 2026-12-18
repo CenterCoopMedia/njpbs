@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import policy from "../../functions/lib/background-output-attempt.js";
 

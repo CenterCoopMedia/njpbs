@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import provider from "../../functions/lib/data-hub-spotlight.js";
 import contract from "../../functions/lib/data-hub-reporting.js";

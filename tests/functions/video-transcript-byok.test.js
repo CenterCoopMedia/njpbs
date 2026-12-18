@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect } from "vitest";
 import api from "../../functions/video-transcript-byok.js";
 import credentials from "../../functions/lib/video-transcription-credentials.js";

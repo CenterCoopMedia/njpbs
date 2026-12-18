@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";

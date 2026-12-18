@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import background from "../../functions/lib/post-background-outputs.js";

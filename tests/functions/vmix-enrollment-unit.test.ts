@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from 'vitest';
 import { exchangePairing } from '../../agents/vmix/src/pair';
 import { assertUnpaired, loadCredential } from '../../agents/vmix/src/credential-store';

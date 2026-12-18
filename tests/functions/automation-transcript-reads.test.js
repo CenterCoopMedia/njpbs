@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect } from 'vitest';
 import corpus from '../../functions/video-search-corpus.js';
 import transcripts from '../../functions/video-transcripts.js';

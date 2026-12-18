@@ -23,11 +23,15 @@ it("serves immediate, scheduled, uploaded and live-blog Posts in one compiled re
   const fixtureCode = await build({ entryPoints: [fileURLToPath(new URL("../../site/tests/fixtures/live-blog-post.ts", import.meta.url))],
     bundle: true, write: false, platform: "node", format: "esm" });
   const { liveBlogPostFixture } = await import(`data:text/javascript;base64,${Buffer.from(fixtureCode.outputFiles[0].text).toString("base64")}`);
+  const releaseCode = await build({ entryPoints: [fileURLToPath(new URL("../../site/scripts/public-post-renderer-release.ts", import.meta.url))],
+    bundle: true, write: false, platform: "node", format: "esm" });
+  const { publicPostRendererRelease } = await import(`data:text/javascript;base64,${Buffer.from(releaseCode.outputFiles[0].text).toString("base64")}`);
   const release = JSON.parse(await readFile(rendererRelease, "utf8"));
   const { rendererSha } = release;
-  expect(release).toEqual({ schemaVersion: 1, rendererSha, liveBlogVersion: 1, electionResultsVersion: 2, pageReaderVersion: 3,
-    spanishPostVersion: 1, spotlightRouteVersion: 1,
-    ...(target.environment === "development" ? { environment: "development" } : {}) });
+  // The compiled seal carries the release script's feature versions. The Page
+  // reader version is a release lock (#500, #508): the deployed CMS must accept
+  // a version before the seal advertises it, so raising it also changes this line.
+  expect(release).toEqual({ ...publicPostRendererRelease(rendererSha, target.environment, process.env), pageReaderVersion: 3 });
   const secondPost = { ...video, document: { ...video.document, id: "runtime-video" } };
   const spanishPost = { ...prose, alternatePath: postRoutePath(prose.document.published.metadata.slug, false),
     document: { ...prose.document, id: "runtime-spanish", published: { ...prose.document.published,

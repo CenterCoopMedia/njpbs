@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import usagePkg from "../../functions/lib/media-usage.js";
 import previewPkg from "../../functions/lib/preview-snapshot.js";

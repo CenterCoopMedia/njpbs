@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { beforeEach, describe, expect, it } from "vitest";
 import { readSpotlightTerms } from "../../functions/lib/data-hub-spotlight.js";
 

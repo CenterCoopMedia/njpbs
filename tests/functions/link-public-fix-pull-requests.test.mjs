@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import { describe as describeEntry, jobId, outboxJob, planLinks, SYSTEM_ACTOR } from "../../scripts/link-public-fix-pull-requests.mjs";
 

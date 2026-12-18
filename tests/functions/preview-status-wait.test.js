@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import preview from "../../functions/preview.js";

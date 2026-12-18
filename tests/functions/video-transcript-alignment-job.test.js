@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import alignment from "../../functions/lib/video-transcript-alignment-job.js";
 import processor from "../../functions/lib/video-transcript-processor.js";
