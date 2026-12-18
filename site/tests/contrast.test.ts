@@ -109,9 +109,15 @@ const LIGHT_SURFACE_TEXT_PAIRINGS: TokenPairing[] = [
 ];
 
 // Underwriting copy sits on its plate and, in the rail and banner, on the page.
+// Dark copy also sits on the black multimedia feature and the navy frames,
+// which keep the dark set in light mode.
+const UNDERWRITING_PAGES = {
+  dark: ["color-dark-page", "color-black", "color-theme-navy"],
+  light: ["color-paper"],
+} as const;
 const UNDERWRITING_TEXT_PAIRINGS: TokenPairing[] = (["dark", "light"] as const).flatMap((theme) =>
   ["label", "sponsor", "credit", "link"].flatMap((role) =>
-    [`color-underwriting-${theme}-surface`, theme === "dark" ? "color-dark-page" : "color-paper"].map((bg) => ({
+    [`color-underwriting-${theme}-surface`, ...UNDERWRITING_PAGES[theme]].map((bg) => ({
       name: `underwriting ${theme} ${role} on ${bg}`,
       fg: `color-underwriting-${theme}-${role}`,
       bg,
@@ -468,6 +474,15 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
   ])("light mode maps --%s to --%s", (name, light) => {
     expect(readerThemeSource).toContain(`--${name}: var(--${light});`);
   });
+
+  // The black multimedia feature and the navy frames keep dark underwriting
+  // copy in light mode, so a banner, rail or in-article spot inside them stays readable.
+  it.each(["surface", "edge", "label", "sponsor", "credit", "link"])(
+    "light-mode dark frames map --color-underwriting-%s to the dark set",
+    (role) => {
+      expect(readerThemeSource).toContain(`--color-underwriting-${role}: var(--color-underwriting-dark-${role});`);
+    },
+  );
 
   // Data Hub bars, lines and control edges are graphics, so they keep 3:1
   // (WCAG 1.4.11) on the light page, its panel and the chart track.

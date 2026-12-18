@@ -147,6 +147,12 @@ html[data-theme="light"] .multimedia-feature {
   --color-button-disabled-fill: var(--bg-2);
   --color-button-disabled-edge: var(--line-strong);
   --color-button-disabled-text: var(--text-quiet);
+  --color-underwriting-surface: var(--color-underwriting-dark-surface);
+  --color-underwriting-edge: var(--color-underwriting-dark-edge);
+  --color-underwriting-label: var(--color-underwriting-dark-label);
+  --color-underwriting-sponsor: var(--color-underwriting-dark-sponsor);
+  --color-underwriting-credit: var(--color-underwriting-dark-credit);
+  --color-underwriting-link: var(--color-underwriting-dark-link);
   --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
 }
 
