@@ -224,8 +224,9 @@ export async function runBuild(env = process.env, programImageReaders) {
     }
 
     recordPublicBuildTiming(request, "astro_build_started");
-    // Retained builds must not reuse a warm owner's remote-image cache. Both
-    // owners generate derivatives from the same sealed original bytes.
+    // Retained builds must not reuse a warm owner's remote-image cache: Astro keys
+    // it by URL and expiry date. Both owners derive from the same sealed original
+    // bytes; the image service reuses only derivatives keyed by those bytes.
     await build({
       root: siteRoot,
       ...(env.PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH ? { cacheDir: path.join(temporaryDirectory, "astro-cache") } : {}),

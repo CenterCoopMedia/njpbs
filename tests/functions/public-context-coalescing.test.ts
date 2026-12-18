@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import publication from "../../functions/lib/public-context-publication.js";
@@ -14,6 +14,8 @@ import { noBuildPostMaintenance } from "../../site/scripts/no-build-post-backgro
 import { createNoBuildPreparationStorage, backgroundInputFiles, backgroundOutputFiles } from "../../site/scripts/no-build-preparation-storage";
 import { backgroundStorageFixture } from "./background-storage-fixture";
 import { readPublicationHealth } from "../../publisher/publication-health";
+import { freezeRetainedPublicImages } from "../../site/scripts/retained-public-images";
+import { derivativeToolsDigest } from "../../site/src/lib/image-derivative-store";
 
 const runtime = { owner: "cloudflare" as const, release: "a".repeat(40) };
 const epoch = 1_800_000_000_000;
@@ -731,4 +733,56 @@ it.each(["missing", "retained", "discovered"])("credits durable work rather than
     resume();
     try { await running; } finally { boundary.refuseReads(false); }
   }
+});
+
+it("restores the last verified context's image derivatives into the next context's build", async () => {
+  const sha = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+  const image = Buffer.from("sealed key art"), source = sha(image);
+  const derivative = Buffer.from("derived key art"), name = `${"1".repeat(64)}-${sha(derivative)}.webp`;
+  const dist = path.join(directory, "dist");
+  const seen: string[][] = [];
+  async function publish(revision: number) {
+    await enqueue(revision);
+    const operationId = id(revision), digest = context.publicContextDigest(revision);
+    const input = path.join(directory, `input-${revision}`);
+    await mkdir(input, { recursive: true, mode: 0o700 });
+    await writeFile(path.join(input, "input.json"), JSON.stringify({ programs: [{ slug: "show",
+      keyArt: { url: "https://media.njpbs.org/cms-media/show.webp", mimeType: "image/webp", width: 640, height: 360 } }] }));
+    for (const file of backgroundInputFiles.filter(file => file !== "input.json")) await writeFile(path.join(input, file), "[]");
+    const identity = { buildBatchId: `post-background-${operationId}-${digest}`, commitSha: runtime.release };
+    const images = await freezeRetainedPublicImages(input, identity,
+      async () => new Response(image, { headers: { "content-type": "image/webp" } }));
+    const storage = createNoBuildPreparationStorage("coalescing-fixture", app, { operationId, contextDigest: digest,
+      commitSha: runtime.release, owner: "cloudflare", cutoffMillis: epoch, admissionRevision: null });
+    const inputDigest = await storage.checkpoint("input", input, [...backgroundInputFiles, ...images]);
+    await db.doc(`cmsPublishQueue/${operationId}/backgroundPreparation/${digest}`).set({ schemaVersion: 1, runtime,
+      contextDigest: digest, recordFamilies: ["programs"], status: "failed", attempts: 1, nextAttemptAt: 0, inputDigest,
+      frozenContext: { revision, withdrawalRevision: 0, homeRevision: 0 }, progressAt: Date.now(), admissionRevision: null,
+      backgroundBucket: "coalescing-fixture", reservation: { cutoffAt: firebaseAdminRuntime.Timestamp.fromMillis(epoch),
+        commitSha: runtime.release, buildBatchId: identity.buildBatchId, generation: 2 } });
+    // The renderer stand-in records the store it was given, then adds the derivative it "made".
+    const build = vi.fn(async ({ retainedInputDirectory }: { retainedInputDirectory: string }) => {
+      const store = path.join(retainedInputDirectory, "derivatives", derivativeToolsDigest, source);
+      seen.push(await readdir(store).catch(() => []));
+      await mkdir(store, { recursive: true });
+      await writeFile(path.join(store, name), derivative, { flag: "w" });
+      await rm(dist, { recursive: true, force: true });
+      for (const [output, routes] of Object.entries({ ...paths, home: ["/"] })) for (const route of routes) {
+        const file = path.join(dist, route.endsWith("/") ? `${route}index.html` : route);
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, `Context ${revision}: ${output}`);
+      }
+      for (const file of ["artifact-inventory.json", "public-context.json"]) await writeFile(path.join(retainedInputDirectory, file), "{}");
+    });
+    vi.setSystemTime(epoch + revision * 300_000);
+    await noBuildPostMaintenance({ firestore: db, firebaseApp: app, runtime, commitSha: runtime.release,
+      stateDirectory: path.join(directory, "cache"), distDirectory: dist, buildEnvironment: {},
+      backgroundBucket: "coalescing-fixture", buildPublication: build as never })();
+    expect(build).toHaveBeenCalledOnce();
+    expect((await db.doc(`cmsPublishQueue/${operationId}/backgroundPreparation/${digest}`).get()).data()?.status)
+      .toBe("verified");
+  }
+  await publish(1);
+  await publish(2);
+  expect(seen).toEqual([[], [name]]);
 });

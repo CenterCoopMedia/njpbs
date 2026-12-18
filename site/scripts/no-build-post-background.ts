@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { restoreCloudExternalInputs } from "./cloud-external-refresh";
 import { freezeRetainedPublicImages } from "./retained-public-images";
+import { DERIVATIVE_SOURCE, restoreImageDerivatives, retainImageDerivatives } from "./retained-image-derivatives";
 import type { App } from "firebase-admin/app";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
@@ -611,6 +612,13 @@ export function noBuildPostMaintenance({
         }
         await advanceStage("renderer");
         if (runtime.owner === "cloudflare") await seedSearchVectors(stored.backgroundBucket);
+        const derivativeStorage = createPostBackgroundStorage(stored.backgroundBucket, firebaseApp);
+        const restoredDerivatives = await restoreImageDerivatives(
+          firestore,
+          derivativeStorage,
+          stored.backgroundBucket,
+          retained,
+        );
         await buildPublication(
           {
             buildBatchId,
@@ -625,6 +633,7 @@ export function noBuildPostMaintenance({
           },
           (rendererTimings) => Object.assign(timings, rendererTimings),
         );
+        const derivativeFiles = await retainImageDerivatives(derivativeStorage, retained, restoredDerivatives);
         await advanceStage("collect_family_files");
         prepared = {
           schemaVersion: 2,
@@ -636,6 +645,7 @@ export function noBuildPostMaintenance({
         await advanceStage("checkpoint_prepared");
         preparedDigest = await cloud.checkpoint("prepared", retained, [
           ...backgroundOutputFiles,
+          ...derivativeFiles,
           ...prepared.files.map((file) => `files/${file.file}`),
         ]);
       }
@@ -672,6 +682,7 @@ export function noBuildPostMaintenance({
             stage: "family_recovery",
             timings: { ...timings, verify_prepared: Date.now() - stageStartedAt },
           });
+          transaction.set(firestore.doc(DERIVATIVE_SOURCE), { operationId: queueId, contextDigest, preparedDigest });
         });
       } else if (stored.preparedDigest !== preparedDigest)
         throw new PreparationIntegrityError("Preparation manifest digest changed");

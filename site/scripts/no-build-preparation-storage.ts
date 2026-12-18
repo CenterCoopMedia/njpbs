@@ -9,6 +9,7 @@ import {
   retainedImageManifestFile,
   MAX_RETAINED_IMAGE_BYTES,
 } from "./retained-public-images";
+import { derivativeIndexFile } from "./retained-image-derivatives";
 
 const require = createRequire(import.meta.url);
 const {
@@ -94,7 +95,7 @@ function parseCheckpoint(bytes: Buffer, identity: PreparationIdentity, stage: Pr
           !/^images\/[a-f0-9]{64}$/.test(file.path)
         : stage === "preview"
           ? file.path !== "public-context.json"
-          : !outputFiles.includes(file.path) && !file.path.startsWith("files/"))
+          : !outputFiles.includes(file.path) && file.path !== derivativeIndexFile && !file.path.startsWith("files/"))
     ) {
       throw new PreparationIntegrityError("Invalid preparation checkpoint file");
     }
