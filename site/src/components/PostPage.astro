@@ -44,10 +44,7 @@ import { isPrivatePreviewRender, renderDatasetFigures, renderRecordCards } from 
 import { SPOTLIGHT_ARCHIVE_LABEL, SPOTLIGHT_ARCHIVE_SEARCH_PATH } from "../lib/spotlight-archive";
 import UnderwritingSlot from "./UnderwritingSlot.astro";
 import { postUnderwriting } from "../lib/underwriting-source";
-import {
-  splitBlocksAfterParagraph,
-  UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH,
-} from "../../../packages/content-core/src/public-underwriting";
+import { inArticleSegments, placeInArticleUnderwriting } from "../lib/underwriting-render";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
 
@@ -93,10 +90,7 @@ const composition = storyCtaComposition(authoredBody, settings, {
   optOut: archive || post.disableStoryCtas,
 });
 const underwriting = await postUnderwriting(Astro.locals, post);
-const splitBody =
-  underwriting.inArticle.length > 0
-    ? splitBlocksAfterParagraph(composition.body, UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH)
-    : { blocks: composition.body, insertAt: null };
+const splitBody = placeInArticleUnderwriting(composition.body, underwriting.inArticle);
 const bodyBlocks = splitBody.blocks;
 const underwritingRail = underwriting.rail.length > 0;
 const printVideoUrls = postPrintVideoUrls(post.leadMedia, [
@@ -127,15 +121,10 @@ const renderGroups = (blocks: typeof post.blocks, allBlocks: typeof post.blocks 
       publicElectionResults: !isPrivatePreviewRender(Astro.locals.cmsRender),
     }),
   }));
-const beforeInArticleGroups = groupLinkCardDirectories(
-  splitBody.insertAt !== null
-    ? renderGroups(bodyBlocks.slice(0, splitBody.insertAt), bodyBlocks, 0)
-    : renderGroups(bodyBlocks),
-);
-const afterInArticleGroups =
-  splitBody.insertAt !== null
-    ? groupLinkCardDirectories(renderGroups(bodyBlocks.slice(splitBody.insertAt), bodyBlocks, splitBody.insertAt))
-    : [];
+const bodySegments = inArticleSegments(bodyBlocks, splitBody.slots).map((segment) => ({
+  groups: groupLinkCardDirectories(renderGroups(segment.blocks, bodyBlocks, segment.start)),
+  after: segment.after,
+}));
 const afterUpdateGroups = renderGroups(composition.afterUpdates);
 const sidebarGroups = groupLinkCardDirectories(
   renderGroups(sidebarBlocks).filter((group) => cmsBlockGroupHasContent(group, recordCards)),
@@ -223,21 +212,18 @@ const sidebarGroups = groupLinkCardDirectories(
     )}
     <div class:list={["post-body", { "reading-body": Boolean(readingSections) }]}>
       <Fragment set:html={readingSections?.renderIndex() ?? ""} />
-      {beforeInArticleGroups.map((item) =>
-        item.kind === "link-card-directory" ? (
-          <LinkCardDirectory groups={item.groups} />
-        ) : (
-          <CmsBlockGroup group={item.group} cards={recordCards} />
-        ),
-      )}
-      {splitBody.insertAt !== null && <UnderwritingSlot placements={underwriting.inArticle} variant="inline" lazy />}
-      {afterInArticleGroups.map((item) =>
-        item.kind === "link-card-directory" ? (
-          <LinkCardDirectory groups={item.groups} />
-        ) : (
-          <CmsBlockGroup group={item.group} cards={recordCards} />
-        ),
-      )}
+      {bodySegments.map((segment) => (
+        <>
+          {segment.groups.map((item) =>
+            item.kind === "link-card-directory" ? (
+              <LinkCardDirectory groups={item.groups} />
+            ) : (
+              <CmsBlockGroup group={item.group} cards={recordCards} />
+            ),
+          )}
+          {segment.after.length > 0 && <UnderwritingSlot placements={segment.after} variant="in-article" lazy />}
+        </>
+      ))}
     </div>
 
     {post.liveBlog &&

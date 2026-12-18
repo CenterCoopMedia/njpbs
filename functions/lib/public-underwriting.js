@@ -8,6 +8,9 @@ const MAX_UNDERWRITING_ITEMS = 50;
 // (media-usage.js), so the bookings say so first.
 const MAX_UNDERWRITING_CREATIVE_ASSETS = 100;
 const MAX_UNDERWRITING_EXCLUDED_TAGS = 20;
+const MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH = 20;
+const MAX_UNDERWRITING_LABEL_BYTES = 40;
+const MAX_UNDERWRITING_CREDIT_BYTES = 160;
 const UNDERWRITING_SPOTS = ["banner", "rail", "in-article"];
 const UNDERWRITING_SITES = ["njpbs", "spotlight"];
 const UNDERWRITING_CREATIVE_SIZES = Object.freeze({
@@ -94,6 +97,10 @@ function validateUnderwritingItems(value) {
         "paused",
         "excludedTags",
         "creatives",
+        "label",
+        "credit",
+        "inArticleSize",
+        "inArticleAfterParagraph",
       ]) ||
       typeof item.id !== "string" ||
       !/^[a-z0-9][a-z0-9-]{0,39}$/.test(item.id) ||
@@ -128,8 +135,24 @@ function validateUnderwritingItems(value) {
         return `${item.advertiser}: every image needs alt text of at most 250 bytes.`;
       }
     }
+    if (item.label !== undefined && !plainText(item.label, MAX_UNDERWRITING_LABEL_BYTES))
+      return `${item.advertiser}: use a label of at most ${MAX_UNDERWRITING_LABEL_BYTES} bytes, or leave it empty.`;
+    if (item.credit !== undefined && !plainText(item.credit, MAX_UNDERWRITING_CREDIT_BYTES))
+      return `${item.advertiser}: use a credit line of at most ${MAX_UNDERWRITING_CREDIT_BYTES} bytes, or leave it empty.`;
+    if (item.inArticleSize !== undefined && !Object.keys(UNDERWRITING_CREATIVE_SIZES).includes(item.inArticleSize))
+      return `${item.advertiser}: choose an in-article image size.`;
+    if (
+      item.inArticleAfterParagraph !== undefined &&
+      !(
+        Number.isSafeInteger(item.inArticleAfterParagraph) &&
+        item.inArticleAfterParagraph >= 1 &&
+        item.inArticleAfterParagraph <= MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH
+      )
+    )
+      return `${item.advertiser}: place the in-article spot after paragraph 1 to ${MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH}.`;
     for (const spot of item.spots) {
-      const missing = UNDERWRITING_SPOT_CREATIVES[spot].find((size) => !object(item.creatives[size]));
+      const required = spot === "in-article" ? [item.inArticleSize ?? "rectangle"] : UNDERWRITING_SPOT_CREATIVES[spot];
+      const missing = required.find((size) => !object(item.creatives[size]));
       if (missing) {
         const { width, height } = UNDERWRITING_CREATIVE_SIZES[missing];
         const spotName = spot === "in-article" ? "in-article spot" : spot;

@@ -28,7 +28,7 @@ export const NJ_DECIDES_SETTINGS_ID = "nj-decides-brand";
 export const COVERAGE_LABELS_SETTINGS_ID = "coverage-labels";
 export const STORY_CTAS_SETTINGS_ID = "story-ctas";
 export const PUBLIC_UNDERWRITING_SETTINGS_ID = "public-underwriting";
-export const DEFAULT_UNDERWRITING_LABEL = "Underwriting";
+export const DEFAULT_UNDERWRITING_LABEL = "Support provided by";
 export const MAX_COVERAGE_LABELS = 100;
 export interface CoverageLabel {
   readonly id: string;

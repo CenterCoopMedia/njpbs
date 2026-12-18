@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-17",
+  "kind": "improved",
+  "title": "Underwriting spots now name the sponsor, and each booking sets its own label, credit and placement",
+  "body": "Every underwriting spot now shows \"Support provided by\" (or the label you choose) with the sponsor's name, and the in-article spot sits in a credit panel across the story column. In Settings > Underwriting, each booking can set its own label and a one-line credit, and choose the in-article image size and the paragraph it follows. A preview shows the result in the light and dark site themes. A story that shows a booking in-article no longer repeats it in the rail.",
+  "prs": []
+}

@@ -9,13 +9,20 @@ export const MAX_UNDERWRITING_EXCLUDED_TAGS = 20;
 // Saving refuses a settings document that uses more than 100 media assets
 // (functions/lib/media-usage.js), so the bookings say so first.
 export const MAX_UNDERWRITING_CREATIVE_ASSETS = 100;
+// The in-article module follows this paragraph unless a booking names another.
 export const UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH = 3;
+export const MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH = 20;
+// Per-booking text shown with the creative. The label matches the site-wide
+// label's limit; the credit is one broadcast-style line ("NJEA, representing
+// 200,000 educators").
+export const MAX_UNDERWRITING_LABEL_BYTES = 40;
+export const MAX_UNDERWRITING_CREDIT_BYTES = 160;
 export const UNDERWRITING_SPOTS = ["banner", "rail", "in-article"] as const;
 export const UNDERWRITING_SITES = ["njpbs", "spotlight"] as const;
 // The rate guide asks for one static creative per flight, so each spot needs
-// one image and scales it. The banner may add a phone image. In-article reuses
-// the 300x250 rectangle so one creative serves both rail and mid-article spots
-// and fits desktop and phone columns at 1:1.
+// one image and scales it. The banner may add a phone image. The in-article
+// module takes any of the three sizes, chosen per booking; the 300x250
+// rectangle is the default so one creative serves both rail and mid-article.
 export const UNDERWRITING_CREATIVE_SIZES = Object.freeze({
   billboard: Object.freeze({ width: 970, height: 250 }),
   mobile: Object.freeze({ width: 320, height: 100 }),
@@ -50,6 +57,26 @@ export interface UnderwritingItem {
   readonly paused: boolean;
   readonly excludedTags: readonly string[];
   readonly creatives: Readonly<Partial<Record<UnderwritingCreativeSize, UnderwritingCreative>>>;
+  /** Replaces the site-wide label on this booking's spots. */
+  readonly label?: string;
+  /** One plain-text line under the sponsor name. */
+  readonly credit?: string;
+  /** The creative the in-article module shows; the rectangle when absent. */
+  readonly inArticleSize?: UnderwritingCreativeSize;
+  /** The paragraph the in-article module follows; 3 when absent. */
+  readonly inArticleAfterParagraph?: number;
+}
+
+/** The images a booking needs for one spot; the in-article size is the booking's choice. */
+export function underwritingSpotCreatives(
+  item: Pick<UnderwritingItem, "inArticleSize">,
+  spot: UnderwritingSpot,
+): readonly UnderwritingCreativeSize[] {
+  return spot === "in-article" ? [item.inArticleSize ?? "rectangle"] : UNDERWRITING_SPOT_CREATIVES[spot];
+}
+
+export function underwritingAfterParagraph(item: Pick<UnderwritingItem, "inArticleAfterParagraph">): number {
+  return item.inArticleAfterParagraph ?? UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH;
 }
 export interface PublicUnderwritingSettingsValues {
   readonly label: string;
@@ -136,6 +163,10 @@ export function validateUnderwritingItems(value: unknown): string | null {
         "paused",
         "excludedTags",
         "creatives",
+        "label",
+        "credit",
+        "inArticleSize",
+        "inArticleAfterParagraph",
       ]) ||
       typeof item.id !== "string" ||
       !/^[a-z0-9][a-z0-9-]{0,39}$/.test(item.id) ||
@@ -170,9 +201,27 @@ export function validateUnderwritingItems(value: unknown): string | null {
         return `${item.advertiser}: every image needs alt text of at most 250 bytes.`;
       }
     }
+    if (item.label !== undefined && !plainText(item.label, MAX_UNDERWRITING_LABEL_BYTES))
+      return `${item.advertiser}: use a label of at most ${MAX_UNDERWRITING_LABEL_BYTES} bytes, or leave it empty.`;
+    if (item.credit !== undefined && !plainText(item.credit, MAX_UNDERWRITING_CREDIT_BYTES))
+      return `${item.advertiser}: use a credit line of at most ${MAX_UNDERWRITING_CREDIT_BYTES} bytes, or leave it empty.`;
+    if (
+      item.inArticleSize !== undefined &&
+      !Object.keys(UNDERWRITING_CREATIVE_SIZES).includes(item.inArticleSize as string)
+    )
+      return `${item.advertiser}: choose an in-article image size.`;
+    if (
+      item.inArticleAfterParagraph !== undefined &&
+      !(
+        Number.isSafeInteger(item.inArticleAfterParagraph) &&
+        (item.inArticleAfterParagraph as number) >= 1 &&
+        (item.inArticleAfterParagraph as number) <= MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH
+      )
+    )
+      return `${item.advertiser}: place the in-article spot after paragraph 1 to ${MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH}.`;
     const creatives = item.creatives;
     for (const spot of item.spots as UnderwritingSpot[]) {
-      const missing = UNDERWRITING_SPOT_CREATIVES[spot].find((size) => !object(creatives[size]));
+      const missing = underwritingSpotCreatives(item, spot).find((size) => !object(creatives[size]));
       if (missing) {
         const { width, height } = UNDERWRITING_CREATIVE_SIZES[missing];
         const spotName = spot === "in-article" ? "in-article spot" : spot;
@@ -231,12 +280,14 @@ export function underwritingCreativeAssetIds(items: readonly UnderwritingItem[])
 export function splitBlocksAfterParagraph(
   blocks: readonly PageBlock[],
   afterParagraph = UNDERWRITING_IN_ARTICLE_AFTER_PARAGRAPH,
+  /** Ids used elsewhere on the page, so a new half never repeats one. */
+  reservedIds: Iterable<string> = [],
 ): { blocks: PageBlock[]; insertAt: number | null } {
   if (!Number.isSafeInteger(afterParagraph) || afterParagraph < 1) {
     return { blocks: [...blocks], insertAt: null };
   }
   const visibleIds = new Set(visibleLayoutBlocks(blocks).map((block) => block.id));
-  const ids = new Set(blocks.map((block) => block.id));
+  const ids = new Set([...blocks.map((block) => block.id), ...reservedIds]);
   const uniqueId = (base: string) => {
     let candidate = base;
     while (ids.has(candidate)) candidate += "-uw";
@@ -319,4 +370,33 @@ export function splitBlocksAfterParagraph(
     }
   }
   return { blocks: [...blocks], insertAt: null };
+}
+
+/**
+ * Split once for each paragraph number, so bookings scheduled on one page can
+ * each follow their own paragraph. It splits the last paragraph first and then
+ * the part before it, so earlier split points never move later ones. Numbers
+ * past the story's last paragraph are left out of `inserts`.
+ */
+export function splitBlocksAtParagraphs(
+  blocks: readonly PageBlock[],
+  paragraphs: readonly number[],
+): { blocks: PageBlock[]; inserts: { at: number; paragraph: number }[] } {
+  const reserved = new Set(blocks.map((block) => block.id));
+  let head: PageBlock[] = [...blocks];
+  const tails: { paragraph: number; blocks: PageBlock[] }[] = [];
+  for (const paragraph of [...new Set(paragraphs)].sort((a, b) => b - a)) {
+    const split = splitBlocksAfterParagraph(head, paragraph, reserved);
+    if (split.insertAt === null) continue;
+    for (const block of split.blocks) reserved.add(block.id);
+    tails.unshift({ paragraph, blocks: split.blocks.slice(split.insertAt) });
+    head = split.blocks.slice(0, split.insertAt);
+  }
+  const inserts: { at: number; paragraph: number }[] = [];
+  const all = [...head];
+  for (const tail of tails) {
+    inserts.push({ at: all.length, paragraph: tail.paragraph });
+    all.push(...tail.blocks);
+  }
+  return { blocks: all.map((block, order) => ({ ...block, order })), inserts };
 }

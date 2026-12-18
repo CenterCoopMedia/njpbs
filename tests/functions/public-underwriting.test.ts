@@ -54,7 +54,29 @@ describe.each([["content-core", core.validateUnderwritingItems], ["functions mir
         validate([booking({ spots: ["in-article"], sites: ["njpbs", "spotlight"], creatives: { rectangle: image("rect") } })]),
       ).toBeNull();
     });
+    it("takes a per-booking label, credit, in-article size and paragraph", () => {
+      const custom = {
+        spots: ["in-article"] as core.UnderwritingSpot[],
+        label: "Supported by",
+        credit: "NJEA, representing New Jersey educators.",
+        inArticleSize: "billboard" as const,
+        inArticleAfterParagraph: 5,
+      };
+      expect(validate([booking({ ...custom, creatives: { billboard: image("bill") } })])).toBeNull();
+      expect(validate([booking({ ...custom, creatives: { rectangle: image("rect") } })])).toBe(
+        "NJEA: add the 970x250 image for the in-article spot.",
+      );
+    });
     it.each([
+      [{ label: "" }, "NJEA: use a label of at most 40 bytes, or leave it empty."],
+      [{ label: "x".repeat(41) }, "NJEA: use a label of at most 40 bytes, or leave it empty."],
+      [{ credit: "Line one\nline two" }, "NJEA: use a credit line of at most 160 bytes, or leave it empty."],
+      [{ credit: " padded" }, "NJEA: use a credit line of at most 160 bytes, or leave it empty."],
+      [{ credit: "é".repeat(81) }, "NJEA: use a credit line of at most 160 bytes, or leave it empty."],
+      [{ inArticleSize: "skyscraper" }, "NJEA: choose an in-article image size."],
+      [{ inArticleAfterParagraph: 0 }, "NJEA: place the in-article spot after paragraph 1 to 20."],
+      [{ inArticleAfterParagraph: 21 }, "NJEA: place the in-article spot after paragraph 1 to 20."],
+      [{ inArticleAfterParagraph: 2.5 }, "NJEA: place the in-article spot after paragraph 1 to 20."],
       [{ href: "http://www.njea.org/" }, "NJEA: the link must be an https web address."],
       [{ endsAt: "2026-12-01T05:00:00.000Z" }, "NJEA: the end must come after the start."],
       [{ excludedTags: ["NJEA", "njea "] }, "NJEA: use at most 20 different story tags."],
@@ -163,6 +185,22 @@ describe("splitBlocksAfterParagraph", () => {
     const result = core.splitBlocksAfterParagraph(blocks as never, 3);
     expect(result.insertAt).toBe(3);
     expect(result.blocks).toHaveLength(4);
+  });
+
+  it("splits at several paragraphs in one block with unique ids, and skips paragraphs the story lacks", () => {
+    const blocks = [prose("body", 0, [para("One"), para("Two"), para("Three"), para("Four"), para("Five"), para("Six")])];
+    const result = core.splitBlocksAtParagraphs(blocks as never, [5, 2, 9, 5]);
+    expect(result.inserts).toEqual([
+      { at: 1, paragraph: 2 },
+      { at: 2, paragraph: 5 },
+    ]);
+    const text = (block: unknown) =>
+      (block as { data: { content: { content: { content: { text: string }[] }[] } } }).data.content.content.map(
+        (node) => node.content[0].text,
+      );
+    expect(result.blocks.map(text)).toEqual([["One", "Two"], ["Three", "Four", "Five"], ["Six"]]);
+    expect(new Set(result.blocks.map((block) => block.id)).size).toBe(3);
+    expect(result.blocks.map((block) => block.order)).toEqual([0, 1, 2]);
   });
 });
 

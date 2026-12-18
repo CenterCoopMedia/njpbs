@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { underwritingPlacements, underwritingSlot } from "../src/lib/underwriting-render";
+import {
+  inArticleSegments,
+  placeInArticleUnderwriting,
+  underwritingPlacements,
+  underwritingSlot,
+} from "../src/lib/underwriting-render";
 import { blocksUnderwriting, underwritingMarkers, withoutUnderwriting } from "../src/lib/underwriting-page";
 import { renderHtmlBlock } from "../../packages/content-core/src/content-render";
 import type { UnderwritingBuildData } from "../src/lib/underwriting-settings";
@@ -93,6 +98,67 @@ describe("underwritingSlot", () => {
     expect(spotlight).toHaveLength(1);
     expect(njpbs[0]?.images.rectangle).toMatchObject({ width: 300, height: 250, url: "/media/600x500.png" });
     expect(underwritingSlot({ placements: njpbs, variant: "inline", lazy: true }).placements).toHaveLength(1);
+  });
+  it("shows the booking's own label, credit and in-article size, and places it after its paragraph", () => {
+    const base = data({ wide: asset(970, 250) });
+    const custom: UnderwritingBuildData = {
+      ...base,
+      items: [
+        {
+          ...base.items[0],
+          spots: ["in-article"],
+          label: "Supported by",
+          credit: "NJEA, representing New Jersey educators.",
+          inArticleSize: "billboard",
+          inArticleAfterParagraph: 2,
+          creatives: { billboard: { assetId: "wide", alt: "NJEA" } },
+        },
+      ],
+    };
+    const placements = underwritingPlacements(custom, "in-article", context);
+    expect(placements[0]).toMatchObject({
+      label: "Supported by",
+      advertiser: "NJEA",
+      credit: "NJEA, representing New Jersey educators.",
+      inArticleSize: "billboard",
+      afterParagraph: 2,
+    });
+    const [slot] = underwritingSlot({ placements, variant: "in-article" }).placements;
+    expect(slot).toMatchObject({ size: "billboard", links: [{ image: { width: 970, height: 250 } }] });
+    const blocks = [
+      {
+        id: "body",
+        type: "prose",
+        order: 0,
+        visible: true,
+        data: {
+          content: {
+            type: "doc",
+            content: ["One", "Two", "Three"].map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
+          },
+        },
+      },
+    ];
+    const placed = placeInArticleUnderwriting(blocks as never, placements);
+    expect(placed.slots).toEqual([{ at: 1, placements }]);
+    expect(placeInArticleUnderwriting(blocks.slice(0, 0) as never, placements).slots).toEqual([]);
+    expect(
+      inArticleSegments(placed.blocks, placed.slots).map((segment) => [segment.start, segment.after.length]),
+    ).toEqual([
+      [0, 1],
+      [1, 0],
+    ]);
+  });
+  it("falls back to the site-wide label and the rectangle after paragraph 3", () => {
+    const base = data({ rect: asset(300, 250) });
+    const items = [
+      { ...base.items[0], spots: ["in-article" as const], creatives: { rectangle: { assetId: "rect", alt: "NJEA" } } },
+    ];
+    expect(underwritingPlacements({ ...base, items }, "in-article", context)[0]).toMatchObject({
+      label: "Underwriting",
+      inArticleSize: "rectangle",
+      afterParagraph: 3,
+    });
   });
 });
 

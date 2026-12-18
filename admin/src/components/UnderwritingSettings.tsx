@@ -7,10 +7,14 @@ import {
   validateCmsSettingsValues,
 } from "../../../packages/content-core/src/cms-settings";
 import {
+  MAX_UNDERWRITING_CREDIT_BYTES,
+  MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH,
   MAX_UNDERWRITING_ITEMS,
+  MAX_UNDERWRITING_LABEL_BYTES,
   UNDERWRITING_CREATIVE_SIZES,
   UNDERWRITING_OPTIONAL_CREATIVES,
-  UNDERWRITING_SPOT_CREATIVES,
+  underwritingAfterParagraph,
+  underwritingSpotCreatives,
   type PublicUnderwritingSettingsValues,
   type UnderwritingCreativeSize,
   type UnderwritingItem,
@@ -32,10 +36,12 @@ import { FieldRenderer } from "./FieldRenderer";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { ActionControl } from "./ui/ActionControl";
+import { Icon, type IconName } from "./ui/Icon";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import "./CoverageLabelsSettings.css";
+import "./UnderwritingSettings.css";
 
 export { PUBLIC_UNDERWRITING_SETTINGS_ID };
 export interface UnderwritingSettingsTransport {
@@ -50,12 +56,18 @@ export interface UnderwritingSettingsTransport {
 
 const schema = currentCmsSettingsSchemaFor(PUBLIC_UNDERWRITING_SETTINGS_ID)!;
 const EMPTY: PublicUnderwritingSettingsValues = { label: DEFAULT_UNDERWRITING_LABEL, items: [] };
-const SPOT_LABELS: Record<UnderwritingSpot, string> = {
-  banner: "Premium banner",
-  rail: "Standard right rail display",
-  "in-article": "In-article display (after paragraph 3)",
+const SPOTS: Record<UnderwritingSpot, { label: string; icon: IconName }> = {
+  banner: { label: "Premium banner", icon: "maximize" },
+  rail: { label: "Right rail", icon: "panel-right" },
+  "in-article": { label: "In-article", icon: "content" },
 };
 const SITE_LABELS: Record<UnderwritingSite, string> = { njpbs: "NJ PBS", spotlight: "NJ Spotlight News" };
+const SIZE_NAMES: Record<UnderwritingCreativeSize, string> = {
+  rectangle: "Rectangle",
+  billboard: "Billboard",
+  mobile: "Phone banner",
+};
+const bytes = (value: string) => new TextEncoder().encode(value).length;
 const DATE_FIELDS: Record<"startsAt" | "endsAt", EditorField> = {
   startsAt: { key: "startsAt", label: "Start date and time", help: "Eastern Time.", kind: "datetime", required: true },
   endsAt: {
@@ -112,6 +124,18 @@ const parseTags = (text: string) =>
     .split(",")
     .map((tag) => tag.trim())
     .filter(Boolean);
+
+/** A new in-article size drops the images no spot of the booking shows any more. */
+function withInArticleSize(item: UnderwritingItem, size: UnderwritingCreativeSize): Partial<UnderwritingItem> {
+  const next = { ...item, inArticleSize: size };
+  const used = new Set(
+    next.spots.flatMap((spot) => [...underwritingSpotCreatives(next, spot), ...UNDERWRITING_OPTIONAL_CREATIVES[spot]]),
+  );
+  const creatives = Object.fromEntries(
+    Object.entries(item.creatives).filter(([key]) => used.has(key as UnderwritingCreativeSize)),
+  );
+  return { inArticleSize: size, creatives };
+}
 
 export function UnderwritingSettings({
   load,
@@ -182,6 +206,23 @@ export function UnderwritingSettings({
     setDraft((current) => ({
       ...current,
       items: current.items.map((item) => (item.id === selectedId ? { ...item, ...patch } : item)),
+    }));
+    setMessage(undefined);
+  }
+  /** An empty optional booking field is absent, so the site-wide default applies. */
+  function setBookingOptional<K extends "label" | "credit" | "inArticleAfterParagraph">(
+    key: K,
+    value: UnderwritingItem[K] | "",
+  ) {
+    setDraft((current) => ({
+      ...current,
+      items: current.items.map((item) => {
+        if (item.id !== selectedId) return item;
+        if (value !== "" && value !== undefined) return { ...item, [key]: value };
+        const next: Partial<UnderwritingItem> = { ...item };
+        delete next[key];
+        return next as UnderwritingItem;
+      }),
     }));
     setMessage(undefined);
   }
@@ -286,9 +327,12 @@ export function UnderwritingSettings({
     );
   if (!ready) return <LoadingIndicator label="Loading underwriting" />;
   const required = new Set<UnderwritingCreativeSize>(
-    selected?.spots.flatMap((spot) => UNDERWRITING_SPOT_CREATIVES[spot]) ?? [],
+    selected?.spots.flatMap((spot) => underwritingSpotCreatives(selected, spot)) ?? [],
   );
-  const sizes = [...required, ...(selected?.spots.flatMap((spot) => UNDERWRITING_OPTIONAL_CREATIVES[spot]) ?? [])];
+  const sizes = [
+    ...new Set([...required, ...(selected?.spots.flatMap((spot) => UNDERWRITING_OPTIONAL_CREATIVES[spot]) ?? [])]),
+  ];
+  const inArticleSize = selected?.inArticleSize ?? "rectangle";
   return (
     <Panel
       className="admin-settings-panel settings-public-panel coverage-labels-settings"
@@ -298,10 +342,10 @@ export function UnderwritingSettings({
         <div>
           <h2 id="underwriting-heading">Underwriting</h2>
           <p>
-            Website display: book the premium banner, the standard right rail, and the in-article spot (after paragraph
-            3 on stories with 3 or more paragraphs) on NJ PBS and NJ Spotlight News. One booking can hold each spot on
-            each site at a time. Each spot takes one image for the whole flight. Monthly delivery counts and CSV exports
-            are in Analytics under Underwriting.
+            Website display: book the premium banner, the right rail, and the in-article spot on NJ PBS and NJ Spotlight
+            News. One booking can hold each spot on each site at a time. Each spot takes one image for the whole flight.
+            Every spot names the sponsor under the label; the in-article spot and the rail also show the credit line.
+            Monthly delivery counts and CSV exports are in Analytics under Underwriting.
           </p>
           {draft.contact ? <p>Questions: {draft.contact}</p> : null}
         </div>
@@ -309,10 +353,11 @@ export function UnderwritingSettings({
       <form className="admin-settings-form settings-section-layout" onSubmit={saveDraft}>
         <div className="settings-section-fields">
           <label className="editor-field">
-            Label shown above each spot
+            Default label
             <TextInput
               required
-              maxLength={40}
+              maxLength={MAX_UNDERWRITING_LABEL_BYTES}
+              placeholder={DEFAULT_UNDERWRITING_LABEL}
               disabled={pending !== null}
               value={draft.label}
               onChange={(event) => {
@@ -321,8 +366,12 @@ export function UnderwritingSettings({
               }}
             />
           </label>
+          <p className="editor-field-help">
+            Shown over the sponsor&apos;s name on every spot, unless a booking sets its own. Plain text, at most{" "}
+            {MAX_UNDERWRITING_LABEL_BYTES} characters.
+          </p>
           <label className="editor-field">
-            Label link (optional)
+            Explainer page (optional)
             <TextInput
               type="text"
               maxLength={2048}
@@ -333,7 +382,8 @@ export function UnderwritingSettings({
             />
           </label>
           <p className="editor-field-help">
-            A page that explains underwriting. Use a path such as /sponsorship/ or an https address.
+            Each spot links to it as &ldquo;About our sponsors&rdquo;. Use a path such as /sponsorship/ or an https
+            address.
           </p>
           <label className="editor-field">
             Contact for questions (optional)
@@ -398,19 +448,61 @@ export function UnderwritingSettings({
                     placeholder="https://example.org/"
                   />
                 </label>
+                <label className="editor-field">
+                  Label (optional)
+                  <TextInput
+                    maxLength={MAX_UNDERWRITING_LABEL_BYTES}
+                    value={selected.label ?? ""}
+                    placeholder={draft.label || DEFAULT_UNDERWRITING_LABEL}
+                    onChange={(event) => setBookingOptional("label", event.target.value)}
+                  />
+                </label>
+                <p className="editor-field-help">Leave empty to use the default label.</p>
+                <label className="editor-field">
+                  Credit line (optional)
+                  <TextInput
+                    maxLength={MAX_UNDERWRITING_CREDIT_BYTES}
+                    value={selected.credit ?? ""}
+                    placeholder="NJEA, representing 200,000 New Jersey educators."
+                    onChange={(event) => setBookingOptional("credit", event.target.value)}
+                  />
+                </label>
+                <p className="editor-field-help underwriting-settings__count" aria-live="polite">
+                  One plain-text line under the sponsor&apos;s name, in the style of an on-air credit.{" "}
+                  {bytes(selected.credit ?? "")}/{MAX_UNDERWRITING_CREDIT_BYTES}
+                </p>
                 <fieldset className="coverage-labels-settings__fields">
                   <legend>Spots</legend>
-                  {(Object.keys(SPOT_LABELS) as UnderwritingSpot[]).map((spot) => (
-                    <label key={spot}>
-                      <input
-                        type="checkbox"
-                        checked={selected.spots.includes(spot)}
-                        onChange={() => edit({ spots: toggle(selected.spots, spot) })}
-                      />{" "}
-                      {SPOT_LABELS[spot]}
-                    </label>
-                  ))}
+                  <div className="underwriting-settings__spots">
+                    {(Object.keys(SPOTS) as UnderwritingSpot[]).map((spot) => (
+                      <label key={spot} className="underwriting-settings__spot">
+                        <input
+                          type="checkbox"
+                          checked={selected.spots.includes(spot)}
+                          onChange={() => edit({ spots: toggle(selected.spots, spot) })}
+                        />
+                        <Icon name={SPOTS[spot].icon} />
+                        <span>{SPOTS[spot].label}</span>
+                      </label>
+                    ))}
+                  </div>
                 </fieldset>
+                {selected.spots.includes("in-article") ? (
+                  <InArticlePlacement
+                    idBase={advertiserInputId}
+                    size={inArticleSize}
+                    afterParagraph={selected.inArticleAfterParagraph}
+                    onSize={(size) => edit(withInArticleSize(selected, size))}
+                    onAfterParagraph={(value) => setBookingOptional("inArticleAfterParagraph", value)}
+                  />
+                ) : null}
+                <UnderwritingPreview
+                  label={selected.label ?? draft.label}
+                  advertiser={selected.advertiser}
+                  credit={selected.credit}
+                  size={inArticleSize}
+                  explainer={Boolean(draft.labelHref)}
+                />
                 <fieldset className="coverage-labels-settings__fields">
                   <legend>Sites</legend>
                   {(Object.keys(SITE_LABELS) as UnderwritingSite[]).map((site) => (
@@ -479,15 +571,24 @@ export function UnderwritingSettings({
                     ) : null}
                   </div>
                 ))}
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={selected.paused}
-                    onChange={() => edit({ paused: !selected.paused })}
-                  />{" "}
-                  Pause this booking
-                </label>
-                <Button onClick={remove}>Remove booking</Button>
+                <div className="underwriting-settings__booking-actions">
+                  <label className="underwriting-settings__spot">
+                    <input
+                      type="checkbox"
+                      checked={selected.paused}
+                      onChange={() => edit({ paused: !selected.paused })}
+                    />
+                    <Icon name="pause" />
+                    <span>Pause this booking</span>
+                  </label>
+                  <ActionControl
+                    action="table-remove-row"
+                    accessibleName="Remove booking"
+                    label="Remove booking"
+                    presentation="icons"
+                    onClick={remove}
+                  />
+                </div>
               </fieldset>
             ) : null}
           </div>
@@ -541,5 +642,139 @@ export function UnderwritingSettings({
         </div>
       </form>
     </Panel>
+  );
+}
+
+/** Ratio-true outline of one creative size, for the size picker. */
+function SizeShape({ width, height }: { width: number; height: number }) {
+  const ratio = width / height;
+  const w = Math.min(38, ratio * 14);
+  const h = Math.min(14, 38 / ratio);
+  return (
+    <svg
+      className="underwriting-settings__shape"
+      viewBox="0 0 40 24"
+      width="40"
+      height="24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x={(40 - w) / 2} y={(24 - h) / 2} width={w} height={h} rx="1.5" />
+    </svg>
+  );
+}
+
+/** The in-article image size and the paragraph the module follows. */
+function InArticlePlacement({
+  idBase,
+  size: current,
+  afterParagraph,
+  onSize,
+  onAfterParagraph,
+}: {
+  idBase: string;
+  size: UnderwritingCreativeSize;
+  afterParagraph?: number;
+  onSize: (size: UnderwritingCreativeSize) => void;
+  onAfterParagraph: (value: number | "") => void;
+}) {
+  return (
+    <fieldset className="coverage-labels-settings__fields">
+      <legend>In-article spot</legend>
+      <div className="underwriting-settings__size">
+        <span className="underwriting-settings__size-label" id={`${idBase}-size`}>
+          Image size
+        </span>
+        <div className="underwriting-settings__sizes" role="radiogroup" aria-labelledby={`${idBase}-size`}>
+          {(Object.keys(UNDERWRITING_CREATIVE_SIZES) as UnderwritingCreativeSize[]).map((size) => {
+            const { width, height } = UNDERWRITING_CREATIVE_SIZES[size];
+            return (
+              <label className="underwriting-settings__size-option" key={size}>
+                <input
+                  className="underwriting-settings__size-input"
+                  type="radio"
+                  name={`${idBase}-size`}
+                  value={size}
+                  checked={current === size}
+                  onChange={() => onSize(size)}
+                />
+                <span className="underwriting-settings__size-face">
+                  <SizeShape width={width} height={height} />
+                  <span>
+                    {SIZE_NAMES[size]} {width}×{height}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+      <label className="editor-field underwriting-settings__paragraph">
+        After paragraph
+        <TextInput
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MAX_UNDERWRITING_IN_ARTICLE_PARAGRAPH}
+          step={1}
+          value={afterParagraph ?? ""}
+          placeholder={String(underwritingAfterParagraph({}))}
+          onChange={(event) => onAfterParagraph(event.target.value === "" ? "" : Number(event.target.value))}
+        />
+      </label>
+      <p className="editor-field-help">
+        Stories shorter than this show no in-article spot. The same booking stays out of the rail on any story that
+        shows it in-article.
+      </p>
+    </fieldset>
+  );
+}
+
+/**
+ * The in-article module as readers see it, in the site's light and dark
+ * themes. The creative is drawn as its shape; the chosen image shows above.
+ */
+function UnderwritingPreview({
+  label,
+  advertiser,
+  credit,
+  size,
+  explainer,
+}: {
+  label: string;
+  advertiser: string;
+  credit?: string;
+  size: UnderwritingCreativeSize;
+  explainer: boolean;
+}) {
+  const { width, height } = UNDERWRITING_CREATIVE_SIZES[size];
+  return (
+    <section className="underwriting-settings__preview">
+      <h4>
+        <Icon name="eye" /> In-article preview
+      </h4>
+      <div className="coverage-labels-settings__previews">
+        {(["light", "dark"] as const).map((theme) => (
+          <div
+            key={theme}
+            className={`underwriting-preview underwriting-preview--${theme} underwriting-preview--${size}`}
+            aria-hidden="true"
+          >
+            <span className="underwriting-preview__theme">{theme === "light" ? "Light site" : "Dark site"}</span>
+            <div className="underwriting-preview__plate">
+              <div className="underwriting-preview__art" style={{ aspectRatio: `${width} / ${height}` }}>
+                {width}×{height}
+              </div>
+              <div className="underwriting-preview__copy">
+                <span className="underwriting-preview__label">{label}</span>
+                <strong className="underwriting-preview__sponsor">{advertiser}</strong>
+                {credit ? <span className="underwriting-preview__credit">{credit}</span> : null}
+                {explainer ? <span className="underwriting-preview__about">About our sponsors</span> : null}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

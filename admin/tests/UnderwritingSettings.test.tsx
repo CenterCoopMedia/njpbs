@@ -53,13 +53,50 @@ describe("UnderwritingSettings", () => {
     const values = { label: "Underwriting", items: [booking] };
     const save = vi.fn(async request => ({ ...loaded(request.values), changed: true, settings: { schemaVersion: 1, version: 4, values: request.values } }) as unknown as MutateSettingsResponse<PublicUnderwritingSettingsValues>);
     render(<UnderwritingSettings load={async () => loaded(values)} save={save} publish={vi.fn()} />);
-    const inArticle = await screen.findByLabelText("In-article display (after paragraph 3)");
+    const inArticle = await screen.findByLabelText("In-article");
     fireEvent.click(inArticle);
     // Rail + in-article share one 300x250 creative picker.
     expect(screen.getAllByText(/300x250 image/)).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0][0].values.items[0].spots).toEqual(["rail", "in-article"]);
+    expect(save.mock.calls[0][0].values.items[0]).not.toHaveProperty("inArticleSize");
+  });
+
+  it("lets staff set the booking's label, credit, in-article size and paragraph, and clears them back to defaults", async () => {
+    const values = { label: "Support provided by", items: [{ ...booking, spots: ["rail", "in-article"] as UnderwritingItem["spots"] }] };
+    render(<UnderwritingSettings load={async () => loaded(values)} save={vi.fn()} publish={vi.fn()} />);
+    const label = await screen.findByLabelText("Label (optional)") as HTMLInputElement;
+    expect(label.placeholder).toBe("Support provided by");
+    fireEvent.change(label, { target: { value: "Supported by" } });
+    fireEvent.change(screen.getByLabelText("Credit line (optional)"), { target: { value: "NJEA, for New Jersey schools." } });
+    fireEvent.click(screen.getByRole("radio", { name: /Billboard 970×250/ }));
+    expect(screen.getByText("970x250 image")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("add the 970x250 image for the in-article spot");
+    fireEvent.click(screen.getByRole("radio", { name: /Rectangle 300×250/ }));
+    fireEvent.change(screen.getByLabelText("After paragraph"), { target: { value: "21" } });
+    expect(screen.getByRole("alert").textContent).toContain("after paragraph 1 to 20");
+    fireEvent.change(screen.getByLabelText("After paragraph"), { target: { value: "5" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByText("Supported by").length).toBeGreaterThan(0);
+    const save = screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    fireEvent.change(label, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("After paragraph"), { target: { value: "" } });
+    expect(screen.getAllByText("Support provided by").length).toBeGreaterThan(0);
+  });
+
+  it("drops the image a new in-article size leaves unused and keeps one another spot shows", async () => {
+    const values = { label: "Underwriting", items: [{ ...booking, spots: ["banner", "in-article"] as UnderwritingItem["spots"],
+      creatives: { billboard: image("bill"), rectangle: image("rect") } }] };
+    const save = vi.fn(async request => ({ ...loaded(request.values), changed: true, settings: { schemaVersion: 1, version: 4, values: request.values } }) as unknown as MutateSettingsResponse<PublicUnderwritingSettingsValues>);
+    render(<UnderwritingSettings load={async () => loaded(values)} save={save} publish={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Billboard 970×250/ }));
+    expect(screen.queryByText(/300x250 image/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0].values.items[0]).toMatchObject({ inArticleSize: "billboard", creatives: { billboard: image("bill") } });
+    expect(save.mock.calls[0][0].values.items[0].creatives).not.toHaveProperty("rectangle");
   });
 
   it("blocks saving while a date is unfinished or cleared", async () => {
