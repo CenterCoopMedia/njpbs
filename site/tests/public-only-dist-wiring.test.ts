@@ -299,8 +299,9 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expectOrdered(steps, requireMainCi, checkoutDeploySha);
     expectOrdered(steps, checkoutDeploySha, workspaceScan);
     expectOrdered(steps, workspaceScan, runs('node scripts/deploy-cms.mjs "$TARGET"'));
-    const beforeScan = { ...job, steps: steps.slice(0, stepIndex(steps, workspaceScan)) };
-    expect(JSON.stringify(beforeScan)).not.toContain("secrets.");
+    // The scan step's own inputs are available before its command runs.
+    const throughScan = { ...job, steps: steps.slice(0, stepIndex(steps, workspaceScan) + 1) };
+    expect(JSON.stringify(throughScan)).not.toContain("secrets.");
   });
 
   it("checks the selected CMS rollback floor before code or secrets can run", () => {
