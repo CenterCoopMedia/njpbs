@@ -26,6 +26,7 @@ const appCheckDebugToken = "8c0f5a1e-2b3d-4c5e-9f60-1a2b3c4d5e6f";
 
 const devAdmin = "https://dev-admin.njpbs-fixture.test";
 const devPublic = "https://dev.njpbs-fixture.test";
+const devMedia = "https://dev-media.njpbs-fixture.test";
 const accessHeaders = { "CF-Access-Client-Id": "fixture.access", "CF-Access-Client-Secret": "synthetic-access-secret" };
 
 function fakeBrowser(origin = "https://admin.njpbs.org") {
@@ -518,12 +519,14 @@ describe("CMS debug browser target", () => {
   it("selects production by default and development only with a checked dev Admin origin", async () => {
     await expect(resolveBrowserTarget({})).resolves.toEqual(
       { target: "production", adminOrigin: "https://admin.njpbs.org", accessOrigins: [], access: false });
-    await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "production", CMS_DEV_ADMIN_ORIGIN: devAdmin }))
-      .resolves.toMatchObject({ adminOrigin: "https://admin.njpbs.org", access: false });
+    await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "production", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_MEDIA_ORIGIN: devMedia }))
+      .resolves.toEqual({ target: "production", adminOrigin: "https://admin.njpbs.org", accessOrigins: [], access: false });
     await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin }))
       .resolves.toEqual({ target: "development", adminOrigin: devAdmin, accessOrigins: [devAdmin], access: true });
     await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: devPublic }))
       .resolves.toEqual({ target: "development", adminOrigin: devAdmin, accessOrigins: [devAdmin, devPublic], access: true });
+    await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: devPublic, CMS_DEV_MEDIA_ORIGIN: devMedia }))
+      .resolves.toEqual({ target: "development", adminOrigin: devAdmin, accessOrigins: [devAdmin, devPublic, devMedia], access: true });
     for (const env of [
       { CMS_DEBUG_BROWSER_TARGET: "staging", CMS_DEV_ADMIN_ORIGIN: devAdmin },
       { CMS_DEBUG_BROWSER_TARGET: "development" },
@@ -535,6 +538,9 @@ describe("CMS debug browser target", () => {
       { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: "https://www.njpbs.org" },
       { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: "https://njpbs.org" },
       { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: `${devPublic}/path` },
+      // Nor the production media host (#619), and production never gets a dev media origin.
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_MEDIA_ORIGIN: "https://media.njpbs.org" },
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_MEDIA_ORIGIN: devAdmin },
     ]) {
       await expect(resolveBrowserTarget(env)).rejects.toThrow("invalid_target");
     }
