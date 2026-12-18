@@ -32,6 +32,7 @@ const {
   assertSameTranscriptOutputs,
   withTranscriptWriteLease,
   commitTranscriptEdit,
+  commitCaptionApproval,
   migratePendingTranscriptToLocal,
   transcriptLogMetadata,
 } = require("./lib/video-transcript-job");
@@ -102,7 +103,7 @@ async function readCachedTranscript(args) {
   if (
     operation === "download" &&
     !request.clipId &&
-    ["srt", "vtt", "vtt-draft", "tsv", "avid", "premiere"].includes(request.format)
+    ["srt", "vtt", "vtt-draft", "vtt-approved", "tsv", "avid", "premiere"].includes(request.format)
   ) {
     return withTranscriptWriteLease(args, () => readCachedTranscriptContent(args));
   }
@@ -152,6 +153,20 @@ async function editCachedTranscript({
   log = logger,
 }) {
   assertTranscriptRevision(job, request.revision);
+  if (request.approveCaptions) {
+    const segments = await processor.read(job);
+    const updated = await commitCaptionApproval({
+      firestore,
+      source,
+      request,
+      job,
+      segments,
+      actor,
+      audit,
+      renditionBucket,
+    });
+    return { transcript: transcriptPage(updated, segments), cached: true };
+  }
   if (request.reviewed === true) {
     const updated = await commitTranscriptEdit({ firestore, source, request, job, actor, audit, renditionBucket });
     const page = transcriptPage(updated, await processor.read(updated));

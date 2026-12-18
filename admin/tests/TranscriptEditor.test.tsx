@@ -43,6 +43,22 @@ describe("broadcast transcript review", () => {
   expect(screen.getByRole("button", { name: "Reload saved transcript" })).toBeEnabled();
   expect(screen.queryByText(/private provider/)).not.toBeInTheDocument();
  });
+ it("approves the loaded caption version once and shows who approved it", async () => {
+  const version = "c".repeat(64);
+  const onSave = vi.fn().mockResolvedValue(response);
+  const view = setup({ ...response, nextCursor: "next", transcript: { ...response.transcript, totalSegments: 2, captionVersion: version, captionApproval: null } }, onSave);
+  expect(screen.getByRole("button", { name: "Approve captions" })).toBeDisabled();
+  view.rerender(<TranscriptEditor {...view.props} response={{ ...response, transcript: { ...response.transcript, captionVersion: version, captionApproval: null } }} />);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Approve captions" })); });
+  expect(onSave).toHaveBeenCalledWith({ revision: 3, approveCaptions: version });
+  const approval = { contentHash: version, approvedBy: "private-uid", approvedByName: "Alex", approvedAt: "2026-12-18T16:00:00Z" };
+  view.rerender(<TranscriptEditor {...view.props} response={{ ...response, transcript: { ...response.transcript, captionVersion: version, captionApproval: approval } }} />);
+  expect(screen.getByText(/This caption version is approved by Alex/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve captions" })).not.toBeInTheDocument();
+  view.rerender(<TranscriptEditor {...view.props} response={{ ...response, transcript: { ...response.transcript, captionVersion: "d".repeat(64), captionApproval: approval } }} />);
+  expect(screen.getByText(/The captions changed after the last approval/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Approve captions" })).toBeEnabled();
+ });
  it("shows review name and revision, and passes the saved passage for clipping", () => {
   const { props } = setup({ ...response, transcript: { ...response.transcript, reviewedRevision: 3, reviewedByName: "Alex", reviewedBy: "private-uid", reviewedAt: "2026-09-15T16:00:00Z" } });
   expect(screen.getByText(/Revision 3 checked by Alex/)).toBeInTheDocument();

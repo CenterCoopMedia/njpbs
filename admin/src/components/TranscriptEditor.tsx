@@ -3,6 +3,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, 
 import { createPortal } from "react-dom";
 import { HttpError } from "../lib/functions";
 import {
+  captionsApproved,
   videoTime,
   type TranscriptAlignment,
   type TranscriptEdits,
@@ -225,6 +226,8 @@ export function TranscriptEditor({
   const reviewed =
     response.transcript.reviewedRevision != null &&
     response.transcript.reviewedRevision === (response.transcript.editRevision ?? 0);
+  const captionApproved = captionsApproved(response.transcript);
+  const captionApproval = response.transcript.captionApproval;
   const alignment = response.transcript.alignment ?? {
     state: "not_requested",
     timingBasis: "viewing-copy-elapsed" as const,
@@ -519,6 +522,30 @@ export function TranscriptEditor({
           ? "This transcript changed. Reload the saved transcript and check it again before marking it reviewed."
           : (securityCheckMessage(error) ??
               "The review could not be confirmed. Reload the saved transcript to check its review status."),
+      );
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  }
+  async function approveCaptions() {
+    const version = response.transcript.captionVersion;
+    if (blocked || editing || !canEdit || !allLoaded || !version || captionApproved || conflict) return;
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await onSave({ revision: response.transcript.editRevision ?? 0, approveCaptions: version });
+      if (!mounted.current) return;
+      onSaved(saved);
+      setNotice("Caption approval saved.");
+    } catch (error) {
+      if (!mounted.current) return;
+      const stale = error instanceof HttpError && error.status === 409;
+      setConflict(stale);
+      setError(
+        stale
+          ? "These captions changed. Reload the saved transcript and check the captions again before you approve them."
+          : (securityCheckMessage(error) ??
+              "The approval could not be confirmed. Reload the saved transcript to check its caption status."),
       );
     } finally {
       if (mounted.current) setSaving(false);
@@ -1055,6 +1082,33 @@ export function TranscriptEditor({
               : alignmentReviewRequired
                 ? "Mark transcript and timing reviewed"
                 : "Mark transcript reviewed"}
+          </Button>
+        </>
+      ) : null}
+      <h4>Captions</h4>
+      {captionApproved && captionApproval ? (
+        <p>
+          This caption version is approved
+          {captionApproval.approvedByName ? ` by ${captionApproval.approvedByName}` : " by a staff member"}
+          {Number.isFinite(Date.parse(captionApproval.approvedAt))
+            ? ` on ${new Date(captionApproval.approvedAt).toLocaleString("en-US", { timeZone: "America/New_York" })} ET`
+            : ""}
+          .
+        </p>
+      ) : (
+        <p>
+          {!response.transcript.captionVersion
+            ? "This transcript has no timed text for captions."
+            : captionApproval
+              ? "The captions changed after the last approval. Check them and approve this version before you download approved captions."
+              : "Check the captions, then approve this version. Approved captions download only while this exact version stays saved; saved corrections clear the approval."}
+        </p>
+      )}
+      {!editing && !captionApproved && canEdit && response.transcript.captionVersion ? (
+        <>
+          {!allLoaded ? <p>Load all passages before you approve the captions.</p> : null}
+          <Button disabled={blocked || !allLoaded || conflict} onClick={() => void approveCaptions()}>
+            {saving ? "Saving approval" : "Approve captions"}
           </Button>
         </>
       ) : null}

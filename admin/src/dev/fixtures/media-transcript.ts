@@ -64,6 +64,8 @@ export function mediaTranscriptFixture(loaded = 115): TranscriptResponse {
       state: "ready",
       editRevision: 7,
       totalSegments: 180,
+      captionVersion: "5".repeat(64),
+      captionApproval: null,
       speakerIds: ["spk_0", "spk_1", "spk_2", "spk_3", "unknown"],
       speakerNames: {
         spk_0: "Alex Rivera",
