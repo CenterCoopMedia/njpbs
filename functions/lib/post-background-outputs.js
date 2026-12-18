@@ -424,6 +424,18 @@ function selectServingState(state, source, context, now, record, withdrawalOutpu
   };
 }
 
+// HTML that readers open carries the site navigation and banner. Each lane verifies it before
+// the data and index families, so a record page never waits behind the wide search batch.
+const READER_HTML_OUTPUTS = ["home", "listings", "authors", ...RECORD_FAMILIES];
+function recoveryLanes(outputs) {
+  const readerFirst = (lane) => [
+    ...lane.filter((output) => READER_HTML_OUTPUTS.includes(output)),
+    ...lane.filter((output) => !READER_HTML_OUTPUTS.includes(output)),
+  ];
+  const homeLane = outputs.filter((output) => ["home", "authors", "contentApi", "sitemap"].includes(output));
+  return [readerFirst(homeLane), readerFirst(outputs.filter((output) => !homeLane.includes(output)))];
+}
+
 // The atomic publication owner and authenticated reader compose this Node
 // contract. The existing locked publisher supplies generation and storage.
 function createPostBackgroundOutputs({
@@ -985,11 +997,7 @@ function createPostBackgroundOutputs({
       await Promise.all(held);
     }
     if (!contextOnly) return recoverFamilies(recoveryOutputs);
-    // Start both reader-facing HTML families first. Keep the wide storage
-    // batches for search and record catalogs in one lane.
-    const homeLane = recoveryOutputs.filter((output) => ["home", "authors", "contentApi", "sitemap"].includes(output));
-    const listingLane = recoveryOutputs.filter((output) => !homeLane.includes(output));
-    await Promise.all([recoverFamilies(homeLane), recoverFamilies(listingLane)]);
+    await Promise.all(recoveryLanes(recoveryOutputs).map(recoverFamilies));
   }
 
   async function authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate) {
@@ -1170,6 +1178,7 @@ module.exports = {
   BackgroundContractError,
   WITHDRAWN_ADDRESSES_HEADER,
   createPostBackgroundOutputs,
+  recoveryLanes,
   outputForPath,
   backgroundOutputForPath,
   dependency,

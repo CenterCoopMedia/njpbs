@@ -1630,3 +1630,15 @@ it("keeps the validated Page Home pair while a Post accepts all six non-Home out
   expect(messages).toHaveLength(2);
   await db.doc(marker.ownerPath).delete();
 });
+
+it("verifies the reader HTML that carries navigation before the search and catalog families in each lane", () => {
+  const recovery = ["home", ...outputs, "programs", "events", "videoCatalog"];
+  expect(background.recoveryLanes(recovery)).toEqual([
+    ["home", "authors", "contentApi", "sitemap"],
+    ["listings", "programs", "events", "feed", "search", "videoCatalog"],
+  ]);
+  expect(background.recoveryLanes(outputs)).toEqual([
+    ["authors", "contentApi", "sitemap"],
+    ["listings", "feed", "search"],
+  ]);
+});
