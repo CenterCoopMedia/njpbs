@@ -536,6 +536,17 @@ describe("theme maps set every role for both themes", () => {
     expect(names("light")).toEqual(names("dark"));
   });
 
+  it.each([
+    ["search highlight", "--color-search-highlight-text", "--color-search-highlight-fill"],
+    ["live-blog copied state", "--color-copy-confirm-text", "--color-copy-confirm-fill"],
+  ])("keeps the %s text above 4.5:1 in both themes", (_state, text, fill) => {
+    const resolve = (value: string | undefined) => token(value?.match(/^var\(--([a-z0-9-]+)\)$/)?.[1] ?? "");
+    for (const map of [dark, light]) {
+      const ratio = contrastRatio(resolve(map.get(text)), resolve(map.get(fill)));
+      expect(ratio, `${map.get(text)} on ${map.get(fill)}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("defines each Data Hub color once", () => {
     const names = [...tokenSource.matchAll(/^\s*(--color-data-hub-(?:dark|light)-[a-z0-9-]+):/gm)].map((m) => m[1]);
     expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);

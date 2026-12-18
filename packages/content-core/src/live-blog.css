@@ -322,9 +322,9 @@
   max-inline-size: 100%;
 }
 .live-blog__copy-button[data-copied] {
-  color: var(--color-ink);
-  border-color: var(--color-text-emphasis);
-  background: var(--color-text-emphasis);
+  color: var(--color-copy-confirm-text);
+  border-color: var(--color-copy-confirm-fill);
+  background: var(--color-copy-confirm-fill);
 }
 .live-blog__copy-button[data-copied] svg {
   animation: live-blog-copy-pop var(--motion-duration-standard) var(--motion-ease-standard);
