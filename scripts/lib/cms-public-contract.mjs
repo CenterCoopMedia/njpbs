@@ -34,7 +34,6 @@ const PROOF_PATHS = [
   "scripts/check-cms-public-contract.mjs",
   "scripts/cms-public-contract-runtime.Dockerfile",
   "tests/functions/cms-public-contract.test.ts",
-  ".github/workflows/cms-staging-deploy.yml",
   ".github/workflows/cms-dev-deploy.yml",
   "firebase.dev.json",
   "cms-api/wrangler.dev.jsonc",

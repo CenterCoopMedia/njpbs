@@ -14,9 +14,7 @@ bindings, and effective operator settings need their own readback.
 The inventory for #151 excludes the separately owned Studio controls
 (`LIVE_PRODUCTION_ENABLED`, `VITE_LIVE_PRODUCTION_ENABLED`, and
 `LIVE_PRODUCTION_STREAM_ENABLED`), schedule controls, and the public-switch and
-release-path controls in the
-[CMS staging workflow](../../.github/workflows/cms-staging-deploy.yml), including
-`CMS_PREVIEW_CLOUD_ENABLED`.
+release-path controls, including `CMS_PREVIEW_CLOUD_ENABLED`.
 
 ## Keep
 

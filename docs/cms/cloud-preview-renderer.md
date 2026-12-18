@@ -2,8 +2,7 @@
 
 Saved Preview renders one exact acknowledged content version without publishing
 it. Code identity, editorial context identity and public CODE generation are
-distinct. Use the [CMS release](staging-deploy-runbook.md) and its
-[receipt view](staging-deploy-runbook.md#receipt-view) for fresh deployment proof.
+distinct. Use the [CMS release](deploy.md#releases) for fresh deployment proof.
 
 ## Build and startup
 
@@ -42,26 +41,6 @@ that container instead. Other failures, and a failed restore, can leave
 previews closed. After any failed cms step, read the preview runtime phase and
 the renderer's served Worker version and image before the next run, and tell
 the coordinator when previews are still closed.
-
-A `cms-staging-deploy.yml` dispatch, which the coordinator authorizes outside a
-routine release, runs these steps instead:
-
-1. Complete exact-SHA CI, source scans and prepared Worker dependency checks.
-   Component preparation uses clean committed copies and only declared
-   dependencies; root packages cannot hide undeclared Worker imports.
-2. Complete the private operator step for scoped storage and Firebase credential
-   identity, retained public context and provider readiness. Supply credentials
-   only to their consuming process, never to builds, arguments or logs.
-3. Pause new preview admission, drain admitted queue and journal work, disable
-   the old Worker and verify inactive containers before image replacement.
-4. Deploy matched Functions, API and renderer. API/renderer wake rollout can
-   occur in either order: old APIs use cron; an old renderer may reject the
-   optional wake. This cannot reopen admission early.
-5. Set runtime `starting`, enable the existing cron, verify exact source/package,
-   sandbox, retained context and pending index, then record `ready` transactionally.
-6. Deploy Admin afterward. Verify live sources, readiness and private serving;
-   separately exercise saved Page/Post, media and retained recovery in an
-   authorized staff browser.
 
 The renderer uses `CMS_PREVIEW_CLOUD_ENABLED`, scoped R2 credentials, a matched
 Firebase account and the scoped deployment token. Missing provider/binding or

@@ -1,4 +1,3 @@
-import { readCmsDeployWorkflow } from "../helpers/cms-deploy-workflow.mjs";
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -177,11 +176,12 @@ test("write failures omit upstream payloads and require readback before retry", 
   assert.equal(request.mock.calls.length, 1);
 });
 
-test("routine deployment verifies secrets without provisioning", () => {
-  const workflow = readCmsDeployWorkflow();
-  assert.equal(workflow.includes("node scripts/component-runner.mjs functions verify-config"), true);
-  assert.equal(workflow.includes("functions provision-config"), false);
-  assert.equal(workflow.includes("functions:secrets:set"), false);
+test("routine deployment never provisions secrets", () => {
+  for (const file of [".github/workflows/cms-deploy.yml", "scripts/deploy-cms.mjs"]) {
+    const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    assert.equal(source.includes("provision-config"), false);
+    assert.equal(source.includes("functions:secrets:set"), false);
+  }
 });
 
 test("malformed base64 never causes a rotation", async () => {

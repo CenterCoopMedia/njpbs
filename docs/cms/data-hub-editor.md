@@ -93,7 +93,7 @@ narrow data-only source PR under the current release controls:
    as a blocker, not a completed check.
 5. The release operator follows the current
    [public Worker release procedure](public-worker-deploy.md) and
-   [staging source gates](staging-deploy-runbook.md). Pin renderer, publisher and
+   [CMS release](deploy.md#releases). Pin renderer, publisher and
    CMS context to the same approved source. Use the existing owner, expected
    predecessor, complete artifact family and release receipts. A PR or source merge
    is not permission to activate production. Do not clear an uncertain release

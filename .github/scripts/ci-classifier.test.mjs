@@ -468,10 +468,6 @@ describe("CI path classifier", () => {
       classifyPath(".github/workflows/firebase-ci.yml"),
       gates(false, false, false, true),
     );
-    assert.deepEqual(
-      classifyPath(".github/workflows/cms-staging-deploy.yml"),
-      gates(false, false, true, true),
-    );
     assert.equal(classifyPath(".github/workflows/new-workflow.yml"), null);
   });
 
@@ -866,7 +862,7 @@ describe("Final CI aggregation", () => {
   });
 
   it("runs release-gate contracts for CMS workflow changes", () => {
-    assert.equal(classifyChangedPaths([".github/workflows/cms-staging-deploy.yml"]).gates.firebase, true);
+    assert.equal(classifyChangedPaths([".github/workflows/cms-deploy.yml"]).gates.firebase, true);
     const ci = readFileSync(new URL("workflows/ci.yml", githubDirectory), "utf8");
     const policy = ci.split("\n  policy:\n", 2)[1].split("\n  docs:\n", 1)[0];
     const releaseTests = policy.split(/\n      - /).find(step =>

@@ -1,11 +1,9 @@
-import { readCmsDeployWorkflow } from "../helpers/cms-deploy-workflow.mjs";
 import { copyImportClosure } from "../helpers/isolated-checkout.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -22,16 +20,13 @@ import { componentFailureDiagnostic } from "../../scripts/component-runner.mjs";
 import { CALLER_REFUSED } from "../../scripts/lib/provider-call.mjs";
 import { ENDPOINTS } from "../../cms-api/src/config.ts";
 import { assertR2Lifecycle } from "../../scripts/assert-r2-lifecycle.mjs";
-import { configurationInputs, CONFIGURATION_INPUTS, NATIVE_CONFIGURATION } from "../../scripts/lib/functions-configuration.mjs";
+import { configurationInputs } from "../../scripts/lib/functions-configuration.mjs";
 import { classifyPath } from "../../.github/scripts/ci-classifier.mjs";
 
 const FUNCTIONS_INDEX = fileURLToPath(
   new URL("../../functions/index.js", import.meta.url),
 );
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const DEPLOY_WORKFLOW = fileURLToPath(
-  new URL("../../.github/workflows/cms-staging-deploy.yml", import.meta.url),
-);
 const FIREBASE_CI = fileURLToPath(
   new URL("../../.github/workflows/firebase-ci.yml", import.meta.url),
 );
@@ -123,39 +118,6 @@ function expectedResponseFor(url, init = {}) {
   return { status: 401, headers: new Headers() };
 }
 
-function extractLiteralRunBlocks(workflow) {
-  const lines = workflow.split("\n");
-  const blocks = [];
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const runMatch = lines[index].match(/^(\s*)run:\s*\|\s*$/);
-    if (!runMatch) continue;
-    const runIndent = runMatch[1].length;
-    const content = [];
-    for (index += 1; index < lines.length; index += 1) {
-      const line = lines[index];
-      const lineIndent = line.match(/^\s*/)[0].length;
-      if (line.trim() !== "" && lineIndent <= runIndent) {
-        index -= 1;
-        break;
-      }
-      content.push(line);
-    }
-    const contentIndent = Math.min(
-      ...content
-        .filter((line) => line.trim() !== "")
-        .map((line) => line.match(/^\s*/)[0].length),
-    );
-    blocks.push(
-      content
-        .map((line) => (line.trim() === "" ? "" : line.slice(contentIndent)))
-        .join("\n"),
-    );
-  }
-
-  return blocks;
-}
-
 // Skip installed dependencies before descending, as params.test.js does.
 function runtimeParametersUnder(directory, prefix = "") {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -223,8 +185,6 @@ describe("CMS deployment smoke gate", () => {
     ["missing bucket", "true", "pilot-post", "", 1],
     ["incomplete paused settings", "false", "pilot-post", "", 1],
   ])("writes every declared runtime parameter for noninteractive deployment: %s", (_label, enabled, postId, bucket, expectedStatus) => {
-    const workflow = readCmsDeployWorkflow();
-    const step = parse(workflow).jobs.firebase.steps.find(step => step.name === "Configure functions runtime params");
     const env = configurationInputs({});
     Object.assign(env, {
       CMS_MEDIA_R2_BUCKET: "fixture-media", CMS_MEDIA_CLOUDFLARE_ZONE_ID: "d".repeat(32),
@@ -268,7 +228,8 @@ describe("CMS deployment smoke gate", () => {
         expect(written.has(name), `${path}: ${name} missing from deploy environment`).toBe(true);
       }
       expect(output).toContain(`CMS_ANALYTICS_CF_ZONE_ID=${env.CMS_ANALYTICS_CF_ZONE_ID}\n`);
-      expect(step.env.CMS_DEPLOYMENT_VARIABLES_JSON).toBe("${{ toJSON(vars) }}");
+      expect(readFileSync(join(REPO_ROOT, ".github/workflows/cms-deploy.yml"), "utf8"))
+        .toContain("CMS_DEPLOYMENT_VARIABLES_JSON: ${{ toJSON(vars) }}");
       if (!enabled && !postId && !bucket) {
         expect(output).not.toMatch(/^NO_BUILD_POST_/m);
       } else {
@@ -280,11 +241,6 @@ describe("CMS deployment smoke gate", () => {
         COST_LEDGER_GCP_PULL: false, COST_LEDGER_CLOUDFLARE_PULL: false,
         COST_LEDGER_AWS_PULL: false, COST_LEDGER_GITHUB_PULL: false,
       });
-      const firebaseJob = workflow.split(/^  firebase:\s*$/m)[1].split(/^  [a-z][a-z-]*:\s*$/m)[0];
-      const resolveAt = firebaseJob.indexOf("node scripts/component-runner.mjs functions configure");
-      const deployAt = firebaseJob.indexOf("node scripts/component-runner.mjs functions deploy");
-      expect(resolveAt).toBeGreaterThan(-1);
-      expect(deployAt).toBeGreaterThan(resolveAt);
       expect(output).toContain("TVSS_CALLSIGN=teststation\n");
       expect(output).toContain("PROXY_EXTRA_ORIGINS=https://fixture.example\n");
     } finally {
@@ -294,8 +250,6 @@ describe("CMS deployment smoke gate", () => {
 
 
   it("passes Firebase deployment credentials to the secret metadata lookup", () => {
-    const workflow = readCmsDeployWorkflow();
-    const step = parse(workflow).jobs.firebase.steps.find(step => step.name === "Configure functions runtime params");
     const env = configurationInputs({});
     Object.assign(env, {
       CMS_MEDIA_R2_BUCKET: "fixture-media", CMS_MEDIA_CLOUDFLARE_ZONE_ID: "d".repeat(32),
@@ -398,15 +352,6 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
       expect(ENDPOINTS[endpoint]).toMatchObject({ contentType: "json", rateClass: "worker",
         auth: ["cmsPluginNudge", "cmsPluginIntake"].includes(endpoint) ? "github-oidc" : "worker" });
     }
-  });
-
-  it("routes manifest-scoped cleanup through the original attempt runner", () => {
-    const workflow = readCmsDeployWorkflow();
-    expect(workflow).toContain("Prepare the original Functions retirement plan");
-    expect(workflow).toContain("node scripts/component-runner.mjs functions prepare");
-    expect(workflow).toContain("node scripts/component-runner.mjs functions deploy");
-    expect(workflow).not.toContain("firebase functions:delete");
-    expect(workflow).not.toContain("rollback_without_staff_site:");
   });
 
   it("probes studio pairing methods without creating codes or requiring enabled features", async () => {
@@ -684,430 +629,13 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     );
   });
 
-  it("keeps source, dependency and identity checks around component deployment", () => {
-    const workflow = readCmsDeployWorkflow();
-    const verify = workflow.indexOf("\n  verify:");
-    const gateCheckout = workflow.indexOf("path: .release-gate", verify);
-    const manifestCheck = workflow.indexOf(
-      "node scripts/component-runner.mjs functions manifest",
-    );
-    const firebaseDeploy = workflow.indexOf(
-      "Deploy Firebase rules, indexes, and functions",
-    );
-    const smoke = workflow.indexOf("node scripts/component-runner.mjs functions smoke");
-    const edgeDeploy = workflow.indexOf("Deploy CMS API Worker");
-    const edgeSecret = workflow.indexOf("Verify Functions configuration without provider writes");
 
-    expect(gateCheckout).toBeGreaterThan(-1);
-    expect(workflow).toContain(
-      "ref: ${{ github.sha }}\n          path: .release-gate",
-    );
-    expect(manifestCheck).toBeGreaterThan(gateCheckout);
-    expect(firebaseDeploy).toBeGreaterThan(manifestCheck);
-    expect(edgeDeploy).toBeGreaterThan(-1);
-    expect(edgeSecret).toBeLessThan(edgeDeploy);
-    expect(firebaseDeploy).toBeGreaterThan(-1);
-    expect(firebaseDeploy).toBeGreaterThan(edgeSecret);
-    const cmsApiJob = workflow.slice(
-      workflow.indexOf("\n  cms-api:"),
-      workflow.indexOf("\n  firebase:"),
-    );
-    const firebaseJob = workflow.slice(
-      workflow.indexOf("\n  firebase:"),
-      workflow.indexOf("\n  live-smoke:"),
-    );
-    const identityGate = firebaseJob.indexOf("Require pinned release and trusted workflow identities");
-    const sourceScan = firebaseJob.indexOf(
-      "node \"$RUNNER_TEMP/release-gate\"/.github/scripts/metered-api-scan.mjs --target-root \"$GITHUB_WORKSPACE\"",
-    );
-    expect(identityGate).toBeGreaterThan(-1);
-    expect(sourceScan).toBeGreaterThan(identityGate);
-    expect(firebaseJob.indexOf("npm ci --ignore-scripts")).toBeGreaterThan(sourceScan);
-    expect(firebaseJob.indexOf("node scripts/component-runner.mjs functions deploy")).toBeGreaterThan(sourceScan);
-    expect(cmsApiJob).toContain(
-      "needs: [admin-build, firebase-preflight, firebase]",
-    );
-    expect(firebaseJob).toContain(
-      "needs: [admin-build, firebase-preflight, verify]",
-    );
-    expect(firebaseJob).not.toContain("needs: [admin-build, cms-api");
-    const deployCommand = workflow.slice(firebaseDeploy, smoke);
-    const targetValidation = deployCommand.indexOf('[[ ! "$FUNCTION_TARGETS" =~');
-    const firestoreDeployStart = deployCommand.indexOf("npx --no-install firebase deploy");
-    const functionDeployStart = deployCommand.indexOf("node scripts/component-runner.mjs functions deploy", firestoreDeployStart);
-    expect(targetValidation).toBeGreaterThan(-1);
-    expect(firestoreDeployStart).toBeGreaterThan(targetValidation);
-    expect(functionDeployStart).toBeGreaterThan(firestoreDeployStart);
-    const firestoreDeployInvocation = deployCommand.slice(firestoreDeployStart, functionDeployStart);
-    expect(firestoreDeployInvocation).toContain('--config "$CMS_TARGET_FIREBASE_CONFIG"');
-    expect(firestoreDeployInvocation).toContain('--only "$CMS_TARGET_FIREBASE_RULES"');
-    expect(firestoreDeployInvocation).toContain("--non-interactive");
-    expect(firestoreDeployInvocation).not.toContain("--force");
-    expect(deployCommand).not.toContain("firebase functions:delete");
-    expect(smoke).toBeGreaterThan(firebaseDeploy);
-    expect(workflow).toContain("node scripts/component-runner.mjs functions smoke");
-    expect(workflow).not.toContain('if [ "$DEPLOY_SHA" != "$GATE_SHA" ]');
-    expect(workflow).toContain(
-      "VITE_FUNCTIONS_BASE_URL: ${{ vars.VITE_FUNCTIONS_BASE_URL || inputs.target != 'development' && secrets.VITE_FUNCTIONS_BASE_URL || '' }}",
-    );
-    expect(workflow).toContain(
-      "VITE_CMS_PREVIEW_ENABLED: ${{ vars.VITE_CMS_PREVIEW_ENABLED || 'false' }}",
-    );
-    expect(workflow).toContain(
-      "CMS_PREVIEW_ACCESS_VERIFIED: ${{ vars.CMS_PREVIEW_ACCESS_VERIFIED || 'false' }}",
-    );
-    expect(workflow).not.toContain("CMS_PREVIEW_WRITEBACK_CONFIGURED");
-    expect(workflow).toContain(
-      "CMS_PREVIEW_TRANSPORT: ${{ vars.CMS_PREVIEW_TRANSPORT || 'serializer' }}",
-    );
-    expect(workflow).toContain(
-      "CMS_PREVIEW_SERIALIZER_READY: ${{ vars.CMS_PREVIEW_SERIALIZER_READY || 'false' }}",
-    );
-    expect(workflow).toContain(
-      "CMS_PREVIEW_TRANSPORT must be serializer",
-    );
-    // A Telegram outage must not stop a CMS deploy (#537): the relay check runs
-    // in its own workflow, and the deploy makes no call to Telegram.
-    expect(workflow).not.toContain("api.telegram.org");
-    expect(workflow).not.toContain("report-relay.mjs");
-    const relayCheck = parse(readFileSync(join(REPO_ROOT, ".github/workflows/report-relay-check.yml"), "utf8"));
-    const relayStep = relayCheck.jobs.verify.steps.find(step => step.name === "Verify the report relay");
-    expect(relayStep.run).toBe("node .github/scripts/report-relay.mjs");
-    expect(relayStep.env.CMS_BUG_REPORT_TELEGRAM_BOT_ID).toBe("${{ vars.CMS_BUG_REPORT_TELEGRAM_BOT_ID }}");
-    expect(relayStep.env.CMS_BUG_REPORT_TELEGRAM_BOT_USERNAME).toBe("${{ vars.CMS_BUG_REPORT_TELEGRAM_BOT_USERNAME }}");
-    const relayScript = readFileSync(join(REPO_ROOT, ".github/scripts/report-relay.mjs"), "utf8");
-    expect(relayScript).not.toContain("/setWebhook");
-    expect(relayScript).not.toContain("/deleteWebhook");
-    expect(relayScript).toContain("Boardwalk account alerts require a configured private recipient");
-    expect(workflow).toContain(
-      "CMS_PREVIEW_SERIALIZER_READY must be true for the serializer preview transport",
-    );
-    expect(CONFIGURATION_INPUTS).toHaveProperty("CMS_PREVIEW_TRANSPORT");
-    expect(CONFIGURATION_INPUTS).toHaveProperty("CMS_PREVIEW_SERIALIZER_READY");
-    expect(parse(workflow).env.CMS_PUBLISH_TRANSPORT).toBe("serializer");
-    expect(workflow).not.toContain("vars.CMS_PUBLISH_TRANSPORT");
-    expect(CONFIGURATION_INPUTS.CMS_PUBLISH_TRANSPORT).toMatchObject({ default: "serializer", pattern: "^(?:serializer|github)$" });
-    expect(workflow).toContain(
-      "CLOUDFLARE_API_TOKEN: ${{ inputs.target != 'development' && secrets.CMS_ADMIN_ACCESS_API_TOKEN || '' }}",
-    );
-    expect(parse(workflow).jobs.verify.needs).toBeUndefined();
-    expect(parse(workflow).jobs["firebase-preflight"].needs).toEqual(["admin-build", "verify"]);
-    expect(workflow).toContain("force_firebase:");
-    expect(workflow).toContain("node scripts/component-runner.mjs functions plan");
-    expect(workflow).toContain("node scripts/component-runner.mjs functions verify");
-    expect(workflow).toContain("CMS_FUNCTION_DEPLOY_TARGETS: ${{ (inputs.target == 'development' || vars.CMS_PREVIEW_CLOUD_ENABLED == 'true') && needs.firebase-preflight.outputs.preview_pause_late == 'true' && needs.firebase-preflight.outputs.functions_during_preview || needs.firebase-preflight.outputs.function_deploy_targets }}");
-    expect(workflow).toContain("CMS_PREVIEW_RENDERER_SHA: ${{ needs.firebase-preflight.outputs.renderer_target_sha }}");
-    expect(workflow.indexOf("Revalidate the selective release baseline before mutation"))
-      .toBeLessThan(workflow.indexOf("Mark the Functions receipt in progress"));
-    // The cms-api job plans its own Worker release, so a partial rerun recomputes
-    // it. Only an explicit false skips the Worker; any other value deploys it.
-    const workerJob = workflow.slice(workflow.indexOf("\n  cms-api:\n"), workflow.indexOf("\n  firebase:\n"));
-    const planAt = workerJob.indexOf("- name: Plan the CMS API Worker release");
-    expect(planAt).toBeGreaterThan(workerJob.indexOf("- name: Prepare CMS API Worker secrets file"));
-    expect(planAt).toBeLessThan(workerJob.indexOf("- name: Mark the CMS API receipt in progress"));
-    const plan = workerJob.slice(planAt, workerJob.indexOf("- name: Mark the CMS API receipt in progress"));
-    expect(plan).toContain("component-runner.mjs cmsApi plan");
-    expect(plan).not.toContain("FUNCTIONS_MUTATED:");
-    expect(plan).toContain("--configuration-fingerprint-file");
-    expect(plan).toContain("CMS_EDGE_ORIGIN_SECRET_FINGERPRINT: ${{ needs.firebase-preflight.outputs.edge_origin_secret_fingerprint }}");
-    const functionsPlan = workflow.slice(workflow.indexOf("- name: Plan Functions and renderer release"),
-      workflow.indexOf("- name: Clean up deploy preflight files", workflow.indexOf("- name: Plan Functions and renderer release")));
-    expect(functionsPlan).toContain("CMS_EDGE_ORIGIN_SECRET: ${{ secrets.CMS_EDGE_ORIGIN_SECRET }}");
-    expect(workflow).toContain("edge_origin_secret_fingerprint: ${{ steps.release_plan.outputs.edge_origin_secret_fingerprint }}");
-    expect(workflow).toContain("functions_configuration_fingerprint: ${{ steps.release_plan.outputs.functions_configuration_fingerprint }}");
-    const functionsRecord = workflow.slice(workflow.indexOf("- name: Record the completed Functions receipt"),
-      workflow.indexOf("- name: Verify live Functions inventory without mutating"));
-    expect(functionsRecord).toContain("FUNCTIONS_CONFIGURATION_FINGERPRINT: ${{ needs.firebase-preflight.outputs.functions_configuration_fingerprint }}");
-    expect(functionsRecord).toContain('--configuration-fingerprint "$FUNCTIONS_CONFIGURATION_FINGERPRINT"');
-    for (const step of ["Mark the CMS API receipt in progress", "Deploy CMS API Worker", "Record the completed CMS API receipt"]) {
-      const body = workerJob.slice(workerJob.indexOf(`- name: ${step}`));
-      expect(body.slice(0, body.indexOf("run:"))).toContain("steps.cms_api_plan.outputs.mutated != 'false'");
-    }
-    const record = workerJob.slice(workerJob.indexOf("- name: Record the completed CMS API receipt"));
-    expect(record.slice(0, record.indexOf("- name:", 10))).toContain("--configuration-fingerprint-file");
-    const confirm = workerJob.slice(workerJob.indexOf("- name: Confirm the live CMS API identity"));
-    expect(confirm).toContain("steps.cms_api_plan.outputs.mutated == 'false'");
-    expect(confirm).toContain("component-runner.mjs cmsApi confirm");
-    expect(workflow).not.toContain("cms_api_mutated");
-    expect(workflow).toContain("Deploy Firestore and Storage rules without Functions");
-    expect(workflow).toContain("'firestore:rules,firestore:indexes,storage' }}");
-    expect(workflow).toContain("component-runner.mjs functions confirm");
-    expect(workflow).toContain("component-runner.mjs renderer confirm");
-    expect(workflow).toContain("node scripts/component-runner.mjs functions plan");
-    expect(workflow).toContain("Recheck live Functions identity before Admin upload");
-    expect(workflow).toContain("functions confirm --source-sha");
-    expect(workflow).toContain(
-      "RENDERER_TARGET_SHA: ${{ needs.firebase-preflight.outputs.renderer_target_sha }}",
-    );
-    expect(workflow).not.toContain("Stage current receipt helper");
-    expect(parse(workflow).jobs["preview-renderer"].needs).toEqual(["admin-build", "firebase", "firebase-preflight"]);
-    expect(workflow).toContain("# Deploy the origin functions first.");
-    expect(workflow).toContain(
-      "needs: [admin-build, firebase-preflight, firebase]",
-    );
-    expect(parse(workflow).jobs["admin-deploy"].needs).toEqual(["admin-build", "cms-api", "firebase", "preview-renderer", "firebase-preflight", "admin-contract"]);
-    expect(parse(workflow).jobs["firebase"].needs).toEqual(["admin-build", "firebase-preflight", "verify"]);
-    expect(parse(workflow).jobs["live-smoke"].needs).toEqual(["admin-build", "firebase", "admin-deploy"]);
-    expect(workflow).toContain("node scripts/component-runner.mjs functions verify-config");
-    expect(NATIVE_CONFIGURATION.databaseId).toBe("(default)");
-    expect(NATIVE_CONFIGURATION.ttlField).toBe("expireAt");
-    expect(NATIVE_CONFIGURATION.ttlCollections).toHaveLength(7);
-    expect(NATIVE_CONFIGURATION.ttlCollections).toContain("staffAccessRequests");
-    expect(NATIVE_CONFIGURATION.ttlCollections).toContain("staffPasswordResetRequests");
-  });
-
-
-
-  it("keeps moving smoke code away from Firebase deploy credentials", () => {
-    const workflow = readCmsDeployWorkflow();
-    const verifyStart = workflow.indexOf("\n  verify:");
-    const firebasePreflightStart = workflow.indexOf("\n  firebase-preflight:");
-    const cmsApiStart = workflow.indexOf("\n  cms-api:");
-    const firebaseStart = workflow.indexOf("\n  firebase:");
-    const liveSmokeStart = workflow.indexOf("\n  live-smoke:");
-    const adminDeployStart = workflow.indexOf("\n  admin-deploy:");
-
-    expect(verifyStart).toBeGreaterThan(-1);
-    expect(firebasePreflightStart).toBeGreaterThan(verifyStart);
-    expect(cmsApiStart).toBeGreaterThan(firebasePreflightStart);
-    expect(firebaseStart).toBeGreaterThan(cmsApiStart);
-    expect(liveSmokeStart).toBeGreaterThan(firebaseStart);
-    expect(adminDeployStart).toBeGreaterThan(liveSmokeStart);
-
-    const verify = workflow.slice(
-      verifyStart,
-      firebasePreflightStart,
-    );
-    const firebase = workflow.slice(firebaseStart, liveSmokeStart);
-    const liveSmoke = workflow.slice(liveSmokeStart, adminDeployStart);
-    expect(verify).toContain(
-      "node scripts/component-runner.mjs functions manifest",
-    );
-    expect(verify).not.toContain("FIREBASE_SERVICE_ACCOUNT");
-    expect(firebase).not.toContain(".cms-smoke-gate");
-    expect(firebase).not.toContain("smoke-cms-functions.mjs");
-    expect(firebase).toContain("Mark the Functions receipt in progress");
-    expect(firebase).toContain("Record the completed Functions receipt");
-    expect(firebase.indexOf("Mark the Functions receipt in progress"))
-      .toBeLessThan(firebase.indexOf("Pause cloud preview admission before changing Functions"));
-    expect(firebase.indexOf("Mark the renderer receipt in progress"))
-      .toBeLessThan(firebase.indexOf("Pause cloud preview admission before changing Functions"));
-    expect(workflow).toContain("Mark the CMS API receipt in progress");
-    expect(workflow).toContain("Record the completed CMS API receipt");
-    expect(workflow).toContain("Mark the renderer receipt in progress");
-    expect(workflow).toContain("Record the completed renderer receipt");
-    expect(workflow).toContain("scripts/component-runner.mjs");
-    expect(workflow).not.toContain("cp \"$RUNNER_TEMP/metered-api-gate\"/scripts/component-runner.mjs");
-    expect(workflow.split("--live").length).toBeGreaterThan(3);
-    expect(liveSmoke).toContain("node scripts/component-runner.mjs functions smoke");
-    expect(liveSmoke).not.toContain("FIREBASE_SERVICE_ACCOUNT");
-    const adminDeploy = workflow.slice(adminDeployStart);
-    expect(adminDeploy).toContain("Confirm the live Admin revision matches this deploy");
-    expect(adminDeploy).not.toContain("\"$RUNNER_TEMP/metered-api-gate\"/scripts/confirm-admin-revision.mjs");
-    expect(adminDeploy).toContain("scripts/confirm-admin-revision.mjs");
-    expect(adminDeploy).toContain("workingDirectory: admin");
-    expect(adminDeploy).toContain(
-      "command: pages deploy dist --project-name=${{ env.CMS_TARGET_ADMIN_PAGES }}",
-    );
-    expect(adminDeploy).toContain(
-      "node scripts/check-admin-pages-security.mjs predeploy",
-    );
-    expect(adminDeploy).toContain(
-      "node scripts/check-admin-pages-security.mjs postdeploy",
-    );
-    expect(adminDeploy).toContain(
-      "if: inputs.target != 'development' && hashFiles('admin/dist/guide-content/manifest.json') != ''",
-    );
-    expect(adminDeploy).toContain(
-      "node scripts/check-admin-pages-security.mjs",
-    );
-
-    const { jobs } = parse(workflow);
-    for (const [name, path] of [["verify", ".release-gate"], ["firebase-preflight", ".cms-smoke-gate"], ["live-smoke", ".cms-smoke-gate"]]) {
-      const gate = jobs[name].steps.find(step => step.with?.path === path);
-      expect(gate?.with.ref, name).toBe("${{ github.sha }}");
-      expect(gate?.with["persist-credentials"], name).toBe(false);
-    }
-  });
 
   it("keeps both private voiceover Functions in the authenticated current manifest", () => {
     for (const name of VOICEOVER_FUNCTION_NAMES) {
       expect(AUTHENTICATED_POST_FUNCTION_NAMES).toContain(name);
       expect(DEPLOYED_FUNCTION_NAMES).toContain(name);
     }
-  });
-
-  it("verifies the exact Admin App Check registration before preflight mutations", () => {
-    const workflow = readCmsDeployWorkflow();
-    const firebasePreflight = workflow.indexOf("\n  firebase-preflight:");
-    const appCheckGate = workflow.indexOf(
-      "Verify Admin App Check registration",
-      firebasePreflight,
-    );
-    const firstMutation = workflow.indexOf(
-      "Store the Studio connector in private media storage",
-      firebasePreflight,
-    );
-    const cmsApi = workflow.indexOf("\n  cms-api:", firebasePreflight);
-    const gate = workflow.slice(appCheckGate, firstMutation);
-
-    expect(firebasePreflight).toBeGreaterThan(-1);
-    expect(appCheckGate).toBeGreaterThan(firebasePreflight);
-    expect(firstMutation).toBeGreaterThan(appCheckGate);
-    expect(cmsApi).toBeGreaterThan(firstMutation);
-    expect(gate).toContain(
-      "FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID || inputs.target != 'development' && secrets.VITE_FIREBASE_APP_ID || '' }}",
-    );
-    expect(gate).toContain(
-      "FIREBASE_APPCHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APPCHECK_SITE_KEY || inputs.target != 'development' && secrets.VITE_FIREBASE_APPCHECK_SITE_KEY || '' }}",
-    );
-    expect(gate).toContain(
-      "firebaseappcheck.googleapis.com/v1/projects/${project_number}/apps/${FIREBASE_APP_ID}/recaptchaEnterpriseConfig",
-    );
-    expect(gate).toContain("Authorization: Bearer $access_token");
-    expect(gate).toContain("config.siteKey !== expectedSiteKey");
-    expect(gate).toContain(
-      "Firebase App Check registration does not match the Admin build",
-    );
-  });
-
-  it("keeps every literal workflow run block valid bash", () => {
-    const workflow = readCmsDeployWorkflow();
-    const runBlocks = extractLiteralRunBlocks(workflow);
-
-    expect(runBlocks.length).toBeGreaterThan(0);
-    runBlocks.forEach((runBlock) => {
-      expect(() =>
-        execFileSync("bash", ["-n"], {
-          input: runBlock,
-          stdio: ["pipe", "pipe", "pipe"],
-        }),
-      ).not.toThrow();
-    });
-  });
-
-  it("deploys Worker code and its origin secret in one live version", () => {
-    const workflow = readCmsDeployWorkflow();
-    const cmsApiJob = workflow.indexOf("\n  cms-api:");
-    const firebaseJob = workflow.indexOf("\n  firebase:", cmsApiJob);
-    const cmsApi = workflow.slice(cmsApiJob, firebaseJob);
-
-    expect(cmsApi).toContain("Prepare CMS API Worker secrets file");
-    const secretPreparation = cmsApi.slice(
-      cmsApi.indexOf("- name: Prepare CMS API Worker secrets file"),
-      cmsApi.indexOf("- name: Plan the CMS API Worker release"),
-    );
-    expect(secretPreparation).not.toContain("if: needs.firebase-preflight");
-    expect(secretPreparation).toContain(
-      "FIREBASE_WEB_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || inputs.target != 'development' && secrets.VITE_FIREBASE_API_KEY || '' }}",
-    );
-    expect(secretPreparation).toContain("if (!firebaseWebApiKey) throw new Error");
-    expect(secretPreparation).toContain("FIREBASE_WEB_API_KEY: firebaseWebApiKey");
-    expect(secretPreparation).toContain("CMS_EDGE_ORIGIN_SECRET: process.env.CMS_EDGE_ORIGIN_SECRET");
-    expect(cmsApi).toContain("umask 077");
-    expect(cmsApi).toContain('node scripts/deploy-cms-api-worker.mjs "$RUNNER_TEMP/cms-api-secrets.json"');
-    const deploy = readFileSync(join(REPO_ROOT, "scripts/deploy-cms-api-worker.mjs"), "utf8");
-    expect(deploy).not.toContain("secret put");
-    expect(cmsApi).not.toContain("wrangler secret put");
-    expect(cmsApi).toContain("Clean up CMS API Worker secrets file");
-    expect(cmsApi).toContain("if: always()");
-  });
-
-  it("checks the settings publish boundary before Admin for every admitted release", () => {
-    const workflow = readCmsDeployWorkflow();
-    const transitionProbe = workflow.indexOf(
-      "Verify legacy settings transition boundaries before Admin",
-    );
-    const edgeDeploy = workflow.indexOf("Deploy CMS API Worker");
-    const adminDeploy = workflow.indexOf("\n  admin-deploy:");
-    expect(transitionProbe).toBeGreaterThan(edgeDeploy);
-    expect(adminDeploy).toBeGreaterThan(transitionProbe);
-    const transitionEnd = workflow.indexOf("\n      - name:", transitionProbe);
-    expect(transitionEnd).toBeGreaterThan(transitionProbe);
-    const transitionCommand = workflow.slice(transitionProbe, transitionEnd);
-    expect(transitionCommand).not.toMatch(/^\s*if:/m);
-    expect(transitionCommand).toContain("cmsPublishSettings");
-    expect(transitionCommand).not.toContain("cmsGetPublishedSettings");
-    expect(transitionCommand).toContain(
-      'expect_transition_status 401 "edge $endpoint"',
-    );
-    expect(transitionCommand).toContain(
-      'expect_transition_status 403 "direct origin $endpoint"',
-    );
-    expect(transitionCommand).toContain("for attempt in {1..19}");
-    expect(transitionCommand).toContain('[ "$status" = "$expected_status" ]');
-    expect(transitionCommand).toContain('if [ "$attempt" -lt 19 ]');
-    expect(transitionCommand).toContain("sleep 10");
-    expect(transitionCommand).not.toContain(
-      "retry_args=(--retry 18 --retry-delay 10",
-    );
-  });
-
-  it("runs seed backfills before deploy and byline backfill after", () => {
-    const workflow = readCmsDeployWorkflow();
-    const mediaProvision = workflow.indexOf(
-      "Provision and verify media store credentials",
-    );
-    const pageBackfill = workflow.indexOf("Backfill page seed media records");
-    const mediaCategorySeed = workflow.indexOf(
-      "Seed and verify the managed media-category registry",
-    );
-    const mediaCategoryBackfill = workflow.indexOf(
-      "Backfill and verify media category assignments",
-    );
-    const authorBackfill = workflow.indexOf("Backfill author identities");
-    const sectionSeed = workflow.indexOf(
-      "Seed and verify the content section registry",
-    );
-    const firebaseDeploy = workflow.indexOf(
-      "Deploy Firebase rules, indexes, and functions",
-    );
-    const bylineBackfill = workflow.indexOf("Backfill byline projections");
-    const functionsReceipt = workflow.indexOf("Record the completed Functions receipt");
-
-    expect(pageBackfill).toBeGreaterThan(mediaProvision);
-    expect(mediaCategorySeed).toBeGreaterThan(pageBackfill);
-    expect(mediaCategoryBackfill).toBeGreaterThan(mediaCategorySeed);
-    expect(authorBackfill).toBeGreaterThan(mediaCategoryBackfill);
-    expect(sectionSeed).toBeGreaterThan(authorBackfill);
-    expect(firebaseDeploy).toBeGreaterThan(sectionSeed);
-    expect(bylineBackfill).toBeGreaterThan(firebaseDeploy);
-    expect(functionsReceipt).toBeGreaterThan(bylineBackfill);
-    expect(workflow.split("- name: Backfill author identities")).toHaveLength(
-      2,
-    );
-    expect(workflow).toContain("node scripts/backfill-page-seed-media.mjs");
-    expect(workflow).toContain("node scripts/seed-media-categories.mjs");
-    expect(readFileSync(join(REPO_ROOT, ".github/scripts/require-cms-release-sources.mjs"), "utf8")).toContain(
-      '"scripts/seed-media-categories.mjs"',
-    );
-    expect(workflow).toContain(
-      "node scripts/backfill-media-category-assignments.mjs",
-    );
-    expect(readFileSync(join(REPO_ROOT, ".github/scripts/require-cms-release-sources.mjs"), "utf8")).toContain(
-      '"scripts/backfill-media-category-assignments.mjs"',
-    );
-    expect(workflow).toContain("node scripts/backfill-author-profiles.mjs");
-    expect(workflow).toContain("node scripts/backfill-byline-projections.mjs");
-  });
-
-  it("seeds the content section registry before the strict Functions deploy", () => {
-    // A record create names a registered desk and fails closed against the live `sections`
-    // collection, so functions activated before the registry exists refuse every create and
-    // every scoped grant. The seed is ordered ahead of the deploy for that reason; nothing
-    // else in the workflow puts the registry in place.
-    const workflow = readCmsDeployWorkflow();
-    const credentials = workflow.indexOf("Configure Firebase credentials");
-    const seed = workflow.indexOf(
-      "Seed and verify the content section registry",
-    );
-    const firebaseDeploy = workflow.indexOf(
-      "Deploy Firebase rules, indexes, and functions",
-    );
-
-    expect(seed).toBeGreaterThan(credentials);
-    expect(firebaseDeploy).toBeGreaterThan(seed);
-    expect(workflow).toContain("node scripts/seed-content-sections.mjs");
   });
 
   it("runs preflight tests when the gate script or deploy workflow changes", () => {
@@ -1129,27 +657,12 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
       "scripts/backfill-media-thumbnails.mjs",
       "scripts/backfill-byline-projections.mjs",
       "packages/content-core/src/content-model.ts",
-      ".github/workflows/cms-staging-deploy.yml",
     ]) {
       expect(classifyPath(path)?.firebase, path).toBe(true);
     }
   });
 
 
-  it("retries the CMS API edge probes while DNS propagation settles", () => {
-    const workflow = readCmsDeployWorkflow();
-    const smokeStart = workflow.indexOf("- name: Smoke-test CMS API edge");
-    const smokeEnd = workflow.indexOf("\n  firebase:", smokeStart);
-    const smoke = workflow.slice(smokeStart, smokeEnd);
-
-    expect(smokeStart).toBeGreaterThan(-1);
-    expect(smokeEnd).toBeGreaterThan(smokeStart);
-    expect(smoke).toContain(
-      "retry_args=(--retry 18 --retry-delay 10 --retry-max-time 180 --retry-all-errors --doh-url https://1.1.1.1/dns-query)",
-    );
-    expect(smoke.match(/curl \"\$\{retry_args\[@\]\}\"/g)).toHaveLength(2);
-    expect(smoke.match(/expect_transition_status /g)).toHaveLength(2);
-  });
 });
 
 describe("Functions receipt inventory", () => {

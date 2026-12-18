@@ -237,8 +237,9 @@ test("dev deploy admits only the owner on main and shares the dev concurrency gr
   assert.equal(evaluate(deploy.if, context("fixture-owner")), true);
   assert.equal(evaluate(deploy.if, context("other-actor")), false);
   // Both dev deploy workflows share one concurrency group, so they never run at once.
-  const staging = parse(readFileSync(new URL("../.github/workflows/cms-staging-deploy.yml", import.meta.url), "utf8"));
-  assert.equal(workflow.concurrency.group, "cms-staging-deploy-development");
-  assert.equal(evaluate(staging.concurrency.group, { inputs: { target: "development" } }), workflow.concurrency.group);
+  const release = parse(readFileSync(new URL("../.github/workflows/cms-deploy.yml", import.meta.url), "utf8"));
+  assert.equal(workflow.concurrency.group, "cms-deploy-development");
+  assert.equal(evaluate(release.concurrency.group, { inputs: { target: "development" } }), workflow.concurrency.group);
+  assert.equal(evaluate(release.concurrency.group, { inputs: { target: "production" } }), "cms-deploy");
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
 });

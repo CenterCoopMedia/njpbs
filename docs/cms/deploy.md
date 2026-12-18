@@ -44,3 +44,243 @@ the dev project's recorded web app (`FIREBASE_DEV_WEB_API_KEY`, `CMS_DEV_FIREBAS
 `FIREBASE_DEV_APPCHECK_SITE_KEY`), a smoke target that is more than an editor path, and a feature switch that is not in
 `CMS_DEPLOYMENT_VARIABLES_JSON`. On development that object holds the development environment's variables and, from
 the repository, the names that only development uses.
+
+## Releases
+
+A routine release is one command, `jawn-ops njpbs release run --target
+production --repo CenterCoopMedia/njpbs --source <sha>`. It deploys the
+CMS through `cms-deploy.yml`, and staff keep publishing while it runs.
+
+## Component and authority map
+
+| Component | Source/contract | State that proves completion |
+| --- | --- | --- |
+| Public Worker and Assets | [Public Worker](public-worker-deploy.md) | Active provider deployment/version, exact ordinary-route publication receipt and idle generation pointer |
+| Public publisher | [Cloud publisher](cloud-publisher.md) | Exact Worker/container/runtime pins, original release request/batch and public capability/receipt |
+| Firebase Functions, rules/indexes | [Functions](functions-deploy.md) | Complete inventory/identities, rules/index readiness, scheduler targets and component receipt |
+| CMS API and published readers | [CMS API](cms-api-deploy.md) | Exact Worker version/bindings, secret agreement and endpoint/old-reader proofs |
+| Private preview | [Renderer](cloud-preview-renderer.md) | Exact compiled package/image/source, runtime ready and admitted artifact proof |
+| Admin | [Admin](admin-deploy.md) | Exact retained build artifact/manifest, Pages security/bindings and staff checks |
+| Development and small gateways | [Gateways](small-worker-gateways.md) | Per-component route/binding/version and exact refusal/non-delivery proof |
+| Schedule/PDF | [Schedule](../runbooks/schedule-pdf.md) | Accepted input and exact JSON/PDF packet, ordinary public output proof |
+| Staff admission | [Access](staff-access-runbook.md) | Protected rules and separate reader activation/account acceptance |
+
+Git source does not restore Firestore or media. Public committed assets, private
+R2 objects and provider-hosted images/video have separate owners. A component
+rollout changes only its own surface.
+
+## Development for review
+
+Development is the review copy for NJ PBS staff: dev Boardwalk at
+<https://dev-admin.njpbs.org> and the dev site at <https://dev.njpbs.org>. Both are
+behind Cloudflare Access. Development media is served from <https://dev-media.njpbs.org>,
+the custom domain of the dev media bucket. That host is a destination of the dev
+Boardwalk Access application, whose eager redirect cookie sets its cookie at a dev
+Boardwalk sign-in. Images on the dev site therefore load only after the reviewer
+signs in to dev Boardwalk. One command on landofjawn deploys a commit to
+development, with the CMS, publisher and public site:
+
+```bash
+jawn-ops njpbs release run --target development \
+  --repo CenterCoopMedia/njpbs --source <full commit sha> --json
+```
+
+Every production release runs this command first for its own source
+(jawn-ops `docs/release.md`), so development is never older than the last
+production release. `cms-dev-deploy.yml` deploys only the dev preview
+gateways, so its run list does not show when development was last deployed.
+`cms-dev-publish.yml` is skipped while `CMS_DEV_PUBLISH_ENABLED` is false.
+To see the deployed commit, read the newest `njpbs-dev-admin` Pages deployment
+or the loaded build in dev Boardwalk.
+
+To put an open pull request on development for review, push its branch to
+`CenterCoopMedia/njpbs` and give its full head SHA as `--source`. The publisher
+image checks CI for that SHA. It warns if CI has yet to report a result and
+stops if there is a completed result with no successful `CI / ci` proof.
+The hosted workflows run from `main`. The release deploys the development CMS
+from landofjawn with `scripts/deploy-cms.mjs development`.
+
+Development holds one commit at a time. A second command refuses with
+`NJPBS_RELEASE_RUN_ACTIVE` while one runs, and the last command that finishes
+is the one staff see. Review branches therefore take turns: the coordinator
+names the branch that is on development, and when its review ends, the same
+command with current main puts main back. To show two changes together, stack
+the branches and deploy the top one. The next production release also puts its
+main commit back on development.
+
+## Development published seed
+
+The [seed operator](../../scripts/seed-dev-published.mjs) keeps `export`,
+`validate`, `copy-media`, `import` and `verify` separate, with a fixed
+production-read/development-write project pair, the explicit Node type-stripping
+flag and service-account JSON on stdin. Export accepts only the production
+service account that `SEED_EXPORT_IDENTITY` names; give that account Firestore
+viewer access and nothing else. Before any read, export confirms at project
+level that the account can get and list Firestore entities and holds none of
+the probed Firestore write, import, export or Cloud Storage permissions. That
+check cannot see a grant on an individual bucket. The script makes no Cloud
+Storage call. Import and verify accept only the dedicated dev seed writer. A
+private operator step verifies the dedicated read-only source identity
+(including that it has no production bucket-level storage grant) and the
+dev-only writer identity before their first use and after any IAM change. The
+procedure uses no ADC and no Auth or database export. Never substitute an
+administrator credential.
+
+### Refresh dev before a rehearsal
+
+Run from a fresh clone at the source SHA, after the root and `site` installs and
+`npm run functions:build`. `SEED_READER_COMMAND` and `SEED_WRITER_COMMAND` are
+operator-supplied commands that stream the production reader and dev writer
+service-account JSON to stdout at use time; `SEED_EXPORT_IDENTITY` is the
+reader's service-account email.
+
+Plan (read-only on both projects):
+
+```bash
+set -euo pipefail
+STATE=$(mktemp -d)   # owner-only; keep it for the rehearsal record
+SHA=$(git rev-parse HEAD)
+SEED="node --experimental-strip-types --no-warnings scripts/seed-dev-published.mjs"
+PAIR="--source njpbs-site --destination njpbs-site-dev"
+# The code-context receipt names the generation the production pointer serves.
+curl -fsS 'https://njpbs.org/_publication.json?cms-context=code' > "$STATE/publication.json"
+sh -c "$SEED_READER_COMMAND" |
+  $SEED export $PAIR --source-sha "$SHA" --publication "$STATE/publication.json" --output "$STATE/manifests" | tee "$STATE/export.json"
+MANIFEST=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).path)' "$STATE/export.json")
+$SEED validate $PAIR --manifest "$MANIFEST"
+sh -c "$SEED_WRITER_COMMAND" | $SEED import $PAIR --manifest "$MANIFEST" | tee "$STATE/plan.json"
+```
+
+The dry run is the plan. `restored` lists seeded records that dev changed or
+deleted; `removed` lists seeded Pages, Posts, settings and public author
+profiles the source no longer publishes. Each
+entry records the document and receipt hashes the dry run saw. Apply takes the
+plan from the same run and restores or removes a listed row only while both
+hashes still match.
+
+The plan is checked before apply in one of two ways:
+
+- By hand: read `plan.json`. Every `restored` path must be a seeded record a dev
+  rehearsal or proof changed, and every `removed` path must be a record
+  production no longer publishes. Stop and investigate a path you cannot explain.
+- Through `jawn-ops njpbs release run --target development`: the command applies
+  the plan from the same run with no person wait. Apply itself enforces the
+  [dev rehearsal refresh policy](../../AGENTS.md): it acts only on seed-written
+  rows whose path, document and receipt hashes the plan binds, and refuses
+  anything else. The plan and apply records go into the run record.
+
+Then apply:
+
+```bash
+sh -c "$SEED_WRITER_COMMAND" | $SEED import $PAIR --manifest "$MANIFEST" --plan "$STATE/plan.json" --apply | tee -a "$STATE/apply.json"
+```
+
+After a first import, run the dev CMS deploy with `migrations` set to
+`page-seed-media` and confirm its log reports 12 page seed media records
+created or verified. Then run the dry run and apply again: import skips page
+seed records the backfill has not made, so only this second pass carries a
+production page seed image credit onto them (`credited` in its output lists
+each one with the credit it replaced). Then verify:
+
+```bash
+sh -c "$SEED_WRITER_COMMAND" | $SEED verify $PAIR --manifest "$MANIFEST" | tee "$STATE/verify.json"
+```
+
+If the snapshot references a Sponsor or Newsletter card, export also needs
+`--context` with the retained public context of that publication and refuses
+without it. Production's Nov. 23, 2026 snapshot references none.
+
+Keep `plan.json`, `apply.json` and `verify.json` with the rehearsal run record.
+Apply prints one JSON line per committed group, then a summary, so a partial
+apply still records what it wrote; `tee -a` keeps every attempt when you resume. The summary's `plan` field compares the apply
+with its plan: `matched` is false when a planned path was not applied or a
+withdrawn row was `retained` because the plan did not list it.
+
+`verify` prints the manifest hash, the source publication receipt, the export
+time and per-collection counts; record that line with the rehearsal. It fails
+when any seeded dev document differs from the manifest or dev still tracks a
+record the snapshot no longer has. It also fails while a referenced page seed
+image is missing in dev. Rerun the apply with the same manifest and
+plan to resume an interrupted refresh; finished groups report `unchanged`.
+
+### What the refresh copies and reconciles
+
+Public immutable snapshots and allowlisted registries only: routed published
+Pages, Posts, Programs and Events whose `publishAt` has passed, the three public
+settings, every published public author profile (referenced or not), and the
+public media records they reference.
+No draft, hidden, deleted, scheduled, staff-type, private profile, Auth, queue,
+lease, system, secret or rights-attestation data. Published snapshots are
+rebuilt through the publish contract and scrubbed of email, private, internal,
+credential, token and storage fields. Settings keep their public schema;
+provenance lives in `devSeedRecords`. Registered credits missing a public
+profile become frozen custom credits. Public media stays a read-only production
+dependency: dev records keep the `media.njpbs.org` URLs, so the refresh adds no
+dev storage. Strict HTTPS host/path/type/size/redirect gates and real HEAD/GET
+byte counts apply. Optional local hashed copy receipts never upload or rewrite
+URLs. The refresh skips the page seed images (`PAGE_SEED_MEDIA` in
+`scripts/backfill-page-seed-media.mjs`); the CMS deploy's page seed backfill
+writes them, and the step runs only when Functions change or `migrations`
+names `page-seed-media`. Dev keeps the backfill's alt text suggestion for them;
+pages render their blocks' own alt text.
+
+The first full import requires absent deployment and preview pointers and
+empty queues; it then creates generation zero and a paused, unconfigured
+preview. Later imports never reset controls. Apply writes in transactional
+groups of at most 100; a group Firestore refuses as too big is halved until it
+commits. Without a plan it refuses a seeded record that dev edited
+or deleted and retains a seeded record the source withdrew. With a plan it
+restores or removes only the listed seed-written rows whose document and receipt
+still match the dry run; a seeded record changed after the dry run is refused.
+The refresh removes only withdrawn public records (Pages, Posts, settings and
+public author profiles). Seeded media, categories, sections, private author rows
+and Sponsor or Newsletter cards stay, because dev-authored records may use them.
+A seeded Post whose row no longer matches its seed receipt has no known kind and
+is never removed; if the source withdrew it, the plan lists it as `unresolved`
+and verify fails until it is resolved. Like
+the publication owners, apply advances the public context (and its withdrawal
+fence for a removal) when it changes public records, and advances the media
+discovery revision, clearing the cached active count, when it changes seeded
+media. An untracked dev record at a source path is always refused, so
+dev-authored fixtures are never overwritten. Configuration-only manifests
+reconcile only the section and media-category registries, remove nothing, and
+leave content, runtime controls and the `dev-seed` category alone.
+
+## Timing evidence
+
+For latency, retain acceptance, queue wait, cold import/startup, preparation,
+upload/activation, serving observation and CMS settlement separately. Correlate
+exact request/content/source/context and use persisted timing fields. Overlapping
+probes cannot be summed as wall time. A warm sample, old audit or import-only
+benchmark is not a current percentile or proof of click-to-live. Keep expiry,
+freshness and withdrawal gates while measuring. See [schedule/PDF](../runbooks/schedule-pdf.md).
+
+## Incident recovery
+
+First read actual affected component source/provider/receipt and trusted tooling.
+Preserve observations privately; fix forward through reviewed source and one
+pinned paired release. A reset of the `production` branch does not recover an
+active Worker or CMS. For wrong content, distinguish CMS correction/publication
+from source change and investigate unauthorized write access when indicated.
+
+Credential compromise requires separate incident authority: rotate at issuer
+first, update every active/recovery consumer, quiesce/redeploy/readback, revoke
+prior credentials and audit the exposure window. Do not restart retired owners
+to test rotation. Report intake and publisher alerts share downstream secrets:
+coordinate downstream-first and both Worker copies. Detaching the intake custom
+domain contains direct posts; hiding the site widget alone does not. Secret
+rotation alone does not contain public spam. Retain exact private incident note,
+timeline, causes, recovery proof and remaining gaps.
+
+Verify apex/www redirects and proxy headers, Home/Post/support/live/watch,
+styled 404, public search and privacy on ordinary URLs; inspect console errors.
+DNS reversals can propagate slowly; preserve prior records/proxy state before
+any separately authorized edit. PBS-hosted embed/portal failures require
+provider diagnosis; schedule freshness is a separate baked-input problem.
+
+Database delete protection, PITR, scheduled exports, media backups and restore
+drills are different controls. Read fresh provider/evidence receipts for each.
+Enabled protection is not proof of a tested restore. Missing export retention,
+pre-migration snapshot or restore/isolated media drill remains a recovery gap;
+source checkout and playable viewing-copy backup cannot restore original CMS
+media identities. Never turn a historical claim into current recovery proof.

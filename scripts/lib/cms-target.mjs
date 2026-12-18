@@ -1,6 +1,6 @@
-// The CMS deploy target that the cms-staging-deploy `target` input selects
-// through CMS_TARGET. Production and development share one Cloudflare account,
-// and a Workers token can edit every Worker in it, so this record is the guard:
+// The CMS deploy target that CMS_TARGET selects. Production and development
+// share one Cloudflare account, and a Workers token can edit every Worker in it,
+// so this record is the guard:
 // a development target names only dev resources. Dev names come from the
 // CMS_DEV_* variables the workflow sets for a development run only.
 export class CmsTargetError extends Error {

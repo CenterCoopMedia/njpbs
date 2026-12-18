@@ -135,7 +135,7 @@ to check the reader forms and current source inventory. Only names are stored or
 reported; configuration values stay outside the contract.
 
 `config/step-inputs.json` lists the named environment inputs that the
-CMS staging and publisher image entry scripts require across their workflow
+publisher image entry scripts require across their workflow
 invocations. An empty list records an audited script with no common required
 setting. Update the contract alongside an entry script's requirements.
 Hosted Policy CI checks the script inventory, explicit required reads, step

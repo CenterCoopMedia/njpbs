@@ -1,7 +1,6 @@
 import { parse } from "yaml";
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { readCmsDeployWorkflow } from "../../tests/helpers/cms-deploy-workflow.mjs";
 import { describe, expect, it } from "vitest";
 import { classifyChangedPaths, classifyPath } from "../../.github/scripts/ci-classifier.mjs";
 
@@ -38,30 +37,14 @@ const runs = (text: string | RegExp): Match => ({
   label: `run ${text}`,
   test: (step) => (typeof text === "string" ? (step.run ?? "").includes(text) : text.test(step.run ?? "")),
 });
-const pinnedAction = (action: string): Match => ({
-  label: `${action} pinned to a commit`,
-  test: (step) => new RegExp(`^${action.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}@[a-f0-9]{40}$`).test(step.uses ?? ""),
-});
 const setupNode: Match = {
   label: "actions/setup-node",
   test: (step) => step.uses?.startsWith("actions/setup-node@") ?? false,
 };
-const checkoutTo = (path: string): Match => ({
-  label: `checkout to ${path}`,
-  test: (step) => (step.uses?.startsWith("actions/checkout@") ?? false) && step.with?.path === path,
-});
-// The scan of the checked-out workspace, as opposed to a scan of a nested gate checkout.
 const workspaceScan: Match = {
   label: "workspace metered-API source scan",
   test: (step) => runs("metered-api-scan.mjs").test(step) && step["working-directory"] === undefined,
 };
-const nestedScan = (directory: string): Match => ({
-  label: `metered-API source scan in ${directory}`,
-  test: (step) =>
-    step["working-directory"] === `\${{ runner.temp }}/${directory}` &&
-    commands(step).includes("node .github/scripts/metered-api-scan.mjs"),
-});
-
 function stepIndex(steps: Step[], match: Match): number {
   const index = steps.findIndex(match.test);
   expect(index, `${match.label} missing`).toBeGreaterThanOrEqual(0);
@@ -133,7 +116,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   const devPublish = readWorkflow("cms-dev-publish.yml");
   const adminCi = readWorkflow("admin-ci.yml");
   const firebaseCi = readWorkflow("firebase-ci.yml");
-  const cmsStaging = workflow(readCmsDeployWorkflow());
   const packageJsonSource = read("../package.json");
   const rootPackageJsonSource = read("../../package.json");
   const bootstrap = read("../../.github/scripts/metered-api-scan.mjs");
@@ -250,29 +232,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expect(wrangler).toContain("Verify the current HTTPS route before changing public traffic.");
   });
 
-  it("scans every selected staging tree with the current trusted scanner", () => {
-    const stagingJobs: [string, string, Match][] = [
-      ["verify", ".release-gate", runs(/^npm ci --ignore-scripts/m)],
-      ["admin-build", ".admin-status-gate", runs(/^npm ci --ignore-scripts/m)],
-      ["firebase-preflight", ".cms-smoke-gate", pinnedAction("google-github-actions/auth")],
-      ["cms-api", ".release-gate", runs(/^npm ci --ignore-scripts/m)],
-      ["firebase", ".release-gate", runs(/^npm ci --ignore-scripts/m)],
-      ["preview-renderer", ".release-gate", runs("npm ci --ignore-scripts --no-audit --no-fund")],
-      ["live-smoke", ".cms-smoke-gate", runs("node scripts/component-runner.mjs functions smoke")],
-      ["admin-deploy", ".metered-api-gate", pinnedAction("cloudflare/wrangler-action")],
-    ];
-
-    for (const [name, gateDirectory, execution] of stagingJobs) {
-      const steps = stepsOf(cmsStaging, name);
-      const trustedCommand = `node "$RUNNER_TEMP/${gateDirectory.slice(1)}"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"`;
-      const gateCheckout = steps[stepIndex(steps, checkoutTo(gateDirectory))];
-      expect(gateCheckout.with?.ref, name).toBe("${{ github.sha }}");
-      expectOrdered(steps, checkoutTo(gateDirectory), workspaceScan);
-      expectOrdered(steps, workspaceScan, execution);
-      expect(commands(steps[stepIndex(steps, workspaceScan)]), name).toContain(trustedCommand);
-    }
-  });
-
   it("checks the CMS deploy's owner and commit, then scans, before code or secrets can run", () => {
     const job = jobOf(readWorkflow("cms-deploy.yml"), "deploy");
     const steps = job.steps ?? [];
@@ -302,75 +261,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     // The scan step's own inputs are available before its command runs.
     const throughScan = { ...job, steps: steps.slice(0, stepIndex(steps, workspaceScan) + 1) };
     expect(JSON.stringify(throughScan)).not.toContain("secrets.");
-  });
-
-  it("checks the selected CMS rollback floor before code or secrets can run", () => {
-    const steps = stepsOf(cmsStaging, "admin-build");
-    const compatibilityFloor = runs(
-      'node "$RUNNER_TEMP/admin-status-gate"/.github/scripts/cms-deploy-compatibility.mjs --target-root "$GITHUB_WORKSPACE"',
-    );
-    const adminEnvPreflight: Match = {
-      label: "Admin environment preflight",
-      test: (step) => step.env?.VITE_FIREBASE_API_KEY !== undefined,
-    };
-    expect(steps[stepIndex(steps, checkoutTo(".admin-status-gate"))].with?.ref).toBe("${{ github.sha }}");
-    expectOrdered(steps, checkoutTo(".admin-status-gate"), compatibilityFloor);
-    expectOrdered(steps, runs("require-release-source.mjs"), compatibilityFloor);
-    expectOrdered(steps, workspaceScan, compatibilityFloor);
-    expectOrdered(steps, nestedScan("admin-status-gate"), compatibilityFloor);
-    expectOrdered(steps, compatibilityFloor, setupNode);
-    expectOrdered(steps, compatibilityFloor, adminEnvPreflight);
-  });
-
-  it.each([
-    ["cms-api", ".release-gate"],
-    ["firebase", ".release-gate"],
-    ["preview-renderer", ".release-gate"],
-    ["admin-deploy", ".metered-api-gate"],
-  ])("keeps trusted scripts separate from release operators in the gate checkout for %s", (name, directory) => {
-    const steps = stepsOf(cmsStaging, name);
-    const checkout = steps[stepIndex(steps, checkoutTo(directory))];
-    expect(checkout.with?.ref).toBe("${{ github.sha }}");
-    expect(checkout.with?.["persist-credentials"]).toBe(false);
-    const paths = String(checkout.with?.["sparse-checkout"]).trim().split("\n");
-    const releaseGate = [".github/scripts", "scripts/render-development-config.mjs", "config/development-inputs.json"];
-    // The Firebase job also runs the rules and cleanup policy readback from the trusted commit.
-    const firebaseReadback = [
-      "scripts/read-back-firebase-writes.mjs",
-      "scripts/lib/cms-firebase-deploy.mjs",
-      "scripts/lib/firebase-provider-limit.mjs",
-      "scripts/lib/network-fault.mjs",
-      "scripts/lib/provider-call.mjs",
-    ];
-    expect(paths).toEqual(
-      directory === ".metered-api-gate"
-        ? [".github/scripts"]
-        : name === "firebase"
-          ? [...releaseGate, ...firebaseReadback]
-          : releaseGate,
-    );
-  });
-
-  it.each(["verify", "admin-build", "firebase-preflight", "cms-api", "firebase"])(
-    "validates the selected staging ref before its scanner runs in %s",
-    (name) => {
-      expectOrdered(stepsOf(cmsStaging, name), runs("require-release-source.mjs"), workspaceScan);
-    },
-  );
-
-  it.each([
-    [
-      "admin-build",
-      ".admin-status-gate",
-      'node "$RUNNER_TEMP/admin-status-gate"/.github/scripts/cms-deploy-compatibility.mjs',
-    ],
-    ["verify", ".release-gate", "node scripts/component-runner.mjs functions manifest"],
-    ["firebase-preflight", ".cms-smoke-gate", "node scripts/component-runner.mjs functions verify-config"],
-    ["live-smoke", ".cms-smoke-gate", "node scripts/component-runner.mjs functions smoke"],
-  ])("scans the nested current gate checkout before it runs in %s", (jobName, gateDirectory, execution) => {
-    const steps = stepsOf(cmsStaging, jobName);
-    expectOrdered(steps, checkoutTo(gateDirectory), nestedScan(gateDirectory.slice(1)));
-    expectOrdered(steps, nestedScan(gateDirectory.slice(1)), runs(execution));
   });
 
   it("keeps only isolated Admin changes out of the Astro consumer gate", () => {

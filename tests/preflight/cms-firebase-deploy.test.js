@@ -1,8 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, normalize } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parse } from "yaml";
 import { readBack } from "../../scripts/read-back-firebase-writes.mjs";
 import { changedRules, deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
@@ -144,14 +143,6 @@ describe("CMS Firebase deploy", () => {
     await expect(readBack(["cleanup-policy"], { client })).rejects.toThrow("Usage:");
   });
 
-  it("reads back every rules and cleanup policy write of the staging workflow", () => {
-    const steps = Object.values(parse(readFileSync(".github/workflows/cms-staging-deploy.yml", "utf8")).jobs).flatMap(job => job.steps ?? []);
-    const writes = steps.filter(step => /firebase deploy[\s\S]*--only "\$CMS_TARGET_FIREBASE_RULES"|artifacts:setpolicy/.test(step.run ?? ""));
-    expect(writes.map(step => step.name)).toEqual(["Configure functions artifact cleanup", "Deploy Firebase rules and indexes before the preview pause",
-      "Deploy Firebase rules, indexes, and functions", "Deploy Firestore and Storage rules without Functions"]);
-    for (const step of writes) expect(step.run, step.name).toContain('node "$RUNNER_TEMP/release-gate/scripts/read-back-firebase-writes.mjs"');
-  });
-
   it("stops a rules readback on a read the provider refuses, and counts it as a change only before a deploy", async () => {
     const refused = Object.assign(new Error("HTTP 403"), { response: { status: 403 } });
     const client = { request: async () => { throw refused; } };
@@ -175,16 +166,4 @@ describe("CMS Firebase deploy", () => {
       log: () => {} })).toEqual([]);
   });
 
-  it("runs the staging readback from the trusted checkout, which holds every file the helper imports", () => {
-    const firebase = parse(readFileSync(".github/workflows/cms-staging-deploy.yml", "utf8")).jobs.firebase.steps;
-    const sparse = firebase.find(step => step.with?.path === ".release-gate").with["sparse-checkout"].trim().split("\n");
-    const files = new Set(), pending = ["scripts/read-back-firebase-writes.mjs"];
-    while (pending.length) {
-      const file = pending.pop();
-      if (files.has(file)) continue;
-      files.add(file);
-      for (const [, path] of readFileSync(file, "utf8").matchAll(/(?:from |import\()"(\.{1,2}\/[^"]+)"/g)) pending.push(normalize(join(dirname(file), path)));
-    }
-    expect([...files].filter(file => !sparse.includes(file))).toEqual([]);
-  });
 });

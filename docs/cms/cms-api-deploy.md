@@ -1,7 +1,7 @@
 # CMS API and published reader contract
 
 The CMS API mediates authenticated staff requests and bounded public-reader
-relays. Deploy through the [coordinated release](staging-deploy-runbook.md), not
+relays. Deploy through the [coordinated release](deploy.md#releases), not
 a direct upload that skips source/receipt/secret and endpoint checks.
 
 ## API selection and readback
