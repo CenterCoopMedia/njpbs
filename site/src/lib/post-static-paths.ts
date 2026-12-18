@@ -3,8 +3,8 @@ import { contentLink } from "../../../packages/content-core/src/content-link";
 import { cmsRoutedContentEnabled } from "./build-target";
 import { isSpanishPostSlug, isSpotlightPostRoute } from "./public-content-routes";
 import { resolvePublicCreditLinks } from "./public-author-links";
-import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts";
-import { liveRelatedLinks } from "./related-links";
+import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts.ts";
+import { liveRelatedLinks } from "./related-links.ts";
 
 type PostEntry = CollectionEntry<"cmsPosts">;
 export type PublicPostProps =

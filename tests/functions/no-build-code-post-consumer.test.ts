@@ -137,7 +137,7 @@ it("refreshes a static story whose only request-time input is its related links"
   const document = post(); document.published.blocks.pop();
   document.published.metadata.relatedPostIds = ["related-one"];
   const read = await fixture(document);
-  const related: any = structuredClone(postFixture.document);
+  const related = structuredClone(postFixture.document);
   Object.assign(related.published.metadata, { slug: "related-one", title: "Related story" });
   await db.doc("cmsPosts/related-one").set(related);
   const decision = await read();

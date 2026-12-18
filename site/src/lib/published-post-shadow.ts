@@ -1,4 +1,4 @@
-import { isRelatedPostLinks, type RelatedPostLink } from "../../../packages/content-core/src/related-posts";
+import { isRelatedPostLinks, type RelatedPostLink } from "../../../packages/content-core/src/related-posts.ts";
 import {
   contentLinkReadFits,
   contentLinkDirectoryFits,

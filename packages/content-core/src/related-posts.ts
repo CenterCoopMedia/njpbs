@@ -2,7 +2,7 @@
 // their titles or addresses. Each public read resolves the ids against the
 // Posts that are live at that moment, so a withdrawn or unpublished Post drops
 // out of every list that names it without a new publish.
-import { postSlugForPath } from "./post-slugs";
+import { postSlugForPath } from "./post-slugs.ts";
 
 export const RELATED_POSTS_MAX = 5;
 

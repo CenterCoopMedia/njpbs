@@ -2,13 +2,11 @@
 // Related links in the Reading layout (#364). The list follows the body in reading
 // and keyboard order, sits beside it only when both fit at the reader's text size,
 // and is absent when no linked Post is live.
-import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts";
+// The frontmatter stays plain JavaScript so the repository lint can parse it; the
+// typed accessor carries the prop type.
+import { relatedLinksProp } from "../lib/related-links.ts";
 
-interface Props {
-  links: readonly RelatedPostLink[];
-}
-
-const { links } = Astro.props;
+const links = relatedLinksProp(Astro.props);
 ---
 
 {links.length > 0 ? (
