@@ -139,4 +139,14 @@ describe("caption approval", () => {
     expect((await jobRef.get()).data()).toMatchObject({ editRevision: 1, captionApproval: { contentHash: version } });
     expect((await downloadApproved()).statusCode).toBe(200);
   });
+
+  it("refuses a later page when the captions changed under the same revision", () => {
+    const passages = Array.from({ length: 150 }, (_, index) =>
+      ({ text: `Passage ${index}.`, speaker: "spk_0", startSeconds: index * 2, endSeconds: index * 2 + 1 }));
+    const first = contract.transcriptPage(job, passages);
+    expect(first.nextCursor.length).toBeLessThanOrEqual(256);
+    expect(contract.transcriptPage(job, passages, first.nextCursor).segments).toHaveLength(50);
+    const retimed = passages.map(passage => ({ ...passage, endSeconds: passage.endSeconds + 0.5 }));
+    expect(() => contract.transcriptPage(job, retimed, first.nextCursor)).toThrow(expect.objectContaining({ status: 409 }));
+  });
 });

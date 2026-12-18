@@ -508,6 +508,9 @@ function transcriptSummary(job) {
 }
 
 function transcriptPage(job, segments, cursor) {
+  // Approved word timing changes the captions without a new revision, so each page
+  // cursor also names the caption version its earlier pages came from.
+  const captions = readableCaptionVersion(segments, job.speakerNames ?? {});
   let offset = 0;
   if (cursor !== undefined) {
     try {
@@ -519,7 +522,7 @@ function transcriptPage(job, segments, cursor) {
         parsed.offset > segments.length
       )
         throw new Error();
-      if ((parsed.revision ?? 0) !== (job.editRevision ?? 0)) {
+      if ((parsed.revision ?? 0) !== (job.editRevision ?? 0) || parsed.captions !== captions?.slice(0, 32)) {
         throw new SourceMediaValidationError("Transcript changed. Reload the transcript before continuing", 409);
       }
       offset = parsed.offset;
@@ -531,7 +534,7 @@ function transcriptPage(job, segments, cursor) {
   const end = Math.min(offset + PAGE_SIZE, segments.length);
   return {
     ...transcriptSummary(job),
-    captionVersion: readableCaptionVersion(segments, job.speakerNames ?? {}),
+    captionVersion: captions,
     speakerIds: [
       ...new Set([
         ...segments.map((segment) => segment.speaker),
@@ -542,9 +545,14 @@ function transcriptPage(job, segments, cursor) {
     segments: segments.slice(offset, end).map((segment, index) => ({ ...segment, index: offset + index })),
     nextCursor:
       end < segments.length
-        ? Buffer.from(JSON.stringify({ id: job.id, offset: end, revision: job.editRevision ?? 0 })).toString(
-            "base64url",
-          )
+        ? Buffer.from(
+            JSON.stringify({
+              id: job.id,
+              offset: end,
+              revision: job.editRevision ?? 0,
+              captions: captions?.slice(0, 32),
+            }),
+          ).toString("base64url")
         : null,
   };
 }
