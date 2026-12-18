@@ -18,8 +18,8 @@ const { CHECKPOINT_MANIFEST_BYTES_MAX } = require("../../functions/lib/no-build-
 
 // Each prepared checkpoint lists the derivatives its build used in
 // derivatives.json; their bytes sit in the content store under their digest.
-// The next build reads the list from the current verified aggregate
-// preparation and restores only derivatives of sources in its own sealed image
+// The next build reads the list from the last verified preparation
+// (DERIVATIVE_SOURCE) and restores only derivatives of sources in its own sealed image
 // manifest, so a withdrawn image's derivatives are never restored. Any failure
 // leaves a miss for the renderer to generate again; it never fails the build.
 export const derivativeIndexFile = "derivatives.json";
@@ -50,11 +50,16 @@ async function verifiedContent(storage: DerivativeStorage, digest: string, maxBy
   return bytes;
 }
 
-/** The derivative list of the current verified aggregate preparation, or none. */
+/** Set in the transaction that marks a preparation verified. Only restore
+ * reads it; a stale or missing pointer only costs reuse, because every entry
+ * is keyed by its exact source bytes, transform and tools and checked by digest. */
+export const DERIVATIVE_SOURCE = "system/publicDeployment/aggregateContexts/derivatives";
+
+/** The derivative list of the last verified preparation, or none. */
 async function previousIndex(firestore: Firestore, storage: DerivativeStorage, bucket: string): Promise<IndexEntry[]> {
-  const current = (await firestore.doc("system/publicDeployment/aggregateContexts/current").get()).data();
-  const operationId = current?.preparationOperationId;
-  const contextDigest = current?.contextDigest;
+  const pointer = (await firestore.doc(DERIVATIVE_SOURCE).get()).data();
+  const operationId = pointer?.operationId;
+  const contextDigest = pointer?.contextDigest;
   if (!/^[A-Za-z0-9]{20}$/.test(operationId ?? "") || !HEX.test(contextDigest ?? "")) return [];
   const prepared = (
     await firestore.doc(`cmsPublishQueue/${operationId}/backgroundPreparation/${contextDigest}`).get()
@@ -146,6 +151,14 @@ export async function retainImageDerivatives(
         console.error(`Image derivative store skipped: ${(error as Error).message}`);
       }
     });
+    // One line per build shows the gain in production: made=0 is full reuse.
+    console.log(
+      JSON.stringify({
+        event: "image_derivatives",
+        restored: restored.size,
+        made: candidates.filter((entry) => !restored.has(`${entry.source}/${entry.name}`)).length,
+      }),
+    );
     if (!entries.length) return [];
     entries.sort((a, b) => `${a.source}/${a.name}`.localeCompare(`${b.source}/${b.name}`));
     const index = Buffer.from(JSON.stringify({ schemaVersion: 1, tools: derivativeToolsDigest, entries }));

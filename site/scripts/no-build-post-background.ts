@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { restoreCloudExternalInputs } from "./cloud-external-refresh";
 import { freezeRetainedPublicImages } from "./retained-public-images";
-import { restoreImageDerivatives, retainImageDerivatives } from "./retained-image-derivatives";
+import { DERIVATIVE_SOURCE, restoreImageDerivatives, retainImageDerivatives } from "./retained-image-derivatives";
 import type { App } from "firebase-admin/app";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
@@ -682,6 +682,7 @@ export function noBuildPostMaintenance({
             stage: "family_recovery",
             timings: { ...timings, verify_prepared: Date.now() - stageStartedAt },
           });
+          transaction.set(firestore.doc(DERIVATIVE_SOURCE), { operationId: queueId, contextDigest, preparedDigest });
         });
       } else if (stored.preparedDigest !== preparedDigest)
         throw new PreparationIntegrityError("Preparation manifest digest changed");

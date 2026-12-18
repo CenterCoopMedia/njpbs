@@ -7,6 +7,7 @@ import { build } from "astro";
 import { describe, expect, it, vi } from "vitest";
 import { freezeRetainedPublicImages, installRetainedPublicImages } from "../scripts/retained-public-images";
 import {
+  DERIVATIVE_SOURCE,
   derivativeIndexFile,
   restoreImageDerivatives,
   retainImageDerivatives,
@@ -160,7 +161,7 @@ const images = await Promise.all(${JSON.stringify(urls)}.flatMap((src) => [
     const manifest = Buffer.from(JSON.stringify({ files: [{ path: derivativeIndexFile, ...content(index) }] }));
     objects.set(`post-background-v1/preparation/${operationId}/${contextDigest}/prepared.json`, manifest);
     const docs: Record<string, unknown> = {
-      "system/publicDeployment/aggregateContexts/current": { preparationOperationId: operationId, contextDigest },
+      [DERIVATIVE_SOURCE]: { operationId, contextDigest },
       [`cmsPublishQueue/${operationId}/backgroundPreparation/${contextDigest}`]: {
         status: "verified",
         backgroundBucket: bucket,
