@@ -1113,7 +1113,6 @@
     {"id":"ema-story-cta-preview","kind":"ui","sources":["admin/src/components/StoryCtaSettings.tsx"],"states":["empty","loading","resolved","error"]},
     {"id":"ema-cuez-operation-pages","kind":"ui","sources":["admin/src/lib/cuez-operation-pages.ts"],"states":["initial","loaded","gap_scanning","stalled","joined"]},
     {"id":"pkg-youtube-activation","kind":"ui","sources":["packages/content-core/src/deferred-youtube.ts"],"states":["unmounted","pending","loaded","drained"]},
-    {"id":"cms-function-retirement","kind":"deploy","sources":["scripts/retire-cms-functions.mjs"],"states":["planned","started","complete"]},
     {"id":"cms-secret-provisioning","kind":"deploy","sources":["scripts/lib/functions-secret-versions.mjs"],"states":["empty","matching","different","provisioned","uncertain"]},
     {"id":"workflow-production-promotion","kind":"deploy","sources":[".github/workflows/promote.yml"],"states":["selected","admitted","qualified","promoted"]}
   ],

@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 import { DEPLOYMENT_COMPONENTS, RECEIPT_INPUT_PATHS } from "../../scripts/lib/deployment-components.mjs";
 import { ComponentReceiptError, RECEIPT_INPUT_PATHS as receiptPaths } from "../../scripts/lib/cms-component-receipt.mjs";
 import { componentFailureDiagnostic, main, runComponentOperation } from "../../scripts/component-runner.mjs";
-import { CMS_RELEASE_CHECK_FILES } from "../../.github/scripts/require-cms-release-sources.mjs";
 
 describe("component runner", () => {
   it("uses the same immutable selection paths as the receipt owner", () => {
@@ -20,17 +19,10 @@ describe("component runner", () => {
   });
 
   it.each([
-    ["functions", "protocol", "cms-component-receipt.mjs", ["protocol"]],
     ["functions", "plan", "cms-release-plan.mjs", []],
-    ["functions", "deploy", "retire-cms-functions.mjs", ["deploy"]],
-    ["functions", "prepare", "retire-cms-functions.mjs", ["prepare"]],
-    ["functions", "verify", "retire-cms-functions.mjs", ["verify"]],
-    ["functions", "manifest", "smoke-cms-functions.mjs", ["--manifest-only", "--index", "functions/index.js"]],
-    ["functions", "smoke", "smoke-cms-functions.mjs", ["--live-only", "--index", "functions/index.js"]],
     ["cmsApi", "plan", "cms-component-receipt.mjs", ["plan", "--component", "cmsApi", "--source-sha", "a".repeat(40)]],
-    ...["functions", "renderer", "cmsApi"].flatMap(component =>
-      ["start", "complete", "confirm", "read", "abandon"].map(operation =>
-        [component, operation, "cms-component-receipt.mjs", [operation, "--component", component, "--source-sha", "a".repeat(40)]])),
+    ...["start", "complete", "read"].map(operation =>
+      ["renderer", operation, "cms-component-receipt.mjs", [operation, "--component", "renderer", "--source-sha", "a".repeat(40)]]),
   ])("delegates %s %s once to its existing state owner", async (component, operation, file, expected) => {
     const execute = vi.fn(async () => "settled by adapter");
     const load = vi.fn(async () => ({ main: execute }));
@@ -44,7 +36,7 @@ describe("component runner", () => {
     ["pair-install", "deploy", []], ["renderer", "deploy", []], ["cmsApi", "deploy", []],
     ["renderer", "plan", []], ["__proto__", "plan", []], ["functions", "constructor", []],
     ["functions", "plan", ["extra"]], ["cmsApi", "plan", ["--component", "functions"]],
-    ["cmsApi", "read", ["--component=functions"]], ["cmsApi", "read", [null]],
+    ["renderer", "read", ["--component=functions"]], ["renderer", "read", [null]],
   ])("refuses unsupported/ambiguous %s %s before loading code", async (component, operation, argv) => {
     const load = vi.fn();
     await expect(runComponentOperation(component, operation, argv, load)).rejects.toThrow();
@@ -58,12 +50,6 @@ describe("component runner", () => {
     }
     for (const error of [new Error("synthetic-private-value"), new SyntaxError("synthetic-private-value")]) {
       expect(componentFailureDiagnostic(error)).toBe("Component operation did not complete");
-    }
-  });
-
-  it("tracks the dispatcher and table at the selected source pin", () => {
-    for (const file of ["scripts/component-runner.mjs", "scripts/lib/deployment-components.mjs"]) {
-      expect(CMS_RELEASE_CHECK_FILES).toContain(file);
     }
   });
 

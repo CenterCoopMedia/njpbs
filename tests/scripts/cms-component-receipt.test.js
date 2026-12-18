@@ -18,7 +18,7 @@ import {
   receiptCoversCommit,
   startReceipt,
 } from "../../scripts/lib/cms-component-receipt.mjs";
-import { main as receiptCli, recordedIdentityMatchesSource, selectiveReceiptResumable } from "../../scripts/cms-component-receipt.mjs";
+import { main as receiptCli } from "../../scripts/cms-component-receipt.mjs";
 
 const SOURCE = "a".repeat(40);
 const RENDERER_APP_ID = "11111111-1111-1111-1111-111111111111";
@@ -98,17 +98,6 @@ describe("cms component receipt contract", () => {
       apiBundleChanged: true, tsxAndHoistedDependencyCovered: true, adminCompilerInputsEqual: false, unrelatedAdminInputsEqual: true, unrelatedApiBundleEqual: true,
       functionsInputsEqual: true, functionsGraphEqual: true });
   }, 40_000);
-  it("allows only this run's earlier attempt at the exact Functions source to resume", () => {
-    const receipt = { schemaVersion: 1, component: "functions", state: "in_progress", mutation: { sourceSha: SOURCE, runId: "10", runAttempt: 1 } };
-    const input = { component: "functions", sourceSha: SOURCE, runId: "10", runAttempt: "2" };
-    expect(selectiveReceiptResumable(receipt, input)).toBe(true);
-    expect(selectiveReceiptResumable({ ...receipt, state: "complete" }, input)).toBe(true);
-    for (const patch of [{ component: "renderer" }, { sourceSha: "b".repeat(40) }, { runId: "11" }, { runAttempt: "1" }, { runAttempt: "invalid" }]) {
-      expect(selectiveReceiptResumable(receipt, { ...input, ...patch })).toBe(false);
-    }
-    expect(selectiveReceiptResumable({ ...receipt, schemaVersion: 2 }, input)).toBe(false);
-    expect(selectiveReceiptResumable({ ...receipt, state: "unknown" }, input)).toBe(false);
-  });
   it("fingerprints the declared input paths", async () => {
     const digest = await fingerprintInputs(SOURCE, "functions", {
       listTree: async (sha, paths) => {
@@ -756,12 +745,6 @@ describe("cms component receipt contract", () => {
       cloudflareAccount: "account",
       fetchFn: async () => { throw new Error("must not fetch"); },
     })).rejects.toThrow(/not ready/i);
-  });
-
-  it("binds a recorded renderer identity to the planned source", () => {
-    expect(recordedIdentityMatchesSource("renderer", { rendererSha: SOURCE }, SOURCE)).toBe(true);
-    expect(recordedIdentityMatchesSource("renderer", { rendererSha: "b".repeat(40) }, SOURCE)).toBe(false);
-    expect(recordedIdentityMatchesSource("functions", {}, SOURCE)).toBe(true);
   });
 
   it("reads the live CMS API deployment and exact fully selected version", async () => {

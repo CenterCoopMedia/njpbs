@@ -320,18 +320,11 @@ The current complete manifest and boundary smoke remain required.
 
 ## Receipts and recovery
 
-Start component receipt before mutation; complete only after actual live
-identity/inventory and required proofs agree. Preserve original run/attempt,
-application/trusted SHA, configuration fingerprint, per-export closure and
-separate preview renderer pin. A matching source without matching bindings/
-parameters or a completed provider rollout cannot complete it.
-
-An interrupted mutation retains `in_progress` and `lastComplete`. Recompute
-actual identity on retry. The planner checks GitHub's latest recorded run/attempt
-before resuming a stopped reservation, including failure before a plan existed.
-Active or unreadable owners stay blocked; force_firebase is not an override.
-Abandonment is limited to proven no-Function-mutation
-and exact dead attempt.
+A development deploy records the preview renderer's component receipt:
+`deploy-cms.mjs` runs `component-runner.mjs renderer read`, `start` and
+`complete`. Start the receipt before mutation; complete it only after actual
+live identity and required proofs agree. An interrupted mutation retains
+`in_progress` and `lastComplete`; recompute actual identity on retry.
 Renderer receipts are never abandoned. Any preview pause requires a matched
 ready renderer before admission resumes. Rule/index changes may already exist
 even when no Function changed; preserve that evidence separately.
