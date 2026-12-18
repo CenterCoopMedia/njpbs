@@ -107,6 +107,7 @@ function fixtureBrowser(
     editorAlert = false,
     refreshAlert = false,
     signInStatus,
+    signInFailure,
     editorError,
     documentFailure,
     stalled = false,
@@ -203,11 +204,13 @@ function fixtureBrowser(
       // Admin's module scripts load and run before domcontentloaded, so goto returns after their failures.
       if (adminLoadFailure)
         page.emit("requestfailed", {
-          url: () => `${settings.admin}/assets/index-abc.js`,
+          url: () => (adminLoadFailure === "document" ? `${settings.admin}/` : `${settings.admin}/assets/index-abc.js`),
           method: () => "GET",
-          resourceType: () => "script",
+          resourceType: () => (adminLoadFailure === "document" ? "document" : "script"),
           failure: () => ({ errorText: "net::ERR_TIMED_OUT" }),
         });
+      // Playwright rejects goto when the document itself fails.
+      if (adminLoadFailure === "document") throw new Error("page.goto: net::ERR_TIMED_OUT");
       if (scriptError) page.emit("pageerror", new TypeError("x is undefined"));
       return { status: () => 200 };
     },
@@ -278,6 +281,13 @@ function fixtureBrowser(
                         assert.equal(password, credential.password);
                         if (stuckOn) heading = stuckOn;
                         submitted();
+                        if (signInFailure)
+                          page.emit("requestfailed", {
+                            url: () => "https://identity.example.test/v1/accounts:signInWithPassword",
+                            method: () => "POST",
+                            resourceType: () => "fetch",
+                            failure: () => ({ errorText: signInFailure }),
+                          });
                         if (signInStatus)
                           page.emit(
                             "response",
@@ -359,7 +369,7 @@ function fixtureBrowser(
     count: async () =>
       name === "Restore to draft" ? Number(archived) : name === "Preview" && (archived || locked) ? 0 : 1,
     waitFor: () =>
-      ((signInStatus || authScreen || signInAlert || stuckOn) && name !== "Preview") ||
+      ((signInStatus || signInFailure || authScreen || signInAlert || stuckOn) && name !== "Preview") ||
       (editorError && name === "Preview") ||
       ((archived || locked) && name === "Preview") ||
       (locked && name === "Save draft")
@@ -504,9 +514,22 @@ test("requires staff session, first private document response and fixture headin
 
 test("ends on a refused sign-in and an editor that cannot load its record", async () => {
   const settings = previewSmokeSettings("production", env);
+  // The receipt names the refusal: the sign-in service's status, or the browser's network failure.
   assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings, { signInStatus: 400 }), settings), {
     ok: false,
     code: "staff_sign_in_failed",
+    signIn: { status: 400 },
+  });
+  assert.deepEqual(
+    await checkSignedInPreview(fixtureBrowser(settings, { signInFailure: "net::ERR_CONNECTION_RESET" }), settings),
+    { ok: false, code: "staff_sign_in_failed", signIn: { failed: "net::ERR_CONNECTION_RESET" } },
+  );
+  // Admin's document failing ends the page load before sign-in; the receipt names it and no path.
+  assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings, { adminLoadFailure: "document" }), settings), {
+    ok: false,
+    code: "admin_unavailable",
+    reason: "admin_load_failed",
+    request: { type: "document", failed: "net::ERR_TIMED_OUT" },
   });
   for (const editorError of [
     "You do not have permission to edit this record.",
@@ -525,7 +548,11 @@ test("ends the sign-in wait on what Admin shows instead of the workspace", async
   const settings = previewSmokeSettings("production", env);
   const network = "Account action failedCheck your internet connection, then try again.";
   for (const [input, receipt] of [
-    [{ adminLoadFailure: true }, { reason: "admin_load_failed" }],
+    // Dec. 17, 2026: production run 50190301799 stopped here, and the receipt could not say which request failed.
+    [
+      { adminLoadFailure: true },
+      { reason: "admin_load_failed", request: { type: "script", asset: "index-abc.js", failed: "net::ERR_TIMED_OUT" } },
+    ],
     [{ scriptError: true }, { reason: "admin_script_error" }],
     [{ signInAlert: network }, { reason: "sign_in_alert", screen: "Sign in to Boardwalk", alert: network }],
     [{ authScreen: "We couldn't open the CMS" }, { reason: "account_error", screen: "We couldn't open the CMS" }],

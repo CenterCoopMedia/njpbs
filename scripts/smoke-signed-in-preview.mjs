@@ -82,7 +82,7 @@ export async function checkSignedInPreview(
     phase = "staff_sign_in_failed";
     // The sign-in wait ends on the Account menu, on the sign-in service's refusal, or on what Admin shows
     // instead of the workspace. Dec. 1, 2026: a dev release smoke waited 31 min on a screen it did not watch.
-    const refusedSignIn = refusal(page, /\/accounts:signInWithPassword$/);
+    const refusedSignIn = refusal(page, /\/accounts:signInWithPassword$/, saw);
     await hang.over(
       Promise.race([
         signInStop.stopped,
@@ -296,11 +296,19 @@ export async function checkSignedInPreview(
         ok: false,
         code,
         ...(saw.reason ? { reason: saw.reason } : {}),
+        ...(saw.request ? { request: saw.request } : {}),
+        ...(saw.signIn ? { signIn: saw.signIn } : {}),
         ...(await readScreen(page, credential)),
       };
     }
     if (phase !== "private_preview_unavailable" && phase !== "preview_heading_missing") {
-      return { ok: false, code, ...(saw.reason ? { reason: saw.reason } : {}) };
+      // Admin's own document failing rejects the page load, so its receipt names that request too.
+      return {
+        ok: false,
+        code,
+        ...(saw.reason ? { reason: saw.reason } : {}),
+        ...(saw.request ? { request: saw.request } : {}),
+      };
     }
     // The tab history is read after the tab description, so events that arrive while it settles are in it
     // (a browser that exits closes Admin first and reports the tab and the disconnect later).
@@ -343,14 +351,19 @@ export async function checkSignedInPreview(
 }
 
 // The wait ends when a listed request is refused or fails; its absence leaves the next state to end it.
-function refusal(page, path) {
+// The receipt names which: the refusing HTTP status, or the browser's network failure name.
+function refusal(page, path, saw) {
   const matches = (request) => request.method() === "POST" && path.test(new URL(request.url()).pathname);
   const refused = new Promise((_, reject) => {
     page.on("response", (reply) => {
-      if (reply.status() >= 400 && matches(reply.request())) reject(new Error("refused"));
+      if (reply.status() < 400 || !matches(reply.request())) return;
+      saw.signIn ??= { status: reply.status() };
+      reject(new Error("refused"));
     });
     page.on("requestfailed", (request) => {
-      if (matches(request)) reject(new Error("refused"));
+      if (!matches(request)) return;
+      saw.signIn ??= { failed: failureName(request.failure()?.errorText) };
+      reject(new Error("refused"));
     });
   });
   refused.catch(() => {});
@@ -401,8 +414,15 @@ function watchSignInStop(page, admin, saw) {
       () => {},
     );
   page.on("requestfailed", (request) => {
-    if (new URL(request.url()).origin === admin && ["document", "script"].includes(request.resourceType()))
-      stop("admin_load_failed");
+    if (!armed) return;
+    const url = new URL(request.url());
+    if (url.origin !== admin) return;
+    const type = request.resourceType();
+    if (!["document", "script"].includes(type)) return;
+    // Built script names are public build output; any other path stays out of the receipt.
+    const asset = /^\/assets\/([\w.-]{1,120}\.js)$/.exec(url.pathname)?.[1];
+    saw.request = { type, ...(asset ? { asset } : {}), failed: failureName(request.failure()?.errorText) };
+    stop("admin_load_failed");
   });
   page.on("pageerror", () => {
     if (!formShown) stop("admin_script_error");
@@ -598,7 +618,8 @@ function watchAdminStop(tab, onStop) {
 }
 
 // Receipts carry statuses, fixed place names and Admin progress state names only: never configured
-// hosts, paths, bodies or page text. The sign-in stage alone adds Admin's heading and alert (readScreen).
+// hosts, paths, bodies or page text. The sign-in stage alone adds Admin's heading and alert (readScreen),
+// and the file name of a built Admin script that failed to load (watchSignInStop).
 function place(value, { admin, preview }) {
   try {
     const url = new URL(value);
