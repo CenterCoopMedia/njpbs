@@ -91,6 +91,7 @@ import { normalizeLoadedEditorBlocks } from "../lib/block-editor-state";
 import { editorSectionCount } from "../lib/content-outline";
 import { normalizeEditorRecordDates } from "../lib/content-records";
 import { recordsEqual } from "../lib/record-equality";
+import { withoutFieldDrafts } from "../lib/field-drafts";
 import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { useEditorLock } from "../hooks/useEditorLock";
 import type { EditorLockActor, EditorLockClient } from "../lib/editor-locks";
@@ -2220,10 +2221,16 @@ function EditorWorkspaceContent({
       const key = surfaceKey(active);
       const metadataKey = active.kind === "page" ? pageMetadataKey(active) : null;
       if (!unsavedDraftKeys().some((item) => item === key || item === metadataKey)) return null;
-      return JSON.stringify([
-        drafts.current.get(key),
-        metadataKey ? pageMetadataDrafts.current.get(metadataKey) : null,
-      ]);
+      const draft = drafts.current.get(key);
+      if (draft?.kind === "record") {
+        // Text a field holds and its value does not is not content (#850). A record whose content
+        // matches what is saved has nothing to autosave, and typing more of that text is no edit.
+        const content = withoutFieldDrafts(draft.record);
+        const baseline = recordBaselines.current.get(key);
+        if (baseline && recordsEqual(content, baseline)) return null;
+        return JSON.stringify([{ ...draft, record: content }, null]);
+      }
+      return JSON.stringify([draft, metadataKey ? pageMetadataDrafts.current.get(metadataKey) : null]);
     },
     save: async () => {
       const active = activeSurfaceRef.current;

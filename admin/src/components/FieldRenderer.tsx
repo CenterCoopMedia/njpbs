@@ -1,5 +1,6 @@
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { TokenInput } from "./ui/TokenInput";
+import { useFieldDraft } from "./useFieldDraft";
 import { editorialTermKey } from "../../../packages/content-core/src/published-vocabulary";
 import { mediaImageSources } from "../lib/media-image";
 import { fieldInfo } from "../lib/field-help";
@@ -128,6 +129,10 @@ interface FieldRendererProps {
   // field's own wording; null means the control and the record agree again. Hosts record it
   // and surface it when a save is attempted, so nothing shouts mid-keystroke.
   onDraftError?: (message: string | null) => void;
+  // Text the control showed when it last unmounted and its value does not hold (#850), and the
+  // channel it reports such text on. See useFieldDraft.
+  draftText?: string;
+  onDraftTextChange?: (text: string | null) => void;
 }
 
 // Render one descriptor as the widget an editor sees: a human label, its help text, a
@@ -162,6 +167,8 @@ export function FieldRenderer({
   bylineAuthors,
   bylineAuthorsUnavailable,
   onDraftError,
+  draftText,
+  onDraftTextChange,
 }: FieldRendererProps) {
   // A stored value the date-time control cannot show is a state of the field itself, not a
   // verdict a save produced, so it is stated the moment the record is opened rather than
@@ -254,6 +261,8 @@ export function FieldRenderer({
           invalid={Boolean(shownError) || Boolean(externallyInvalid)}
           labelId={labelId}
           onDraftError={onDraftError}
+          draftText={draftText}
+          onDraftTextChange={onDraftTextChange}
           onAssetSelect={onAssetSelect}
           bylineAuthors={bylineAuthors}
           bylineAuthorsUnavailable={bylineAuthorsUnavailable}
@@ -536,6 +545,8 @@ interface DateTimeFieldProps {
   invalid: boolean;
   describedBy: string | undefined;
   onDraftError?: (message: string | null) => void;
+  draftText?: string;
+  onDraftTextChange?: (text: string | null) => void;
 }
 
 // A stored instant, shown and edited in station time. The control speaks a bare
@@ -549,20 +560,24 @@ interface DateTimeFieldProps {
 // the store would restore the last good value after each of those keystrokes and leave
 // the year unreachable from the keyboard.
 //
-// `seededFrom` tracks the projection of the stored value and nothing else, so the draft
-// re-seeds exactly when the store moves: an undo, a reload, or the record catching up to
-// an edit made here. It must not be set from what the draft means instead. That looks
+// useFieldDraft re-seeds the draft from the projection of the stored value and nothing
+// else, so it re-seeds exactly when the store moves. It must not be keyed on what the
+// draft means instead. That looks
 // like it saves a redundant re-seed, and it does for every value that round-trips, but
 // it also suppresses the one that does not, leaving the skipped spring hour showing the
 // time an editor typed while the record holds the hour it was moved to.
-function DateTimeField({ field, value, onChange, fieldId, invalid, describedBy, onDraftError }: DateTimeFieldProps) {
-  const projected = instantToStationLocal(value);
-  const [draft, setDraft] = useState(projected);
-  const [seededFrom, setSeededFrom] = useState(projected);
-  if (projected !== seededFrom) {
-    setSeededFrom(projected);
-    setDraft(projected);
-  }
+function DateTimeField({
+  field,
+  value,
+  onChange,
+  fieldId,
+  invalid,
+  describedBy,
+  onDraftError,
+  draftText,
+  onDraftTextChange,
+}: DateTimeFieldProps) {
+  const [draft, setDraft] = useFieldDraft(instantToStationLocal(value), draftText, onDraftTextChange);
 
   // What the form cannot see for itself: the control is showing text that is not the value
   // the record holds. Reported from an effect rather than from the change handler so a
@@ -631,6 +646,8 @@ function FieldControl({
   bylineAuthors,
   bylineAuthorsUnavailable,
   onDraftError,
+  draftText,
+  onDraftTextChange,
 }: FieldControlProps) {
   if (textPresentation)
     return (
@@ -671,6 +688,8 @@ function FieldControl({
           describedBy={describedBy}
           authors={bylineAuthors}
           authorsUnavailable={bylineAuthorsUnavailable}
+          draftText={draftText}
+          onDraftTextChange={onDraftTextChange}
         />
       );
 
@@ -684,6 +703,8 @@ function FieldControl({
           invalid={invalid}
           describedBy={describedBy}
           onDraftError={onDraftError}
+          draftText={draftText}
+          onDraftTextChange={onDraftTextChange}
         />
       );
 
@@ -744,6 +765,8 @@ function FieldControl({
           describedBy={describedBy}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
+          draftText={draftText}
+          onDraftTextChange={onDraftTextChange}
         />
       );
 
@@ -913,6 +936,8 @@ interface ListFieldProps {
   describedBy: string | undefined;
   loadMedia?: MediaChooserLoader;
   mediaPickerUnavailable?: boolean;
+  draftText?: string;
+  onDraftTextChange?: (text: string | null) => void;
 }
 
 function ListField(props: ListFieldProps) {
@@ -930,9 +955,11 @@ function TagListField({
   labelId,
   invalid,
   describedBy,
+  draftText,
+  onDraftTextChange,
 }: ListFieldProps) {
   const items = (Array.isArray(value) ? value : []).map((item) => String(item ?? ""));
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useFieldDraft("", draftText, onDraftTextChange);
   const [notice, setNotice] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const removeRefs = useRef<Array<HTMLButtonElement | null>>([]);

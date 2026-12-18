@@ -24,6 +24,7 @@ import type { AdminBlock } from "../lib/block-factory";
 import { displayContentStatus } from "../lib/content-status";
 import { publicSiteOrigin } from "../lib/dev-origins";
 import { fieldPathKey, readFieldValue } from "../lib/field-path";
+import { fieldDraftsOf } from "../lib/field-drafts";
 import { fieldIsRequired, recommendedFieldWarning } from "../lib/field-validation";
 import type { MediaAssetSummary } from "../lib/functions";
 import type { LiveBlogPublicationIssue } from "../lib/live-blog";
@@ -122,6 +123,7 @@ interface RecordFormFieldsProps extends RecordFormFieldInputs {
   record: Record<string, unknown>;
   removeLiveBlog: () => void;
   reportDraftError: (field: EditorField, message: string | null) => void;
+  changeFieldDraft: (field: EditorField, text: string | null) => void;
   reportingReveal: number;
   requestVocabulary: () => void;
   revealPostPanel: (id: string, fieldId?: string) => void;
@@ -198,6 +200,7 @@ export function RecordFormFields({
   record,
   removeLiveBlog,
   reportDraftError,
+  changeFieldDraft,
   reportingReveal,
   reportingTransport,
   requestVocabulary,
@@ -412,6 +415,8 @@ export function RecordFormFields({
           bylineAuthors={bylineAuthors}
           bylineAuthorsUnavailable={bylineAuthorsUnavailable}
           onDraftError={(message) => reportDraftError(field, message)}
+          draftText={fieldDraftsOf(record)[pathKey]}
+          onDraftTextChange={(text) => changeFieldDraft(field, text)}
         />
         {field.key === "slug" && !field.path && kind === "event" && typeof record.slug === "string" && record.slug && (
           <p className="editor-field-static">

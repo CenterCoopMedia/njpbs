@@ -3217,6 +3217,30 @@ describe("EditorWorkspace save conflict (#530, #563)", () => {
 // should still show someone else's change when you come back to it; a page you have edited
 // should still be yours. The version echoed on save travels with the blocks it describes, so
 // a preserved edit still saves against the version it was composed over (#530).
+describe("EditorWorkspace unfinished field text survives a surface switch (#850)", () => {
+  it("keeps a half-typed date through a surface switch and still refuses to save it (#850)", async () => {
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => ({
+      ...record,
+      id: "event-1",
+    }));
+    render(<EditorWorkspace principal={editor} saveRecord={saveRecord} />);
+    clickWorkspaceAction("Event");
+    // The browser reports a year typed a digit at a time as 0202; it converts to no instant,
+    // so the record does not change and only the control holds the text.
+    fireEvent.change(screen.getByLabelText(/^Starts/), { target: { value: "0202-09-01T13:00" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sponsor" }));
+    clickWorkspaceAction("Event");
+
+    const starts = (await screen.findByLabelText(/^Starts/)) as HTMLInputElement;
+    expect(starts.value).toBe("0202-09-01T13:00");
+    clickWorkspaceAction("Save draft");
+    await waitFor(() => expect(starts.getAttribute("aria-invalid")).toBe("true"));
+    expect(saveRecord).not.toHaveBeenCalled();
+    expect(starts.value).toBe("0202-09-01T13:00");
+  });
+});
+
 describe("EditorWorkspace unsaved work survives a surface switch (#579)", () => {
   it("keeps the publication receipt with a retained page draft", async () => {
     const loadPage = vi.fn(async (): Promise<PageContent> => ({

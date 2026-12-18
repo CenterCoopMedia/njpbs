@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
+import { useFieldDraft } from "./useFieldDraft";
 import type { EditorField } from "../../../packages/content-core/src/editor-admin";
 import {
   STORY_CREDITS_MAX,
@@ -43,6 +44,9 @@ export interface StoryCreditsFieldProps {
   authors?: readonly BylineAuthorOption[];
   /** Set when the picker feed could not be read, so the UI says so rather than looking empty. */
   authorsUnavailable?: boolean;
+  /** A custom credit name typed but not added, kept through a surface switch (#850). */
+  draftText?: string;
+  onDraftTextChange?: (text: string | null) => void;
 }
 
 // The credits to render. Deliberately NOT `normalizeStoryCredits`: that is the
@@ -83,9 +87,11 @@ export function StoryCreditsField({
   describedBy,
   authors = [],
   authorsUnavailable = false,
+  draftText,
+  onDraftTextChange,
 }: StoryCreditsFieldProps) {
   const credits = readCredits(value);
-  const [customDraft, setCustomDraft] = useState("");
+  const [customDraft, setCustomDraft] = useFieldDraft("", draftText, onDraftTextChange);
   const [pickedAuthorId, setPickedAuthorId] = useState("");
   const [notice, setNotice] = useState("");
   const customInputRef = useRef<HTMLInputElement>(null);
