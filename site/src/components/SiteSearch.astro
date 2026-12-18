@@ -87,10 +87,13 @@ const filters = archive
 
 <style>
   .search-content { padding-block: 2rem 3rem; }
-  /* Results grow inside this box. It starts at least one screen tall, so the
-     browse links and footer below it start off screen and do not move when
-     results arrive. */
-  .search-main { min-height: 100vh; }
+  /* Results grow inside this box. Once a search starts (data-searching, set by
+     the reader's input, filter change or submit) it is at least one screen tall,
+     so the browse links and footer move with that action and not when results
+     arrive. The archive page searches on load, so it keeps the space from the
+     first render. Clear removes it. */
+  [data-searching] .search-main,
+  [data-archive-search] .search-main { min-height: 100vh; }
   label { display: block; font-weight: 700; margin-bottom: 0.5rem; }
   .search-controls { display: flex; gap: 0.75rem; }
   input, select {

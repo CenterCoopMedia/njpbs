@@ -226,8 +226,10 @@ describe("progressive public search", () => {
     );
     const { root, input, form, program, genre } = mount();
     await settle();
+    expect(root.hasAttribute("data-searching")).toBe(false);
     input.value = "news";
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(root.hasAttribute("data-searching")).toBe(true);
     await settle();
     program.value = "News: NJ, today";
     genre.value = "News";
@@ -239,6 +241,7 @@ describe("progressive public search", () => {
     expect(root.querySelector("ol")?.textContent).not.toContain("Outside the program");
     form.dispatchEvent(new Event("reset", { cancelable: true }));
     expect([input.value, program.value, genre.value]).toEqual(["", "", ""]);
+    expect(root.hasAttribute("data-searching")).toBe(false);
     expect(root.querySelector("ol")?.textContent).toBe("");
     expect(document.activeElement).toBe(input);
     expect(root.querySelector<HTMLElement>("[data-meaning-status]")!.hidden).toBe(false);
