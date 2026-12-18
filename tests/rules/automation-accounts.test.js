@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import {
-  collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc,
-} from "firebase/firestore";
+import { assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
+import { admitStaff, expectServerOnly, rulesEnvironment, STAFF_TIERS, staffFirestore } from "./staff-fixture.js";
 
 // The rules refuse a session 60 days after auth_time, so fixtures sign in recently.
 const recentAuthTime = Math.floor(Date.now() / 1000) - 3600;
@@ -11,32 +9,20 @@ const recentAuthTime = Math.floor(Date.now() / 1000) - 3600;
 // The marker switches on the automation lock and version rules (#4717). If any client could
 // remove it, an agent account could turn those rules off for itself.
 let environment;
-const roles = ["staff", "editor", "admin", "super_admin", "agent"];
+const markerPaths = ["cmsAutomationAccounts/agent"];
 beforeAll(async () => {
-  if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Use the real Firestore rules emulator.");
-  environment = await initializeTestEnvironment({ projectId: "demo-automation-rules", firestore: {
-    host: "127.0.0.1", port: Number(process.env.FIRESTORE_EMULATOR_HOST.split(":").at(-1)),
-    rules: readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8"),
-  } });
+  environment = await rulesEnvironment("demo-automation-rules");
   await environment.withSecurityRulesDisabled(async context => {
-    await setDoc(doc(context.firestore(), "cmsAutomationAccounts", "agent"), { label: "Synthetic agent" });
-    for (const role of roles) {
-      await setDoc(doc(context.firestore(), "users", role), {
-        role: role === "agent" ? "editor" : role, active: true, tokensValidAfter: 0,
-      });
-    }
+    await setDoc(doc(context.firestore(), markerPaths[0]), { label: "Synthetic agent" });
+    await admitStaff(context.firestore(), { ...Object.fromEntries(STAFF_TIERS.map(tier => [tier, tier])), agent: "editor" });
   });
 }, 20_000);
 afterAll(async () => environment?.cleanup());
-it.each(["anonymous", ...roles])("refuses every direct automation marker read and write for %s", async role => {
-  const database = role === "anonymous" ? environment.unauthenticatedContext().firestore()
-    : environment.authenticatedContext(role, { auth_time: recentAuthTime, email_verified: true }).firestore();
-  const marker = doc(database, "cmsAutomationAccounts", "agent");
-  await assertFails(getDoc(marker));
-  await assertFails(getDocs(collection(database, "cmsAutomationAccounts")));
-  await assertFails(updateDoc(marker, { label: "changed" }));
-  await assertFails(deleteDoc(marker));
-  await assertFails(setDoc(doc(database, "cmsAutomationAccounts", role), { label: "forged" }));
+it("refuses every direct automation marker read and write for anonymous", async () => {
+  await expectServerOnly(environment.unauthenticatedContext().firestore(), markerPaths, { label: "forged" });
+});
+it.each([...STAFF_TIERS, "agent"])("refuses every direct automation marker read and write for an admitted %s", async uid => {
+  await expectServerOnly(await staffFirestore(environment, uid), markerPaths, { label: "forged" });
 });
 
 // A forced takeover replaces a person's live lease, and that lease is what automationWriteRefusal

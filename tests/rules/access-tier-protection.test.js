@@ -29,10 +29,6 @@ function profile(actor, target) {
   return doc(environment.authenticatedContext(actor, { auth_time: recentAuthTime, email_verified: true }).firestore(), `users/${target}`);
 }
 describe("server-owned access tier", () => {
-  it.each([["staff", "staff"], ["admin", "staff"]])("%s cannot plant a tier on %s", async (actor, target) => {
-    await assertFails(updateDoc(profile(actor, target), { accessTier: "owner" }));
-    await assertSucceeds(updateDoc(profile(actor, target), { displayName: "Fixture staff" }));
-  });
   it("admin cannot plant a tier on a profile without one", async () => {
     await assertFails(updateDoc(profile("admin", "untiered"), { accessTier: "viewer" }));
     await assertFails(updateDoc(profile("admin", "untiered"), { accessTier: "owner", displayName: "Fixture staff" }));

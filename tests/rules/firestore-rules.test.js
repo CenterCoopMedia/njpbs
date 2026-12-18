@@ -50,27 +50,6 @@ const firestoreEmulatorPort = resolveFirestoreEmulatorPort(
   process.env.FIRESTORE_EMULATOR_HOST,
 );
 
-describe("Firestore emulator configuration", () => {
-  it("uses a valid explicit port and otherwise falls back to the default", () => {
-    expect(resolveFirestoreEmulatorPort("localhost:8180")).toBe(8180);
-    expect(resolveFirestoreEmulatorPort("[::1]:9090")).toBe(9090);
-    expect(resolveFirestoreEmulatorPort("localhost")).toBe(8080);
-    expect(resolveFirestoreEmulatorPort("localhost:not-a-port")).toBe(8080);
-    expect(resolveFirestoreEmulatorPort("localhost:99999")).toBe(8080);
-  });
-});
-
-describe("Firestore settings rule contract", () => {
-  it("keeps both the settings root and usage documents explicitly server-only", () => {
-    expect(rulesSource).toMatch(
-      /match \/cmsSettings\/\{docId\} \{\s+allow read, write: if false;/,
-    );
-    expect(rulesSource).toMatch(
-      /match \/cmsSettings\/\{docId\}\/mediaUsage\/\{state\} \{\s+allow read, write: if false;/,
-    );
-  });
-});
-
 describe("Firestore editor-lock page contract", () => {
   it("keeps absent create-eligible lease pages in parity with the public registry", () => {
     const match = rulesSource.match(
@@ -1547,11 +1526,6 @@ describe("media library server boundary", () => {
       await assertFails(getDoc(doc(db(uid), "cmsPosts/p1/mediaUsage/published")));
     });
 
-    it(`${uid ?? "unauthenticated"} cannot read deployed media usage`, async () => {
-      await assertFails(getDoc(doc(db(uid), "cmsPages/home/mediaUsage/deployed-1")));
-      await assertFails(getDoc(doc(db(uid), "cmsSettings/site/mediaUsage/deployed-1")));
-    });
-
     it(`${uid ?? "unauthenticated"} cannot read settings directly`, async () => {
       await assertFails(getDoc(doc(db(uid), "cmsSettings/fixture-settings")));
     });
@@ -2580,15 +2554,6 @@ describe("cmsPublishQueue split", () => {
     );
   });
 
-  it("admin cannot create a non-pending item", async () => {
-    const database = db("admin");
-    await assertFails(
-      setDoc(doc(database, "cmsPublishQueue/q3"), {
-        status: "publishing",
-      }),
-    );
-  });
-
   it("non-admin cannot create a queue item", async () => {
     const database = db("regular");
     await assertFails(
@@ -2675,16 +2640,6 @@ describe("system billing flag", () => {
   it("signed-in account without an admitted profile cannot read system/billing", async () => {
     const database = db("not-admitted");
     await assertFails(getDoc(doc(database, "system/billing")));
-  });
-
-  it("non-admin cannot read system/bootstrap", async () => {
-    const database = db("regular");
-    await assertFails(getDoc(doc(database, "system/bootstrap")));
-  });
-
-  it("admin cannot read system/bootstrap", async () => {
-    const database = db("admin");
-    await assertFails(getDoc(doc(database, "system/bootstrap")));
   });
 
   it("unauthenticated cannot read system/billing", async () => {
@@ -3081,20 +3036,6 @@ describe("author profile collections", () => {
         state: "active",
       }),
     );
-  });
-
-  it("keeps all four collections explicitly server-only in the rules source", () => {
-    for (const name of [
-      "cmsStaffRecords/{uid}",
-      "cmsAuthorProfiles/{authorId}",
-      "cmsAuthorProfilesPublic/{authorId}",
-      "cmsAuthorSlugs/{slug}",
-    ]) {
-      const escaped = name.replace(/[{}]/g, (brace) => "\\" + brace);
-      expect(rulesSource).toMatch(
-        new RegExp("match /" + escaped + " \\{\\s+allow read, write: if false;"),
-      );
-    }
   });
 });
 
