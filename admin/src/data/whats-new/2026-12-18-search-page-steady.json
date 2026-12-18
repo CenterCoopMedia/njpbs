@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "The reader site's search page no longer jumps while it loads",
+  "body": "On a slow connection, the search page on njpbs.org moved its search box, filters and browse links down the screen as it loaded, and again when results arrived. The search box, filters and status lines now hold their places from the first moment, and results fill space that is already set aside for them. On a computer screen, the Browse NJ PBS links now start just below the first screen, under the results area.",
+  "prs": []
+}

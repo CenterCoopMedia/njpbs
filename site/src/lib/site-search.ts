@@ -309,8 +309,6 @@ export function mountSiteSearch(root: HTMLElement): void {
     input.focus();
   });
   more.addEventListener("click", () => void search(list.children.length + pageSize));
-  root.querySelector<HTMLElement>("[data-search-fallback]")!.hidden = true;
-  form.hidden = false;
   if (filterGroup) {
     void loadIndex()
       .then((index) => index.filters())
