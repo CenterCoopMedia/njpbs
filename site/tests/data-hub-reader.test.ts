@@ -359,6 +359,7 @@ describe("Data Hub reader and downloads", () => {
     expect(svg.textContent).toContain("2026");
     const [header, ...rows] = await csv("housingpermits");
     expect(header).toContain("housing_units_2026");
+    expect(header).toContain("housing_units_2025");
     expect(rows).toHaveLength(10);
     expect(rows[8].slice(0, 3)).toEqual(["2026-09", "1990", "2476"]);
     expect(rows[9].slice(0, 3)).toEqual(["JAN_SEP_TOTAL", "22517", "23695"]);
@@ -406,6 +407,7 @@ describe("Data Hub reader and downloads", () => {
     expect(card.querySelectorAll(".history-plot .history-svg--desktop g title")).toHaveLength(10);
     const [header, ...rows] = await csv("precipitation");
     expect(header).toContain("precip_2025_in");
+    expect(header).toContain("normal_1991_2020_in");
     expect(rows).toHaveLength(11);
     expect(rows[8].slice(0, 5)).toEqual(["2026-09", "5.77", "2.65", "4.16", "1.61"]);
     expect(rows[9].slice(0, 5)).toEqual(["2026-10", "2.69", "3.45", "4.19", "-1.5"]);
@@ -1522,19 +1524,5 @@ describe("Data Hub reader and downloads", () => {
           ].join(" "),
       ),
     ).toBe(true);
-  });
-
-  it("exports both monthly comparison series and their reconciled totals", async () => {
-    const { csv } = mount();
-    const [precipHeader, ...precip] = await csv("precipitation");
-    expect(precipHeader).toContain("precip_2025_in");
-    expect(precipHeader).toContain("normal_1991_2020_in");
-    expect(precip).toHaveLength(11);
-    expect(precip[9].slice(0, 5)).toEqual(["2026-10", "2.69", "3.45", "4.19", "-1.5"]);
-    expect(precip.at(-1)!.slice(0, 5)).toEqual(["JAN_OCT_TOTAL", "36.98", "33.81", "39.93", "-2.95"]);
-    const [housingHeader, ...housing] = await csv("housingpermits");
-    expect(housingHeader).toContain("housing_units_2025");
-    expect(housing).toHaveLength(10);
-    expect(housing.at(-1)!.slice(0, 3)).toEqual(["JAN_SEP_TOTAL", "22517", "23695"]);
   });
 });

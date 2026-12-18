@@ -38,7 +38,7 @@ let cwd: string, baseline: string, original: Awaited<ReturnType<typeof fingerpri
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
 const content = (path: string) => git("show", `${baseline}:${path}`);
-function commit(path: string, source: string) {
+function commitAll(edits: Record<string, string>) {
   const env = {
     ...process.env,
     GIT_INDEX_FILE: join(cwd, "test-index"),
@@ -50,11 +50,14 @@ function commit(path: string, source: string) {
   const command = (args: string[], input?: string) =>
     execFileSync("git", args, { cwd, env, input, encoding: "utf8" }).trim();
   command(["read-tree", baseline]);
-  const blob = command(["hash-object", "-w", "--stdin"], source);
-  command(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`]);
+  for (const [path, source] of Object.entries(edits)) {
+    const blob = command(["hash-object", "-w", "--stdin"], source);
+    command(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`]);
+  }
   const tree = command(["write-tree"]);
   return command(["commit-tree", tree, "-p", baseline], "fixture\n");
 }
+const commit = (path: string, source: string) => commitAll({ [path]: source });
 const graph = (sha: string) => fingerprintRendererGraph(sha, { cwd, parserRequire });
 beforeAll(async () => {
   cwd = mkdtempSync(join(tmpdir(), "cms-renderer-graph-"));
@@ -70,13 +73,18 @@ afterAll(() => {
 });
 
 describe("committed renderer inputs", () => {
-  it.each(["firestore.rules", "firestore.indexes.json", "storage.rules", "scripts/backfill-media-discovery.mjs"])(
-    "does not replace Preview for an independent policy/repair edit (%s)",
-    async (path) => {
-      expect(original).not.toBeNull();
-      expect((await graph(commit(path, content(path) + "\n ")))?.fingerprint).toBe(original!.fingerprint);
-    },
-  );
+  it("does not replace Preview for independent policy and repair edits", async () => {
+    // One commit edits every file: any of them entering the graph changes the fingerprint.
+    const paths = [
+      "firestore.rules",
+      "firestore.indexes.json",
+      "storage.rules",
+      "scripts/backfill-media-discovery.mjs",
+    ];
+    expect(original).not.toBeNull();
+    const edited = commitAll(Object.fromEntries(paths.map((path) => [path, content(path) + "\n "])));
+    expect((await graph(edited))?.fingerprint).toBe(original!.fingerprint);
+  });
   it.each(["scripts/lib/cms-component-receipt.mjs", "scripts/lib/cms-renderer-graph.mjs"])(
     "keeps a planner edit in the stored fingerprint and out of the source comparison (%s)",
     async (path) => {
