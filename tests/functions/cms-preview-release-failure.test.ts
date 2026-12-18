@@ -108,7 +108,7 @@ describe("Wrangler failure summaries", () => {
       const failure = await result;
       expect(failure.name).toBe("CloudPreviewPlacementError");
       expect(failure.message).toContain("Keep previews paused");
-      expect(failure.message).toContain("run the CMS deploy again");
+      expect(failure.message).toContain("new full CMS staging deploy");
       expect(failure.message).not.toContain("synthetic-token");
       expect(child.kill).toHaveBeenCalledWith("SIGKILL");
       child.emit("close", 0, null);

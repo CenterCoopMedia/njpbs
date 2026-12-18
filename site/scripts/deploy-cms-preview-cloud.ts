@@ -50,7 +50,7 @@ export function releaseCredentials(env: NodeJS.ProcessEnv = process.env) {
 }
 const releaseSecretValues: string[] = [];
 const PLACEMENT_ERROR = /no container instance(?: that can be provided)?|(?:placement|scheduling) (?:failed|error)|unable to (?:place|schedule)|insufficient (?:placement )?capacity/i;
-const STARTUP_RECOVERY = "Keep previews paused; inspect Cloudflare placement and rollout health, then run the CMS deploy again for this commit.";
+const STARTUP_RECOVERY = "Keep previews paused; inspect Cloudflare placement and rollout health, then start a new full CMS staging deploy for this commit.";
 
 export class CloudPreviewPlacementError extends Error {
   constructor() {
