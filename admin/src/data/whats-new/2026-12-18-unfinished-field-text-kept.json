@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "Half-typed dates, tags and credits stay put when you switch screens",
+  "body": "If you start typing a date, a tag or a byline name and then open another part of the editor, the text you typed is still there when you come back. A date that is not finished still has to be completed or cleared before the item saves.",
+  "prs": []
+}

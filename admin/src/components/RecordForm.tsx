@@ -42,6 +42,7 @@ import { defaultValueForField } from "../lib/field-defaults";
 import type { ReadOnlyNotice } from "../lib/editor-save-decisions";
 import { invalidEditorFields } from "../lib/field-validation";
 import { recordsEqual } from "../lib/record-equality";
+import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
 import {
@@ -981,6 +982,14 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     });
   }
 
+  // A control reporting text it shows that its value does not hold, or that it holds none now.
+  // Kept in the live record so the workspace draft carries it through a surface switch (#850).
+  function changeFieldDraft(field: EditorField, text: string | null) {
+    const key = fieldPathKey(field);
+    setRecord((current) => withFieldDraft(current, key, text));
+    if (text !== null) setSaved(false);
+  }
+
   function changeField(field: EditorField, value: unknown) {
     if (isPostTitleOverrideField(kind, field) && typeof value === "string" && !hasExplicitPostTitle(value)) {
       setField(field, "", { removeOptionalOverride: true });
@@ -1330,9 +1339,12 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     options?: { force?: boolean },
     capture?: NonNullable<typeof capturedSave.current>,
   ): EditorSaveOutcome | Promise<EditorSaveOutcome> {
-    const sent = capture?.record ?? recordRef.current;
-    const token = capture?.token ?? (capturedSave.current?.record === sent ? capturedSave.current.token : {});
-    submittedSave.current = { record: sent, token };
+    // The live record, and the content it sends. Unfinished field text stays with the live record
+    // and is never sent, so it is never saved and never becomes the clean point (#850).
+    const source = capture?.record ?? recordRef.current;
+    const sent = withoutFieldDrafts(source);
+    const token = capture?.token ?? (capturedSave.current?.record === source ? capturedSave.current.token : {});
+    submittedSave.current = { record: source, token };
     const outgoing = kind === "page" && pageId === "data-hub" ? { ...sent } : sent;
     if (outgoing !== sent) delete outgoing._dataHubReportingDrafts;
     const outcome = options ? onSave?.(outgoing, options) : onSave?.(outgoing);
@@ -1423,8 +1435,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
               : undefined);
           const sentPostBlocks = Array.isArray(sent.blocks) ? (sent.blocks as AdminBlock[]) : [];
           // An edit composed while the save was in flight is still unsaved now that it has landed,
-          // and so is a field draft that has not converted into the record yet. The workspace draft
-          // holds records only, so a field draft does not survive a surface switch (#850).
+          // and so is a field draft that has not converted into the record yet (#850).
           const editedDuringSave =
             !recordsEqual(recordRef.current, sent) || Object.keys(draftErrorsRef.current).length > 0;
           landed = true;
@@ -2046,6 +2057,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           record={record}
           removeLiveBlog={removeLiveBlog}
           reportDraftError={reportDraftError}
+          changeFieldDraft={changeFieldDraft}
           reportingReveal={reportingReveal}
           reportingTransport={reportingTransport}
           requestVocabulary={() => setTermsRequested(true)}
