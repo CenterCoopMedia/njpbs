@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import guards from "../../functions/lib/frozen-library-publication.js";
 

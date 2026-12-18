@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,6 +40,22 @@ function listedFiles(name, files) {
 }
 const readList = (name) => JSON.parse(readFileSync(join(repoRoot, "tests/functions", name), "utf8"));
 
+// A test file joins the emulator-free unit group when its first line is the
+// unit marker. Every other Functions test file runs with the emulators, so a
+// file without the marker still runs and is never skipped.
+const UNIT_MARKER = "// Functions test group: unit";
+function markedUnitFiles() {
+  const candidates = readdirSync(join(repoRoot, "tests/functions"))
+    .filter((name) => /\.test\.[cm]?[jt]sx?$/.test(name))
+    .map((name) => `tests/functions/${name}`)
+    .concat("admin/tests/functions.test.ts");
+  const files = candidates.filter(
+    (file) => readFileSync(join(repoRoot, file), "utf8").split(/\r?\n/, 1)[0] === UNIT_MARKER,
+  );
+  if (!files.length) throw new Error("No Functions test file starts with the unit marker");
+  return files;
+}
+
 function vitest(extra) {
   const result = spawnSync(process.execPath, [vitestEntry, ...args, ...extra], {
     cwd: repoRoot,
@@ -54,7 +70,7 @@ function vitest(extra) {
 if (group && filters.length && group !== "--emulator") {
   throw new Error(`Run the whole Functions ${group.slice(2)} group without path filters`);
 }
-const unitFiles = group ? listedFiles("unit-files.json", readList("unit-files.json")) : [];
+const unitFiles = group ? markedUnitFiles() : [];
 const functionsList = group ? readList("functions-emulator-files.json") : {};
 const triggerFiles = group ? listedFiles("trigger files", functionsList.triggers) : [];
 const handlerFiles = group ? listedFiles("handler files", functionsList.handlers) : [];

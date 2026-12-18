@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import { PublicWorkerActivationOperatorError } from "../../site/scripts/activate-public-worker-candidate";
 import { publicationTarget } from "../../functions/lib/publication-target";

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createHash } from "node:crypto";
 import { beforeEach, expect, it } from "vitest";
 import sharp from "sharp";

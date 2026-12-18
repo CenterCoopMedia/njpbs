@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import { deploymentPublicationTarget, publicationTarget } from "../../functions/lib/publication-target";
 

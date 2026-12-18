@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import mediaAssetRef from "../../functions/lib/media-asset-ref.js";
 import mediaFavoriteRef from "../../functions/lib/media-favorites.js";

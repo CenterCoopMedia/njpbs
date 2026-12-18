@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";

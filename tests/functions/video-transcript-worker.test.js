@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import nle from '../../functions/lib/video-transcript-nle.js';

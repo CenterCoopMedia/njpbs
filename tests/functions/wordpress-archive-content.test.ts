@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { readFileSync } from "node:fs";
 import { getSchema } from "@tiptap/core";
 import { expect, it } from "vitest";

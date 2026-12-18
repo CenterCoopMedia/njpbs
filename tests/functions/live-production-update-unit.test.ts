@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from 'vitest';
 import { parseLiveCommand, type AgentObservation } from '../../packages/content-core/src/live-production';
 import { simulatorMapping as mapping } from '../../agents/vmix/src/simulator';

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import background from "../../functions/lib/post-background-outputs.js";

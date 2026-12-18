@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import listMediaUsage from "../../functions/list-media-usage.js";
 

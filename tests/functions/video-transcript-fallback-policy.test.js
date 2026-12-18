@@ -1,3 +1,4 @@
+// Functions test group: unit
 "use strict";
 
 import { it as test } from "vitest";

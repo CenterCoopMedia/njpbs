@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import { functionsInventoryIdentity } from "../../scripts/lib/cms-component-receipt.mjs";
 import consumers from "../../functions/lib/public-release-installed-consumers.js";

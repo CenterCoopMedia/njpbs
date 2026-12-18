@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

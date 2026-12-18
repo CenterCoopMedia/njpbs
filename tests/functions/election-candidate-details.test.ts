@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { ELECTION_CANDIDATE_DETAILS } from "../../packages/content-core/src/election-candidate-details";

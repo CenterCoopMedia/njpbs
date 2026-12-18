@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { test } from 'vitest';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);

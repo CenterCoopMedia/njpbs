@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect } from 'vitest';
 import crypto from 'node:crypto';
 import core from '../../functions/lib/video-transcription-credentials.js';

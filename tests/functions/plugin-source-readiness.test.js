@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import readiness from "../../functions/lib/plugin-source-readiness.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";

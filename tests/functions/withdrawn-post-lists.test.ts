@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { gzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

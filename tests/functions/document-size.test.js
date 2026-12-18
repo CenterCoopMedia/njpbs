@@ -1,3 +1,4 @@
+// Functions test group: unit
 // The size accounting behind the save boundary's 413 (#531). These pin the
 // estimator to Firestore's documented storage-size table rather than to a
 // JSON.stringify approximation, because the two disagree in both directions: a

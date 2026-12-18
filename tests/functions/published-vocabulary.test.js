@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import listContent from "../../functions/list-content.js";
 import vocabulary from "../../functions/lib/read-published-vocabulary.js";

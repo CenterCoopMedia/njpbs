@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it, vi } from "vitest";
 import content from "../../functions/public-content.js";
 import cache from "../../functions/lib/public-decision-cache.js";

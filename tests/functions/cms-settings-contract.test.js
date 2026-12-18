@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import settingsContract from "../../functions/lib/cms-settings-contract.js";
 import settingsHandlers from "../../functions/settings.js";

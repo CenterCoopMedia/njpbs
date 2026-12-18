@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import contractPkg from "../../functions/lib/content-document-contract.js";
 import previewSnapshotPkg from "../../functions/lib/preview-snapshot.js";

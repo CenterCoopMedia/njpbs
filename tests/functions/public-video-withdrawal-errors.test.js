@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import withdrawal from "../../functions/lib/public-video-withdrawal.js";
 

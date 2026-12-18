@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import evidence from "../../functions/lib/public-deployment-cloudflare.js";
 

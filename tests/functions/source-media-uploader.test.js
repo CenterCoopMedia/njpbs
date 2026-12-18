@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import uploader from "../../functions/lib/source-media-uploader.js";
 import contract from "../../functions/lib/source-media-contract.js";

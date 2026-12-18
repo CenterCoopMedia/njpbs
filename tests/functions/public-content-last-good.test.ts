@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { createPublicContentLastGood, reportLastGoodRetentionFailure } from "../../workers/src/public-content-last-good";

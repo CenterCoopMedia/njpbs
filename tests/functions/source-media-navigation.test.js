@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import sourceMedia from "../../functions/source-media.js";

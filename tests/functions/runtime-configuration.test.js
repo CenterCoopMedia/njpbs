@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { generateKeyPairSync, verify } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

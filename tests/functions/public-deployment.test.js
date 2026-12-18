@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
 import deployment from "../../functions/lib/public-deployment.js";

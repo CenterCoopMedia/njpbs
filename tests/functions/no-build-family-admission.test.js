@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import familyAdmission from "../../functions/lib/no-build-family-admission.js";
 import pilotAdmission from "../../functions/lib/no-build-post-admission.js";

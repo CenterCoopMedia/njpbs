@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import freshness from "../../functions/lib/public-release-freshness.js";
 import settings from "../../functions/lib/cms-settings-contract.js";

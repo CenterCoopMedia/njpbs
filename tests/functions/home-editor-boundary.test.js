@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import boundary from "../../functions/lib/home-editor-boundary.js";
 

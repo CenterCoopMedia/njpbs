@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';

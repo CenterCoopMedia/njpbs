@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fakeFirestore } from "../helpers/master-cleanup-firestore.js";

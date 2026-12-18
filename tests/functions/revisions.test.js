@@ -1,3 +1,4 @@
+// Functions test group: unit
 // Capability-aware revision reads for pages and posts (#913).
 // The endpoint owns both the current-record authorization check and every
 // cmsVersionHistory read. Query fakes keep pagination and response shaping

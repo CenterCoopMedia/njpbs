@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from 'vitest';
 import wave from '../../functions/lib/wave-audio.js';
 import media from '../../functions/media.js';

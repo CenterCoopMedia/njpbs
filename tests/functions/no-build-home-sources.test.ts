@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect, vi } from 'vitest';
 import binding from '../../functions/video-transcript-byok-runner.js';
 import config from '../../functions/lib/video-transcription-config.js';

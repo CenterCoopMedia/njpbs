@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import contract from "../../functions/lib/no-build-record-contract.js";
 import snapshots from "../../functions/lib/publish-snapshot.js";

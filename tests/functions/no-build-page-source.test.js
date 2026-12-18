@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import fixture from "../../site/tests/fixtures/home-composition-v1.json";
 import snapshots from "../../functions/lib/publish-snapshot.js";

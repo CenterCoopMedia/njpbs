@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createNoBuildPageWorker } from "../../workers/src/no-build-page-worker";

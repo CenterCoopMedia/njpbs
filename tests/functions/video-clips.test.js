@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import clips from "../../functions/video-clips.js";

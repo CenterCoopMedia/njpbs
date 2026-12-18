@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AP_PUBLIC_RESULTS_URL, ELECTION_SHEET_COLUMNS, electionApCache, electionApInitialUrl, electionStatusKey, normalizeApResults,

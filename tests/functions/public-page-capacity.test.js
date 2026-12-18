@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 

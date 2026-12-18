@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import pluginIcon from "../../functions/lib/plugin-icon.js";

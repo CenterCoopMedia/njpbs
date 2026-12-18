@@ -1,3 +1,4 @@
+// Functions test group: unit
 // The write-path authorization decision (#529). These cases are the contract the
 // save endpoint relies on, kept here rather than only in the endpoint's own suite
 // because the decision is pure: it needs no emulator, no document, and no

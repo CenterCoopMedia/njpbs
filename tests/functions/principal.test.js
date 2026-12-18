@@ -1,3 +1,4 @@
+// Functions test group: unit
 // The stored user document is the only source of authority (#529), so what this
 // resolver reads and what it declines to read is the whole trust boundary.
 // admin/tests/principal-parity.test.ts separately pins it to the browser copy.

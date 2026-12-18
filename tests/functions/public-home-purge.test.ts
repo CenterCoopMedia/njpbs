@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, it } from "vitest";

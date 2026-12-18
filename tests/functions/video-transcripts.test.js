@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect } from 'vitest';
 import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';

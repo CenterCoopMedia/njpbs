@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import refusal from "../../functions/lib/build-free-refusal.js";
 import { SECTION_BLOCK_CATALOG } from "../../functions/lib/editor-section-contract.js";

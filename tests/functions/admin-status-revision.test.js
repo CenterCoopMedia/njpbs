@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import adminStatus from "../../functions/lib/admin-status-revision.js";
 

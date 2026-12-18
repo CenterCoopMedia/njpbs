@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import publishBuildState from "../../functions/lib/publish-build-state.js";
 import homeOwner from "../../functions/lib/no-build-home-ownership.js";

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import searchTokens from "../../functions/lib/source-media-search-tokens.js";
 

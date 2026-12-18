@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import pairs from "../../functions/lib/public-release-pair.js";
 import legacy from "../../functions/lib/public-deployment.js";

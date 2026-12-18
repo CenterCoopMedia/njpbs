@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 // functions.ts imports firebaseConfig to derive the emulator base URL. Mock the module so

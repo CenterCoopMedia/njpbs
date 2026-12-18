@@ -1,3 +1,4 @@
+// Functions test group: unit
 // Staff sign-in evidence (#205).
 //
 // A sign-in is the one privileged event with no content write to ride along

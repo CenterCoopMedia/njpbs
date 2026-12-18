@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import live from "../../functions/published-post-reader.js";
 import legacy from "../fixtures/published-chrome-legacy.cjs";

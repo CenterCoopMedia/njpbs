@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import progress from "../../functions/lib/bug-report-progress.js";
 import contract from "../../functions/lib/bug-report-contract.js";

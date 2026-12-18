@@ -1,3 +1,4 @@
+// Functions test group: unit
 // Read-time resolution of the activity stream's raw identifiers (#1038).
 //
 // The audit rows themselves are append-only compliance evidence and are never

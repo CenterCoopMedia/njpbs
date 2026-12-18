@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { join } from "node:path";

@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect } from "vitest";
 import runner from "../../functions/lib/video-transcript-byok-runner.js";
 import jobs from "../../functions/lib/video-transcript-byok-job.js";

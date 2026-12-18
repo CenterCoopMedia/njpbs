@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import activationModule from
   "../../functions/lib/public-worker-activation.js";

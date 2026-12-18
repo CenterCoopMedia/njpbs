@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, it, expect } from 'vitest';
 import contract from '../../functions/lib/video-transcript-contract.js';
 import { Readable } from 'node:stream';

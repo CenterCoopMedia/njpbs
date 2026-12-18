@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import executor from "../../functions/lib/media-purge-executor.js";
 import storageModule from "../../functions/lib/media-purge-storage.js";

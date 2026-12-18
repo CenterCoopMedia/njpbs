@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it } from "vitest";
 import snapshots from "../../functions/lib/preview-snapshot.js";
 import targets from "../../functions/lib/preview-target.js";

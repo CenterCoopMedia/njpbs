@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import { createDonationHealthHandler } from "../../functions/lib/pbs/donation-health.js";
 import { donateUrl } from "../../packages/content-core/src/launch-fallback.ts";
