@@ -175,8 +175,8 @@ Then apply:
 sh -c "$SEED_WRITER_COMMAND" | $SEED import $PAIR --manifest "$MANIFEST" --plan "$STATE/plan.json" --apply | tee -a "$STATE/apply.json"
 ```
 
-After a first import, run the dev CMS deploy with `migrations` set to
-`page-seed-media` and confirm its log reports 12 page seed media records
+After a first import, run the dev CMS deploy (its `seed` step runs the page
+seed media backfill) and confirm its log reports 12 page seed media records
 created or verified. Then run the dry run and apply again: import skips page
 seed records the backfill has not made, so only this second pass carries a
 production page seed image credit onto them (`credited` in its output lists
@@ -220,8 +220,7 @@ dev storage. Strict HTTPS host/path/type/size/redirect gates and real HEAD/GET
 byte counts apply. Optional local hashed copy receipts never upload or rewrite
 URLs. The refresh skips the page seed images (`PAGE_SEED_MEDIA` in
 `scripts/backfill-page-seed-media.mjs`); the CMS deploy's page seed backfill
-writes them, and the step runs only when Functions change or `migrations`
-names `page-seed-media`. Dev keeps the backfill's alt text suggestion for them;
+writes them in its `seed` step on every run. Dev keeps the backfill's alt text suggestion for them;
 pages render their blocks' own alt text.
 
 The first full import requires absent deployment and preview pointers and
