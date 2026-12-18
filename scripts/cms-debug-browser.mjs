@@ -13,7 +13,16 @@ const CREDENTIAL_FD = 3;
 const APP_CHECK_DEBUG_TOKEN_FD = 4;
 const ACCESS_CREDENTIAL_FD = 5;
 const PRODUCTION_ADMIN_ORIGIN = "https://admin.njpbs.org";
-const PRODUCTION_PUBLIC_ORIGINS = new Set(["https://njpbs.org", "https://www.njpbs.org"]);
+// No development Access origin may name one of these production hosts.
+const PRODUCTION_ORIGINS = new Set([
+  PRODUCTION_ADMIN_ORIGIN,
+  "https://njpbs.org",
+  "https://www.njpbs.org",
+  "https://media.njpbs.org",
+]);
+// Optional development origins that also get the Access headers. Without one, its requests
+// go to the Access login: public status reads in Admin (#1152), Media library images (#619).
+const OPTIONAL_ACCESS_ORIGINS = ["CMS_DEV_PUBLIC_ORIGIN", "CMS_DEV_MEDIA_ORIGIN"];
 // Firebase App Check debug tokens are version 4 UUIDs.
 const APP_CHECK_DEBUG_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MINIMUM_BROWSER_VERSION = "156.0.8078.73";
@@ -24,36 +33,28 @@ const BROWSER_SAFETY_ERRORS = [
 ];
 
 // CMS_DEBUG_BROWSER_TARGET selects the Admin origin. Production is the default. Development
-// reads CMS_DEV_ADMIN_ORIGIN, and CMS_DEV_PUBLIC_ORIGIN when set, through the dev configuration
-// check. Its Cloudflare Access service token reaches those origins only: Admin, and the public site
-// whose publication status Admin reads (#1152). Every origin below comes from this one record.
+// reads CMS_DEV_ADMIN_ORIGIN, and each optional origin above that is set, through the dev
+// configuration check. Its Cloudflare Access service token reaches those origins only, and never
+// a production host. Every origin below comes from this one record.
 export async function resolveBrowserTarget(env = process.env) {
   // config-input: CMS_DEBUG_BROWSER_TARGET
   const target = env.CMS_DEBUG_BROWSER_TARGET || "production";
   if (target === "production")
     return { target, adminOrigin: PRODUCTION_ADMIN_ORIGIN, accessOrigins: [], access: false };
   if (target !== "development") throw new Error("invalid_target");
-  let adminOrigin;
-  let publicOrigin;
+  let values;
   try {
     // Loaded here: production runs and sparse checkouts do not need the dev configuration.
     const { developmentValues } = await import("./render-development-config.mjs");
-    ({ CMS_DEV_ADMIN_ORIGIN: adminOrigin } = developmentValues(env, { only: ["CMS_DEV_ADMIN_ORIGIN"] }));
-    // Optional: without it, Admin's public status reads go to the Access login, as before #1152.
-    // config-input: CMS_DEV_PUBLIC_ORIGIN
-    if (env.CMS_DEV_PUBLIC_ORIGIN)
-      ({ CMS_DEV_PUBLIC_ORIGIN: publicOrigin } = developmentValues(env, { only: ["CMS_DEV_PUBLIC_ORIGIN"] }));
+    // config-input: CMS_DEV_PUBLIC_ORIGIN, CMS_DEV_MEDIA_ORIGIN
+    const only = ["CMS_DEV_ADMIN_ORIGIN", ...OPTIONAL_ACCESS_ORIGINS.filter((name) => env[name])];
+    values = developmentValues(env, { only });
   } catch {
     throw new Error("invalid_target");
   }
-  if (adminOrigin === PRODUCTION_ADMIN_ORIGIN || PRODUCTION_PUBLIC_ORIGINS.has(publicOrigin))
-    throw new Error("invalid_target");
-  return {
-    target,
-    adminOrigin,
-    accessOrigins: publicOrigin ? [adminOrigin, publicOrigin] : [adminOrigin],
-    access: true,
-  };
+  const accessOrigins = Object.values(values);
+  if (accessOrigins.some((origin) => PRODUCTION_ORIGINS.has(origin))) throw new Error("invalid_target");
+  return { target, adminOrigin: values.CMS_DEV_ADMIN_ORIGIN, accessOrigins, access: true };
 }
 
 export const LAUNCH_OPTIONS = {
