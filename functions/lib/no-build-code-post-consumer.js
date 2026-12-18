@@ -9,6 +9,7 @@ const { pagePublicationTarget } = require("./no-build-page-target");
 const { readNoBuildPostOwner } = require("./no-build-post-ownership");
 const { digest } = require("./no-build-page-ownership");
 const { joinedRecordIds } = require("./joined-records");
+const { relatedPostIds } = require("./related-posts");
 const { publiclyVisible } = require("./public-video-references");
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
 const { createPageCurrentCodeContextReader } = require("./no-build-page-schedule-reader");
@@ -40,7 +41,7 @@ async function codeAuthority({ firestore, transaction, rendererSha, code }) {
   return { pointer, manifest: stored };
 }
 
-/** Immutable Posts with joined cards or global CTA settings need this adapter. Dynamic
+/** Immutable Posts with joined cards, related links or global CTA settings need this adapter. Dynamic
  * Post owners retain their existing publication and withdrawal reader. */
 async function selectCodePost({ firestore, transaction, path }) {
   const slug = typeof path === "string" && postSlugForPath(path);
@@ -54,7 +55,10 @@ async function selectCodePost({ firestore, transaction, path }) {
   if (rows.size > 1) refuse();
   const row = [...rows.values()][0];
   if (!row) return null;
-  if (!joinedRecordIds(row.data().published?.blocks).length) {
+  if (
+    !joinedRecordIds(row.data().published?.blocks).length &&
+    !relatedPostIds(row.data().published?.metadata?.relatedPostIds).length
+  ) {
     const alternateId = alternatePostId(row.id, row.data().published?.metadata);
     const [ctas, alternate] = await transaction.getAll(
       firestore.doc("cmsSettings/story-ctas"),

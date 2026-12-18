@@ -3,7 +3,8 @@ import { contentLink } from "../../../packages/content-core/src/content-link";
 import { cmsRoutedContentEnabled } from "./build-target";
 import { isSpanishPostSlug, isSpotlightPostRoute } from "./public-content-routes";
 import { resolvePublicCreditLinks } from "./public-author-links";
-import { relatedPostIds, type RelatedPostLink } from "../../../packages/content-core/src/related-posts";
+import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts";
+import { liveRelatedLinks } from "./related-links";
 
 type PostEntry = CollectionEntry<"cmsPosts">;
 export type PublicPostProps =
@@ -41,13 +42,7 @@ export async function postStaticPaths(locale: "en" | "es", section: "posts" | "n
     const alternate = post.editionOf ? originalById.get(post.editionOf) : editionsByOriginal.get(post.postId);
     const alternatePath = alternate && !contentLink(alternate, alternate.path).external ? alternate.path : undefined;
     const credits = resolvePublicCreditLinks(post.credits, publicAuthors);
-    // The collection holds only live Posts, so an unpublished target has no entry.
-    const relatedLinks = relatedPostIds(post.relatedPostIds).flatMap((id) => {
-      const related = id === post.postId ? undefined : postById.get(id);
-      return related && !contentLink(related, related.path).external
-        ? [{ title: related.title, path: related.path }]
-        : [];
-    });
+    const relatedLinks = liveRelatedLinks(post, postById);
     const param = (slug: string) => (spanish ? slug.slice(3) : slug);
     const home = isSpotlightPostRoute(post) ? "njspotlight" : "posts";
     if (home !== section) {

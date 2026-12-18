@@ -133,6 +133,21 @@ it.each([true, false])("refreshes a static story with global end rules, includin
   expect(decision.published.settings.find((setting: any) => setting.id === "story-ctas").published.values.rules[0].enabled).toBe(enabled);
 });
 
+it("refreshes a static story whose only request-time input is its related links", async () => {
+  const document = post(); document.published.blocks.pop();
+  document.published.metadata.relatedPostIds = ["related-one"];
+  const read = await fixture(document);
+  const related: any = structuredClone(postFixture.document);
+  Object.assign(related.published.metadata, { slug: "related-one", title: "Related story" });
+  await db.doc("cmsPosts/related-one").set(related);
+  const decision = await read();
+  expect(decision.kind).toBe("code-post");
+  expect(decision.published.relatedLinks).toEqual([{ title: "Related story", path: "/posts/related-one/" }]);
+  await db.doc("cmsPosts/related-one").update({ publiclyVisible: false });
+  expect((await read()).published).not.toHaveProperty("relatedLinks");
+  await db.doc("cmsPosts/related-one").delete();
+});
+
 it("refreshes a CTA-only newsletter reference after approval and withdrawal", async () => {
   const document = post(); document.published.blocks.pop();
   const read = await fixture(document);

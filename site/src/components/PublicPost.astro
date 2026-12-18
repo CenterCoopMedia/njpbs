@@ -17,6 +17,7 @@ import { containsVideo } from "../../../packages/content-core/src/video-block";
 import { isSpanishPostSlug } from "../lib/public-content-routes";
 import { resolveNjDecidesSocialImage } from "../lib/nj-decides-social-images";
 import type { PublicPostProps } from "../lib/post-static-paths";
+import { liveRelatedLinks } from "../lib/related-links";
 
 type Props = PublicPostProps;
 
@@ -40,7 +41,14 @@ const props: Props =
         credits: resolvePublicCreditLinks(renderPost.credits, renderContext.content.authors),
         ...(renderContext.content.kind === "public-post-shadow"
           ? { alternatePath: renderContext.content.alternatePath, relatedLinks: renderContext.content.relatedLinks }
-          : {}),
+          : renderContext.content.kind === "private-preview"
+            ? {
+                relatedLinks: liveRelatedLinks(
+                  renderPost,
+                  new Map(renderContext.content.posts.map((post) => [post.postId, post])),
+                ),
+              }
+            : {}),
       }
     : (Astro.props as Props);
 const index = "index" in props;

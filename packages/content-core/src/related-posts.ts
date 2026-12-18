@@ -51,7 +51,6 @@ export function isRelatedPostLinks(value: unknown): value is RelatedPostLink[] {
         Object.keys(link).length === 2 &&
         typeof link.title === "string" &&
         link.title.trim() !== "" &&
-        link.title.length <= 300 &&
         typeof link.path === "string" &&
         postSlugForPath(link.path) !== undefined,
     ) &&
