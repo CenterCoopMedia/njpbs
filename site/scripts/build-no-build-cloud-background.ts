@@ -129,6 +129,8 @@ export async function buildNoBuildCloudBackground(
         `/background/${file}`,
       );
     }
+    // Verified derivatives keyed by sealed image digests; the renderer adds new ones.
+    args.push("--bind-try", path.join(input.retainedInputDirectory, "derivatives"), "/background/derivatives");
     // Astro and Vite caches are ephemeral; source and dependencies remain read-only.
     args.push(
       "--tmpfs",
