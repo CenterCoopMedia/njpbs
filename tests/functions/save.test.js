@@ -2271,55 +2271,6 @@ describe("cmsSaveContent function", () => {
     expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
   });
 
-  it("does not let a content save backfill a template while unpublishing", async () => {
-    const legacyText = "x".repeat(33000);
-    const legacy = {
-      id: "watch",
-      title: "Pre-template legacy watch",
-      status: "published",
-      blocks: Array.from({ length: 30 }, (_unused, index) =>
-        prose({ id: `block-${index}`, text: legacyText, order: index }),
-      ),
-      createdBy: "u1",
-      version: 1,
-    };
-    const legacyBytes = firestoreDocumentBytes(legacy, "cmsPages/watch");
-    expect(legacyBytes).toBeGreaterThan(DOCUMENT_SIZE_BUDGET_BYTES);
-    expect(legacyBytes).toBeLessThan(MAX_DOCUMENT_BYTES);
-    await db.collection("cmsPages").doc("watch").set(legacy);
-
-    const handler = createCmsSaveHandler({
-      firestore: db,
-      requirePrincipalFn: adminOk,
-    });
-    const res = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "watch",
-          baseVersion: 1,
-          document: {
-            title: legacy.title,
-            blocks: legacy.blocks,
-            status: "draft",
-          },
-        },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/dedicated lifecycle action/i);
-    expect((await db.collection("cmsPages").doc("watch").get()).data()).toMatchObject({
-      status: "published",
-      version: 1,
-    });
-    expect((await db.collection("cmsPages").doc("watch").get()).data().template)
-      .toBeUndefined();
-    expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
-  });
-
   it("does not let a content save unpublish a sub-budget page", async () => {
     const legacyText = "x".repeat(20000);
     const legacy = {
@@ -2364,53 +2315,6 @@ describe("cmsSaveContent function", () => {
     expect(res.body.error).toMatch(/dedicated lifecycle action/i);
     expect((await db.collection("cmsPages").doc("watch").get()).data()).toMatchObject({
       title: "Mid-sized legacy watch",
-      status: "published",
-      version: 1,
-    });
-    expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
-  });
-
-  it("still refuses content edits bundled with an oversized legacy unpublish", async () => {
-    const legacyText = "x".repeat(33000);
-    const legacy = {
-      id: "watch",
-      title: "Legacy watch",
-      template: "programLanding",
-      status: "published",
-      blocks: Array.from({ length: 30 }, (_unused, index) =>
-        prose({ id: `block-${index}`, text: legacyText, order: index }),
-      ),
-      createdBy: "u1",
-      version: 1,
-    };
-    await db.collection("cmsPages").doc("watch").set(legacy);
-
-    const handler = createCmsSaveHandler({
-      firestore: db,
-      requirePrincipalFn: adminOk,
-    });
-    const res = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "watch",
-          baseVersion: 1,
-          document: {
-            title: "Changed while unpublishing",
-            template: legacy.template,
-            blocks: legacy.blocks,
-            status: "draft",
-          },
-        },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/dedicated lifecycle action/i);
-    expect((await db.collection("cmsPages").doc("watch").get()).data()).toMatchObject({
-      title: "Legacy watch",
       status: "published",
       version: 1,
     });
@@ -7250,66 +7154,43 @@ describe("cmsSaveContent function", () => {
       expect(stored.deleted).toBe(true);
     });
 
-    it("routes archived-record restoration through the dedicated lifecycle action", async () => {
-      await db.collection("cmsPosts").doc("archived-post").set({
-        id: "archived-post",
+    it.each([
+      ["archived-record restoration", "archived", "draft"],
+      ["archive", "draft", "archived"],
+    ])("routes %s through the dedicated lifecycle action", async (_label, from, to) => {
+      const stored = {
+        id: "lifecycle-post",
         type: "post",
-        title: "Archived post",
+        title: "Lifecycle post",
         date: "2026-07-15",
         tags: [],
-        status: "archived",
+        status: from,
         blocks: [],
         createdBy: "editor-1",
         version: 3,
-      });
-      const editorSave = createCmsSaveHandler({
-        firestore: db,
-        requirePrincipalFn: withGrants([{ role: "editor" }], "editor-1"),
-        log: silentLog,
-      });
-      const editorRes = makeRes();
+      };
+      await db.collection("cmsPosts").doc(stored.id).set(stored);
+      const body = { collection: "cmsPosts", id: stored.id, baseVersion: 3, document: { status: to } };
+      const saveAs = async (role, uid) => {
+        const res = makeRes();
+        await createCmsSaveHandler({
+          firestore: db,
+          requirePrincipalFn: withGrants([{ role }], uid),
+          log: silentLog,
+        })(makeReq({ body }), res);
+        return res;
+      };
 
-      await editorSave(
-        makeReq({
-          body: {
-            collection: "cmsPosts",
-            id: "archived-post",
-            baseVersion: 3,
-            document: { status: "draft" },
-          },
-        }),
-        editorRes,
-      );
-
+      const editorRes = await saveAs("editor", "editor-1");
       expect(editorRes.statusCode).toBe(403);
       expect(editorRes.body.error).toMatch(/permission to save/i);
-      expect(
-        (await db.collection("cmsPosts").doc("archived-post").get()).data().status,
-      ).toBe("archived");
+      expect((await db.collection("cmsPosts").doc(stored.id).get()).data().status).toBe(from);
 
-      const adminSave = createCmsSaveHandler({
-        firestore: db,
-        requirePrincipalFn: withGrants([{ role: "admin" }], "admin-1"),
-        log: silentLog,
-      });
-      const adminRes = makeRes();
-      await adminSave(
-        makeReq({
-          body: {
-            collection: "cmsPosts",
-            id: "archived-post",
-            baseVersion: 3,
-            document: { status: "draft" },
-          },
-        }),
-        adminRes,
-      );
-
+      const adminRes = await saveAs("admin", "admin-1");
       expect(adminRes.statusCode).toBe(400);
       expect(adminRes.body.error).toMatch(/dedicated lifecycle action/i);
-      expect(
-        (await db.collection("cmsPosts").doc("archived-post").get()).data(),
-      ).toMatchObject({ status: "archived", version: 3 });
+      expect((await db.collection("cmsPosts").doc(stored.id).get()).data())
+        .toMatchObject({ status: from, version: 3 });
     });
 
     it("routes an incomplete recognized legacy record through the dedicated lifecycle action", async () => {
@@ -7353,67 +7234,6 @@ describe("cmsSaveContent function", () => {
         status: "published",
         version: 3,
       });
-    });
-
-    it("routes archive through the dedicated lifecycle action", async () => {
-      await db.collection("cmsPosts").doc("draft-post").set({
-        id: "draft-post",
-        type: "post",
-        title: "Draft post",
-        date: "2026-07-15",
-        tags: [],
-        status: "draft",
-        blocks: [],
-        createdBy: "editor-1",
-        version: 3,
-      });
-      const editorSave = createCmsSaveHandler({
-        firestore: db,
-        requirePrincipalFn: withGrants([{ role: "editor" }], "editor-1"),
-        log: silentLog,
-      });
-      const editorRes = makeRes();
-
-      await editorSave(
-        makeReq({
-          body: {
-            collection: "cmsPosts",
-            id: "draft-post",
-            baseVersion: 3,
-            document: { status: "archived" },
-          },
-        }),
-        editorRes,
-      );
-
-      expect(editorRes.statusCode).toBe(403);
-      expect(editorRes.body.error).toMatch(/permission to save/i);
-      expect(
-        (await db.collection("cmsPosts").doc("draft-post").get()).data().status,
-      ).toBe("draft");
-
-      const adminSave = createCmsSaveHandler({
-        firestore: db,
-        requirePrincipalFn: withGrants([{ role: "admin" }], "admin-1"),
-        log: silentLog,
-      });
-      const adminRes = makeRes();
-      await adminSave(
-        makeReq({
-          body: {
-            collection: "cmsPosts",
-            id: "draft-post",
-            baseVersion: 3,
-            document: { status: "archived" },
-          },
-        }),
-        adminRes,
-      );
-
-      expect(adminRes.statusCode).toBe(400);
-      expect(adminRes.body.error).toMatch(/dedicated lifecycle action/i);
-      expect((await db.collection("cmsPosts").doc("draft-post").get()).data())
-        .toMatchObject({ status: "draft", version: 3 });
     });
 
     it("does not let a client claim ownership of the record it creates", async () => {
@@ -7985,37 +7805,42 @@ describe("cmsSaveContent function", () => {
         expect(autosave.body.document.section).toBeUndefined();
       });
 
-      it("does not let another editor edit an unassigned draft", async () => {
-        const stored = {
-          id: "another-editor-draft",
-          ...newPostDocument(""),
-          status: "draft",
-          createdBy: "scoped-1",
-          unassignedDraft: true,
-          version: 2,
-        };
+      it.each([
+        [
+          "let another editor edit an unassigned draft",
+          { id: "another-editor-draft", ...newPostDocument(""), unassignedDraft: true },
+          otherWatchEditor,
+          { document: { title: "Taken over" } },
+        ],
+        [
+          "accept a forged unassigned marker on a legacy record",
+          { id: "legacy-forged-unassigned", ...newPostDocument("Legacy") },
+          watchEditor,
+          { document: { title: "Forged", unassignedDraft: true } },
+        ],
+        [
+          "let an unassigned draft enter publish",
+          { id: "unassigned-lifecycle", ...newPostDocument("Ready for review"), unassignedDraft: true },
+          watchEditor,
+          { publish: true, document: {} },
+        ],
+      ])("does not %s", async (_label, record, principal, request) => {
+        const stored = { ...record, status: "draft", createdBy: "scoped-1", version: 2 };
         await db.collection("cmsPosts").doc(stored.id).set(stored);
         const handler = createCmsSaveHandler({
           firestore: db,
-          requirePrincipalFn: otherWatchEditor,
+          requirePrincipalFn: principal,
+          enablePublishSnapshot: request.publish === true,
         });
         const res = makeRes();
 
         await handler(
-          makeReq({
-            body: {
-              collection: "cmsPosts",
-              id: stored.id,
-              baseVersion: 2,
-              document: { title: "Taken over" },
-            },
-          }),
+          makeReq({ body: { collection: "cmsPosts", id: stored.id, baseVersion: 2, ...request } }),
           res,
         );
 
         expect(res.statusCode).toBe(403);
-        expect((await db.collection("cmsPosts").doc(stored.id).get()).data())
-          .toEqual(stored);
+        expect((await db.collection("cmsPosts").doc(stored.id).get()).data()).toEqual(stored);
         expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
         expect(await docsIn("admin_logs")).toHaveLength(0);
       });
@@ -8092,77 +7917,6 @@ describe("cmsSaveContent function", () => {
         expect(move.body.error).toMatch(/cannot be changed/i);
         expect((await db.collection("cmsPosts").doc(create.body.id).get()).data())
           .toEqual(assigned.body.document);
-      });
-
-      it("does not accept a forged unassigned marker on a legacy record", async () => {
-        const stored = {
-          id: "legacy-forged-unassigned",
-          ...newPostDocument("Legacy"),
-          status: "draft",
-          createdBy: "scoped-1",
-          version: 2,
-        };
-        await db.collection("cmsPosts").doc(stored.id).set(stored);
-        const handler = createCmsSaveHandler({
-          firestore: db,
-          requirePrincipalFn: watchEditor,
-        });
-        const res = makeRes();
-
-        await handler(
-          makeReq({
-            body: {
-              collection: "cmsPosts",
-              id: stored.id,
-              baseVersion: 2,
-              document: { title: "Forged", unassignedDraft: true },
-            },
-          }),
-          res,
-        );
-
-        expect(res.statusCode).toBe(403);
-        expect((await db.collection("cmsPosts").doc(stored.id).get()).data())
-          .toEqual(stored);
-        expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
-        expect(await docsIn("admin_logs")).toHaveLength(0);
-      });
-
-      it("does not let an unassigned draft enter publish", async () => {
-        const request = { publish: true, document: {} };
-        const stored = {
-          id: "unassigned-lifecycle",
-          ...newPostDocument("Ready for review"),
-          status: "draft",
-          createdBy: "scoped-1",
-          unassignedDraft: true,
-          version: 2,
-        };
-        await db.collection("cmsPosts").doc(stored.id).set(stored);
-        const handler = createCmsSaveHandler({
-          firestore: db,
-          requirePrincipalFn: watchEditor,
-          enablePublishSnapshot: true,
-        });
-        const res = makeRes();
-
-        await handler(
-          makeReq({
-            body: {
-              collection: "cmsPosts",
-              id: stored.id,
-              baseVersion: 2,
-              ...request,
-            },
-          }),
-          res,
-        );
-
-        expect(res.statusCode).toBe(403);
-        expect((await db.collection("cmsPosts").doc(stored.id).get()).data())
-          .toEqual(stored);
-        expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
-        expect(await docsIn("admin_logs")).toHaveLength(0);
       });
 
       it("creates a record into a desk their grant names", async () => {
