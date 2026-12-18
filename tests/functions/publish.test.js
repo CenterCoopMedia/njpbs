@@ -712,17 +712,12 @@ describe("cms publish function", () => {
     expect(await adminLogs()).toHaveLength(0);
   });
 
-  it("checks the still-public snapshot while a page is being revised", async () => {
+  it.each([
+    ["the still-public snapshot while a page is being revised", "watch", { status: "draft", publishAt: "2027-01-01T00:00:00.000Z" }],
+    ["a visible snapshot that can become due during the build", "home", { publishAt: "2026-08-14T20:00:01.000Z" }],
+  ])("checks %s", async (_label, pageId, pageOverrides) => {
     await Promise.all([
-      db
-        .collection("cmsPages")
-        .doc("watch")
-        .set(
-          publishedPageWithAsset("legacy-upload", {
-            status: "draft",
-            publishAt: "2027-01-01T00:00:00.000Z",
-          }),
-        ),
+      db.collection("cmsPages").doc(pageId).set(publishedPageWithAsset("legacy-upload", pageOverrides)),
       db.collection("media_assets").doc("legacy-upload").set({
         lifecycle: "active",
         source: "upload",
@@ -745,83 +740,22 @@ describe("cms publish function", () => {
     expect(await queueDocs()).toHaveLength(0);
   });
 
-  it("checks a visible snapshot that can become due during the build", async () => {
+  it.each([
+    ["no public projection", []],
+    [
+      "a mismatched public projection",
+      [
+        [
+          "media_assets_public",
+          { ...publicSiteSeedImage("launch-home"), url: "https://media.njpbs.org/cms-media/uploaded.webp" },
+        ],
+      ],
+    ],
+  ])("refuses a published seed asset with %s", async (_label, extraAssets) => {
     await Promise.all([
-      db
-        .collection("cmsPages")
-        .doc("home")
-        .set(
-          publishedPageWithAsset("legacy-upload", {
-            publishAt: "2026-08-14T20:00:01.000Z",
-          }),
-        ),
-      db.collection("media_assets").doc("legacy-upload").set({
-        lifecycle: "active",
-        source: "upload",
-        mimeType: "image/png",
-      }),
-    ]);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
-    const handler = createCmsPublishHandler({
-      firestore: db,
-      requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      fetchImpl: fetchMock,
-      now: () => Date.parse("2026-08-14T20:00:00.000Z"),
-    });
-    const res = makeRes();
-
-    await handler(makeReq({ body: { changes: [] } }), res);
-
-    expect(res.statusCode).toBe(409);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(await queueDocs()).toHaveLength(0);
-  });
-
-  it("refuses a published seed asset with no public projection", async () => {
-    await Promise.all([
-      db
-        .collection("cmsPages")
-        .doc("home")
-        .set(publishedPageWithAsset("launch-home")),
-      db
-        .collection("media_assets")
-        .doc("launch-home")
-        .set(privateSiteSeedImage("launch-home")),
-    ]);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
-    const handler = createCmsPublishHandler({
-      firestore: db,
-      requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      fetchImpl: fetchMock,
-      now: () => Date.parse("2026-08-14T20:00:00.000Z"),
-    });
-    const res = makeRes();
-
-    await handler(makeReq({ body: { changes: [] } }), res);
-
-    expect(res.statusCode).toBe(409);
-    expect(res.body.error).toMatch(/launch-home.*projection.*not ready/i);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(await queueDocs()).toHaveLength(0);
-  });
-
-  it("refuses a published seed asset with a mismatched public projection", async () => {
-    await Promise.all([
-      db
-        .collection("cmsPages")
-        .doc("home")
-        .set(publishedPageWithAsset("launch-home")),
-      db
-        .collection("media_assets")
-        .doc("launch-home")
-        .set(privateSiteSeedImage("launch-home")),
-      db
-        .collection("media_assets_public")
-        .doc("launch-home")
-        .set({
-          ...publicSiteSeedImage("launch-home"),
-          url: "https://media.njpbs.org/cms-media/uploaded.webp",
-        }),
+      db.collection("cmsPages").doc("home").set(publishedPageWithAsset("launch-home")),
+      db.collection("media_assets").doc("launch-home").set(privateSiteSeedImage("launch-home")),
+      ...extraAssets.map(([collection, data]) => db.collection(collection).doc("launch-home").set(data)),
     ]);
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
     const handler = createCmsPublishHandler({

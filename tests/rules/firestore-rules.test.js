@@ -441,99 +441,24 @@ describe("users profile reads", () => {
 });
 
 describe("server-owned profile creation", () => {
-  it("denies direct profile creation with someone else's email", async () => {
-    const database = db("newbie", { email: "fixture-40d6ec0985@example.org" });
-    await assertFails(
-      setDoc(doc(database, "users/newbie"), {
-        email: "fixture-4d461deb19@example.org",
-        displayName: "New User",
-        createdAt: "now",
-      }),
-    );
+  // The rule is `allow create: if false`; registerStaffProfile writes profiles.
+  const ownEmail = { email: "fixture-40d6ec0985@example.org" };
+  it.each([
+    ["someone else's email", "newbie", ownEmail, { email: "fixture-4d461deb19@example.org", displayName: "New User", createdAt: "now" }],
+    ["the caller's own email", "newbie", ownEmail, { ...ownEmail, displayName: "New User", createdAt: "now" }],
+    ["no email", "newbie-no-email", undefined, { displayName: "New User", createdAt: "now" }],
+    ["an explicit null role", "newbie2", ownEmail, { ...ownEmail, displayName: "New User 2", role: null }],
+    ["a role", "attacker", undefined, { email: "fixture-e91a227bcb@example.org", role: "admin" }],
+    ["grants", "attacker2", undefined, { email: "fixture-9ecfe9de42@example.org", grants: [{ role: "editor", sections: ["news"] }] }],
+  ])("denies direct profile creation with %s", async (_label, uid, token, data) => {
+    await assertFails(setDoc(doc(db(uid, token), `users/${uid}`), data));
   });
 
-  it("denies direct profile creation with the caller's own email", async () => {
-    const database = db("newbie", { email: "fixture-40d6ec0985@example.org" });
-    await assertFails(
-      setDoc(doc(database, "users/newbie"), {
-        email: "fixture-40d6ec0985@example.org",
-        displayName: "New User",
-        createdAt: "now",
-      }),
-    );
-  });
-
-  it("denies direct profile creation without an email", async () => {
-    const database = db("newbie-no-email");
-    await assertFails(
-      setDoc(doc(database, "users/newbie-no-email"), {
-        displayName: "New User",
-        createdAt: "now",
-      }),
-    );
-  });
-
-  it("denies direct profile creation containing saved library views", async () => {
-    const database = db("newbie-views");
-    await assertFails(
-      setDoc(
-        doc(database, "users/newbie-views"),
-        {
-          preferences: {
-            contentLibraryViews: [
-              { id: "drafts", name: "Drafts", query: "status=draft&v=1" },
-            ],
-          },
-        },
-        { mergeFields: ["preferences.contentLibraryViews"] },
-      ),
-    );
-  });
-
-  it("denies direct profile creation containing a display preference", async () => {
-    const database = db("newbie-display");
-    await assertFails(
-      setDoc(
-        doc(database, "users/newbie-display"),
-        {
-          preferences: {
-            display: { controlPresentation: "icons" },
-          },
-        },
-        { mergeFields: ["preferences.display.controlPresentation"] },
-      ),
-    );
-  });
-
-  it("denies direct profile creation even when role is explicitly null", async () => {
-    const database = db("newbie2", { email: "fixture-53b818a6c5@example.org" });
-    await assertFails(
-      setDoc(doc(database, "users/newbie2"), {
-        email: "fixture-53b818a6c5@example.org",
-        displayName: "New User 2",
-        role: null,
-      }),
-    );
-  });
-
-  it("self-create setting role is denied", async () => {
-    const database = db("attacker");
-    await assertFails(
-      setDoc(doc(database, "users/attacker"), {
-        email: "fixture-e91a227bcb@example.org",
-        role: "admin",
-      }),
-    );
-  });
-
-  it("self-create setting grants is denied", async () => {
-    const database = db("attacker2");
-    await assertFails(
-      setDoc(doc(database, "users/attacker2"), {
-        email: "fixture-9ecfe9de42@example.org",
-        grants: [{ role: "editor", sections: ["news"] }],
-      }),
-    );
+  it.each([
+    ["preferences.contentLibraryViews", { contentLibraryViews: [{ id: "drafts", name: "Drafts", query: "status=draft&v=1" }] }],
+    ["preferences.display.controlPresentation", { display: { controlPresentation: "icons" } }],
+  ])("denies a merged profile creation of %s", async (field, preferences) => {
+    await assertFails(setDoc(doc(db("newbie-prefs"), "users/newbie-prefs"), { preferences }, { mergeFields: [field] }));
   });
 });
 
