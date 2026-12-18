@@ -68,6 +68,33 @@ const fourParagraphBlocks = [
   },
 ];
 
+const heading = (text: string) => ({
+  type: "heading" as const,
+  attrs: { level: 2 },
+  content: [{ type: "text" as const, text }],
+});
+const readingBlocks = [
+  {
+    id: "body",
+    type: "prose" as const,
+    visible: true,
+    order: 0,
+    data: {
+      content: {
+        type: "doc" as const,
+        content: [
+          paragraph("The reading layout keeps a long story to a comfortable line length on wide screens."),
+          heading("What changed this year"),
+          paragraph("Towns along the shore rebuilt dunes and moved bus routes away from flooded streets."),
+          paragraph("Residents asked for earlier warnings and clearer maps of the evacuation routes."),
+          heading("What comes next"),
+          paragraph("The county plans a second round of public meetings before the summer season."),
+        ],
+      },
+    },
+  },
+];
+
 const posts = [
   {
     ...post,
@@ -97,6 +124,24 @@ const posts = [
     title: "Spotlight community reporting",
     categories: ["News"],
     tags: [],
+  },
+  {
+    ...post,
+    blocks: readingBlocks,
+    postId: "cls-reading-video",
+    slug: "reading-video-fixture",
+    previousSlugs: [],
+    path: "/posts/reading-video-fixture/",
+    title: "Coastal voices: a New Jersey story",
+    summary: "Community members share the places and people shaping their towns.",
+    heroImage: null,
+    leadMedia: {
+      kind: "embed" as const,
+      data: { url: "https://youtu.be/dQw4w9WgXcQ", title: "Coastal voices", caption: "Produced by NJ PBS" },
+    },
+    publishedLayout: "reading" as const,
+    categories: ["News"],
+    tags: ["Community"],
   },
 ];
 

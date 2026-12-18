@@ -229,3 +229,34 @@ describe("lead media in the actual four Post renderers", () => {
     }
   });
 });
+
+describe("the video-first text path", () => {
+  it.each(["standard", "reading"] as const)(
+    "links a %s video-first Post's text path around the player",
+    async (publishedLayout) => {
+      const fixture = postLeadFixture("standard", "linked-video");
+      (fixture.document.published.metadata as Record<string, unknown>).publishedLayout = publishedLayout;
+      const content = projectPublishedPostRead(
+        fixture,
+        String(fixture.document.published.metadata.slug),
+        compiled.rendererSha,
+        new Date("2026-10-07T13:00:00Z"),
+      )!;
+      const html = await compiled.renderPublishedPost(content);
+      const summary = "Community members share the places and people shaping their towns.";
+      expect(html.split(summary)).toHaveLength(2);
+      if (publishedLayout === "standard") {
+        expect(html).not.toContain('href="#post-summary"');
+        expect(html.indexOf(summary)).toBeLessThan(html.indexOf("data-post-lead-player"));
+        return;
+      }
+      const jump = html.search(/<a href="#post-summary"[^>]*>Read the summary<\/a>/);
+      const player = html.indexOf("data-post-lead-player");
+      const target = html.search(/<h2 id="post-summary" tabindex="-1"[^>]*>\s*Summary\s*<\/h2>/);
+      expect(jump).toBeGreaterThan(-1);
+      expect(jump).toBeLessThan(player);
+      expect(player).toBeLessThan(target);
+      expect(target).toBeLessThan(html.indexOf(summary));
+    },
+  );
+});
