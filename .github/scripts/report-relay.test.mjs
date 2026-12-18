@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parse } from "yaml";
 import { verifyReportRelay } from "./report-relay.mjs";
 
 const expected = { id: 1234567890, username: "example_report_bot" };
@@ -98,11 +97,12 @@ for (const [name, options, patch, methods] of [
 // A Telegram outage must not stop a CMS deploy (#537): the scheduled relay check
 // runs in its own workflow and supplies the bot identity from variables.
 test("the scheduled relay check runs the relay with the bot identity variables", () => {
-  const workflow = parse(readFileSync(new URL("../workflows/report-relay-check.yml", import.meta.url), "utf8"));
-  const step = workflow.jobs.verify.steps.find((candidate) => candidate.name === "Verify the report relay");
-  assert.equal(step.run, "node .github/scripts/report-relay.mjs");
-  assert.equal(step.env.CMS_BUG_REPORT_TELEGRAM_BOT_ID, "${{ vars.CMS_BUG_REPORT_TELEGRAM_BOT_ID }}");
-  assert.equal(step.env.CMS_BUG_REPORT_TELEGRAM_BOT_USERNAME, "${{ vars.CMS_BUG_REPORT_TELEGRAM_BOT_USERNAME }}");
+  // Policy runs this suite before any install, so it reads the workflow as text.
+  const workflow = readFileSync(new URL("../workflows/report-relay-check.yml", import.meta.url), "utf8");
+  const step = workflow.slice(workflow.indexOf("- name: Verify the report relay"));
+  assert.match(step, /^\s+run: node \.github\/scripts\/report-relay\.mjs$/m);
+  assert.match(step, /^\s+CMS_BUG_REPORT_TELEGRAM_BOT_ID: \$\{\{ vars\.CMS_BUG_REPORT_TELEGRAM_BOT_ID \}\}$/m);
+  assert.match(step, /^\s+CMS_BUG_REPORT_TELEGRAM_BOT_USERNAME: \$\{\{ vars\.CMS_BUG_REPORT_TELEGRAM_BOT_USERNAME \}\}$/m);
   const deploy = readFileSync(new URL("../workflows/cms-deploy.yml", import.meta.url), "utf8");
   assert.doesNotMatch(deploy, /api\.telegram\.org|report-relay\.mjs/);
 });
