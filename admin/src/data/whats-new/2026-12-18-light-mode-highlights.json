@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "Search matches and the live blog's Copied button are readable in light mode",
+  "body": "In light mode on the reader site, the words a search matched were dark text on a dark blue highlight, and a live blog update's copy-link button turned into dark text on a dark fill after a click. Both now show white text on a dark blue fill in light mode. Dark mode looks the same as before.",
+  "prs": []
+}

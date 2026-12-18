@@ -160,6 +160,8 @@
   --text: #f3f4fb;
   --text-dim: #c0c5dc;
   --color-dark-text-quiet: #aeb4d0;
+  --color-dark-link: #aeb7ff;
+  --color-dark-emphasis: #e7eaff;
   --text-quiet: #aeb4d0;
   --line: rgba(255, 255, 255, 0.13);
   --line-strong: rgba(255, 255, 255, 0.24);
@@ -471,6 +473,11 @@ html:not([data-theme="light"]) {
   --color-underwriting-sponsor: var(--color-underwriting-dark-sponsor);
   --color-underwriting-credit: var(--color-underwriting-dark-credit);
   --color-underwriting-link: var(--color-underwriting-dark-link);
+  /* Search matches and the live-blog copied button: a filled chip in each theme. */
+  --color-search-highlight-fill: var(--color-dark-link);
+  --color-search-highlight-text: var(--color-print-ink);
+  --color-copy-confirm-fill: var(--color-dark-emphasis);
+  --color-copy-confirm-text: var(--color-print-ink);
 }
 html[data-theme="light"] {
   --color-data-hub-muted: var(--color-data-hub-light-muted);
@@ -543,6 +550,11 @@ html[data-theme="light"] {
   --color-underwriting-sponsor: var(--color-underwriting-light-sponsor);
   --color-underwriting-credit: var(--color-underwriting-light-credit);
   --color-underwriting-link: var(--color-underwriting-light-link);
+  /* Search matches and the live-blog copied button: a filled chip in each theme. */
+  --color-search-highlight-fill: var(--color-light-link);
+  --color-search-highlight-text: var(--color-paper);
+  --color-copy-confirm-fill: var(--color-light-heading);
+  --color-copy-confirm-text: var(--color-paper);
 }
 
 :where(h1, h2, h3) {
