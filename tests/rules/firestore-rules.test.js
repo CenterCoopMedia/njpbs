@@ -2554,6 +2554,15 @@ describe("cmsPublishQueue split", () => {
     );
   });
 
+  it("admin cannot create a non-pending item", async () => {
+    const database = db("admin");
+    await assertFails(
+      setDoc(doc(database, "cmsPublishQueue/q3"), {
+        status: "publishing",
+      }),
+    );
+  });
+
   it("non-admin cannot create a queue item", async () => {
     const database = db("regular");
     await assertFails(

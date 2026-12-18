@@ -22,7 +22,9 @@ it("refuses every direct automation marker read and write for anonymous", async 
   await expectServerOnly(environment.unauthenticatedContext().firestore(), markerPaths, { label: "forged" });
 });
 it.each([...STAFF_TIERS, "agent"])("refuses every direct automation marker read and write for an admitted %s", async uid => {
-  await expectServerOnly(await staffFirestore(environment, uid), markerPaths, { label: "forged" });
+  const firestore = await staffFirestore(environment, uid);
+  await expectServerOnly(firestore, markerPaths, { label: "forged" });
+  await assertFails(setDoc(doc(firestore, "cmsAutomationAccounts", uid), { label: "forged" }));
 });
 
 // A forced takeover replaces a person's live lease, and that lease is what automationWriteRefusal
