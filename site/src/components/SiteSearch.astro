@@ -26,6 +26,8 @@ const filters = archive
   </div>
 </section>
 <div class="wrap search-content" lang={spanish ? "es" : undefined} data-site-search data-archive-search={archive ? true : undefined}>
+  {/* The form shows from the first paint so nothing moves when the script mounts.
+      If the script fails to load, a submit reloads the page, which retries it. */}
   <noscript>
     <p>{spanish ? "Activa JavaScript para buscar artículos." : "Search needs JavaScript. Use the browse links below to find what you need."}</p>
     <style is:inline>[data-site-search] form[role="search"] { display: none; }</style>

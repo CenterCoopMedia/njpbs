@@ -67,10 +67,10 @@ class SearchReadiness(BrowserChecks):
 
     def test_a_violation_in_the_mounted_form_still_blocks_the_gate(self):
         # Deliberately break the input's accessible name once the application
-        # reveals the form. A scan of the hidden fallback would miss this defect.
+        # mounts the form. A scan before the mount would miss this defect.
         self.context.add_init_script("""
             new MutationObserver(() => {
-                const form = document.querySelector('[data-site-search] form:not([hidden])');
+                const form = document.querySelector('[data-site-search][data-search-ready] form');
                 if (form) form.querySelector('label')?.remove();
             }).observe(document, {subtree: true, attributes: true, childList: true});
         """)

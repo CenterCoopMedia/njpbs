@@ -309,6 +309,8 @@ export function mountSiteSearch(root: HTMLElement): void {
     input.focus();
   });
   more.addEventListener("click", () => void search(list.children.length + pageSize));
+  // The form is visible before this script runs; this marks its controls as wired.
+  root.dataset.searchReady = "";
   if (filterGroup) {
     void loadIndex()
       .then((index) => index.filters())
