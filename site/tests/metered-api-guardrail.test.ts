@@ -39,59 +39,31 @@ describe("findMeteredApiViolations", () => {
     expect(findMeteredApiViolations("")).toEqual([]);
   });
 
-  it("flags a fetch to the Anthropic API host", () => {
-    const v = findMeteredApiViolations('await fetch("https://api.anthropic.com/v1/messages")');
-    expect(v.map((x) => x.rule)).toContain("metered-api-host");
-  });
-
-  it("flags the OpenAI API host", () => {
-    const v = findMeteredApiViolations('fetch("https://api.openai.com/v1/chat")');
-    expect(v.map((x) => x.rule)).toContain("metered-api-host");
-  });
-
-  it("flags the Google generative-language host", () => {
-    const v = findMeteredApiViolations("url = 'https://generativelanguage.googleapis.com/v1beta/models'");
-    expect(v.map((x) => x.rule)).toContain("metered-api-host");
-  });
-
-  it("flags an Azure OpenAI resource endpoint", () => {
-    const v = findMeteredApiViolations('fetch("https://my-resource.openai.azure.com/openai/deployments/gpt-4/chat")');
-    expect(v.map((x) => x.rule)).toContain("metered-api-host");
-  });
-
-  it("flags an @anthropic-ai/sdk import", () => {
-    const v = findMeteredApiViolations('import Anthropic from "@anthropic-ai/sdk";');
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
-  it("flags an openai default import", () => {
-    const v = findMeteredApiViolations('import OpenAI from "openai";');
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
-  it("flags a require of openai", () => {
-    const v = findMeteredApiViolations('const OpenAI = require("openai");');
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
-  it("flags a dynamic import of a provider SDK", () => {
-    const v = findMeteredApiViolations('const m = await import("@google/generative-ai");');
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
-  it("flags an openai subpath import", () => {
-    const v = findMeteredApiViolations('import { toFile } from "openai/uploads";');
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
-  it("flags a template-literal specifier in a dynamic import", () => {
-    const v = findMeteredApiViolations("const m = await import(`openai`);");
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
-  it("flags a template-literal specifier in a require", () => {
-    const v = findMeteredApiViolations("const a = require(`@anthropic-ai/sdk`);");
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
+  it.each([
+    ["a fetch to the Anthropic API host", 'await fetch("https://api.anthropic.com/v1/messages")', "metered-api-host"],
+    ["the OpenAI API host", 'fetch("https://api.openai.com/v1/chat")', "metered-api-host"],
+    [
+      "the Google generative-language host",
+      "url = 'https://generativelanguage.googleapis.com/v1beta/models'",
+      "metered-api-host",
+    ],
+    [
+      "an Azure OpenAI resource endpoint",
+      'fetch("https://my-resource.openai.azure.com/openai/deployments/gpt-4/chat")',
+      "metered-api-host",
+    ],
+    ["an @anthropic-ai/sdk import", 'import Anthropic from "@anthropic-ai/sdk";', "metered-api-sdk"],
+    ["an openai default import", 'import OpenAI from "openai";', "metered-api-sdk"],
+    ["a require of openai", 'const OpenAI = require("openai");', "metered-api-sdk"],
+    ["a dynamic import of a provider SDK", 'const m = await import("@google/generative-ai");', "metered-api-sdk"],
+    ["an openai subpath import", 'import { toFile } from "openai/uploads";', "metered-api-sdk"],
+    ["a template-literal specifier in a dynamic import", "const m = await import(`openai`);", "metered-api-sdk"],
+    ["a template-literal specifier in a require", "const a = require(`@anthropic-ai/sdk`);", "metered-api-sdk"],
+    ["a python anthropic import", "import anthropic\nclient = anthropic.Anthropic()", "metered-api-sdk"],
+    ["a python google.generativeai import", "import google.generativeai as genai", "metered-api-sdk"],
+    ["a python from-import", "from openai import OpenAI", "metered-api-sdk"],
+  ])("flags %s", (_label, source, rule) => {
+    expect(findMeteredApiViolations(source).map((x) => x.rule)).toContain(rule);
   });
 
   it("does not flag a bare template literal outside an import context", () => {
@@ -128,16 +100,6 @@ describe("findMeteredApiViolations", () => {
     }
   });
 
-  it("flags a python anthropic import", () => {
-    const v = findMeteredApiViolations("import anthropic\nclient = anthropic.Anthropic()");
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
-  it("flags a python google.generativeai import", () => {
-    const v = findMeteredApiViolations("import google.generativeai as genai");
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
-  });
-
   it("flags the google-genai SDK's canonical from-import", () => {
     // `from google import genai; client = genai.Client()` is the documented form.
     expect(findMeteredApiViolations("from google import genai").map((x) => x.rule)).toContain("metered-api-sdk");
@@ -147,11 +109,6 @@ describe("findMeteredApiViolations", () => {
   it("does NOT flag an unrelated google.cloud import", () => {
     expect(findMeteredApiViolations("from google.cloud import storage")).toEqual([]);
     expect(findMeteredApiViolations("import google.auth")).toEqual([]);
-  });
-
-  it("flags a python from-import", () => {
-    const v = findMeteredApiViolations("from openai import OpenAI");
-    expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
   it("flags a comma-separated python import list", () => {

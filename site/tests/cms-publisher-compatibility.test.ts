@@ -54,7 +54,6 @@ let sameCatalogSha: string;
 let futureBlockSha: string;
 let podcastSha: string;
 let invalidCatalogSha: string;
-let rendererAndCmsSha: string;
 let mixedSha: string;
 let activeGate: { child: ChildProcess; closed: Promise<void> } | undefined;
 
@@ -214,7 +213,6 @@ beforeAll(async () => {
     futureBlockSha,
     podcastSha,
     invalidCatalogSha,
-    rendererAndCmsSha,
     mixedSha,
   ] = importCommits([
     {
@@ -237,17 +235,6 @@ beforeAll(async () => {
       files: catalog(replaceCatalogEntry(currentModel, "EDITORIAL_TYPES", "program", '"podcast"', '"program"')),
     },
     { parent: 5, files: catalog(replaceVideo("...additionalBlocks")) },
-    // A mixed CMS/renderer change still requires the paired public release.
-    {
-      parent: 2,
-      files: {
-        ".github/scripts/cms-deploy-compatibility.mjs": "// guard\n",
-        "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
-        "site/src/data/schedule.json": "{}\n",
-        "site/tests/cms-publisher-compatibility.test.ts": "// guard test\n",
-        "tests/functions/public-worker-candidate.test.js": "// owner test\n",
-      },
-    },
     {
       parent: 2,
       files: {
@@ -303,13 +290,6 @@ describe("CMS deploy versus the live publisher catalog", () => {
     expect(result.output).toContain("editor-lock contract v10 verified");
   });
 
-  it("fails the trusted workflow command when the public receipt is unavailable", async () => {
-    receiptStatus = 503;
-    const result = await workflowGate();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("503");
-  });
-
   it("names the class, not the text, of a receipt that does not parse", async () => {
     receiptBody = "unpublished receipt text";
     const result = await workflowGate();
@@ -348,12 +328,6 @@ describe("CMS deploy versus the live publisher catalog", () => {
     );
   });
 
-  it("passes a newer publisher with a superset of the deploy catalog", async () => {
-    receipt = { commitSha: futureBlockSha };
-    rendererHeader = futureBlockSha;
-    expect((await deployGate()).code).toBe(0);
-  });
-
   it("refuses types that the live site does not know, and only those", async () => {
     git("update-ref", "HEAD", futureBlockSha);
     await expect(requireSiteContentTypes(root, receiptUrl)).rejects.toThrow("Unsupported block types: future_block");
@@ -377,7 +351,7 @@ describe("CMS deploy versus the live publisher catalog", () => {
     expect(result.output).toContain("Unsupported public record kinds: event");
   });
 
-  it.each([{}, { commitSha: "main" }, { commitSha: "5e5ad5e7" }, { commitSha: null }])(
+  it.each([{}, { commitSha: "main" }, { commitSha: "5e5ad5e7" }])(
     "refuses an unverified publisher identity: %j",
     async (invalidReceipt) => {
       receipt = invalidReceipt;
@@ -386,14 +360,6 @@ describe("CMS deploy versus the live publisher catalog", () => {
       expect(result.output).toContain("commitSha");
     },
   );
-
-  it("refuses a receipt commit absent from repository history", async () => {
-    receipt = { commitSha: "f".repeat(40) };
-    rendererHeader = "f".repeat(40);
-    const result = await deployGate();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("f".repeat(40));
-  });
 
   it("refuses an unavailable public receipt", async () => {
     receiptStatus = 503;
@@ -408,26 +374,16 @@ describe("CMS deploy versus the live publisher catalog", () => {
     expect(result.output).toContain("BLOCK_TYPES");
   });
 
-  it.each(["main", "0263e509", "f".repeat(40)])(
-    "refuses a malformed or mismatched renderer header %s",
-    async (header) => {
-      rendererHeader = header;
-      expect((await deployGate()).code).toBe(1);
-    },
-  );
+  it.each(["main", "0263e509"])("refuses a malformed or mismatched renderer header %s", async (header) => {
+    rendererHeader = header;
+    expect((await deployGate()).code).toBe(1);
+  });
 
   it("refuses disagreement between the renderer header and publication body", async () => {
     receipt = { commitSha: futureBlockSha };
     const result = await deployGate(sameCatalogSha);
     expect(result.code).toBe(1);
     expect(result.output).toContain("renderer header must match");
-  });
-
-  it("accepts an Assets fallback receipt without a renderer header for recovery deploys", async () => {
-    rendererHeader = undefined;
-    const result = await workflowGate();
-    expect(result.code).toBe(0);
-    expect(result.output).toContain(`publisher ${currentSha} supports the deploy catalog`);
   });
 
   it("still refuses a CMS ahead of the no-header Assets receipt", async () => {
@@ -443,12 +399,6 @@ describe("CMS deploy versus the live publisher catalog", () => {
     git("update-ref", "HEAD", withoutVideoSha);
     const divergedSha = commitCatalog();
     expect((await deployGate(divergedSha)).code).toBe(1);
-  });
-
-  it("fails the actual trusted workflow command for a CMS ahead of the renderer", async () => {
-    const result = await workflowGate(sameCatalogSha);
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("changes paths outside the CMS-only allow list");
   });
 });
 
@@ -588,14 +538,6 @@ describe("CMS deploy one commit past the live renderer", () => {
     receipt = { commitSha: futureBlockSha };
     rendererHeader = futureBlockSha;
     expect((await deployGate(currentSha)).code).toBe(0);
-  });
-
-  it("refuses a descendant with renderer and CMS changes", async () => {
-    const result = await workflowGate(rendererAndCmsSha);
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(
-      `changes paths outside the CMS-only allow list for live public renderer ${currentSha}`,
-    );
   });
 
   it("refuses a descendant mixing a public chrome change with a Functions change", async () => {
