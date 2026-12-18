@@ -37,6 +37,7 @@
     "public-pages": "packages/content-core/src/public-pages.ts",
     "published-resource-check": "site/src/lib/published-resource-check.ts",
     "published-vocabulary": "packages/content-core/src/published-vocabulary.ts",
+    "related-posts": "packages/content-core/src/related-posts.ts",
     "schedule-copy": "packages/content-core/src/schedule-copy.ts",
     "scroll-story": "packages/content-core/src/scroll-story.ts",
     "spotlight-archive-paths": "packages/content-core/src/spotlight-archive-paths.ts",

@@ -260,3 +260,45 @@ describe("the video-first text path", () => {
     },
   );
 });
+
+describe("related links in the Reading layout", () => {
+  const links = [
+    { title: "First related story", path: "/posts/related-a/" },
+    { title: "Second related story", path: "/njspotlight/related-b/" },
+  ];
+  async function renderRelated(publishedLayout: "standard" | "reading", relatedLinks?: typeof links) {
+    const fixture = postLeadFixture("standard", "image") as ReturnType<typeof postLeadFixture> & {
+      relatedLinks?: typeof links;
+    };
+    (fixture.document.published.metadata as Record<string, unknown>).publishedLayout = publishedLayout;
+    if (relatedLinks) fixture.relatedLinks = relatedLinks;
+    const content = projectPublishedPostRead(
+      fixture,
+      String(fixture.document.published.metadata.slug),
+      compiled.rendererSha,
+      new Date("2026-10-07T13:00:00Z"),
+    )!;
+    return compiled.renderPublishedPost(content);
+  }
+
+  it("lists live related Posts after the body, with print addresses", async () => {
+    const html = await renderRelated("reading", links);
+    const aside = html.match(/<aside class="related-links[^"]*"[^>]*>[\s\S]*?<\/aside>/)?.[0] ?? "";
+    expect(aside).toMatch(/aria-labelledby="related-links-title"/);
+    expect(aside).toMatch(/<h2 id="related-links-title"[^>]*>Related links<\/h2>/);
+    expect([...aside.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[1], match[2]])).toEqual(
+      links.map((link) => [link.path, link.title]),
+    );
+    expect(aside).toContain("(https://njpbs.org/posts/related-a/)");
+    expect(html.indexOf("post-body")).toBeLessThan(html.indexOf("related-links-title"));
+  });
+
+  it.each([
+    ["standard", links],
+    ["reading", undefined],
+  ] as const)("renders no region in %s without live links", async (layout, relatedLinks) => {
+    const html = await renderRelated(layout, relatedLinks && [...relatedLinks]);
+    expect(html).not.toContain("related-links");
+    expect(html).not.toContain("related-flow");
+  });
+});

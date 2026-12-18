@@ -21,6 +21,7 @@ const { serviceCompositionError } = require("./service-composition");
 const { parseScheduleCopy } = require("./schedule-copy");
 const { isPostLeadMedia, leadVideoBlocks } = require("./post-lead-media");
 const { isPostSidebar } = require("./post-sidebar");
+const { relatedPostIdsError } = require("./related-posts");
 const { videoCopies, previousVideoCopies, pendingPublicRevision } = require("./public-video-references");
 const { pageThemeError, publishedLayoutError } = require("./content-metadata");
 
@@ -91,6 +92,7 @@ const POST_METADATA_FIELDS = [
   "publishedLayout",
   "disableStoryCtas",
   "postSidebar",
+  "relatedPostIds",
   "type",
   "spotlightNews",
   "spotlightArchive",
@@ -320,6 +322,8 @@ function createPublishedSnapshot({
     if (document.postSidebar !== undefined && !isPostSidebar(document.postSidebar)) {
       throw new PublishSnapshotError("Check the Post sidebar settings.");
     }
+    const relatedError = relatedPostIdsError(document.relatedPostIds, document.id);
+    if (relatedError) throw new PublishSnapshotError(relatedError);
     if (document.liveBlog !== undefined) {
       try {
         const project = allowIncompletePresentation

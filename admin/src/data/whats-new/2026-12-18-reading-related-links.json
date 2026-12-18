@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "new",
+  "title": "Add related links to a Reading layout Post",
+  "body": "When a Post uses the Reading layout, open the Related links panel and add up to five published Posts. Readers see them after the story, or beside it on a wide screen. A linked Post that is later withdrawn or unpublished drops out of the list on its own. Save and publish to apply.",
+  "prs": []
+}

@@ -68,7 +68,8 @@ export function ContentShelfPicker({
   additionalPages = [],
   purpose = "shelf",
 }: {
-  purpose?: "shelf" | "banner" | "hero-pin";
+  /** "related" offers published Posts only and hands each choice to onAddPost. */
+  purpose?: "shelf" | "banner" | "hero-pin" | "related";
   additionalPages?: readonly { id: string; title: string; path: string }[];
   onAdd: (card: Record<string, unknown>) => void;
   onAddPost?: (card: Record<string, unknown>, postId: string) => void;
@@ -79,7 +80,8 @@ export function ContentShelfPicker({
   const latest = useRef({ onAdd, onAddPost, onPin, disabled });
   latest.current = { onAdd, onAddPost, onPin, disabled };
   const id = useId();
-  const [kind, setKind] = useState("page");
+  const postsOnly = purpose === "related";
+  const [kind, setKind] = useState(postsOnly ? "post" : "page");
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<LibrarySelection | null>(null);
   const [loadedPages, setLoadedPages] = useState<{
@@ -193,7 +195,7 @@ export function ContentShelfPicker({
         latest.current.onPin({ source: "cms_posts", sourceId: id }, text(card.title));
       } else if (!latest.current.disabled && latest.current.onAddPost) {
         latest.current.onAddPost(card, id);
-        setNotice(`Added ${text(card.title)}. Blank hero fields follow its published story.`);
+        if (!postsOnly) setNotice(`Added ${text(card.title)}. Blank hero fields follow its published story.`);
       } else add(card);
       const lead = readPostLeadMedia(object(object(result.record.published).metadata), true);
       if (
@@ -252,41 +254,49 @@ export function ContentShelfPicker({
     <details
       className="inline-shelf-picker"
       onToggle={(event) => {
-        if (event.currentTarget.open) void loadPages();
+        if (event.currentTarget.open && !postsOnly) void loadPages();
       }}
     >
       <summary>
         {purpose === "hero-pin"
           ? "Pin published content"
-          : purpose === "banner"
-            ? "Choose pages"
-            : "Add existing content"}
+          : postsOnly
+            ? "Add a published Post"
+            : purpose === "banner"
+              ? "Choose pages"
+              : "Add existing content"}
       </summary>
       <p>
         {purpose === "hero-pin"
           ? "Choose a published Post or Page. Pins follow its published title, summary, image and destination."
-          : purpose === "banner"
-            ? "Choose a published Page or Post, or a fixed site destination."
-            : onAddPost
-              ? "Choose a page or published post. Blank fields follow a selected Post; Home overrides stay editable."
-              : "Choose a page or published post. Its card stays editable in this shelf."}
+          : postsOnly
+            ? "Search published Posts. The link uses the Post's live title and address."
+            : purpose === "banner"
+              ? "Choose a published Page or Post, or a fixed site destination."
+              : onAddPost
+                ? "Choose a page or published post. Blank fields follow a selected Post; Home overrides stay editable."
+                : "Choose a page or published post. Its card stays editable in this shelf."}
       </p>
-      <label htmlFor={`${id}-kind`}>Content type</label>
-      <Select
-        id={`${id}-kind`}
-        value={kind}
-        disabled={busy}
-        onChange={(event) => {
-          request.current++;
-          setKind(event.target.value);
-          setSelection(null);
-          setError("");
-          setQuery("");
-        }}
-      >
-        <option value="page">Pages</option>
-        {canLoadPosts ? <option value="post">Published posts</option> : null}
-      </Select>
+      {postsOnly ? null : (
+        <>
+          <label htmlFor={`${id}-kind`}>Content type</label>
+          <Select
+            id={`${id}-kind`}
+            value={kind}
+            disabled={busy}
+            onChange={(event) => {
+              request.current++;
+              setKind(event.target.value);
+              setSelection(null);
+              setError("");
+              setQuery("");
+            }}
+          >
+            <option value="page">Pages</option>
+            {canLoadPosts ? <option value="post">Published posts</option> : null}
+          </Select>
+        </>
+      )}
       <label htmlFor={`${id}-query`}>Find content</label>
       <TextInput id={`${id}-query`} value={query} disabled={busy} onChange={(event) => setQuery(event.target.value)} />
       {kind === "post" ? (

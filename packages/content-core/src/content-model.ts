@@ -619,6 +619,8 @@ export interface PostPublishedMetadata
   /** Suppress automatic CTA rules for this published story only. */
   disableStoryCtas?: boolean;
   postSidebar?: import("./post-sidebar").PostSidebar;
+  /** Live Posts listed as related links in the Reading layout (#364). */
+  relatedPostIds?: string[];
   title: string;
   /** Ordered editorial sections. The first non-empty value is the main category. */
   categories?: string[];
@@ -681,6 +683,8 @@ export interface PostRecord
   /** Save and publish to suppress automatic CTAs; authored blocks stay. */
   disableStoryCtas?: boolean;
   postSidebar?: import("./post-sidebar").PostSidebar;
+  /** Live Posts listed as related links in the Reading layout (#364). */
+  relatedPostIds?: string[];
   title: string;
   /** Ordered editorial sections. The first non-empty value is the main category. */
   categories?: string[];

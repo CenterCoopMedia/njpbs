@@ -39,7 +39,7 @@ const props: Props =
         },
         credits: resolvePublicCreditLinks(renderPost.credits, renderContext.content.authors),
         ...(renderContext.content.kind === "public-post-shadow"
-          ? { alternatePath: renderContext.content.alternatePath }
+          ? { alternatePath: renderContext.content.alternatePath, relatedLinks: renderContext.content.relatedLinks }
           : {}),
       }
     : (Astro.props as Props);
@@ -57,6 +57,7 @@ const language =
     ? "es"
     : "en";
 const alternatePath = index || redirectFrom || outbound?.external ? undefined : props.alternatePath;
+const relatedLinks = index || redirectFrom ? undefined : props.relatedLinks;
 const alternateLanguage = language === "es" ? "en" : "es";
 const editionPaths = alternatePath
   ? language === "es"
@@ -137,7 +138,7 @@ const articleJsonLd =
             </a>
           </p>
         )}
-        <PostPresentation entry={entry} credits={credits} canonicalUrl={canonicalUrl} />
+        <PostPresentation entry={entry} credits={credits} canonicalUrl={canonicalUrl} relatedLinks={relatedLinks} />
       </>
     )}
   </PublicSiteLayout>

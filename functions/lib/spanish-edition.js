@@ -87,4 +87,5 @@ module.exports = {
   isLinkedSpanishPost,
   alternatePostId,
   visibleAlternatePath,
+  visibleEditionPath,
 };

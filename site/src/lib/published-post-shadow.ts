@@ -1,3 +1,4 @@
+import { isRelatedPostLinks, type RelatedPostLink } from "../../../packages/content-core/src/related-posts";
 import {
   contentLinkReadFits,
   contentLinkDirectoryFits,
@@ -48,6 +49,7 @@ export type PublishedPostContent = Omit<CmsPreviewContent, "kind" | "target" | "
   readonly posts: readonly NonNullable<ReturnType<typeof projectCmsPost>>[];
   readonly contentLinks?: readonly ContentLinkEntry[];
   readonly alternatePath?: string;
+  readonly relatedLinks?: readonly RelatedPostLink[];
   readonly navigationPages: readonly { pageId: string; path: string }[];
   readonly target: Readonly<{
     documentId: string;
@@ -247,6 +249,13 @@ export function projectChrome(input: Record<string, unknown>) {
   return { settings, navigationPages, ...(projectedLinks.length ? { contentLinks: projectedLinks } : {}) };
 }
 
+/** The reader omits an empty list, so an empty or malformed one is a fault. */
+function projectRelatedLinks(value: unknown): RelatedPostLink[] | undefined {
+  if (value === undefined) return undefined;
+  if (!isRelatedPostLinks(value) || value.length === 0) throw new Error("Invalid related Post links");
+  return value.map(({ title, path }) => ({ title, path }));
+}
+
 /** Reuse the static projector. Never manufacture public visibility for input. */
 export function projectPublishedPostRead(
   input: unknown,
@@ -295,6 +304,7 @@ export function projectPublishedPostRead(
       throw new Error("Invalid Post edition route");
     }
   }
+  const relatedLinks = projectRelatedLinks(input.relatedLinks);
   // The editor's Post catalog is the one list of block types the Post template
   // renders. Any other type is refused by name before it reaches the renderer.
   const outsideCatalog = post.blocks.find((block) => !SECTION_BLOCK_CATALOG.post.includes(block.type));
@@ -312,6 +322,7 @@ export function projectPublishedPostRead(
     pages: [],
     authors,
     ...(typeof alternatePath === "string" ? { alternatePath } : {}),
+    ...(relatedLinks ? { relatedLinks } : {}),
     ...projectChrome(input),
     ...joined,
   });

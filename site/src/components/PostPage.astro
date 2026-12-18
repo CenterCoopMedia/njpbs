@@ -36,6 +36,8 @@ import CmsHeroBackground from "./CmsHeroBackground.astro";
 import PostLeadPlayer from "./PostLeadPlayer.astro";
 import PostImageCaption from "./PostImageCaption.astro";
 import LinkCardDirectory from "./LinkCardDirectory.astro";
+import PostRelatedLinks from "./PostRelatedLinks.astro";
+import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts";
 import CmsBlockGroup from "./CmsBlockGroup.astro";
 import { cmsBlockGroupHasContent } from "../lib/cms-block-visibility";
 import { sponsorCardsFromRecordCards } from "../lib/record-card-resolution";
@@ -53,9 +55,11 @@ interface Props {
   /** Frozen names with links resolved against the current public-author set. */
   credits: readonly PublicCredit[];
   canonicalUrl: string;
+  /** Live related Posts, resolved by the route from the published ids. */
+  relatedLinks?: readonly RelatedPostLink[];
 }
 
-const { entry, credits, canonicalUrl } = Astro.props as Props;
+const { entry, credits, canonicalUrl, relatedLinks } = Astro.props as Props;
 const post = entry.data;
 const settings =
   Astro.locals.cmsRender?.content.settings ?? (await getCollection("cmsPublicSiteChrome")).map((item) => item.data);
@@ -66,6 +70,7 @@ const tags = publicPostTopics(post.tags);
 const archive = post.spotlightArchive === true;
 const readingLayout = post.publishedLayout === "reading" && !post.liveBlog && !archive;
 const readingSections = readingLayout ? createReadingSections() : undefined;
+const readingRelatedLinks = readingLayout ? (relatedLinks ?? []) : [];
 const archiveTopicHref = (topic: string) => `${SPOTLIGHT_ARCHIVE_SEARCH_PATH}?${new URLSearchParams({ topic })}`;
 const responsiveAssets = await resolveCmsPostAssets(post.blocks, post.assets);
 const videoLead = post.leadMedia && post.leadMedia.kind !== "image";
@@ -233,21 +238,23 @@ const sidebarGroups = groupLinkCardDirectories(
         <UnderwritingSlot placements={underwriting.rail} variant="rail" />
       </div>
     )}
-    <div class:list={["post-body", { "reading-body": Boolean(readingSections) }]}>
-      <Fragment set:html={readingSections?.renderIndex() ?? ""} />
-      {bodySegments.map((segment) => (
-        <>
-          {segment.groups.map((item) =>
-            item.kind === "link-card-directory" ? (
-              <LinkCardDirectory groups={item.groups} />
-            ) : (
-              <CmsBlockGroup group={item.group} cards={recordCards} />
-            ),
-          )}
-          {segment.after.length > 0 && <UnderwritingSlot placements={segment.after} variant="in-article" lazy />}
-        </>
-      ))}
-    </div>
+    <PostRelatedLinks links={readingRelatedLinks}>
+      <div class:list={["post-body", { "reading-body": Boolean(readingSections) }]}>
+        <Fragment set:html={readingSections?.renderIndex() ?? ""} />
+        {bodySegments.map((segment) => (
+          <>
+            {segment.groups.map((item) =>
+              item.kind === "link-card-directory" ? (
+                <LinkCardDirectory groups={item.groups} />
+              ) : (
+                <CmsBlockGroup group={item.group} cards={recordCards} />
+              ),
+            )}
+            {segment.after.length > 0 && <UnderwritingSlot placements={segment.after} variant="in-article" lazy />}
+          </>
+        ))}
+      </div>
+    </PostRelatedLinks>
 
     {post.liveBlog &&
       (sidebarGroups.length ? (

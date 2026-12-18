@@ -183,6 +183,7 @@ import { FocalPointControl } from "../components/FocalPointControl";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import guideLandscape from "../../../site/public/brand/spotlight/energy-environment.jpg";
 import { ContentShelfSources } from "../components/ContentShelfPicker";
+import { RelatedPostsEditor } from "../components/RelatedPostsEditor";
 import "./gallery-crypto";
 import { AsyncActionButton, Button, Panel } from "../components/ui/Primitives";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
@@ -3071,6 +3072,29 @@ function MediaQuickLookSpecimen() {
   );
 }
 
+const RELATED_SPECIMEN_TITLES: Record<string, string> = {
+  "related-a": "Storm recovery reaches the shore towns",
+  "related-b": "County budget adds money for dune repair",
+};
+
+function RelatedLinksSpecimen() {
+  const [ids, setIds] = useState(["related-a", "related-withdrawn"]);
+  return (
+    <ContentShelfSources.Provider
+      value={{
+        loadRecord: async (_kind, id) =>
+          RELATED_SPECIMEN_TITLES[id]
+            ? { status: "ready", record: { id, published: { metadata: { title: RELATED_SPECIMEN_TITLES[id] } } } }
+            : { status: "missing" },
+      }}
+    >
+      <Panel>
+        <RelatedPostsEditor ids={ids} ownId="specimen-post" disabled={false} onChange={setIds} />
+      </Panel>
+    </ContentShelfSources.Provider>
+  );
+}
+
 export const SHOTS: Shot[] = [
   {
     id: "scheduled-home-list",
@@ -3244,6 +3268,12 @@ export const SHOTS: Shot[] = [
     title: "Study reference — Post",
     note: "The supplied Post text, 8/4 row, images and metadata in the real editor. Unknown captured fields stay unspecified.",
     render: () => <StudyReferenceShell kind="post" />,
+  },
+  {
+    id: "related-links-panel",
+    title: "Related links panel",
+    note: "Reading layout Post: two saved related Posts, one no longer published, and the published Post picker.",
+    render: () => <RelatedLinksSpecimen />,
   },
   {
     id: "control-roles",
