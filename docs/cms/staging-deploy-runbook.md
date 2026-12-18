@@ -267,7 +267,11 @@ reloading cannot repair a server response contract.
 
 Development is the review copy for NJ PBS staff: dev Boardwalk at
 <https://dev-admin.njpbs.org> and the dev site at <https://dev.njpbs.org>. Both are
-behind Cloudflare Access. One command on landofjawn deploys a commit to
+behind Cloudflare Access. Development media is served from <https://dev-media.njpbs.org>,
+the custom domain of the dev media bucket. That host is a destination of the dev
+Boardwalk Access application, whose eager redirect cookie sets its cookie at a dev
+Boardwalk sign-in. Images on the dev site therefore load only after the reviewer
+signs in to dev Boardwalk. One command on landofjawn deploys a commit to
 development, with the CMS, publisher and public site:
 
 ```bash
