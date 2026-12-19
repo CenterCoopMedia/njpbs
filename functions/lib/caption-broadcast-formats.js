@@ -194,6 +194,7 @@ function onScreen(cues) {
     }
     return lines;
   };
+  /** @type {{ units: string[][], startSeconds: number, endSeconds: number, turn?: { numbers: number[], startSeconds: number, endSeconds: number, deadlineSeconds: number } }[]} */
   const shown = [];
   const emitted = new Set();
   let speaker;
