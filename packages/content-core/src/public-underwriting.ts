@@ -1,5 +1,5 @@
 import { visibleLayoutBlocks } from "./content-layout.ts";
-import type { PageBlock } from "./content-model.ts";
+import { isTextParagraph, type PageBlock } from "./content-model.ts";
 import { safeHref } from "./safe-href.ts";
 
 // Direct-sold underwriting placements. One published settings document holds
@@ -300,7 +300,7 @@ export function splitBlocksAfterParagraph(
     if (block.type !== "prose" || !visibleIds.has(block.id)) continue;
     const nodes = block.data.content.content;
     for (let n = 0; n < nodes.length; n += 1) {
-      if (nodes[n].type !== "paragraph") continue;
+      if (!isTextParagraph(nodes[n])) continue;
       paragraphs += 1;
       if (paragraphs !== afterParagraph) continue;
       if (block.layout?.rowId) {

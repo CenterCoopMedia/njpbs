@@ -318,6 +318,15 @@ export function richTextIsEmpty(doc: RichTextDoc): boolean {
   return !doc.content.some(hasText);
 }
 
+/**
+ * True for a paragraph node a reader sees as one: it carries non-whitespace text.
+ * Story positions ("after paragraph 3") count only these, so blank lines an editor
+ * leaves in the body do not move an inserted module.
+ */
+export function isTextParagraph(node: RichTextNode): boolean {
+  return node.type === "paragraph" && !richTextIsEmpty({ type: "doc", content: [node] });
+}
+
 // Nodes that render a visible element with no text of their own: a horizontal rule
 // (`<hr>`) and a hard break (`<br>`). A body built only from these still renders
 // something, so the renderer must not treat it as empty.
