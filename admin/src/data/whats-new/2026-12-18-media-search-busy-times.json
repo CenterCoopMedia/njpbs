@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "Media library searches no longer fail when several people search at once",
+  "body": "When several staff members searched the media library at the same time, some searches failed after a long wait with an error. A search now uses much less of the server's memory, so searches at busy times return results as usual. Results and their order are the same as before.",
+  "prs": [],
+  "order": 1797639149259
+}
