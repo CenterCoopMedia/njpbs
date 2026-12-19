@@ -191,7 +191,7 @@ it.each(["receipt", "context"])(
         } } });
       const pending = worker.fetch(new Request("https://njpbs.org/"));
       await started;
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(10_000);
       const response = (await pending)!;
       expect(response.headers.get("x-njpbs-content-source")).toBe(lane === "receipt" ? "cms-page-no-build" : "cms-page-context");
       expect(await response.text()).toContain("Fresh Home");
@@ -226,7 +226,7 @@ it.each(["receipt", "context"])(
       active = true; getDecision.mockClear(); render.mockClear();
       const pending = worker.fetch(new Request("https://njpbs.org/"));
       await started;
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(10_000);
       const response = (await pending)!;
       expect(response.headers.get("x-njpbs-content-source")).toBe(lane === "receipt" ? "cms-page-no-build" : "cms-page-context");
       expect(await response.text()).toContain("Fresh Home");
@@ -236,7 +236,7 @@ it.each(["receipt", "context"])(
     } finally { vi.useRealTimers(); }
   });
 
-it.each([false, true])("shares one cache allowance while preserving withdrawal (%s)", async withdrawn => {
+it.each([false, true])("keeps stalled cache time outside the render budget while preserving withdrawal (%s)", async withdrawn => {
   vi.useFakeTimers(); vi.setSystemTime(now);
   try {
     let waiting = false, reached!: () => void;
@@ -259,9 +259,9 @@ it.each([false, true])("shares one cache allowance while preserving withdrawal (
       }, put } });
     const pending = worker.fetch(new Request("https://njpbs.org/"));
     await started;
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(10_000);
     const response = (await pending)!;
-    expect(Date.now() - now.getTime()).toBe(PUBLIC_PAGE_WAIT_MS + 90);
+    expect(Date.now() - now.getTime()).toBe(PUBLIC_PAGE_WAIT_MS + 10_070);
     expect(getDecision).toHaveBeenCalledTimes(2);
     expect(put).toHaveBeenCalledTimes(2); // Home witness, then the stalled response write.
     if (withdrawn) expect(response.status).toBe(410);

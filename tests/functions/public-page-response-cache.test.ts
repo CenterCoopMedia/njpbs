@@ -184,6 +184,27 @@ it("treats corrupt entries and cache failures as a miss", async () => {
   expect((await s.worker.fetch(request()))!.status).toBe(200);
 });
 
+// A 1.27 MB Schedule body can take longer than 100 ms to write or read back.
+// Slow cache I/O is still a miss label on the write and a hit on identical input.
+it("labels the miss and serves the hit when the cache answers slowly", async () => {
+  const s = setup();
+  const slow = <T>(value: T) => new Promise<T>(resolve => setTimeout(() => resolve(value), 150));
+  const match = s.cache.match.getMockImplementation()!, put = s.cache.put.getMockImplementation()!;
+  s.cache.match.mockImplementation(async key => slow(await match(key)));
+  s.cache.put.mockImplementation(async (key, value) => slow(await put(key, value)));
+  expect((await s.worker.fetch(request()))!.headers.get("x-njpbs-page-cache")).toBe("miss");
+  expect((await s.worker.fetch(request()))!.headers.get("x-njpbs-page-cache")).toBe("hit");
+  expect(s.renderContext).toHaveBeenCalledTimes(1);
+  s.setDecision(decision(2));
+  expect(await (await s.worker.fetch(request()))!.text()).toContain("Public revision 2");
+  s.setDecision({ ...decision(3), kind: "gone" });
+  expect((await s.worker.fetch(request()))!.status).toBe(410);
+  s.setDecision(decision(2));
+  s.readWithdrawal.mockResolvedValue({ pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
+    revision: 3, ownedPaths: ["/contact/"], verifiedAt: initial });
+  expect((await s.worker.fetch(request()))!.status).toBe(410);
+});
+
 it("revalidates after cold cache writes when a withdrawal arrives during the write", async () => {
   const s = setup();
   const write = s.cache.put.getMockImplementation()!;

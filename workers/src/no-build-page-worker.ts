@@ -436,21 +436,20 @@ export function createNoBuildPageWorker(deps: {
       };
       async function serve(): Promise<Response | null> {
         let deadline = Infinity;
-        // Cache I/O is optional: at most 100 ms per request, outside the
-        // editorial render/recheck budget. A miss cannot revoke authority.
-        let cacheMilliseconds = 100;
+        // Cache I/O runs outside the editorial render/recheck budget, and a
+        // failure is a miss that cannot revoke authority. Only the 10 s guard
+        // against a call that never returns bounds it: a 1.27 MB Schedule body
+        // can take more than 100 ms to read or write, and a shorter limit
+        // turned identical input into a full render (#1482).
         async function cacheWork<T>(work: () => Promise<T>): Promise<T | undefined> {
-          if (cacheMilliseconds <= 0 || Date.now() >= deadline) return;
+          if (Date.now() >= deadline) return;
           const started = Date.now();
           try {
-            return await bounded(work(), Math.max(0, started + cacheMilliseconds - Date.now()));
+            return await bounded(work());
           } catch {
             return undefined;
           } finally {
-            // Cache failure never changes editorial authority.
-            const spent = Math.min(cacheMilliseconds, Math.max(0, Date.now() - started));
-            cacheMilliseconds -= spent;
-            if (Number.isFinite(deadline)) deadline += spent;
+            if (Number.isFinite(deadline)) deadline += Math.max(0, Date.now() - started);
           }
         }
         function wait<T>(work: () => Promise<T>): Promise<T> {
