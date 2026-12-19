@@ -91,17 +91,6 @@ it("sends only bytes no earlier preparation stored", async () => {
   expect(await next.restore("prepared", directory, digest)).toBe(digest);
   expect(await readFile(path.join(directory, "files/same.html"), "utf8")).toBe("first files/same.html");
 });
-it("restores a checkpoint stored before content-addressed storage", async () => {
-  const digest = await cloud.checkpoint("input", directory, backgroundInputFiles);
-  for (const [key, bytes] of [...boundary.objects]) {
-    if (!key.startsWith("post-background-v1/bytes/")) continue;
-    boundary.objects.delete(key);
-    boundary.objects.set(`${prefix}/bytes/${key.slice("post-background-v1/bytes/".length)}`, bytes);
-  }
-  await rm(directory, { recursive: true, force: true });
-  expect(await cloud.restore("input", directory, digest)).toBe(digest);
-  expect(await readFile(path.join(directory, "input.json"), "utf8")).toBe("retained input.json");
-});
 it("keeps a partial upload unrecoverable and completes the same operation on retry", async () => {
   boundary.reject(key => key.endsWith("/input.json"));
   await expect(cloud.checkpoint("input", directory, backgroundInputFiles)).rejects.toThrow();

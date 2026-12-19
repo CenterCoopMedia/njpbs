@@ -222,7 +222,10 @@ function validateGeneration(generation, task) {
     const bytes = Buffer.from(file.bytes);
     size += bytes.length;
     requireValue(bytes.length <= MAX_BYTES && size <= outputLimits(task.output).bytes);
-    return { path: file.path, contentType: file.contentType, bytes, digest: hash(bytes), size: bytes.length };
+    const fileDigest = hash(bytes);
+    // Stored bytes are named by the digest their checkpoint recorded.
+    requireValue(generation.stored !== true || file.digest === fileDigest);
+    return { path: file.path, contentType: file.contentType, bytes, digest: fileDigest, size: bytes.length };
   });
   const paths = new Set(files.map((file) => file.path));
   requireValue(paths.size === files.length);
@@ -262,6 +265,7 @@ function validateGeneration(generation, task) {
   if (task.output === "sitemap") requireValue(paths.has("/sitemap-index.xml") || paths.has("/sitemap.xml"));
   return {
     files,
+    stored: generation.stored === true,
     homeSource,
     hasAssets: Array.isArray(generation.assets),
     rendererSha: input.rendererSha,
@@ -832,9 +836,18 @@ function createPostBackgroundOutputs({
         const manifest = prepared?.manifest ?? [];
         stage = "storage";
         // Files whose bytes an earlier job or the checkpoint already stored are
-        // reused by digest; only changed files are sent.
+        // reused by digest; only changed files are sent. A generation from a
+        // verified checkpoint names bytes that checkpoint already stored.
         async function storeFile(file) {
           signal.throwIfAborted();
+          if (generated.stored)
+            return {
+              path: file.path,
+              key: contentKey(file.digest),
+              digest: file.digest,
+              size: file.size,
+              contentType: file.contentType,
+            };
           const { key, digest: stored } = await storeContent(artifacts, file.bytes, {
             contentType: file.contentType,
             signal,

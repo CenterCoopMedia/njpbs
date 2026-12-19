@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
-function fixture({ latency = () => 100, corrupt = false, count = 110, countHint = count } = {}) {
+function fixture({ latency = () => 100, corrupt = false, count = 110, countHint = count, checkpointed = false, digestOf = hash } = {}) {
   const { firestore, rows } = fakeFirestore();
   const taskPath = "cmsPublishQueue/search-budget/backgroundOutputs/search";
   const after = background.dependency(null);
@@ -54,7 +54,8 @@ function fixture({ latency = () => 100, corrupt = false, count = 110, countHint 
   };
   const owner = background.createPostBackgroundOutputs({ firestore, enabled: true, recoveryOutputs: ["search"], searchFileCount: countHint,
     readContextInTransaction: async () => ({ rendererSha, digest: contextDigest, withdrawalRevision: 0 }),
-    build: async () => ({ input: { kind: "public-background", rendererSha, contextDigest, routes: [] }, files }),
+    build: async () => ({ input: { kind: "public-background", rendererSha, contextDigest, routes: [] },
+      ...(checkpointed ? { stored: true, files: files.map(file => ({ ...file, digest: digestOf(file.bytes) })) } : { files }) }),
     artifacts: {
       async put(key, bytes, { signal }) {
         await io("put", key, signal);
@@ -156,16 +157,26 @@ it("aborts an oversized search attempt at its count-scaled deadline without star
   expect(f.rows.get(f.taskPath)).toMatchObject({ attempts: 1, error: "background_generation_failed" });
 });
 
-it("reuses search files the checkpoint already stored without reading them back", async () => {
-  const f = fixture();
-  for (const file of f.files) f.stored.set(`post-background-v1/bytes/${hash(file.bytes)}`, Buffer.from(file.bytes));
+it("references search files the verified checkpoint stored without a storage request per file", async () => {
+  const f = fixture({ checkpointed: true });
   const recovery = f.owner.recover();
   await vi.advanceTimersByTimeAsync(5_000);
   await recovery;
   expect(f.state().status).toBe("verified");
-  // One reused write per file, then the manifest write and readback.
-  expect(f.operations).toHaveLength(112);
-  expect(f.state().receipt.verifiedAt - start).toBe(1_600);
+  // Only the manifest write and readback reach storage.
+  expect(f.operations).toHaveLength(2);
+  expect(f.state().receipt.verifiedAt - start).toBe(200);
+  expect(f.manifest().map(({ path, key }) => ({ path, key })))
+    .toEqual(f.files.map(({ path, bytes }) => ({ path, key: `post-background-v1/bytes/${hash(bytes)}` })));
+});
+
+it("refuses checkpoint files whose bytes differ from their recorded digest", async () => {
+  const f = fixture({ checkpointed: true, digestOf: bytes => hash(Buffer.concat([bytes, Buffer.from("x")])) });
+  const recovery = f.owner.recover();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await recovery;
+  expect(f.state()).toMatchObject({ status: "failed", receipt: null });
+  expect(f.operations).toHaveLength(0);
 });
 
 it("refuses an understated count before uploading search bytes", async () => {

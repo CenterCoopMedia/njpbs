@@ -247,10 +247,9 @@ export function createNoBuildPreparationStorage(
       await transferEach(manifest.files, transferWidth(stage), async (file) => {
         signal?.throwIfAborted();
         const limit = stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES;
-        // Checkpoints stored before content-addressed storage keep their bytes under
-        // the preparation prefix; drop that fallback once no such checkpoint can be restored.
-        const content =
-          (await read(contentKey(file.digest), limit)) ?? (await read(`${prefix}/bytes/${file.digest}`, limit));
+        // The identity names the release, and every release since #1225 stores
+        // checkpoint bytes only under their content key.
+        const content = await read(contentKey(file.digest), limit);
         if (!content) throw new PreparationIntegrityError("Preparation checkpoint object is missing");
         if (content.length !== file.size || digest(content) !== file.digest)
           throw new PreparationIntegrityError("Preparation checkpoint bytes differ");
@@ -300,8 +299,9 @@ export function createNoBuildPreparationStorage(
       await verifyImages(stage, directory, files);
       await transferEach(files, transferWidth(stage), async (file) => {
         const bytes = await readFile(path.join(directory, file.path));
-        if (bytes.length !== file.size || digest(bytes) !== file.digest) throw new Error("Preparation file changed");
+        if (bytes.length !== file.size) throw new Error("Preparation file changed");
         // Bytes an earlier preparation stored are reused by digest, not sent again.
+        // storeContent hashes the bytes; a digest other than the manifest's fails below.
         const maxBytes = stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES;
         if (bytes.length > maxBytes) throw new Error("Preparation object exceeds its bound");
         const stored = await storeContent(storage, bytes, { ...options(), maxBytes });
@@ -310,10 +310,12 @@ export function createNoBuildPreparationStorage(
       const retained = await put(`${prefix}/${stage}.json`, manifest);
       parseCheckpoint(retained, identity, stage);
       const committed = digest(retained);
-      // Every byte was read back above. Local files that match the committed
-      // manifest need no second download.
-      if (retained.equals(manifest))
+      // Every byte was stored or read back above, and the local files are the
+      // ones just hashed into this manifest, so they need no second pass.
+      if (retained.equals(manifest)) {
         await writeFile(path.join(directory, `.checkpoint-${stage}.json`), manifest, { mode: 0o600 });
+        return committed;
+      }
       // An interrupted builder may retry the same input. The first committed
       // checkpoint wins; consumers always restore those exact bytes.
       await restore(stage, directory, committed);
