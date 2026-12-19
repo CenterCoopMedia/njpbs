@@ -92,12 +92,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - name: Select Boardwalk layout-shift coverage from the PR diff
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 2 || 1 }}
+      - name: Select Boardwalk layout-shift coverage from the change diff
         id: layout-shift-diff
-        if: github.event_name == 'pull_request'
-        # The first parent of the tested PR merge commit is its base. Include the shared
-        # renderers, styles, fixtures and assets the Admin consumer reads from Site.
+        # Pull requests and pushes to main. Two merged PRs that each passed can shift a page
+        # together, so main runs it again. The merge queue skips it (about 13 minutes per merge).
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        # The first parent of the tested PR merge commit, or of the squashed main commit, is
+        # its base. Include the shared renderers, styles, fixtures and assets the Admin
+        # consumer reads from Site.
         run: |
           if git diff --quiet HEAD^1 HEAD -- \
             admin/src/ admin/public/ admin/build/ admin/index.html admin/gallery.html admin/package.json \
@@ -202,9 +205,6 @@ jobs:
           tests/preflight/admin-env-boundary.test.js
           tests/preflight/admin-e2e-local.test.js
           tests/preflight/admin-status-manifest.test.js
-      - name: Build Boardwalk gallery for layout-shift measurements
-        if: steps.layout-shift-diff.outputs.ui == 'true'
-        run: npm exec -w njpbs-admin -- vite build --config vite.gallery.config.ts
       - name: Verify sandboxed system Chrome for layout-shift measurements
         if: steps.layout-shift-diff.outputs.ui == 'true'
         # The golden suite sets a headless shell for this job. Layout shift uses system Chrome.
@@ -213,6 +213,7 @@ jobs:
         run: node .github/scripts/ensure-panel-browser-deps.mjs
       - name: Check Boardwalk layout shift
         if: steps.layout-shift-diff.outputs.ui == 'true'
+        # The config builds the gallery before it serves it.
         run: npm exec -w njpbs-admin -- playwright test --config playwright.layout-shift.config.ts --shard=${{ matrix.shard }}/4
       - name: Upload layout-shift scores
         if: always() && steps.layout-shift-diff.outputs.ui == 'true'
