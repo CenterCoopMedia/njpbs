@@ -592,6 +592,7 @@ describe("controlled request errors", () => {
     ["request_clip", 429, "Wait for your current clip export to finish", "active clip export"],
     ["request_clip", 429, "Unknown limit detail", "request limit"],
     ["download_approved_captions", 409, 'Cue 4 has "🎉", which broadcast captions cannot show. Correct it and approve again.', "Cue 4 has"],
+    ["download_approved_captions", 409, "Cues 1, 2 overlap from 00:00:10.000 to 00:00:12.000 and are too long to show in turn in broadcast captions. Shorten or retime them and approve again.", "Cues 1, 2 overlap"],
     ["download_approved_captions", 409, "Approve the current captions before you download them", "approve the current captions"],
   ] as const)("gives safe %s recovery for %s %s", (operation, status, detail, expected) => {
     expect(videoProductionMessage(Object.assign(new Error(detail), { status }), "fallback", operation)).toContain(expected);

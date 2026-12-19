@@ -93,8 +93,8 @@ export function videoProductionMessage(
     return "The saved clip or transcript changed or is no longer ready. Reopen both before downloading the matching transcript.";
   }
   if (operation === "download_approved_captions" && status === 409)
-    // A broadcast format names the cue it cannot show; any other refusal is a missing approval.
-    return /^Cue \d+ /.test(detail)
+    // A broadcast format names the cues it cannot show; any other refusal is a missing approval.
+    return /^Cues? \d+[ ,]/.test(detail)
       ? detail
       : "These captions are not approved, or they changed after approval. Reload the transcript and approve the current captions.";
   if (operation === "download_caption_draft" && status === 409) {

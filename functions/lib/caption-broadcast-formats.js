@@ -142,19 +142,23 @@ function dropFrameTimecode(frames) {
   return `${pad(Math.floor(label / 108000))}:${pad(Math.floor(label / 1800) % 60)}:${pad(Math.floor(label / 30) % 60)};${pad(label % 30)}`;
 }
 
-// Spans of time with the same approved cues on screen, in time order.
+// Spans of time with the same approved cues on screen, in time order. Cues arrive sorted by
+// start, so one sweep over the boundaries keeps the cues on screen in cue order.
 function spans(cues) {
   const times = [...new Set(cues.flatMap((cue) => [cue.startSeconds, cue.endSeconds]))].sort((a, b) => a - b);
   const result = [];
+  let active = [];
+  let next = 0;
   for (let index = 0; index + 1 < times.length; index++) {
     const [startSeconds, endSeconds] = [times[index], times[index + 1]];
-    const numbers = cues.flatMap((cue, at) =>
-      cue.startSeconds <= startSeconds && cue.endSeconds >= endSeconds ? [at + 1] : [],
-    );
+    active = active.filter((number) => cues[number - 1].endSeconds > startSeconds);
+    for (; next < cues.length && cues[next].startSeconds <= startSeconds; next++) {
+      if (cues[next].endSeconds > startSeconds) active.push(next + 1);
+    }
     const last = result.at(-1);
-    if (!numbers.length) continue;
-    if (last?.endSeconds === startSeconds && String(last.numbers) === String(numbers)) last.endSeconds = endSeconds;
-    else result.push({ numbers, startSeconds, endSeconds });
+    if (!active.length) continue;
+    if (last?.endSeconds === startSeconds && String(last.numbers) === String(active)) last.endSeconds = endSeconds;
+    else result.push({ numbers: [...active], startSeconds, endSeconds });
   }
   return result;
 }
