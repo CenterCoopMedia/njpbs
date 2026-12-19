@@ -659,10 +659,12 @@ section.video-transcript-settings > h3 {
 .video-viewer-workspace[data-sheets] .video-viewer-preview {
   position: static;
 }
+/* The dock shares the selection bar layer, under sheets and menus, so a tall menu opened above it
+   keeps every item reachable. */
 .video-viewer-workspace[data-sheets] .video-viewer-create {
   position: fixed;
   inset: auto 0 0 0;
-  z-index: 80;
+  z-index: var(--cms-z-selection-bar);
   min-height: 4.25rem;
   margin: 0;
   border-radius: 0;
