@@ -248,12 +248,6 @@ export function UploadTray({
 
   return (
     <>
-      {/* Beside the dock, so a modal drawer that makes the dock inert keeps this region (Inspector keeps [aria-live]). */}
-      <div aria-label="Upload results" aria-live="polite" className="sr-only" role="log">
-        {rowAnnouncements.map((entry) => (
-          <p key={entry.key}>{entry.text}</p>
-        ))}
-      </div>
       <div
         className="media-upload-tray-dock"
         onDragOver={(event) => {
@@ -338,6 +332,13 @@ export function UploadTray({
             </>
           )}
         </section>
+      </div>
+      {/* After the dock, not inside it: a modal drawer that makes the dock inert keeps an [aria-live] sibling, and
+          the dock's "+" sibling rules (UploadTrayDock.css) still see the dock right after the notice. */}
+      <div aria-label="Upload results" aria-live="polite" className="sr-only" role="log">
+        {rowAnnouncements.map((entry) => (
+          <p key={entry.key}>{entry.text}</p>
+        ))}
       </div>
     </>
   );
