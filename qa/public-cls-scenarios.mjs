@@ -26,6 +26,9 @@ export const scenarios = [
     steps: [["main a[href='/about/']", "/about/"]], baseline: [0, 0] },
   { name: "/posts/registered-fixture/ across a flight boundary", path: "/posts/registered-fixture/",
     clock: { at: boundary - 60_000, cross: 120_000 }, steps: storySteps, baseline: [0, 0] },
+  // The Reading layout's video summary link (#364).
+  { path: "/posts/reading-video-fixture/", steps: [["a[href='#post-summary']", null, "#post-summary:target"]],
+    baseline: [0, 0] },
   { path: "/programs/program-one/", steps: [[".program__actions a[href='/watch/']", "/watch/"]], baseline: [0, 0] },
   { path: section, booking: true, steps: [["[data-post-index-clear]", "/posts/"]], baseline: [0, 0] },
   { path: "/data-hub/", steps: [["#featured-finding [data-focus-metric]", null, "#v7-focus-dialog[open]"]], baseline: [0, 0] },

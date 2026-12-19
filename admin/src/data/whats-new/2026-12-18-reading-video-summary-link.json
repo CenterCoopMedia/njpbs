@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "new",
+  "title": "Video Posts in the Reading layout link to their summary",
+  "body": "When a Post with a lead video uses the Reading layout, readers see a \"Read the summary\" link above the player, and the summary appears right after the player. The summary still prints with the story. Standard Posts are unchanged. Save and publish to apply.",
+  "prs": []
+}

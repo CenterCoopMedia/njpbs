@@ -64,12 +64,15 @@ const eyebrow = postEyebrow(post.categories, post.tags);
 const categories = publicPostCategories(post.categories);
 const tags = publicPostTopics(post.tags);
 const archive = post.spotlightArchive === true;
-const readingSections =
-  post.publishedLayout === "reading" && !post.liveBlog && !archive ? createReadingSections() : undefined;
+const readingLayout = post.publishedLayout === "reading" && !post.liveBlog && !archive;
+const readingSections = readingLayout ? createReadingSections() : undefined;
 const archiveTopicHref = (topic: string) => `${SPOTLIGHT_ARCHIVE_SEARCH_PATH}?${new URLSearchParams({ topic })}`;
 const responsiveAssets = await resolveCmsPostAssets(post.blocks, post.assets);
 const videoLead = post.leadMedia && post.leadMedia.kind !== "image";
 const hero = videoLead ? null : post.heroImage;
+// Reading moves a video-first Post's summary after the player and links to it from
+// before the player, so the text path never depends on the player.
+const videoSummary = readingLayout && videoLead && post.summary ? post.summary : null;
 const imageLoading = createPageImageLoading();
 const heroLoading = imageLoading(hero, "lcp");
 // A decorative lead image is silenced with an empty alt; a lead image with no
@@ -159,7 +162,13 @@ const sidebarGroups = groupLinkCardDirectories(
           <PostPublication spotlightNews={post.spotlightNews} coverageLabelId={post.coverageLabelId} />
         )}
         <h1>{post.title}</h1>
-        {post.summary && <p class="post-head__summary">{post.summary}</p>}
+        {videoSummary ? (
+          <p class="post-video-jump">
+            <a href="#post-summary">Read the summary</a>
+          </p>
+        ) : (
+          post.summary && <p class="post-head__summary">{post.summary}</p>
+        )}
         <PostByline
           credits={credits}
           displayDate={post.displayDate}
@@ -180,9 +189,23 @@ const sidebarGroups = groupLinkCardDirectories(
           <PostImageCaption caption={post.heroImageCaption} credit={hero.credit} />
         </figure>
       ) : videoLead ? (
-        <div class="post-hero post-hero--video">
-          <PostLeadPlayer post={post} />
-        </div>
+        videoSummary ? (
+          <div class="post-video-lead">
+            <div class="post-hero post-hero--video">
+              <PostLeadPlayer post={post} />
+            </div>
+            <section class="post-video-summary" aria-labelledby="post-summary">
+              <h2 id="post-summary" tabindex="-1">
+                Summary
+              </h2>
+              <p class="post-head__summary">{videoSummary}</p>
+            </section>
+          </div>
+        ) : (
+          <div class="post-hero post-hero--video">
+            <PostLeadPlayer post={post} />
+          </div>
+        )
       ) : (
         <div class="post-masthead__signal branded-signal" aria-hidden="true">
           <span></span>
@@ -398,6 +421,55 @@ const sidebarGroups = groupLinkCardDirectories(
     color: var(--text-dim);
     font-size: clamp(1.08rem, 1.8vw, 1.3rem);
     line-height: 1.62;
+  }
+
+  .post-video-jump {
+    margin: clamp(1.15rem, 2.4vw, 1.6rem) 0 0;
+    font-size: 1.05rem;
+  }
+
+  .post-video-jump a,
+  .post-video-summary h2 {
+    color: var(--color-link);
+  }
+
+  .post-video-jump a {
+    display: inline-block;
+    padding-block: 0.25rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .post-video-lead {
+    display: grid;
+    gap: clamp(1rem, 2vw, 1.5rem);
+    min-width: 0;
+  }
+
+  .post-video-summary {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+  }
+
+  .post-video-summary h2 {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    scroll-margin-block-start: 1rem;
+  }
+
+  .post-video-summary .post-head__summary {
+    margin-block-start: 0.5rem;
+  }
+
+  .post-video-jump a:focus-visible,
+  .post-video-summary h2:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset);
   }
 
   .post-head :global(.post-byline) {
@@ -790,6 +862,7 @@ const sidebarGroups = groupLinkCardDirectories(
     .post-masthead__signal,
     .post-head__eyebrow,
     .post-hero--video,
+    .post-video-jump,
     .post :global(.post-share),
     .post-body :global(.cms-block--embed:has(> .embed--video)),
     .post-body :global(.cms-block--video),
