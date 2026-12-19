@@ -12,6 +12,7 @@ const additionalFieldLabels: Record<string, string> = {
   liveBlog: "Live updates and coverage state",
   leadMedia: "Lead media",
   postSidebar: "Public sidebar",
+  relatedPostIds: "Related links",
   dataHubReporting: "Data Hub reporting settings",
   keyArt: "Program artwork URL",
   pageTheme: "Page theme",

@@ -1,0 +1,19 @@
+.related-posts-editor ol {
+  margin-block: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.related-posts-editor li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.related-posts-editor__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

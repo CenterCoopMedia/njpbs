@@ -1,0 +1,115 @@
+---
+// Related links in the Reading layout (#364). The list follows the body in reading
+// and keyboard order, sits beside it only when both fit at the reader's text size,
+// and is absent when no linked Post is live.
+// The frontmatter stays plain JavaScript so the repository lint can parse it; the
+// typed accessor carries the prop type.
+import { relatedLinksProp } from "../lib/related-links.ts";
+
+const links = relatedLinksProp(Astro.props);
+---
+
+{links.length > 0 ? (
+  <div class="related-flow">
+    <div class="related-flow__grid">
+      <slot />
+      <aside class="related-links" aria-labelledby="related-links-title" data-pagefind-ignore>
+        <h2 id="related-links-title">Related links</h2>
+        <ul>
+          {links.map((link) => (
+            <li>
+              <a href={link.path}>{link.title}</a>
+              <span class="related-links__url"> ({new URL(link.path, Astro.site).toString()})</span>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    </div>
+  </div>
+) : (
+  <slot />
+)}
+
+<style>
+  .related-flow {
+    container-type: inline-size;
+  }
+
+  .related-links {
+    margin-block-start: clamp(1.75rem, 3vw, 2.5rem);
+    padding-block-start: 1rem;
+    border-block-start: 1px solid var(--color-border-strong);
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+  }
+
+  .related-links h2 {
+    margin: 0;
+    color: var(--text);
+    font-size: 1.15rem;
+    line-height: 1.3;
+  }
+
+  .related-links ul {
+    margin: 0.5rem 0 0;
+    padding-inline-start: 1.25rem;
+  }
+
+  .related-links a {
+    display: inline-block;
+    padding-block: 0.25rem;
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .related-links a:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset);
+  }
+
+  .related-links__url {
+    display: none;
+  }
+
+  @media screen {
+    @container (min-width: 58em) {
+      .related-flow__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+        column-gap: 2rem;
+        align-items: start;
+      }
+
+      .related-links {
+        margin-block-start: 0;
+        padding-block-start: 0;
+        padding-inline-start: 1rem;
+        border-block-start: 0;
+        border-inline-start: 1px solid var(--color-border-strong);
+      }
+    }
+  }
+
+  @media print {
+    .related-links {
+      margin-block-start: 12pt;
+      padding-block-start: 6pt;
+      font-size: 10pt;
+    }
+
+    .related-links h2 {
+      font-size: 11pt;
+    }
+
+    .related-links a {
+      display: inline;
+      padding: 0;
+      color: inherit;
+    }
+
+    .related-links__url {
+      display: inline;
+    }
+  }
+</style>

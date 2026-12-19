@@ -79,6 +79,31 @@ describe("published Post reader with the real Firestore emulator", () => {
     await db.doc(`cmsPosts/${editionId}`).update({ publiclyVisible: false });
     expect(await read("es/shadow-fixture")).toEqual({ kind: "not-found" });
   });
+  it("links related Posts only while each one is live", async () => {
+    const post = document();
+    post.published.metadata.relatedPostIds = ["related-a", "related-b", "related-missing", "reader-fixture"];
+    const related = (slug: string, title: string, overrides = {}) => {
+      const value = document(overrides);
+      Object.assign(value.published.metadata, { slug, title });
+      return value;
+    };
+    await put("cmsPosts/reader-fixture", post);
+    await put("cmsPosts/related-a", related("related-a", "First related story"));
+    await put("cmsPosts/related-b", related("related-b", "Second related story", { publiclyVisible: false }));
+    const first = { title: "First related story", path: "/posts/related-a/" };
+    const second = { title: "Second related story", path: "/posts/related-b/" };
+    const links = async () => (await readPublishedFixture()).relatedLinks;
+    expect(await links()).toEqual([first]);
+    await db.doc("cmsPosts/related-b").update({ publiclyVisible: true });
+    const both = await readPublishedFixture();
+    expect(both.relatedLinks).toEqual([first, second]);
+    expect(projectPublishedPostRead(both, "shadow-fixture", "a".repeat(40), now)?.relatedLinks).toEqual([first, second]);
+    await db.doc("cmsPosts/related-a").update({ publiclyVisible: false });
+    await db.doc("cmsPosts/related-b").update({ deleted: true });
+    const none = await readPublishedFixture();
+    expect(none).not.toHaveProperty("relatedLinks");
+    expect(projectPublishedPostRead(none, "shadow-fixture", "a".repeat(40), now)).not.toHaveProperty("relatedLinks");
+  });
   it("passes the original UTC time from the approved archive snapshot to the renderer", async () => {
     const value = document({ archivePublishedAt: "2026-10-07T12:00:00Z" });
     Object.assign(value.published.metadata, {

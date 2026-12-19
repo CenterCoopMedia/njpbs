@@ -33,7 +33,7 @@ const STRUCTURAL_FIELDS = {
   sponsor: { type: "type", status: "string", publishAt: "publishAt" },
   newsletter: { type: "type", status: "string", publishAt: "publishAt" },
   // Coverage assignment ships in the server layer before the companion Admin choice.
-  post: { type: "type", status: "string", publishAt: "publishAt", blocks: "blocks", leadMedia: "leadMedia", liveBlog: "liveBlog", coverageLabelId: "coverageLabelId", postSidebar: "postSidebar" },
+  post: { type: "type", status: "string", publishAt: "publishAt", blocks: "blocks", leadMedia: "leadMedia", liveBlog: "liveBlog", coverageLabelId: "coverageLabelId", postSidebar: "postSidebar", relatedPostIds: "relatedPostIds" },
 };
 
 function ruleFor(field) {

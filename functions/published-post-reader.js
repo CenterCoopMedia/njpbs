@@ -6,7 +6,13 @@ const { isPostLeadMedia, readPostLeadMedia, leadMediaAssetIds } = require("./lib
 const logger = require("firebase-functions/logger");
 const { parsePublishInstant } = require("./lib/publish-instant");
 const { isSpanishPostSlug } = require("./lib/post-slug-contract");
-const { isLinkedSpanishPost, alternatePostId, visibleAlternatePath } = require("./lib/spanish-edition");
+const {
+  isLinkedSpanishPost,
+  alternatePostId,
+  visibleAlternatePath,
+  visibleEditionPath,
+} = require("./lib/spanish-edition");
+const { relatedPostIds } = require("./lib/related-posts");
 const { parseBlocks } = require("./lib/content-blocks");
 const { homeHeroPostIsVideo } = require("./lib/home-hero");
 const { visibleLayoutBlocks } = require("./lib/content-layout");
@@ -266,6 +272,20 @@ async function readPublishedChromeMedia(firestore, tx, records, options) {
   }
 }
 
+// Related links name Posts by id. Only a Post that is live in this read keeps its
+// link, so a withdrawal or unpublish removes it from the next render (#364).
+async function readRelatedLinks(firestore, tx, ownerId, metadata, now, contractFor) {
+  const ids = relatedPostIds(metadata.relatedPostIds).filter((id) => id !== ownerId);
+  if (!ids.length) return [];
+  const related = (await tx.getAll(...ids.map((id) => firestore.doc(`cmsPosts/${id}`)))).map((row) => row.data());
+  const contract = await contractFor(related.map((document) => document?.published?.metadata));
+  return related.flatMap((document, index) => {
+    const path = visibleEditionPath(document, ids[index], now, contract);
+    const title = document?.published?.metadata?.title;
+    return path && typeof title === "string" && title.trim() ? [{ title: title.trim(), path }] : [];
+  });
+}
+
 function postRouteContracts(firestore, transaction) {
   return require("./lib/no-build-post-ownership").postRouteContracts({ firestore, transaction });
 }
@@ -478,6 +498,9 @@ async function readPublishedPost({
         await contractFor([published.metadata, alternate?.published?.metadata]),
       );
     }
+    const relatedLinks = cardsOnly
+      ? []
+      : await readRelatedLinks(firestore, tx, owner.id, published.metadata, now, contractFor);
     const authors = await readPublishedAuthors(firestore, tx, published.metadata);
     const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: published });
     if (assetIds.length > 100) throw readerFailure("reader_invalid_snapshot");
@@ -573,6 +596,7 @@ async function readPublishedPost({
       authors,
       ...chrome,
       ...(alternatePath ? { alternatePath } : {}),
+      ...(relatedLinks.length ? { relatedLinks } : {}),
     };
     for (const card of ctaCards) {
       joinedRecords.push(card);

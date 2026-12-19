@@ -45,6 +45,8 @@ import { FieldRenderer } from "./FieldRenderer";
 import { PostLeadMediaEditor } from "./PostLeadMediaEditor";
 import { PostLeadMediaInspector, type LeadEditorRender } from "./PostLeadMediaInspector";
 import { PostSidebarEditor } from "./PostSidebarEditor";
+import { RelatedPostsEditor } from "./RelatedPostsEditor";
+import { relatedPostIds } from "../../../packages/content-core/src/related-posts";
 import { BlockEditor, type BlockEditorHandle } from "./BlockEditor";
 import { EditorBento, type BentoPanel } from "./EditorBento";
 import { LifecycleFeedbackRevealProvider } from "./LifecycleActionsPanel";
@@ -743,6 +745,31 @@ export function RecordFormFields({
                       onChange={(value) =>
                         changeField(
                           { key: "postSidebar", label: "Public sidebar", help: "", kind: "text", required: false },
+                          value,
+                        )
+                      }
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(presentation === "standard" &&
+          record.liveBlog == null &&
+          !archivePost &&
+          record.publishedLayout === "reading"
+            ? [
+                {
+                  id: "related-links",
+                  title: "Related links",
+                  defaultZone: "side" as const,
+                  body: (
+                    <RelatedPostsEditor
+                      ids={relatedPostIds(record.relatedPostIds)}
+                      ownId={typeof record.id === "string" ? record.id : undefined}
+                      disabled={interactionLocked || !canSave}
+                      onChange={(value) =>
+                        changeField(
+                          { key: "relatedPostIds", label: "Related links", help: "", kind: "text", required: false },
                           value,
                         )
                       }

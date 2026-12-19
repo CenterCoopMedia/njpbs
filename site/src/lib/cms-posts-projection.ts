@@ -11,6 +11,7 @@ import {
   type PostLeadMedia,
 } from "../../../packages/content-core/src/post-lead-media.ts";
 import { isPostSidebar, type PostSidebar } from "../../../packages/content-core/src/post-sidebar.ts";
+import { relatedPostIds } from "../../../packages/content-core/src/related-posts.ts";
 import { heroBackgroundMetadata } from "../../../packages/content-core/src/hero-background.ts";
 import {
   publicLiveBlogData,
@@ -128,6 +129,7 @@ export interface CmsPostBuildData extends ContentLinkMetadata {
   disableStoryCtas?: boolean;
   publishedLayout?: PublishedLayout;
   postSidebar?: PostSidebar;
+  relatedPostIds?: string[];
   summary: string;
   excerpt: string;
   categories: string[];
@@ -567,6 +569,9 @@ export function projectCmsPost(
     ...(metadata.disableStoryCtas === undefined ? {} : { disableStoryCtas: metadata.disableStoryCtas }),
     ...(isPublishedLayout(metadata.publishedLayout) ? { publishedLayout: metadata.publishedLayout } : {}),
     ...(metadata.postSidebar === undefined ? {} : { postSidebar: metadata.postSidebar }),
+    ...(relatedPostIds(metadata.relatedPostIds).length
+      ? { relatedPostIds: relatedPostIds(metadata.relatedPostIds) }
+      : {}),
     summary: optionalString(metadata.summary, "summary") ?? "",
     excerpt: optionalString(metadata.excerpt, "excerpt") ?? "",
     categories,

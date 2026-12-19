@@ -22,6 +22,7 @@ const { parseLiveBlogDraft, assertLiveBlogReady } = require("./live-blog");
 const { postPresentationTagError } = require("./post-formats");
 const { isPostLeadMedia } = require("./post-lead-media");
 const { isPostSidebar } = require("./post-sidebar");
+const { relatedPostIdsError } = require("./related-posts");
 const { parsePublishInstant } = require("./publish-instant");
 const { pageThemeError, publishedLayoutError } = require("./content-metadata");
 
@@ -212,6 +213,7 @@ const CONTENT_DOCUMENT_CONTRACTS = Object.freeze({
       disableStoryCtas: "boolean",
       publishedLayout: "publishedLayout",
       postSidebar: "postSidebar",
+      relatedPostIds: "relatedPostIds",
       title: "text",
       summary: "string",
       excerpt: "string",
@@ -322,6 +324,8 @@ function fieldTypeError(field, rule, value, kind) {
         : "Check the lead media kind, URL, image or video details.";
     case "postSidebar":
       return isPostSidebar(value) ? null : "Check the Post sidebar settings.";
+    case "relatedPostIds":
+      return relatedPostIdsError(value);
     case "homeCompositionVersion":
       return value === 1 || value === 2 ? null : "The Home composition version is invalid.";
     case "dataHubCompositionVersion":

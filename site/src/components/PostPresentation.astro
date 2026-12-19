@@ -7,6 +7,7 @@ import PostPage from "./PostPage.astro";
 import PostBioEnhancement from "./PostBioEnhancement.astro";
 import SpecialReportPost from "./SpecialReportPost.astro";
 import { postPresentationError, resolvePostPresentation } from "../lib/post-formats";
+import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
 
@@ -14,9 +15,10 @@ interface Props {
   entry: CollectionEntry<"cmsPosts">;
   credits: readonly PublicCredit[];
   canonicalUrl: string;
+  relatedLinks?: readonly RelatedPostLink[];
 }
 
-const { entry, credits, canonicalUrl } = Astro.props as Props;
+const { entry, credits, canonicalUrl, relatedLinks } = Astro.props as Props;
 const requestedPresentation = resolvePostPresentation(entry.data.tags);
 // Older immutable snapshots may predate the publication requirements. Keep them readable.
 // Multimedia keeps its layout if a now-unavailable optional lead was its only media.
@@ -35,7 +37,7 @@ const presentation =
 ) : presentation === "interactive" ? (
   <InteractiveDataPost entry={entry} credits={credits} canonicalUrl={canonicalUrl} />
 ) : (
-  <PostPage entry={entry} credits={credits} canonicalUrl={canonicalUrl} />
+  <PostPage entry={entry} credits={credits} canonicalUrl={canonicalUrl} relatedLinks={relatedLinks} />
 )}
 
 <PostBioEnhancement />

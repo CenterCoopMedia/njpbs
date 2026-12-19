@@ -125,6 +125,21 @@ const posts = [
     categories: ["News"],
     tags: [],
   },
+  // Reading layout with related links: two live Posts and one id with no live Post.
+  {
+    ...post,
+    blocks: readingBlocks,
+    postId: "cls-reading-post",
+    slug: "reading-related-fixture",
+    previousSlugs: [],
+    path: "/posts/reading-related-fixture/",
+    title: "Shore towns plan for the next storm season",
+    summary: "Residents and county planners describe the changes since the last flood.",
+    publishedLayout: "reading" as const,
+    relatedPostIds: ["cls-second-post", "cls-spotlight-post", "cls-withdrawn-post"],
+    categories: ["News"],
+    tags: ["Community"],
+  },
   {
     ...post,
     blocks: readingBlocks,
