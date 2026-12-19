@@ -106,6 +106,19 @@ async function request(path, worker = owner(), method = "GET", withdrawalCatalog
 async function task(queueId, output) {
   return (await db.doc(`cmsPublishQueue/${queueId}/backgroundOutputs/${output}`).get()).data();
 }
+// Alert and fence timing in these tests counts from verified builds. Report a family that
+// recovery left unverified here, with its stored outcome, not later as an early alert (#1635).
+async function recoverAll() {
+  await owner().recover();
+  const unverified = [];
+  for (const state of await db.getAll(...["home", ...outputs].map(output => db.doc(`cmsBackgroundOutputs/${output}`)))) {
+    if (!state.exists || state.data().status === "verified") continue;
+    const stored = state.data().taskPath ? (await db.doc(state.data().taskPath).get()).data() : null;
+    unverified.push({ output: state.id, status: state.data().status, attempts: stored?.attempts ?? null,
+      claim: stored?.claim ?? null, failureClass: stored?.lastAttempt?.failureClass ?? null, error: stored?.error ?? null });
+  }
+  expect(unverified, "families that recovery left unverified").toEqual([]);
+}
 
 beforeAll(async () => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") || !/^demo-njpbs(?:-[a-z0-9-]+)?$/.test(process.env.GCLOUD_PROJECT ?? "")) {
@@ -179,7 +192,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
       await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
       await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
       await accept("publish-1", document());
-      await owner().recover();
+      await recoverAll();
       time += 120_000;
       const withdrawnAt = time;
       await accept("withdraw-1", document(2, { publiclyVisible: false }));
@@ -195,7 +208,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
       const replacement = db.doc("cmsPublishQueue/withdraw-1/backgroundOutputs/listings");
       if (outcome === "verified") {
         time += 180_000;
-        await owner().recover();
+        await recoverAll();
         expect((await replacement.get()).data().status).toBe("verified");
         expect((await request("/posts/")).status).toBe(200);
         await check();
@@ -267,7 +280,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
   it("logs recovery silently, rearms delivery and escalates a later exhausted replacement", async () => {
     const { messages, statuses, check } = await delayedAlertFixture();
     await check();
-    await owner().recover();
+    await recoverAll();
     await Promise.all([check(), check()]);
     expect(messages).toHaveLength(1);
     expect(statuses.filter(status => status.recovered)).toHaveLength(1);
@@ -326,7 +339,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await db.doc("system/cmsBackgroundAlerts").get()).data().outputs).toContain("feed");
     fail = null;
     time += 60_000;
-    await owner().recover();
+    await recoverAll();
     await check();
     expect(messages).toHaveLength(1);
     expect((await db.doc("system/cmsBackgroundAlerts").get()).data().outputs).toEqual([]);
@@ -335,7 +348,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
   it("does not report recovery when an alerted family record disappears", async () => {
     const { messages, check } = await delayedAlertFixture();
     await check();
-    await owner().recover();
+    await recoverAll();
     const ref = db.doc("cmsBackgroundOutputs/feed");
     const verified = (await ref.get()).data();
     await ref.delete();
@@ -352,7 +365,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     await accept("publish-2", document(2));
     time += 900_000;
     const taskRef = db.doc("cmsPublishQueue/publish-2/backgroundOutputs/listings");
@@ -372,7 +385,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     await accept("publish-2", document(2));
     time += 900_000;
     const dueAt = time + 600_000;
@@ -471,7 +484,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await db.doc("cmsPublishQueue/publish-1").get()).data().status).toBe("success");
     fail = null;
     time += 60_000;
-    await owner().recover(); // A new process resumes from persisted work.
+    await recoverAll(); // A new process resumes from persisted work.
     expect((await request("/feeds/news.xml")).status).toBe(200);
     expect(await task("publish-1", "feed")).toMatchObject({ status: "verified", attempts: 2, nextAttemptAt: null });
     const head = await request("/feeds/news.xml", worker, "HEAD");
@@ -500,7 +513,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("retains last good families through failures and repeated publications without extending their age", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const original = await (await request("/posts/")).text();
     time += 60_000;
     await accept("publish-2", document(2));
@@ -513,13 +526,13 @@ describe("Post background publication at the database, artifact and HTTP boundar
     time++;
     expect((await request("/posts/")).status).toBe(503);
     fail = null;
-    await owner().recover();
+    await recoverAll();
     expect((await request("/posts/")).status).toBe(200);
   });
 
   it("requires the newest catalog revision after republish and another Post withdrawal", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     time += 120_000;
     await accept("withdraw-1", document(2, { publiclyVisible: false }));
     const context = db.doc("backgroundTestContext/current");
@@ -538,7 +551,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("serves Post aggregates through Page withdrawals while fencing Page outputs and preserving Post catalog proof", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const context = db.doc("backgroundTestContext/current");
     await context.set({ digest: digest("Page withdrawals"), withdrawalRevision: 2,
       pageWithdrawalRevision: 2, firstPageWithdrawalRevision: 1 });
@@ -567,7 +580,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("serves the sitemap through a listed Page withdrawal to a Worker that removes its addresses (#1097)", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const page = { revision: 1, paths: ["/about-us/"] };
     await db.doc("backgroundTestContext/current").set({ digest: digest("listed Page withdrawal"), withdrawalRevision: 1,
       pageWithdrawalRevision: 1, firstPageWithdrawalRevision: 1, recentWithdrawals: [page] });
@@ -602,9 +615,9 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("serves the replacement when a family verifies during the old artifact read", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     await accept("publish-2", document(2));
-    onRead = async () => { onRead = null; await owner().recover(); };
+    onRead = async () => { onRead = null; await recoverAll(); };
     const response = await request("/posts/");
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("revision 2");
@@ -625,7 +638,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     await check();
     expect(messages).toEqual([]);
     await accept("publish-2", document(2));
@@ -637,7 +650,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(messages).toHaveLength(0);
     await check();
     expect(messages).toHaveLength(0);
-    await owner().recover();
+    await recoverAll();
     await accept("withdraw-1", document(3, { publiclyVisible: false }));
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 1 });
     await check();
@@ -652,7 +665,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     await accept("publish-2", document(2));
     const messages = [];
     const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time,
@@ -673,7 +686,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const messages = [];
     const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time,
       send: async message => { messages.push(message); } });
@@ -735,7 +748,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1 });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const originals = new Map();
     for (const path of Object.values(files).flat()) originals.set(path, await (await request(path)).text());
     const family = db.doc("cmsBackgroundOutputs/listings");
@@ -769,7 +782,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(await (await request("/posts/", reader)).text()).toBe(originals.get("/posts/"));
     fail = null;
     time += 60_000;
-    await owner().recover();
+    await recoverAll();
     const response = await request("/posts/", reader);
     expect(response.status).toBe(200);
     expect(response.headers.get("x-njpbs-background-renderer-sha")).toBe(nextRelease);
@@ -781,7 +794,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await check();
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain("old output is blocked");
-    await owner().recover();
+    await recoverAll();
     expect((await request("/posts/", reader)).status).toBe(200);
   });
 
@@ -789,7 +802,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, withdrawalRevision: 0 });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const nextRelease = "b".repeat(40);
     const release = async () => {
       await db.doc("system/publicDeployment").update({ activeCommitSha: nextRelease });
@@ -832,7 +845,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("refuses legacy receipts across releases until an asset-bearing replacement verifies", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     for (const output of outputs) {
       const ref = db.doc(`cmsBackgroundOutputs/${output}`);
       const state = (await ref.get()).data();
@@ -843,13 +856,13 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/posts/")).status).toBe(200);
     await db.doc("backgroundTestContext/current").update({ rendererSha: "b".repeat(40) });
     for (const path of Object.values(files).flat()) expect((await request(path)).status).toBe(503);
-    await owner().recover();
+    await recoverAll();
     expect((await request("/posts/")).status).toBe(200);
   });
 
   it("retains verified asset bytes across a release and expires the single predecessor graph after handoff", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     await db.doc("backgroundTestContext/current").update({ rendererSha: "b".repeat(40) });
     const assetPath = "/_astro/old.abc123.css";
     const asset = await request(assetPath);
@@ -889,7 +902,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     const verified = async () => (await db.getAll(...outputs.map(output => db.doc(`cmsBackgroundOutputs/${output}`))))
       .map(row => row.data().status);
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     time += 60_000;
     await accept("publish-2", document(2));
     await publisher().recover();
@@ -917,7 +930,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("rejects corrupt retained assets and checks withdrawals that commit during asset reads", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const assetPath = "/_astro/old.abc123.css";
     for (const output of outputs) {
       const state = (await db.doc(`cmsBackgroundOutputs/${output}`).get()).data();
@@ -939,7 +952,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("keeps the removal counter and stale age bounds across releases", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     await db.doc("backgroundTestContext/current").update({ rendererSha: "b".repeat(40) });
     time = start + 24 * 60 * 60_000 - 1;
     expect((await request("/posts/")).status).toBe(200);
@@ -975,7 +988,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const messages = [];
     const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time,
       send: async message => { messages.push(message); } });
@@ -1038,7 +1051,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     const accepted = (await db.doc("cmsPublishQueue/publish-1").get()).data();
     // Successful code activation advances this shared context through its owner.
     await db.doc("backgroundTestContext/current").set({ digest: digest("repaired public source") });
-    await owner().recover();
+    await recoverAll();
     for (const output of outputs) {
       expect(await task("publish-1", output)).toMatchObject({ status: "superseded", attempts: 4, nextAttemptAt: null });
       expect(await task("publish-1", `${output}-2`)).toMatchObject({ status: "verified", attempts: 1,
@@ -1066,7 +1079,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(await request("/")).toBeNull();
     await accept("placed", document(), owner(), { homePlacementPaths: ["/"] });
     expect((await task("placed", "home")).dependencies.homePlacementPaths).toEqual(["/"]);
-    await owner().recover();
+    await recoverAll();
     const home = await request("/");
     expect(home.status).toBe(200);
     expect(await home.text()).toBe("home revision 1: Public story");
@@ -1086,7 +1099,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/")).status).toBe(503);
     fail = null;
     time = (await task("pulled", "home")).nextAttemptAt;
-    await owner().recover();
+    await recoverAll();
     expect(await (await request("/")).text()).toBe("home revision 2: Removed");
     // A later publication must keep a previously activated Home current even
     // after Home removes this Post selection entirely.
@@ -1097,7 +1110,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
   it("yields old Home to Assets after a normal Home publication until a matching generation verifies", async () => {
     files.home = ["/", "/_home-sources.json"];
     await accept("placed", document(), owner(), { homePlacementPaths: ["/"] });
-    await owner().recover();
+    await recoverAll();
     expect((await request("/")).status).toBe(200);
     await db.doc("backgroundTestContext/current").update({ digest: digest("normal Home publication"), homeRevision: 1 });
     // The private reader rejects both old HTML and catalog; Home's Worker then
@@ -1109,7 +1122,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/")).status).toBe(503);
     fail = null;
     time += 60_000;
-    await owner().recover();
+    await recoverAll();
     expect((await request("/")).status).toBe(200);
     expect((await db.doc("cmsBackgroundOutputs/home").get()).data().receipt.homeRevision).toBe(1);
   });
@@ -1134,7 +1147,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("keeps exact retry identity without replaying an older publication over current output", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const before = await task("publish-1", "listings");
     // Retry the prepared queue identity only. The publication owner separately
     // retains its exact acceptance receipt instead of rewriting the old detail.
@@ -1151,7 +1164,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("ignores ordinary working-copy edits and records changed dates, taxonomy and media", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const draft = document(2, { published: document().published, title: "A different private draft" });
     await accept("draft-only", draft);
     expect(await task("draft-only", "listings")).toBeUndefined();
@@ -1176,7 +1189,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     files.listings = ["/posts/"];
     files.authors = ["/authors/new-author/"];
     files.contentApi = ["/api/v1/content.json"];
-    await owner().recover();
+    await recoverAll();
     for (const path of ["/posts/page/2/", "/authors/old-author/", "/api/v1/content/2.json"]) {
       expect((await request(path)).status, path).toBe(404);
     }
@@ -1189,7 +1202,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("refuses the old artifact when a withdrawal commits during its read", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     onRead = async () => {
       onRead = null;
       await accept("withdraw-1", document(2, { publiclyVisible: false }));
@@ -1203,10 +1216,10 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await accept("publish-1", document());
     await owner().recover();
     await accept("withdraw-1", document(1, { publiclyVisible: false }));
-    await owner().recover();
+    await recoverAll();
     await accept("republish-1", document());
     expect((await request("/posts/")).status).toBe(200);
-    await owner().recover();
+    await recoverAll();
     expect(await task("republish-1", "listings")).toMatchObject({ status: "verified", revision: 3 });
     expect(await (await request("/posts/")).text()).toContain("revision 3: Public story");
   });
@@ -1223,7 +1236,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     const first = owner().recover();
     await waiting;
     await accept("withdraw-1", document(2, { publiclyVisible: false }));
-    await owner().recover();
+    await recoverAll();
     release();
     await first;
     expect(await task("publish-1", "listings")).toMatchObject({ status: "superseded" });
@@ -1243,7 +1256,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     const first = owner().recover();
     await waiting;
     time += 60_001;
-    await owner().recover();
+    await recoverAll();
     const recovered = await task("publish-1", "listings");
     expect(recovered).toMatchObject({ status: "verified", attempts: 2 });
     release();
@@ -1254,7 +1267,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("fails closed for corrupt immutable artifacts and current-source drift", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const verified = await task("publish-1", "feed");
     await writeFile(join(directory, verified.receipt.manifest[0].key), "wrong bytes");
     expect((await request("/feeds/news.xml")).status).toBe(503);
@@ -1284,7 +1297,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("keeps path aliases and request variants behind the same withdrawal fence", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     expect((await request("/posts/index.html")).status).toBe(200);
     expect((await request("/posts")).status).toBe(200);
     await accept("withdraw-1", document(2, { publiclyVisible: false }));
@@ -1354,7 +1367,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("fences and regenerates shared outputs when another Post changes the public context", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const batch = db.batch();
     const other = document();
     other.published.metadata.title = "Another public story";
@@ -1363,7 +1376,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     batch.set(db.doc("backgroundTestContext/current"), { digest: digest("new complete public context") });
     await batch.commit();
     for (const path of ["/posts/", "/feeds/news.xml", "/search/meaning-index.json"]) expect((await request(path)).status).toBe(200);
-    await owner().recover();
+    await recoverAll();
     const state = (await db.doc("cmsBackgroundOutputs/listings").get()).data();
     expect(state.status).toBe("verified");
     expect(state.receipt.contextDigest).toBe(digest("new complete public context"));
@@ -1387,7 +1400,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("keeps a verified response when public context changes during its artifact read", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     onRead = async () => {
       onRead = null;
       await db.doc("backgroundTestContext/current").set({ digest: digest("withdrawn different Post") });
@@ -1404,7 +1417,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await owner().recover();
     expect(await task("publish-1", "listings")).toMatchObject({ status: "failed", receipt: null });
     expect((await request("/posts/")).status).toBe(503);
-    await owner().recover();
+    await recoverAll();
     expect((await request("/posts/")).status).toBe(200);
     expect((await db.doc("cmsBackgroundOutputs/listings").get()).data().receipt.contextDigest).toBe(digest("context changed during staging"));
   });
@@ -1418,7 +1431,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
 
   it("can pause admission while the sole recovery owner keeps existing families current", async () => {
     await accept("publish-1", document());
-    await owner().recover();
+    await recoverAll();
     const paused = owner({ accepting: false });
     await accept("publish-2", document(2), paused);
     expect(await task("publish-2", "listings")).toBeUndefined();
@@ -1433,7 +1446,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     delete legacy.publiclyVisible;
     legacy.status = "published";
     await accept("publish-1", legacy);
-    await owner().recover();
+    await recoverAll();
     expect((await request("/posts/")).status).toBe(200);
     expect(await (await request("/posts/")).text()).toContain("Public story");
   });
@@ -1577,7 +1590,7 @@ it("ends last-good uploaded-image custody before media-bin purge can delete the 
   const original = document();
   original.published.metadata.heroImage = "dynamic-upload";
   await accept("with-image", original);
-  await owner().recover();
+  await recoverAll();
   time += 60_000;
   await accept("without-image", document(2));
   const queued = await task("without-image", "listings");
