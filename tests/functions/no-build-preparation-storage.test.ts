@@ -91,6 +91,25 @@ it("sends only bytes no earlier preparation stored", async () => {
   expect(await next.restore("prepared", directory, digest)).toBe(digest);
   expect(await readFile(path.join(directory, "files/same.html"), "utf8")).toBe("first files/same.html");
 });
+it("asks storage only about bytes the last verified preparation did not store", async () => {
+  const names = [...backgroundOutputFiles, "files/same.html", "files/changed.html"];
+  await mkdir(path.join(directory, "files"));
+  for (const name of names) await writeFile(path.join(directory, name), `first ${name}`);
+  await cloud.checkpoint("prepared", directory, names);
+  const known = new Set(names.filter(name => name !== "files/changed.html")
+    .map(name => createHash("sha256").update(`first ${name}`).digest("hex")));
+  boundary.writes.length = 0; boundary.reads.length = 0; boundary.stats.length = 0;
+  const next = createNoBuildPreparationStorage(bucket, app, { ...identity, operationId: "C".repeat(20) });
+  await writeFile(path.join(directory, "files/changed.html"), "second");
+  const digest = await next.checkpoint("prepared", directory, names, known);
+  const changed = `post-background-v1/bytes/${createHash("sha256").update("second").digest("hex")}`;
+  const manifest = `post-background-v1/preparation/${"C".repeat(20)}/${identity.contextDigest}/prepared.json`;
+  expect(boundary.stats).toEqual([changed]);
+  expect(boundary.writes).toEqual([changed, manifest]);
+  await rm(directory, { recursive: true, force: true });
+  expect(await next.restore("prepared", directory, digest)).toBe(digest);
+  expect(await readFile(path.join(directory, "files/same.html"), "utf8")).toBe("first files/same.html");
+});
 it("keeps a partial upload unrecoverable and completes the same operation on retry", async () => {
   boundary.reject(key => key.endsWith("/input.json"));
   await expect(cloud.checkpoint("input", directory, backgroundInputFiles)).rejects.toThrow();

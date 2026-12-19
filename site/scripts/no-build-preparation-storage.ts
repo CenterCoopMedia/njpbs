@@ -274,7 +274,14 @@ export function createNoBuildPreparationStorage(
   }
   return {
     restore,
-    async checkpoint(stage: PreparationStage, directory: string, names: string[]): Promise<string> {
+    /** `stored` names content digests a verified preparation already stored;
+     * their bytes are hashed into the manifest but not offered to storage. */
+    async checkpoint(
+      stage: PreparationStage,
+      directory: string,
+      names: string[],
+      stored: ReadonlySet<string> = new Set(),
+    ): Promise<string> {
       await privateDirectory(directory);
       const files: FileReceipt[] = [];
       for (const name of names.slice().sort()) {
@@ -298,14 +305,15 @@ export function createNoBuildPreparationStorage(
       parseCheckpoint(manifest, identity, stage);
       await verifyImages(stage, directory, files);
       await transferEach(files, transferWidth(stage), async (file) => {
+        if (stored.has(file.digest)) return;
         const bytes = await readFile(path.join(directory, file.path));
         if (bytes.length !== file.size) throw new Error("Preparation file changed");
         // Bytes an earlier preparation stored are reused by digest, not sent again.
         // storeContent hashes the bytes; a digest other than the manifest's fails below.
         const maxBytes = stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES;
         if (bytes.length > maxBytes) throw new Error("Preparation object exceeds its bound");
-        const stored = await storeContent(storage, bytes, { ...options(), maxBytes });
-        if (stored.digest !== file.digest) throw new Error("Preparation object digest conflict");
+        const sent = await storeContent(storage, bytes, { ...options(), maxBytes });
+        if (sent.digest !== file.digest) throw new Error("Preparation object digest conflict");
       });
       const retained = await put(`${prefix}/${stage}.json`, manifest);
       parseCheckpoint(retained, identity, stage);
