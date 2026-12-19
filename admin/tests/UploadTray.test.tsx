@@ -55,6 +55,45 @@ describe("UploadTray", () => {
     expect(view).toHaveBeenCalledOnce();
   });
 
+  it("announces each row result once while the rows are collapsed, including results that arrive together or change later", () => {
+    const transfer: UploadTrayRow = { id: "t", name: "clip.mp4", status: "uploading" };
+    const receipt = (id: string, name: string, message: string): UploadTrayRow =>
+      ({ id, name, status: "succeeded", message, announceMessage: true });
+    const tray = (rows: UploadTrayRow[]) =>
+      <UploadTray collapsed onCollapsedChange={vi.fn()} onOpen={vi.fn()} rows={rows} summary="1 of 3 done" />;
+    const view = render(tray([transfer]));
+    const log = screen.getByRole("log", { name: "Upload results" });
+    expect(log).toBeEmptyDOMElement();
+
+    // One status poll settles two receipts; the collapsed tray shows no rows but reads both.
+    const first = receipt("r1", "clip.mp4", "clip.mp4 is already in the video library.");
+    const second = receipt("r2", "intro.mp4", "intro.mp4 uploaded. The viewing copy is being made.");
+    view.rerender(tray([transfer, first, second]));
+    expect(screen.queryByText("clip.mp4 is already in the video library.")).toBeNull();
+    expect([...log.children].map(entry => entry.textContent)).toEqual([
+      "clip.mp4. clip.mp4 is already in the video library.",
+      "intro.mp4. intro.mp4 uploaded. The viewing copy is being made.",
+    ]);
+
+    // The earlier receipt changes after the later one was added: only the change is read.
+    const ready = { ...second, message: "intro.mp4 uploaded. The viewing copy is ready." };
+    view.rerender(tray([first, ready]));
+    view.rerender(tray([first, ready]));
+    expect([...log.children].map(entry => entry.textContent)).toEqual([
+      "clip.mp4. clip.mp4 is already in the video library.",
+      "intro.mp4. intro.mp4 uploaded. The viewing copy is being made.",
+      "intro.mp4. intro.mp4 uploaded. The viewing copy is ready.",
+    ]);
+  });
+
+  it("reads a shown row result only through the log, never from the row as well", () => {
+    const row: UploadTrayRow = { id: "r", name: "clip.mp4", status: "succeeded", message: "clip.mp4 uploaded.", announceMessage: true };
+    render(<UploadTray collapsed={false} onOpen={vi.fn()} rows={[row]} summary="1 of 1 done" />);
+    expect(screen.getByText("clip.mp4 uploaded.")).toBeVisible();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("log", { name: "Upload results" })).toHaveTextContent("clip.mp4. clip.mp4 uploaded.");
+  });
+
   it("collapses through its owner and expands from its summary pill", () => {
     function Harness() {
       const [collapsed, setCollapsed] = useState(false);

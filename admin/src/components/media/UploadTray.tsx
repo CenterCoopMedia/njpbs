@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../ui/floating";
 import { Icon, type IconName } from "../ui/Icon";
 import { Button } from "../ui/Primitives";
@@ -14,6 +14,7 @@ export interface UploadTrayRow {
   /** Percentage from 0 through 100. Omit for indeterminate progress. */
   progress?: number;
   message?: string;
+  /** The tray announces each new message of this row once, whether or not the rows show. */
   announceMessage?: boolean;
   onStop?: () => void;
   stopDisabled?: boolean;
@@ -91,8 +92,7 @@ function UploadTrayRowView({
       <div className="media-upload-tray-row-body">
         <strong>{row.name}</strong>
         {showProgress ? <progress aria-label={`${row.name} upload progress`} max={100} value={progress} /> : null}
-        <p role={row.announceMessage ? "status" : undefined}>
-          {row.announceMessage ? <span className="sr-only">{row.name}. </span> : null}
+        <p>
           {row.message ??
             (row.status === "uploading" && progress !== undefined
               ? `Uploading ${progress}%`
@@ -169,6 +169,33 @@ export function UploadTrayRows({
   );
 }
 
+const KEPT_ANNOUNCEMENTS = 10;
+
+/**
+ * Row results for the tray's one log region. Each row's message is added once when it first
+ * appears or changes, so collapsed rows, the closed drawer or a second copy of the rows neither
+ * drop nor repeat a result, and several results that arrive together are all read.
+ */
+function useRowAnnouncements(rows: readonly UploadTrayRow[]) {
+  const announced = useRef(new Map<string, string>());
+  const nextKey = useRef(0);
+  const [entries, setEntries] = useState<{ key: number; text: string }[]>([]);
+  useEffect(() => {
+    const added: { key: number; text: string }[] = [];
+    const current = new Set<string>();
+    for (const row of rows) {
+      if (!row.announceMessage || !row.message) continue;
+      current.add(row.id);
+      if (announced.current.get(row.id) === row.message) continue;
+      announced.current.set(row.id, row.message);
+      added.push({ key: nextKey.current++, text: `${row.name}. ${row.message}` });
+    }
+    for (const id of announced.current.keys()) if (!current.has(id)) announced.current.delete(id);
+    if (added.length) setEntries((previous) => [...previous, ...added].slice(-KEPT_ANNOUNCEMENTS));
+  }, [rows]);
+  return entries;
+}
+
 /** Controlled upload progress and receipt presentation. It performs no upload work. */
 export function UploadTray({
   announcement = "",
@@ -184,6 +211,7 @@ export function UploadTray({
   const openNoteId = useId();
   const showPill = compact || collapsed;
   const trayRef = useRef<HTMLElement>(null);
+  const rowAnnouncements = useRowAnnouncements(rows);
   const pendingFocus = useRef<"collapse" | "pill" | { rowIndex: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -239,6 +267,11 @@ export function UploadTray({
         <p aria-atomic="true" className="sr-only" role="status">
           {announcement}
         </p>
+        <div aria-label="Upload results" className="sr-only" role="log">
+          {rowAnnouncements.map((entry) => (
+            <p key={entry.key}>{entry.text}</p>
+          ))}
+        </div>
         {showPill ? (
           compact ? (
             <Button
