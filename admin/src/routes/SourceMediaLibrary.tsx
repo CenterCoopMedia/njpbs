@@ -98,7 +98,7 @@ import {
 } from "../components/media/VideoDetailsInspector";
 import { MediaCommentTimeline, placedComments } from "../components/media/MediaCommentTimeline";
 import { VideoReviewSeek } from "../components/media/VideoReviewSeek";
-import { VideoBookmarks } from "../components/media/VideoBookmarks";
+import { VideoBookmarks, VideoBookmarksPending } from "../components/media/VideoBookmarks";
 import { videoMomentsKey } from "../lib/video-moments";
 import type { CommentTiming } from "../components/media/MediaFeedbackSections";
 import { useMediaFeedback } from "../lib/use-media-feedback";
@@ -993,6 +993,9 @@ export function VideoViewerBody({
         requestAnimationFrame(() => player.current?.focus());
       }}
     />
+  ) : principal?.id && asset.fileVersion && canPlayInBrowser(asset) && !previewError ? (
+    // The command keeps its place while the preview opens, so the header does not shift. A failed preview has no bookmarks.
+    <VideoBookmarksPending />
   ) : null;
   const previewReady = access && accessIdentity.current === `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}`;
   const previewLoading = !previewReady && !previewError && !renewing;

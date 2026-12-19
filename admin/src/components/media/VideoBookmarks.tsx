@@ -25,6 +25,12 @@ function withinVideo(video: HTMLVideoElement | null, seconds: unknown): seconds 
   );
 }
 
+/** Holds the Bookmarks command's place in the header until the preview can play. */
+export function VideoBookmarksPending() {
+  const { compactActions } = useContext(MediaDialogContext);
+  return <ActionControl action="media-bookmarks" presentation={compactActions ? "icons" : undefined} disabled />;
+}
+
 export function VideoBookmarks({
   storageKey,
   getPlayer,

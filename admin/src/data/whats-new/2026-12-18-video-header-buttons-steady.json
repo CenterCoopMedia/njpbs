@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "Video header buttons stay put while a preview opens",
+  "body": "When you open a video, the Bookmarks button now holds its place in the header while the preview loads, so Download and the other header buttons no longer slide left when it appears. Bookmarks turns on once the preview can play.",
+  "prs": []
+}
