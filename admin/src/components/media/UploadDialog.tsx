@@ -375,6 +375,7 @@ export function UploadDialogBody({
   );
   const queue = video.queue;
   const ownsQueue = video.snapshot.ownsQueue;
+  useVideoDetailsHandoff(queue, ownsQueue, libraryRef);
   useEffect(() => {
     if (!queue || !ownsQueue) return;
     let initialBatch = uploadRouterSnapshot().video.length > 0;
@@ -794,7 +795,9 @@ export function UploadDialogBody({
             <p className="upload-dialog-notice" role="status">
               {video.snapshot.ownershipUnavailable
                 ? "Video uploads are unavailable in this browser."
-                : "Video uploads are open in another Boardwalk tab. Videos can be added here when that tab finishes."}
+                : `Video uploads are open in another Boardwalk tab. Videos can be added here when that tab finishes.${
+                    batchDetailsTyped(library) ? " The details for every file go to them then." : ""
+                  }`}
             </p>
           ) : null}
         </div>
@@ -1039,6 +1042,41 @@ function useWaitingFiles(
   };
 }
 
+/**
+ * "Same details for every file" keeps its title, description and metadata request in the library
+ * queue, which this dialog always has. The video queue takes them only while this tab owns it, so
+ * details typed while it could not (a failed video library lookup, or another tab holding the
+ * queue) are handed over when this tab's own queue opens. The dialog body runs this because the
+ * panel unmounts once finished images leave the list (#1591).
+ */
+function useVideoDetailsHandoff(
+  queue: VideoTransferQueue | null,
+  ownsQueue: boolean,
+  libraryRef: { readonly current: MediaUploadQueue },
+) {
+  useEffect(() => {
+    if (!queue || !ownsQueue) return;
+    const typed = libraryRef.current;
+    const current = queue.currentAssignment();
+    if (
+      current.name === typed.batchTitle &&
+      current.description === typed.batchDescription &&
+      current.metadataUpdateRequested === typed.batchMetadataRequested
+    )
+      return;
+    queue.updateAssignment({
+      ...current,
+      name: typed.batchTitle,
+      description: typed.batchDescription,
+      metadataUpdateRequested: typed.batchMetadataRequested,
+    });
+  }, [ownsQueue, queue, libraryRef]);
+}
+
+function batchDetailsTyped(library: MediaUploadQueue) {
+  return library.batchTitle !== "" || library.batchDescription !== "" || library.batchMetadataRequested;
+}
+
 /** "Same details for every file": fills what each file leaves blank. */
 function BatchDetails({
   library,
@@ -1093,7 +1131,8 @@ function BatchDetails({
               surface="video"
               label="Tags for videos"
               value={assignment.tags}
-              disabled={disabled}
+              // Video tags live only in the video queue, which takes them only while this tab owns it.
+              disabled={disabled || !video.snapshot.ownsQueue}
               onUpdate={(patch) => {
                 const current = queue.currentAssignment();
                 queue.updateAssignment({ ...current, tags: { ...current.tags, ...patch } });

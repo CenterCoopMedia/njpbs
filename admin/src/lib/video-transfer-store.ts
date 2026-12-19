@@ -479,7 +479,9 @@ export class VideoTransferQueue {
   currentAssignment() {
     return this.assignment;
   }
+  /** Refused unless this tab owns the queue: a write here would overwrite another tab's saved rows. */
   updateAssignment(next: BatchAssignment) {
+    if (!this.ownsQueue) return false;
     const previous = this.assignment;
     this.assignment = next;
     this.set({ assignment: next });
@@ -505,6 +507,7 @@ export class VideoTransferQueue {
         };
       }),
     );
+    return true;
   }
   private trackMutation<T>(operation: Promise<T>) {
     this.pendingMutations.add(operation);
