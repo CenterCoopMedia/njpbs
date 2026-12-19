@@ -35,19 +35,35 @@ function Specimen() {
             canSelectPassage={(segment) =>
               !!selectedPassageRange([segment], new Set([segment.index ?? 0])) && segment.endSeconds <= 5400
             }
-            onSave={async (edits) => ({
-              ...response,
-              transcript: {
-                ...response.transcript,
-                editRevision: 8,
-                speakerNames: { ...response.transcript.speakerNames, ...edits.speakerNames },
-                speakerRoles: { ...response.transcript.speakerRoles, ...edits.speakerRoles },
-              },
-              segments: response.segments?.map((segment) => ({
-                ...segment,
-                ...edits.segments?.find((edit) => edit.index === segment.index),
-              })),
-            })}
+            onSave={async (edits) =>
+              edits.approveCaptions
+                ? {
+                    ...response,
+                    transcript: {
+                      ...response.transcript,
+                      captionApproval: {
+                        contentHash: edits.approveCaptions,
+                        approvedBy: "synthetic-editor",
+                        approvedByName: "Alex Rivera",
+                        approvedAt: "2026-12-18T15:00:00Z",
+                      },
+                    },
+                  }
+                : {
+                    ...response,
+                    transcript: {
+                      ...response.transcript,
+                      editRevision: 8,
+                      captionVersion: "6".repeat(64),
+                      speakerNames: { ...response.transcript.speakerNames, ...edits.speakerNames },
+                      speakerRoles: { ...response.transcript.speakerRoles, ...edits.speakerRoles },
+                    },
+                    segments: response.segments?.map((segment) => ({
+                      ...segment,
+                      ...edits.segments?.find((edit) => edit.index === segment.index),
+                    })),
+                  }
+            }
             onAlign={async () => ({ state: "not_requested", timingBasis: "viewing-copy-elapsed" })}
             onCancelAlignment={async () => ({ state: "cancelled", timingBasis: "viewing-copy-elapsed" })}
             onSaved={setResponse}

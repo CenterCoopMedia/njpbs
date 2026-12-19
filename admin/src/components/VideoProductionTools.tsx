@@ -35,6 +35,7 @@ import {
   requestVideoClip,
   requestVideoTranscript,
   requestVideoTranscriptAlignment,
+  captionsApproved,
   saveVideoTranscript,
   videoTime,
   type ClipSettings,
@@ -64,7 +65,8 @@ export function videoProductionMessage(
     | "download_premiere"
     | "download_avid"
     | "download_clip_transcript"
-    | "download_caption_draft",
+    | "download_caption_draft"
+    | "download_approved_captions",
 ) {
   const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
   const detail = error instanceof Error ? error.message : "";
@@ -89,6 +91,8 @@ export function videoProductionMessage(
       return "The clip range does not fit this transcript’s audio. Export a new clip within the recording’s duration.";
     return "The saved clip or transcript changed or is no longer ready. Reopen both before downloading the matching transcript.";
   }
+  if (operation === "download_approved_captions" && status === 409)
+    return "These captions are not approved, or they changed after approval. Reload the transcript and approve the current captions.";
   if (operation === "download_caption_draft" && status === 409) {
     if (detail === "The transcript has no timed text for a caption draft")
       return "This transcript has no timed text for a caption draft.";
@@ -296,6 +300,7 @@ export function useVideoProductionTools({
   const loadedTranscriptSettings = { ...settings, transcriptId: transcript?.transcript.id ?? settings.transcriptId };
   const captionDraftAvailable =
     transcript?.transcript.state === "ready" && transcript.transcript.processing?.provider === "local-whisper";
+  const approvedCaptionsAvailable = transcript?.transcript.state === "ready" && captionsApproved(transcript.transcript);
   const [transcriptError, setTranscriptError] = useState("");
   const [transcriptBusy, setTranscriptBusy] = useState(false);
   const [transcriptPageLoading, setTranscriptPageLoading] = useState(false);
@@ -689,7 +694,8 @@ export function useVideoProductionTools({
       transcriptBusy ||
       transcriptLocked ||
       (format === "avid" && !validAvidOptions) ||
-      (draft && !captionDraftAvailable)
+      (draft && !captionDraftAvailable) ||
+      (format === "vtt-approved" && !approvedCaptionsAvailable)
     )
       return;
     const context = fileReadContext.current;
@@ -710,25 +716,33 @@ export function useVideoProductionTools({
       );
       const suffix = draft
         ? "-caption-draft.vtt"
-        : format === "avid"
-          ? "-avid-markers.txt"
-          : format === "premiere"
-            ? "-premiere-transcript.json"
-            : `.${format}`;
+        : format === "vtt-approved"
+          ? "-approved-captions.vtt"
+          : format === "avid"
+            ? "-avid-markers.txt"
+            : format === "premiere"
+              ? "-premiere-transcript.json"
+              : `.${format}`;
       if (current()) downloadFile(response.url, `${asset.name}${suffix}`);
     } catch (error) {
       if (current())
         setTranscriptError(
           videoProductionMessage(
             error,
-            draft ? "The caption draft could not be downloaded." : "The saved transcript could not be downloaded.",
+            draft
+              ? "The caption draft could not be downloaded."
+              : format === "vtt-approved"
+                ? "The approved captions could not be downloaded."
+                : "The saved transcript could not be downloaded.",
             draft
               ? "download_caption_draft"
-              : format === "premiere"
-                ? "download_premiere"
-                : format === "avid"
-                  ? "download_avid"
-                  : undefined,
+              : format === "vtt-approved"
+                ? "download_approved_captions"
+                : format === "premiere"
+                  ? "download_premiere"
+                  : format === "avid"
+                    ? "download_avid"
+                    : undefined,
           ),
         );
     } finally {
@@ -1008,6 +1022,17 @@ export function useVideoProductionTools({
       onSelect: () => void downloadTranscript("vtt-draft"),
     },
     {
+      key: "transcript-vtt-approved",
+      label: "Approved captions (VTT)",
+      group: "Transcript",
+      icon: "file",
+      description: "The caption version approved in Review status.",
+      disabledReason:
+        downloadReason ??
+        (approvedCaptionsAvailable ? undefined : "Approve the current captions in Review status first."),
+      onSelect: () => void downloadTranscript("vtt-approved"),
+    },
+    {
       key: "transcript-avid",
       label: "Avid markers",
       group: "Editor interchange",
@@ -1055,7 +1080,13 @@ export function useVideoProductionTools({
     },
   ];
   // The transcript toolbar's Captions menu: the caption and transcript files editors reach for most.
-  const captionItems = ["transcript-vtt", "transcript-srt", "transcript-txt", "transcript-premiere"]
+  const captionItems = [
+    "transcript-vtt-approved",
+    "transcript-vtt",
+    "transcript-srt",
+    "transcript-txt",
+    "transcript-premiere",
+  ]
     .map((key) => downloadItems.find((item) => item.key === key))
     .filter((item): item is MenuItem => item !== undefined)
     .map((item) => ({ ...item, group: undefined }));
@@ -1917,6 +1948,14 @@ export function useVideoProductionTools({
                   onClick={() => void downloadTranscript("vtt-draft")}
                 >
                   Download draft WebVTT captions
+                </Button>
+              ) : null}
+              {approvedCaptionsAvailable ? (
+                <Button
+                  disabled={disabled || transcriptBusy || transcriptLocked}
+                  onClick={() => void downloadTranscript("vtt-approved")}
+                >
+                  Download approved captions
                 </Button>
               ) : null}
               <Button

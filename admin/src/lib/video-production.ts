@@ -80,8 +80,21 @@ export interface VideoTranscript {
   reviewedBy?: string | null;
   reviewedByName?: string | null;
   reviewedAt?: string | null;
+  /** Hash of the caption file built from this saved transcript; null when it has no timed text. */
+  captionVersion?: string | null;
+  captionApproval?: CaptionApproval | null;
   alignment?: TranscriptAlignment;
   processing?: VideoProcessingStatus;
+}
+export interface CaptionApproval {
+  contentHash: string;
+  approvedBy: string;
+  approvedByName: string | null;
+  approvedAt: string;
+}
+/** The server delivers approved captions only while this saved version is the approved one. */
+export function captionsApproved(transcript: VideoTranscript | undefined): boolean {
+  return Boolean(transcript?.captionVersion && transcript.captionApproval?.contentHash === transcript.captionVersion);
 }
 export interface TranscriptAlignment {
   state:
@@ -168,8 +181,24 @@ export type TranscriptEdits =
       speakerNames?: Record<string, string>;
       speakerRoles?: Record<string, string>;
       reviewed?: never;
+      approveCaptions?: never;
     }
-  | { revision: number; reviewed: true; segments?: never; speakerNames?: never; speakerRoles?: never };
+  | {
+      revision: number;
+      reviewed: true;
+      approveCaptions?: never;
+      segments?: never;
+      speakerNames?: never;
+      speakerRoles?: never;
+    }
+  | {
+      revision: number;
+      approveCaptions: string;
+      reviewed?: never;
+      segments?: never;
+      speakerNames?: never;
+      speakerRoles?: never;
+    };
 export async function saveVideoTranscript(
   token: string,
   identity: VideoIdentity,
@@ -235,7 +264,8 @@ export function cancelVideoTranscriptAlignment(
     { appCheck: true },
   );
 }
-export type TranscriptDownloadFormat = "txt" | "vtt" | "vtt-draft" | "srt" | "tsv" | "avid" | "premiere";
+export type TranscriptDownloadFormat =
+  "txt" | "vtt" | "vtt-draft" | "vtt-approved" | "srt" | "tsv" | "avid" | "premiere";
 export const avidFrameRates = [
   "24000/1001",
   "24/1",

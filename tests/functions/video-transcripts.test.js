@@ -727,9 +727,11 @@ describe('saved transcript corrections',()=>{
     const job={id:'job',phase:'ready',speakerNames:{spk_8:'Named'},editRevision:0};const page=contract.transcriptPage(job,list);
     expect(page.speakerIds).toEqual(['spk_0','spk_4','spk_8']);expect(page.segments[99].index).toBe(99);
     expect(contract.transcriptPage(job,list,page.nextCursor).segments[0].index).toBe(100);
-    const legacy=Buffer.from(JSON.stringify({id:'job',offset:100})).toString('base64url');
-    expect(contract.transcriptPage(job,list,legacy).segments[0].index).toBe(100);
-    for(const cursor of [legacy,page.nextCursor])expect(()=>contract.transcriptPage({...job,editRevision:1},list,cursor)).toThrow('Transcript changed');
+    // A cursor that names no caption version cannot show these pages share one.
+    const unbound=Buffer.from(JSON.stringify({id:'job',offset:100})).toString('base64url');
+    expect(page.captionVersion).toMatch(/^[a-f0-9]{64}$/);
+    for(const cursor of [unbound,page.nextCursor])expect(()=>contract.transcriptPage({...job,editRevision:1},list,cursor)).toThrow('Transcript changed');
+    expect(()=>contract.transcriptPage(job,list,unbound)).toThrow('Transcript changed');
   });
   it('merges partial speaker names, resets default names, and escapes both VTT names and text',()=>{
     const patch=contract.parseTranscriptEdit(editRequest({segments:[],speakerNames:{spk_0:'',spk_1:'<Reporter> & guest'}}));

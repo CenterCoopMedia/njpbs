@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "new",
+  "title": "Approve captions before delivery",
+  "body": "In a saved transcript, open Review status and choose Approve captions to approve the current caption version. Approved captions (VTT) downloads only that version. A saved correction clears the approval, so approve the captions again after you change the transcript.",
+  "prs": []
+}

@@ -28,8 +28,18 @@ function parseTranscriptEdit(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new SourceMediaValidationError("Transcript edit is invalid");
   }
-  const { revision, segments = [], speakerNames = {}, speakerRoles = {}, reviewed, ...identity } = value;
+  const {
+    revision,
+    segments = [],
+    speakerNames = {},
+    speakerRoles = {},
+    reviewed,
+    approveCaptions,
+    ...identity
+  } = value;
   const request = parseTranscriptRequest(identity, { variant: true });
+  // Marking reviewed and approving captions each stand alone and carry no text changes.
+  const action = reviewed === true || approveCaptions !== undefined;
   if (
     !Number.isSafeInteger(revision) ||
     revision < 0 ||
@@ -45,8 +55,10 @@ function parseTranscriptEdit(value) {
     Array.isArray(speakerRoles) ||
     Object.keys(speakerRoles).length > 101 ||
     (reviewed !== undefined && reviewed !== true) ||
-    (reviewed === true && (segments.length || Object.keys(speakerNames).length || Object.keys(speakerRoles).length)) ||
-    (!reviewed && !segments.length && !Object.keys(speakerNames).length && !Object.keys(speakerRoles).length)
+    (approveCaptions !== undefined &&
+      (typeof approveCaptions !== "string" || !/^[a-f0-9]{64}$/.test(approveCaptions) || reviewed !== undefined)) ||
+    (action && (segments.length || Object.keys(speakerNames).length || Object.keys(speakerRoles).length)) ||
+    (!action && !segments.length && !Object.keys(speakerNames).length && !Object.keys(speakerRoles).length)
   ) {
     throw new SourceMediaValidationError("Transcript edit is invalid");
   }
@@ -91,7 +103,15 @@ function parseTranscriptEdit(value) {
       throw new SourceMediaValidationError("Speaker role is invalid");
     }
   }
-  return { ...request, revision, segments, speakerNames, speakerRoles, ...(reviewed ? { reviewed: true } : {}) };
+  return {
+    ...request,
+    revision,
+    segments,
+    speakerNames,
+    speakerRoles,
+    ...(reviewed ? { reviewed: true } : {}),
+    ...(approveCaptions ? { approveCaptions } : {}),
+  };
 }
 
 function applyTranscriptEdit(job, segments, request) {
@@ -172,7 +192,10 @@ function parseTranscriptRequest(value, { read = false, download = false, variant
   if (value.cursor !== undefined && (typeof value.cursor !== "string" || value.cursor.length > 256)) {
     throw new SourceMediaValidationError("Transcript cursor is invalid");
   }
-  if (download && !["txt", "vtt", "vtt-draft", "srt", "tsv", "avid", "premiere"].includes(value.format)) {
+  if (
+    download &&
+    !["txt", "vtt", "vtt-draft", "vtt-approved", "srt", "tsv", "avid", "premiere"].includes(value.format)
+  ) {
     throw new SourceMediaValidationError("Choose a supported transcript download");
   }
   if (
@@ -235,6 +258,33 @@ function transcriptVtt(segments, speakerNames = {}, { draft = false } = {}) {
       })
       .join("\n")
   );
+}
+
+// A caption version is the hash of the exact WebVTT file a reader or partner would receive.
+const captionHash = (body) => createHash("sha256").update(body).digest("hex");
+function captionVersion(segments, speakerNames = {}) {
+  return captionHash(transcriptVtt(segments, speakerNames));
+}
+
+// The only source of an approved caption file. Any change to the text, timing or speaker
+// names gives a new version, so an earlier approval no longer matches.
+function approvedCaptionVtt(job, segments) {
+  const body = transcriptVtt(segments, job.speakerNames ?? {});
+  const approved = job.captionApproval?.contentHash;
+  if (typeof approved !== "string" || captionHash(body) !== approved) {
+    throw new SourceMediaValidationError("Approve the current captions before you download them", 409);
+  }
+  return body;
+}
+
+// Transcripts with unusable timing still open for correction; they have no caption version.
+function readableCaptionVersion(segments, speakerNames) {
+  try {
+    return captionCues(segments).length ? captionVersion(segments, speakerNames) : null;
+  } catch (error) {
+    if (error instanceof SourceMediaValidationError) return null;
+    throw error;
+  }
 }
 
 function transcriptExports(segments, speakerNames = {}) {
@@ -433,6 +483,14 @@ function transcriptSummary(job) {
     reviewedBy: job.reviewedBy ?? null,
     reviewedByName: job.reviewedByName ?? null,
     reviewedAt: job.reviewedAt ?? null,
+    captionApproval: job.captionApproval
+      ? {
+          contentHash: job.captionApproval.contentHash,
+          approvedBy: job.captionApproval.approvedBy,
+          approvedByName: job.captionApproval.approvedByName ?? null,
+          approvedAt: job.captionApproval.approvedAt,
+        }
+      : null,
     alignment,
     ...(job.errorCode &&
     (provider !== "elevenlabs" ||
@@ -450,6 +508,9 @@ function transcriptSummary(job) {
 }
 
 function transcriptPage(job, segments, cursor) {
+  // Approved word timing changes the captions without a new revision, so each page
+  // cursor also names the caption version its earlier pages came from.
+  const captions = readableCaptionVersion(segments, job.speakerNames ?? {});
   let offset = 0;
   if (cursor !== undefined) {
     try {
@@ -461,7 +522,7 @@ function transcriptPage(job, segments, cursor) {
         parsed.offset > segments.length
       )
         throw new Error();
-      if ((parsed.revision ?? 0) !== (job.editRevision ?? 0)) {
+      if ((parsed.revision ?? 0) !== (job.editRevision ?? 0) || parsed.captions !== captions?.slice(0, 32)) {
         throw new SourceMediaValidationError("Transcript changed. Reload the transcript before continuing", 409);
       }
       offset = parsed.offset;
@@ -473,6 +534,7 @@ function transcriptPage(job, segments, cursor) {
   const end = Math.min(offset + PAGE_SIZE, segments.length);
   return {
     ...transcriptSummary(job),
+    captionVersion: captions,
     speakerIds: [
       ...new Set([
         ...segments.map((segment) => segment.speaker),
@@ -483,9 +545,14 @@ function transcriptPage(job, segments, cursor) {
     segments: segments.slice(offset, end).map((segment, index) => ({ ...segment, index: offset + index })),
     nextCursor:
       end < segments.length
-        ? Buffer.from(JSON.stringify({ id: job.id, offset: end, revision: job.editRevision ?? 0 })).toString(
-            "base64url",
-          )
+        ? Buffer.from(
+            JSON.stringify({
+              id: job.id,
+              offset: end,
+              revision: job.editRevision ?? 0,
+              captions: captions?.slice(0, 32),
+            }),
+          ).toString("base64url")
         : null,
   };
 }
@@ -573,4 +640,6 @@ module.exports = {
   transcriptExports,
   transcriptVtt,
   transcriptSrt,
+  captionVersion,
+  approvedCaptionVtt,
 };

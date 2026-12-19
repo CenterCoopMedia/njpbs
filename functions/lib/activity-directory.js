@@ -174,6 +174,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "media.transcript.align.cancel": "Transcript timing resync cancelled",
   "media.transcript.align.request": "Transcript timing resync requested",
   "media.transcript.edit": "Video transcript edited",
+  "media.transcript.captions.approve": "Video captions approved",
   "media.transcript.request": "Video transcript requested",
   "media.transcript.policy": "Video transcription policy changed",
   "media.upload": "Media uploaded",

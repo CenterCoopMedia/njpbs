@@ -9,7 +9,7 @@ const { sameOriginal } = require("./video-preview-job");
 const { parseSourceMediaAsset, SourceMediaValidationError } = require("./source-media-contract");
 const { assertTranscriptAuthority, objectKeyWithinSource } = require("./media-sources");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
-const { ENGINE_REVISION, transcriptId, transcriptInput } = require("./video-transcript-contract");
+const { captionVersion, ENGINE_REVISION, transcriptId, transcriptInput } = require("./video-transcript-contract");
 
 const {
   variantId,
@@ -659,6 +659,8 @@ async function commitTranscriptEdit({
           reviewedAlignmentRequestId: current.alignmentRequestId,
           alignmentState: "ready",
           alignmentUpdatedAt: at,
+          // Approved word timing replaces caption timing, so the caption approval ends.
+          captionApproval: null,
         }
       : request.reviewed === true
         ? {
@@ -681,6 +683,7 @@ async function commitTranscriptEdit({
             reviewedBy: null,
             reviewedByName: null,
             reviewedAlignmentRequestId: null,
+            captionApproval: null,
           };
     if (!alignmentReview) {
       const alignmentRef =
@@ -735,6 +738,53 @@ async function commitTranscriptEdit({
       }),
     );
     return { ...current, ...changes };
+  });
+}
+
+// Records approval of the exact caption file built from the segments the editor loaded.
+// A repeat approval of the same version changes nothing.
+async function commitCaptionApproval({
+  firestore,
+  source,
+  request,
+  job,
+  segments,
+  actor,
+  renditionBucket,
+  audit = adminLogEntry,
+}) {
+  const contentHash = captionVersion(segments, job.speakerNames ?? {});
+  if (contentHash !== request.approveCaptions) {
+    throw new SourceMediaValidationError("Captions changed. Reload the transcript before you approve them", 409);
+  }
+  return firestore.runTransaction(async (tx) => {
+    await assertTranscriptAuthority(tx, firestore, actor.uid);
+    const asset = activeAsset(await tx.get(firestore.collection("mediaSourceAssets").doc(request.assetId)), source);
+    assertSelectedTranscript(asset, source, request, job, renditionBucket);
+    const ref = firestore.collection(TRANSCRIPT_JOBS).doc(job.id);
+    const current = (await tx.get(ref)).data();
+    assertSelectedTranscript(asset, source, request, current, renditionBucket);
+    assertSameTranscriptOutputs(current, job);
+    if (current.captionApproval?.contentHash === contentHash) return current;
+    const captionApproval = {
+      contentHash,
+      approvedBy: actor.uid,
+      approvedByName: requesterName(actor.displayName),
+      approvedAt: new Date().toISOString(),
+    };
+    tx.update(ref, { captionApproval });
+    tx.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      audit({
+        actorUid: actor.uid,
+        actorEmail: actor.email ?? null,
+        action: "media.transcript.captions.approve",
+        target: `${TRANSCRIPT_JOBS}/${job.id}`,
+        before: { editRevision: request.revision, captionVersion: current.captionApproval?.contentHash ?? null },
+        after: { editRevision: request.revision, captionVersion: contentHash },
+      }),
+    );
+    return { ...current, captionApproval };
   });
 }
 
@@ -902,5 +952,6 @@ module.exports = {
   transcriptLogMetadata,
   assertTranscriptRevision,
   commitTranscriptEdit,
+  commitCaptionApproval,
   migratePendingTranscriptToLocal,
 };
