@@ -43,6 +43,13 @@ const unsettledAdvances = new Map<string, { operationKey: number; assetId: strin
 const ADVANCE_SETTLE_MS = 90_000;
 const SETTLE_CHECK_MS = 5_000;
 
+// The mounted library's handler for each scope. A late advance answer goes to the library shown
+// now, which restarts what it clears; with none mounted, the ended session's handler clears caches.
+const mountedHandlers = new Map<string, { current?: (recovered: boolean) => void }>();
+function answerLate(scope: string, ended?: (recovered: boolean) => void) {
+  (mountedHandlers.get(scope) ?? { current: ended }).current?.(true);
+}
+
 /** Waits for a request that keeps running when the signal aborts; a later answer reaches `answered`. */
 function outliveAbort<T>(reply: Promise<T>, signal: AbortSignal, answered: () => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -136,13 +143,12 @@ export function useMetadataBatch(
           update({ batch });
           return batch;
         };
-        // A request still runs when the session ends; its later answer means saved items changed.
+        // Runs on after the session ends (the loop checks `paused` first); a late answer means items changed.
         const sendAdvance = async (operationKey: number, assetId: string) => {
-          signal.throwIfAborted();
           const changed = onAdvanced.current;
           const request = { ...(sourceId ? { sourceId } : {}), action: "advance", operationKey, assetId };
           const reply = postFunction<{ batch: MetadataBatch | null }>(endpoint, token, request, {}, { appCheck: true });
-          const { batch } = await outliveAbort(reply, signal, () => changed?.(true));
+          const { batch } = await outliveAbort(reply, signal, () => answerLate(scope, changed));
           update({ batch });
           return batch;
         };
@@ -254,12 +260,14 @@ export function useMetadataBatch(
     if (!userId || !canEdit) return;
     const owner = { scope, controller: new AbortController() };
     session.current = owner;
+    mountedHandlers.set(scope, onAdvanced);
     // Clear the last receipt when access changes, including a change away and back.
     setView({ scope });
     void run({ action: "inspect" });
     return () => {
       owner.controller.abort();
       session.current = undefined;
+      if (mountedHandlers.get(scope) === onAdvanced) mountedHandlers.delete(scope);
     };
   }, [canEdit, run, scope, userId]);
 

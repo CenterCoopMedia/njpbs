@@ -376,31 +376,6 @@ describe("image batch review adapter", () => {
     expect(onAdvanced).toHaveBeenCalledTimes(2);
   });
 
-  it("tells the library its items changed when an advance cut off by unmount answers later", async () => {
-    // Leaving the page does not stop the request: the server commits it and the answer arrives
-    // with no mounted library, so the library's caches are cleared after the commit, not before.
-    const respond = sendBatch.getMockImplementation()!;
-    let commit!: () => void;
-    sendBatch.mockImplementation(async request => request.action !== "advance" ? respond(request)
-      : new Promise(resolve => { commit = () => resolve(respond(request)); }));
-    const onAdvanced = vi.fn();
-    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
-    function Probe() {
-      recovery = useMetadataBatch("staff-late-answer", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item", onAdvanced });
-      return null;
-    }
-    const view = render(<Probe />);
-    await settle();
-    void recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
-    await settle();
-    await settle();
-    view.unmount();
-    await settle();
-    expect(onAdvanced.mock.calls).toEqual([[false]]);
-    await act(async () => { commit(); });
-    expect(onAdvanced.mock.calls).toEqual([[false], [true]]);
-  });
-
   it("stops checking a lost advance once the server can no longer commit it", async () => {
     const respond = sendBatch.getMockImplementation()!;
     let dropResponse!: () => void;
@@ -674,5 +649,58 @@ describe("bulk video batch selection", () => {
     expect(sendBatch).toHaveBeenLastCalledWith(expect.objectContaining({ action: "advance", assetId: first.id }));
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
     expect(screen.getByLabelText("Select Interview")).toBeChecked();
+  });
+});
+
+describe("late advance answers", () => {
+  it("tells the library its items changed when an advance cut off by unmount answers later", async () => {
+    // Leaving the page does not stop the request: the server commits it and the answer arrives
+    // with no mounted library, so the library's caches are cleared after the commit, not before.
+    const respond = sendBatch.getMockImplementation()!;
+    let commit!: () => void;
+    sendBatch.mockImplementation(async request => request.action !== "advance" ? respond(request)
+      : new Promise(resolve => { commit = () => resolve(respond(request)); }));
+    const onAdvanced = vi.fn();
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    function Probe() {
+      recovery = useMetadataBatch("staff-late-answer", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item", onAdvanced });
+      return null;
+    }
+    const view = render(<Probe />);
+    await settle();
+    void recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
+    await settle();
+    await settle();
+    view.unmount();
+    await settle();
+    expect(onAdvanced.mock.calls).toEqual([[false]]);
+    await act(async () => { commit(); });
+    expect(onAdvanced.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it("sends a late advance answer to the library mounted again, not to the one that left", async () => {
+    // The ended library's handler would clear the new library's search without restarting it.
+    const respond = sendBatch.getMockImplementation()!;
+    let commit!: () => void;
+    sendBatch.mockImplementation(async request => request.action !== "advance" ? respond(request)
+      : new Promise(resolve => { commit = () => resolve(respond(request)); }));
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    function Probe({ onAdvanced }: { onAdvanced: (recovered: boolean) => void }) {
+      recovery = useMetadataBatch("staff-remounted", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item", onAdvanced });
+      return null;
+    }
+    const left = vi.fn();
+    const shown = vi.fn();
+    const view = render(<Probe onAdvanced={left} />);
+    await settle();
+    void recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
+    await settle();
+    await settle();
+    view.unmount();
+    render(<Probe onAdvanced={shown} />);
+    await settle();
+    await act(async () => { commit(); });
+    expect(left.mock.calls).toEqual([[false]]);
+    expect(shown.mock.calls).toEqual([[true]]);
   });
 });
