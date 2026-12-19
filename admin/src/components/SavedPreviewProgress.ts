@@ -104,7 +104,7 @@ export function createPreviewProgressDocument(popup: Window) {
   logo.src = new URL("/brand/njpbs-horizontal-white.svg", window.location.origin).href;
   logo.alt = "NJ PBS";
   logo.width = 150;
-  logo.height = 42;
+  logo.height = 41;
   header.append(logo, element("span", "preview-product", "Boardwalk"));
 
   const scene = element("div", "preview-scene");
