@@ -191,7 +191,9 @@ function useRowAnnouncements(rows: readonly UploadTrayRow[]) {
       added.push({ key: nextKey.current++, text: `${row.name}. ${row.message}` });
     }
     for (const id of announced.current.keys()) if (!current.has(id)) announced.current.delete(id);
-    if (added.length) setEntries((previous) => [...previous, ...added].slice(-KEPT_ANNOUNCEMENTS));
+    // Older entries leave the log; every entry added in this update stays to be read.
+    if (added.length)
+      setEntries((previous) => [...previous, ...added].slice(-Math.max(KEPT_ANNOUNCEMENTS, added.length)));
   }, [rows]);
   return entries;
 }

@@ -86,6 +86,20 @@ describe("UploadTray", () => {
     ]);
   });
 
+  it("reads every result of one update, even more results than the log keeps", () => {
+    const rows = (count: number, word: string) => Array.from({ length: count }, (_, index): UploadTrayRow =>
+      ({ id: `r${index}`, name: `clip-${index}.mp4`, status: "succeeded", message: `${word} ${index}`, announceMessage: true }));
+    const tray = (list: UploadTrayRow[]) => <UploadTray collapsed onCollapsedChange={vi.fn()} onOpen={vi.fn()} rows={list} summary="Uploads" />;
+    const view = render(tray([]));
+    view.rerender(tray(rows(12, "Saved")));
+    const log = screen.getByRole("log", { name: "Upload results" });
+    expect(log.children).toHaveLength(12);
+    expect(log.firstElementChild).toHaveTextContent("clip-0.mp4. Saved 0");
+    view.rerender(tray(rows(1, "Ready")));
+    expect([...log.children].map(entry => entry.textContent).at(-1)).toBe("clip-0.mp4. Ready 0");
+    expect(log.children).toHaveLength(10);
+  });
+
   it("reads a shown row result only through the log, never from the row as well", () => {
     const row: UploadTrayRow = { id: "r", name: "clip.mp4", status: "succeeded", message: "clip.mp4 uploaded.", announceMessage: true };
     render(<UploadTray collapsed={false} onOpen={vi.fn()} rows={[row]} summary="1 of 1 done" />);
