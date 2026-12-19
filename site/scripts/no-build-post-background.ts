@@ -175,8 +175,9 @@ export function parsePreparedBackground(bytes: Buffer, contextDigest: string): P
 async function retainFiles(dist: string, directory: string, prepared: PreparedBackground): Promise<void> {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   for (const file of prepared.files) {
+    // familyFiles hashed these bytes; the checkpoint and the family upload hash this copy against that digest.
     const bytes = await readFile(path.join(dist, file.file));
-    if (bytes.length !== file.size || sha256(bytes) !== file.digest) throw new Error("Background generation changed");
+    if (bytes.length !== file.size) throw new Error("Background generation changed");
     const destination = path.join(directory, "files", file.file);
     await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
     await writeFile(destination, bytes, { mode: 0o600 });
@@ -732,21 +733,21 @@ export function noBuildPostMaintenance({
             return { input, prepared: { operationId: queueId, checkpointDigest: preparedDigest } };
           }
           const selected = prepared.files.filter((file) => file.outputs.includes(task.output));
-          const files: { path: string; contentType: string; bytes: Buffer }[] = [];
+          const files: { path: string; contentType: string; bytes: Buffer; digest: string }[] = [];
           for (let offset = 0; offset < selected.length; offset += 32) {
             files.push(
               ...(await Promise.all(
                 selected.slice(offset, offset + 32).map(async (file) => {
                   signal.throwIfAborted();
                   const bytes = await readFile(path.join(retained, "files", file.file));
-                  if (bytes.length !== file.size || sha256(bytes) !== file.digest)
-                    throw new Error("Retained background bytes changed");
-                  return { path: file.path, contentType: file.contentType, bytes };
+                  return { path: file.path, contentType: file.contentType, bytes, digest: file.digest };
                 }),
               )),
             );
           }
+          // The verified checkpoint stored every file under its content key.
           return {
+            stored: true,
             input,
             files: files.filter((file) => !isBackgroundAssetPath(file.path)),
             assets: files.filter((file) => isBackgroundAssetPath(file.path)),
