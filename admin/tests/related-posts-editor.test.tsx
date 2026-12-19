@@ -10,16 +10,25 @@ afterEach(cleanup);
 
 const TITLES: Record<string, string> = { "post-a": "Storm recovery", "post-b": "Shore budget", own: "This story" };
 
+const WITHDRAWN: Record<string, Record<string, unknown>> = {
+  withdrawn: { status: "draft", publiclyVisible: false },
+  archived: { status: "archived", publiclyVisible: false },
+  deleted: { deleted: true },
+};
+
 function record(id: string): LoadedRecord {
   if (id === "gone") return { status: "missing" };
   return {
     status: "ready",
     record: {
       id,
+      status: "published",
+      publishAt: "2026-01-01T00:00:00.000Z",
       deleted: false,
       publiclyVisible: true,
       publicSourceVersion: 2,
-      published: { sourceVersion: 2, metadata: { title: TITLES[id], slug: id } },
+      published: { sourceVersion: 2, metadata: { title: TITLES[id] ?? `Retained ${id}`, slug: id } },
+      ...WITHDRAWN[id],
     },
   };
 }
@@ -72,6 +81,12 @@ async function search() {
 }
 
 describe("related links editor", () => {
+  it.each(Object.keys(WITHDRAWN))("does not show the retained title when the Post is %s", async (id) => {
+    render(<Harness initial={[id]} onChange={vi.fn()} />);
+    expect(await screen.findByText(/Post that is not published/)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(`Retained ${id}`))).not.toBeInTheDocument();
+  });
+
   it("shows live titles for saved ids and marks a Post that is no longer published", async () => {
     render(<Harness initial={["post-a", "gone"]} onChange={vi.fn()} />);
     expect(await screen.findByText(/Storm recovery/)).toBeInTheDocument();

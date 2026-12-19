@@ -1,10 +1,13 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isPublishable } from "../../../packages/content-core/src/publish-gate";
 import { RELATED_POSTS_MAX } from "../../../packages/content-core/src/related-posts";
 import { ContentShelfPicker, ContentShelfSources } from "./ContentShelfPicker";
 import { ActionControl } from "./ui/ActionControl";
 import "./RelatedPostsEditor.css";
 
+/** The live title, or null when the public read would drop the Post (withdrawn, archived, deleted or not yet live). */
 function publishedTitle(record: Record<string, unknown>): string | null {
+  if (!isPublishable(record as Parameters<typeof isPublishable>[0], new Date())) return null;
   const published = record.published;
   const metadata =
     published && typeof published === "object" ? (published as { metadata?: { title?: unknown } }).metadata : null;
