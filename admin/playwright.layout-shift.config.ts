@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 // a production build of the gallery (vite.gallery.config.ts) over a throttled, uncached
 // connection and compares each specimen's layout shift with tests/layout-shift/baseline.json.
 // System Chrome with its sandbox on, as in the boot check.
-// It serves dist-gallery as it is: rebuild it (vite build --config vite.gallery.config.ts) before a local run.
+// The web server builds the gallery before it serves it, so a run never measures an older build.
 const port = 5277;
 const baseURL = `http://127.0.0.1:${port}`;
 
@@ -37,7 +37,7 @@ export default defineConfig({
     screenshot: "off",
   },
   webServer: {
-    command: `npx vite preview --config vite.gallery.config.ts --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `npx vite build --config vite.gallery.config.ts && npx vite preview --config vite.gallery.config.ts --host 127.0.0.1 --port ${port} --strictPort`,
     url: `${baseURL}/gallery.html`,
     reuseExistingServer: false,
     timeout: 30_000,
