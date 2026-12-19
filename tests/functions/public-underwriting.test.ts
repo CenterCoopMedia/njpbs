@@ -142,6 +142,14 @@ describe("splitBlocksAfterParagraph", () => {
     expect(result.blocks[1].id).toBe("body-uw-after");
   });
 
+  it("does not count leading empty paragraphs toward the third visible paragraph", () => {
+    const blocks = [prose("body", 0, [para(""), para(" "), para("One"), para("Two"), para("Three"), para("Four")])];
+    const result = core.splitBlocksAfterParagraph(blocks as never, 3);
+    expect(result.insertAt).toBe(1);
+    expect((result.blocks[0] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(5);
+    expect((result.blocks[1] as { data: { content: { content: unknown[] } } }).data.content.content).toHaveLength(1);
+  });
+
   it("inserts after the third paragraph when an article has exactly three paragraphs across multiple blocks", () => {
     const blocks = [
       prose("a", 0, [para("One"), para("Two")]),

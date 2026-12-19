@@ -1,4 +1,5 @@
 import {
+  isTextParagraph,
   parseBlocks,
   type PageBlock,
   type SupportAppealBlock,
@@ -144,7 +145,7 @@ export function insertStoryCtas(
     };
     for (const node of block.data.content.content) {
       segment.push(node);
-      if (node.type !== "paragraph") continue;
+      if (!isTextParagraph(node)) continue;
       paragraphs++;
       const matches = afterParagraph.get(paragraphs);
       if (!matches) continue;

@@ -224,6 +224,28 @@ describe("paragraph positions from issue 72", () => {
       "Three",
     ]);
   });
+  it("does not count empty or whitespace-only paragraphs", () => {
+    const blank = { type: "paragraph" };
+    const body = [
+      prose("main", [
+        blank,
+        p("  "),
+        p("One"),
+        { type: "paragraph", content: [{ type: "hardBreak" }] },
+        p("Two"),
+        p("Three"),
+      ]),
+    ];
+    expect(labels(insertStoryCtas(body, [after(2)]))).toEqual([
+      "paragraph",
+      "  ",
+      "One",
+      "paragraph",
+      "Two",
+      "support_appeal",
+      "Three",
+    ]);
+  });
   it("omits an after-N rule when the body has fewer than N paragraphs", () => {
     const body = [
       prose("short", [p("One")]),
