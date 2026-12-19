@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "The sign-in screen no longer jumps when the NJ PBS logo appears",
+  "body": "On a slow connection, the NJ PBS logo arrived after the rest of the sign-in and startup screens and pushed the panel below it down. The logo now has its space from the start, so the panel stays put. The logo in the side rail keeps its place the same way.",
+  "prs": []
+}

@@ -23,7 +23,7 @@
   "guide-focal-point": {"390":{"load":0.09,"click":0},"1280":{"load":0.02,"click":0}},
   "guide-unsaved-changes": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "rich-text-context-menu": {"390":{"load":0.21,"click":null},"1280":{"load":0,"click":null}},
-  "auth-loading": {"390":{"load":0.04,"click":0},"1280":{"load":0.03,"click":0}},
+  "auth-loading": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-newsroom-home": {"390":{"load":0,"click":0},"1280":{"load":0.05,"click":0}},
   "loading-posts": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-record-list": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
