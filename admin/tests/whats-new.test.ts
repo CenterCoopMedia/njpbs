@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { WHATS_NEW_NOTES } from "../src/data/whats-new";
 import { whatsNewSeenId } from "../build/whats-new-id";
@@ -36,9 +37,12 @@ describe("What's new fragments", () => {
       ids.add(id);
     }
     expect(WHATS_NEW_NOTES).toEqual(sortWhatsNewNotes(fragments, import.meta.env.VITE_VIDEO_REPLACEMENT_ENABLED === "true"));
-    const byFile = Object.fromEntries(Object.entries(fragments).map(([file, note]) => [file.split("/").pop()!, note]));
     const enabled = import.meta.env.VITE_VIDEO_REPLACEMENT_ENABLED === "true";
-    expect(LATEST_WHATS_NEW_ID).toBe(whatsNewSeenId(shownWhatsNewFiles(byFile, enabled)));
+    const shown = Object.entries(fragments)
+      .filter(([, note]) => enabled || note.requires !== "video-replacement")
+      .map(([file]) => file.split("/").pop()!)
+      .sort();
+    expect(LATEST_WHATS_NEW_ID).toBe(createHash("sha256").update(shown.join("\n")).digest("hex").slice(0, 16));
   });
 
   it("sorts dates and order descending, then filenames ascending, with missing order equal to zero", () => {
