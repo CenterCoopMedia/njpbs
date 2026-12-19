@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "The What's new dot comes back for every new note",
+  "body": "The dot on What's new now returns whenever a note is added, including a second note on a day you already read. You may see the dot once after this update even if you have read every note.",
+  "prs": []
+}

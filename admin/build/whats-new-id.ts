@@ -1,7 +1,17 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
-import { sortWhatsNewNotes, type WhatsNewNote } from "../src/data/whats-new-order";
+import { shownWhatsNewFiles, type WhatsNewNote } from "../src/data/whats-new-order";
+
+/**
+ * The seen marker covers every shown note file, so adding any note changes it
+ * whatever its date, order or file name. A hash keeps the file list out of the shell.
+ */
+export function whatsNewSeenId(files: readonly string[]): string {
+  if (!files.length) throw new Error("What's new needs at least one note.");
+  return createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 16);
+}
 
 // Only this generated literal reaches the shell. Note bodies stay in the lazy dialog chunk.
 export function whatsNewIdPlugin(): Plugin {
@@ -21,9 +31,8 @@ export function whatsNewIdPlugin(): Plugin {
         this.addWatchFile(filename);
         fragments[file] = JSON.parse(readFileSync(filename, "utf8"));
       }
-      const latest = sortWhatsNewNotes(fragments, videoReplacementEnabled)[0];
-      if (!latest) throw new Error("What's new needs at least one note.");
-      return `export default ${JSON.stringify(`${latest.date} ${latest.title}`)};`;
+      const seenId = whatsNewSeenId(shownWhatsNewFiles(fragments, videoReplacementEnabled));
+      return `export default ${JSON.stringify(seenId)};`;
     },
     configureServer(server) {
       server.watcher.add(directory);

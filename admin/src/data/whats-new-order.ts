@@ -8,12 +8,24 @@ export interface WhatsNewNote {
   requires?: "video-replacement";
 }
 
+function shownEntries(fragments: Record<string, WhatsNewNote>, videoReplacementEnabled: boolean) {
+  return Object.entries(fragments).filter(
+    ([, note]) => note.requires !== "video-replacement" || videoReplacementEnabled,
+  );
+}
+
+/** File names of the notes this build shows, sorted, so any added note changes the list. */
+export function shownWhatsNewFiles(fragments: Record<string, WhatsNewNote>, videoReplacementEnabled = false): string[] {
+  return shownEntries(fragments, videoReplacementEnabled)
+    .map(([file]) => file)
+    .sort();
+}
+
 export function sortWhatsNewNotes(
   fragments: Record<string, WhatsNewNote>,
   videoReplacementEnabled = false,
 ): WhatsNewNote[] {
-  return Object.entries(fragments)
-    .filter(([, note]) => note.requires !== "video-replacement" || videoReplacementEnabled)
+  return shownEntries(fragments, videoReplacementEnabled)
     .sort(
       ([leftFile, left], [rightFile, right]) =>
         right.date.localeCompare(left.date) ||

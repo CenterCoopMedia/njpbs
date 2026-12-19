@@ -1,7 +1,7 @@
 import latestWhatsNewId from "virtual:whats-new-id";
 
-// The shell imports only the generated "date title" id, without note bodies.
-// Equality preserves seen-state IDs and detects a second note on the same date.
+// The shell imports only a generated hash of the shown note file names, without note bodies.
+// Any added note changes it, so the dot returns for a note on any date or in any file name.
 export const LATEST_WHATS_NEW_ID = latestWhatsNewId;
 
 // One key per account, so a shared browser shows each staff member the dot once.

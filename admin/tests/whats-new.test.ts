@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { WHATS_NEW_NOTES } from "../src/data/whats-new";
-import { sortWhatsNewNotes, type WhatsNewNote } from "../src/data/whats-new-order";
+import { whatsNewSeenId } from "../build/whats-new-id";
+import { shownWhatsNewFiles, sortWhatsNewNotes, type WhatsNewNote } from "../src/data/whats-new-order";
 import { hasUnreadWhatsNew, LATEST_WHATS_NEW_ID, markWhatsNewSeen } from "../src/lib/whats-new-seen";
 
 afterEach(() => localStorage.clear());
@@ -35,7 +36,9 @@ describe("What's new fragments", () => {
       ids.add(id);
     }
     expect(WHATS_NEW_NOTES).toEqual(sortWhatsNewNotes(fragments, import.meta.env.VITE_VIDEO_REPLACEMENT_ENABLED === "true"));
-    expect(LATEST_WHATS_NEW_ID).toBe(`${WHATS_NEW_NOTES[0].date} ${WHATS_NEW_NOTES[0].title}`);
+    const byFile = Object.fromEntries(Object.entries(fragments).map(([file, note]) => [file.split("/").pop()!, note]));
+    const enabled = import.meta.env.VITE_VIDEO_REPLACEMENT_ENABLED === "true";
+    expect(LATEST_WHATS_NEW_ID).toBe(whatsNewSeenId(shownWhatsNewFiles(byFile, enabled)));
   });
 
   it("sorts dates and order descending, then filenames ascending, with missing order equal to zero", () => {
@@ -60,16 +63,21 @@ describe("What's new fragments", () => {
     const gated: WhatsNewNote = { date: "2026-11-03", kind: "new", title: "Replace video files", body: "Keep one previous file for 14 days.", prs: [], requires: "video-replacement" };
     expect(sortWhatsNewNotes({ old, gated })).toEqual([old]);
     expect(sortWhatsNewNotes({ old, gated }, true)).toEqual([gated, old]);
+    expect(shownWhatsNewFiles({ old, gated })).toEqual(["old"]);
+    expect(shownWhatsNewFiles({ old, gated }, true)).toEqual(["gated", "old"]);
   });
 });
 
 describe("What's new unread state", () => {
-  it("is unread until the newest note is seen, even when a new note shares its date", () => {
-    expect(`${WHATS_NEW_NOTES[0].date} ${WHATS_NEW_NOTES[0].title}`).toBe(LATEST_WHATS_NEW_ID);
-    expect(hasUnreadWhatsNew("staff-1", "2026-10-15 First note")).toBe(true);
-    markWhatsNewSeen("staff-1", "2026-10-15 First note");
-    expect(hasUnreadWhatsNew("staff-1", "2026-10-15 First note")).toBe(false);
-    expect(hasUnreadWhatsNew("staff-1", "2026-10-15 Second note")).toBe(true);
+  it("is unread again after any note is added, even one on the same date that sorts after the first", () => {
+    const note = (title: string): WhatsNewNote => ({ date: "2026-12-15", kind: "new", title, body: "A change.", prs: [] });
+    const before = { "2026-12-15-back-closes-photo-viewer.json": note("Back closes the photo viewer") };
+    const after = { ...before, "2026-12-15-video-player-sizes.json": note("Video player sizes") };
+    expect(sortWhatsNewNotes(after)[0]).toBe(sortWhatsNewNotes(before)[0]);
+    const seen = whatsNewSeenId(shownWhatsNewFiles(before));
+    markWhatsNewSeen("staff-1", seen);
+    expect(hasUnreadWhatsNew("staff-1", seen)).toBe(false);
+    expect(hasUnreadWhatsNew("staff-1", whatsNewSeenId(shownWhatsNewFiles(after)))).toBe(true);
   });
 
   it("keeps the seen marker per account in a shared browser", () => {
