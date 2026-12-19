@@ -406,6 +406,24 @@ describe("private indexed discovery", () => {
     expect(last.total).toBe(31);
   });
 
+  it("keeps full first-page records when the leading matches arrive last in a long streamed search", async () => {
+    const batch = db.batch();
+    const add = (id, index, overrides) => batch.set(db.collection("media_assets").doc(id), withMediaDiscovery(id, asset(index, overrides)));
+    // Newest first is the read order, so the stronger name matches and the exact id are read after 160 weaker ones.
+    add("lighthouse", 0, { name: "Exact lighthouse record" });
+    for (let index = 1; index <= 40; index++) add(`named-${index}`, index, { name: `Lighthouse ${index}` });
+    for (let index = 41; index <= 200; index++) add(`described-${index}`, index, { description: "A lighthouse at dusk" });
+    await batch.commit();
+    const q = body({ q: "lighthouse", sort: "updatedAt", direction: "desc" });
+    const first = await page(q);
+    expect(first.total).toBe(201);
+    expect(first.records.map(row => row.id)).toEqual(["lighthouse", ...Array.from({ length: 29 }, (_, i) => `named-${40 - i}`)]);
+    expect(first.records.every(row => row.name && row.url && row.kind === "image")).toBe(true);
+    const ids = (await exhaust(q)).rows.map(row => row.id);
+    expect(new Set(ids).size).toBe(201);
+    expect(ids.slice(30, 41)).toEqual(Array.from({ length: 11 }, (_, i) => `named-${11 - i}`));
+  });
+
   it("matches every term in any order and plural stems, and ranks by field", async () => {
     await put("name", 1, { name: "Studio portrait" });
     await put("tag", 2, { tags: ["studios"] });
