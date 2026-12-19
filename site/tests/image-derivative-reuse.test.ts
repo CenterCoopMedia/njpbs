@@ -9,6 +9,7 @@ import { freezeRetainedPublicImages, installRetainedPublicImages } from "../scri
 import {
   DERIVATIVE_SOURCE,
   derivativeIndexFile,
+  previousPreparedDigests,
   restoreImageDerivatives,
   retainImageDerivatives,
 } from "../scripts/retained-image-derivatives";
@@ -181,6 +182,8 @@ const images = await Promise.all(${JSON.stringify(urls)}.flatMap((src) => [
       writeFileSync(join(directory, "remote-images.json"), JSON.stringify({ images: [{ digest: sealed }] }));
       const restored = await restoreImageDerivatives(firestore, storage, bucket, directory);
       expect([...restored]).toEqual([`${sealed}/${goodName}`]);
+      expect(await previousPreparedDigests(firestore, storage, bucket)).toEqual(new Set([sha256(index)]));
+      await expect(previousPreparedDigests(firestore, storage, "another-bucket")).resolves.toEqual(new Set());
       const local = join(directory, "derivatives", derivativeToolsDigest);
       expect(storedEntries(local)).toEqual([...restored]);
 
@@ -200,10 +203,12 @@ const images = await Promise.all(${JSON.stringify(urls)}.flatMap((src) => [
       // A changed checkpoint manifest, or storage that refuses, is a miss and not a failure.
       objects.set(`post-background-v1/preparation/${operationId}/${contextDigest}/prepared.json`, Buffer.from("{}"));
       await expect(restoreImageDerivatives(firestore, storage, bucket, directory)).resolves.toEqual(new Set());
+      await expect(previousPreparedDigests(firestore, storage, bucket)).resolves.toEqual(new Set());
       storage.get.mockRejectedValue(new Error("storage unavailable"));
       storage.put.mockRejectedValue(new Error("write refused"));
       await expect(restoreImageDerivatives(firestore, storage, bucket, directory)).resolves.toEqual(new Set());
       await expect(retainImageDerivatives(storage, directory, new Set())).resolves.toEqual([]);
+      await expect(previousPreparedDigests(firestore, storage, bucket)).resolves.toEqual(new Set());
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

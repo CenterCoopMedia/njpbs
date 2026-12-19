@@ -6,7 +6,12 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { restoreCloudExternalInputs } from "./cloud-external-refresh";
 import { freezeRetainedPublicImages } from "./retained-public-images";
-import { DERIVATIVE_SOURCE, restoreImageDerivatives, retainImageDerivatives } from "./retained-image-derivatives";
+import {
+  DERIVATIVE_SOURCE,
+  previousPreparedDigests,
+  restoreImageDerivatives,
+  retainImageDerivatives,
+} from "./retained-image-derivatives";
 import type { App } from "firebase-admin/app";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
@@ -614,12 +619,10 @@ export function noBuildPostMaintenance({
         await advanceStage("renderer");
         if (runtime.owner === "cloudflare") await seedSearchVectors(stored.backgroundBucket);
         const derivativeStorage = createPostBackgroundStorage(stored.backgroundBucket, firebaseApp);
-        const restoredDerivatives = await restoreImageDerivatives(
-          firestore,
-          derivativeStorage,
-          stored.backgroundBucket,
-          retained,
-        );
+        const [restoredDerivatives, storedDigests] = await Promise.all([
+          restoreImageDerivatives(firestore, derivativeStorage, stored.backgroundBucket, retained),
+          previousPreparedDigests(firestore, derivativeStorage, stored.backgroundBucket),
+        ]);
         await buildPublication(
           {
             buildBatchId,
@@ -644,11 +647,12 @@ export function noBuildPostMaintenance({
         };
         await retainFiles(distDirectory, retained, prepared);
         await advanceStage("checkpoint_prepared");
-        preparedDigest = await cloud.checkpoint("prepared", retained, [
-          ...backgroundOutputFiles,
-          ...derivativeFiles,
-          ...prepared.files.map((file) => `files/${file.file}`),
-        ]);
+        preparedDigest = await cloud.checkpoint(
+          "prepared",
+          retained,
+          [...backgroundOutputFiles, ...derivativeFiles, ...prepared.files.map((file) => `files/${file.file}`)],
+          storedDigests,
+        );
       }
       await advanceStage("verify_prepared");
       const bytes = await readFile(path.join(retained, "receipt.json"));

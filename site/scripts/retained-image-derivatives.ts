@@ -55,8 +55,12 @@ async function verifiedContent(storage: DerivativeStorage, digest: string, maxBy
  * is keyed by its exact source bytes, transform and tools and checked by digest. */
 export const DERIVATIVE_SOURCE = "system/publicDeployment/aggregateContexts/derivatives";
 
-/** The derivative list of the last verified preparation, or none. */
-async function previousIndex(firestore: Firestore, storage: DerivativeStorage, bucket: string): Promise<IndexEntry[]> {
+/** The files of the last verified preparation in this bucket, or none. */
+async function previousPreparedFiles(
+  firestore: Firestore,
+  storage: DerivativeStorage,
+  bucket: string,
+): Promise<{ path: string; digest: string }[]> {
   const pointer = (await firestore.doc(DERIVATIVE_SOURCE).get()).data();
   const operationId = pointer?.operationId;
   const contextDigest = pointer?.contextDigest;
@@ -74,14 +78,37 @@ async function previousIndex(firestore: Firestore, storage: DerivativeStorage, b
     },
   );
   if (derivativeDigest(manifestBytes) !== prepared.preparedDigest) return [];
-  const receipt = JSON.parse(manifestBytes.toString("utf8")).files?.find(
-    (file: { path: string }) => file.path === derivativeIndexFile,
+  const files = JSON.parse(manifestBytes.toString("utf8")).files;
+  return Array.isArray(files) ? files.filter((file) => typeof file?.path === "string" && HEX.test(file.digest)) : [];
+}
+
+/** The derivative list of the last verified preparation, or none. */
+async function previousIndex(firestore: Firestore, storage: DerivativeStorage, bucket: string): Promise<IndexEntry[]> {
+  const receipt = (await previousPreparedFiles(firestore, storage, bucket)).find(
+    (file) => file.path === derivativeIndexFile,
   );
-  if (!receipt || !HEX.test(receipt.digest)) return [];
+  if (!receipt) return [];
   const index = JSON.parse((await verifiedContent(storage, receipt.digest, MAX_INDEX_BYTES)).toString("utf8"));
   return index?.schemaVersion === 1 && index.tools === derivativeToolsDigest && Array.isArray(index.entries)
     ? index.entries
     : [];
+}
+
+/** Content digests the last verified preparation stored. Content keys are
+ * create-only and no bucket rule deletes a live object (production and
+ * development, Dec. 18, 2026), so the next checkpoint need not ask storage
+ * about them again. A failure returns none and only costs that request. */
+export async function previousPreparedDigests(
+  firestore: Firestore,
+  storage: DerivativeStorage,
+  bucket: string,
+): Promise<Set<string>> {
+  try {
+    return new Set((await previousPreparedFiles(firestore, storage, bucket)).map((file) => file.digest));
+  } catch (error) {
+    console.error(`Previous preparation unavailable: ${(error as Error).message}`);
+    return new Set();
+  }
 }
 
 /** Fill `<directory>/derivatives` with verified derivatives of the sealed images.
