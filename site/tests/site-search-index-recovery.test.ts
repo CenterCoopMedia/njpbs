@@ -17,9 +17,9 @@ it("offers reload when the initial Pagefind bundle import fails", async () => {
   const { mountSiteSearch } = await import("../src/lib/site-search");
   document.body.innerHTML = `
     <section>
-      <form><input /><fieldset data-search-filters hidden></fieldset><p data-search-filter-status></p></form>
+      <form><input /><fieldset data-search-filters></fieldset><p data-search-filter-status></p></form>
       <p class="search-status"></p><p data-meaning-status></p><ol></ol>
-      <button data-search-more></button><p data-search-recovery hidden><a href="/search/">Reload search</a></p><p data-search-fallback></p>
+      <button data-search-more></button><p data-search-recovery hidden><a href="/search/">Reload search</a></p>
     </section>`;
   const root = document.querySelector("section")!;
   mountSiteSearch(root);

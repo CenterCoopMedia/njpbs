@@ -28,7 +28,7 @@ import { SPOTLIGHT_ARCHIVE_LABEL } from "../src/lib/spotlight-archive";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 function mount() {
   document.body.innerHTML =
-    '<section><form><input /><fieldset data-search-filters hidden><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p><div data-search-fallback></div></section>';
+    '<section><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
   const root = document.querySelector("section")!;
   mountSiteSearch(root);
   return {
@@ -226,8 +226,10 @@ describe("progressive public search", () => {
     );
     const { root, input, form, program, genre } = mount();
     await settle();
+    expect(root.hasAttribute("data-searching")).toBe(false);
     input.value = "news";
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(root.hasAttribute("data-searching")).toBe(true);
     await settle();
     program.value = "News: NJ, today";
     genre.value = "News";
@@ -239,6 +241,7 @@ describe("progressive public search", () => {
     expect(root.querySelector("ol")?.textContent).not.toContain("Outside the program");
     form.dispatchEvent(new Event("reset", { cancelable: true }));
     expect([input.value, program.value, genre.value]).toEqual(["", "", ""]);
+    expect(root.hasAttribute("data-searching")).toBe(false);
     expect(root.querySelector("ol")?.textContent).toBe("");
     expect(document.activeElement).toBe(input);
     expect(root.querySelector<HTMLElement>("[data-meaning-status]")!.hidden).toBe(false);
@@ -284,11 +287,11 @@ describe("progressive public search", () => {
       })),
     });
     document.body.innerHTML = `
-      <section data-archive-search><form><input><fieldset data-search-filters hidden>
+      <section data-archive-search><form><input><fieldset data-search-filters>
       <select data-search-filter="archive-topic" disabled><option value="">All topics</option></select>
       <select data-search-filter="archive-year" disabled><option value="">All years</option></select>
       </fieldset><p data-search-filter-status></p></form><p class="search-status"></p><ol></ol>
-      <button data-search-more></button><p data-search-recovery hidden></p><div data-search-fallback></div></section>`;
+      <button data-search-more></button><p data-search-recovery hidden></p></section>`;
     const root = document.querySelector("section")!;
     mountSiteSearch(root);
     await vi.waitFor(() => expect(root.querySelectorAll("ol li")).toHaveLength(10));

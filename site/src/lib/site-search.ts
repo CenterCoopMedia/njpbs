@@ -274,6 +274,9 @@ export function mountSiteSearch(root: HTMLElement): void {
     const filtered = Object.keys(selectedFilters()).length > 0;
     if (meaningStatus) meaningStatus.hidden = filtered;
     const shouldSearch = archive || Boolean(input.value.trim()) || filtered;
+    // Reserve room for results in the same reader action that starts the search,
+    // so the browse links move with that action and not when results arrive.
+    root.toggleAttribute("data-searching", shouldSearch);
     status.textContent = spanish
       ? shouldSearch
         ? "Buscando…"
@@ -309,8 +312,8 @@ export function mountSiteSearch(root: HTMLElement): void {
     input.focus();
   });
   more.addEventListener("click", () => void search(list.children.length + pageSize));
-  root.querySelector<HTMLElement>("[data-search-fallback]")!.hidden = true;
-  form.hidden = false;
+  // The form is visible before this script runs; this marks its controls as wired.
+  root.dataset.searchReady = "";
   if (filterGroup) {
     void loadIndex()
       .then((index) => index.filters())

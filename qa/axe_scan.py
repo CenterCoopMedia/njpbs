@@ -249,11 +249,12 @@ def open_page(page, url: str) -> tuple[PageEvents, Exception | None]:
     try:
         deadline = monotonic() + 20
         # Meaning-search downloads can outlive navigation. The keyword form is
-        # revealed only after mountSiteSearch has wired its controls.
+        # visible from the first paint; mountSiteSearch marks the root
+        # data-search-ready once it has wired the controls.
         page.goto(url, wait_until="load" if is_search else "networkidle", timeout=20000)
         if is_search:
-            page.get_by_role("search", name="NJ PBS site search", exact=True).wait_for(
-                state="visible", timeout=max(1, (deadline - monotonic()) * 1000),
+            page.locator("[data-site-search][data-search-ready]").wait_for(
+                state="attached", timeout=max(1, (deadline - monotonic()) * 1000),
             )
     except Exception as e:  # noqa: BLE001
         return events, e
