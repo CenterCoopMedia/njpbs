@@ -6,7 +6,6 @@ import { getFirestore } from "firebase-admin/firestore";
 import { cmsTarget } from "./lib/cms-target.mjs";
 import {
   ComponentReceiptError,
-  abandonReceipt,
   collectLiveIdentities,
   completeReceipt,
   configurationFingerprint,
@@ -15,13 +14,7 @@ import {
   readReceipt,
   startReceipt,
 } from "./lib/cms-component-receipt.mjs";
-import {
-  assertLegacyCmsWorkflow,
-  fingerprintWorkerUpload,
-  fingerprintReceiptWorkerUpload,
-  identitiesMatch,
-  planCmsApiRelease,
-} from "./lib/cms-release-plan.mjs";
+import { fingerprintWorkerUpload, fingerprintReceiptWorkerUpload, planCmsApiRelease } from "./lib/cms-release-plan.mjs";
 
 function fail(message) {
   throw new ComponentReceiptError(message);
@@ -43,11 +36,6 @@ function optionalArg(name, argv) {
   return index === -1 ? null : argv[index + 1];
 }
 
-function recordedIdentityMatchesSource(component, recorded, expectedSha) {
-  return component !== "renderer" || !expectedSha || recorded?.rendererSha === expectedSha;
-}
-
-// A missing digest records null, and the next plan deploys the Worker.
 function readConfigurationFingerprint(argv) {
   const digest = optionalArg("--configuration-fingerprint", argv);
   if (digest) return digest;
@@ -155,60 +143,10 @@ async function withFirestore(work) {
 
 async function main(argv = process.argv.slice(2)) {
   const command = argv[0];
-  if (command === "protocol") {
-    await withFirestore(assertLegacyCmsWorkflow);
-    process.stdout.write("preview_protocol=schema-one\n");
-    return;
-  }
   const component = arg("--component", argv);
   if (command === "read") {
     const receipt = await withFirestore((firestore) => readReceipt(firestore, component));
     process.stdout.write(`${JSON.stringify(receipt)}\n`);
-    return;
-  }
-  if (command === "confirm") {
-    const expectedSha = optionalArg("--source-sha", argv);
-    await withFirestore(async (firestore) => {
-      await assertLegacyCmsWorkflow(firestore);
-      const receipt = await readReceipt(firestore, component);
-      const resume = selectiveReceiptResumable(receipt, {
-        component,
-        sourceSha: optionalArg("--resume-source-sha", argv),
-        runId: optionalArg("--resume-run-id", argv),
-        runAttempt: optionalArg("--resume-run-attempt", argv),
-      });
-      if (resume && receipt.state === "in_progress") {
-        process.stdout.write("Resuming this run's interrupted Functions mutation at the same source\n");
-        return;
-      }
-      if (receipt?.state !== "complete") {
-        fail("Receipt is not complete");
-      }
-      if (!resume && expectedSha && receipt.mutation?.sourceSha !== expectedSha) {
-        fail("Receipt source does not match the planned release");
-      }
-      const recorded = receipt.mutation?.providerIdentities;
-      if (!recordedIdentityMatchesSource(component, recorded, expectedSha)) {
-        fail("Receipt renderer identity does not match the planned release");
-      }
-      let lastError = "Live identity does not match the receipt";
-      const attempts = component === "renderer" ? 8 : 1;
-      for (let attempt = 1; attempt <= attempts; attempt += 1) {
-        try {
-          // One sample per confirm attempt. This loop waits for a state that has not settled.
-          const live = await collectLiveIdentities(component, { firestore, rolloutDeadlineMs: 0 });
-          if (identitiesMatch(live, recorded)) {
-            process.stdout.write(`${component} live identity matches the receipt\n`);
-            return;
-          }
-          lastError = "Live identity does not match the receipt";
-        } catch (error) {
-          lastError = error instanceof ComponentReceiptError ? error.message : "Live identity could not be read";
-        }
-        if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 5000));
-      }
-      fail(lastError);
-    });
     return;
   }
   if (command === "plan") {
@@ -218,22 +156,6 @@ async function main(argv = process.argv.slice(2)) {
     const lines = [`mutated=${plan.mutated}`, `reason=${plan.reason}`];
     process.stdout.write(`${lines.join("\n")}\n`);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
-    return;
-  }
-  if (command === "abandon") {
-    // A renderer receipt needs a new paired release, selected by completed-run
-    // recovery or force_firebase, to resume the preview admission it paused.
-    if (component !== "functions") fail("Only the functions receipt can be abandoned");
-    const runId = arg("--run-id", argv);
-    const runAttempt = arg("--run-attempt", argv);
-    const result = await withFirestore((firestore) =>
-      abandonReceipt(firestore, {
-        component,
-        runId,
-        runAttempt,
-      }),
-    );
-    process.stdout.write(`${component} receipt ${result.receipt.state}\n`);
     return;
   }
   const sourceSha = arg("--source-sha", argv);
@@ -281,26 +203,7 @@ async function main(argv = process.argv.slice(2)) {
     process.stdout.write(`${component} receipt ${result.receipt.state}\n`);
     return;
   }
-  fail("Receipt command must be start, complete, confirm, read, or abandon");
+  fail("Receipt command must be start, complete, plan or read");
 }
 
-export { main, recordedIdentityMatchesSource, withFirestore };
-
-export function selectiveReceiptResumable(receipt, input) {
-  const mutation = receipt?.mutation;
-  return (
-    input.component === "functions" &&
-    receipt?.component === "functions" &&
-    receipt.schemaVersion === 1 &&
-    ["in_progress", "complete"].includes(receipt.state) &&
-    /^[a-f0-9]{40}$/.test(input.sourceSha ?? "") &&
-    mutation?.sourceSha === input.sourceSha &&
-    /^[0-9]{1,20}$/.test(input.runId ?? "") &&
-    mutation.runId === input.runId &&
-    Number.isSafeInteger(Number(input.runAttempt)) &&
-    Number(input.runAttempt) > 1 &&
-    Number.isSafeInteger(mutation.runAttempt) &&
-    mutation.runAttempt >= 1 &&
-    mutation.runAttempt < Number(input.runAttempt)
-  );
-}
+export { main };

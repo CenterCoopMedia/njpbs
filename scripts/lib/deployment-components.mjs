@@ -69,13 +69,13 @@ export const INDEPENDENT_INPUTS = Object.freeze({
   migrations: Object.freeze(Object.values(MIGRATION_INPUTS)),
 });
 
-const receiptOperations = (component) =>
-  Object.fromEntries(
-    ["start", "complete", "confirm", "read", "abandon"].map((operation) => [
-      operation,
-      { module: "cms-component-receipt.mjs", args: [operation, "--component", component] },
-    ]),
-  );
+// deploy-cms.mjs records the development renderer's receipt through these.
+const rendererReceiptOperations = Object.fromEntries(
+  ["start", "complete", "read"].map((operation) => [
+    operation,
+    { module: "cms-component-receipt.mjs", args: [operation, "--component", "renderer"] },
+  ]),
+);
 
 export const DEPLOYMENT_COMPONENTS = Object.freeze(
   Object.fromEntries(
@@ -104,26 +104,14 @@ export const DEPLOYMENT_COMPONENTS = Object.freeze(
           Object.fromEntries(
             Object.entries({
               inputs: { args: [] },
-              ...(Object.hasOwn(INPUT_PATHS, component) ? receiptOperations(component) : {}),
+              ...(component === "renderer" ? rendererReceiptOperations : {}),
               ...(component === "functions"
                 ? {
                     configure: { module: "configure-cms-functions.mjs", args: ["configure"] },
                     "verify-config": { module: "configure-cms-functions.mjs", args: ["verify"] },
                     "verify-deployed-config": { module: "configure-cms-functions.mjs", args: ["verify-deployed"] },
                     "provision-config": { module: "configure-cms-functions.mjs", args: ["provision"] },
-                    protocol: { module: "cms-component-receipt.mjs", args: ["protocol"] },
                     plan: { module: "cms-release-plan.mjs", args: [] },
-                    deploy: { module: "retire-cms-functions.mjs", args: ["deploy"] },
-                    prepare: { module: "retire-cms-functions.mjs", args: ["prepare"] },
-                    verify: { module: "retire-cms-functions.mjs", args: ["verify"] },
-                    manifest: {
-                      module: "smoke-cms-functions.mjs",
-                      args: ["--manifest-only", "--index", "functions/index.js"],
-                    },
-                    smoke: {
-                      module: "smoke-cms-functions.mjs",
-                      args: ["--live-only", "--index", "functions/index.js"],
-                    },
                   }
                 : component === "cmsApi"
                   ? {
