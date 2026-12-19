@@ -17,7 +17,12 @@
     "endSeconds": 12.4,
     "text": "Señor Muñoz — ¿qué tal? ¡Bienvenidos a Nueva Jersey!"
   },
-  { "speaker": "spk_0", "startSeconds": 15, "endSeconds": 17, "text": "♪ Theme music ♪" },
+  {
+    "speaker": "spk_0",
+    "startSeconds": 15,
+    "endSeconds": 17,
+    "text": "♪ Theme music ♪"
+  },
   {
     "speaker": "spk_0",
     "startSeconds": 17,
@@ -29,5 +34,11 @@
     "startSeconds": 21,
     "endSeconds": 25.5,
     "text": "Prices rose 5% – about $12 or £9 – “quoted” ‘text’ © 2026 ½ ®™ & <tags>."
+  },
+  {
+    "speaker": "spk_1",
+    "startSeconds": 15.8,
+    "endSeconds": 16.4,
+    "text": "Yes."
   }
 ]

@@ -147,11 +147,29 @@ function dropFrameTimecode(frames) {
   return `${pad(Math.floor(label / 108000))}:${pad(Math.floor(label / 1800) % 60)}:${pad(Math.floor(label / 30) % 60)};${pad(label % 30)}`;
 }
 
+// SCC shows one pop-on caption at a time. Where approved cues overlap, the cue that
+// started last shows, and an earlier cue shows again once the later one ends. Each keeps
+// its approved cue number for error messages.
+function onScreen(cues) {
+  const times = [...new Set(cues.flatMap((cue) => [cue.startSeconds, cue.endSeconds]))].sort((a, b) => a - b);
+  const shown = [];
+  for (let index = 0; index + 1 < times.length; index++) {
+    const [startSeconds, endSeconds] = [times[index], times[index + 1]];
+    const number = cues.findLastIndex((cue) => cue.startSeconds <= startSeconds && cue.endSeconds >= endSeconds) + 1;
+    if (!number) continue;
+    const last = shown.at(-1);
+    if (last?.number === number && last.endSeconds === startSeconds) last.endSeconds = endSeconds;
+    else shown.push({ ...cues[number - 1], number, startSeconds, endSeconds });
+  }
+  return shown;
+}
+
 // Each caption is loaded into hidden memory as soon as the previous one shows, then
-// shown with End Of Caption at its start frame. A caption is cleared at its end unless
-// the next caption replaces it by then. When loading cannot finish in time, the caption
-// shows on the first free frame after it.
-function captionScc(cues) {
+// shown with End Of Caption at its start frame. A caption is cleared at its end when a
+// gap follows; otherwise it shows until the next caption replaces it. When loading
+// cannot finish in time, the caption shows on the first free frame after it.
+function captionScc(approvedCues) {
+  const cues = onScreen(approvedCues);
   const lines = [];
   let cursor = 0;
   const put = (unit, frame) => {
@@ -164,7 +182,7 @@ function captionScc(cues) {
   };
   let clearAt = null;
   cues.forEach((cue, index) => {
-    const number = index + 1;
+    const { number } = cue;
     const marker = cue.speaker !== cues[index - 1]?.speaker ? ">> " : "";
     const text = rows(broadcastText(`${marker}${cue.text}`, number), number);
     const units = [RCL, ENM, ...text.flatMap((line, row) => rowUnits(line, LAST_ROW - text.length + 1 + row))];
@@ -172,13 +190,13 @@ function captionScc(cues) {
     const length = units.reduce((sum, unit) => sum + unit.length, 0);
     let frame = index === 0 ? show - length : cursor;
     for (const unit of units) {
-      if (clearAt !== null && Math.max(cursor, frame) + unit.length > clearAt) {
+      if (clearAt !== null && clearAt < show && Math.max(cursor, frame) + unit.length > clearAt) {
         put(EDM, clearAt);
         clearAt = null;
       }
       frame = put(unit, frame) + unit.length;
     }
-    if (clearAt !== null && clearAt < Math.max(show, cursor)) put(EDM, clearAt);
+    if (clearAt !== null && clearAt < show) put(EDM, clearAt);
     const shown = put(EOC, show);
     clearAt = Math.max(frameOf(cue.endSeconds), shown + MIN_DISPLAY_FRAMES);
   });

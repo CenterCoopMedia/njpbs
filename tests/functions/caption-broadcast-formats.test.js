@@ -45,8 +45,10 @@ describe("broadcast caption formats", () => {
     const changes = new Set(cues.flatMap((cue) => [cue.startSeconds, cue.endSeconds]));
     expect(doc.getMediaTimeEvents()).toEqual([0, ...[...changes].sort((a, b) => a - b)]);
     for (const cue of cues) {
-      const isd = generateISD(doc, (cue.startSeconds + cue.endSeconds) / 2, handler);
-      expect(shownText(isd)).toBe(cue.text);
+      const time = (cue.startSeconds + cue.endSeconds) / 2;
+      // Timed Text shows overlapping speakers together, in cue order.
+      const active = cues.filter((other) => other.startSeconds <= time && time < other.endSeconds);
+      expect(shownText(generateISD(doc, time, handler))).toBe(active.map((other) => other.text).join(""));
     }
     expect(fixture("ttml")).toContain('<ttm:name type="full">Ana Muñoz &amp; Co.</ttm:name>');
   });

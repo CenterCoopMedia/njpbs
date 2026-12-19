@@ -36,6 +36,12 @@
     "text": "♪ Theme music ♪"
   },
   {
+    "speaker": "spk_1",
+    "startSeconds": 15.8,
+    "endSeconds": 16.4,
+    "text": "Yes."
+  },
+  {
     "speaker": "spk_0",
     "startSeconds": 17,
     "endSeconds": 17.221,

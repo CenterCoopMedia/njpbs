@@ -21,6 +21,7 @@
       <p begin="00:00:09.200" end="00:00:10.649" ttm:agent="speaker-2" style="caption"><span tts:backgroundColor="black">Señor Muñoz — ¿qué tal?</span></p>
       <p begin="00:00:10.649" end="00:00:12.400" ttm:agent="speaker-2" style="caption"><span tts:backgroundColor="black">¡Bienvenidos a Nueva Jersey!</span></p>
       <p begin="00:00:15.000" end="00:00:17.000" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">♪ Theme music ♪</span></p>
+      <p begin="00:00:15.800" end="00:00:16.400" ttm:agent="speaker-2" style="caption"><span tts:backgroundColor="black">Yes.</span></p>
       <p begin="00:00:17.000" end="00:00:17.221" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">Read</span></p>
       <p begin="00:00:17.221" end="00:00:19.603" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">example.org/supercalifragilisticexpialidocious-report</span></p>
       <p begin="00:00:19.603" end="00:00:20.000" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">tonight.</span></p>
