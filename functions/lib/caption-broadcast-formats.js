@@ -82,10 +82,11 @@ function broadcastText(text, number) {
   return plain;
 }
 
-function rows(text, number) {
+function rows(text) {
   const lines = [];
   let line = "";
-  for (let piece of text.split(" ")) {
+  // A speaker change marker stays on the row of the word it marks.
+  for (let piece of text.split(/(?<!^>>|\s>>) /)) {
     if (line && line.length + 1 + piece.length > COLUMNS) {
       lines.push(line);
       line = "";
@@ -95,12 +96,6 @@ function rows(text, number) {
     line = line ? `${line} ${piece}` : piece;
   }
   lines.push(line);
-  if (lines.length > MAX_ROWS) {
-    throw new SourceMediaValidationError(
-      `Cue ${number} is too long for a broadcast caption. Split it and approve again.`,
-      409,
-    );
-  }
   return lines;
 }
 
@@ -147,19 +142,70 @@ function dropFrameTimecode(frames) {
   return `${pad(Math.floor(label / 108000))}:${pad(Math.floor(label / 1800) % 60)}:${pad(Math.floor(label / 30) % 60)};${pad(label % 30)}`;
 }
 
-// SCC shows one pop-on caption at a time. Where approved cues overlap, the cue that
-// started last shows, and an earlier cue shows again once the later one ends. Each keeps
-// its approved cue number for error messages.
-function onScreen(cues) {
+// Spans of time with the same approved cues on screen, in time order.
+function spans(cues) {
   const times = [...new Set(cues.flatMap((cue) => [cue.startSeconds, cue.endSeconds]))].sort((a, b) => a - b);
-  const shown = [];
+  const result = [];
   for (let index = 0; index + 1 < times.length; index++) {
     const [startSeconds, endSeconds] = [times[index], times[index + 1]];
-    const number = cues.findLastIndex((cue) => cue.startSeconds <= startSeconds && cue.endSeconds >= endSeconds) + 1;
-    if (!number) continue;
-    const last = shown.at(-1);
-    if (last?.number === number && last.endSeconds === startSeconds) last.endSeconds = endSeconds;
-    else shown.push({ ...cues[number - 1], number, startSeconds, endSeconds });
+    const numbers = cues.flatMap((cue, at) =>
+      cue.startSeconds <= startSeconds && cue.endSeconds >= endSeconds ? [at + 1] : [],
+    );
+    const last = result.at(-1);
+    if (!numbers.length) continue;
+    if (last?.endSeconds === startSeconds && String(last.numbers) === String(numbers)) last.endSeconds = endSeconds;
+    else result.push({ numbers, startSeconds, endSeconds });
+  }
+  return result;
+}
+
+const loadUnits = (lines) => [
+  RCL,
+  ENM,
+  ...lines.flatMap((line, row) => rowUnits(line, LAST_ROW - lines.length + 1 + row)),
+];
+const frameCount = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
+
+// SCC shows one pop-on caption at a time. Where approved cues overlap, the cues on
+// screen show together in cue order, with each speaker change marked. When they do not
+// fit four rows together, each shows alone for an equal share of the span, in cue order.
+// No approved word is dropped: a share too short to load is refused with its times.
+function onScreen(cues) {
+  const shown = [];
+  let speaker;
+  const marked = (number, previous) => {
+    const cue = cues[number - 1];
+    return broadcastText(`${cue.speaker !== previous ? ">> " : ""}${cue.text}`, number);
+  };
+  for (const { numbers, startSeconds, endSeconds } of spans(cues)) {
+    const speakers = numbers.map((number) => cues[number - 1].speaker);
+    const together = rows(
+      numbers.map((number, index) => marked(number, index ? speakers[index - 1] : speaker)).join(" "),
+    );
+    if (together.length <= MAX_ROWS) {
+      shown.push({ units: loadUnits(together), startSeconds, endSeconds });
+    } else {
+      const share = (endSeconds - startSeconds) / numbers.length;
+      numbers.forEach((number, index) => {
+        const lines = rows(marked(number, index ? speakers[index - 1] : speaker));
+        if (lines.length > MAX_ROWS) {
+          throw new SourceMediaValidationError(
+            `Cue ${number} is too long for a broadcast caption. Split it and approve again.`,
+            409,
+          );
+        }
+        const units = loadUnits(lines);
+        const start = startSeconds + index * share;
+        if (numbers.length > 1 && frameOf(start + share) - frameOf(start) < frameCount(units)) {
+          throw new SourceMediaValidationError(
+            `Cues ${numbers.join(", ")} overlap from ${clock(startSeconds)} to ${clock(endSeconds)} and are too long to show in turn in broadcast captions. Shorten or retime them and approve again.`,
+            409,
+          );
+        }
+        shown.push({ units, startSeconds: start, endSeconds: start + share });
+      });
+    }
+    speaker = speakers.at(-1);
   }
   return shown;
 }
@@ -181,14 +227,9 @@ function captionScc(approvedCues) {
     return start;
   };
   let clearAt = null;
-  cues.forEach((cue, index) => {
-    const { number } = cue;
-    const marker = cue.speaker !== cues[index - 1]?.speaker ? ">> " : "";
-    const text = rows(broadcastText(`${marker}${cue.text}`, number), number);
-    const units = [RCL, ENM, ...text.flatMap((line, row) => rowUnits(line, LAST_ROW - text.length + 1 + row))];
-    const show = frameOf(cue.startSeconds);
-    const length = units.reduce((sum, unit) => sum + unit.length, 0);
-    let frame = index === 0 ? show - length : cursor;
+  cues.forEach(({ units, startSeconds, endSeconds }, index) => {
+    const show = frameOf(startSeconds);
+    let frame = index === 0 ? show - frameCount(units) : cursor;
     for (const unit of units) {
       if (clearAt !== null && clearAt < show && Math.max(cursor, frame) + unit.length > clearAt) {
         put(EDM, clearAt);
@@ -198,7 +239,7 @@ function captionScc(approvedCues) {
     }
     if (clearAt !== null && clearAt < show) put(EDM, clearAt);
     const shown = put(EOC, show);
-    clearAt = Math.max(frameOf(cue.endSeconds), shown + MIN_DISPLAY_FRAMES);
+    clearAt = Math.max(frameOf(endSeconds), shown + MIN_DISPLAY_FRAMES);
   });
   if (clearAt !== null) put(EDM, clearAt);
   return (

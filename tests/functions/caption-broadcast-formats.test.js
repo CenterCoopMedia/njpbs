@@ -53,6 +53,51 @@ describe("broadcast caption formats", () => {
     expect(fixture("ttml")).toContain('<ttm:name type="full">Ana Muñoz &amp; Co.</ttm:name>');
   });
 
+  it("keeps every approved word and time in Timed Text for overlapping, coincident and nested cues", () => {
+    // Seeded cue lists with the same patterns as tests/captions/test_scc_reader.py.
+    let seed = 314;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    const pick = (values) => values[Math.floor(random() * values.length)];
+    const vocabulary = "the vote in Trenton is on Tuesday ¿qué tal? señor Muñoz ♪ “quoted” © ½ — 5% $12 & <b>".split(
+      " ",
+    );
+    for (let caseNumber = 0; caseNumber < 60; caseNumber++) {
+      const generated = [];
+      let time = 0;
+      for (let count = 2 + Math.floor(random() * 7); count > 0; count--) {
+        const previous = generated.at(-1);
+        const pattern = previous ? pick(["after", "after", "overlap", "coincident", "nested"]) : "after";
+        let [start, end] = [0, 0];
+        if (pattern === "after") {
+          start = time + pick([0, 0, 0.5, 2]);
+          end = start + 1.5 + random() * 4.5;
+        } else if (pattern === "coincident") [start, end] = [previous.startSeconds, previous.endSeconds];
+        else if (pattern === "nested") {
+          start = previous.startSeconds + 0.5;
+          end = Math.max(start + 0.5, previous.endSeconds - 0.5);
+        } else {
+          start = (previous.startSeconds + previous.endSeconds) / 2;
+          end = previous.endSeconds + 1 + random() * 3;
+        }
+        const text = Array.from({ length: 1 + Math.floor(random() * 9) }, () => pick(vocabulary)).join(" ");
+        generated.push({
+          speaker: `spk_${Math.floor(random() * 3)}`,
+          startSeconds: +start.toFixed(3),
+          endSeconds: +end.toFixed(3),
+          text,
+        });
+        time = Math.max(time, end);
+      }
+      const ordered = generated.toSorted((first, second) => first.startSeconds - second.startSeconds);
+      const paragraphs = [];
+      const walk = (node) => (node.kind === "p" ? paragraphs.push(node) : node.contents?.forEach(walk));
+      walk(readImsc(formats.captionTtml(ordered, { label })).body);
+      expect(paragraphs.map((node) => [node.begin, node.end, shownText(node)])).toEqual(
+        ordered.map((cue) => [cue.startSeconds, cue.endSeconds, cue.text]),
+      );
+    }
+  });
+
   it("reports a malformed Timed Text file, so the parser check can fail", () => {
     const broken = fixture("ttml").replace('begin="00:00:01.000"', 'begin="one second"');
     expect(() => readImsc(broken)).toThrow("Malformed begin value");
