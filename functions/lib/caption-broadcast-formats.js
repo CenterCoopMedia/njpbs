@@ -171,45 +171,54 @@ const loadUnits = (lines) => [
 const frameCount = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
 
 // SCC shows one pop-on caption at a time. Where approved cues overlap, the cues on
-// screen show together in cue order, with each speaker change marked. When they do not
-// fit four rows together, each shows alone for an equal share of the span, in cue order.
-// No approved word is dropped: a share too short to load is refused with its times.
+// screen show together in cue order, with each speaker change marked, when they fit four
+// rows. Where they do not fit, a cue that shows elsewhere gives way to the cue that started
+// last, and cues that show nowhere else take equal turns. No approved word is dropped: a
+// turn that cannot show before its share ends is refused with the cue numbers and times.
 function onScreen(cues) {
-  const shown = [];
-  let speaker;
   const marked = (number, previous) => {
     const cue = cues[number - 1];
     return broadcastText(`${cue.speaker !== previous ? ">> " : ""}${cue.text}`, number);
   };
-  for (const { numbers, startSeconds, endSeconds } of spans(cues)) {
-    const speakers = numbers.map((number) => cues[number - 1].speaker);
-    const together = rows(
-      numbers.map((number, index) => marked(number, index ? speakers[index - 1] : speaker)).join(" "),
+  const together = (numbers, previous) =>
+    rows(
+      numbers.map((number, index) => marked(number, index ? cues[numbers[index - 1] - 1].speaker : previous)).join(" "),
     );
-    if (together.length <= MAX_ROWS) {
-      shown.push({ units: loadUnits(together), startSeconds, endSeconds });
-    } else {
-      const share = (endSeconds - startSeconds) / numbers.length;
-      numbers.forEach((number, index) => {
-        const lines = rows(marked(number, index ? speakers[index - 1] : speaker));
-        if (lines.length > MAX_ROWS) {
-          throw new SourceMediaValidationError(
-            `Cue ${number} is too long for a broadcast caption. Split it and approve again.`,
-            409,
-          );
-        }
-        const units = loadUnits(lines);
-        const start = startSeconds + index * share;
-        if (numbers.length > 1 && frameOf(start + share) - frameOf(start) < frameCount(units)) {
-          throw new SourceMediaValidationError(
-            `Cues ${numbers.join(", ")} overlap from ${clock(startSeconds)} to ${clock(endSeconds)} and are too long to show in turn in broadcast captions. Shorten or retime them and approve again.`,
-            409,
-          );
-        }
-        shown.push({ units, startSeconds: start, endSeconds: start + share });
-      });
+  const alone = (number, previous) => {
+    const lines = rows(marked(number, previous));
+    if (lines.length > MAX_ROWS) {
+      throw new SourceMediaValidationError(
+        `Cue ${number} is too long for a broadcast caption. Split it and approve again.`,
+        409,
+      );
     }
-    speaker = speakers.at(-1);
+    return lines;
+  };
+  // A speaker marker on every part is the longest form, so a span that fits here fits below.
+  const all = spans(cues).map((span) => ({ ...span, fits: together(span.numbers, null).length <= MAX_ROWS }));
+  const covered = new Set(all.flatMap((span) => (span.fits ? span.numbers : [])));
+  const shown = [];
+  let speaker;
+  for (const { numbers, startSeconds, endSeconds, fits } of all) {
+    if (fits) {
+      shown.push({ units: loadUnits(together(numbers, speaker)), startSeconds, endSeconds });
+      speaker = cues[numbers.at(-1) - 1].speaker;
+      continue;
+    }
+    const waiting = numbers.filter((number) => !covered.has(number));
+    const turns = waiting.length ? waiting : [numbers.at(-1)];
+    const share = (endSeconds - startSeconds) / turns.length;
+    turns.forEach((number, index) => {
+      covered.add(number);
+      const start = startSeconds + index * share;
+      shown.push({
+        units: loadUnits(alone(number, speaker)),
+        startSeconds: start,
+        endSeconds: start + share,
+        ...(turns.length > 1 ? { turn: { numbers, startSeconds, endSeconds } } : {}),
+      });
+      speaker = cues[number - 1].speaker;
+    });
   }
   return shown;
 }
@@ -231,7 +240,7 @@ function captionScc(approvedCues) {
     return start;
   };
   let clearAt = null;
-  cues.forEach(({ units, startSeconds, endSeconds }, index) => {
+  cues.forEach(({ units, startSeconds, endSeconds, turn }, index) => {
     const show = frameOf(startSeconds);
     let frame = index === 0 ? show - frameCount(units) : cursor;
     for (const unit of units) {
@@ -243,6 +252,12 @@ function captionScc(approvedCues) {
     }
     if (clearAt !== null && clearAt < show) put(EDM, clearAt);
     const shown = put(EOC, show);
+    if (turn && shown >= frameOf(endSeconds)) {
+      throw new SourceMediaValidationError(
+        `Cues ${turn.numbers.join(", ")} overlap from ${clock(turn.startSeconds)} to ${clock(turn.endSeconds)} and are too long to show in turn in broadcast captions. Shorten or retime them and approve again.`,
+        409,
+      );
+    }
     clearAt = Math.max(frameOf(endSeconds), shown + MIN_DISPLAY_FRAMES);
   });
   if (clearAt !== null) put(EDM, clearAt);

@@ -152,5 +152,23 @@ class SccOverlapPropertyTest(unittest.TestCase):
         self.assertGreaterEqual(written, 50)
 
 
+    def test_brief_overlaps_export_and_only_impossible_turns_are_refused(self):
+        long = lambda word: " ".join([word] * 14)  # three rows each; together they exceed four
+        brief = [  # two long cues that overlap for 10 ms, as in a real transcript
+            {"speaker": "spk_0", "startSeconds": 10, "endSeconds": 13.2, "text": long("alpha")},
+            {"speaker": "spk_1", "startSeconds": 13.19, "endSeconds": 16, "text": long("bravo")},
+        ]
+        coincident = [{**cue, "startSeconds": 10, "endSeconds": 12} for cue in brief]
+        impossible = [{**cue, "startSeconds": 10, "endSeconds": 10.2} for cue in brief]
+        written, turns, refused = write_scc([brief, coincident, impossible])
+        for cues, result in ((brief, written), (coincident, turns)):
+            captions = SCCReader().read(result["scc"]).get_captions("en-US")
+            decoded = [word for caption in captions for word in words(caption.get_text())]
+            self.assertTrue(is_subsequence([word for cue in cues for word in words(cue["text"])], decoded))
+            # Each turn shows inside the approved time.
+            self.assertTrue(all(cues[0]["startSeconds"] - FRAME <= caption.start / 1e6 < cues[-1]["endSeconds"]
+                                for caption in captions))
+        self.assertRegex(refused["refused"], r"^Cues 1, 2 overlap from 00:00:10.000 to 00:00:10.200 ")
+
 if __name__ == "__main__":
     unittest.main()
