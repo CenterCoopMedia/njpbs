@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "Items you select again stay selected when a bulk edit finishes",
+  "body": "When a paused bulk edit resumes and saves an item that you cleared and then selected again, that item now stays in your selection. Lists and search also show the saved details if you leave the page while a bulk edit is saving.",
+  "prs": []
+}

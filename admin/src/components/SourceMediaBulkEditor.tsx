@@ -7,7 +7,7 @@ import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { Button, InlineMessage, Select, TextInput, Textarea } from "./ui/Primitives";
 import type { MediaAssetSummary } from "../lib/functions";
 import type { MediaSourceSummary, SourceMediaAssetSummary } from "../lib/source-media";
-import { useMetadataBatch, type BatchEntry, type MetadataBatch } from "../lib/use-metadata-batch";
+import { useMetadataBatch, useSelectionMarks, type BatchEntry, type MetadataBatch } from "../lib/use-metadata-batch";
 import { invalidateVideoSearchCorpus } from "../lib/video-search-session-cache";
 import {
   MAX_BULK_VIDEOS,
@@ -572,7 +572,8 @@ export function useSourceMediaBulkEditing({
   });
   const [batchOpenScope, setBatchOpenScope] = useState<string>();
   const batchOpen = batchOpenScope === scope && source.canEditMetadata;
-  const submitted = useRef<{ operationKey: number; entries: Map<string, string[]> }>();
+  // The started batch: each item's tags, and the selection mark of each item it read.
+  const submitted = useRef<{ operationKey: number; entries: Map<string, string[]>; selected: Map<string, symbol> }>();
   // A card's Add to collection names its one video and keeps the selection; the bar's names
   // the selection and clears it once the videos are added.
   const [pickerTarget, setPickerTarget] = useState<{
@@ -583,6 +584,7 @@ export function useSourceMediaBulkEditing({
   const [collectionSuccess, setCollectionSuccess] = useState("");
   const selection = scoped.scope === scope ? scoped.selection : emptySelection<SourceMediaAssetSummary>();
   const assets = selection.items;
+  const selectionMarks = useSelectionMarks(assets.map((asset) => asset.id));
   const visible = records.filter((asset) => asset.sourceId === source.id);
   const editing = Boolean(session && session.scope === scope && source.canEditMetadata);
   const open = editing || batchOpen;
@@ -672,6 +674,12 @@ export function useSourceMediaBulkEditing({
     void recovery.run({ action: "inspect" });
   }
   function startBatch(operationKey: number, entries: BatchEntry[]) {
+    const selected = new Map(
+      entries.flatMap(({ assetId }) => {
+        const mark = selectionMarks.get(assetId);
+        return mark ? [[assetId, mark] as const] : [];
+      }),
+    );
     return recovery.run({
       action: "start",
       operationKey,
@@ -680,6 +688,7 @@ export function useSourceMediaBulkEditing({
         submitted.current = {
           operationKey: batch.operationKey,
           entries: new Map(entries.map((entry) => [entry.assetId, entry.changes.tags ?? []])),
+          selected,
         };
         close();
         setBatchOpenScope(scope);
@@ -782,7 +791,9 @@ export function useSourceMediaBulkEditing({
           const added = recorded.entries.get(item.assetId);
           if (!added) continue;
           if (item.status === "saved") tags.push(...added);
-          completedIds.add(item.assetId);
+          // An item selected again since the start stays selected.
+          const mark = recorded.selected.get(item.assetId);
+          if (mark && mark === selectionMarks.get(item.assetId)) completedIds.add(item.assetId);
           recorded.entries.delete(item.assetId);
         }
         if (completedIds.size)

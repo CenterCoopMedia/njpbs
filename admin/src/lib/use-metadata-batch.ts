@@ -43,6 +43,27 @@ const unsettledAdvances = new Map<string, { operationKey: number; assetId: strin
 const ADVANCE_SETTLE_MS = 90_000;
 const SETTLE_CHECK_MS = 5_000;
 
+/** Waits for a request that keeps running when the signal aborts; a later answer reaches `answered`. */
+function outliveAbort<T>(reply: Promise<T>, signal: AbortSignal, answered: () => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const abandon = () => {
+      reject(signal.reason);
+      reply.then(answered, () => undefined);
+    };
+    signal.addEventListener("abort", abandon, { once: true });
+    reply.then(
+      (value) => {
+        signal.removeEventListener("abort", abandon);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", abandon);
+        reject(error);
+      },
+    );
+  });
+}
+
 type Session = {
   scope: string;
   controller: AbortController;
@@ -115,6 +136,16 @@ export function useMetadataBatch(
           update({ batch });
           return batch;
         };
+        // A request still runs when the session ends; its later answer means saved items changed.
+        const sendAdvance = async (operationKey: number, assetId: string) => {
+          signal.throwIfAborted();
+          const changed = onAdvanced.current;
+          const request = { ...(sourceId ? { sourceId } : {}), action: "advance", operationKey, assetId };
+          const reply = postFunction<{ batch: MetadataBatch | null }>(endpoint, token, request, {}, { appCheck: true });
+          const { batch } = await outliveAbort(reply, signal, () => changed?.(true));
+          update({ batch });
+          return batch;
+        };
         if (paused) return;
         if (command.action === "inspect" || command.action === "cancel") {
           const batch = await send(command);
@@ -170,7 +201,7 @@ export function useMetadataBatch(
           owner.refreshNeeded = true;
           try {
             inFlight = { operationKey, assetId };
-            batch = await send({ action: "advance", operationKey, assetId });
+            batch = await sendAdvance(operationKey, assetId);
             inFlight = undefined;
             // A completed advance settles any earlier lost one; this run refreshes when it ends.
             unsettledAdvances.delete(scope);
@@ -247,4 +278,17 @@ export function useMetadataBatch(
       setView((previous) => (previous?.scope === scope ? { ...previous, pausing: true } : previous));
     },
   };
+}
+
+/**
+ * A mark for each selected item that changes each time the item is selected again. A batch
+ * records the marks of the items it read; a receipt that saves one of them clears it from the
+ * selection only while it keeps that mark, whichever record or receipt the library shows.
+ */
+export function useSelectionMarks(selectedIds: readonly string[]): ReadonlyMap<string, symbol> {
+  const [marks] = useState(() => new Map<string, symbol>());
+  const selected = new Set(selectedIds);
+  for (const id of marks.keys()) if (!selected.has(id)) marks.delete(id);
+  for (const id of selected) if (!marks.has(id)) marks.set(id, Symbol(id));
+  return marks;
 }
