@@ -247,10 +247,9 @@ export function createNoBuildPreparationStorage(
       await transferEach(manifest.files, transferWidth(stage), async (file) => {
         signal?.throwIfAborted();
         const limit = stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES;
-        // Checkpoints stored before content-addressed storage keep their bytes under
-        // the preparation prefix; drop that fallback once no such checkpoint can be restored.
-        const content =
-          (await read(contentKey(file.digest), limit)) ?? (await read(`${prefix}/bytes/${file.digest}`, limit));
+        // The identity names the release, and every release since #1225 stores
+        // checkpoint bytes only under their content key.
+        const content = await read(contentKey(file.digest), limit);
         if (!content) throw new PreparationIntegrityError("Preparation checkpoint object is missing");
         if (content.length !== file.size || digest(content) !== file.digest)
           throw new PreparationIntegrityError("Preparation checkpoint bytes differ");
