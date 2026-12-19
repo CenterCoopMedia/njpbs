@@ -142,7 +142,7 @@ import { QuickLook } from "../components/media/QuickLook";
 import { quickLookImage } from "../lib/media-quick-look";
 import { MetadataBatchDialog, SourceMediaBulkEditor, batchStart } from "../components/SourceMediaBulkEditor";
 import { MAX_BULK_IMAGES, type BulkMetadataDraft, type ImageBulkPatch } from "../lib/source-media-bulk";
-import { useMetadataBatch, type BatchEntry } from "../lib/use-metadata-batch";
+import { useMetadataBatch, useSelectionMarks, type BatchEntry } from "../lib/use-metadata-batch";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import {
   mediaCollectionsPath,
@@ -339,9 +339,9 @@ export function MediaLibrarySurface({
     },
   });
   const [batchOpen, setBatchOpen] = useState(false);
-  // This mount's last start the server did not refuse: the items still to leave the selection,
-  // and the tags of items whose save is not yet recorded in recent tags.
-  const submittedBatch = useRef<{ operationKey: number; selected: Set<string>; tags: Map<string, string[]> }>();
+  // This mount's last start the server did not refuse: the selection mark of each item still to
+  // leave the selection, and the tags of items whose save is not yet recorded in recent tags.
+  const submittedBatch = useRef<{ operationKey: number; selected: Map<string, symbol>; tags: Map<string, string[]> }>();
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
   const [imageViewer, setImageViewer] = useState<ImageViewerSession | null>(null);
   const [pendingViewerOpen, setPendingViewerOpen] = useState<ImageViewerSession | null>(null);
@@ -1345,7 +1345,12 @@ export function MediaLibrarySurface({
     const previous = submittedBatch.current;
     const attempt = {
       operationKey,
-      selected: new Set(entries.map((entry) => entry.assetId)),
+      selected: new Map(
+        entries.flatMap(({ assetId }) => {
+          const mark = selectionMarks.get(assetId);
+          return mark ? [[assetId, mark] as const] : [];
+        }),
+      ),
       tags: new Map(entries.map((entry) => [entry.assetId, entry.changes.tags ?? []])),
     };
     submittedBatch.current = attempt;
@@ -1365,7 +1370,9 @@ export function MediaLibrarySurface({
     });
   }
   // Each item this mount submitted leaves the selection once, when a receipt first shows it
-  // finished. A selection made after a remount or reload is never one the batch read.
+  // finished, and only if it was not selected again since the start. A selection made after a
+  // remount or reload is never one the batch read.
+  const selectionMarks = useSelectionMarks(collectionSelection.items.map((asset) => asset.id));
   const shownBatch = mediaBatch.batch;
   useEffect(() => {
     const recorded = submittedBatch.current;
@@ -1374,7 +1381,9 @@ export function MediaLibrarySurface({
     const savedTags: string[] = [];
     for (const item of shownBatch.items) {
       if (item.status !== "saved" && item.status !== "unchanged") continue;
-      if (recorded.selected.delete(item.assetId)) completed.add(item.assetId);
+      const mark = recorded.selected.get(item.assetId);
+      recorded.selected.delete(item.assetId);
+      if (mark && mark === selectionMarks.get(item.assetId)) completed.add(item.assetId);
       const tags = recorded.tags.get(item.assetId);
       if (tags && item.status === "saved") savedTags.push(...tags);
       recorded.tags.delete(item.assetId);
@@ -1388,15 +1397,7 @@ export function MediaLibrarySurface({
       recordRecentTags("images", savedTags, userId);
       setRecentTagsVersion((version) => version + 1);
     }
-  }, [shownBatch, userId]);
-  // An item cleared from the selection leaves the selection record, so selecting it again keeps
-  // it when a resumed batch later saves it; its tags still reach recent tags.
-  useEffect(() => {
-    const recorded = submittedBatch.current;
-    if (!recorded) return;
-    const selected = new Set(collectionSelection.items.map((asset) => asset.id));
-    for (const id of [...recorded.selected]) if (!selected.has(id)) recorded.selected.delete(id);
-  }, [collectionSelection]);
+  }, [selectionMarks, shownBatch, userId]);
   function closeMediaBatch() {
     if (mediaBatch.takeRefresh()) {
       invalidateMediaLists();
