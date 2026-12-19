@@ -545,6 +545,82 @@ describe("upload dialog", () => {
       expect(listMediaSources).toHaveBeenCalledTimes(2);
     });
 
+    function typeDetailsForEveryFile() {
+      const panel = within(screen.getByRole("group", { name: "Same details for every file" }));
+      fireEvent.change(panel.getByRole("textbox", { name: "Title" }), { target: { value: "Council meeting" } });
+      fireEvent.change(panel.getByRole("textbox", { name: "Description" }), { target: { value: "Budget vote" } });
+      fireEvent.click(panel.getByRole("checkbox", { name: "Request a metadata update for every file" }));
+    }
+
+    it("gives the details typed for every file to a video that waited, after the image finished", async () => {
+      vi.mocked(listMediaSources)
+        .mockRejectedValueOnce(new Error("Network unavailable"))
+        .mockResolvedValueOnce(videoLibrary);
+      vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
+        success: true,
+        asset: { id: "asset-shore", name: "Council meeting", kind: "image" },
+        reusedDuplicate: false,
+      } as never);
+      renderDialog({});
+      act(() => routeChosenFiles([image(), video()]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
+      typeDetailsForEveryFile();
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      // The image finishes, so the panel leaves with it before Try again.
+      await waitFor(() =>
+        expect(screen.queryByText("Same details for every file", { selector: "summary" })).not.toBeInTheDocument(),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Try again for clip.mp4" }));
+      const start = await screen.findByRole("button", { name: /^Start upload \(1 file\)/ });
+      await waitFor(() => expect(start).toBeEnabled());
+      fireEvent.click(start);
+      await waitFor(() => expect(startVideoUpload).toHaveBeenCalledOnce());
+      expect(vi.mocked(startVideoUpload).mock.calls[0][3]).toEqual(
+        expect.objectContaining({ name: "Council meeting", description: "Budget vote", metadataUpdateRequested: true }),
+      );
+    });
+
+    it("never writes to a video queue another tab owns, and gives the details over when this tab gets it", async () => {
+      vi.mocked(listMediaSources)
+        .mockRejectedValueOnce(new Error("Network unavailable"))
+        .mockResolvedValueOnce(videoLibrary);
+      const request = installTestLockManager();
+      const grant = request.getMockImplementation()!;
+      let finishOtherTab = () => {};
+      // Another tab holds the video queue until it finishes.
+      void grant(`${SAVED_TRANSFERS}:owner`, {}, () => new Promise<void>((resolve) => (finishOtherTab = resolve)));
+      renderDialog({});
+      act(() => routeChosenFiles([image(), video()]));
+      const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+      expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
+      typeDetailsForEveryFile();
+
+      fireEvent.click(list.getByRole("button", { name: "Try again for clip.mp4" }));
+      expect(
+        await screen.findByText(
+          "Video uploads are open in another Boardwalk tab. Videos can be added here when that tab finishes. The details for every file go to them then.",
+        ),
+      ).toBeVisible();
+      const panel = within(screen.getByRole("group", { name: "Same details for every file" }));
+      fireEvent.change(panel.getByRole("textbox", { name: "Title" }), { target: { value: "Council meeting, part 1" } });
+      const queue = videoTransferQueue("staff", "video-library");
+      expect(queue.currentAssignment().name).toBe("");
+      expect(localStorage.getItem(SAVED_TRANSFERS)).toBeNull();
+
+      await act(async () => finishOtherTab());
+      await waitFor(() =>
+        expect(queue.currentAssignment()).toEqual(
+          expect.objectContaining({
+            name: "Council meeting, part 1",
+            description: "Budget vote",
+            metadataUpdateRequested: true,
+          }),
+        ),
+      );
+    });
+
     it("lets staff remove the video and start the images without it", async () => {
       vi.mocked(listMediaSources).mockRejectedValueOnce(new Error("Network unavailable"));
       renderDialog({});

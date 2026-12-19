@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "Details for every file reach videos that waited for the video library",
+  "body": "When the video library could not be reached and you used Try again, the title, description and metadata request you typed under \"Same details for every file\" now go to those videos too. If another Boardwalk tab has video uploads open, the upload dialog says the details go to the videos when they are added in this tab.",
+  "prs": []
+}
