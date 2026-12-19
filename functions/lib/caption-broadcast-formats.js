@@ -215,7 +215,13 @@ function onScreen(cues) {
         units: loadUnits(alone(number, speaker)),
         startSeconds: start,
         endSeconds: start + share,
-        ...(turns.length > 1 ? { turn: { numbers, startSeconds, endSeconds } } : {}),
+        // Turns must all show before the overlap ends; a lone waiting cue must show before its own end.
+        turn: {
+          numbers,
+          startSeconds,
+          endSeconds,
+          deadlineSeconds: turns.length > 1 ? endSeconds : cues[number - 1].endSeconds,
+        },
       });
       speaker = cues[number - 1].speaker;
     });
@@ -252,7 +258,7 @@ function captionScc(approvedCues) {
     }
     if (clearAt !== null && clearAt < show) put(EDM, clearAt);
     const shown = put(EOC, show);
-    if (turn && shown >= frameOf(endSeconds)) {
+    if (turn && shown >= frameOf(turn.deadlineSeconds)) {
       throw new SourceMediaValidationError(
         `Cues ${turn.numbers.join(", ")} overlap from ${clock(turn.startSeconds)} to ${clock(turn.endSeconds)} and are too long to show in turn in broadcast captions. Shorten or retime them and approve again.`,
         409,

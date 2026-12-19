@@ -162,7 +162,9 @@ class SccOverlapPropertyTest(unittest.TestCase):
         impossible = [{**cue, "startSeconds": 10, "endSeconds": 10.2} for cue in brief]
         # Both start together; the second ends first, and the first shows alone after it.
         nested = [{**brief[0], "startSeconds": 10, "endSeconds": 22}, {**brief[1], "startSeconds": 10, "endSeconds": 16}]
-        written, turns, ordered, refused = write_scc([brief, coincident, nested, impossible])
+        # The second cue waits alone, but its own time ends long before it could show.
+        late = [{**brief[0], "startSeconds": 10, "endSeconds": 20}, {**brief[1], "startSeconds": 10.1, "endSeconds": 10.2}]
+        written, turns, ordered, refused, late_refused = write_scc([brief, coincident, nested, impossible, late])
         for cues, result in ((brief, written), (coincident, turns), (nested, ordered)):
             captions = SCCReader().read(result["scc"]).get_captions("en-US")
             decoded = [word for caption in captions for word in words(caption.get_text())]
@@ -171,6 +173,7 @@ class SccOverlapPropertyTest(unittest.TestCase):
             last = max(cue["endSeconds"] for cue in cues)
             self.assertTrue(all(cues[0]["startSeconds"] - FRAME <= caption.start / 1e6 < last for caption in captions))
         self.assertRegex(refused["refused"], r"^Cues 1, 2 overlap from 00:00:10.000 to 00:00:10.200 ")
+        self.assertRegex(late_refused["refused"], r"^Cues 1, 2 overlap from 00:00:10.100 to 00:00:10.200 ")
 
 if __name__ == "__main__":
     unittest.main()
