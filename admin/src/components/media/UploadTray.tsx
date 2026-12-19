@@ -247,95 +247,98 @@ export function UploadTray({
   });
 
   return (
-    <div
-      className="media-upload-tray-dock"
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        event.dataTransfer.dropEffect = "none";
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-    >
-      <section
-        aria-label={label}
-        className="media-upload-tray"
-        data-collapsed={showPill || undefined}
-        ref={trayRef}
-        tabIndex={-1}
+    <>
+      {/* Beside the dock, so a modal drawer that makes the dock inert keeps this region (Inspector keeps [aria-live]). */}
+      <div aria-label="Upload results" aria-live="polite" className="sr-only" role="log">
+        {rowAnnouncements.map((entry) => (
+          <p key={entry.key}>{entry.text}</p>
+        ))}
+      </div>
+      <div
+        className="media-upload-tray-dock"
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = "none";
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
       >
-        <p aria-atomic="true" className="sr-only" role="status">
-          {announcement}
-        </p>
-        <div aria-label="Upload results" className="sr-only" role="log">
-          {rowAnnouncements.map((entry) => (
-            <p key={entry.key}>{entry.text}</p>
-          ))}
-        </div>
-        {showPill ? (
-          compact ? (
-            <Button
-              aria-describedby={openLockedReason ? openNoteId : undefined}
-              aria-disabled={openLockedReason ? "true" : undefined}
-              aria-label={`Open upload details, ${summary}`}
-              className="media-upload-tray-pill"
-              onClick={() => {
-                if (!openLockedReason) onOpen();
-              }}
-            >
-              {summary}
-              {openLockedReason ? (
-                <span className="sr-only" id={openNoteId}>
-                  {openLockedReason}
-                </span>
-              ) : null}
-            </Button>
-          ) : !compact && onCollapsedChange ? (
-            <Button
-              aria-expanded="false"
-              className="media-upload-tray-pill"
-              data-upload-tray-focus="pill"
-              onClick={() => {
-                pendingFocus.current = "collapse";
-                onCollapsedChange(false);
-              }}
-            >
-              {summary}
-            </Button>
+        <section
+          aria-label={label}
+          className="media-upload-tray"
+          data-collapsed={showPill || undefined}
+          ref={trayRef}
+          tabIndex={-1}
+        >
+          <p aria-atomic="true" className="sr-only" role="status">
+            {announcement}
+          </p>
+          {showPill ? (
+            compact ? (
+              <Button
+                aria-describedby={openLockedReason ? openNoteId : undefined}
+                aria-disabled={openLockedReason ? "true" : undefined}
+                aria-label={`Open upload details, ${summary}`}
+                className="media-upload-tray-pill"
+                onClick={() => {
+                  if (!openLockedReason) onOpen();
+                }}
+              >
+                {summary}
+                {openLockedReason ? (
+                  <span className="sr-only" id={openNoteId}>
+                    {openLockedReason}
+                  </span>
+                ) : null}
+              </Button>
+            ) : !compact && onCollapsedChange ? (
+              <Button
+                aria-expanded="false"
+                className="media-upload-tray-pill"
+                data-upload-tray-focus="pill"
+                onClick={() => {
+                  pendingFocus.current = "collapse";
+                  onCollapsedChange(false);
+                }}
+              >
+                {summary}
+              </Button>
+            ) : (
+              <p className="media-upload-tray-pill">{summary}</p>
+            )
           ) : (
-            <p className="media-upload-tray-pill">{summary}</p>
-          )
-        ) : (
-          <>
-            <header className="media-upload-tray-header">
-              <h2>Uploads</h2>
-              <span>{summary}</span>
-              {onCollapsedChange ? (
-                <Button
-                  aria-expanded="true"
-                  aria-label="Collapse upload tray"
-                  data-upload-tray-focus="collapse"
-                  variant="ghost"
-                  onClick={() => {
-                    pendingFocus.current = "pill";
-                    onCollapsedChange(true);
-                  }}
-                >
-                  <Icon name="chevron-down" />
-                </Button>
-              ) : null}
-            </header>
-            <UploadTrayRows
-              onAction={(rowIndex) => {
-                pendingFocus.current = { rowIndex };
-              }}
-              rows={rows}
-            />
-          </>
-        )}
-      </section>
-    </div>
+            <>
+              <header className="media-upload-tray-header">
+                <h2>Uploads</h2>
+                <span>{summary}</span>
+                {onCollapsedChange ? (
+                  <Button
+                    aria-expanded="true"
+                    aria-label="Collapse upload tray"
+                    data-upload-tray-focus="collapse"
+                    variant="ghost"
+                    onClick={() => {
+                      pendingFocus.current = "pill";
+                      onCollapsedChange(true);
+                    }}
+                  >
+                    <Icon name="chevron-down" />
+                  </Button>
+                ) : null}
+              </header>
+              <UploadTrayRows
+                onAction={(rowIndex) => {
+                  pendingFocus.current = { rowIndex };
+                }}
+                rows={rows}
+              />
+            </>
+          )}
+        </section>
+      </div>
+    </>
   );
 }

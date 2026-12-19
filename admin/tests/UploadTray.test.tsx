@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UploadTray, type UploadTrayRow } from "../src/components/media/UploadTray";
+import { ShellUploadTrayView } from "../src/components/media/ShellUploadTrayView";
 
 function setViewport(compact: boolean) {
   Object.defineProperty(window, "matchMedia", {
@@ -98,6 +99,20 @@ describe("UploadTray", () => {
     view.rerender(tray(rows(1, "Ready")));
     expect([...log.children].map(entry => entry.textContent).at(-1)).toBe("clip-0.mp4. Ready 0");
     expect(log.children).toHaveLength(10);
+  });
+
+  it("keeps reading results while the narrow-screen upload drawer makes the tray inert", () => {
+    setViewport(true);
+    const transfer: UploadTrayRow = { id: "t", name: "clip.mp4", status: "uploading" };
+    const view = render(<ShellUploadTrayView rows={[transfer]} summary="0 of 1 done" />);
+    fireEvent.click(screen.getByRole("button", { name: "Open upload details, 0 of 1 done" }));
+    expect(screen.getByRole("dialog", { name: "Uploads" })).toBeInTheDocument();
+    const receipt: UploadTrayRow = { id: "r", name: "clip.mp4", status: "succeeded", message: "clip.mp4 is already in the video library.", announceMessage: true };
+    view.rerender(<ShellUploadTrayView rows={[receipt]} summary="1 of 1 done" />);
+    const log = screen.getByRole("log", { name: "Upload results" });
+    expect(document.querySelector(".media-upload-tray-dock")).toHaveAttribute("inert");
+    expect(log.closest("[inert]")).toBeNull();
+    expect(log).toHaveTextContent("clip.mp4. clip.mp4 is already in the video library.");
   });
 
   it("reads a shown row result only through the log, never from the row as well", () => {
