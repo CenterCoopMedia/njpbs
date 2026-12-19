@@ -8,6 +8,7 @@ const { SourceMediaValidationError } = require("./source-media-contract");
 const { parseSourceMediaRendition } = require("./source-media-rendition");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 const { captionCues } = require("./video-caption-cues");
+const { captionScc, captionTtml } = require("./caption-broadcast-formats");
 
 const ENGINE_REVISION = "aws-transcribe-standard-batch-v1";
 const MAX_DURATION_SECONDS = 2 * 60 * 60;
@@ -194,7 +195,9 @@ function parseTranscriptRequest(value, { read = false, download = false, variant
   }
   if (
     download &&
-    !["txt", "vtt", "vtt-draft", "vtt-approved", "srt", "tsv", "avid", "premiere"].includes(value.format)
+    !["txt", "vtt", "vtt-draft", "srt", "tsv", "avid", "premiere", ...Object.keys(APPROVED_CAPTION_FILES)].includes(
+      value.format,
+    )
   ) {
     throw new SourceMediaValidationError("Choose a supported transcript download");
   }
@@ -266,15 +269,30 @@ function captionVersion(segments, speakerNames = {}) {
   return captionHash(transcriptVtt(segments, speakerNames));
 }
 
+// Approved caption downloads. Each format is built from the approved WebVTT version only.
+const APPROVED_CAPTION_FILES = {
+  "vtt-approved": { extension: "vtt", contentType: "text/vtt; charset=utf-8" },
+  "scc-approved": { extension: "scc", contentType: "text/plain; charset=us-ascii" },
+  "ttml-approved": { extension: "ttml", contentType: "application/ttml+xml; charset=utf-8" },
+};
+
 // The only source of an approved caption file. Any change to the text, timing or speaker
 // names gives a new version, so an earlier approval no longer matches.
-function approvedCaptionVtt(job, segments) {
-  const body = transcriptVtt(segments, job.speakerNames ?? {});
+function approvedCaptionFile(job, segments, format) {
+  const speakerNames = job.speakerNames ?? {};
+  const body = transcriptVtt(segments, speakerNames);
   const approved = job.captionApproval?.contentHash;
   if (typeof approved !== "string" || captionHash(body) !== approved) {
     throw new SourceMediaValidationError("Approve the current captions before you download them", 409);
   }
-  return body;
+  if (format === "vtt-approved") return body;
+  const cues = captionCues(segments);
+  return format === "scc-approved"
+    ? captionScc(cues)
+    : captionTtml(cues, {
+        label: (speaker) => transcriptSpeakerLabel(speakerNames, speaker),
+        languageCode: job.languageCode,
+      });
 }
 
 // Transcripts with unusable timing still open for correction; they have no caption version.
@@ -641,5 +659,6 @@ module.exports = {
   transcriptVtt,
   transcriptSrt,
   captionVersion,
-  approvedCaptionVtt,
+  APPROVED_CAPTION_FILES,
+  approvedCaptionFile,
 };

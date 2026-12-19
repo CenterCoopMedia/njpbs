@@ -265,7 +265,13 @@ export function cancelVideoTranscriptAlignment(
   );
 }
 export type TranscriptDownloadFormat =
-  "txt" | "vtt" | "vtt-draft" | "vtt-approved" | "srt" | "tsv" | "avid" | "premiere";
+  "txt" | "vtt" | "vtt-draft" | "vtt-approved" | "scc-approved" | "ttml-approved" | "srt" | "tsv" | "avid" | "premiere";
+// File name endings for the approved caption formats. Each is built from the approved version only.
+export const APPROVED_CAPTION_SUFFIX: Partial<Record<TranscriptDownloadFormat, string>> = {
+  "vtt-approved": "-approved-captions.vtt",
+  "scc-approved": "-approved-captions.scc",
+  "ttml-approved": "-approved-captions.ttml",
+};
 export const avidFrameRates = [
   "24000/1001",
   "24/1",

@@ -20,6 +20,7 @@ import {
   avidFrameRates,
   type AvidFrameRate,
   type TranscriptDownloadFormat,
+  APPROVED_CAPTION_SUFFIX,
   cancelVideoTranscriptAlignment,
   clipResolutionAvailable,
   estimateAwsTranscriptionCharge,
@@ -92,7 +93,10 @@ export function videoProductionMessage(
     return "The saved clip or transcript changed or is no longer ready. Reopen both before downloading the matching transcript.";
   }
   if (operation === "download_approved_captions" && status === 409)
-    return "These captions are not approved, or they changed after approval. Reload the transcript and approve the current captions.";
+    // A broadcast format names the cues it cannot show; any other refusal is a missing approval.
+    return /^Cues? \d+[ ,]/.test(detail)
+      ? detail
+      : "These captions are not approved, or they changed after approval. Reload the transcript and approve the current captions.";
   if (operation === "download_caption_draft" && status === 409) {
     if (detail === "The transcript has no timed text for a caption draft")
       return "This transcript has no timed text for a caption draft.";
@@ -688,6 +692,7 @@ export function useVideoProductionTools({
   }, [workspace, transcript, playbackSeconds, disabled, transcriptPageLoading, transcriptBusy, transcriptLocked]);
   async function downloadTranscript(format: TranscriptDownloadFormat) {
     const draft = format === "vtt-draft";
+    const approved = APPROVED_CAPTION_SUFFIX[format];
     if (
       disabled ||
       transcript?.transcript.state !== "ready" ||
@@ -695,7 +700,7 @@ export function useVideoProductionTools({
       transcriptLocked ||
       (format === "avid" && !validAvidOptions) ||
       (draft && !captionDraftAvailable) ||
-      (format === "vtt-approved" && !approvedCaptionsAvailable)
+      (approved && !approvedCaptionsAvailable)
     )
       return;
     const context = fileReadContext.current;
@@ -716,8 +721,8 @@ export function useVideoProductionTools({
       );
       const suffix = draft
         ? "-caption-draft.vtt"
-        : format === "vtt-approved"
-          ? "-approved-captions.vtt"
+        : approved
+          ? approved
           : format === "avid"
             ? "-avid-markers.txt"
             : format === "premiere"
@@ -731,12 +736,12 @@ export function useVideoProductionTools({
             error,
             draft
               ? "The caption draft could not be downloaded."
-              : format === "vtt-approved"
+              : approved
                 ? "The approved captions could not be downloaded."
                 : "The saved transcript could not be downloaded.",
             draft
               ? "download_caption_draft"
-              : format === "vtt-approved"
+              : approved
                 ? "download_approved_captions"
                 : format === "premiere"
                   ? "download_premiere"
@@ -1021,17 +1026,23 @@ export function useVideoProductionTools({
       disabledReason: downloadReason,
       onSelect: () => void downloadTranscript("vtt-draft"),
     },
-    {
-      key: "transcript-vtt-approved",
-      label: "Approved captions (VTT)",
+    ...(
+      [
+        ["vtt-approved", "VTT", "The caption version approved in Review status."],
+        ["scc-approved", "SCC", "Broadcast line 21 captions for TV playout."],
+        ["ttml-approved", "Timed Text", "IMSC 1.1 Timed Text for streaming and partners."],
+      ] as const
+    ).map(([format, name, description]) => ({
+      key: `transcript-${format}`,
+      label: `Approved captions (${name})`,
       group: "Transcript",
-      icon: "file",
-      description: "The caption version approved in Review status.",
+      icon: "file" as const,
+      description,
       disabledReason:
         downloadReason ??
         (approvedCaptionsAvailable ? undefined : "Approve the current captions in Review status first."),
-      onSelect: () => void downloadTranscript("vtt-approved"),
-    },
+      onSelect: () => void downloadTranscript(format),
+    })),
     {
       key: "transcript-avid",
       label: "Avid markers",
@@ -1082,6 +1093,8 @@ export function useVideoProductionTools({
   // The transcript toolbar's Captions menu: the caption and transcript files editors reach for most.
   const captionItems = [
     "transcript-vtt-approved",
+    "transcript-scc-approved",
+    "transcript-ttml-approved",
     "transcript-vtt",
     "transcript-srt",
     "transcript-txt",

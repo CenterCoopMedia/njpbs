@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "new",
+  "title": "Download approved captions for broadcast and streaming",
+  "body": "After you approve captions in Review status, the Captions menu also offers Approved captions (SCC) for TV playout and Approved captions (Timed Text) for streaming and partners. Both files hold only the approved version. If a caption uses a character that broadcast captions cannot show, such as an emoji, the SCC download names the cue so you can correct it and approve again.",
+  "prs": []
+}

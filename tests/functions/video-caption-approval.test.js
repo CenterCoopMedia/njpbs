@@ -5,6 +5,8 @@ import { Readable } from "node:stream";
 import contract from "../../functions/lib/video-transcript-contract.js";
 import jobs from "../../functions/lib/video-transcript-job.js";
 import processorModule from "../../functions/lib/video-transcript-processor.js";
+import cueModule from "../../functions/lib/video-caption-cues.js";
+import formats from "../../functions/lib/caption-broadcast-formats.js";
 import handlers from "../../functions/video-transcripts.js";
 
 const source = { id: "video-library", bucket: "originals", prefix: "", writable: true, access: "active_staff" };
@@ -98,6 +100,20 @@ describe("caption approval", () => {
     expect(delivered.statusCode).toBe(200);
     const stored = [...objects.entries()].find(([key]) => key.includes(`.captions-${version}.vtt/`));
     expect(stored?.[1]).toBe(contract.transcriptVtt(segments, job.speakerNames));
+  });
+
+  it("delivers the approved version as SCC and Timed Text and refuses other caption formats", async () => {
+    const broadcast = ["scc-approved", "ttml-approved"];
+    for (const format of broadcast) expect((await call("download", { format })).statusCode).toBe(409);
+    expect((await call("download", { format: "dfxp-approved" })).statusCode).toBe(400);
+
+    const version = contract.captionVersion(segments, job.speakerNames);
+    await approve(version);
+    for (const format of broadcast) expect((await call("download", { format })).statusCode).toBe(200);
+    const stored = extension => [...objects.entries()].find(([key]) => key.includes(`.captions-${version}.${extension}/`))?.[1];
+    const cues = cueModule.captionCues(segments);
+    expect(stored("scc")).toBe(formats.captionScc(cues));
+    expect(stored("ttml")).toBe(formats.captionTtml(cues, { label: () => "Host", languageCode: "en-US" }));
   });
 
   it("records one approval when the same version is approved repeatedly or at once", async () => {

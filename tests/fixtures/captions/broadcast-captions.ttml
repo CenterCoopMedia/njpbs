@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:tts="http://www.w3.org/ns/ttml#styling" ttp:contentProfiles="http://www.w3.org/ns/ttml/profile/imsc1.1/text" xml:lang="en-US">
+  <head>
+    <metadata>
+      <ttm:agent xml:id="speaker-1" type="person"><ttm:name type="full">Pat Host</ttm:name></ttm:agent>
+      <ttm:agent xml:id="speaker-2" type="person"><ttm:name type="full">Ana Muñoz &amp; Co.</ttm:name></ttm:agent>
+      <ttm:agent xml:id="speaker-3" type="person"><ttm:name type="full">Unknown speaker</ttm:name></ttm:agent>
+    </metadata>
+    <styling>
+      <style xml:id="caption" tts:color="white" tts:fontFamily="proportionalSansSerif" tts:textAlign="center"/>
+    </styling>
+    <layout>
+      <region xml:id="bottom" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="after"/>
+    </layout>
+  </head>
+  <body region="bottom">
+    <div>
+      <p begin="00:00:01.000" end="00:00:03.123" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">Good evening, and welcome to the program.</span></p>
+      <p begin="00:00:03.123" end="00:00:05.600" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">I'm your host for tonight's<br/>report from Trenton.</span></p>
+      <p begin="00:00:05.600" end="00:00:09.200" ttm:agent="speaker-2" style="caption"><span tts:backgroundColor="black">Thank you. The governor's office<br/>said the vote is on Tuesday…</span></p>
+      <p begin="00:00:09.200" end="00:00:10.649" ttm:agent="speaker-2" style="caption"><span tts:backgroundColor="black">Señor Muñoz — ¿qué tal?</span></p>
+      <p begin="00:00:10.649" end="00:00:12.400" ttm:agent="speaker-2" style="caption"><span tts:backgroundColor="black">¡Bienvenidos a Nueva Jersey!</span></p>
+      <p begin="00:00:15.000" end="00:00:17.000" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">♪ Theme music ♪</span></p>
+      <p begin="00:00:15.800" end="00:00:16.400" ttm:agent="speaker-2" style="caption"><span tts:backgroundColor="black">Yes.</span></p>
+      <p begin="00:00:17.000" end="00:00:17.221" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">Read</span></p>
+      <p begin="00:00:17.221" end="00:00:19.603" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">example.org/supercalifragilisticexpialidocious-report</span></p>
+      <p begin="00:00:19.603" end="00:00:20.000" ttm:agent="speaker-1" style="caption"><span tts:backgroundColor="black">tonight.</span></p>
+      <p begin="00:00:21.000" end="00:00:25.500" ttm:agent="speaker-3" style="caption"><span tts:backgroundColor="black">Prices rose 5% – about $12 or £9 –<br/>“quoted” ‘text’ © 2026 ½ ®™ &amp; &lt;tags&gt;.</span></p>
+    </div>
+  </body>
+</tt>
