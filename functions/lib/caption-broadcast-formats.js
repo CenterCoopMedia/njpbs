@@ -172,9 +172,9 @@ const frameCount = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
 
 // SCC shows one pop-on caption at a time. Where approved cues overlap, the cues on
 // screen show together in cue order, with each speaker change marked, when they fit four
-// rows. Where they do not fit, a cue that shows elsewhere gives way to the cue that started
-// last, and cues that show nowhere else take equal turns. No approved word is dropped: a
-// turn that cannot show before its share ends is refused with the cue numbers and times.
+// rows. Where they do not fit, the cues not shown yet take equal turns in cue order, or the
+// cue that started last shows when all have shown. No approved word is dropped: a turn that
+// cannot show before its share ends is refused with the cue numbers and times.
 function onScreen(cues) {
   const marked = (number, previous) => {
     const cue = cues[number - 1];
@@ -194,22 +194,22 @@ function onScreen(cues) {
     }
     return lines;
   };
-  // A speaker marker on every part is the longest form, so a span that fits here fits below.
-  const all = spans(cues).map((span) => ({ ...span, fits: together(span.numbers, null).length <= MAX_ROWS }));
-  const covered = new Set(all.flatMap((span) => (span.fits ? span.numbers : [])));
   const shown = [];
+  const emitted = new Set();
   let speaker;
-  for (const { numbers, startSeconds, endSeconds, fits } of all) {
-    if (fits) {
-      shown.push({ units: loadUnits(together(numbers, speaker)), startSeconds, endSeconds });
+  for (const { numbers, startSeconds, endSeconds } of spans(cues)) {
+    const lines = together(numbers, speaker);
+    if (lines.length <= MAX_ROWS) {
+      shown.push({ units: loadUnits(lines), startSeconds, endSeconds });
+      numbers.forEach((number) => emitted.add(number));
       speaker = cues[numbers.at(-1) - 1].speaker;
       continue;
     }
-    const waiting = numbers.filter((number) => !covered.has(number));
+    const waiting = numbers.filter((number) => !emitted.has(number));
     const turns = waiting.length ? waiting : [numbers.at(-1)];
     const share = (endSeconds - startSeconds) / turns.length;
     turns.forEach((number, index) => {
-      covered.add(number);
+      emitted.add(number);
       const start = startSeconds + index * share;
       shown.push({
         units: loadUnits(alone(number, speaker)),
