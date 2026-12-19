@@ -1,0 +1,33 @@
+[
+  {
+    "speaker": "spk_0",
+    "startSeconds": 1,
+    "endSeconds": 5.6,
+    "text": "Good evening, and welcome to the program. I'm your host for tonight's report from Trenton."
+  },
+  {
+    "speaker": "spk_1",
+    "startSeconds": 5.6,
+    "endSeconds": 9.2,
+    "text": "Thank you. The governor's office said the vote is on Tuesday…"
+  },
+  {
+    "speaker": "spk_1",
+    "startSeconds": 9.2,
+    "endSeconds": 12.4,
+    "text": "Señor Muñoz — ¿qué tal? ¡Bienvenidos a Nueva Jersey!"
+  },
+  { "speaker": "spk_0", "startSeconds": 15, "endSeconds": 17, "text": "♪ Theme music ♪" },
+  {
+    "speaker": "spk_0",
+    "startSeconds": 17,
+    "endSeconds": 20,
+    "text": "Read example.org/supercalifragilisticexpialidocious-report tonight."
+  },
+  {
+    "speaker": "unknown",
+    "startSeconds": 21,
+    "endSeconds": 25.5,
+    "text": "Prices rose 5% – about $12 or £9 – “quoted” ‘text’ © 2026 ½ ®™ & <tags>."
+  }
+]

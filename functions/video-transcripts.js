@@ -14,6 +14,7 @@ const { assertBillingEnabled } = require("./lib/billing-state");
 const { authorizeMediaSource } = require("./lib/media-sources");
 const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const {
+  APPROVED_CAPTION_FILES,
   MAX_EDIT_REQUEST_BYTES,
   parseTranscriptEdit,
   applyTranscriptEdit,
@@ -103,7 +104,9 @@ async function readCachedTranscript(args) {
   if (
     operation === "download" &&
     !request.clipId &&
-    ["srt", "vtt", "vtt-draft", "vtt-approved", "tsv", "avid", "premiere"].includes(request.format)
+    ["srt", "vtt", "vtt-draft", "tsv", "avid", "premiere", ...Object.keys(APPROVED_CAPTION_FILES)].includes(
+      request.format,
+    )
   ) {
     return withTranscriptWriteLease(args, () => readCachedTranscriptContent(args));
   }

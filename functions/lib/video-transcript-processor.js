@@ -25,7 +25,8 @@ const {
   normalizeTranscript,
   transcriptExports,
   transcriptVtt,
-  approvedCaptionVtt,
+  APPROVED_CAPTION_FILES,
+  approvedCaptionFile,
   transcriptLog,
   transcriptSrt,
 } = require("./video-transcript-contract");
@@ -454,13 +455,13 @@ function createVideoTranscriptProcessor(config, dependencies = {}) {
         filename: draft ? "caption-draft.vtt" : "transcript.vtt",
       });
     }
-    if (format === "vtt-approved") {
-      const body = approvedCaptionVtt(job, await read(job));
+    if (APPROVED_CAPTION_FILES[format]) {
+      const { extension, contentType } = APPROVED_CAPTION_FILES[format];
       return storeExport({
-        key: resultKey(job, `r${job.editRevision ?? 0}.captions-${job.captionApproval.contentHash}.vtt`),
-        body,
-        contentType: "text/vtt; charset=utf-8",
-        filename: "captions.vtt",
+        key: resultKey(job, `r${job.editRevision ?? 0}.captions-${job.captionApproval?.contentHash}.${extension}`),
+        body: approvedCaptionFile(job, await read(job), format),
+        contentType,
+        filename: `captions.${extension}`,
       });
     }
     const selected = selectedTranscriptOutputs(job);

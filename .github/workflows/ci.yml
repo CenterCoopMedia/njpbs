@@ -195,6 +195,11 @@ jobs:
         run: |
           python3 -m unittest discover -s qa -p 'test_*.py'
           python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: SCC caption fixture read by pycaption
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
+        run: |
+          python3 -m pip install -r tests/captions/requirements.txt --require-hashes
+          python3 -m unittest discover -s tests/captions -p 'test_*.py'
       - name: Deployment configuration contracts
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: |
