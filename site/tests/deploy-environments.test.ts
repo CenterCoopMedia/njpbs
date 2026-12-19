@@ -14,7 +14,7 @@ const environmentPolicy = () =>
 
 // No job may read a repository-level secret (#2846).
 const secretExceptions: Record<string, string[]> = {};
-// cms-staging-deploy selects its environment from the target input.
+// cms-deploy selects its environment from the target input.
 const TARGET_ENVIRONMENT = "${{ inputs.target == 'development' && 'development' || 'production' }}";
 const environmentsOf = (job: { environment?: string | { name?: string } }): (string | undefined)[] =>
   job.environment === TARGET_ENVIRONMENT
@@ -199,11 +199,7 @@ describe("deploy credential environments", () => {
   });
 
   it.each([
-    [
-      "cms-staging-deploy",
-      ["admin-build", "firebase-preflight", "cms-api", "firebase", "preview-renderer", "live-smoke", "admin-deploy"],
-      TARGET_ENVIRONMENT,
-    ],
+    ["cms-deploy", ["deploy"], TARGET_ENVIRONMENT],
     ["probe-media-manager", ["probe"], "production"],
   ] as const)("places main-only secret jobs in production: %s", (name, jobs, environment) => {
     for (const id of jobs) expect(workflow(name).jobs[id].environment).toBe(environment);
@@ -230,14 +226,6 @@ describe("deploy credential environments", () => {
       "development",
       "cms-contract-source",
       "Retain safe dev preview gateway receipt",
-    ],
-    [
-      "cms-staging-deploy",
-      "live-smoke",
-      TARGET_ENVIRONMENT,
-      '"$CMS_TARGET"',
-      "cms-smoke-gate",
-      "Smoke-test the deployed signed-out Admin shell",
     ],
   ])(
     "smokes one signed-in preview after the other live checks in %s",

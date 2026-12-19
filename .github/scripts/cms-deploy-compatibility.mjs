@@ -339,7 +339,6 @@ const CMS_ONLY_DEPLOY_PATHS = [
   "admin/src/styles/", // Staff-only styles; Site owns its separate styles.
   "admin/src/data/whats-new.ts", // Staff What's new registry, read only by Admin.
   "admin/src/data/whats-new/", // Staff What's new note data, read only by Admin.
-  "docs/cms/staging-deploy-runbook.md", // Operator prose, never a renderer/build input.
   "docs/cms/cloud-publisher.md", // Operator prose, never a renderer/build input.
   "docs/cms/boardwalk-usage.md", // Staff analytics documentation, never a renderer/build input.
   "functions/boardwalk-usage.js", // Standalone CMS usage exports loaded by functions/index.js, not the publisher.

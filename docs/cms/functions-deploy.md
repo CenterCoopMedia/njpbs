@@ -1,6 +1,6 @@
 # Functions, rules and migration contract
 
-Use the [coordinated release](staging-deploy-runbook.md) at its exact reviewed
+Use the [coordinated release](deploy.md#releases) at its exact reviewed
 application SHA. Function code, Firestore rules/indexes, Storage rules and data
 repairs have independent inputs in the component table. Policy and repair edits
 do not select Functions or Preview uploads. Code releases still run ordered
@@ -45,9 +45,7 @@ failure stop. Provisioning and release remain distinct authorizations.
 ## Development rehearsal
 
 Run the normal development deploy at a green exact main SHA with publishing
-held and no active dev producer. A `cms-staging-deploy.yml` run with target
-`development` deploys the production Functions entry and the dev renderer. The
-dev job uses its own OIDC identity, Worker token and dev codebase.
+held and no active dev producer.
 
 The dev and production jobs use the same per-export target selector. Dev
 compares the rendered parameters and a complete live inventory to the prior
@@ -163,8 +161,8 @@ mutation and names the fix below.
 
 | Requirement | Check that refuses | Fix |
 | --- | --- | --- |
-| Every secret and variable in `env.CMS_DEVELOPMENT_ENVIRONMENT_NAMES` exists in the GitHub `development` environment (njpbs#562) | The release runner's input check before dispatch | `gh secret set <NAME> --env development --repo CenterCoopMedia/njpbs` (or `gh variable set`) |
-| Dev secret values are at least 6 characters. GitHub masks each secret value in every log and drops any job output that contains it, so the placeholder `1` emptied the Functions configuration fingerprint (run 45306098095). A real Telegram chat ID of 6 or more digits passes | "Require the target's deploy credentials" in `cms-staging-deploy.yml` | The deploy itself uses `FIREBASE_SERVICE_ACCOUNT`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CMS_DEV_ACCESS_CLIENT_ID`, `CMS_DEV_ACCESS_CLIENT_SECRET`, `CMS_PREVIEW_R2_CREDENTIAL` and `CMS_PREVIEW_SMOKE_CREDENTIAL`, so these must be real dev credentials. Any other secret can hold a placeholder that matches its `pattern` and `minLength` in [functions-configuration.json](../../config/functions-configuration.json). `openssl rand -hex 24 \| gh secret set <NAME> --env development --repo CenterCoopMedia/njpbs` meets every pattern except three. `CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN` takes `<digits>:<30 or more of A-Z a-z 0-9 _ ->`: `node -p 'const c = require("crypto"); "1" + c.randomInt(1e8, 2e8) + ":" + c.randomBytes(24).toString("base64url")' \| gh secret set CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN --env development --repo CenterCoopMedia/njpbs`. `CMS_BUG_REPORT_TELEGRAM_CHAT_ID` takes digits: `node -p '"1" + require("crypto").randomInt(1e14, 2e14)' \| gh secret set CMS_BUG_REPORT_TELEGRAM_CHAT_ID --env development --repo CenterCoopMedia/njpbs`. `CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP` takes a JSON object of numeric IDs to user IDs: `node -p 'const c = require("crypto"); JSON.stringify({ ["1" + c.randomInt(1e14, 2e14)]: "dev-placeholder-" + c.randomBytes(8).toString("hex") })' \| gh secret set CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP --env development --repo CenterCoopMedia/njpbs`. A changed value that is also a Functions secret then needs explicit `provision-config` |
+| Every development input in [development-inputs.json](../../config/development-inputs.json) exists in the GitHub `development` environment (njpbs#562) | `assertDevelopmentSettings` in `deploy-cms.mjs development`, before the install step | `gh secret set <NAME> --env development --repo CenterCoopMedia/njpbs` (or `gh variable set`) |
+| Dev secret values are at least 6 characters. GitHub masks each secret value in every log and drops any job output that contains it, so the placeholder `1` emptied the Functions configuration fingerprint (run 45306098095). A real Telegram chat ID of 6 or more digits passes | None | The deploy itself uses `FIREBASE_SERVICE_ACCOUNT`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CMS_DEV_ACCESS_CLIENT_ID`, `CMS_DEV_ACCESS_CLIENT_SECRET`, `CMS_PREVIEW_R2_CREDENTIAL` and `CMS_PREVIEW_SMOKE_CREDENTIAL`, so these must be real dev credentials. Any other secret can hold a placeholder that matches its `pattern` and `minLength` in [functions-configuration.json](../../config/functions-configuration.json). `openssl rand -hex 24 \| gh secret set <NAME> --env development --repo CenterCoopMedia/njpbs` meets every pattern except three. `CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN` takes `<digits>:<30 or more of A-Z a-z 0-9 _ ->`: `node -p 'const c = require("crypto"); "1" + c.randomInt(1e8, 2e8) + ":" + c.randomBytes(24).toString("base64url")' \| gh secret set CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN --env development --repo CenterCoopMedia/njpbs`. `CMS_BUG_REPORT_TELEGRAM_CHAT_ID` takes digits: `node -p '"1" + require("crypto").randomInt(1e14, 2e14)' \| gh secret set CMS_BUG_REPORT_TELEGRAM_CHAT_ID --env development --repo CenterCoopMedia/njpbs`. `CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP` takes a JSON object of numeric IDs to user IDs: `node -p 'const c = require("crypto"); JSON.stringify({ ["1" + c.randomInt(1e14, 2e14)]: "dev-placeholder-" + c.randomBytes(8).toString("hex") })' \| gh secret set CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP --env development --repo CenterCoopMedia/njpbs`. A changed value that is also a Functions secret then needs explicit `provision-config` |
 | Each Functions secret exists in `njpbs-site-dev`. The deploy account holds `roles/secretmanager.admin` on every `deployAdmin` secret in [functions-configuration.json](../../config/functions-configuration.json), and each runtime account holds `roles/secretmanager.secretAccessor` (run 45287010195) | `functions verify-config` and `check-cms-secret-iam.mjs --pre-deploy` list every missing binding at once | `CMS_TARGET=development node scripts/component-runner.mjs functions provision-config`, with the requirements above. One binding: `gcloud secrets add-iam-policy-binding <secret> --project=njpbs-site-dev --member=serviceAccount:<FIREBASE_DEPLOY_SERVICE_ACCOUNT> --role=roles/secretmanager.admin --condition=None` |
 | The dev Cloudflare deploy token (`CLOUDFLARE_API_TOKEN` in the `development` environment) has the account permission Workers R2 Storage Read, which the media lifecycle read uses | `functions verify-config`: "CLOUDFLARE_API_TOKEN cannot read the njpbs-dev-media lifecycle" | The token owner adds the permission to the existing token |
 | `njpbs-dev-media` deletes `cms-media-staging/` after seven days, and no delete rule reaches `cms-media/` | `functions verify-config`, through [assert-r2-lifecycle.mjs](../../scripts/assert-r2-lifecycle.mjs) | `npx wrangler r2 bucket lifecycle add njpbs-dev-media cms-media-staging-expiry cms-media-staging/ --expire-days 7`, with a token that can edit R2 |
@@ -333,7 +331,7 @@ actual identity on retry. The planner checks GitHub's latest recorded run/attemp
 before resuming a stopped reservation, including failure before a plan existed.
 Active or unreadable owners stay blocked; force_firebase is not an override.
 Abandonment is limited to proven no-Function-mutation
-and exact dead attempt; see [failed release recovery](staging-deploy-runbook.md#failed-or-interrupted-cms-release).
+and exact dead attempt.
 Renderer receipts are never abandoned. Any preview pause requires a matched
 ready renderer before admission resumes. Rule/index changes may already exist
 even when no Function changed; preserve that evidence separately.

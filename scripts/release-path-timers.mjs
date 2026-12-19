@@ -23,7 +23,6 @@ const RELEASE_ENTRIES = [
   ".github/workflows/cms-dev-deploy.yml",
   ".github/workflows/cms-dev-publish.yml",
   ".github/workflows/cms-deploy.yml",
-  ".github/workflows/cms-staging-deploy.yml",
   ".github/workflows/promote.yml",
   ".github/workflows/publisher-image.yml",
   "functions/publish.js",

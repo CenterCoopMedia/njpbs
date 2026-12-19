@@ -427,10 +427,8 @@ export async function runCmsFunctionSmoke({ environment = "production", request 
   return { checked: result.checked + 1 };
 }
 
-// A cms-staging-deploy development run deploys the production entry into the
-// dev project and probes DEVELOPMENT_SMOKE_FUNCTION_NAMES. Its live-smoke job
-// proves the dev Admin's anonymous refusal in place of the production
-// authentication shell.
+// A development deploy puts the production entry into the dev project; its
+// smoke probes DEVELOPMENT_SMOKE_FUNCTION_NAMES.
 export async function runTargetDevCmsFunctionSmoke({ baseUrl, target, request = fetch, wait } = {}) {
   if (target?.environment !== "development" || baseUrl !== target.apiOrigin) {
     throw new CmsSmokeError("Development smoke requires the dev API origin");

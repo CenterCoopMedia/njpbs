@@ -2,7 +2,6 @@ import { CONFIGURATION_INPUTS, RUNTIME_PARAMETERS, configurationInputs, servingR
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { parse } from "yaml";
 import { functionDeploymentPhase } from "../../scripts/deploy-cms-function-batches.mjs";
 import { FUNCTION_RUNTIME_VARIABLES, functionsForRuntimeComparison, runtimeParametersMatch, boundSecretVersionsCurrent, boundSecretVersionChanges, runtimeParameterChanges, CMS_RELEASE_SECRET_NAMES, deploymentSecretsUnchanged, deploymentVariablesFingerprint, cloudWakeConfigurationFingerprint, decideRelease, rendererSourceProof, explicitCloudWakeDecision, fingerprintWorkerUpload, fingerprintFunctionsRenderSource, identitiesMatch, planCmsApiRelease, componentReceiptRunCompleted, CLOUD_WAKE_FUNCTIONS, adminRevisionChanges, omittedFunctionNames, withoutFunctions } from "../../scripts/lib/cms-release-plan.mjs";
 import { releasePlanOutputLines, desiredRuntimeParameters } from "../../scripts/cms-release-plan.mjs";
@@ -110,9 +109,8 @@ describe("selective Functions releases", () => {
     expect(lines).toContain("preview_paused=true");
   });
   it("fingerprints exactly the variables consumed by the Functions dotenv writer", () => {
-    const workflow = parse(readFileSync(new URL("../../.github/workflows/cms-staging-deploy.yml", import.meta.url), "utf8"));
-    const writer = workflow.jobs.firebase.steps.find(step => step.name === "Configure functions runtime params");
-    expect(writer.env.CMS_DEPLOYMENT_VARIABLES_JSON).toBe("${{ toJSON(vars) }}");
+    expect(readFileSync(new URL("../../.github/workflows/cms-deploy.yml", import.meta.url), "utf8"))
+      .toContain("CMS_DEPLOYMENT_VARIABLES_JSON: ${{ toJSON(vars) }}");
     const baseline = deploymentVariablesFingerprint("{}");
     for (const [key, row] of Object.entries(CONFIGURATION_INPUTS)) {
       if (!row.variable) continue;

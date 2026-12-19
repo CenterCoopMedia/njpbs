@@ -1,59 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { MIGRATION_INPUTS, parseMigrationSelection, selectMigrations } from "../../scripts/lib/deployment-components.mjs";
-import { releasePlanOutputLines } from "../../scripts/cms-release-plan.mjs";
-
-const workflow = parse(readFileSync(new URL("../../.github/workflows/cms-staging-deploy.yml", import.meta.url), "utf8"));
-const steps = workflow.jobs.firebase.steps;
-function selected(condition, functionsMutated, names, { cancelled = false, success = true, iamVerified = true } = {}) {
-  if (!condition) return true;
-  const byline = "${{ !cancelled() && (needs.firebase-preflight.outputs.functions_mutated == 'true' && "
-    + "steps.functions_readbacks.outputs.iam_verified == 'true' || success() && "
-    + "contains(format(',{0},', needs.firebase-preflight.outputs.selected_migrations), ',byline-projections,')) }}";
-  if (condition.replace(/\s+/g, " ") === byline) {
-    return !cancelled && (functionsMutated && iamVerified || success && `,${names},`.includes(",byline-projections,"));
-  }
-  const expression = condition.match(/^needs\.firebase-preflight\.outputs\.functions_mutated == 'true' \|\| contains\(format\(',\{0\},', needs\.firebase-preflight\.outputs\.selected_migrations\), '([^']+)'\)$/);
-  if (!expression) throw new Error("Unexpected migration selection expression");
-  return functionsMutated || `,${names},`.includes(expression[1]);
-}
 
 describe("independent migration selection", () => {
-  it.each(Object.entries(MIGRATION_INPUTS))("can run %s without a Functions release", (key, script) => {
+  it.each(Object.keys(MIGRATION_INPUTS))("parses a %s selection on its own", key => {
     expect(parseMigrationSelection(key)).toEqual([key]);
-    const step = steps.find(step => step.run?.includes(script));
-    expect(step, script).toBeDefined();
-    expect(selected(step.if, false, key)).toBe(true);
-    for (const [other, path] of Object.entries(MIGRATION_INPUTS)) {
-      if (other === key || other === "media-discovery") continue;
-      expect(selected(steps.find(step => step.run?.includes(path)).if, false, key), path).toBe(false);
-    }
-  });
-
-  it("keeps required code prerequisites and independent repair ordering", () => {
-    const deploy = steps.findIndex(step => step.id === "deploy_functions");
-    for (const [key, script] of Object.entries(MIGRATION_INPUTS)) {
-      const index = steps.findIndex(step => step.run?.includes(script));
-      expect(selected(steps[index].if, true, ""), key).toBe(true);
-      if (["byline-projections", "media-discovery"].includes(key)) expect(index).toBeGreaterThan(deploy);
-      else expect(index).toBeLessThan(deploy);
-    }
-    const byline = steps.find(step => step.run?.includes(MIGRATION_INPUTS["byline-projections"]));
-    expect(selected(byline.if, true, "", { iamVerified: false })).toBe(false);
-    expect(selected(byline.if, true, "", { success: false })).toBe(true);
-    expect(selected(byline.if, false, "byline-projections", { success: false })).toBe(false);
-    expect(selected(byline.if, true, "byline-projections", { cancelled: true })).toBe(false);
-    const plan = workflow.jobs["firebase-preflight"].steps.find(step => step.id === "release_plan");
-    expect(plan.env.CMS_DEPLOY_MIGRATIONS).toBe("${{ inputs.migrations }}");
-    expect(workflow.jobs["firebase-preflight"].outputs.selected_migrations).toBe("${{ steps.release_plan.outputs.selected_migrations }}");
-    expect(parseMigrationSelection("")).toEqual([]);
-    expect(parseMigrationSelection("author-profiles,content-sections")).toEqual(["author-profiles", "content-sections"]);
-    expect(releasePlanOutputLines({}, { selectedMigrations: ["author-profiles", "content-sections"] }))
-      .toContain("selected_migrations=author-profiles,content-sections");
   });
 
   it.each(["unknown", "author-profiles,author-profiles", "author-profiles,", " author-profiles", "__proto__", "author-profiles\nextra", null])("refuses invalid repair selection %j", value => {
@@ -94,10 +48,6 @@ describe("independent migration selection", () => {
     expect(await selectMigrations(baseline, source, [], deps)).toEqual(["content-sections"]);
     expect(await selectMigrations(source, source, [], deps)).toEqual([]);
     expect(await selectMigrations(undefined, source, [], deps)).toEqual(["media-categories", "content-sections"]);
-    for (const migration of ["media-categories", "content-sections"]) {
-      const command = steps.find(step => step.run?.includes(MIGRATION_INPUTS[migration])).run;
-      expect(command).toContain(`',${migration},') && '--repair' || '--if-needed'`);
-    }
   });
 
   it("rejects an unknown repair before credentials or provider inspection", () => {

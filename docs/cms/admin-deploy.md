@@ -40,8 +40,7 @@ the manifest.
 After an authorized release, read both Pages deployment profiles and verify
 the fail-closed setting and service entrypoint before opening private content.
 Compare served build identity to the exact retained artifact, not the latest
-main commit. The common [receipt view](staging-deploy-runbook.md#receipt-view)
-replaces dated deployment claims.
+main commit. A fresh read of the live deployment replaces dated deployment claims.
 
 Use GET and HEAD on `/media`, `/media/`, `/voiceovers` and `/voiceovers/`:
 200, no redirect, `Cache-Control: private, no-store`. Unknown top-level paths and

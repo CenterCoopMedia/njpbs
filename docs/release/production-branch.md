@@ -374,7 +374,7 @@ repository name/ID and `CMS_DEPLOY_OWNER` as above.
 
    Read the Worker, runtime pins, component receipts and ordinary-route proof
    using the [public Worker contract](../cms/public-worker-deploy.md) and
-   [coordinated release receipt view](../cms/staging-deploy-runbook.md#receipt-view).
+   [CMS release](../cms/deploy.md#releases).
    The approved switch packet must name the Workers Builds trigger and its
    expected source repository, branch and upload command for provider readback.
 

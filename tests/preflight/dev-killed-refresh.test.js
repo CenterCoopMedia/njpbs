@@ -66,7 +66,7 @@ it.each(["upload succeeded", "running", "other workflow", "other repo", "truncat
   "other run"])("refuses %s", async mode => {
   const { state, github } = fixture(mode === "upload succeeded" ? "success" : "skipped");
   if (mode === "running") state.run.status = "in_progress";
-  if (mode === "other workflow") state.run.path = ".github/workflows/cms-staging-deploy.yml";
+  if (mode === "other workflow") state.run.path = ".github/workflows/cms-deploy.yml";
   if (mode === "other repo") state.run.head_repository = { full_name: "fork/njpbs" };
   if (mode === "truncated jobs") state.jobs.total_count++;
   if (mode === "job running") state.jobs.jobs[0].status = "in_progress";

@@ -854,7 +854,7 @@ test("keeps each hang backstop past the server's build limit and inside its step
     ),
   );
   const total = PREVIEW_HANG_BACKSTOP_MS + 2 * STAGE_HANG_BACKSTOP_MS;
-  for (const file of ["cms-staging-deploy.yml", "cms-dev-deploy.yml"]) {
+  for (const file of ["cms-dev-deploy.yml"]) {
     const source = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8");
     const step = source.slice(source.indexOf("- name: Smoke-test one signed-in private preview"));
     assert.ok(Number(step.match(/timeout-minutes: (\d+)/)[1]) * 60_000 > total, file);

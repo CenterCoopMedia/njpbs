@@ -33,9 +33,9 @@ permissions:
   contents: read
   issues: read
 
-# The same groups as cms-staging-deploy.yml and cms-dev-deploy.yml: they write the same target.
+# The development group is shared with cms-dev-deploy.yml: both write the dev project.
 concurrency:
-  group: ${{ inputs.target == 'development' && 'cms-staging-deploy-development' || 'cms-staging-deploy' }}
+  group: ${{ inputs.target == 'development' && 'cms-deploy-development' || 'cms-deploy' }}
   cancel-in-progress: false
 
 jobs:
