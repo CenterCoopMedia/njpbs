@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "fixed",
+  "title": "Screen readers hear video upload results with the Uploads tray collapsed",
+  "body": "A screen reader now reads each video upload result once, such as a video that is already in the library or a viewing copy that is ready, even when the Uploads tray is collapsed or its details are closed. Results that finish together are all read.",
+  "prs": []
+}

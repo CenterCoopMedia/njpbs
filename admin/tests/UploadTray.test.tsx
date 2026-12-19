@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UploadTray, type UploadTrayRow } from "../src/components/media/UploadTray";
+import { ShellUploadTrayView } from "../src/components/media/ShellUploadTrayView";
 
 function setViewport(compact: boolean) {
   Object.defineProperty(window, "matchMedia", {
@@ -53,6 +54,73 @@ describe("UploadTray", () => {
     expect(retry).toHaveBeenCalledOnce();
     expect(clear).toHaveBeenCalledOnce();
     expect(view).toHaveBeenCalledOnce();
+  });
+
+  it("announces each row result once while the rows are collapsed, including results that arrive together or change later", () => {
+    const transfer: UploadTrayRow = { id: "t", name: "clip.mp4", status: "uploading" };
+    const receipt = (id: string, name: string, message: string): UploadTrayRow =>
+      ({ id, name, status: "succeeded", message, announceMessage: true });
+    const tray = (rows: UploadTrayRow[]) =>
+      <UploadTray collapsed onCollapsedChange={vi.fn()} onOpen={vi.fn()} rows={rows} summary="1 of 3 done" />;
+    const view = render(tray([transfer]));
+    const log = screen.getByRole("log", { name: "Upload results" });
+    expect(log).toBeEmptyDOMElement();
+
+    // One status poll settles two receipts; the collapsed tray shows no rows but reads both.
+    const first = receipt("r1", "clip.mp4", "clip.mp4 is already in the video library.");
+    const second = receipt("r2", "intro.mp4", "intro.mp4 uploaded. The viewing copy is being made.");
+    view.rerender(tray([transfer, first, second]));
+    expect(screen.queryByText("clip.mp4 is already in the video library.")).toBeNull();
+    expect([...log.children].map(entry => entry.textContent)).toEqual([
+      "clip.mp4. clip.mp4 is already in the video library.",
+      "intro.mp4. intro.mp4 uploaded. The viewing copy is being made.",
+    ]);
+
+    // The earlier receipt changes after the later one was added: only the change is read.
+    const ready = { ...second, message: "intro.mp4 uploaded. The viewing copy is ready." };
+    view.rerender(tray([first, ready]));
+    view.rerender(tray([first, ready]));
+    expect([...log.children].map(entry => entry.textContent)).toEqual([
+      "clip.mp4. clip.mp4 is already in the video library.",
+      "intro.mp4. intro.mp4 uploaded. The viewing copy is being made.",
+      "intro.mp4. intro.mp4 uploaded. The viewing copy is ready.",
+    ]);
+  });
+
+  it("reads every result of one update, even more results than the log keeps", () => {
+    const rows = (count: number, word: string) => Array.from({ length: count }, (_, index): UploadTrayRow =>
+      ({ id: `r${index}`, name: `clip-${index}.mp4`, status: "succeeded", message: `${word} ${index}`, announceMessage: true }));
+    const tray = (list: UploadTrayRow[]) => <UploadTray collapsed onCollapsedChange={vi.fn()} onOpen={vi.fn()} rows={list} summary="Uploads" />;
+    const view = render(tray([]));
+    view.rerender(tray(rows(12, "Saved")));
+    const log = screen.getByRole("log", { name: "Upload results" });
+    expect(log.children).toHaveLength(12);
+    expect(log.firstElementChild).toHaveTextContent("clip-0.mp4. Saved 0");
+    view.rerender(tray(rows(1, "Ready")));
+    expect([...log.children].map(entry => entry.textContent).at(-1)).toBe("clip-0.mp4. Ready 0");
+    expect(log.children).toHaveLength(10);
+  });
+
+  it("keeps reading results while the narrow-screen upload drawer makes the tray inert", () => {
+    setViewport(true);
+    const transfer: UploadTrayRow = { id: "t", name: "clip.mp4", status: "uploading" };
+    const view = render(<ShellUploadTrayView rows={[transfer]} summary="0 of 1 done" />);
+    fireEvent.click(screen.getByRole("button", { name: "Open upload details, 0 of 1 done" }));
+    expect(screen.getByRole("dialog", { name: "Uploads" })).toBeInTheDocument();
+    const receipt: UploadTrayRow = { id: "r", name: "clip.mp4", status: "succeeded", message: "clip.mp4 is already in the video library.", announceMessage: true };
+    view.rerender(<ShellUploadTrayView rows={[receipt]} summary="1 of 1 done" />);
+    const log = screen.getByRole("log", { name: "Upload results" });
+    expect(document.querySelector(".media-upload-tray-dock")).toHaveAttribute("inert");
+    expect(log.closest("[inert]")).toBeNull();
+    expect(log).toHaveTextContent("clip.mp4. clip.mp4 is already in the video library.");
+  });
+
+  it("reads a shown row result only through the log, never from the row as well", () => {
+    const row: UploadTrayRow = { id: "r", name: "clip.mp4", status: "succeeded", message: "clip.mp4 uploaded.", announceMessage: true };
+    render(<UploadTray collapsed={false} onOpen={vi.fn()} rows={[row]} summary="1 of 1 done" />);
+    expect(screen.getByText("clip.mp4 uploaded.")).toBeVisible();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("log", { name: "Upload results" })).toHaveTextContent("clip.mp4. clip.mp4 uploaded.");
   });
 
   it("collapses through its owner and expands from its summary pill", () => {

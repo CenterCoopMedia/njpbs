@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../ui/floating";
 import { Icon, type IconName } from "../ui/Icon";
 import { Button } from "../ui/Primitives";
@@ -14,6 +14,7 @@ export interface UploadTrayRow {
   /** Percentage from 0 through 100. Omit for indeterminate progress. */
   progress?: number;
   message?: string;
+  /** The tray announces each new message of this row once, whether or not the rows show. */
   announceMessage?: boolean;
   onStop?: () => void;
   stopDisabled?: boolean;
@@ -91,8 +92,7 @@ function UploadTrayRowView({
       <div className="media-upload-tray-row-body">
         <strong>{row.name}</strong>
         {showProgress ? <progress aria-label={`${row.name} upload progress`} max={100} value={progress} /> : null}
-        <p role={row.announceMessage ? "status" : undefined}>
-          {row.announceMessage ? <span className="sr-only">{row.name}. </span> : null}
+        <p>
           {row.message ??
             (row.status === "uploading" && progress !== undefined
               ? `Uploading ${progress}%`
@@ -169,6 +169,35 @@ export function UploadTrayRows({
   );
 }
 
+const KEPT_ANNOUNCEMENTS = 10;
+
+/**
+ * Row results for the tray's one log region. Each row's message is added once when it first
+ * appears or changes, so collapsed rows, the closed drawer or a second copy of the rows neither
+ * drop nor repeat a result, and several results that arrive together are all read.
+ */
+function useRowAnnouncements(rows: readonly UploadTrayRow[]) {
+  const announced = useRef(new Map<string, string>());
+  const nextKey = useRef(0);
+  const [entries, setEntries] = useState<{ key: number; text: string }[]>([]);
+  useEffect(() => {
+    const added: { key: number; text: string }[] = [];
+    const current = new Set<string>();
+    for (const row of rows) {
+      if (!row.announceMessage || !row.message) continue;
+      current.add(row.id);
+      if (announced.current.get(row.id) === row.message) continue;
+      announced.current.set(row.id, row.message);
+      added.push({ key: nextKey.current++, text: `${row.name}. ${row.message}` });
+    }
+    for (const id of announced.current.keys()) if (!current.has(id)) announced.current.delete(id);
+    // Older entries leave the log; every entry added in this update stays to be read.
+    if (added.length)
+      setEntries((previous) => [...previous, ...added].slice(-Math.max(KEPT_ANNOUNCEMENTS, added.length)));
+  }, [rows]);
+  return entries;
+}
+
 /** Controlled upload progress and receipt presentation. It performs no upload work. */
 export function UploadTray({
   announcement = "",
@@ -184,6 +213,7 @@ export function UploadTray({
   const openNoteId = useId();
   const showPill = compact || collapsed;
   const trayRef = useRef<HTMLElement>(null);
+  const rowAnnouncements = useRowAnnouncements(rows);
   const pendingFocus = useRef<"collapse" | "pill" | { rowIndex: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -217,90 +247,99 @@ export function UploadTray({
   });
 
   return (
-    <div
-      className="media-upload-tray-dock"
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        event.dataTransfer.dropEffect = "none";
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-    >
-      <section
-        aria-label={label}
-        className="media-upload-tray"
-        data-collapsed={showPill || undefined}
-        ref={trayRef}
-        tabIndex={-1}
+    <>
+      <div
+        className="media-upload-tray-dock"
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = "none";
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
       >
-        <p aria-atomic="true" className="sr-only" role="status">
-          {announcement}
-        </p>
-        {showPill ? (
-          compact ? (
-            <Button
-              aria-describedby={openLockedReason ? openNoteId : undefined}
-              aria-disabled={openLockedReason ? "true" : undefined}
-              aria-label={`Open upload details, ${summary}`}
-              className="media-upload-tray-pill"
-              onClick={() => {
-                if (!openLockedReason) onOpen();
-              }}
-            >
-              {summary}
-              {openLockedReason ? (
-                <span className="sr-only" id={openNoteId}>
-                  {openLockedReason}
-                </span>
-              ) : null}
-            </Button>
-          ) : !compact && onCollapsedChange ? (
-            <Button
-              aria-expanded="false"
-              className="media-upload-tray-pill"
-              data-upload-tray-focus="pill"
-              onClick={() => {
-                pendingFocus.current = "collapse";
-                onCollapsedChange(false);
-              }}
-            >
-              {summary}
-            </Button>
+        <section
+          aria-label={label}
+          className="media-upload-tray"
+          data-collapsed={showPill || undefined}
+          ref={trayRef}
+          tabIndex={-1}
+        >
+          <p aria-atomic="true" className="sr-only" role="status">
+            {announcement}
+          </p>
+          {showPill ? (
+            compact ? (
+              <Button
+                aria-describedby={openLockedReason ? openNoteId : undefined}
+                aria-disabled={openLockedReason ? "true" : undefined}
+                aria-label={`Open upload details, ${summary}`}
+                className="media-upload-tray-pill"
+                onClick={() => {
+                  if (!openLockedReason) onOpen();
+                }}
+              >
+                {summary}
+                {openLockedReason ? (
+                  <span className="sr-only" id={openNoteId}>
+                    {openLockedReason}
+                  </span>
+                ) : null}
+              </Button>
+            ) : !compact && onCollapsedChange ? (
+              <Button
+                aria-expanded="false"
+                className="media-upload-tray-pill"
+                data-upload-tray-focus="pill"
+                onClick={() => {
+                  pendingFocus.current = "collapse";
+                  onCollapsedChange(false);
+                }}
+              >
+                {summary}
+              </Button>
+            ) : (
+              <p className="media-upload-tray-pill">{summary}</p>
+            )
           ) : (
-            <p className="media-upload-tray-pill">{summary}</p>
-          )
-        ) : (
-          <>
-            <header className="media-upload-tray-header">
-              <h2>Uploads</h2>
-              <span>{summary}</span>
-              {onCollapsedChange ? (
-                <Button
-                  aria-expanded="true"
-                  aria-label="Collapse upload tray"
-                  data-upload-tray-focus="collapse"
-                  variant="ghost"
-                  onClick={() => {
-                    pendingFocus.current = "pill";
-                    onCollapsedChange(true);
-                  }}
-                >
-                  <Icon name="chevron-down" />
-                </Button>
-              ) : null}
-            </header>
-            <UploadTrayRows
-              onAction={(rowIndex) => {
-                pendingFocus.current = { rowIndex };
-              }}
-              rows={rows}
-            />
-          </>
-        )}
-      </section>
-    </div>
+            <>
+              <header className="media-upload-tray-header">
+                <h2>Uploads</h2>
+                <span>{summary}</span>
+                {onCollapsedChange ? (
+                  <Button
+                    aria-expanded="true"
+                    aria-label="Collapse upload tray"
+                    data-upload-tray-focus="collapse"
+                    variant="ghost"
+                    onClick={() => {
+                      pendingFocus.current = "pill";
+                      onCollapsedChange(true);
+                    }}
+                  >
+                    <Icon name="chevron-down" />
+                  </Button>
+                ) : null}
+              </header>
+              <UploadTrayRows
+                onAction={(rowIndex) => {
+                  pendingFocus.current = { rowIndex };
+                }}
+                rows={rows}
+              />
+            </>
+          )}
+        </section>
+      </div>
+      {/* After the dock, not inside it: a modal drawer that makes the dock inert keeps an [aria-live] sibling, and
+          the dock's "+" sibling rules (UploadTrayDock.css) still see the dock right after the notice. */}
+      <div aria-label="Upload results" aria-live="polite" className="sr-only" role="log">
+        {rowAnnouncements.map((entry) => (
+          <p key={entry.key}>{entry.text}</p>
+        ))}
+      </div>
+    </>
   );
 }
