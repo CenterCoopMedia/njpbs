@@ -509,7 +509,8 @@ export function UploadDialogBody({
       : fileCollections.every((collection) => collection?.id === fileCollections[0]?.id)
         ? fileCollections[0]
         : ("mixed" as const);
-  newFileCollection.current = shownCollection === "mixed" ? batchCollection : shownCollection;
+  const nextCollection = shownCollection === "mixed" ? batchCollection : shownCollection;
+  newFileCollection.current = nextCollection;
   const goesTo = (tab: string, collection: UploadCollection | undefined) =>
     `goes to ${tab}${collection ? ` and ${collection.name}` : ""}`;
   function chooseCollection(collection: UploadCollection | undefined) {
@@ -629,7 +630,8 @@ export function UploadDialogBody({
         key: `waiting-video-${index}-${file.name}`,
         name: file.name,
         icon: "video" as const,
-        meta: `Video · ${formatVideoBytes(file.size)} · goes to Videos`,
+        // A waiting row already names its collection, so its text does not wrap and move the list later.
+        meta: `Video · ${formatVideoBytes(file.size)} · ${goesTo("Videos", videoSourceId === VIDEO_LIBRARY_ID ? nextCollection : undefined)}`,
         selection: null,
       })),
     ...libraryItems.map((item) => {
@@ -664,7 +666,7 @@ export function UploadDialogBody({
         key: `waiting-library-${index}-${file.name}`,
         name: file.name,
         icon: kind.icon,
-        meta: `${kind.label} · ${formatVideoBytes(file.size)} · goes to ${kind.destination}`,
+        meta: `${kind.label} · ${formatVideoBytes(file.size)} · ${goesTo(kind.destination, nextCollection)}`,
         selection: null,
       };
     }),
