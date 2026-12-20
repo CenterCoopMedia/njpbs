@@ -24,21 +24,26 @@ function cloudClientConfig(config, { serverCopy = false } = {}) {
   };
 }
 
-// On production a whole upload resume call, sign-in included, took 0.3 to 6 s
-// (December 2026). Two 10 s attempts and the 5 s Google token read end before
-// the shortest timeout (30 s) of the functions that sign in to AWS.
+// In December 2026 a connection to AWS STS took 6.4 minutes to fail. A new
+// connection usually works, so a stuck one ends at 3 s, the limit the private
+// video clients use, and the SDK opens another.
 const SIGN_IN_CLIENT_CONFIG = Object.freeze({
-  maxAttempts: 2,
-  requestHandler: { connectionTimeout: CONNECTION_MS, requestTimeout: 10_000, throwOnRequestTimeout: true },
+  maxAttempts: 3,
+  requestHandler: { connectionTimeout: 3_000, requestTimeout: 10_000, throwOnRequestTimeout: true },
 });
+// This ends all attempts together, and a response body that stalls after its
+// headers. On production a whole upload resume call, sign-in included, took 0.3
+// to 6 s. With the 5 s Google token read, the total stays below the shortest
+// timeout (30 s) of the functions that sign in to AWS.
+const SIGN_IN_MS = 21_000;
 
 /** Rejects when shared work with no limit of its own does not settle in time. */
 function withinLimit(work, limitMs, message) {
   let timer;
   const limit = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), limitMs);
+    timer = setTimeout(() => reject(Object.assign(new Error(message), { name: "TimeoutError" })), limitMs);
   });
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
-module.exports = { SIGN_IN_CLIENT_CONFIG, cloudClientConfig, withinLimit };
+module.exports = { SIGN_IN_CLIENT_CONFIG, SIGN_IN_MS, cloudClientConfig, withinLimit };

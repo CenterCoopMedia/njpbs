@@ -2,7 +2,7 @@
 
 const logger = require("firebase-functions/logger");
 const { fromWebToken } = require("@aws-sdk/credential-providers");
-const { SIGN_IN_CLIENT_CONFIG } = require("./cloud-client-limits");
+const { SIGN_IN_CLIENT_CONFIG, SIGN_IN_MS, withinLimit } = require("./cloud-client-limits");
 const { safeStorageDiagnostic } = require("./source-original-state");
 
 const METADATA_IDENTITY_URL =
@@ -41,15 +41,22 @@ async function readGoogleIdentityToken(audience, deps = {}) {
   return token;
 }
 
+function failedAt(step) {
+  return (error) => {
+    error.signInStep = step;
+    throw error;
+  };
+}
+
 async function createAwsRoleCredentials({ roleArn, audience, region }, deps = {}) {
-  const webIdentityToken = await readGoogleIdentityToken(audience, deps);
+  const webIdentityToken = await readGoogleIdentityToken(audience, deps).catch(failedAt("google_token"));
   const provider = (deps.fromWebTokenFn ?? fromWebToken)({
     roleArn,
     roleSessionName: "boardwalk-source-media",
     webIdentityToken,
     clientConfig: { ...SIGN_IN_CLIENT_CONFIG, region },
   });
-  return provider();
+  return withinLimit(provider(), SIGN_IN_MS, "AWS STS did not answer").catch(failedAt("aws_sts"));
 }
 
 function createAwsRoleCredentialProvider(config, deps = {}) {
@@ -65,7 +72,7 @@ function createAwsRoleCredentialProvider(config, deps = {}) {
           return credentials;
         })
         .catch((error) => {
-          (deps.log ?? logger).error("AWS sign-in failed", safeStorageDiagnostic(error));
+          (deps.log ?? logger).error("AWS sign-in failed", { step: error.signInStep, ...safeStorageDiagnostic(error) });
           throw new AwsSignInError();
         })
         .finally(() => {

@@ -16,17 +16,16 @@ const partsAnswer = `<ListPartsResult><IsTruncated>false</IsTruncated><Part><Par
 <ETag>"part"</ETag><Size>5</Size><ChecksumSHA256>sum</ChecksumSHA256></Part></ListPartsResult>`;
 
 let server;
-let signInAnswers;
+let answerSignIn;
 let signIns;
 
 beforeEach(async () => {
-  signInAnswers = false;
   signIns = 0;
   server = createServer((req, res) => {
     req.resume();
     if (req.method === "GET") return res.end(partsAnswer);
     signIns += 1;
-    if (signInAnswers) res.end(stsAnswer);
+    answerSignIn(res);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -42,7 +41,11 @@ afterEach(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-it("fails every waiting request when a sign-in never answers, then signs in again", async () => {
+it.each([
+  ["never answers", () => {}],
+  ["stops after the response headers", (res) => res.writeHead(200, { "content-length": "999" }).write("<")],
+])("fails every waiting request when a sign-in %s, then signs in again", async (_, hang) => {
+  answerSignIn = hang;
   const log = { error: vi.fn() };
   const uploader = createS3MediaUploader(
     { region: "us-east-2", audience: "example" },
@@ -73,10 +76,10 @@ it("fails every waiting request when a sign-in never answers, then signs in agai
   for (const result of await waiting) expect(result.reason).toMatchObject({ status: 503 });
   expect(log.error).toHaveBeenCalledExactlyOnceWith(
     "AWS sign-in failed",
-    expect.objectContaining({ errorName: "TimeoutError" }),
+    expect.objectContaining({ step: "aws_sts", errorName: "TimeoutError" }),
   );
 
   vi.useRealTimers();
-  signInAnswers = true;
+  answerSignIn = (res) => res.end(stsAnswer);
   await expect(uploader.listParts(source, session)).resolves.toMatchObject([{ partNumber: 1 }]);
 });

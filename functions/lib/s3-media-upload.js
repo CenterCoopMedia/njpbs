@@ -1,6 +1,7 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const logger = require("firebase-functions/logger");
 const {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -19,18 +20,9 @@ const { SourceObjectError, verifyTarget } = require("./s3-media-source");
 
 const PART_URL_TTL_SECONDS = 15 * 60;
 // Production answers a whole resume call in 0.3 to 6 s. A call that only reads or
-// changes upload state ends here, well before the function's 60 s timeout.
+// changes upload state ends here. With the sign-in before it, that is below the
+// function's 60 s timeout.
 const CONTROL_CALL_MS = 20_000;
-
-async function sendControl(client, command) {
-  const abortSignal = AbortSignal.timeout(CONTROL_CALL_MS);
-  try {
-    return await client.send(command, { abortSignal });
-  } catch (error) {
-    if (!abortSignal.aborted) throw error;
-    throw new SourceObjectError(503, "Video storage did not respond. Try again.");
-  }
-}
 
 function compositeSha256(parts) {
   const combined = Buffer.concat(parts.map((part) => Buffer.from(part.checksumSha256, "base64")));
@@ -48,7 +40,10 @@ function createS3MediaUploader(config, deps = {}) {
   const signUrlFn = deps.getSignedUrlFn ?? getSignedUrl;
   const nowFn = deps.nowFn ?? (() => Date.now());
 
+  const log = deps.log ?? logger;
+
   const clients = new Map();
+  const signIns = new Map();
   function clientFor(source) {
     if (clients.has(source.roleArn)) return clients.get(source.roleArn);
     const credentials = credentialProviderFn({
@@ -58,7 +53,22 @@ function createS3MediaUploader(config, deps = {}) {
     });
     const client = new S3ClientCtor(cloudClientConfig({ region: config.region, credentials }, { serverCopy: true }));
     clients.set(source.roleArn, client);
+    signIns.set(source.roleArn, credentials);
     return client;
+  }
+
+  async function sendControl(source, command) {
+    const client = clientFor(source);
+    // Sign in first, so the limit and the log name the step that failed.
+    await signIns.get(source.roleArn)();
+    const abortSignal = AbortSignal.timeout(CONTROL_CALL_MS);
+    try {
+      return await client.send(command, { abortSignal });
+    } catch (error) {
+      if (!abortSignal.aborted) throw error;
+      log.error("S3 upload call did not answer", { step: command.constructor.name });
+      throw new SourceObjectError(503, "Video storage did not respond. Try again.");
+    }
   }
 
   function address(source, session) {
@@ -70,9 +80,8 @@ function createS3MediaUploader(config, deps = {}) {
   }
 
   async function start(source, session) {
-    const client = clientFor(source);
     const result = await sendControl(
-      client,
+      source,
       new CreateMultipartUploadCommand({
         ...address(source, session),
         ContentType: session.mimeType,
@@ -145,12 +154,11 @@ function createS3MediaUploader(config, deps = {}) {
   }
 
   async function listParts(source, session) {
-    const client = clientFor(source);
     const parts = [];
     let marker;
     do {
       const result = await sendControl(
-        client,
+        source,
         new ListPartsCommand({
           ...address(source, session),
           UploadId: session.s3UploadId,
@@ -203,9 +211,8 @@ function createS3MediaUploader(config, deps = {}) {
   }
 
   async function head(source, session, versionId) {
-    const client = clientFor(source);
     return sendControl(
-      client,
+      source,
       new HeadObjectCommand({
         ...address(source, session),
         ...(versionId ? { VersionId: versionId } : {}),
@@ -215,9 +222,8 @@ function createS3MediaUploader(config, deps = {}) {
   }
 
   async function cancel(source, session) {
-    const client = clientFor(source);
     await sendControl(
-      client,
+      source,
       new AbortMultipartUploadCommand({
         ...address(source, session),
         UploadId: session.s3UploadId,
