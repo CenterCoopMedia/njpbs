@@ -1708,7 +1708,8 @@ export function SourceMediaLibrary({
     if (!selected) setShownSearchRevision(searchRevision);
   }, [selected, searchRevision]);
   useEffect(() => {
-    if (!shownSearchRevision) return;
+    // A reload after an action moves focus itself when the page is ready.
+    if (!shownSearchRevision || actionFocus.current) return;
     // A remount can remove the focused result. Keep focus in the library.
     const active = document.activeElement;
     if (!active || active === document.body || !active.isConnected) document.getElementById("video-search")?.focus();
