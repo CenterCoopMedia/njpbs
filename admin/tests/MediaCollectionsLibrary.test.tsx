@@ -829,13 +829,13 @@ describe("MediaCollectionsLibrary", () => {
     expect(await screen.findByRole("dialog", { name: "Second image" })).toBeVisible();
     expect(router.state.location.search).toContain("asset=r2%3Asecond-image");
     fireEvent.click(screen.getByRole("button", { name: "Reload asset" }));
-    await waitFor(() => expect(mocks.listItems).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mocks.listItems).toHaveBeenCalledTimes(4));
     await waitFor(() => expect(router.state.location.search).toBe(""));
     expect(screen.queryByRole("dialog", { name: "Second image" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Collection selection" })).toBeNull();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Items" })).toHaveFocus());
-    fireEvent.click(screen.getByRole("button", { name: "Load more items" }));
-    await screen.findByRole("button", { name: /^Second image, image/ });
+    // The reload reads both loaded pages again, so the later item stays.
+    expect(await screen.findByRole("button", { name: /^Second image, image/ })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Second image" })).toBeNull();
   });
 

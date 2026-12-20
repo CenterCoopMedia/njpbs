@@ -6,12 +6,12 @@ import { useMediaLibraryList, type MediaLibraryListState } from "../src/lib/use-
 const query = { page: 1 } as MediaListQuery;
 const result = { success: true, records: [], total: 0, allCount: null } as unknown as ListMediaResponse;
 
-function renderList(restartHeld: boolean) {
+function renderList(reloadHeld: boolean) {
   let finishList: (value: ListMediaResponse) => void = () => {};
   const loadMedia = vi.fn(() => new Promise<ListMediaResponse>((resolve) => { finishList = resolve; }));
-  const restartList = vi.fn();
+  const reloadList = vi.fn();
   const setState = vi.fn<(value: MediaLibraryListState | ((previous: MediaLibraryListState) => MediaLibraryListState)) => void>();
-  const view = renderHook((props: { restartHeld: boolean }) => useMediaLibraryList({
+  const view = renderHook((props: { reloadHeld: boolean }) => useMediaLibraryList({
     attempt: 0,
     loadMedia,
     requestKey: "page-1",
@@ -22,14 +22,15 @@ function renderList(restartHeld: boolean) {
     setState,
     setUpdating: () => {},
     setCursorRestartRequired: () => {},
-    restartList,
+    reloadList,
+    leaveEmptyPage: () => false,
     onCountChange: () => {},
     onLoaded: () => {},
     onFailed: () => {},
     onCorrectPage: () => {},
-    restartHeld: props.restartHeld,
-  }), { initialProps: { restartHeld } });
-  return { ...view, loadMedia, restartList, setState, finishList: (value: ListMediaResponse) => finishList(value) };
+    reloadHeld: props.reloadHeld,
+  }), { initialProps: { reloadHeld } });
+  return { ...view, loadMedia, reloadList, setState, finishList: (value: ListMediaResponse) => finishList(value) };
 }
 
 // The real upload transport clears the media list cache when an upload succeeds.
@@ -54,20 +55,18 @@ describe("useMediaLibraryList", () => {
 
     await act(async () => { await uploadThroughTransport(); });
     await act(async () => { list.finishList(result); });
-    expect(list.restartList).not.toHaveBeenCalled();
+    expect(list.reloadList).not.toHaveBeenCalled();
     expect(list.setState).not.toHaveBeenCalledWith(expect.objectContaining({ status: "ready" }));
 
-    list.rerender({ restartHeld: false });
-    expect(list.setState).toHaveBeenLastCalledWith({ status: "loading" });
-    expect(list.restartList).toHaveBeenCalledTimes(1);
+    list.rerender({ reloadHeld: false });
+    expect(list.reloadList).toHaveBeenCalledTimes(1);
   });
 
-  it("restarts at once when nothing holds the list", async () => {
+  it("reloads at once when nothing holds the list", async () => {
     const list = renderList(false);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     await act(async () => { await uploadThroughTransport(); });
     await act(async () => { list.finishList(result); });
-    expect(list.setState).toHaveBeenLastCalledWith({ status: "loading" });
-    expect(list.restartList).toHaveBeenCalledTimes(1);
+    expect(list.reloadList).toHaveBeenCalledTimes(1);
   });
 });

@@ -441,7 +441,7 @@ describe("private indexed discovery", () => {
     expect((await exhaust(body({ q: "harbor studio" }), editor, { news: "News", events: "Harbor" })).rows).toHaveLength(3);
   });
 
-  it("puts the exact ID first, replays immutable cursors and rejects changed caller/query/access/labels/revision", async () => {
+  it("puts the exact ID first, replays immutable cursors and rejects changed caller/query/access/labels", async () => {
     await seed(65);
     await put("one", 100, { name: "Exact ID" });
     for (let i = 0; i < 65; i++) await put(`asset-${String(i).padStart(5, "0")}`, i, { tags: ["one"] });
@@ -458,8 +458,6 @@ describe("private indexed discovery", () => {
     await expect(page(nextQuery, { ...editor, principal: { id: editor.uid, grants: [{ role: "editor", sections: ["arts"], registeredMediaSections: ["arts"] }] } })).rejects.toMatchObject({ status: 409 });
     await expect(page(nextQuery, editor, { news: "Renamed", events: "Events" })).rejects.toMatchObject({ status: 409 });
     await expect(page(nextQuery, { ...editor, approvedActive: false })).rejects.toMatchObject({ status: 403 });
-    await db.doc(MEDIA_DISCOVERY_STATE).update({ revision: FieldValue.increment(1) });
-    await expect(page(nextQuery)).rejects.toMatchObject({ status: 409 });
     await expect(page({ ...q, cursor: "A".repeat(32) })).rejects.toMatchObject({ status: 410 });
     await expect(page({ ...q, cursor: "bad" })).rejects.toMatchObject({ status: 400 });
     const fresh = await page(q);
@@ -469,6 +467,31 @@ describe("private indexed discovery", () => {
     expect(cursors.size).toBeGreaterThan(0);
     await db.collection("mediaDiscoveryCursors").doc(cursorId).update({ expireAt: Timestamp.fromMillis(1) });
     await expect(page({ ...q, cursor: fresh.nextCursor })).rejects.toMatchObject({ status: 410 });
+  });
+
+  it.each([["browse", ""], ["search", "photo"]])("reloads a later %s page after records on it and the record its cursor names are gone", async (_name, q) => {
+    await seed(65);
+    const query = body({ q });
+    const first = await page(query);
+    const secondQuery = { ...query, cursor: first.nextCursor, page: 2 };
+    const second = await page(secondQuery);
+    const remove = async (id) => {
+      await db.collection("media_assets").doc(id).update({ lifecycle: "tombstoned", "mediaDiscovery.eligible": false });
+      await db.doc(MEDIA_DISCOVERY_STATE).update({ revision: FieldValue.increment(1) });
+    };
+    await remove(first.records.at(-1).id);
+    await remove(second.records[3].id);
+    const reloaded = await page(secondQuery);
+    const kept = second.records.map(row => row.id).filter(id => id !== second.records[3].id);
+    expect(reloaded.records.map(row => row.id).slice(0, kept.length)).toEqual(kept);
+    const last = await page({ ...query, cursor: reloaded.nextCursor, page: 3 });
+    const rest = [...reloaded.records, ...last.records].map(row => row.id);
+    expect(new Set(rest).size).toBe(34);
+    expect(rest).toHaveLength(34);
+    expect(last.nextCursor).toBeNull();
+    // The stored count can include a removed record, so it is unknown until the first page loads again.
+    expect([reloaded.total, last.total, last.allCount]).toEqual([null, null, null]);
+    expect((await exhaust(query)).last).toMatchObject({ total: 63 });
   });
 
   it("refuses unready discovery and preserves separate bounded ID hydration", async () => {

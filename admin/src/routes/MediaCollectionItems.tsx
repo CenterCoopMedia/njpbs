@@ -105,6 +105,8 @@ export interface MediaCollectionItemsProps {
   loadingMore: boolean;
   nextCursor: string | null;
   pages: number;
+  /** Changes when the collection loads again, and not for Load more. */
+  load: number;
   onReload: () => void;
   onViewerRiskChange?: (active: boolean) => void;
   onViewerSavingChange?: (saving: boolean) => void;
@@ -152,6 +154,7 @@ export function MediaCollectionItems({
   onSubclipViewerOpenChange,
   navigationBlocked = false,
   pages,
+  load,
   principal,
   removalError = "",
   removalPending = false,
@@ -216,6 +219,8 @@ export function MediaCollectionItems({
     setAssetOverrides(new Map());
   }, [collection.id, userId]);
 
+  // Load more keeps the selection. A reload, also of several pages, clears it.
+  useEffect(() => setSelection(emptySelection()), [load]);
   useEffect(() => {
     if (pages === 1) setSelection(emptySelection());
   }, [items, pages]);

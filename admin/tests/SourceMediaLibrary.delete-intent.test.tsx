@@ -123,6 +123,6 @@ describe("video delete intent", () => {
     // The saved edit reloads meaning search on close, which replaces the result that opened the viewer.
     await waitFor(() => expect(screen.getByRole("searchbox", { name: /Search video names/ })).toHaveFocus());
     expect(related.isConnected).toBe(false);
-    expect(screen.queryByText(/no longer matches this view/)).toBeNull();
+    expect(screen.queryByText(/is no longer on this page/)).toBeNull();
   });
 });

@@ -193,11 +193,13 @@ function keepLeadingSummaries(ranked, order, keep) {
 // once exceeded the 256 MiB instance. Branches stream one after another for the same reason.
 // The default sort (newest update first) ranks by relevance and breaks ties by that sort; any
 // other sort keeps its own order. An exact asset id always comes first. The continuation keeps
-// the ranked ids, so a later page reads only its own records; the binding and the revision
-// check return the caller to the first page when the library or access changes.
+// the ranked ids, so a later page reads only its own records. The binding returns the caller to
+// the first page when access, labels or the query change. A media write does not: staff edit and
+// delete from a later page and stay on it, so a page leaves out each record that was deleted or
+// no longer matches.
 async function rankedMatches(
   firestore,
-  { user, query, categoryLabels, summaryFields, owners, indexedKinds, term, audioReadAdmitted, pageSize },
+  { query, categoryLabels, summaryFields, owners, indexedKinds, term, usable, pageSize },
 ) {
   const exactRead = isMediaAssetId(query.q)
     ? firestore
@@ -206,7 +208,6 @@ async function rankedMatches(
     : Promise.resolve(null);
   // A failed exact read is reported after the candidate reads, not as an unhandled rejection.
   exactRead.catch(() => {});
-  const usable = (summary) => summary && mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted);
   const order = rankOrder(query);
   const ranked = [];
   const candidateQueries = discoveryQueries(firestore, {
@@ -237,7 +238,7 @@ async function rankedMatches(
 
 const LIBRARY_CHANGED = "The media library changed. Return to the first page.";
 
-async function continuationPage(firestore, cursor, pageSize, summaryFields) {
+async function continuationPage(firestore, { cursor, pageSize, summaryFields, query, categoryLabels, usable }) {
   const { offset, ids } = cursor.after ?? {};
   if (!Number.isSafeInteger(offset) || offset < 0 || !Array.isArray(ids) || !ids.every(isMediaAssetId)) {
     throw new MediaDiscoveryError(409, LIBRARY_CHANGED);
@@ -248,23 +249,27 @@ async function continuationPage(firestore, cursor, pageSize, summaryFields) {
         fieldMask: summaryFields,
       })
     : [];
-  const records = documents.map((document) =>
-    document.exists ? mediaAssetSummary(document.id, document.data()) : null,
-  );
-  if (records.some((record) => !record)) throw new MediaDiscoveryError(409, LIBRARY_CHANGED);
-  return { ids, offset, records };
+  const records = documents
+    .map((document) => (document.exists ? mediaAssetSummary(document.id, document.data()) : null))
+    .filter((summary) => usable(summary) && matches(summary, query, categoryLabels));
+  const kept = records.map(({ id }) => id);
+  return {
+    ids: [...ids.slice(0, offset), ...kept, ...ids.slice(offset + pageIds.length)],
+    end: offset + kept.length,
+    records,
+  };
 }
 
 async function readRankedMedia(firestore, context) {
-  const { query, cursor, binding, pageSize, summaryFields, stateRef, revision, includeContinuation } = context;
+  const { cursor, query, binding, pageSize, stateRef, revision, countRevision, includeContinuation } = context;
   let page;
   if (cursor) {
-    page = await continuationPage(firestore, cursor, pageSize, summaryFields);
+    page = await continuationPage(firestore, context);
   } else {
     const ranked = await rankedMatches(firestore, context);
     page = {
       ids: ranked.map(({ id }) => id),
-      offset: 0,
+      end: pageSize,
       records: ranked.slice(0, pageSize).map(({ summary }) => summary),
     };
   }
@@ -272,17 +277,17 @@ async function readRankedMedia(firestore, context) {
   if (freshState?.state !== "ready" || freshState.revision !== revision) {
     throw new MediaDiscoveryError(409, LIBRARY_CHANGED);
   }
-  const end = page.offset + pageSize;
   const nextCursor =
-    page.ids.length > end && includeContinuation
-      ? await writeCursor(firestore, binding, { offset: end, ids: page.ids }, page.ids.length)
+    page.ids.length > page.end && includeContinuation
+      ? await writeCursor(firestore, binding, { offset: page.end, ids: page.ids }, page.ids.length, countRevision)
       : null;
   return {
     records: page.records,
     paging: "cursor",
     nextCursor,
-    // Every ranked id is known on the first page, so each page reports the final total.
-    total: page.ids.length,
+    // Every ranked id is known on the first page, so each page reports the final total until a
+    // media write can have changed it.
+    total: countRevision === (revision ?? 0) ? page.ids.length : null,
     allCount: null,
     page: query.page,
     pageCount: null,
@@ -315,10 +320,12 @@ async function readIndexedMedia(
     owners,
     labels: categoryLabels,
     schema: MEDIA_DISCOVERY_SCHEMA,
-    revision: state.revision ?? 0,
     query: { ...query, page: 1, cursor: undefined },
   });
   const cursor = query.cursor ? await readCursor(firestore, query.cursor, binding) : null;
+  // The library revision the stored count belongs to. Later cursors keep it, so once a media
+  // write makes the count uncertain, every later page reports it as unknown.
+  const countRevision = cursor ? (cursor.revision ?? 0) : (state.revision ?? 0);
   const records = [];
   let matched = cursor?.matched ?? 0;
   let after = cursor?.after ?? null;
@@ -327,7 +334,6 @@ async function readIndexedMedia(
   const indexedKinds = requestedKinds.length <= 2 ? requestedKinds : undefined;
   if (query.q) {
     return readRankedMedia(firestore, {
-      user,
       query,
       categoryLabels,
       summaryFields,
@@ -337,9 +343,10 @@ async function readIndexedMedia(
       cursor,
       binding,
       pageSize,
-      audioReadAdmitted,
+      usable: (summary) => summary && mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted),
       stateRef,
       revision: state.revision,
+      countRevision,
       includeContinuation,
     });
   }
@@ -403,8 +410,9 @@ async function readIndexedMedia(
   if (freshState?.state !== "ready" || freshState.revision !== state.revision) {
     throw new MediaDiscoveryError(409, "The media library changed. Return to the first page.");
   }
-  const nextCursor = hasMore && includeContinuation ? await writeCursor(firestore, binding, after, matched) : null;
-  return emptyLibrary(query, records, nextCursor, matched);
+  const nextCursor =
+    hasMore && includeContinuation ? await writeCursor(firestore, binding, after, matched, countRevision) : null;
+  return emptyLibrary(query, records, nextCursor, countRevision === (state.revision ?? 0) ? matched : null);
 }
 
 // Production readiness must exercise both scoped and global shapes for every supported sort.

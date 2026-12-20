@@ -752,7 +752,7 @@ describe("private video library", () => {
     fireEvent.click(retry);
     await screen.findByText("No videos found");
     expect(search).toHaveFocus();
-    expect(screen.queryByText(/no longer matches this view/)).toBeNull();
+    expect(screen.queryByText(/is no longer on this page/)).toBeNull();
   });
 
   it("reloads once after save and focuses the next opening-order card when the saved video leaves the view", async () => {
@@ -775,7 +775,7 @@ describe("private video library", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByRole("button", { name: card("Video 3") })).toHaveFocus());
-    expect(screen.getByText("Moved video no longer matches this view.")).toBeInTheDocument();
+    expect(screen.getByText("Moved video is no longer on this page.")).toBeInTheDocument();
   });
 
   it("does not restart the processing poll while stepping", async () => {
@@ -1876,7 +1876,7 @@ describe("private video library", () => {
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(initial.list + 1));
   });
 
-  it("reloads meaning search and the first page after a saved video edit", async () => {
+  it("reloads meaning search and the same page after a saved video edit", async () => {
     const second = { ...asset, id: "video-2", name: "Second video", originalName: "second.mp4" };
     const cache = await import("../src/lib/video-search-session-cache");
     const invalidate = vi.spyOn(cache, "invalidateVideoSearchCorpus");
@@ -1904,7 +1904,7 @@ describe("private video library", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(callsBeforeClose + 1));
     const reload = vi.mocked(listSourceMedia).mock.calls.at(-1)?.[1] as { cursor?: string };
-    expect(reload.cursor).toBeUndefined();
+    expect(reload.cursor).toBe("page-2");
     await waitFor(() => expect(screen.getByRole("button", { name: card("Second video") })).toHaveFocus());
     invalidate.mockRestore();
   });
@@ -2561,6 +2561,52 @@ describe("video library organization", () => {
     expect(restoreBinnedVideo).toHaveBeenCalledWith("staff-token", "video-library", expect.objectContaining({ id: "video-1", version: 2 }));
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "", limit: 24, createdBy: "staff" , posters: true });
     await screen.findByText("No videos found");
+  });
+
+  describe("a delete on a later page", () => {
+    /** A video list of three per page. Its cursor is the last video's number, which still works after that video is gone. */
+    function serveVideos(count: number) {
+      let records = videoRecords(count);
+      vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
+        const after = Number((query as { cursor?: string }).cursor ?? 0);
+        const rest = records.filter((record) => Number(record.id.slice("video-".length)) > after);
+        const shown = rest.slice(0, 3);
+        const hasMore = rest.length > 3;
+        return { success: true, records: shown, hasMore, total: null, nextCursor: hasMore ? shown[2].id.slice("video-".length) : null };
+      });
+      vi.mocked(deleteSourceMedia).mockImplementation(async (_token, _source, id) => {
+        records = records.filter((record) => record.id !== id);
+        return { success: true, deleted: true };
+      });
+    }
+    async function deleteFromCard(name: string) {
+      fireEvent.click(await screen.findByRole("button", { name: `More actions: ${name}` }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Delete/ }));
+      await act(async () => confirmDeletion(name));
+      await expectNotice(`${name} moved to the video recycle bin.`);
+    }
+
+    it("stays on that page and focuses the next card", async () => {
+      serveVideos(8);
+      renderLibraryWithNotices({ ...source, canDelete: true });
+      fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+      await deleteFromCard("Video 5");
+      await waitFor(() => expect(screen.getByRole("button", { name: card("Video 6") })).toHaveFocus());
+      expect(screen.queryByRole("button", { name: card("Video 5") })).toBeNull();
+      expect(screen.getByRole("button", { name: card("Video 7") })).toBeInTheDocument();
+      expect(screen.getByText(/^Page 2 ·/)).toBeInTheDocument();
+    });
+
+    it("goes to the previous page when the page is now empty", async () => {
+      serveVideos(7);
+      renderLibraryWithNotices({ ...source, canDelete: true });
+      fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+      await screen.findByRole("button", { name: card("Video 4") });
+      fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+      await deleteFromCard("Video 7");
+      await waitFor(() => expect(screen.getByRole("button", { name: card("Video 6") })).toHaveFocus());
+      expect(screen.getByText(/^Page 2 ·/)).toBeInTheDocument();
+    });
   });
 
   it("sends one deletion from the Details sheet at 390px when the confirmation is pressed twice", async () => {
@@ -3343,7 +3389,7 @@ describe("video permalinks", () => {
     await act(async () => { await router.navigate(-1); });
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(callsBeforeClose + 1));
     const reload = vi.mocked(listSourceMedia).mock.calls.at(-1)?.[1] as { cursor?: string };
-    expect(reload.cursor).toBeUndefined();
+    expect(reload.cursor).toBe("page-2");
     await waitFor(() => expect(screen.getByRole("button", { name: card("Second video") })).toHaveFocus());
     invalidate.mockRestore();
   });

@@ -50,6 +50,8 @@ interface Stream {
   kind: BinRow["kind"];
   rows: BinRow[];
   next: StreamNext | null;
+  /** Pages read so far. A reload reads as many again, so rows from Show more stay. */
+  pages: number;
 }
 
 function streamIdOf(row: BinRow) {
@@ -101,6 +103,21 @@ async function loadNext(token: string, next: StreamNext, signal: AbortSignal): P
     rows: response.records.map((asset) => videoRow(next.source, asset)),
     next: response.nextCursor ? { ...next, cursor: response.nextCursor } : null,
   };
+}
+
+type StreamPages = Pick<Stream, "rows" | "next" | "pages">;
+
+async function loadPages(token: string, first: StreamNext, count: number, signal: AbortSignal): Promise<StreamPages> {
+  const rows: BinRow[] = [];
+  let next: StreamNext | null = first;
+  let pages = 0;
+  while (next && pages < count && !signal.aborted) {
+    const page: Pick<Stream, "rows" | "next"> = await loadNext(token, next, signal);
+    rows.push(...page.rows);
+    next = page.next;
+    pages += 1;
+  }
+  return { rows, next, pages };
 }
 
 export function removalText(row: BinRow, now: number): string {
@@ -340,6 +357,7 @@ export function RecycleBin({
     const controller = new AbortController();
     const { signal } = controller;
     setLoadError("");
+    const pagesRead = (id: string) => streams?.find((stream) => stream.id === id)?.pages ?? 1;
     async function load() {
       const seen = restored.current.length;
       try {
@@ -360,7 +378,7 @@ export function RecycleBin({
             load: async () => {
               const images = await readNumberedPages("image", signal, () => loadImages(token, signal));
               const rows = images.records.map((asset) => mediaRow("image", asset));
-              return { id: "image", kind: "image", rows, next: null, canDelete: images.canDeletePermanently };
+              return { id: "image", kind: "image", rows, next: null, pages: 1, canDelete: images.canDeletePermanently };
             },
           });
           parts.push({
@@ -370,7 +388,9 @@ export function RecycleBin({
             load: async () => ({
               id: "audio",
               kind: "audio",
-              ...(await loadNext(token, { kind: "audio", page: 1 }, signal)),
+              ...(await readNumberedPages("audio", signal, () =>
+                loadPages(token, { kind: "audio", page: 1 }, pagesRead("audio"), signal),
+              )),
             }),
           });
         }
@@ -382,7 +402,12 @@ export function RecycleBin({
             load: async () => ({
               id: `video:${source.id}`,
               kind: "video",
-              ...(await loadNext(token, { kind: "video", source, cursor: "" }, signal)),
+              ...(await loadPages(
+                token,
+                { kind: "video", source, cursor: "" },
+                pagesRead(`video:${source.id}`),
+                signal,
+              )),
             }),
           });
         }
@@ -397,7 +422,13 @@ export function RecycleBin({
         setFailedParts(failed.map(({ label, kind }) => ({ label, kind })));
         setCanDeletePermanently(loaded.find((stream) => stream.id === "image")?.canDelete ?? false);
         setStreams(
-          loaded.map(({ id, kind, rows, next }) => ({ id, kind, rows: withoutLaterRestores(rows, seen), next })),
+          loaded.map(({ id, kind, rows, next, pages }) => ({
+            id,
+            kind,
+            rows: withoutLaterRestores(rows, seen),
+            next,
+            pages,
+          })),
         );
         setNow(Date.now());
         const pending = recheck.current;
@@ -497,6 +528,7 @@ export function RecycleBin({
               ...stream,
               rows: [...stream.rows, ...withoutLaterRestores(page.rows, seen).filter((row) => !known.has(row.key))],
               next: page.next,
+              pages: stream.pages + 1,
             };
           }) ?? current,
       );
@@ -519,21 +551,14 @@ export function RecycleBin({
     try {
       const token = await getIdToken();
       const controller = new AbortController();
-      const { rows, next } = await readNumberedPages("audio", controller.signal, async () => {
-        const rows: BinRow[] = [];
-        let next: StreamNext | null = { kind: "audio", page: 1 };
-        while (next?.kind === "audio" && next.page <= pagesRead) {
-          const page: Pick<Stream, "rows" | "next"> = await loadNext(token, next, controller.signal);
-          rows.push(...page.rows);
-          next = page.next;
-        }
-        return { rows, next };
-      });
+      const { rows, next, pages } = await readNumberedPages("audio", controller.signal, () =>
+        loadPages(token, { kind: "audio", page: 1 }, pagesRead, controller.signal),
+      );
       if (revisionRef.current !== startedAt || audioReloads.current !== audioAt) return;
       setStreams(
         (current) =>
           current?.map((stream) =>
-            stream.id === "audio" ? { ...stream, rows: withoutLaterRestores(rows, seen), next } : stream,
+            stream.id === "audio" ? { ...stream, rows: withoutLaterRestores(rows, seen), next, pages } : stream,
           ) ?? current,
       );
     } catch {

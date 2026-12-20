@@ -3666,7 +3666,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(within(viewer).getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(openControl("News desk")).toHaveFocus());
-    expect(screen.getByText("Main control room no longer matches this view.")).toBeInTheDocument();
+    expect(screen.getByText("Main control room is no longer on this page.")).toBeInTheDocument();
   });
 
   it("sends one save from the phone Details sheet when Save details is pressed twice", async () => {

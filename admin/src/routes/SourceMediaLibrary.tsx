@@ -142,6 +142,7 @@ import {
   type VideoMediaSort,
 } from "../lib/media-query";
 import { clearVideoFilterChips, setVideoStructuredFilter } from "../lib/media-filters";
+import { focusAfterAction, focusIsFree, useCursorPaging, type ActionFocus } from "../lib/use-cursor-paging";
 import { useMediaDisplay } from "../lib/use-media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import {
@@ -1496,15 +1497,8 @@ export function SourceMediaLibrary({
   const videoLocation = parseVideoMediaLocation(routeParams.toString());
   const videoQuery = videoLocation.query;
   const videoQueryKey = `${userId}:${source.id}:${JSON.stringify(videoQuery)}`;
-  const [paging, setPaging] = useState<{ key: string; cursor?: string; previous: (string | undefined)[] }>(() => ({
-    key: videoQueryKey,
-    previous: [],
-  }));
-  useEffect(() => {
-    setPaging((current) => (current.key === videoQueryKey ? current : { key: videoQueryKey, previous: [] }));
-  }, [videoQueryKey]);
-  const cursor = paging.key === videoQueryKey ? paging.cursor : undefined;
-  const previousCursors = paging.key === videoQueryKey ? paging.previous : [];
+  const paging = useCursorPaging(videoQueryKey);
+  const { cursor } = paging;
   const { display, setDisplay, resetDisplay } = useMediaDisplay("video");
   // MediaSearchField owns the typed draft. Keep only a ref here so preserving that draft across
   // a filter action does not rerender the library or search the transcript corpus on every key.
@@ -1530,7 +1524,13 @@ export function SourceMediaLibrary({
   const requestQuery = videoListRequest(videoQuery, { sourceId: source.id, cursor, uploader: allowedUploader });
   const queryKey = JSON.stringify(requestQuery);
   function resetPaging() {
-    setPaging({ key: videoQueryKey, previous: [] });
+    paging.setPage(paging.firstPage);
+  }
+  /** After an action on a video: load the page staff are on again, then focus near that video. */
+  function reloadPage(focus?: Omit<ActionFocus, "key">) {
+    actionFocus.current = focus && { ...focus, key: videoQueryKey };
+    paging.keepPage();
+    setAttempt((value) => value + 1);
   }
   function writeVideoQuery(next: VideoMediaLocationQuery, replace = false) {
     const normalized = next.q.normalize("NFKC").trim();
@@ -1708,7 +1708,8 @@ export function SourceMediaLibrary({
     if (!selected) setShownSearchRevision(searchRevision);
   }, [selected, searchRevision]);
   useEffect(() => {
-    if (!shownSearchRevision) return;
+    // A reload after an action moves focus itself when the page is ready.
+    if (!shownSearchRevision || actionFocus.current) return;
     // A remount can remove the focused result. Keep focus in the library.
     const active = document.activeElement;
     if (!active || active === document.body || !active.isConnected) document.getElementById("video-search")?.focus();
@@ -1755,7 +1756,7 @@ export function SourceMediaLibrary({
   const viewerNeedsReload = useRef(false);
   const viewerStepped = useRef(false);
   const viewerHasGridCard = useRef(false);
-  const pendingViewerFocus = useRef<{ currentId: string; currentName: string; order: string[]; queryKey: string }>();
+  const actionFocus = useRef<ActionFocus>();
   const [viewerAnnouncement, setViewerAnnouncement] = useState("");
   const [metadataDirty, setMetadataDirty] = useState(false);
   const metadataDirtyRef = useRef(metadataDirty);
@@ -1790,22 +1791,19 @@ export function SourceMediaLibrary({
     control.scrollIntoView?.({ block: "nearest" });
     return true;
   }
-  function focusAfterViewerReload(result: SourceMediaPage, request: NonNullable<typeof pendingViewerFocus.current>) {
-    const available = new Set(result.records.map((record) => record.id));
-    if (available.has(request.currentId) && focusVideoCard(request.currentId)) {
-      setViewerAnnouncement("");
-      return;
+  function pageOrder() {
+    return page?.records.map((record) => record.id) ?? [];
+  }
+  function focusAfterReload(result: SourceMediaPage, request: ActionFocus) {
+    if (!request.viewerName && !focusIsFree()) return;
+    const focused = focusAfterAction(request, result.records, focusVideoCard);
+    if (!focused) {
+      if (request.viewerName) document.getElementById("video-library-title")?.focus({ preventScroll: true });
+      else focusSearch();
     }
-    const index = request.order.indexOf(request.currentId);
-    const next = request.order.slice(index + 1).find((id) => available.has(id));
-    const previous = request.order
-      .slice(0, Math.max(0, index))
-      .reverse()
-      .find((id) => available.has(id));
-    if (!(next && focusVideoCard(next)) && !(previous && focusVideoCard(previous))) {
-      document.getElementById("video-library-title")?.focus({ preventScroll: true });
-    }
-    setViewerAnnouncement(`${request.currentName} no longer matches this view.`);
+    setViewerAnnouncement(
+      request.viewerName && focused !== request.id ? `${request.viewerName} is no longer on this page.` : "",
+    );
   }
   async function closeVideo(updateLocation = true) {
     if (updateLocation) {
@@ -1824,21 +1822,12 @@ export function SourceMediaLibrary({
     setSelected(undefined);
     if (closing) {
       if (refreshAfterClose) {
-        // A saved title or time can move this video across the old page boundary.
-        // Record the first-page key before clearing the cursor, or the reload
-        // discards the focus request because the keys no longer match.
-        const reloadQuery = { ...requestQuery };
-        delete reloadQuery.cursor;
-        if (viewerHasGridCard.current) {
-          pendingViewerFocus.current = {
-            currentId: closing.id,
-            currentName: closing.name,
-            order: closingOrder,
-            queryKey: JSON.stringify(reloadQuery),
-          };
-        }
-        resetPaging();
-        setAttempt((value) => value + 1);
+        // A saved title or time can move this video to another page; focus then goes to the
+        // next card here. The focus key has no cursor, so it also matches an earlier page that
+        // loads because this one is now empty.
+        reloadPage(
+          viewerHasGridCard.current ? { id: closing.id, order: closingOrder, viewerName: closing.name } : undefined,
+        );
       } else if (viewerStepped.current) {
         requestAnimationFrame(() => {
           focusVideoCard(closing.id);
@@ -1909,11 +1898,13 @@ export function SourceMediaLibrary({
     onRefresh: () => {
       invalidateVideoSearchCorpus(source.id);
       setSearchRevision((value) => value + 1);
-      resetPaging();
-      setAttempt((value) => value + 1);
+      reloadPage({ id: gridRef.current?.lastCardId() ?? null, order: pageOrder() });
     },
-    // Decision 3: back to the card that last had focus, or to search when it is gone.
-    returnFocus: () => restoreMediaFocus(gridRef.current, focusSearch),
+    // Decision 3: back to the card that last had focus, or to search when it is gone. A reload
+    // after a save moves focus itself when the page is ready.
+    returnFocus: () => {
+      if (!actionFocus.current) restoreMediaFocus(gridRef.current, focusSearch);
+    },
     onDownload: (assets) =>
       void downloads.run(assets.length, (start) => downloadSourceVideoSet(assets, getIdToken, start)),
   });
@@ -2024,7 +2015,7 @@ export function SourceMediaLibrary({
   }, []);
   useEffect(() => {
     let current = true;
-    const background = completionRefresh.current === `${userId}:${queryKey}`;
+    const background = !paging.reloading && completionRefresh.current === `${userId}:${queryKey}`;
     completionRefresh.current = null;
     setRefreshingCompletion(background);
     if (!background) {
@@ -2045,8 +2036,9 @@ export function SourceMediaLibrary({
           if (result.sortFallback) {
             currentWriteVideoQuery.current({ ...videoQuery, sort: result.sortFallback }, true);
             setSizeSortFallback(true);
-            pendingViewerFocus.current = undefined;
+            actionFocus.current = undefined;
           }
+          if (paging.leaveEmptyPage(result.records.length, result.nextCursor)) return;
           for (const poster of result.posters ?? []) {
             const record = result.records.find((item) => item.id === poster.assetId);
             if (!record) continue;
@@ -2057,11 +2049,9 @@ export function SourceMediaLibrary({
           }
           applyPage(result);
           setLoadedPageKey(queryKey);
-          const focusRequest = pendingViewerFocus.current;
-          if (focusRequest && focusRequest.queryKey === queryKey) {
-            pendingViewerFocus.current = undefined;
-            requestAnimationFrame(() => focusAfterViewerReload(result, focusRequest));
-          } else if (focusRequest) pendingViewerFocus.current = undefined;
+          const focusRequest = actionFocus.current;
+          actionFocus.current = undefined;
+          if (focusRequest?.key === videoQueryKey) requestAnimationFrame(() => focusAfterReload(result, focusRequest));
           // An unfiltered page carries the source's exact total; the tab count reuses it at no cost.
           if (typeof result.total === "number") setMediaSourceCount(source.id, result.total);
           setRefreshingCompletion(false);
@@ -2071,9 +2061,10 @@ export function SourceMediaLibrary({
       .catch((loadError: unknown) => {
         if (current) {
           setRefreshingCompletion(false);
+          paging.reloadFailed();
           if (!background) {
             const restart = continuationRestartRequired((JSON.parse(queryKey) as SourceMediaQuery).cursor, loadError);
-            pendingViewerFocus.current = undefined;
+            actionFocus.current = undefined;
             setPage(undefined);
             setRestartRequired(restart);
             setError(
@@ -2161,7 +2152,7 @@ export function SourceMediaLibrary({
     const openingPage = viewerHasGridCard.current ? (page?.records ?? [asset]) : [asset];
     viewerNeedsReload.current = false;
     viewerStepped.current = false;
-    pendingViewerFocus.current = undefined;
+    actionFocus.current = undefined;
     setViewerAnnouncement("");
     setViewerOrder([...openingPage]);
     setInitialSeek(seek);
@@ -2292,20 +2283,22 @@ export function SourceMediaLibrary({
     setSearchRevision((value) => value + 1);
     setMediaSourceCount(source.id, null);
     bulk.removeAsset(asset.id);
-    resetPaging();
-    setAttempt((value) => value + 1);
-    offerVideoDeleteUndo(asset, urlChanges);
-    requestAnimationFrame(() => document.getElementById("video-search")?.focus());
+    const focus = { id: asset.id, order: pageOrder() };
+    reloadPage(focus);
+    offerVideoDeleteUndo(asset, urlChanges, focus);
   }
-  function offerVideoDeleteUndo(asset: SourceMediaAssetSummary, preserveOnNextRoute: boolean) {
+  function offerVideoDeleteUndo(
+    asset: SourceMediaAssetSummary,
+    preserveOnNextRoute: boolean,
+    focus: Omit<ActionFocus, "key">,
+  ) {
     const requestUser = userId;
     let used = false;
     const refresh = () => {
       invalidateVideoSearchCorpus(source.id);
       setSearchRevision((value) => value + 1);
       setMediaSourceCount(source.id, null);
-      resetPaging();
-      setAttempt((value) => value + 1);
+      reloadPage(focus);
     };
     const openBin = { label: "Open recycle bin", onClick: openVideoBin };
     const chain = showNoticeChain(`${asset.name} moved to the video recycle bin.`, {
@@ -2735,7 +2728,7 @@ export function SourceMediaLibrary({
           destination: source.label,
           onFiles: routeVideoDrop,
         }}
-        loading={loading}
+        loading={loading && !paging.reloading}
         error={error}
         onRetry={
           restartRequired
@@ -2751,7 +2744,7 @@ export function SourceMediaLibrary({
         grid={{
           className: "source-video-tiles",
           handleRef: gridRef,
-          inert: bulk.open,
+          inert: bulk.open || paging.reloading,
           label: "Videos",
           layout: view,
           leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,
@@ -2779,23 +2772,13 @@ export function SourceMediaLibrary({
             ? {
                 mode: "cursor",
                 label: "Video pages",
-                page: previousCursors.length + 1,
+                page: paging.number,
                 isLastPage: !page.nextCursor,
                 loading: loading || loadedPageKey !== queryKey,
                 pageStartRef: resultSummaryRef,
                 onFirst: resetPaging,
-                onPrevious: () =>
-                  setPaging({
-                    key: videoQueryKey,
-                    cursor: previousCursors.at(-1),
-                    previous: previousCursors.slice(0, -1),
-                  }),
-                onNext: () =>
-                  setPaging({
-                    key: videoQueryKey,
-                    cursor: page.nextCursor ?? undefined,
-                    previous: [...previousCursors, cursor],
-                  }),
+                onPrevious: () => paging.setPage(paging.previousPage),
+                onNext: () => paging.setPage(paging.nextPage(page.nextCursor ?? undefined)),
               }
             : null
         }

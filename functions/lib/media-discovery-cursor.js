@@ -33,7 +33,7 @@ async function readCursor(firestore, token, binding) {
   return data;
 }
 
-async function writeCursor(firestore, binding, after, matched = 0) {
+async function writeCursor(firestore, binding, after, matched = 0, revision = 0) {
   const token = randomBytes(24).toString("base64url");
   await firestore
     .collection(CURSOR_COLLECTION)
@@ -42,6 +42,7 @@ async function writeCursor(firestore, binding, after, matched = 0) {
       binding,
       after,
       matched,
+      revision,
       expireAt: Timestamp.fromMillis(Date.now() + CURSOR_LIFETIME_MS),
     });
   return token;

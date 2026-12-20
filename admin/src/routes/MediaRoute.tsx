@@ -6,6 +6,13 @@ import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { MediaMeaningResults, clearMediaMeaningSession } from "../components/MediaMeaningResults";
 import { can, hasCapability, type Principal } from "../../../packages/content-core/src/rbac";
 import { clearFilterChips, filterChips, selectionAnnouncement } from "../lib/media-filters";
+import {
+  focusAfterAction,
+  focusIsFree,
+  useCursorPaging,
+  type ActionFocus,
+  type CursorPage,
+} from "../lib/use-cursor-paging";
 import { useMediaDisplay } from "../lib/use-media-display";
 import { MediaToolbar, type MediaToolbarHandle } from "../components/media/MediaToolbar";
 import type { MediaDisplayPreferences } from "../lib/media-display";
@@ -240,27 +247,18 @@ export function MediaLibrarySurface({
   const mediaIdentity = JSON.stringify(principal);
   const browseQuery = useMemo(() => ({ ...location.query, page: 1 }), [location.query]);
   const queryKey = JSON.stringify([userId, mediaIdentity, audioLibrary, browseQuery, location.view ?? null]);
-  type CursorPaging = {
-    key: string;
-    cursor?: string;
-    previous: (string | undefined)[];
-  };
-  const [paging, setPaging] = useState<CursorPaging>(() => ({ key: queryKey, previous: [] }));
-  const [pendingCursorPaging, setPendingCursorPaging] = useState<CursorPaging | null>(null);
-  useEffect(() => {
-    setPaging((current) => (current.key === queryKey ? current : { key: queryKey, previous: [] }));
-  }, [queryKey]);
-  const cursor = paging.key === queryKey ? paging.cursor : undefined;
-  const previousCursors = paging.key === queryKey ? paging.previous : [];
+  const paging = useCursorPaging(queryKey);
+  const { cursor, number: pageNumber, keepPage } = paging;
+  const [pendingCursorPaging, setPendingCursorPaging] = useState<CursorPage | null>(null);
   const requestQuery = useMemo<MediaListQuery>(
     () => ({
       ...browseQuery,
       ...(audioLibrary ? { kinds: ["audio" as const] } : {}),
       paging: "cursor",
-      page: previousCursors.length + 1,
+      page: pageNumber,
       ...(cursor ? { cursor } : {}),
     }),
-    [browseQuery, cursor, previousCursors.length, audioLibrary],
+    [browseQuery, cursor, pageNumber, audioLibrary],
   );
   const requestKey = JSON.stringify(requestQuery);
   const { display, setDisplay, resetDisplay } = useMediaDisplay();
@@ -274,11 +272,18 @@ export function MediaLibrarySurface({
   const [uploadReload, setUploadReload] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [cursorRestartRequired, setCursorRestartRequired] = useState(false);
+  const { setPage } = paging;
   const restartList = useCallback(() => {
-    setPaging({ key: queryKey, previous: [] });
+    setPage({ key: queryKey, previous: [] });
     setCursorRestartRequired(false);
     setAttempt((value) => value + 1);
-  }, [queryKey]);
+  }, [queryKey, setPage]);
+  /** After an action on an item: load the page staff are on again. Uploads and filters restart at page 1. */
+  function reloadList() {
+    keepPage();
+    setCursorRestartRequired(false);
+    setAttempt((value) => value + 1);
+  }
   useEffect(() => {
     if (location.query.page === 1) return;
     const params = encodeMediaLocation(browseQuery, location.selectedId, location.view);
@@ -335,7 +340,7 @@ export function MediaLibrarySurface({
       invalidateMediaLists();
       clearMediaMeaningSession();
       setMeaningRevision((revision) => revision + 1);
-      if (recovered && !batchOpen && mediaBatch.takeRefresh()) restartList();
+      if (recovered && !batchOpen && mediaBatch.takeRefresh()) reloadList();
     },
   });
   const [batchOpen, setBatchOpen] = useState(false);
@@ -353,12 +358,7 @@ export function MediaLibrarySurface({
   const [viewerReloadError, setViewerReloadError] = useState("");
   const viewerNavigationKeep = useRef<HTMLButtonElement>(null);
   const viewerNavigationOpener = useRef<HTMLElement | null>(null);
-  const pendingViewerFocus = useRef<{
-    currentId: string;
-    currentName: string;
-    order: string[];
-    queryKey: string;
-  } | null>(null);
+  const actionFocus = useRef<ActionFocus | null>(null);
   const [viewerAnnouncement, setViewerAnnouncement] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   // What the collection picker adds: the selection from the bar, or one card's image.
@@ -390,7 +390,7 @@ export function MediaLibrarySurface({
     setPendingBulkOpen(null);
     setImageViewer(null);
     setPendingViewerOpen(null);
-    pendingViewerFocus.current = null;
+    actionFocus.current = null;
     viewerNeedsReload.current = false;
     viewerGeneration.current += 1;
     setViewerReloading(false);
@@ -457,7 +457,7 @@ export function MediaLibrarySurface({
     }
     if (blocker.state !== "unblocked") return;
     if (!location.selectedId) {
-      setPaging(pendingCursorPaging);
+      setPage(pendingCursorPaging);
       setPendingCursorPaging(null);
     } else if (cursorPagingBlockerSeen.current) {
       // The person kept editing, so discard the page turn that caused the blocked navigation.
@@ -543,22 +543,25 @@ export function MediaLibrarySurface({
     setState,
     setUpdating,
     setCursorRestartRequired,
-    restartList,
-    // A selection holds the restart only while a list shows it; a first load has nothing to keep.
-    restartHeld:
+    reloadList,
+    leaveEmptyPage: paging.leaveEmptyPage,
+    // A selection holds the reload only while a list shows it; a first load has nothing to keep.
+    reloadHeld:
       (state.status === "ready" && Boolean(location.selectedId)) || inspectorDirty || metadataSaving || replaceBusy,
     onCountChange: (count, revision) => onAllCountChangeRef.current?.(count, revision),
     onLoaded: (result) => {
       setUploadReload(false);
-      const focusRequest = pendingViewerFocus.current;
-      if (focusRequest?.queryKey === queryKey) {
-        pendingViewerFocus.current = null;
-        requestAnimationFrame(() => focusAfterViewerReload(result, focusRequest));
-      } else if (focusRequest) pendingViewerFocus.current = null;
+      const focusRequest = actionFocus.current;
+      actionFocus.current = null;
+      if (focusRequest?.key === queryKey) requestAnimationFrame(() => focusAfterReload(result.records, focusRequest));
     },
     onFailed: () => {
       setUploadReload(false);
-      pendingViewerFocus.current = null;
+      paging.reloadFailed();
+      const focusRequest = actionFocus.current;
+      actionFocus.current = null;
+      // The old page stays on screen with the error, so focus still has a card to return to.
+      if (focusRequest?.key === queryKey) requestAnimationFrame(() => focusAfterReload(pageAssets, focusRequest));
     },
     onCorrectPage: (result) => {
       if (result.paging !== "cursor" && result.page !== location.query.page) {
@@ -641,7 +644,7 @@ export function MediaLibrarySurface({
     writeLocation({ ...location, selectedId: assetId }, false);
   }
 
-  function changeCursorPage(next: CursorPaging) {
+  function changeCursorPage(next: CursorPage) {
     if (replaceBusy || (inspectorDirty && !location.selectedId)) {
       notice.show("Finish editing asset details before changing pages.", { tone: "error" });
       return;
@@ -652,7 +655,7 @@ export function MediaLibrarySurface({
       selectAsset(null);
       return;
     }
-    setPaging(next);
+    setPage(next);
   }
 
   function updateAssetInMemory(asset: MediaAssetSummary) {
@@ -674,7 +677,7 @@ export function MediaLibrarySurface({
   function replaceAsset(asset: MediaAssetSummary) {
     invalidateMediaLists();
     updateAssetInMemory(asset);
-    restartList();
+    reloadList();
   }
 
   // Replace file, in the details inspector and in the photo viewer's details.
@@ -726,14 +729,14 @@ export function MediaLibrarySurface({
       previous.items.some((item) => item.id === asset.id) ? removeSelected(previous, asset.id) : previous,
     );
     setMetadataDirty(false);
+    actionFocus.current = focusFor(asset.id);
     // A delete from details closes them, which changes the URL; a card's delete does not.
-    offerImageDeleteUndo(asset, response, Boolean(location.selectedId));
+    offerImageDeleteUndo(asset, response, Boolean(location.selectedId), actionFocus.current);
     if (location.selectedId) {
       clearingSelection.current = location.selectedId;
       writeLocation({ ...location, selectedId: null });
     }
-    setState({ status: "loading" });
-    restartList();
+    reloadList();
   }
 
   function reloadSelectedAsset() {
@@ -760,7 +763,7 @@ export function MediaLibrarySurface({
       return;
     }
     setState({ status: "loading" });
-    restartList();
+    reloadList();
   }
 
   function reloadViewerAsset() {
@@ -813,7 +816,12 @@ export function MediaLibrarySurface({
   const imageViewerAsset = activeImageViewer?.order.find((asset) => asset.id === activeImageViewer.id);
   const viewerOpen = Boolean(activeImageViewer);
   /** "Moved to the recycle bin" with Undo and Open recycle bin (#1490, F-42). */
-  function offerImageDeleteUndo(asset: MediaAssetSummary, response: DeleteMediaResponse, preserveOnNextRoute = false) {
+  function offerImageDeleteUndo(
+    asset: MediaAssetSummary,
+    response: DeleteMediaResponse,
+    preserveOnNextRoute: boolean,
+    focus: ActionFocus,
+  ) {
     // Every library delete lands here. A document has no recycle bin, so it gets no Undo or bin.
     if (deleteKindFor(asset) === "document") {
       notice.show(`${asset.name} deleted.`, { preserveOnNextRoute });
@@ -829,8 +837,8 @@ export function MediaLibrarySurface({
     };
     const reload = () => {
       invalidateMediaLists();
-      setState({ status: "loading" });
-      restartList();
+      actionFocus.current = focus;
+      reloadList();
     };
     const chain = showNoticeChain(`${asset.name} moved to the ${asset.kind === "audio" ? "audio " : ""}recycle bin.`, {
       action: {
@@ -935,7 +943,8 @@ export function MediaLibrarySurface({
     if (seenFavoritesRevision.current === favoritesLibraryRevision) return;
     seenFavoritesRevision.current = favoritesLibraryRevision;
     favorites.reconcile();
-    restartList();
+    actionFocus.current = focusFor(gridRef.current?.lastCardId() ?? null);
+    reloadList();
   }, [favorites, favoritesLibraryRevision]);
   const collectionAssets = collectionSelection.items;
   const pickerRefs: MediaAssetRef[] = (pickerTarget?.assets ?? []).map((asset) => ({ backend: "r2", id: asset.id }));
@@ -972,7 +981,7 @@ export function MediaLibrarySurface({
     if (viewerNeedsReload.current) {
       viewerNeedsReload.current = false;
       invalidateMediaLists();
-      if (imageViewer.userId === userId && imageViewer.queryKey === queryKey) restartList();
+      if (imageViewer.userId === userId && imageViewer.queryKey === queryKey) reloadList();
     }
   }, [imageViewer, userId, queryKey, location.selectedId, permalinkId]);
   // Selecting from a card waits while details or an upload hold unsaved work or while a
@@ -1023,7 +1032,9 @@ export function MediaLibrarySurface({
 
   // Decision 3: after Clear selection, Escape or a bulk action, focus returns to the card that
   // last had focus, or to search when that card is gone.
+  // A reload after a save moves focus itself when the page is ready.
   function returnFocus() {
+    if (actionFocus.current) return;
     restoreMediaFocus(gridRef.current, focusSearch);
   }
 
@@ -1080,23 +1091,21 @@ export function MediaLibrarySurface({
     });
   }
 
-  function focusAfterViewerReload(loaded: ListMediaResponse, request: NonNullable<typeof pendingViewerFocus.current>) {
-    const available = new Set(loaded.records.map((asset) => asset.id));
-    const focusCard = (id: string) => available.has(id) && Boolean(gridRef.current?.focusItemById(id));
-    if (focusCard(request.currentId)) {
-      setViewerAnnouncement("");
-      return;
+  /** The focus request for a reload after an action on this item. */
+  function focusFor(id: string | null, viewerName?: string): ActionFocus {
+    return { key: queryKey, id, order: pageAssets.map((item) => item.id), viewerName };
+  }
+
+  function focusAfterReload(shown: readonly MediaAssetSummary[], request: ActionFocus) {
+    if (!request.viewerName && !focusIsFree()) return;
+    const focused = focusAfterAction(request, shown, (id) => Boolean(gridRef.current?.focusItemById(id)));
+    if (!focused) {
+      if (request.viewerName) document.getElementById("media-library-heading")?.focus({ preventScroll: true });
+      else focusSearch();
     }
-    const index = request.order.indexOf(request.currentId);
-    const next = request.order.slice(index + 1).find((id) => available.has(id));
-    const previous = request.order
-      .slice(0, Math.max(0, index))
-      .reverse()
-      .find((id) => available.has(id));
-    if (!(next && focusCard(next)) && !(previous && focusCard(previous))) {
-      document.getElementById("media-library-heading")?.focus({ preventScroll: true });
-    }
-    setViewerAnnouncement(`${request.currentName} no longer matches this view.`);
+    setViewerAnnouncement(
+      request.viewerName && focused !== request.id ? `${request.viewerName} is no longer on this page.` : "",
+    );
   }
 
   function openFullSize(asset: MediaAssetSummary) {
@@ -1138,26 +1147,17 @@ export function MediaLibrarySurface({
       }
     };
     if (refresh) {
-      pendingViewerFocus.current = {
-        currentId: closing.id,
-        currentName: closing.name,
+      actionFocus.current = {
+        ...focusFor(closing.id, closing.name),
         order: activeImageViewer.order.map((item) => item.id),
-        queryKey,
       };
-      requestAnimationFrame(focusShownCard);
       invalidateMediaLists();
-      restartList();
+      reloadList();
     } else requestAnimationFrame(focusShownCard);
   }
 
   function finishViewerDelete(asset: MediaAssetSummary, response: DeleteMediaResponse) {
-    if (activeImageViewer)
-      pendingViewerFocus.current = {
-        currentId: asset.id,
-        currentName: asset.name,
-        order: activeImageViewer.order.map((item) => item.id),
-        queryKey,
-      };
+    actionFocus.current = focusFor(asset.id);
     viewerGeneration.current += 1;
     viewerNeedsReload.current = false;
     setViewerReloading(false);
@@ -1168,7 +1168,7 @@ export function MediaLibrarySurface({
       previous.items.some((item) => item.id === asset.id) ? removeSelected(previous, asset.id) : previous,
     );
     setMetadataDirty(false);
-    offerImageDeleteUndo(asset, response, Boolean(permalinkId));
+    offerImageDeleteUndo(asset, response, Boolean(permalinkId), actionFocus.current);
     if (permalinkId) {
       const next = new URLSearchParams(searchParams);
       next.delete("asset");
@@ -1178,8 +1178,7 @@ export function MediaLibrarySurface({
       viewerInternalNavigation.current = false;
     }
     invalidateMediaLists();
-    setState({ status: "loading" });
-    restartList();
+    reloadList();
   }
 
   async function copyAssetLink(asset: MediaAssetSummary, fileAddress = false) {
@@ -1401,7 +1400,8 @@ export function MediaLibrarySurface({
   function closeMediaBatch() {
     if (mediaBatch.takeRefresh()) {
       invalidateMediaLists();
-      restartList();
+      actionFocus.current = focusFor(gridRef.current?.lastCardId() ?? null);
+      reloadList();
     }
     setBatchOpen(false);
     requestAnimationFrame(returnFocus);
@@ -1673,7 +1673,7 @@ export function MediaLibrarySurface({
               clearFilters={clearFilters}
               grid={{
                 handleRef: gridRef,
-                inert: bulkSession !== null || activeImageViewer !== null || uploadReload,
+                inert: bulkSession !== null || activeImageViewer !== null || uploadReload || paging.reloading,
                 label: libraryLabel,
                 layout: display.layout,
                 leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,
@@ -1700,21 +1700,9 @@ export function MediaLibrarySurface({
                     writeLocation({ ...location, query: { ...location.query, ...next }, view: undefined }),
                 },
               }}
-              onFirstCursorPage={() => changeCursorPage({ key: queryKey, previous: [] })}
-              onPreviousCursorPage={() =>
-                changeCursorPage({
-                  key: queryKey,
-                  cursor: previousCursors.at(-1),
-                  previous: previousCursors.slice(0, -1),
-                })
-              }
-              onNextCursorPage={(nextCursor) =>
-                changeCursorPage({
-                  key: queryKey,
-                  cursor: nextCursor,
-                  previous: [...previousCursors, cursor],
-                })
-              }
+              onFirstCursorPage={() => changeCursorPage(paging.firstPage)}
+              onPreviousCursorPage={() => changeCursorPage(paging.previousPage)}
+              onNextCursorPage={(next) => changeCursorPage(paging.nextPage(next))}
               onPage={(page) => setLocation({ ...location.query, page }, null, false)}
             />
             {/* The selection bar floats at the bottom of the results while something is selected,
@@ -1850,7 +1838,7 @@ export function MediaLibrarySurface({
                   if (viewerNeedsReload.current) {
                     viewerNeedsReload.current = false;
                     invalidateMediaLists();
-                    restartList();
+                    reloadList();
                   }
                   if (leavingMedia.current) onDiscardVideo?.();
                   blocker.proceed();
