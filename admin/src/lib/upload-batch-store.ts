@@ -175,8 +175,17 @@ export function publishUploadQueue(owner: string, queue: readonly UploadBatchQue
   const others = rows.filter((row) => row.owner !== owner);
   // The form's queue does not know the placement, which is reported to the row itself.
   const placements = new Map(rows.flatMap((row) => (row.owner === owner ? [[row.id, row.placement] as const] : [])));
+  // A file can leave the form's queue while its add still runs or has failed. Its row stays for the tray.
+  const left = rows.filter(
+    (row) =>
+      row.owner === owner &&
+      row.placement &&
+      row.placement.state !== "added" &&
+      !queue.some((queued) => queued.id === row.id),
+  );
   rows = [
     ...others,
+    ...left,
     ...queue.map((row) => {
       const placement = placements.get(row.id);
       return { ...row, owner, ...(placement ? { placement } : {}) };
@@ -459,8 +468,15 @@ export function hasUnsavedUploadWork(): boolean {
   );
 }
 
+let session = 0;
+/** Changes at sign-out, so work that waits for its turn can tell that its account is gone. */
+export function uploadSession(): number {
+  return session;
+}
+
 /** Sign-out ends every upload: the next account must not inherit them. */
 export function resetUploadBatches() {
+  session += 1;
   videoTransfers.stopAll();
   for (const state of owners.values()) state.controller?.abort();
   owners.clear();

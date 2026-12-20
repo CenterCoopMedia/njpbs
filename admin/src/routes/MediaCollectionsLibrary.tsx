@@ -68,8 +68,12 @@ function withAddedItems(state: DetailState, page: MediaCollectionItemPage): Deta
   if (state.status !== "ready" || state.page.collection.id !== page.collection.id) return state;
   const shown = new Set(state.page.items.map((item) => mediaCollectionRefKey(item.ref)));
   const added = page.items.filter((item) => !shown.has(mediaCollectionRefKey(item.ref)));
-  // With no shown item in the new first page, items between the two could be missing.
-  if (page.hasMore && added.length === page.items.length) return { status: "ready", page, pages: 1 };
+  const shownSubclips = new Set(state.page.subclips?.map((item) => mediaCollectionRefKey(item.ref)));
+  const meetsShown =
+    added.length < page.items.length ||
+    page.subclips?.some((item) => shownSubclips.has(mediaCollectionRefKey(item.ref)));
+  // With nothing shown in the new first page, items between the two could be missing.
+  if (page.hasMore && !meetsShown) return { status: "ready", page, pages: 1 };
   return {
     ...state,
     page: { ...state.page, collection: page.collection, items: [...added, ...state.page.items] },
@@ -417,15 +421,22 @@ export function MediaCollectionsLibrary({
   const shownAdditions = useRef(additions);
   const [addingItems, setAddingItems] = useState(false);
   const detailReady = detailState.status === "ready";
+  const removing = useRef(false);
+  removing.current = Boolean(removePending);
   useEffect(() => {
-    if (!collectionId || !detailReady || addingItems || shownAdditions.current === additions) return;
+    if (!collectionId || !detailReady || addingItems || removePending || shownAdditions.current === additions) return;
     shownAdditions.current = additions;
     const current = generation.current;
     setAddingItems(true);
     void (async () => {
       try {
         const page = await listMediaCollectionItems(await getIdToken(), { collectionId, limit: 30 });
-        if (generation.current === current) setDetailState((previous) => withAddedItems(previous, page));
+        if (generation.current !== current) return;
+        const shown = detailStateRef.current;
+        const shownVersion = shown.status === "ready" ? shown.page.collection.membershipVersion : 0;
+        // A removal that ran during this read makes the answer old: it can still list the removed item. Read again.
+        if (removing.current || page.collection.membershipVersion < shownVersion) shownAdditions.current = -1;
+        else setDetailState((previous) => withAddedItems(previous, page));
       } catch {
         if (generation.current === current)
           setDetailMoreError("New uploads are in this collection, but they could not be shown. Reload the page.");
@@ -433,7 +444,7 @@ export function MediaCollectionsLibrary({
         setAddingItems(false);
       }
     })();
-  }, [additions, addingItems, collectionId, detailReady, getIdToken]);
+  }, [additions, addingItems, collectionId, detailReady, getIdToken, removePending]);
 
   async function listMediaCollectionItemsFromSession(
     id: string,
@@ -1242,8 +1253,9 @@ export function MediaCollectionsLibrary({
     );
     return (
       <DropOverlay
-        canUpload={canUploadMedia(principal) && canOrganize && !viewerOpen}
-        destination={collection?.name ?? "this collection"}
+        canUpload={canUploadMedia(principal) && Boolean(collection) && !viewerOpen}
+        // Without the right to add here, the upload window says why the files do not go to this collection.
+        destination={canOrganize && collection ? collection.name : "the media library"}
         onFiles={(files) => routeChosenFiles(files, { collectionId })}
       >
         {page}

@@ -174,12 +174,11 @@ export function ShellUploadTray() {
   const activeRow = activeIndex >= 0 ? trayRows[activeIndex] : undefined;
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
-  const summary =
+  const progress =
     failedRows.length > 0 && uploaded + failedRows.length === total
       ? `${failedRows.length} of ${total} not uploaded`
-      : unplaced > 0 && uploaded === total
-        ? `${unplaced} of ${total} not added to the collection`
-        : `${uploaded} of ${total} done`;
+      : `${uploaded} of ${total} done`;
+  const summary = unplaced > 0 ? `${progress}, ${unplaced} not added to the collection` : progress;
 
   return (
     <div className="shell-upload-dock" ref={dock}>

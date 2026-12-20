@@ -341,7 +341,8 @@ export function UploadDialogBody({
       uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal),
     [getIdToken],
   );
-  const collections = useUploadCollections(userId, getIdToken);
+  // The open collection stays a choice: a private one that a colleague shared is not in the lists.
+  const collections = { ...useUploadCollections(userId, getIdToken), open: openCollection?.collection };
   // What "Collection for every file" last said. Files that staff changed one by one keep their own.
   const [batchCollection, setBatchCollection] = useState(openCollection?.collection);
   // The choice the dialog shows, so a file added later goes where the dialog says.
@@ -1272,6 +1273,8 @@ function BatchDetails({
   );
 }
 
+type CollectionChoices = ReturnType<typeof useUploadCollections> & { open?: UploadCollection };
+
 /** One collection choice, for the whole upload or for one file. */
 function CollectionSelect({
   label,
@@ -1283,13 +1286,19 @@ function CollectionSelect({
   label: string;
   /** "mixed" when the listed files do not all go to the same collection. */
   choice: UploadCollection | "mixed" | undefined;
-  collections: ReturnType<typeof useUploadCollections>;
+  collections: CollectionChoices;
   disabled?: boolean;
   onChange: (collection: UploadCollection | undefined) => void;
 }) {
   const id = useId();
   const chosen = choice === "mixed" ? undefined : choice;
   const options = collections.collections;
+  const unlisted = [collections.open, chosen].filter(
+    (collection, index, all): collection is UploadCollection =>
+      collection !== undefined &&
+      all.findIndex((other) => other?.id === collection.id) === index &&
+      !options.some((listed) => listed.id === collection.id),
+  );
   return (
     <div className="upload-dialog-collection">
       <label htmlFor={id}>{label}</label>
@@ -1299,7 +1308,7 @@ function CollectionSelect({
           disabled={disabled}
           value={choice === "mixed" ? "mixed" : (choice?.id ?? "")}
           onChange={(event) => {
-            const picked = options.find((collection) => collection.id === event.target.value);
+            const picked = [...unlisted, ...options].find((collection) => collection.id === event.target.value);
             onChange(picked ? { id: picked.id, name: picked.name } : undefined);
           }}
         >
@@ -1309,9 +1318,11 @@ function CollectionSelect({
             </option>
           ) : null}
           <option value="">None</option>
-          {chosen && !options.some((collection) => collection.id === chosen.id) ? (
-            <option value={chosen.id}>{chosen.name}</option>
-          ) : null}
+          {unlisted.map((collection) => (
+            <option key={collection.id} value={collection.id}>
+              {collection.name}
+            </option>
+          ))}
           {(["private", "all_staff"] as const).map((scope) => {
             const inScope = options.filter((collection) => collection.scope === scope);
             return inScope.length ? (
@@ -1346,7 +1357,7 @@ function VideoDetails({
 }: {
   queue: VideoTransferQueue;
   row: Transfer;
-  collections: ReturnType<typeof useUploadCollections>;
+  collections: CollectionChoices;
 }) {
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot);
   const draft = draftFor(row);
@@ -1445,7 +1456,7 @@ function LibraryDetails({
   canOpenRecycleBin,
 }: {
   library: MediaUploadQueue;
-  collections: ReturnType<typeof useUploadCollections>;
+  collections: CollectionChoices;
   categories: readonly MediaCategoryDefinition[];
   canUploadCategory: (category: string) => boolean;
   canOpenRecycleBin: boolean;

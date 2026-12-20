@@ -5,7 +5,7 @@
 import { HttpError, type MediaAssetSummary } from "./functions";
 import { listMediaCollectionItems, setMediaCollectionItems } from "./media-collections";
 import type { MediaAssetRef } from "./media-identity";
-import { updateUploadRow, type UploadCollection, type UploadPlacement } from "./upload-batch-store";
+import { updateUploadRow, uploadSession, type UploadCollection, type UploadPlacement } from "./upload-batch-store";
 
 type GetIdToken = () => Promise<string>;
 
@@ -69,10 +69,17 @@ export function placeUpload(
   ref: MediaAssetRef,
   report: (placement: UploadPlacement) => void,
 ) {
+  // The token always belongs to the account signed in now, so an add stops when that account changes.
+  const session = uploadSession();
+  const getSessionToken = async () => {
+    const token = await getIdToken();
+    if (uploadSession() !== session) throw new Error("Sign in again to add this file.");
+    return token;
+  };
   report({ collection, state: "adding" });
   lastAdd = lastAdd.then(async () => {
     try {
-      await addToCollection(getIdToken, collection.id, ref);
+      await addToCollection(getSessionToken, collection.id, ref);
       report({ collection, state: "added" });
     } catch (error) {
       report({

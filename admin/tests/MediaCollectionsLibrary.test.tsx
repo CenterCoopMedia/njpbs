@@ -930,4 +930,38 @@ describe("uploads that finish while the collection is open", () => {
     expect(screen.getByText("Shore")).toBeVisible();
     expect(screen.getByText("2 items")).toBeVisible();
   });
+
+  it("does not bring back an item that staff removed while the new items were read", async () => {
+    const first = { ...detail(), items: [record("shore", "Shore"), record("pier", "Pier")] };
+    mocks.listItems.mockResolvedValueOnce(first);
+    renderLibrary(`/media/collections/${collectionId}`);
+    expect(await screen.findByText("Pier")).toBeVisible();
+
+    const answer = (membershipVersion: number, items: typeof first.items) => ({
+      ...first, collection: { ...first.collection, membershipVersion }, items,
+    });
+    mocks.listItems
+      .mockResolvedValueOnce(answer(2, [record("old", "Removed"), ...first.items]))
+      .mockResolvedValueOnce(answer(5, [record("debate", "Debate"), ...first.items]));
+    act(() => noteCollectionAddition(collectionId));
+    expect(await screen.findByText("Debate")).toBeVisible();
+    expect(screen.queryByText("Removed")).toBeNull();
+  });
+
+  it("keeps loaded subclip pages when only the new file is an item of the first page", async () => {
+    const subclip = (id: string) => ({
+      ref: { backend: "subclip" as const, id }, addedAt: "2026-12-19T12:00:00Z", available: false as const,
+    });
+    const first = { ...detail(), items: [], subclips: [subclip("one")], nextCursor: "page-2", hasMore: true };
+    mocks.listItems
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ ...first, items: [record("pier", "Pier")], subclips: [], nextCursor: null, hasMore: false })
+      .mockResolvedValueOnce({ ...first, items: [record("debate", "Debate")] });
+    renderLibrary(`/media/collections/${collectionId}`);
+    fireEvent.click(await screen.findByRole("button", { name: /Load more/ }));
+    expect(await screen.findByText("Pier")).toBeVisible();
+    act(() => noteCollectionAddition(collectionId));
+    expect(await screen.findByText("Debate")).toBeVisible();
+    expect(screen.getByText("Pier")).toBeVisible();
+  });
 });
