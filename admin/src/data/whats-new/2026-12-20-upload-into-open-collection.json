@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "improved",
+  "title": "Uploads from a collection go into that collection",
+  "body": "When you open a collection and press Upload, or drop files on the page, every photo, PDF, audio file and video goes into that collection. The upload window names the collection, and you can choose another one or none. The choice is also there when you upload from other pages. If a file uploads but cannot be added to the collection, the Uploads tray says so and offers Retry.",
+  "prs": []
+}

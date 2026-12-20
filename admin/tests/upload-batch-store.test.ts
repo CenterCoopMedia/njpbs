@@ -29,6 +29,19 @@ function queue(...statuses: ("pending" | "uploading" | "succeeded" | "failed")[]
 }
 
 describe("upload batch store", () => {
+  it("keeps a file whose add to its collection failed after the form replaced its files", () => {
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("succeeded"));
+    const { id } = uploadBatchRows()[0];
+    const failed = { collection: { id: "c", name: "Election night" }, state: "failed", error: "Offline.", retry: () => {} } as const;
+    updateUploadRow(owner, id, { placement: failed });
+    publishUploadQueue(owner, []);
+    detach();
+    expect(uploadBatchRows()).toEqual([expect.objectContaining({ id, placement: failed })]);
+    expect(hasUnsavedUploadWork()).toBe(true);
+  });
+
   it("keeps a running batch after its form closes and cancels what the batch never reached", () => {
     const owner = newUploadOwner();
     const detach = attachUploadOwner(owner);

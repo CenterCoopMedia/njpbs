@@ -11,6 +11,29 @@ import type { MediaAssetSummary } from "./functions";
 
 export type UploadBatchRowStatus = "pending" | "uploading" | "succeeded" | "failed" | "cancelled";
 
+export interface UploadCollection {
+  id: string;
+  name: string;
+}
+
+/** Where an uploaded file stands with the collection chosen for it. */
+export type UploadPlacement =
+  | { collection: UploadCollection; state: "adding" | "added" }
+  | { collection: UploadCollection; state: "failed"; error: string; retry: () => void };
+
+export function uploadPlacementMessage(placement: UploadPlacement): string {
+  const { name } = placement.collection;
+  if (placement.state === "failed") return `Uploaded, but not added to ${name}. ${placement.error}`;
+  return placement.state === "adding" ? `Adding to ${name}.` : `Added to ${name}.`;
+}
+
+/** How a tray row shows its placement: still working while the add runs, and a retry when it failed. */
+export function placementRowState(placement: UploadPlacement | undefined) {
+  if (placement?.state === "adding") return { status: "uploading" as const, onClear: undefined };
+  if (placement?.state === "failed") return { status: "unplaced" as const, onRetry: placement.retry };
+  return {};
+}
+
 export interface UploadBatchRow {
   owner: string;
   id: string;
@@ -22,6 +45,8 @@ export interface UploadBatchRow {
   kind?: "image" | "document" | "audio";
   /** A closed form kept the file and its details: the Media tab whose form takes a retry. */
   retryIn?: "images" | "audio";
+  /** Set once the file uploaded, when staff chose a collection for it. */
+  placement?: UploadPlacement;
 }
 
 export interface UploadBatchQueueRow {
@@ -86,7 +111,11 @@ function ownerState(owner: string): OwnerState {
 }
 
 function inFlight(row: UploadBatchRow): boolean {
-  return row.status === "uploading" || (row.status === "pending" && owners.get(row.owner)?.batchRunning === true);
+  return (
+    row.status === "uploading" ||
+    row.placement?.state === "adding" ||
+    (row.status === "pending" && owners.get(row.owner)?.batchRunning === true)
+  );
 }
 
 function forgetOwnerIfIdle(owner: string) {
@@ -121,7 +150,10 @@ export function attachUploadOwner(owner: string): () => void {
     // whole batch. A file the closed form held but had not started can no longer start.
     const continues = rows.some((row) => row.owner === owner && inFlight(row));
     const kept = (row: UploadBatchRow) =>
-      row.status === "succeeded" && (state.keepFinished === "all" || (state.keepFinished === "notes" && !!row.message));
+      row.status === "succeeded" &&
+      (row.placement?.state === "failed" ||
+        state.keepFinished === "all" ||
+        (state.keepFinished === "notes" && !!row.message));
     rows = rows.filter(
       (row) => row.owner !== owner || (continues && (row.status !== "pending" || state.batchRunning)) || kept(row),
     );
@@ -141,7 +173,24 @@ export function keepFinishedUploads(owner: string, which: "all" | "notes") {
 /** Replaces the owner's rows with the mounted form's queue. */
 export function publishUploadQueue(owner: string, queue: readonly UploadBatchQueueRow[]) {
   const others = rows.filter((row) => row.owner !== owner);
-  rows = [...others, ...queue.map((row) => ({ ...row, owner }))];
+  // The form's queue does not know the placement, which is reported to the row itself.
+  const placements = new Map(rows.flatMap((row) => (row.owner === owner ? [[row.id, row.placement] as const] : [])));
+  // A file can leave the form's queue while its add still runs or has failed. Its row stays for the tray.
+  const left = rows.filter(
+    (row) =>
+      row.owner === owner &&
+      row.placement &&
+      row.placement.state !== "added" &&
+      !queue.some((queued) => queued.id === row.id),
+  );
+  rows = [
+    ...others,
+    ...left,
+    ...queue.map((row) => {
+      const placement = placements.get(row.id);
+      return { ...row, owner, ...(placement ? { placement } : {}) };
+    }),
+  ];
   emit();
 }
 
@@ -413,13 +462,21 @@ export function hasUnsavedUploadWork(): boolean {
     videoTransfers.hasUnsavedWork() ||
     dirtyOwners.size > 0 ||
     keptUploads.size > 0 ||
+    rows.some((row) => row.placement?.state === "failed") ||
     (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null)) ||
     uploadRouter.holdsFiles()
   );
 }
 
+let session = 0;
+/** Changes at sign-out, so work that waits for its turn can tell that its account is gone. */
+export function uploadSession(): number {
+  return session;
+}
+
 /** Sign-out ends every upload: the next account must not inherit them. */
 export function resetUploadBatches() {
+  session += 1;
   videoTransfers.stopAll();
   for (const state of owners.values()) state.controller?.abort();
   owners.clear();

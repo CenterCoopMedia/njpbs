@@ -5,7 +5,16 @@ import { Button } from "../ui/Primitives";
 import "./UploadTrayDock.css";
 import "./UploadTray.css";
 
-export type UploadTrayRowStatus = "ready" | "waiting" | "uploading" | "paused" | "succeeded" | "failed" | "cancelled";
+export type UploadTrayRowStatus =
+  | "ready"
+  | "waiting"
+  | "uploading"
+  | "paused"
+  | "succeeded"
+  /** In the library, but not in the collection chosen for it. */
+  | "unplaced"
+  | "failed"
+  | "cancelled";
 
 export interface UploadTrayRow {
   id: string;
@@ -53,6 +62,7 @@ const STATUS_LABELS: Record<UploadTrayRowStatus, string> = {
   uploading: "Uploading",
   paused: "Paused",
   succeeded: "Uploaded",
+  unplaced: "Not added to the collection",
   failed: "Not uploaded",
   cancelled: "Canceled",
 };
@@ -63,6 +73,7 @@ const STATUS_ICONS: Record<UploadTrayRowStatus, IconName> = {
   uploading: "upload",
   paused: "pause",
   succeeded: "check",
+  unplaced: "info",
   failed: "info",
   cancelled: "info",
 };

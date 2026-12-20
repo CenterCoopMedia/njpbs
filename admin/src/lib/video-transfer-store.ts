@@ -14,7 +14,13 @@ import { HttpError, RequestNotDispatchedError } from "./functions";
 import { videoUploadCompletionMessage } from "./upload-destination";
 import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
 import { setMediaSourceCount } from "./media-session-cache";
-import { connectVideoTransfers, uploadWorkChanged } from "./upload-batch-store";
+import {
+  connectVideoTransfers,
+  uploadWorkChanged,
+  type UploadCollection,
+  type UploadPlacement,
+} from "./upload-batch-store";
+import { noteCollectionAddition, placeUpload } from "./upload-collections";
 
 // One video transfer queue for each staff account and video source (#282). The queue runs the
 // transfers: it holds the chosen files, the abort controllers, the upload slots and the browser
@@ -35,7 +41,7 @@ export interface TransferDraft {
   credit: string;
   license: string;
   tags: UploadMediaTagDraft;
-  collection?: { id: string; name: string };
+  collection?: UploadCollection;
   metadataUpdateRequested: boolean;
   metadataRequestOverridden?: boolean;
   nameOverridden?: boolean;
@@ -239,6 +245,8 @@ export interface VideoTransferReceipt {
   sourceId: string;
   getIdToken: () => Promise<string>;
   asset?: VideoUploadResult;
+  /** Where the video stands with the collection chosen for it. */
+  placement?: UploadPlacement;
   /** The video reached the library, but the queue has no asset details for it. */
   uploaded?: string;
   error?: string;
@@ -582,9 +590,35 @@ export class VideoTransferQueue {
       this.files.delete(row.id);
       this.routedIds.delete(row.id);
       this.view?.onMoreWork?.(this.routedLeft(row.id));
-      if (this.alive && (!this.panel || this.view?.receiptsWhileOpen)) {
+      const collection = row.draft?.collection;
+      const placed = asset.collectionPlacement;
+      if (collection && placed === "added") noteCollectionAddition(collection.id);
+      const showsReceipt = !this.panel || this.view?.receiptsWhileOpen;
+      // A panel that takes the video back closes, so a video its collection refused is listed in the tray.
+      if (this.alive && (showsReceipt || (collection && placed === "unavailable"))) {
+        const getIdToken = this.getIdToken;
+        const report = (placement: UploadPlacement) => updateReceipt(row.id, { placement });
+        const placement: UploadPlacement | undefined =
+          !collection || !placed
+            ? undefined
+            : placed === "added"
+              ? { collection, state: "added" }
+              : {
+                  collection,
+                  state: "failed",
+                  error: "It may be archived, or your access to it changed.",
+                  retry: () =>
+                    placeUpload(
+                      getIdToken,
+                      collection,
+                      { backend: "s3", sourceId: this.sourceId, id: asset.id },
+                      report,
+                    ),
+                };
+        addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken, asset, placement });
+      }
+      if (this.alive && showsReceipt) {
         setMediaSourceCount(this.sourceId, null);
-        addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, asset });
       } else if (this.alive) {
         this.view?.recordUpload?.(row.name, asset);
         const message = videoUploadCompletionMessage(asset);
@@ -861,7 +895,7 @@ export class VideoTransferQueue {
     this.requestStart(row, file);
   }
   /** Adds new files as rows that wait for staff to review their details. */
-  addFiles(selected: readonly File[], routed = false) {
+  addFiles(selected: readonly File[], routed = false, collection?: UploadCollection) {
     if (!this.ownsQueue || this.clearing || !selected.length) return;
     const available = MAX_TRANSFERS - this.rows.length;
     if (selected.length > available) {
@@ -884,6 +918,7 @@ export class VideoTransferQueue {
           description: assignment.description,
           tags: assignment.tags,
           metadataUpdateRequested: assignment.metadataUpdateRequested,
+          ...(collection ? { collection } : {}),
         },
         startRequested: false,
       };
@@ -893,10 +928,10 @@ export class VideoTransferQueue {
     this.store([...this.rows, ...additions]);
   }
   /** Files from the upload router. Rows added here count toward the routed session. */
-  addRoutedFiles(picked: readonly File[], initialBatch: boolean) {
+  addRoutedFiles(picked: readonly File[], initialBatch: boolean, collection?: UploadCollection) {
     const before = new Set(this.rows.map((item) => item.id));
     try {
-      this.addFiles(picked, initialBatch);
+      this.addFiles(picked, initialBatch, collection);
     } finally {
       for (const item of this.rows) {
         if (!before.has(item.id)) this.routedIds.add(item.id);
@@ -953,7 +988,11 @@ export function clearVideoTransferReceipt(id: string) {
 
 /** The status poll answered for a receipt's processing viewing copy. */
 export function updateVideoTransferReceipt(id: string, asset: VideoUploadResult) {
-  receipts = receipts.map((item) => (item.id === id ? { ...item, asset } : item));
+  updateReceipt(id, { asset });
+}
+
+function updateReceipt(id: string, patch: Partial<VideoTransferReceipt>) {
+  receipts = receipts.map((item) => (item.id === id ? { ...item, ...patch } : item));
   queuesChanged();
 }
 
@@ -1007,7 +1046,9 @@ connectVideoTransfers({
     return hidden.length ? JSON.stringify(hidden) : "";
   },
   loadShellRows: () => shellRows.catch(() => (shellRows = importShellRows())),
-  hasUnsavedWork: () => [...queues.values()].some((queue) => queue.hasUnsavedWork()),
+  hasUnsavedWork: () =>
+    [...queues.values()].some((queue) => queue.hasUnsavedWork()) ||
+    receipts.some((receipt) => receipt.placement && receipt.placement.state !== "added"),
   hasRunning: () => [...queues.values()].some((queue) => queue.hasRunningTransfer()),
   // Sign-out ends every transfer: the next account must not inherit them or their receipts.
   stopAll: () => {

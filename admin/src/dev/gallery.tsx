@@ -52,6 +52,7 @@ import { MediaTabs } from "../components/media/MediaTabs";
 import { RecycleBin } from "../components/media/RecycleBin";
 import { mediaTabs } from "../lib/media-tabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
+import { setOpenUploadCollection } from "../lib/upload-dialog-store";
 import { MediaToolbarPartsSpecimen } from "./MediaToolbarPartsSpecimen";
 import { MediaPagingSpecimen } from "./MediaPagingSpecimen";
 import { MediaSurfaceToolbarSpecimen } from "./MediaSurfaceToolbarSpecimen";
@@ -1890,7 +1891,7 @@ function BrowsingFamilyShellSpecimen() {
   const [router] = useState(() => {
     const element =
       family === "media" ? (
-        <BrowsingShellMedia tab={mediaTab} />
+        <BrowsingShellMedia tab={mediaTab.split("/")[0]} />
       ) : family === "queue" ? (
         <QueueSurface
           publishItems={QUEUE_ITEMS}
@@ -1989,6 +1990,12 @@ function BrowsingFamilyShellSpecimen() {
 function BrowsingShellMedia({ tab }: { tab: string }) {
   const [panelReady, setPanelReady] = useState(() => !new URLSearchParams(window.location.search).has("deferPanel"));
   const getIdToken = useGalleryMediaTransport();
+  const route = parseMediaWorkspacePath(useLocation().pathname);
+  const openCollectionId = route.kind === "collections" ? route.collectionId : null;
+  useEffect(() => {
+    setOpenUploadCollection(openCollectionId);
+    return () => setOpenUploadCollection(null);
+  }, [openCollectionId]);
   const source = {
     id: "video-library",
     label: "Videos",

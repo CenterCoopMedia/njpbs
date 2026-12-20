@@ -6,6 +6,8 @@ import { useBeforeUnload, useNavigate } from "react-router";
 import { mediaImagesPath, mediaVideosPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
   clearUploadRow,
+  placementRowState,
+  uploadPlacementMessage,
   hasUnsavedUploadWork,
   retryKeptUpload,
   stopUploadOwner,
@@ -127,13 +129,15 @@ export function ShellUploadTray() {
     id: `${row.owner}:${row.id}`,
     name: row.name,
     status: row.status === "pending" ? "waiting" : row.status,
-    message:
-      row.message ??
-      (row.status === "succeeded" && row.asset
-        ? `Uploaded to ${row.asset.kind === "audio" ? "Audio" : "Images"}`
-        : row.status === "failed" || row.status === "cancelled"
-          ? "Not uploaded."
-          : undefined),
+    message: row.placement
+      ? [row.message, uploadPlacementMessage(row.placement)].filter(Boolean).join(" ")
+      : (row.message ??
+        (row.status === "succeeded" && row.asset
+          ? `Uploaded to ${row.asset.kind === "audio" ? "Audio" : "Images"}`
+          : row.status === "failed" || row.status === "cancelled"
+            ? "Not uploaded."
+            : undefined)),
+    announceMessage: row.placement?.state === "failed",
     ...(row.status === "uploading" ? { onStop: () => stopUploadOwner(row.owner) } : {}),
     ...(row.status !== "uploading" && row.status !== "pending"
       ? { onClear: () => clearUploadRow(row.owner, row.id) }
@@ -159,19 +163,22 @@ export function ShellUploadTray() {
             ),
         }
       : {}),
+    ...placementRowState(row.placement),
   }));
   const trayRows = [...libraryRows, ...videoRows];
   const total = trayRows.length;
-  const uploaded = trayRows.filter((row) => row.status === "succeeded").length;
+  const unplaced = trayRows.filter((row) => row.status === "unplaced").length;
+  const uploaded = trayRows.filter((row) => row.status === "succeeded").length + unplaced;
   const failedRows = trayRows.filter((row) => row.status === "failed" || row.status === "cancelled");
   const activeIndex = trayRows.findIndex((row) => row.status === "uploading");
   const activeRow = activeIndex >= 0 ? trayRows[activeIndex] : undefined;
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
-  const summary =
+  const progress =
     failedRows.length > 0 && uploaded + failedRows.length === total
       ? `${failedRows.length} of ${total} not uploaded`
       : `${uploaded} of ${total} done`;
+  const summary = unplaced > 0 ? `${progress}, ${unplaced} not added to the collection` : progress;
 
   return (
     <div className="shell-upload-dock" ref={dock}>

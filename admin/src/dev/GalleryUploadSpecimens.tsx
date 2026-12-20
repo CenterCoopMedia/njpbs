@@ -3,11 +3,17 @@ import { MemoryRouter } from "react-router";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { DropOverlay } from "../components/media/DropOverlay";
 import { ShellUploadTray } from "../components/media/ShellUploadTray";
-import { UploadDialogBody, UploadDialogFrame } from "../components/media/UploadDialog";
+import { UploadDialogBody, UploadDialogFrame, useOpenCollection } from "../components/media/UploadDialog";
 import { canUploadMedia } from "../lib/access";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import { authorizedMediaUploadCategory } from "../lib/media-upload";
-import { keepFailedUpload, newUploadOwner, publishUploadQueue, resetUploadBatches } from "../lib/upload-batch-store";
+import {
+  keepFailedUpload,
+  newUploadOwner,
+  publishUploadQueue,
+  resetUploadBatches,
+  updateUploadRow,
+} from "../lib/upload-batch-store";
 import { resetUploadRouter, routeChosenFiles } from "../lib/upload-router";
 import {
   closeUploadDialog,
@@ -17,12 +23,15 @@ import {
 } from "../lib/upload-dialog-store";
 import { useShell } from "../routes/ShellContext";
 import { GALLERY_MEDIA, GALLERY_MEDIA_CATEGORIES } from "./gallery-media-fixtures";
-import { useGalleryMediaTransport } from "./gallery-media-transport";
+import { GALLERY_COLLECTION_ID, useGalleryMediaTransport } from "./gallery-media-transport";
 
 // The tray specimen seeds the real upload store with rows from a closed upload, as the shell sees
-// them after the dialog closes: one image sending, two uploaded and one failed with its file kept.
+// them after the dialog closes: one image sending, two uploaded (one of them not added to its
+// collection) and one failed with its file kept.
 // The real shell tray and the real library grid read the store, so the grid shows its progress
 // card first. Everything is local; nothing is sent.
+const GALLERY_OPEN_COLLECTION = { id: GALLERY_COLLECTION_ID, name: "Statehouse reporting package" };
+
 function seedUploadTray() {
   resetUploadBatches();
   const owner = newUploadOwner();
@@ -46,6 +55,14 @@ function seedUploadTray() {
       kind: "document",
     },
   ]);
+  updateUploadRow(owner, "station", {
+    placement: {
+      collection: GALLERY_OPEN_COLLECTION,
+      state: "failed",
+      error: "The server did not answer.",
+      retry: () => undefined,
+    },
+  });
   keepFailedUpload(owner, "briefing", pdf("field-briefing.pdf"), {});
   return owner;
 }
@@ -121,6 +138,7 @@ export function MediaUploadDialogGallery({
       <UploadDialogFrame onCancel={() => undefined}>
         <UploadDialogBody
           caller={undefined}
+          openCollection={{ collection: GALLERY_OPEN_COLLECTION }}
           categories={categories}
           canOpenRecycleBin={false}
           canUploadCategory={(category) => canUploadMedia(principal, category)}
@@ -185,10 +203,13 @@ function GalleryUploadDialog({
   const [requestClose, setRequestClose] = useState<() => void>(() => () => closeUploadDialog());
   const caller = request.caller;
   const takesVideo = !caller || caller.scope === "video";
+  const { state: openCollection } = useOpenCollection(request.collectionId, getIdToken);
+  if (openCollection.status !== "ready") return null;
   return (
     <UploadDialogFrame onCancel={() => requestClose()}>
       <UploadDialogBody
         caller={caller}
+        openCollection={openCollection}
         categories={GALLERY_MEDIA_CATEGORIES}
         canOpenRecycleBin={false}
         canUploadCategory={(category) => canUploadMedia(principal, category)}

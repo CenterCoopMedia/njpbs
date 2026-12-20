@@ -4,7 +4,7 @@ import { listMediaCollections, type MediaCollectionScope, type MediaCollectionSu
 const scopes = ["private", "all_staff"] as const;
 type Page = { records: MediaCollectionSummary[]; nextCursor: string | null; error?: boolean };
 
-export function useVideoUploadCollections(enabled: boolean, userId: string, getIdToken: () => Promise<string>) {
+export function useUploadCollections(userId: string, getIdToken: () => Promise<string>) {
   const [pages, setPages] = useState<Partial<Record<MediaCollectionScope, Page>>>({});
   const [loading, setLoading] = useState(false);
   const generation = useRef(0);
@@ -40,13 +40,12 @@ export function useVideoUploadCollections(enabled: boolean, userId: string, getI
   }
 
   useEffect(() => {
-    if (!enabled) return;
     setPages({});
     void load(++generation.current, {});
     return () => {
       generation.current++;
     };
-  }, [enabled, userId, getIdToken]);
+  }, [userId, getIdToken]);
 
   return {
     collections: scopes.flatMap((scope) => pages[scope]?.records ?? []),

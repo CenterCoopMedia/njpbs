@@ -14,6 +14,7 @@ import { canUploadMedia } from "../../lib/access";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import {
   cmsUpdateMediaMetadata,
+  HttpError,
   type MediaAssetSummary,
   type MediaCategoryDefinition,
   type UpdateMediaMetadata,
@@ -51,10 +52,14 @@ import {
   subscribeUploadBatches,
   updateUploadRow,
   uploadBatchRows,
+  uploadPlacementMessage,
+  type UploadCollection,
 } from "../../lib/upload-batch-store";
 import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
-import { useVideoUploadCollections } from "../../lib/use-video-upload-collections";
+import { useUploadCollections } from "../../lib/use-upload-collections";
+import { listMediaCollectionItems } from "../../lib/media-collections";
+import { placeLibraryUpload } from "../../lib/upload-collections";
 import {
   draftFor,
   metadataFor,
@@ -105,6 +110,52 @@ function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+type OpenCollection =
+  | { status: "loading" | "failed" }
+  | {
+      status: "ready";
+      collection?: UploadCollection;
+      /** Why files do not go to the open collection. */ note?: string;
+    };
+
+/**
+ * The collection page the dialog was opened from. Its name and the account's access are read before
+ * the dialog shows its form, so the form never promises a collection it cannot add to.
+ */
+export function useOpenCollection(collectionId: string | undefined, getIdToken: () => Promise<string>) {
+  const [state, setState] = useState<OpenCollection>({ status: collectionId ? "loading" : "ready" });
+  useEffect(() => {
+    if (!collectionId || state.status !== "loading") return;
+    let alive = true;
+    void (async () => {
+      let next: OpenCollection;
+      try {
+        const { collection } = await listMediaCollectionItems(await getIdToken(), { collectionId, limit: 1 });
+        const { id, name } = collection;
+        next = !collection.canEdit
+          ? { status: "ready", note: `You can view ${name} but not add to it, so these files do not go there.` }
+          : collection.lifecycle !== "active"
+            ? { status: "ready", note: `${name} is archived, so these files do not go there.` }
+            : { status: "ready", collection: { id, name } };
+      } catch (error) {
+        next =
+          error instanceof HttpError && [400, 403, 404].includes(error.status)
+            ? { status: "ready", note: "You cannot open this collection, so these files do not go there." }
+            : { status: "failed" };
+      }
+      if (alive) setState(next);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [collectionId, getIdToken, state.status]);
+  return {
+    state,
+    retry: () => setState({ status: "loading" }),
+    uploadWithout: () => setState({ status: "ready" }),
+  };
+}
+
 /** The dialog the shell opens. It finds the video library and the upload categories first. */
 export default function UploadDialog({ request }: { request: UploadDialogRequest }) {
   const { user, principal } = useShell();
@@ -134,8 +185,9 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
     };
   }, [getIdToken, videoSource]);
   const [requestClose, setRequestClose] = useState<() => void>(() => () => closeUploadDialog());
+  const openCollection = useOpenCollection(request.collectionId, getIdToken);
   let body: ReactNode;
-  if (categoryRegistry.status === "loading" || videoSource === "loading") {
+  if (categoryRegistry.status === "loading" || videoSource === "loading" || openCollection.state.status === "loading") {
     body = (
       <div className="upload-dialog-loading">
         <LoadingIndicator label="Opening uploads" />
@@ -158,9 +210,27 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
         </div>
       </div>
     );
+  } else if (openCollection.state.status !== "ready") {
+    body = (
+      <div className="upload-dialog-loading">
+        <h2 id="upload-dialog-title" className="sr-only">
+          Upload media
+        </h2>
+        <InlineMessage tone="error" title="The collection could not be loaded">
+          Try again, or upload the files without a collection.
+        </InlineMessage>
+        <div className="upload-dialog-loading-actions">
+          <Button onClick={openCollection.uploadWithout}>Upload without a collection</Button>
+          <Button variant="primary" onClick={openCollection.retry}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
   } else {
     body = (
       <UploadDialogBody
+        openCollection={openCollection.state}
         caller={caller}
         categories={categoryRegistry.categories}
         canOpenRecycleBin={hasCapability(principal, "media.manage")}
@@ -230,6 +300,7 @@ export function UploadDialogFrame({ children, onCancel }: { children: ReactNode;
 
 export function UploadDialogBody({
   caller,
+  openCollection,
   categories,
   canOpenRecycleBin,
   canUploadCategory,
@@ -241,6 +312,8 @@ export function UploadDialogBody({
   videoLookup,
 }: {
   caller: UploadDialogRequest["caller"];
+  /** The collection page this was opened from: new files start with its collection. */
+  openCollection?: { collection?: UploadCollection; note?: string };
   categories: readonly MediaCategoryDefinition[];
   canOpenRecycleBin: boolean;
   canUploadCategory: (category: string) => boolean;
@@ -268,7 +341,15 @@ export function UploadDialogBody({
       uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal),
     [getIdToken],
   );
+  // The open collection stays a choice: a private one that a colleague shared is not in the lists.
+  const collections = { ...useUploadCollections(userId, getIdToken), open: openCollection?.collection };
+  // What "Collection for every file" last said. Files that staff changed one by one keep their own.
+  const [batchCollection, setBatchCollection] = useState(openCollection?.collection);
+  // The choice the dialog shows, so a file added later goes where the dialog says.
+  const newFileCollection = useRef(batchCollection);
   const library = useMediaUploadQueue({
+    newFileCollection: () => newFileCollection.current,
+    onPlace: (id, asset, collection) => placeLibraryUpload(getIdToken, libraryOwner.current, id, asset, collection),
     categories,
     canUploadCategory,
     defaultCategory,
@@ -385,7 +466,13 @@ export function UploadDialogBody({
       const files = picked.filter((file) => file.size > 0);
       const before = queue.getSnapshot().transfers;
       try {
-        if (files.length) queue.addRoutedFiles(files, initialBatch);
+        if (files.length)
+          queue.addRoutedFiles(
+            files,
+            initialBatch,
+            // The server takes a collection only for the shared video library.
+            queue.sourceId === VIDEO_LIBRARY_ID ? newFileCollection.current : undefined,
+          );
       } finally {
         initialBatch = false;
       }
@@ -412,6 +499,24 @@ export function UploadDialogBody({
   const videoRows = video.prepared;
   const waitingVideos = videoSourceId && !queueRefused ? waiting.videos : [];
   const waitingLibrary = libraryAllowed ? waiting.library : [];
+  const fileCollections = [
+    ...libraryItems.map((item) => item.collection),
+    ...videoRows.map((row) => draftFor(row).collection),
+  ];
+  const shownCollection =
+    fileCollections.length === 0
+      ? batchCollection
+      : fileCollections.every((collection) => collection?.id === fileCollections[0]?.id)
+        ? fileCollections[0]
+        : ("mixed" as const);
+  newFileCollection.current = shownCollection === "mixed" ? batchCollection : shownCollection;
+  const goesTo = (tab: string, collection: UploadCollection | undefined) =>
+    `goes to ${tab}${collection ? ` and ${collection.name}` : ""}`;
+  function chooseCollection(collection: UploadCollection | undefined) {
+    setBatchCollection(collection);
+    library.setCollectionForAll(collection);
+    if (queue?.sourceId === VIDEO_LIBRARY_ID) for (const row of videoRows) queue.updateDraft(row.id, { collection });
+  }
   const rejected: FileRow[] = [
     ...router.rejected.map((name, index) => ({
       key: `rejected-${index}-${name}`,
@@ -489,7 +594,7 @@ export function UploadDialogBody({
       key: `video-${row.id}`,
       name: row.name,
       icon: "video" as const,
-      meta: `Video · ${formatVideoBytes(row.size)} · goes to Videos`,
+      meta: `Video · ${formatVideoBytes(row.size)} · ${goesTo("Videos", draftFor(row).collection)}`,
       error: video.snapshot.states[row.id]?.error,
       selection: { kind: "video" as const, id: row.id },
       onRemove: () => queue?.startCancel(row),
@@ -533,7 +638,7 @@ export function UploadDialogBody({
         key: `library-${item.id}`,
         name: item.file!.name,
         icon: kind.icon,
-        meta: `${kind.label} · ${formatVideoBytes(item.file!.size)} · goes to ${kind.destination}`,
+        meta: `${kind.label} · ${formatVideoBytes(item.file!.size)} · ${goesTo(kind.destination, item.collection)}`,
         error: item.status === "failed" ? (item.error ?? undefined) : undefined,
         selection: { kind: "library" as const, id: item.id },
         onRemove: () => library.removeItem(item.id),
@@ -541,7 +646,10 @@ export function UploadDialogBody({
     }),
     ...finishedItems.map((item) => {
       const kind = libraryFileKind(item.file!);
-      const note = batchRows.find((row) => row.owner === library.owner && row.id === item.id)?.message;
+      const finished = batchRows.find((row) => row.owner === library.owner && row.id === item.id);
+      const note = finished?.placement
+        ? [finished.message, uploadPlacementMessage(finished.placement)].filter(Boolean).join(" ")
+        : finished?.message;
       return {
         key: `finished-${item.id}`,
         name: item.file!.name,
@@ -705,6 +813,14 @@ export function UploadDialogBody({
       </header>
       <div className="upload-dialog-body">
         <div className="upload-dialog-files">
+          <CollectionSelect
+            label="Collection for every file"
+            choice={shownCollection}
+            collections={collections}
+            disabled={working}
+            onChange={chooseCollection}
+          />
+          {openCollection?.note ? <p className="upload-dialog-notice">{openCollection.note}</p> : null}
           <div className="upload-dialog-drop">
             <Icon name="upload" />
             <p>Drop files here or</p>
@@ -803,10 +919,11 @@ export function UploadDialogBody({
         </div>
         <div className="upload-dialog-details">
           {shownVideo && queue ? (
-            <VideoDetails key={shownVideo.id} queue={queue} row={shownVideo} userId={userId} getIdToken={getIdToken} />
+            <VideoDetails key={shownVideo.id} queue={queue} row={shownVideo} collections={collections} />
           ) : selectedLibrary ? (
             <LibraryDetails
               library={library}
+              collections={collections}
               categories={categories}
               canUploadCategory={canUploadCategory}
               canOpenRecycleBin={canOpenRecycleBin}
@@ -1156,22 +1273,96 @@ function BatchDetails({
   );
 }
 
+type CollectionChoices = ReturnType<typeof useUploadCollections> & { open?: UploadCollection };
+
+/** One collection choice, for the whole upload or for one file. */
+function CollectionSelect({
+  label,
+  choice,
+  collections,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  /** "mixed" when the listed files do not all go to the same collection. */
+  choice: UploadCollection | "mixed" | undefined;
+  collections: CollectionChoices;
+  disabled?: boolean;
+  onChange: (collection: UploadCollection | undefined) => void;
+}) {
+  const id = useId();
+  const chosen = choice === "mixed" ? undefined : choice;
+  const options = collections.collections;
+  const unlisted = [collections.open, chosen].filter(
+    (collection, index, all): collection is UploadCollection =>
+      collection !== undefined &&
+      all.findIndex((other) => other?.id === collection.id) === index &&
+      !options.some((listed) => listed.id === collection.id),
+  );
+  return (
+    <div className="upload-dialog-collection">
+      <label htmlFor={id}>{label}</label>
+      <div>
+        <Select
+          id={id}
+          disabled={disabled}
+          value={choice === "mixed" ? "mixed" : (choice?.id ?? "")}
+          onChange={(event) => {
+            const picked = [...unlisted, ...options].find((collection) => collection.id === event.target.value);
+            onChange(picked ? { id: picked.id, name: picked.name } : undefined);
+          }}
+        >
+          {choice === "mixed" ? (
+            <option value="mixed" disabled>
+              Different for each file
+            </option>
+          ) : null}
+          <option value="">None</option>
+          {unlisted.map((collection) => (
+            <option key={collection.id} value={collection.id}>
+              {collection.name}
+            </option>
+          ))}
+          {(["private", "all_staff"] as const).map((scope) => {
+            const inScope = options.filter((collection) => collection.scope === scope);
+            return inScope.length ? (
+              <optgroup key={scope} label={scope === "private" ? "Private collections" : "Shared with all staff"}>
+                {inScope.map((collection) => (
+                  <option key={collection.id} value={collection.id}>
+                    {collection.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
+        </Select>
+        {collections.error || collections.hasMore ? (
+          <Button
+            aria-label={collections.error ? "Retry loading collections" : "Load more collections"}
+            disabled={collections.loading}
+            onClick={collections.loadMore}
+          >
+            {collections.error ? "Retry" : "More"}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function VideoDetails({
   queue,
   row,
-  userId,
-  getIdToken,
+  collections,
 }: {
   queue: VideoTransferQueue;
   row: Transfer;
-  userId: string;
-  getIdToken: () => Promise<string>;
+  collections: CollectionChoices;
 }) {
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot);
   const draft = draftFor(row);
   const assignment = snapshot.assignment;
   const inLibrary = queue.sourceId === VIDEO_LIBRARY_ID;
-  const collections = useVideoUploadCollections(inLibrary && snapshot.ownsQueue, userId, getIdToken);
   const disabled = !snapshot.ownsQueue || snapshot.isClearing;
   return (
     <>
@@ -1214,43 +1405,12 @@ function VideoDetails({
           onChange={(values) => queue.updateDraft(row.id, values)}
         />
         {inLibrary ? (
-          <label>
-            Collection
-            <Select
-              value={draft.collection?.id ?? ""}
-              onChange={(event) => {
-                const picked = collections.collections.find((collection) => collection.id === event.target.value);
-                queue.updateDraft(row.id, { collection: picked ? { id: picked.id, name: picked.name } : undefined });
-              }}
-            >
-              <option value="">{collections.loading ? "Loading collections" : "None"}</option>
-              {draft.collection &&
-              !collections.collections.some((collection) => collection.id === draft.collection?.id) ? (
-                <option value={draft.collection.id}>{draft.collection.name}</option>
-              ) : null}
-              {(["private", "all_staff"] as const).map((scope) => {
-                const options = collections.collections.filter((collection) => collection.scope === scope);
-                return options.length ? (
-                  <optgroup key={scope} label={scope === "private" ? "Private collections" : "Shared with all staff"}>
-                    {options.map((collection) => (
-                      <option key={collection.id} value={collection.id}>
-                        {collection.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null;
-              })}
-            </Select>
-            {collections.error ? (
-              <Button disabled={collections.loading} onClick={collections.loadMore}>
-                Retry loading collections
-              </Button>
-            ) : collections.hasMore ? (
-              <Button disabled={collections.loading} onClick={collections.loadMore}>
-                Load more collections
-              </Button>
-            ) : null}
-          </label>
+          <CollectionSelect
+            label="Collection"
+            choice={draft.collection}
+            collections={collections}
+            onChange={(collection) => queue.updateDraft(row.id, { collection })}
+          />
         ) : null}
         <div className="is-wide">
           <MediaUploadTagInput
@@ -1290,11 +1450,13 @@ function VideoDetails({
 
 function LibraryDetails({
   library,
+  collections,
   categories,
   canUploadCategory,
   canOpenRecycleBin,
 }: {
   library: MediaUploadQueue;
+  collections: CollectionChoices;
   categories: readonly MediaCategoryDefinition[];
   canUploadCategory: (category: string) => boolean;
   canOpenRecycleBin: boolean;
@@ -1385,6 +1547,12 @@ function LibraryDetails({
             ))}
           </Select>
         </label>
+        <CollectionSelect
+          label="Collection"
+          choice={current.collection}
+          collections={collections}
+          onChange={(collection) => update({ collection })}
+        />
         {active.length > 1 ? (
           <fieldset className="upload-dialog-categories">
             <legend>Also file under</legend>

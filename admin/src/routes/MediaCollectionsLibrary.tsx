@@ -1,6 +1,6 @@
 import { CopyMediaLink } from "../components/media/CopyMediaLink";
 import { mediaPermalink, unavailableMediaMessage } from "../lib/media-permalink";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useBeforeUnload, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { CollectionColorField } from "../components/CollectionColorField";
@@ -45,6 +45,10 @@ import { encodeCollectionsMediaLocation, parseCollectionsMediaLocation } from ".
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { SavedMediaView } from "../lib/saved-media-views";
+import { DropOverlay } from "../components/media/DropOverlay";
+import { canUploadMedia } from "../lib/access";
+import { collectionAdditions, subscribeCollectionAdditions } from "../lib/upload-collections";
+import { routeChosenFiles } from "../lib/upload-router";
 import { MediaCollectionItems } from "./MediaCollectionItems";
 import { mediaFullViewerKey } from "../components/media/MediaFullViewer";
 import "./MediaCollectionsLibrary.css";
@@ -58,6 +62,23 @@ type DetailState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; page: MediaCollectionItemPage; pages: number };
+
+/** Puts items that uploads added in front of the loaded pages, which keep their place. */
+function withAddedItems(state: DetailState, page: MediaCollectionItemPage): DetailState {
+  if (state.status !== "ready" || state.page.collection.id !== page.collection.id) return state;
+  const shown = new Set(state.page.items.map((item) => mediaCollectionRefKey(item.ref)));
+  const added = page.items.filter((item) => !shown.has(mediaCollectionRefKey(item.ref)));
+  const shownSubclips = new Set(state.page.subclips?.map((item) => mediaCollectionRefKey(item.ref)));
+  const meetsShown =
+    added.length < page.items.length ||
+    page.subclips?.some((item) => shownSubclips.has(mediaCollectionRefKey(item.ref)));
+  // With nothing shown in the new first page, items between the two could be missing.
+  if (page.hasMore && !meetsShown) return { ...state, page, pages: 1 };
+  return {
+    ...state,
+    page: { ...state.page, collection: page.collection, items: [...added, ...state.page.items] },
+  };
+}
 
 const collectionPinStore = { load: loadMediaCollectionPins, save: saveMediaCollectionPin };
 
@@ -384,6 +405,7 @@ export function MediaCollectionsLibrary({
       return;
     }
     const current = ++generation.current;
+    shownAdditions.current = collectionAdditions(collectionId);
     setDetailLoadingMore(false);
     setDetailState({ status: "loading" });
     void listMediaCollectionItemsFromSession(collectionId, undefined, current, false);
@@ -391,6 +413,38 @@ export function MediaCollectionsLibrary({
       generation.current++;
     };
   }, [collectionId, detailAttempt, getIdToken, userId]);
+
+  // Uploads that finish while this page is open show here without a reload.
+  const additions = useSyncExternalStore(subscribeCollectionAdditions, () =>
+    collectionId ? collectionAdditions(collectionId) : 0,
+  );
+  const shownAdditions = useRef(additions);
+  const [addingItems, setAddingItems] = useState(false);
+  const detailReady = detailState.status === "ready";
+  const removing = useRef(false);
+  removing.current = Boolean(removePending);
+  useEffect(() => {
+    if (!collectionId || !detailReady || addingItems || removePending || shownAdditions.current === additions) return;
+    shownAdditions.current = additions;
+    const current = generation.current;
+    setAddingItems(true);
+    void (async () => {
+      try {
+        const page = await listMediaCollectionItems(await getIdToken(), { collectionId, limit: 30 });
+        if (generation.current !== current) return;
+        const shown = detailStateRef.current;
+        const shownVersion = shown.status === "ready" ? shown.page.collection.membershipVersion : 0;
+        // A removal that ran during this read makes the answer old: it can still list the removed item. Read again.
+        if (removing.current || page.collection.membershipVersion < shownVersion) shownAdditions.current = -1;
+        else setDetailState((previous) => withAddedItems(previous, page));
+      } catch {
+        if (generation.current === current)
+          setDetailMoreError("New uploads are in this collection, but they could not be shown. Reload the page.");
+      } finally {
+        setAddingItems(false);
+      }
+    })();
+  }, [additions, addingItems, collectionId, detailReady, getIdToken, removePending]);
 
   async function listMediaCollectionItemsFromSession(
     id: string,
@@ -923,7 +977,7 @@ export function MediaCollectionsLibrary({
     const canOrganize = Boolean(collection?.canEdit && collection.lifecycle === "active");
     const ownerOnly = collection?.scope === "private" && !collection.shared;
     const hasItems = Boolean(detail?.items.length || detail?.subclips?.length);
-    return (
+    const page = (
       <section className="media-collections-library" aria-labelledby="media-collection-title">
         {blocker.state === "blocked" && !mutationPending && !viewerOpen ? (
           <LeaveGuardDialog
@@ -1196,6 +1250,16 @@ export function MediaCollectionsLibrary({
           </>
         ) : null}
       </section>
+    );
+    return (
+      <DropOverlay
+        canUpload={canUploadMedia(principal) && Boolean(collection) && !viewerOpen}
+        // Without the right to add here, the upload window says why the files do not go to this collection.
+        destination={canOrganize && collection ? collection.name : "the media library"}
+        onFiles={(files) => routeChosenFiles(files, { collectionId })}
+      >
+        {page}
+      </DropOverlay>
     );
   }
 

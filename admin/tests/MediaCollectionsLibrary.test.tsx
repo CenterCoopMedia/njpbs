@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { HttpError } from "../src/lib/functions";
 import { MediaCollectionsLibrary } from "../src/routes/MediaCollectionsLibrary";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
+import { noteCollectionAddition } from "../src/lib/upload-collections";
 import { resolveCollectionAssetOverrides } from "../src/routes/MediaCollectionItems";
 import type { MediaAssetSummary } from "../src/lib/functions";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
@@ -903,4 +904,64 @@ it.each([403, 404])("hides collection details when its link is unavailable (%s)"
   expect(await screen.findByText("This file is unavailable or you do not have access to it.")).toBeInTheDocument();
   expect(screen.queryByText("Private collection name")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+});
+
+describe("uploads that finish while the collection is open", () => {
+  const record = (id: string, name: string) => ({
+    ref: { backend: "r2" as const, id },
+    addedAt: "2026-12-20T12:00:00Z",
+    available: true as const,
+    asset: imageAsset(id, name),
+  });
+
+  it("shows the new item in front of the loaded items without a reload", async () => {
+    const first = { ...detail(), items: [record("shore", "Shore")], nextCursor: "page-2", hasMore: true };
+    mocks.listItems.mockResolvedValueOnce(first);
+    renderLibrary(`/media/collections/${collectionId}`);
+    expect(await screen.findByText("Shore")).toBeVisible();
+
+    mocks.listItems.mockResolvedValueOnce({
+      ...first,
+      collection: { ...first.collection, membershipVersion: 4, itemCount: 2 },
+      items: [record("debate", "Debate"), record("shore", "Shore")],
+    });
+    act(() => noteCollectionAddition(collectionId));
+    expect(await screen.findByText("Debate")).toBeVisible();
+    expect(screen.getByText("Shore")).toBeVisible();
+    expect(screen.getByText("2 items")).toBeVisible();
+  });
+
+  it("does not bring back an item that staff removed while the new items were read", async () => {
+    const first = { ...detail(), items: [record("shore", "Shore"), record("pier", "Pier")] };
+    mocks.listItems.mockResolvedValueOnce(first);
+    renderLibrary(`/media/collections/${collectionId}`);
+    expect(await screen.findByText("Pier")).toBeVisible();
+
+    const answer = (membershipVersion: number, items: typeof first.items) => ({
+      ...first, collection: { ...first.collection, membershipVersion }, items,
+    });
+    mocks.listItems
+      .mockResolvedValueOnce(answer(2, [record("old", "Removed"), ...first.items]))
+      .mockResolvedValueOnce(answer(5, [record("debate", "Debate"), ...first.items]));
+    act(() => noteCollectionAddition(collectionId));
+    expect(await screen.findByText("Debate")).toBeVisible();
+    expect(screen.queryByText("Removed")).toBeNull();
+  });
+
+  it("keeps loaded subclip pages when only the new file is an item of the first page", async () => {
+    const subclip = (id: string) => ({
+      ref: { backend: "subclip" as const, id }, addedAt: "2026-12-19T12:00:00Z", available: false as const,
+    });
+    const first = { ...detail(), items: [], subclips: [subclip("one")], nextCursor: "page-2", hasMore: true };
+    mocks.listItems
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ ...first, items: [record("pier", "Pier")], subclips: [], nextCursor: null, hasMore: false })
+      .mockResolvedValueOnce({ ...first, items: [record("debate", "Debate")] });
+    renderLibrary(`/media/collections/${collectionId}`);
+    fireEvent.click(await screen.findByRole("button", { name: /Load more/ }));
+    expect(await screen.findByText("Pier")).toBeVisible();
+    act(() => noteCollectionAddition(collectionId));
+    expect(await screen.findByText("Debate")).toBeVisible();
+    expect(screen.getByText("Pier")).toBeVisible();
+  });
 });
