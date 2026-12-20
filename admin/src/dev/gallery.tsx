@@ -302,7 +302,7 @@ import {
 } from "./gallery-media-transport";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { SourceMediaLibrary } from "../routes/SourceMediaLibrary";
-import { cmsListMedia } from "../lib/functions";
+import { cmsDeleteMedia, cmsListMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
 import "../routes/VoiceoverLibraryRoute.css";
 import { ActivitySurface } from "../routes/ActivityRoute";
@@ -2914,7 +2914,7 @@ function AudioLibraryGallery() {
         {
           path: "/media/voiceovers",
           element: (
-            <>
+            <SuccessNoticeProvider routeKey="gallery-audio">
               <GalleryUploadDialogHost principal={editor} userId="gallery-audio" />
               <MediaLibrarySurface
                 audioLibrary
@@ -2930,9 +2930,9 @@ function AudioLibraryGallery() {
                 }
                 loadCorpus={async () => ({ success: true, records: [], nextCursor: null })}
                 saveMetadata={saveGalleryMedia}
-                deleteMedia={deleteGalleryMedia}
+                deleteMedia={async (asset) => cmsDeleteMedia(await getIdToken(), asset)}
               />
-            </>
+            </SuccessNoticeProvider>
           ),
         },
       ],

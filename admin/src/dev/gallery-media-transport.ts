@@ -422,6 +422,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
     const binEmpty = new URLSearchParams(window.location.search).has("binEmpty");
     const binnedMedia = binEmpty ? [] : galleryBinnedMedia();
     const binnedVideos = binEmpty ? [] : galleryBinnedVideos();
+    const deletedAudio = new Map<string, { asset: MediaAssetSummary; index: number }>();
     const fixtureFetch: typeof window.fetch = async (input, init) => {
       const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const url = new URL(rawUrl, window.location.href);
@@ -512,6 +513,26 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         };
         audioRecords.push(uploaded);
         return galleryJsonResponse({ success: true, asset: uploaded }, 201);
+      }
+      // A library delete moves the audio row to the bin; its Undo puts it back in place.
+      if (endpoint === "cmsUpdateMediaMetadata" && request.action === "delete") {
+        const index = audioRecords.findIndex((asset) => asset.id === request.assetId);
+        if (index < 0) return galleryJsonResponse({ error: "This media asset changed since you opened it." }, 412);
+        const [asset] = audioRecords.splice(index, 1);
+        deletedAudio.set(asset.id, { asset, index });
+        binnedMedia.push({
+          ...asset,
+          lifecycle: "tombstoned",
+          tombstonedAt: "2026-08-20T19:00:00.000Z",
+          purgeAfter: null,
+          tombstonedByName: "Ed",
+        });
+        return galleryJsonResponse({
+          success: true,
+          changed: true,
+          deleted: true,
+          asset: { id: asset.id, lifecycle: "tombstoned", version: 2, etag: `"media.${asset.id}.2"` },
+        });
       }
       if (endpoint === "cmsListMediaFavorites") {
         const refs = Array.isArray(request.refs) ? request.refs : [];
@@ -714,6 +735,11 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         const index = binnedMedia.findIndex((asset) => asset.id === request.assetId);
         if (index < 0) return galleryJsonResponse({ error: "This media asset changed since you opened it." }, 412);
         binnedMedia.splice(index, 1);
+        const deleted = deletedAudio.get(String(request.assetId));
+        if (deleted) {
+          deletedAudio.delete(deleted.asset.id);
+          audioRecords.splice(deleted.index, 0, deleted.asset);
+        }
         return galleryJsonResponse({
           success: true,
           changed: true,
