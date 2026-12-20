@@ -10,6 +10,14 @@ import {
 } from "../src/lib/saved-media-views";
 
 describe("saved media views", () => {
+  it("keeps Rights in a new video view and resets it once in a view from the old default", () => {
+    const display = { ...DEFAULT_VIDEO_MEDIA_DISPLAY, fields: { ...DEFAULT_VIDEO_MEDIA_DISPLAY.fields, rights: true } };
+    const view = createSavedMediaView("rights", "Rights", "video:archive", "", display);
+    const old = { ...view, id: "old", display: { ...display, rightsOffByDefault: undefined } };
+    const stored = JSON.parse(JSON.stringify([view, old]));
+    expect(parseSavedMediaViews(stored).map((item) => (item.display as typeof display).fields.rights)).toEqual([true, false]);
+  });
+
   it("canonicalizes each surface query without transient route state", () => {
     expect(
       createSavedMediaView(

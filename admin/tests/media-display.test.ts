@@ -120,6 +120,7 @@ describe("media display preferences", () => {
       [MEDIA_DISPLAY_STORAGE_KEY]: JSON.stringify({ ...DEFAULT_MEDIA_DISPLAY, layout: "list" }),
       [VIDEO_MEDIA_DISPLAY_STORAGE_KEY]: JSON.stringify({
         ...DEFAULT_VIDEO_MEDIA_DISPLAY,
+        rightsOffByDefault: undefined,
         pageSize: 47,
         fields: { duration: false, rights: true, uploader: true, category: true, future: true },
       }),
@@ -141,6 +142,7 @@ describe("media display preferences", () => {
     const store = memoryStore({
       [VIDEO_MEDIA_DISPLAY_STORAGE_KEY]: JSON.stringify({
         ...DEFAULT_VIDEO_MEDIA_DISPLAY,
+        rightsOffByDefault: undefined,
         layout: "list",
         fields: { ...DEFAULT_VIDEO_MEDIA_DISPLAY.fields, rights: true },
       }),

@@ -33,6 +33,11 @@ export interface VideoMediaDisplayPreferences {
   density: MediaDensity;
   fields: Record<VideoMediaCardField, boolean>;
   pageSize: VideoMediaPageSize;
+  /**
+   * Rights was on by default until December 2026, and every save stores all fields. So a stored Rights
+   * value without this marker cannot be told from the old default, and reads as off. Saved views use it too.
+   */
+  rightsOffByDefault: true;
 }
 
 export type MediaDisplayPreferencesFor<Surface extends MediaDisplaySurface> = Surface extends "video"
@@ -89,6 +94,7 @@ export const DEFAULT_VIDEO_MEDIA_DISPLAY: VideoMediaDisplayPreferences = Object.
     uploader: false,
   }),
   pageSize: 24,
+  rightsOffByDefault: true,
 }) as VideoMediaDisplayPreferences;
 
 const LAYOUTS = new Set<MediaLayout>(["grid", "list"]);
@@ -128,8 +134,6 @@ export function readMediaDisplay<Surface extends MediaDisplaySurface>(
   if (plainObject(stored.fields)) {
     for (const field of fieldOrder) {
       const value = stored.fields[field];
-      // Saving any display change stores every field, and Rights was on by default until December 2026.
-      // So a stored Rights value counts as a choice only when it was saved after the default changed.
       if (surface === "video" && field === "rights" && stored.rightsOffByDefault !== true) continue;
       if (typeof value === "boolean") fields[field] = value;
     }
@@ -145,7 +149,9 @@ export function readMediaDisplay<Surface extends MediaDisplaySurface>(
     fields,
   };
   return (
-    surface === "video" ? { ...preferences, pageSize: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize } : preferences
+    surface === "video"
+      ? { ...preferences, pageSize: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize, rightsOffByDefault: true }
+      : preferences
   ) as MediaDisplayPreferencesFor<Surface>;
 }
 
@@ -156,8 +162,7 @@ export function writeMediaDisplay<Surface extends MediaDisplaySurface>(
 ): void {
   try {
     // Video page size belongs to the URL, so browser preferences keep only visual choices.
-    const stored =
-      surface === "video" ? { ...preferences, pageSize: undefined, rightsOffByDefault: true } : preferences;
+    const stored = surface === "video" ? { ...preferences, pageSize: undefined } : preferences;
     store?.setItem(mediaDisplayStorageKey(surface), JSON.stringify(stored));
   } catch {
     // Private windows and full storage keep the choice for this visit only.
