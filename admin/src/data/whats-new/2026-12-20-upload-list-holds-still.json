@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "fixed",
+  "title": "The upload list holds still while it opens",
+  "body": "When you upload from an open collection, each file now names its collection as soon as the window opens. The list no longer moves down a moment later.",
+  "prs": []
+}

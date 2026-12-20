@@ -77,7 +77,10 @@ test("the specimen list matches the gallery registry", async ({ page }) => {
   expect(Object.keys(baseline).filter((id) => !registry.includes(id)), "Remove baselines for retired specimens").toEqual([]);
 });
 
-type ShiftEntry = { startTime: number; value: number; hadRecentInput: boolean };
+type ShiftEntry = { startTime: number; value: number; hadRecentInput: boolean; moved: string[] };
+type ShiftRecord = Omit<ShiftEntry, "moved"> & {
+  sources: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[];
+};
 
 declare global {
   interface Window {
@@ -108,9 +111,17 @@ for (const id of ids) {
       await page.addInitScript(() => {
         const state = { entries: [] as ShiftEntry[], last: performance.now() };
         window.__boardwalkLayoutShift = state;
+        const name = (node: Node | null) => {
+          const element = node instanceof Element ? node : node?.parentElement;
+          if (!element) return "removed element";
+          const classes = [...element.classList].map((item) => `.${item}`).join("");
+          return `${element.localName}${classes} "${(node?.textContent ?? "").trim().slice(0, 40)}"`;
+        };
+        const box = ({ x, y, width, height }: DOMRectReadOnly) => `${x},${y} ${width}x${height}`;
         new PerformanceObserver((list) => {
-          for (const { startTime, value, hadRecentInput } of list.getEntries() as unknown as ShiftEntry[]) {
-            state.entries.push({ startTime, value, hadRecentInput });
+          for (const { startTime, value, hadRecentInput, sources } of list.getEntries() as unknown as ShiftRecord[]) {
+            const moved = sources.map((source) => `${name(source.node)} from ${box(source.previousRect)} to ${box(source.currentRect)}`);
+            state.entries.push({ startTime, value, hadRecentInput, moved });
             state.last = performance.now();
           }
         }).observe({ type: "layout-shift", buffered: true });
@@ -131,7 +142,7 @@ for (const id of ids) {
       await settle(page, net);
       const load = await score(page, 0);
 
-      let click: number | null = null;
+      let click: Score | null = null;
       let clicked: string | null = null;
       const target = await mainClick(page, id);
       if (target) {
@@ -143,17 +154,17 @@ for (const id of ids) {
         click = await score(page, clickStart);
       }
 
-      const result: ShiftResult = { id, width, load: round(load), click: click === null ? null : round(click), clicked };
+      const result: ShiftResult = { id, width, load: round(load.cls), click: click === null ? null : round(click.cls), clicked };
       mkdirSync(testInfo.project.outputDir, { recursive: true });
       writeFileSync(`${testInfo.project.outputDir}/${id}@${width}.json`, `${JSON.stringify(result)}\n`);
       testInfo.annotations.push({ type: "layout-shift", description: JSON.stringify(result) });
 
       const limit = baseline[id]?.[width];
-      expect.soft(result.load, "CLS on load").toBeLessThanOrEqual(limit?.load ?? 0);
-      if (result.click === null) {
+      expect.soft(result.load, `CLS on load${load.moved}`).toBeLessThanOrEqual(limit?.load ?? 0);
+      if (click === null || result.click === null) {
         expect(limit?.click ?? null, "The specimen lost its recorded click target").toBeNull();
       } else {
-        expect.soft(result.click, `CLS after clicking ${clicked}`).toBeLessThanOrEqual(limit?.click ?? 0);
+        expect.soft(result.click, `CLS after clicking ${clicked}${click.moved}`).toBeLessThanOrEqual(limit?.click ?? 0);
       }
     });
   }
@@ -162,15 +173,19 @@ for (const id of ids) {
 // Compare and report CLS to the nearest hundredth, the precision of the 0.00 target.
 const round = (value: number) => Math.round(value * 100) / 100;
 
-async function score(page: Page, phaseStart: number): Promise<number> {
+/** The phase's CLS, and a line for each element that moved, for the failure message. */
+type Score = { cls: number; moved: string };
+
+async function score(page: Page, phaseStart: number): Promise<Score> {
   const entries = await page.evaluate(() => window.__boardwalkLayoutShift.entries);
   let first = -Infinity;
   let previous = -Infinity;
   let sum = 0;
   let max = 0;
+  let lines = "";
   // CLS is the largest session window: less than one second between shifts
   // and less than five seconds from the start. Chrome excludes recent input.
-  for (const { startTime, value, hadRecentInput } of entries) {
+  for (const { startTime, value, hadRecentInput, moved } of entries) {
     if (hadRecentInput || startTime < phaseStart) continue;
     if (startTime - previous >= 1_000 || startTime - first >= 5_000) {
       first = startTime;
@@ -179,8 +194,9 @@ async function score(page: Page, phaseStart: number): Promise<number> {
     previous = startTime;
     sum += value;
     max = Math.max(max, sum);
+    for (const element of moved) lines += `\n  ${Math.round(startTime)} ms, ${value.toFixed(4)}: ${element}`;
   }
-  return max;
+  return { cls: max, moved: lines };
 }
 
 async function settle(page: Page, net: { open: number; last: number }): Promise<void> {
