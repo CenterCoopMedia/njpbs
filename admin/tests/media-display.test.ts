@@ -120,6 +120,7 @@ describe("media display preferences", () => {
       [MEDIA_DISPLAY_STORAGE_KEY]: JSON.stringify({ ...DEFAULT_MEDIA_DISPLAY, layout: "list" }),
       [VIDEO_MEDIA_DISPLAY_STORAGE_KEY]: JSON.stringify({
         ...DEFAULT_VIDEO_MEDIA_DISPLAY,
+        rightsOffByDefault: undefined,
         pageSize: 47,
         fields: { duration: false, rights: true, uploader: true, category: true, future: true },
       }),
@@ -135,6 +136,22 @@ describe("media display preferences", () => {
     writeMediaDisplay("video", store, { ...DEFAULT_VIDEO_MEDIA_DISPLAY, pageSize: 96 });
     expect(JSON.parse(store.data.get(VIDEO_MEDIA_DISPLAY_STORAGE_KEY) ?? "{}")).not.toHaveProperty("pageSize");
     expect(JSON.parse(store.data.get(MEDIA_DISPLAY_STORAGE_KEY) ?? "{}").layout).toBe("list");
+  });
+
+  it("keeps Rights off until staff turn it on, also for displays saved while it was on by default", () => {
+    const store = memoryStore({
+      [VIDEO_MEDIA_DISPLAY_STORAGE_KEY]: JSON.stringify({
+        ...DEFAULT_VIDEO_MEDIA_DISPLAY,
+        rightsOffByDefault: undefined,
+        layout: "list",
+        fields: { ...DEFAULT_VIDEO_MEDIA_DISPLAY.fields, rights: true },
+      }),
+    });
+    const saved = readMediaDisplay("video", store);
+    expect(saved).toMatchObject({ layout: "list", fields: { rights: false } });
+
+    writeMediaDisplay("video", store, { ...saved, fields: { ...saved.fields, rights: true } });
+    expect(readMediaDisplay("video", store).fields.rights).toBe(true);
   });
 
   it("falls back without throwing when video storage is blocked", () => {

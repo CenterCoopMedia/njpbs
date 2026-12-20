@@ -1,4 +1,4 @@
-import { originalStatusLabel } from "../../lib/video-original";
+import { originalBadgeLabel } from "../../lib/video-original";
 import { mediaTileDownload } from "../../lib/media-download";
 import { useId, type HTMLAttributes, type ReactNode } from "react";
 import type { MediaAssetSummary } from "../../lib/functions";
@@ -146,7 +146,12 @@ function videoCardFactEntries(
 /** The open control's name: the item name plus its status words. */
 export type MediaTileLabelInput =
   | { surface: "images"; asset: MediaAssetSummary; favorite: boolean | undefined }
-  | { surface: "video"; asset: SourceMediaAssetSummary; favorite: boolean | undefined };
+  | {
+      surface: "video";
+      asset: SourceMediaAssetSummary;
+      favorite: boolean | undefined;
+      fields?: Record<VideoMediaCardField, boolean>;
+    };
 
 export function mediaTileOpenLabel(props: MediaTileLabelInput): string {
   const favorite = props.favorite ? ", favorite" : "";
@@ -155,7 +160,8 @@ export function mediaTileOpenLabel(props: MediaTileLabelInput): string {
     return `${asset.name}, ${asset.kind === "document" ? "PDF" : asset.kind === "audio" ? "audio" : "image"}, ${formatMediaBytes(asset.sizeBytes)}${favorite}`;
   }
   const duration = videoDuration(props.asset);
-  const review = props.asset.rightsStatus === "pending" ? ", needs review" : "";
+  const { rights } = props.fields ?? DEFAULT_VIDEO_MEDIA_DISPLAY.fields;
+  const review = rights && props.asset.rightsStatus === "pending" ? ", needs review" : "";
   return `${props.asset.name}, video${duration ? `, ${duration}` : ""}${review}${favorite}`;
 }
 
@@ -288,6 +294,7 @@ export function MediaTile(props: MediaTileProps) {
     kind = "video";
     thumbnail = props.thumbnail;
     const status = viewingCopyStatus(video);
+    const original = originalBadgeLabel(video.original);
     const duration = videoDuration(video);
     const webCopy =
       video.viewingCopy?.state === "ready" && video.viewingCopy.sizeBytes
@@ -302,7 +309,7 @@ export function MediaTile(props: MediaTileProps) {
       <>
         <span className="media-tile-status">
           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-          <StatusBadge tone="neutral">{originalStatusLabel(video.original)}</StatusBadge>
+          {original ? <StatusBadge tone="neutral">{original}</StatusBadge> : null}
           {status.detail ? <span>{status.detail}</span> : null}
         </span>
         {metaFacts.length > 0 ? (

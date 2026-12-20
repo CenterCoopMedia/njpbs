@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { join } from "node:path";
 
 for (const width of [390, 1280]) {
-  test(`lead video chooser shows one rights badge and a grey unusable video at ${width}px`, async ({ page }) => {
+  test(`lead video chooser shows no rights badge and a grey unusable video at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.route("**/cmsListSourceMedia", route => route.fulfill({ json: {
       success: true, records: [
@@ -17,7 +17,8 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "Choose a different video", exact: true }).click();
     const chooser = page.getByRole("dialog", { name: "Choose lead media", exact: true });
     const pending = chooser.locator(".media-tile", { hasText: "Rights pending" });
-    await expect(pending.getByText("Needs review", { exact: true })).toHaveCount(1);
+    await expect(pending).toBeVisible();
+    await expect(pending.getByText("Needs review", { exact: true })).toHaveCount(0);
     const processing = chooser.locator(".media-tile", { hasText: "Still processing" });
     await expect(processing).toHaveAttribute("data-unavailable", "");
     await expect(processing.getByText(/Web copy still processing/).first()).toBeVisible();

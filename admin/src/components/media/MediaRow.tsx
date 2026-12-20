@@ -1,4 +1,4 @@
-import { originalStatusLabel } from "../../lib/video-original";
+import { originalBadgeLabel } from "../../lib/video-original";
 import { mediaTileDownload } from "../../lib/media-download";
 import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from "react";
 import type { MediaAssetSummary, MediaSortDirection, MediaSortField } from "../../lib/functions";
@@ -452,11 +452,14 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
   let openLabel: string;
   let rowStyle: RowColumnStyle;
   let kind: string;
+  let original: string | null = null;
+  const mixed = props.surface === "video" && Boolean(props.mixedFields);
   if (props.surface === "video") {
     cells = props.mixedFields ? mixedVideoCells(props.asset, props.mixedFields) : videoCells(props.asset, props.fields);
     thumbnail = props.thumbnail;
     hoverFacts = videoHoverFacts(props.asset);
-    openLabel = mediaTileOpenLabel({ surface: "video", asset: props.asset, favorite });
+    openLabel = mediaTileOpenLabel({ surface: "video", asset: props.asset, favorite, fields: props.fields });
+    original = originalBadgeLabel(props.asset.original);
     rowStyle = props.mixedFields ? mediaRowColumnStyle(props.mixedFields) : videoRowColumnStyle(props.fields);
     kind = "video";
   } else {
@@ -574,9 +577,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
             {name}
           </button>
         </HoverCard>
-        {props.surface === "video" && props.mixedFields ? (
-          <StatusBadge tone="neutral">{originalStatusLabel(props.asset.original)}</StatusBadge>
-        ) : null}
+        {original && mixed ? <StatusBadge tone="neutral">{original}</StatusBadge> : null}
         {sub ||
         favorite ||
         videoStatus ||
@@ -588,9 +589,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
             {videoStatus ? (
               <span className="media-row-sub-status">
                 <StatusBadge tone={videoStatus.tone}>{videoStatus.label}</StatusBadge>
-                {props.surface === "video" && !props.mixedFields ? (
-                  <StatusBadge tone="neutral">{originalStatusLabel(props.asset.original)}</StatusBadge>
-                ) : null}
+                {original && !mixed ? <StatusBadge tone="neutral">{original}</StatusBadge> : null}
                 {videoStatus.detail ? ` ${videoStatus.detail}` : null}
               </span>
             ) : null}

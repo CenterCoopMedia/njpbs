@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useVideoOriginalStatus, VideoOriginalNotices, VideoOriginalStatus as OriginalControls } from "../src/components/media/VideoOriginalStatus";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
+import { originalBadgeLabel, type OriginalAvailability } from "../src/lib/video-original";
 const asset: SourceMediaAssetSummary = { id: "video-1", sourceId: "video-library", name: "News master", originalName: "news.mxf",
   description: null, mimeType: "application/mxf", kind: "video", sizeBytes: 1000, preview: "download_only",
   license: null, credit: null, tags: [], rightsStatus: "complete", version: 1, fileVersion: "version-a", createdAt: null, updatedAt: null };
@@ -28,6 +29,11 @@ it.each([
   } else {
     expect(screen.queryByText(/Available until/)).not.toBeInTheDocument();
   }
+});
+it("gives cards and rows a badge only when staff may have to wait for the original", () => {
+  const badge = (state: string) => originalBadgeLabel(original(state) as OriginalAvailability);
+  expect([undefined, "available", "archived", "restoring", "restored"].map((state) => state ? badge(state) : originalBadgeLabel()))
+    .toEqual([null, null, "Original archived", "Original restoring", "Original restored"]);
 });
 it("offers restore with the Standard wait and changes to restoring after acceptance", async () => {
   const payloads: unknown[] = [];

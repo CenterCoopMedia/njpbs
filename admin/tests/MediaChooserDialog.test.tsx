@@ -86,7 +86,7 @@ describe("choosing a video", () => {
     const onChoose = vi.fn();
     render(chooser({ onChoose }));
 
-    fireEvent.click(await card(/^Pending clip, video, 1:05, needs review/));
+    fireEvent.click(await card(/^Pending clip, video, 1:05$/));
     fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
     expect(onChoose).toHaveBeenCalledWith({ type: "video", asset: pending });
     expect(listBodies(fetchMock)[0]).toMatchObject({ sourceId: "video-library" });
