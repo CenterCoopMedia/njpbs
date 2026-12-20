@@ -90,7 +90,7 @@ async function rankedSourceAssets(firestore, source, request, documentIdField, a
  */
 async function rankedVideoPage(
   firestore,
-  { token, binding, limit, sources, rank, request, accept = () => true, canContinue = () => true },
+  { token, binding, limit, sources, rank, request = null, accept = () => true, canContinue = () => true },
 ) {
   let ids;
   let offset = 0;
