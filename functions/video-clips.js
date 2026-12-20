@@ -28,6 +28,7 @@ const { PREVIEW_JOBS, pendingPreview, renditionState } = require("./lib/video-pr
 const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const { previewProcessorConfig } = require("./video-previews");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
+const { cloudClientConfig } = require("./lib/cloud-client-limits");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { executionName, executionArn } = require("./lib/video-preview-processor");
 const {
@@ -457,14 +458,16 @@ async function clipRead(config, source, job, now = Date.now(), deps = {}) {
   });
   const client =
     deps.client ??
-    new S3Client({
-      region: config.region,
-      credentials: createAwsRoleCredentialProvider({
-        roleArn: source.roleArn,
-        audience: config.audience,
+    new S3Client(
+      cloudClientConfig({
         region: config.region,
+        credentials: createAwsRoleCredentialProvider({
+          roleArn: source.roleArn,
+          audience: config.audience,
+          region: config.region,
+        }),
       }),
-    });
+    );
   const target = {
     Bucket: config.renditionBucket,
     Key: output.objectKey,
@@ -764,14 +767,16 @@ async function processClipTick({
   if (snapshots.docs.length === 0) return;
   const aws =
     client ??
-    new SFNClient({
-      region: config.region,
-      credentials: createAwsRoleCredentialProvider({
-        roleArn: config.controlRoleArn,
-        audience: config.audience,
+    new SFNClient(
+      cloudClientConfig({
         region: config.region,
+        credentials: createAwsRoleCredentialProvider({
+          roleArn: config.controlRoleArn,
+          audience: config.audience,
+          region: config.region,
+        }),
       }),
-    });
+    );
   const originalStorage = createOriginalStorage(config, { client: originalClient });
   // Stop leasing well inside the 240-second timeout; the next tick resumes after the last visited job.
   const deadline = now() + 180000;

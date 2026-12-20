@@ -3,6 +3,7 @@
 const { GetObjectCommand, HeadObjectCommand, S3Client } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const { parseSourceMediaRendition } = require("./source-media-rendition");
 
 const { assertOriginalReadable, mapOriginalStorageError, stateFromHead } = require("./source-original-state");
@@ -147,7 +148,7 @@ function sourceClientFactory(config, deps) {
       audience: config.audience,
       region: config.region,
     });
-    const client = new S3ClientCtor({ region: config.region, credentials });
+    const client = new S3ClientCtor(cloudClientConfig({ region: config.region, credentials }));
     clients.set(source.roleArn, client);
     return client;
   };

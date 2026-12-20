@@ -3,6 +3,7 @@
 // RBAC resolves from users/{uid}; server-only activation enables accessTier precedence.
 
 const { admin, db } = require("./firebase");
+const { withinLimit } = require("./cloud-client-limits");
 const { principalFromUserDoc, registeredPrincipalFromUserDoc, administrativeRoleFromUserDoc } = require("./principal");
 const { userDocUsesAccessTier } = require("./access-tier-activation");
 const { isAccessTier } = require("./rbac");
@@ -48,6 +49,9 @@ const TOKEN_CACHE_TTL_MS = 5000;
 const TOKEN_CACHE_MAX_ENTRIES = 256;
 const verifiedTokenCache = new Map();
 const inflightVerifications = new Map();
+// Requests with the same token share one verification. The SDK reads Google's
+// public keys with no limit. Its other reads stop at 25 s, so this ends only a hang.
+const VERIFICATION_LIMIT_MS = 30_000;
 
 function resetAuthTokenCache() {
   verifiedTokenCache.clear();
@@ -82,9 +86,11 @@ function verifyIdTokenCached(token, checkRevoked) {
   if (cached) return Promise.resolve(cached);
   const pending = inflightVerifications.get(token);
   if (pending) return pending;
-  const request = admin
-    .auth()
-    .verifyIdToken(token, true)
+  const request = withinLimit(
+    admin.auth().verifyIdToken(token, true),
+    VERIFICATION_LIMIT_MS,
+    "Sign-in verification did not finish",
+  )
     .then((decoded) => {
       rememberDecodedToken(token, decoded);
       return decoded;

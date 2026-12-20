@@ -3,6 +3,7 @@
 const { SFNClient, StartExecutionCommand, DescribeExecutionCommand } = require("@aws-sdk/client-sfn");
 const { isDeepStrictEqual } = require("node:util");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const { renditionState } = require("./video-preview-job");
 const { createOriginalStorage } = require("./source-originals");
 const { assertOriginalReadable } = require("./source-original-state");
@@ -41,14 +42,16 @@ function samePreviewExecution(job, execution, workflowArn) {
 function createVideoPreviewProcessor(config, deps = {}) {
   const client =
     deps.client ??
-    new SFNClient({
-      region: config.region,
-      credentials: createAwsRoleCredentialProvider({
-        roleArn: config.controlRoleArn,
-        audience: config.audience,
+    new SFNClient(
+      cloudClientConfig({
         region: config.region,
+        credentials: createAwsRoleCredentialProvider({
+          roleArn: config.controlRoleArn,
+          audience: config.audience,
+          region: config.region,
+        }),
       }),
-    });
+    );
 
   const originalStorage = deps.originalStorage ?? createOriginalStorage(config, { client: deps.s3 });
 

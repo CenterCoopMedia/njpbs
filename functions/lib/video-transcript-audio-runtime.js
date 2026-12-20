@@ -5,6 +5,7 @@ const { isDeepStrictEqual: same } = require("node:util");
 const { GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3");
 const audio = require("./video-transcript-audio-input");
 const { assertOriginalReadable, mapOriginalStorageError } = require("./source-original-state");
+const { cloudClientConfig } = require("./cloud-client-limits");
 
 const USES = "mediaTranscriptAudioUses";
 const JOBS = "mediaSourceTranscriptJobs";
@@ -63,7 +64,7 @@ function createTranscriptAudioRuntime(
       clock,
       storage: require("./private-video-runtime").privateVideoStorage,
     });
-  const invoke = lambda ?? new LambdaClient({ region: config.region, credentials, maxAttempts: 1 });
+  const invoke = lambda ?? new LambdaClient(cloudClientConfig({ region: config.region, credentials, maxAttempts: 1 }));
   const location = (Key, VersionId) => ({
     Bucket: config.bucket,
     Key,

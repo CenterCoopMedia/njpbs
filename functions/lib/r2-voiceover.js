@@ -14,11 +14,14 @@ class R2VoiceoverStorage {
     this.client =
       client ??
       new S3Client(
-        r2ClientConfig({
-          endpoint,
-          accessKeyId,
-          secretAccessKey,
-        }),
+        r2ClientConfig(
+          {
+            endpoint,
+            accessKeyId,
+            secretAccessKey,
+          },
+          { streamsReads: true },
+        ),
       );
   }
 

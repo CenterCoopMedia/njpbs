@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const { S3Client, RestoreObjectCommand } = require("@aws-sdk/client-s3");
 const { FieldValue } = require("firebase-admin/firestore");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const { originalTarget, objectRequest, verifyTarget } = require("./s3-media-source");
 const {
   ORIGINAL_BUCKETS,
@@ -76,15 +77,17 @@ function createOriginalStorage(config, deps = {}) {
       clients.set(
         source.roleArn,
         deps.client ??
-          new S3Client({
-            region: config.region,
-            maxAttempts: 2,
-            credentials: createAwsRoleCredentialProvider({
-              roleArn: source.roleArn,
-              audience: config.audience,
+          new S3Client(
+            cloudClientConfig({
               region: config.region,
+              maxAttempts: 2,
+              credentials: createAwsRoleCredentialProvider({
+                roleArn: source.roleArn,
+                audience: config.audience,
+                region: config.region,
+              }),
             }),
-          }),
+          ),
       );
     }
     return clients.get(source.roleArn);

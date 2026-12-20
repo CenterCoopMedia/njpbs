@@ -51,6 +51,8 @@ function createInstallationTokenProvider({ fetchImpl = fetch, now = Date.now, in
             "User-Agent": "njpbs-cms-publish",
           },
           body: JSON.stringify({ repositories: [repository.split("/")[1]], permissions: { contents: "write" } }),
+          // Callers share this request. The limit matches the other GitHub client (bug-report-github.js).
+          signal: AbortSignal.timeout(20_000),
         });
         if (!response.ok) {
           throw new AppTokenError(

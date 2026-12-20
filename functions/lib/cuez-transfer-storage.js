@@ -3,6 +3,7 @@
 const { S3Client, GetObjectCommand } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const { objectRequest, verifyTarget } = require("./s3-media-source");
 const { transferError } = require("./cuez-transfer-contract");
 
@@ -14,10 +15,12 @@ function createTransferStorage({ region, audience, fetchImpl = globalThis.fetch,
     if (!clients.has(source.id))
       clients.set(
         source.id,
-        new S3Client({
-          region,
-          credentials: createAwsRoleCredentialProvider({ roleArn: source.roleArn, audience, region }),
-        }),
+        new S3Client(
+          cloudClientConfig({
+            region,
+            credentials: createAwsRoleCredentialProvider({ roleArn: source.roleArn, audience, region }),
+          }),
+        ),
       );
     return clients.get(source.id);
   };
