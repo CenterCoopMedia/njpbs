@@ -30,6 +30,7 @@ import {
   setUploadOwnerDirty,
   retryDetailsFor,
   updateUploadRow,
+  type UploadCollection,
   type UploadFormDraftStore,
 } from "../../lib/upload-batch-store";
 
@@ -104,6 +105,8 @@ interface MediaUploadQueueItem {
   metadataUpdateRequested: boolean;
   metadataRequestOverridden: boolean;
   optimizeToWebp: boolean;
+  /** The collection this file goes to once it uploads. */
+  collection?: UploadCollection;
   status: MediaUploadQueueStatus;
   error: string | null;
   duplicateAssetId?: string | null;
@@ -249,6 +252,10 @@ export interface MediaUploadQueueOptions {
   draftStore?: UploadFormDraftStore;
   /** A host that follows this form's uploads after it closes names its owner. */
   owner?: string;
+  /** The collection a newly added file starts with. */
+  newFileCollection?: () => UploadCollection | undefined;
+  /** Adds an uploaded file to its collection. Also runs for a file that was already in the library. */
+  onPlace?: (id: string, asset: MediaAssetSummary, collection: UploadCollection) => void;
 }
 
 export function useMediaUploadQueue({
@@ -269,6 +276,8 @@ export function useMediaUploadQueue({
   onQueueChange,
   draftStore,
   owner: hostOwner,
+  newFileCollection,
+  onPlace,
 }: MediaUploadQueueOptions) {
   const resolvedUploadScope = imagesOnly ? "image" : uploadScope;
   const internalController = useRef<AbortController | null>(null);
@@ -298,6 +307,8 @@ export function useMediaUploadQueue({
     metadataUpdateRequested: seed?.metadataUpdateRequested ?? batchMetadataRequested,
     metadataRequestOverridden: seed?.metadataRequestOverridden ?? false,
     optimizeToWebp: seed?.optimizeToWebp ?? true,
+    // A retried file keeps its own choice, also when that choice was no collection.
+    collection: seed && "collection" in seed ? seed.collection : newFileCollection?.(),
     status: seed?.status ?? "pending",
     error: seed?.error ?? null,
     asset: seed?.asset ?? null,
@@ -792,6 +803,7 @@ export function useMediaUploadQueue({
         message: response.reusedDuplicate ? reusedUploadMessage(item.file.name, response.asset.name) : undefined,
         asset: response.asset,
       });
+      if (item.collection) onPlace?.(item.id, response.asset, item.collection);
       if (mounted.current) {
         onUploaded(
           response.asset,
@@ -897,6 +909,13 @@ export function useMediaUploadQueue({
       ),
     );
   }
+  function setCollectionForAll(collection: UploadCollection | undefined) {
+    setItems((existing) =>
+      existing.map((item) =>
+        item.status === "uploading" || item.status === "succeeded" ? item : { ...item, collection },
+      ),
+    );
+  }
   /** Clears every file that is not uploading and the batch details. */
   function discard() {
     if (busy) return;
@@ -941,6 +960,7 @@ export function useMediaUploadQueue({
     removeCurrent,
     removeItem,
     setBatchMetadataRequestedForAll,
+    setCollectionForAll,
     resolvedUploadScope,
     setBatchDescription,
     setBatchMetadataRequested,

@@ -111,6 +111,27 @@
   background: var(--cms-surface-chrome);
 }
 
+.upload-dialog-collection {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: var(--cms-font-sm);
+  font-weight: 600;
+  color: var(--cms-ink-secondary);
+}
+
+/* The button that loads more collections arrives beside the select, so nothing below it moves. */
+.upload-dialog-collection > div {
+  display: flex;
+  gap: var(--cms-space-2);
+}
+
+.upload-dialog-collection .field-control {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
 .upload-dialog-drop {
   display: grid;
   justify-items: center;

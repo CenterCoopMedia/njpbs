@@ -8,6 +8,7 @@ import {
   type VideoTransferQueue,
   type VideoTransferReceipt,
 } from "../../lib/video-transfer-store";
+import { placementRowState, uploadPlacementMessage } from "../../lib/upload-batch-store";
 import type { UploadTrayRow } from "./UploadTray";
 
 /**
@@ -136,12 +137,18 @@ export function shellVideoRows(
       name: receipt.fileName,
       status: "succeeded",
       // A status for another file version (Replace file during the wait) leaves the outcome unknown.
-      message: asset.viewingCopy
-        ? videoUploadCompletionMessage(asset)
-        : `${asset.name} uploaded. Viewing copy status unavailable.`,
+      message: [
+        asset.viewingCopy
+          ? videoUploadCompletionMessage(asset)
+          : `${asset.name} uploaded. Viewing copy status unavailable.`,
+        receipt.placement ? uploadPlacementMessage(receipt.placement) : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       announceMessage: true,
       onViewAsset: () => open(`${videosPage}?asset=${encodeURIComponent(asset.id)}`),
       ...clear,
+      ...placementRowState(receipt.placement),
     };
   });
   return [...transferRows, ...receiptRows];

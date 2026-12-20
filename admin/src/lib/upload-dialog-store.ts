@@ -38,7 +38,16 @@ export type UploadDialogCaller =
 export interface UploadDialogRequest {
   /** The video library that videos go to. Defaults to the shared video library. */
   videoSourceId?: string;
+  /** The collection that every file goes to, unless staff choose another one or none. */
+  collectionId?: string;
   caller?: UploadDialogCaller;
+}
+
+let openCollectionId: string | null = null;
+
+/** Media reports the collection page on screen, so every way to upload from it targets that collection. */
+export function setOpenUploadCollection(collectionId: string | null) {
+  openCollectionId = collectionId;
 }
 
 let current: UploadDialogRequest | null = null;
@@ -62,7 +71,7 @@ export function uploadDialogRequest(): UploadDialogRequest | null {
 /** Opens the dialog. An open dialog keeps its request; files chosen later join it. */
 export function openUploadDialog(request: UploadDialogRequest = {}) {
   if (current) return;
-  current = request;
+  current = openCollectionId && !request.caller ? { collectionId: openCollectionId, ...request } : request;
   emit();
 }
 

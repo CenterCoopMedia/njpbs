@@ -48,7 +48,7 @@ import {
 import { withMediaTabCounts } from "../lib/media-tab-counts";
 import { mediaShortcutBlocked } from "../lib/media-search";
 import { finishVideoUpload, routeChosenFiles, subscribeUploadRouter, uploadRouterSnapshot } from "../lib/upload-router";
-import { openUploadDialog } from "../lib/upload-dialog-store";
+import { openUploadDialog, setOpenUploadCollection } from "../lib/upload-dialog-store";
 import {
   closedUploadsWaiting,
   hasUnsavedUploadWork,
@@ -2183,6 +2183,12 @@ export function MediaRoute({
     // The server decides each source's controls from the stored access level, so a live level
     // change loads the summaries again; the library below remounts on that change.
   }, [getIdToken, attempt, needsVideoSources, principalKey]);
+
+  const openCollectionId = mediaRoute.kind === "collections" ? mediaRoute.collectionId : null;
+  useEffect(() => {
+    setOpenUploadCollection(openCollectionId);
+    return () => setOpenUploadCollection(null);
+  }, [openCollectionId]);
 
   const requestedSourceId = mediaRoute.kind === "videos" ? mediaRoute.sourceId : null;
   const source =

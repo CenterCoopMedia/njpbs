@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { HttpError } from "../src/lib/functions";
 import { MediaCollectionsLibrary } from "../src/routes/MediaCollectionsLibrary";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
+import { noteCollectionAddition } from "../src/lib/upload-collections";
 import { resolveCollectionAssetOverrides } from "../src/routes/MediaCollectionItems";
 import type { MediaAssetSummary } from "../src/lib/functions";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
@@ -903,4 +904,30 @@ it.each([403, 404])("hides collection details when its link is unavailable (%s)"
   expect(await screen.findByText("This file is unavailable or you do not have access to it.")).toBeInTheDocument();
   expect(screen.queryByText("Private collection name")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+});
+
+describe("uploads that finish while the collection is open", () => {
+  const record = (id: string, name: string) => ({
+    ref: { backend: "r2" as const, id },
+    addedAt: "2026-12-20T12:00:00Z",
+    available: true as const,
+    asset: imageAsset(id, name),
+  });
+
+  it("shows the new item in front of the loaded items without a reload", async () => {
+    const first = { ...detail(), items: [record("shore", "Shore")], nextCursor: "page-2", hasMore: true };
+    mocks.listItems.mockResolvedValueOnce(first);
+    renderLibrary(`/media/collections/${collectionId}`);
+    expect(await screen.findByText("Shore")).toBeVisible();
+
+    mocks.listItems.mockResolvedValueOnce({
+      ...first,
+      collection: { ...first.collection, membershipVersion: 4, itemCount: 2 },
+      items: [record("debate", "Debate"), record("shore", "Shore")],
+    });
+    act(() => noteCollectionAddition(collectionId));
+    expect(await screen.findByText("Debate")).toBeVisible();
+    expect(screen.getByText("Shore")).toBeVisible();
+    expect(screen.getByText("2 items")).toBeVisible();
+  });
 });

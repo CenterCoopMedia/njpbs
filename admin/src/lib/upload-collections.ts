@@ -1,0 +1,99 @@
+// Adds an uploaded file to the collection chosen for it. Images, PDFs and audio, files that were
+// already in the library, and the retry for every kind (videos too) use this one path. A new video
+// is placed by the server when its upload completes. The server checks that the account may
+// organize the collection and that it is not archived, so nothing here grants access.
+import { HttpError, type MediaAssetSummary } from "./functions";
+import { listMediaCollectionItems, setMediaCollectionItems } from "./media-collections";
+import type { MediaAssetRef } from "./media-identity";
+import { updateUploadRow, type UploadCollection, type UploadPlacement } from "./upload-batch-store";
+
+type GetIdToken = () => Promise<string>;
+
+const additions = new Map<string, number>();
+const listeners = new Set<() => void>();
+
+/** Counts the uploads added to a collection in this tab, so its open page can show them. */
+export function collectionAdditions(collectionId: string): number {
+  return additions.get(collectionId) ?? 0;
+}
+
+export function subscribeCollectionAdditions(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function noteCollectionAddition(collectionId: string) {
+  additions.set(collectionId, collectionAdditions(collectionId) + 1);
+  for (const listener of listeners) listener();
+}
+
+/** The membership version in a conflict answer: someone else changed the collection's items first. */
+function conflictVersion(error: unknown): number | null {
+  if (!(error instanceof HttpError) || error.data.code !== "media_collection_conflict") return null;
+  const version = (error.data.collection as { membershipVersion?: unknown } | undefined)?.membershipVersion;
+  return typeof version === "number" ? version : null;
+}
+
+async function addToCollection(getIdToken: GetIdToken, collectionId: string, ref: MediaAssetRef) {
+  const { collection } = await listMediaCollectionItems(await getIdToken(), { collectionId, limit: 1 });
+  let baseMembershipVersion = collection.membershipVersion;
+  for (;;) {
+    try {
+      await setMediaCollectionItems(await getIdToken(), {
+        collectionId,
+        requestId: crypto.randomUUID().replaceAll("-", ""),
+        baseMembershipVersion,
+        present: true,
+        refs: [ref],
+      });
+      break;
+    } catch (error) {
+      // An add does not depend on the other items, so it goes again on the version the server sent.
+      const version = conflictVersion(error);
+      if (version === null || version === baseMembershipVersion) throw error;
+      baseMembershipVersion = version;
+    }
+  }
+  noteCollectionAddition(collectionId);
+}
+
+// One add at a time, so the files of one batch do not conflict with each other.
+let lastAdd: Promise<unknown> = Promise.resolve();
+
+/** Adds the file and reports each state. A failure carries its own retry; nothing is thrown. */
+export function placeUpload(
+  getIdToken: GetIdToken,
+  collection: UploadCollection,
+  ref: MediaAssetRef,
+  report: (placement: UploadPlacement) => void,
+) {
+  report({ collection, state: "adding" });
+  lastAdd = lastAdd.then(async () => {
+    try {
+      await addToCollection(getIdToken, collection.id, ref);
+      report({ collection, state: "added" });
+    } catch (error) {
+      report({
+        collection,
+        state: "failed",
+        error: error instanceof Error ? error.message : "Try again.",
+        retry: () => placeUpload(getIdToken, collection, ref, report),
+      });
+    }
+  });
+}
+
+/** Places a library upload and keeps its tray row current. */
+export function placeLibraryUpload(
+  getIdToken: GetIdToken,
+  owner: string,
+  id: string,
+  asset: MediaAssetSummary,
+  collection: UploadCollection,
+) {
+  placeUpload(getIdToken, collection, { backend: "r2", id: asset.id }, (placement) =>
+    updateUploadRow(owner, id, { placement }),
+  );
+}

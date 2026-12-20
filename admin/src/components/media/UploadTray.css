@@ -60,11 +60,13 @@
   flex: none;
 }
 
+.media-upload-tray-row[data-status="unplaced"],
 .media-upload-tray-row[data-status="failed"],
 .media-upload-tray-row[data-status="cancelled"] {
   background: var(--cms-danger-soft);
 }
 
+.media-upload-tray-row[data-status="unplaced"] > svg,
 .media-upload-tray-row[data-status="failed"] > svg,
 .media-upload-tray-row[data-status="cancelled"] > svg {
   color: var(--cms-danger);
