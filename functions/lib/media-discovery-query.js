@@ -261,7 +261,7 @@ async function continuationPage(firestore, { cursor, pageSize, summaryFields, qu
 }
 
 async function readRankedMedia(firestore, context) {
-  const { cursor, query, binding, pageSize, stateRef, revision, includeContinuation } = context;
+  const { cursor, query, binding, pageSize, stateRef, revision, countRevision, includeContinuation } = context;
   let page;
   if (cursor) {
     page = await continuationPage(firestore, context);
@@ -279,14 +279,15 @@ async function readRankedMedia(firestore, context) {
   }
   const nextCursor =
     page.ids.length > page.end && includeContinuation
-      ? await writeCursor(firestore, binding, { offset: page.end, ids: page.ids }, page.ids.length)
+      ? await writeCursor(firestore, binding, { offset: page.end, ids: page.ids }, page.ids.length, countRevision)
       : null;
   return {
     records: page.records,
     paging: "cursor",
     nextCursor,
-    // Every ranked id is known on the first page, so each page reports the final total.
-    total: page.ids.length,
+    // Every ranked id is known on the first page, so each page reports the final total until a
+    // media write can have changed it.
+    total: countRevision === (revision ?? 0) ? page.ids.length : null,
     allCount: null,
     page: query.page,
     pageCount: null,
@@ -322,6 +323,9 @@ async function readIndexedMedia(
     query: { ...query, page: 1, cursor: undefined },
   });
   const cursor = query.cursor ? await readCursor(firestore, query.cursor, binding) : null;
+  // The library revision the stored count belongs to. Later cursors keep it, so once a media
+  // write makes the count uncertain, every later page reports it as unknown.
+  const countRevision = cursor ? (cursor.revision ?? 0) : (state.revision ?? 0);
   const records = [];
   let matched = cursor?.matched ?? 0;
   let after = cursor?.after ?? null;
@@ -342,6 +346,7 @@ async function readIndexedMedia(
       usable: (summary) => summary && mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted),
       stateRef,
       revision: state.revision,
+      countRevision,
       includeContinuation,
     });
   }
@@ -405,8 +410,9 @@ async function readIndexedMedia(
   if (freshState?.state !== "ready" || freshState.revision !== state.revision) {
     throw new MediaDiscoveryError(409, "The media library changed. Return to the first page.");
   }
-  const nextCursor = hasMore && includeContinuation ? await writeCursor(firestore, binding, after, matched) : null;
-  return emptyLibrary(query, records, nextCursor, matched);
+  const nextCursor =
+    hasMore && includeContinuation ? await writeCursor(firestore, binding, after, matched, countRevision) : null;
+  return emptyLibrary(query, records, nextCursor, countRevision === (state.revision ?? 0) ? matched : null);
 }
 
 // Production readiness must exercise both scoped and global shapes for every supported sort.

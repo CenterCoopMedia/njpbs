@@ -489,6 +489,9 @@ describe("private indexed discovery", () => {
     expect(new Set(rest).size).toBe(34);
     expect(rest).toHaveLength(34);
     expect(last.nextCursor).toBeNull();
+    // The stored count can include a removed record, so it is unknown until the first page loads again.
+    expect([reloaded.total, last.total, last.allCount]).toEqual([null, null, null]);
+    expect((await exhaust(query)).last).toMatchObject({ total: 63 });
   });
 
   it("refuses unready discovery and preserves separate bounded ID hydration", async () => {
