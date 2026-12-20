@@ -20,6 +20,11 @@ export function originalStatusLabel(original?: OriginalAvailability) {
   return original ? labels[original.state] : "Original status unchecked";
 }
 
+/** The badge on cards and rows: only a state in which staff may have to wait for the original. */
+export function originalBadgeLabel(original?: OriginalAvailability): string | null {
+  return original && original.state !== "available" ? originalStatusLabel(original) : null;
+}
+
 export function originalAvailableUntil(original?: OriginalAvailability): string | null {
   if (original?.state !== "restored" || !original.availableUntil) return null;
   const instant = Date.parse(original.availableUntil);

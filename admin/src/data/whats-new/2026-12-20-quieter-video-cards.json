@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "improved",
+  "title": "Video cards show fewer flags",
+  "body": "Video cards and rows no longer show Needs review or Original available. To see rights on the cards again, open Display in Videos and turn on Rights. Rights stays in the video details and in the filter. A card still says when the original file is archived, restoring or restored.",
+  "prs": []
+}

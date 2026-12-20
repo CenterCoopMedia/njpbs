@@ -3047,13 +3047,13 @@ describe("video library list", () => {
     const rows = within(grid).getAllByRole("row");
     expect(rows).toHaveLength(3);
     expect(within(rows[0]).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual([
-      "Select this page", "Poster", "Name", "Type", "Size", "Duration", "Rights", "Tags", "Actions",
+      "Select this page", "Poster", "Name", "Type", "Size", "Duration", "Tags", "Actions",
     ]);
 
     const first = rowOf("News update");
     const cells = [...first.querySelectorAll<HTMLElement>("[data-column]")];
-    expect(cells.map(cell => cell.dataset.column)).toEqual(["type", "size", "duration", "rights", "tags"]);
-    expect(cells.map(cell => cell.textContent)).toEqual(["Video", "10.0 MB", "2:46", "Needs review", "Interview"]);
+    expect(cells.map(cell => cell.dataset.column)).toEqual(["type", "size", "duration", "tags"]);
+    expect(cells.map(cell => cell.textContent)).toEqual(["Video", "10.0 MB", "2:46", "Interview"]);
     // The optional uploader column is hidden; its filter remains in the row menu.
     expect(screen.queryByRole("button", { name: "Show videos uploaded by Alex Rivera" })).toBeNull();
     expect(within(rowOf("Evening update")).queryByText("Uploader not recorded")).toBeNull();

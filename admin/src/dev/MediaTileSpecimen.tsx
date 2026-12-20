@@ -258,7 +258,7 @@ export function MediaTileSpecimen() {
         <h2 id="media-tile-video">Video cards</h2>
         <ul className="media-tile-specimen-grid media-tile-specimen-video">
           <li>
-            <Figure caption="Duration, Needs review and favorite, over a black poster">
+            <Figure caption="Duration and favorite, over a black poster">
               <VideoTile
                 asset={video("forum", "Community forum: Housing and rent in Newark", { rightsStatus: "pending" })}
                 favorite

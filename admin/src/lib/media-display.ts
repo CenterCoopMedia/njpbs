@@ -83,7 +83,7 @@ export const DEFAULT_VIDEO_MEDIA_DISPLAY: VideoMediaDisplayPreferences = Object.
     type: true,
     size: true,
     duration: true,
-    rights: true,
+    rights: false,
     updated: false,
     tags: true,
     uploader: false,
@@ -128,6 +128,9 @@ export function readMediaDisplay<Surface extends MediaDisplaySurface>(
   if (plainObject(stored.fields)) {
     for (const field of fieldOrder) {
       const value = stored.fields[field];
+      // Saving any display change stores every field, and Rights was on by default until December 2026.
+      // So a stored Rights value counts as a choice only when it was saved after the default changed.
+      if (surface === "video" && field === "rights" && stored.rightsOffByDefault !== true) continue;
       if (typeof value === "boolean") fields[field] = value;
     }
   }
@@ -153,7 +156,8 @@ export function writeMediaDisplay<Surface extends MediaDisplaySurface>(
 ): void {
   try {
     // Video page size belongs to the URL, so browser preferences keep only visual choices.
-    const stored = surface === "video" ? { ...preferences, pageSize: undefined } : preferences;
+    const stored =
+      surface === "video" ? { ...preferences, pageSize: undefined, rightsOffByDefault: true } : preferences;
     store?.setItem(mediaDisplayStorageKey(surface), JSON.stringify(stored));
   } catch {
     // Private windows and full storage keep the choice for this visit only.

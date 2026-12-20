@@ -137,6 +137,21 @@ describe("media display preferences", () => {
     expect(JSON.parse(store.data.get(MEDIA_DISPLAY_STORAGE_KEY) ?? "{}").layout).toBe("list");
   });
 
+  it("keeps Rights off until staff turn it on, also for displays saved while it was on by default", () => {
+    const store = memoryStore({
+      [VIDEO_MEDIA_DISPLAY_STORAGE_KEY]: JSON.stringify({
+        ...DEFAULT_VIDEO_MEDIA_DISPLAY,
+        layout: "list",
+        fields: { ...DEFAULT_VIDEO_MEDIA_DISPLAY.fields, rights: true },
+      }),
+    });
+    const saved = readMediaDisplay("video", store);
+    expect(saved).toMatchObject({ layout: "list", fields: { rights: false } });
+
+    writeMediaDisplay("video", store, { ...saved, fields: { ...saved.fields, rights: true } });
+    expect(readMediaDisplay("video", store).fields.rights).toBe(true);
+  });
+
   it("falls back without throwing when video storage is blocked", () => {
     expect(readMediaDisplay("video", throwing)).toEqual(DEFAULT_VIDEO_MEDIA_DISPLAY);
     expect(() => writeMediaDisplay("video", throwing, DEFAULT_VIDEO_MEDIA_DISPLAY)).not.toThrow();
