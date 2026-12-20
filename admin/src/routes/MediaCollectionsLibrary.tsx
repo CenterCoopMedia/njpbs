@@ -57,7 +57,15 @@ type CollectionListState =
 type DetailState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; page: MediaCollectionItemPage; pages: number };
+  | { status: "ready"; page: MediaCollectionItemPage; pages: number; load: number };
+
+function joinItemPages(page: MediaCollectionItemPage, next: MediaCollectionItemPage): MediaCollectionItemPage {
+  return {
+    ...next,
+    items: [...page.items, ...next.items],
+    subclips: [...(page.subclips ?? []), ...(next.subclips ?? [])],
+  };
+}
 
 const collectionPinStore = { load: loadMediaCollectionPins, save: saveMediaCollectionPin };
 
@@ -397,6 +405,7 @@ export function MediaCollectionsLibrary({
     cursor: string | undefined,
     current: number,
     append: boolean,
+    pages = 1,
   ) {
     const selectedRef = mediaLocation.selectedRef;
     const closesViewer =
@@ -408,20 +417,26 @@ export function MediaCollectionsLibrary({
     };
     if (closesViewer) clearOpened();
     try {
-      const page = await listMediaCollectionItems(await getIdToken(), { collectionId: id, cursor, limit: 30 });
+      let page = await listMediaCollectionItems(await getIdToken(), { collectionId: id, cursor, limit: 30 });
+      let read = 1;
+      while (read < pages && page.nextCursor && generation.current === current) {
+        const next = await listMediaCollectionItems(await getIdToken(), {
+          collectionId: id,
+          cursor: page.nextCursor,
+          limit: 30,
+        });
+        page = joinItemPages(page, next);
+        read += 1;
+      }
       if (generation.current !== current) return;
       setDetailState((previous) =>
         append && previous.status === "ready"
           ? {
-              status: "ready",
-              page: {
-                ...page,
-                items: [...previous.page.items, ...page.items],
-                subclips: [...(previous.page.subclips ?? []), ...(page.subclips ?? [])],
-              },
+              ...previous,
+              page: joinItemPages(previous.page, page),
               pages: previous.pages + 1,
             }
-          : { status: "ready", page, pages: 1 },
+          : { status: "ready", page, pages: read, load: current },
       );
       if (
         !append &&
@@ -877,7 +892,10 @@ export function MediaCollectionsLibrary({
     if (!collectionId) return;
     const current = ++generation.current;
     setDetailLoadingMore(false);
-    void listMediaCollectionItemsFromSession(collectionId, undefined, current, false);
+    // Staff may have loaded more items: read the same pages again, so none of them disappear.
+    const shown = detailStateRef.current;
+    const pages = shown.status === "ready" && shown.page.collection.id === collectionId ? shown.pages : 1;
+    void listMediaCollectionItemsFromSession(collectionId, undefined, current, false, pages);
   }
 
   async function loadMoreCollections(scope: MediaCollectionScope) {
@@ -1122,6 +1140,7 @@ export function MediaCollectionsLibrary({
                   loadingMore={detailLoadingMore}
                   nextCursor={detail.nextCursor}
                   pages={detailState.status === "ready" ? detailState.pages : 1}
+                  load={detailState.status === "ready" ? detailState.load : 0}
                   onReload={refreshDetail}
                   onViewerRiskChange={setViewerExitRisk}
                   onViewerSavingChange={setViewerSaving}

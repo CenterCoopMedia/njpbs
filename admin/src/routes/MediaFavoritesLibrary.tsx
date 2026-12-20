@@ -48,6 +48,7 @@ import { useRegisterExitGuard } from "./ExitGuard";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import { parseFavoritesMediaLocation, encodeFavoritesMediaLocation, type FavoriteMediaKind } from "../lib/media-query";
+import { useCursorPaging } from "../lib/use-cursor-paging";
 import { useMediaDisplay } from "../lib/use-media-display";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import { MediaGrid, restoreMediaFocus, type MediaGridHandle } from "../components/media/MediaGrid";
@@ -223,8 +224,7 @@ export function MediaFavoritesLibrary({
     const after = encodeFavoritesMediaLocation(null, null).toString();
     if (prepareFilterUndo(before, after)) writeLocation(null, null);
   }
-  const [cursor, setCursor] = useState<string>();
-  const [previousCursors, setPreviousCursors] = useState<(string | undefined)[]>([]);
+  const paging = useCursorPaging(userId);
   const [attempt, setAttempt] = useState(0);
   const favoritesLibraryRevision = useSyncExternalStore(subscribeFavoritesChange, favoritesChangeRevisionValue);
   const seenFavoritesRevision = useRef(favoritesLibraryRevision);
@@ -248,11 +248,20 @@ export function MediaFavoritesLibrary({
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
   const generation = useRef(0);
   const currentUser = useRef(userId);
-  const cursorOwner = useRef(userId);
   currentUser.current = userId;
-  const requestCursor = cursorOwner.current === userId ? cursor : undefined;
+  const requestCursor = paging.cursor;
   const currentCursor = useRef(requestCursor);
   currentCursor.current = requestCursor;
+
+  const shownRecords = useRef<MediaFavoriteRecord[]>([]);
+  shownRecords.current = state.status === "ready" ? state.result.records : [];
+  /** Removing the last favorites on a later page loads the items after them, else the previous page. */
+  function leavePageIfEmptied(removed: ReadonlySet<string>) {
+    if (paging.number === 1 || currentCursor.current !== requestCursor) return;
+    if (!shownRecords.current.every((record) => removed.has(mediaFavoriteKey(record.ref)))) return;
+    paging.keepPage();
+    setAttempt((value) => value + 1);
+  }
 
   function restoreVisibleRecords(records: MediaFavoriteRecord[], pageBefore: MediaFavoriteRecord[]) {
     const order = new Map(pageBefore.map((record, index) => [mediaFavoriteKey(record.ref), index]));
@@ -275,8 +284,6 @@ export function MediaFavoritesLibrary({
   }
 
   useEffect(() => {
-    setCursor(undefined);
-    setPreviousCursors([]);
     setSelected(undefined);
     setViewerOrder([]);
     setQuickLook(undefined);
@@ -289,7 +296,6 @@ export function MediaFavoritesLibrary({
     setSelection(emptySelection());
     setCollectionTarget(null);
     setBatchSaving(false);
-    cursorOwner.current = userId;
   }, [userId]);
 
   useEffect(() => {
@@ -302,6 +308,7 @@ export function MediaFavoritesLibrary({
         if (currentUser.current !== userId || generation.current !== requestGeneration) return;
         const result = await loadFavorites(token, { cursor: requestCursor, limit: 24 });
         if (currentUser.current !== userId || generation.current !== requestGeneration) return;
+        if (paging.leaveEmptyPage(result.records.length)) return;
         setState({ status: "ready", result });
         setViewerOrder((previous) =>
           previous.flatMap((record) => {
@@ -318,6 +325,7 @@ export function MediaFavoritesLibrary({
         });
       } catch {
         if (currentUser.current === userId && generation.current === requestGeneration) {
+          paging.reloadFailed();
           setState({ status: "error", message: "Favorites could not be loaded." });
         }
       }
@@ -509,6 +517,7 @@ export function MediaFavoritesLibrary({
               },
             },
       );
+      leavePageIfEmptied(new Set([key]));
       setViewerOrder((previous) => previous.filter((item) => !sameFavoriteRef(item.ref, record.ref)));
       setSelection((previous) => ({ ...previous, items: previous.items.filter((item) => item.id !== key) }));
       const message = record.available
@@ -744,6 +753,7 @@ export function MediaFavoritesLibrary({
               },
             },
       );
+      leavePageIfEmptied(removed);
       setSelection((previous) => ({ ...previous, items: previous.items.filter((item) => !removed.has(item.id)) }));
       setViewerOrder((previous) => previous.filter((item) => !removed.has(mediaFavoriteKey(item.ref))));
       if (summary.failedResults.length) {
@@ -911,8 +921,7 @@ export function MediaFavoritesLibrary({
     const next = params.toString() ? `?${params}` : "";
     internalNavigation.current = next;
     setRouteParams(params);
-    setCursor(undefined);
-    setPreviousCursors([]);
+    paging.setPage(paging.firstPage);
     setSelection(emptySelection());
     setQuickLook(undefined);
     if (view.display && !("pageSize" in view.display)) setDisplay(view.display);
@@ -931,8 +940,7 @@ export function MediaFavoritesLibrary({
     }, 0);
   }
   function resetSavedViewFilters() {
-    setCursor(undefined);
-    setPreviousCursors([]);
+    paging.setPage(paging.firstPage);
     setSelection(emptySelection());
     setQuickLook(undefined);
     writeLocation(null, null);
@@ -1402,7 +1410,7 @@ export function MediaFavoritesLibrary({
           <span>{state.message}</span>
           <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
         </InlineMessage>
-      ) : result && result.records.length === 0 && previousCursors.length === 0 && !result.hasMore ? (
+      ) : result && result.records.length === 0 && paging.number === 1 && !result.hasMore ? (
         <EmptyState
           title="No favorites yet"
           description="Add a favorite from an image, document, audio or video card."
@@ -1458,24 +1466,15 @@ export function MediaFavoritesLibrary({
               onEscape={() => setSelection(emptySelection())}
             />
           )}
-          {previousCursors.length > 0 || result.hasMore ? (
+          {paging.number > 1 || result.hasMore ? (
             <MediaPaging
               mode="cursor"
               label="Favorite pages"
-              page={previousCursors.length + 1}
+              page={paging.number}
               isLastPage={!result.hasMore}
-              onFirst={() => {
-                setCursor(undefined);
-                setPreviousCursors([]);
-              }}
-              onPrevious={() => {
-                setCursor(previousCursors.at(-1));
-                setPreviousCursors((values) => values.slice(0, -1));
-              }}
-              onNext={() => {
-                setPreviousCursors((values) => [...values, cursor]);
-                setCursor(result.nextCursor ?? undefined);
-              }}
+              onFirst={() => paging.setPage(paging.firstPage)}
+              onPrevious={() => paging.setPage(paging.previousPage)}
+              onNext={() => paging.setPage(paging.nextPage(result.nextCursor ?? undefined))}
             />
           ) : null}
         </>

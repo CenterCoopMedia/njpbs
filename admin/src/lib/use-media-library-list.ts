@@ -21,18 +21,21 @@ interface MediaLibraryListOptions {
   setState: Dispatch<SetStateAction<MediaLibraryListState>>;
   setUpdating: (updating: boolean) => void;
   setCursorRestartRequired: (required: boolean) => void;
-  restartList: () => void;
+  /** Loads the same page again and keeps it on screen, inert, until the response. */
+  reloadList: () => void;
   onCountChange: (count: number | null, revision: number) => void;
+  /** True when an action emptied the page and an earlier page loads instead of this result. */
+  leaveEmptyPage: (records: number) => boolean;
   onLoaded: (result: ListMediaResponse) => void;
   onFailed: () => void;
   onCorrectPage: (result: ListMediaResponse) => void;
   /**
    * While true, a list response that a media write made stale keeps the shown list instead of
-   * restarting it, and the restart runs when the hold ends. Any media write clears the cache,
-   * so without the hold a restart to page one could drop the asset staff have open. Every stale
-   * restart shows the loading state, so staff cannot open an asset from the old page while it runs.
+   * reloading it, and the reload runs when the hold ends. Any media write clears the cache, so
+   * without the hold a reload could drop the asset staff have open. The page is inert during a
+   * reload, so staff cannot open an asset from the old page while it runs.
    */
-  restartHeld: boolean;
+  reloadHeld: boolean;
 }
 
 export function useMediaLibraryList({
@@ -46,22 +49,22 @@ export function useMediaLibraryList({
   setState,
   setUpdating,
   setCursorRestartRequired,
-  restartList,
+  reloadList,
   onCountChange,
+  leaveEmptyPage,
   onLoaded,
   onFailed,
   onCorrectPage,
-  restartHeld,
+  reloadHeld,
 }: MediaLibraryListOptions) {
-  const restartHeldRef = useRef(restartHeld);
-  restartHeldRef.current = restartHeld;
-  const restartWaiting = useRef(false);
+  const reloadHeldRef = useRef(reloadHeld);
+  reloadHeldRef.current = reloadHeld;
+  const reloadWaiting = useRef(false);
   useEffect(() => {
-    if (restartHeld || !restartWaiting.current) return;
-    restartWaiting.current = false;
-    setState({ status: "loading" });
-    restartList();
-  }, [restartHeld, restartList, setState]);
+    if (reloadHeld || !reloadWaiting.current) return;
+    reloadWaiting.current = false;
+    reloadList();
+  }, [reloadHeld, reloadList]);
   const stateUserId = useRef(userId);
   const statePrincipal = useRef(mediaIdentity);
   // Each list response sets a new seed, with or without states. While a list load is in flight the
@@ -94,14 +97,11 @@ export function useMediaLibraryList({
           setCursorRestartRequired(false);
           if (mediaListRevision() !== requestRevision) {
             setUpdating(false);
-            if (restartHeldRef.current) {
-              restartWaiting.current = true;
-            } else {
-              setState({ status: "loading" });
-              restartList();
-            }
+            if (reloadHeldRef.current) reloadWaiting.current = true;
+            else reloadList();
             return;
           }
+          if (leaveEmptyPage(result.records.length)) return;
           cacheMediaList(userId, requestQuery, result, requestRevision);
           if (result.allCount !== null) onCountChange(result.allCount, requestRevision);
           setState({ status: "ready", result, query: requestQuery });

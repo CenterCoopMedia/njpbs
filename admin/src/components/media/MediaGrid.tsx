@@ -51,6 +51,8 @@ export interface MediaGridHandle {
   focusLastCard: () => boolean;
   /** Focuses one exact visible card. False when it is gone or has no open control. */
   focusItemById: (id: string) => boolean;
+  /** The card that last had focus, which can be gone from the page. */
+  lastCardId: () => string | null;
 }
 
 export interface MediaGridProps<T extends SelectableMedia> {
@@ -265,6 +267,7 @@ export function MediaGrid<T extends SelectableMedia>({
       return id ? focusItem(items.findIndex((item) => item.id === id)) : false;
     },
     focusItemById: (id) => focusItem(items.findIndex((item) => item.id === id)),
+    lastCardId: () => lastFocused.current,
   }));
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {

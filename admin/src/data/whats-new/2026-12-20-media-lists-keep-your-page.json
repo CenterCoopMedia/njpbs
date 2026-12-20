@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "fixed",
+  "title": "Media lists keep your page after a change",
+  "body": "When you delete, restore or edit videos, photos or audio from a later page, the list now stays on that page, with the next item ready. If you remove the last item on a page, the list goes to the page before it. Collections and the recycle bin also keep the items you loaded.",
+  "prs": []
+}
