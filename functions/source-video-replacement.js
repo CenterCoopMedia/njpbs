@@ -10,6 +10,7 @@ const { db } = require("./lib/firebase");
 const { makeHandler } = require("./source-media-uploads");
 const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
+const { cloudClientConfig } = require("./lib/cloud-client-limits");
 const { objectKeyWithinSource } = require("./lib/media-sources");
 const { createAmazonTranscriptReader } = require("./lib/video-transcript-processor");
 const {
@@ -131,10 +132,12 @@ async function preparePublicCopy({ firestore, asset, source, actorUid, config = 
   const copy = await acquirePublicVideoCopy({ firestore, assetId: asset.id, freshGeneration: true });
   if (!copy.previous?.media || copy.previous.revoked) return { ...copy, record: null };
   try {
-    s3 ??= new S3Client({
-      region: config.region,
-      credentials: createAwsRoleCredentialProvider({ ...config, roleArn: source.roleArn }),
-    });
+    s3 ??= new S3Client(
+      cloudClientConfig({
+        region: config.region,
+        credentials: createAwsRoleCredentialProvider({ ...config, roleArn: source.roleArn }),
+      }),
+    );
     r2 ??= require("./source-video-publication").defaultR2();
     let record;
     await publishSourceVideo({

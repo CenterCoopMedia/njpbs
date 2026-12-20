@@ -1,0 +1,44 @@
+"use strict";
+
+// The AWS SDK waits for ever by default. Build every AWS and R2 client from
+// cloudClientConfig, so a call that never answers fails and can be tried again.
+// These limits end a hang. They must never end a call that is still working, so
+// the default measures silence on the connection, not the length of a transfer.
+
+// The private video copies run in production with a 30 s limit on whole calls,
+// including 64 MiB parts. 30 s of silence is looser than that.
+const SILENCE_MS = 30_000;
+// S3 can be silent while it copies or joins a large object. A clip copy already
+// has 100 s for the whole operation.
+const SERVER_COPY_SILENCE_MS = 100_000;
+// The slowest limit that a working client in this package already used.
+const CONNECTION_MS = 5_000;
+
+function cloudClientConfig(config, { serverCopy = false } = {}) {
+  return {
+    ...config,
+    requestHandler: {
+      connectionTimeout: CONNECTION_MS,
+      socketTimeout: serverCopy ? SERVER_COPY_SILENCE_MS : SILENCE_MS,
+    },
+  };
+}
+
+// On production a whole upload resume call, sign-in included, took 0.3 to 6 s
+// (December 2026). Two 10 s attempts and the 5 s Google token read end before
+// the shortest timeout (30 s) of the functions that sign in to AWS.
+const SIGN_IN_CLIENT_CONFIG = Object.freeze({
+  maxAttempts: 2,
+  requestHandler: { connectionTimeout: CONNECTION_MS, requestTimeout: 10_000, throwOnRequestTimeout: true },
+});
+
+/** Rejects when shared work with no limit of its own does not settle in time. */
+function withinLimit(work, limitMs, message) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), limitMs);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+module.exports = { SIGN_IN_CLIENT_CONFIG, cloudClientConfig, withinLimit };

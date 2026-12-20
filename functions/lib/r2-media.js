@@ -10,6 +10,7 @@ const {
   PutObjectCommand,
   S3Client,
 } = require("@aws-sdk/client-s3");
+const { cloudClientConfig } = require("./cloud-client-limits");
 
 function isConditionalConflict(error) {
   return (
@@ -34,14 +35,14 @@ function normalizeMetadata(metadata) {
 }
 
 function r2ClientConfig({ endpoint, accessKeyId, secretAccessKey }) {
-  return {
+  return cloudClientConfig({
     region: "auto",
     endpoint,
     forcePathStyle: true,
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
     credentials: { accessKeyId, secretAccessKey },
-  };
+  });
 }
 
 class R2MediaStorage {

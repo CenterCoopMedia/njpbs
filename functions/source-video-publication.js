@@ -21,6 +21,7 @@ const { visibleLayoutBlocks } = require("./lib/content-layout");
 const { authorizeMediaSource, objectKeyWithinSource } = require("./lib/media-sources");
 const { SourceMediaValidationError, parseSourceMediaAsset } = require("./lib/source-media-contract");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
+const { cloudClientConfig } = require("./lib/cloud-client-limits");
 const { runtimeAwsConfig, runtimeRegistry } = require("./lib/media-source-runtime");
 const { r2ClientConfig } = require("./lib/r2-media");
 const {
@@ -170,14 +171,16 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
   const s3ClientFn =
     deps.s3ClientFn ??
     ((source, config) =>
-      new S3Client({
-        region: config.region,
-        credentials: createAwsRoleCredentialProvider({
-          roleArn: source.roleArn,
-          audience: config.audience,
+      new S3Client(
+        cloudClientConfig({
           region: config.region,
+          credentials: createAwsRoleCredentialProvider({
+            roleArn: source.roleArn,
+            audience: config.audience,
+            region: config.region,
+          }),
         }),
-      }));
+      ));
   const currentPrincipalFn = deps.currentPrincipalFn ?? currentPublicationPrincipal;
   const log = deps.log ?? logger;
   return async (req, res) => {

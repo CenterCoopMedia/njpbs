@@ -3,6 +3,7 @@
 const { randomUUID } = require("node:crypto");
 const { DeleteObjectCommand, HeadObjectCommand, ListObjectVersionsCommand, S3Client } = require("@aws-sdk/client-s3");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const { sourceMediaRenditionId } = require("./source-media-rendition");
 const { REPLACEMENTS } = require("./source-video-replacement");
 const { contentRows } = require("./source-video-replacement-publication");
@@ -242,12 +243,14 @@ async function claimVideoVersionCleanup({ firestore, queueRef, now = Date.now(),
 
 function createVideoVersionStorage(config, { s3, replica, readSource, privateStorage, publicStorage, purge } = {}) {
   const credentials = createAwsRoleCredentialProvider({ ...config, roleArn: config.cleanupRoleArn });
-  s3 ??= new S3Client({ region: config.region, credentials });
-  replica ??= new S3Client({ region: config.replicaRegion, credentials });
-  readSource ??= new S3Client({
-    region: config.region,
-    credentials: createAwsRoleCredentialProvider({ ...config, roleArn: config.source.roleArn }),
-  });
+  s3 ??= new S3Client(cloudClientConfig({ region: config.region, credentials }));
+  replica ??= new S3Client(cloudClientConfig({ region: config.replicaRegion, credentials }));
+  readSource ??= new S3Client(
+    cloudClientConfig({
+      region: config.region,
+      credentials: createAwsRoleCredentialProvider({ ...config, roleArn: config.source.roleArn }),
+    }),
+  );
   async function removePrefix(client, bucket, prefix) {
     if (!bucket || !prefix || prefix.startsWith("/")) throw Error("video_cleanup_scope_invalid");
     let markers = {},

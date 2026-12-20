@@ -14,9 +14,23 @@ const {
 } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const { SourceObjectError, verifyTarget } = require("./s3-media-source");
 
 const PART_URL_TTL_SECONDS = 15 * 60;
+// Production answers a whole resume call in 0.3 to 6 s. A call that only reads or
+// changes upload state ends here, well before the function's 60 s timeout.
+const CONTROL_CALL_MS = 20_000;
+
+async function sendControl(client, command) {
+  const abortSignal = AbortSignal.timeout(CONTROL_CALL_MS);
+  try {
+    return await client.send(command, { abortSignal });
+  } catch (error) {
+    if (!abortSignal.aborted) throw error;
+    throw new SourceObjectError(503, "Video storage did not respond. Try again.");
+  }
+}
 
 function compositeSha256(parts) {
   const combined = Buffer.concat(parts.map((part) => Buffer.from(part.checksumSha256, "base64")));
@@ -42,7 +56,7 @@ function createS3MediaUploader(config, deps = {}) {
       audience: config.audience,
       region: config.region,
     });
-    const client = new S3ClientCtor({ region: config.region, credentials });
+    const client = new S3ClientCtor(cloudClientConfig({ region: config.region, credentials }, { serverCopy: true }));
     clients.set(source.roleArn, client);
     return client;
   }
@@ -57,7 +71,8 @@ function createS3MediaUploader(config, deps = {}) {
 
   async function start(source, session) {
     const client = clientFor(source);
-    const result = await client.send(
+    const result = await sendControl(
+      client,
       new CreateMultipartUploadCommand({
         ...address(source, session),
         ContentType: session.mimeType,
@@ -134,7 +149,8 @@ function createS3MediaUploader(config, deps = {}) {
     const parts = [];
     let marker;
     do {
-      const result = await client.send(
+      const result = await sendControl(
+        client,
         new ListPartsCommand({
           ...address(source, session),
           UploadId: session.s3UploadId,
@@ -188,7 +204,8 @@ function createS3MediaUploader(config, deps = {}) {
 
   async function head(source, session, versionId) {
     const client = clientFor(source);
-    return client.send(
+    return sendControl(
+      client,
       new HeadObjectCommand({
         ...address(source, session),
         ...(versionId ? { VersionId: versionId } : {}),
@@ -199,7 +216,8 @@ function createS3MediaUploader(config, deps = {}) {
 
   async function cancel(source, session) {
     const client = clientFor(source);
-    await client.send(
+    await sendControl(
+      client,
       new AbortMultipartUploadCommand({
         ...address(source, session),
         UploadId: session.s3UploadId,

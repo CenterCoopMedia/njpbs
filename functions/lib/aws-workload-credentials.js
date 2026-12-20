@@ -1,10 +1,23 @@
 "use strict";
 
+const logger = require("firebase-functions/logger");
 const { fromWebToken } = require("@aws-sdk/credential-providers");
+const { SIGN_IN_CLIENT_CONFIG } = require("./cloud-client-limits");
+const { safeStorageDiagnostic } = require("./source-original-state");
 
 const METADATA_IDENTITY_URL =
   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity";
 const MAX_IDENTITY_TOKEN_BYTES = 32 * 1024;
+
+// The message reaches staff. The cause goes to the log and not on the error: the
+// SDK would read a timeout there and repeat the whole sign-in for each attempt.
+class AwsSignInError extends Error {
+  constructor() {
+    super("Video storage is not available right now. Try again.");
+    this.name = "AwsSignInError";
+    this.status = 503;
+  }
+}
 
 async function readGoogleIdentityToken(audience, deps = {}) {
   if (typeof audience !== "string" || !audience.trim() || audience.length > 512) {
@@ -34,7 +47,7 @@ async function createAwsRoleCredentials({ roleArn, audience, region }, deps = {}
     roleArn,
     roleSessionName: "boardwalk-source-media",
     webIdentityToken,
-    clientConfig: { region },
+    clientConfig: { ...SIGN_IN_CLIENT_CONFIG, region },
   });
   return provider();
 }
@@ -50,6 +63,10 @@ function createAwsRoleCredentialProvider(config, deps = {}) {
         .then((credentials) => {
           cached = credentials;
           return credentials;
+        })
+        .catch((error) => {
+          (deps.log ?? logger).error("AWS sign-in failed", safeStorageDiagnostic(error));
+          throw new AwsSignInError();
         })
         .finally(() => {
           pending = null;

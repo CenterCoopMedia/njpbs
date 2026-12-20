@@ -3,6 +3,7 @@
 const { createHash } = require("node:crypto");
 const { S3Client, GetObjectCommand, PutObjectCommand } = require("@aws-sdk/client-s3");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const MAX_SHARD_BYTES = 2 * 1024 * 1024;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const shardKey = (digest) => `transcripts/results/search-v1/${digest}.json`;
@@ -10,15 +11,17 @@ const shardKey = (digest) => `transcripts/results/search-v1/${digest}.json`;
 function createVideoSearchShardStorage(config, dependencies = {}) {
   const s3 =
     dependencies.s3 ??
-    new S3Client({
-      region: config.region,
-      maxAttempts: 3,
-      credentials: createAwsRoleCredentialProvider({
-        roleArn: config.controlRoleArn,
-        audience: config.audience,
+    new S3Client(
+      cloudClientConfig({
         region: config.region,
+        maxAttempts: 3,
+        credentials: createAwsRoleCredentialProvider({
+          roleArn: config.controlRoleArn,
+          audience: config.audience,
+          region: config.region,
+        }),
       }),
-    });
+    );
   const location = (digest) => ({
     Bucket: config.bucket,
     Key: shardKey(digest),

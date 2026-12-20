@@ -20,6 +20,7 @@ const { db } = require("./firebase");
 const { assertBillingEnabled } = require("./billing-state");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
+const { cloudClientConfig } = require("./cloud-client-limits");
 const {
   MAX_RESULT_BYTES,
   normalizeTranscript,
@@ -208,8 +209,11 @@ function createVideoTranscriptProcessor(config, dependencies = {}) {
       region: config.region,
     });
   const transcribe =
-    dependencies.transcribe ?? new TranscribeClient({ region: config.region, credentials, maxAttempts: 1 });
-  const s3 = dependencies.s3 ?? new S3Client({ region: config.region, credentials, maxAttempts: 3 });
+    dependencies.transcribe ??
+    new TranscribeClient(cloudClientConfig({ region: config.region, credentials, maxAttempts: 1 }));
+  const s3 =
+    dependencies.s3 ??
+    new S3Client(cloudClientConfig({ region: config.region, credentials, maxAttempts: 3 }, { serverCopy: true }));
   const sign = dependencies.sign ?? getSignedUrl;
   const firestore = dependencies.firestore ?? db;
   const clock = dependencies.clock ?? Date.now;
