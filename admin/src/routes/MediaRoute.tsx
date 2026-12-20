@@ -10,6 +10,7 @@ import {
   focusAfterAction,
   focusIsFree,
   useCursorPaging,
+  useFocusAfterReload,
   type ActionFocus,
   type CursorPage,
 } from "../lib/use-cursor-paging";
@@ -553,7 +554,7 @@ export function MediaLibrarySurface({
       setUploadReload(false);
       const focusRequest = actionFocus.current;
       actionFocus.current = null;
-      if (focusRequest?.key === queryKey) requestAnimationFrame(() => focusAfterReload(result.records, focusRequest));
+      if (focusRequest?.key === queryKey) scheduleFocus(() => focusAfterReload(result.records, focusRequest));
     },
     onFailed: () => {
       setUploadReload(false);
@@ -561,7 +562,7 @@ export function MediaLibrarySurface({
       const focusRequest = actionFocus.current;
       actionFocus.current = null;
       // The old page stays on screen with the error, so focus still has a card to return to.
-      if (focusRequest?.key === queryKey) requestAnimationFrame(() => focusAfterReload(pageAssets, focusRequest));
+      if (focusRequest?.key === queryKey) scheduleFocus(() => focusAfterReload(pageAssets, focusRequest));
     },
     onCorrectPage: (result) => {
       if (result.paging !== "cursor" && result.page !== location.query.page) {
@@ -812,6 +813,8 @@ export function MediaLibrarySurface({
       ? imageViewer
       : null;
   const activeImageViewerRef = useRef(activeImageViewer);
+  const gridInert = bulkSession !== null || activeImageViewer !== null || uploadReload || paging.reloading;
+  const scheduleFocus = useFocusAfterReload(gridInert);
   activeImageViewerRef.current = activeImageViewer;
   const imageViewerAsset = activeImageViewer?.order.find((asset) => asset.id === activeImageViewer.id);
   const viewerOpen = Boolean(activeImageViewer);
@@ -1153,7 +1156,7 @@ export function MediaLibrarySurface({
       };
       invalidateMediaLists();
       reloadList();
-    } else requestAnimationFrame(focusShownCard);
+    } else scheduleFocus(focusShownCard);
   }
 
   function finishViewerDelete(asset: MediaAssetSummary, response: DeleteMediaResponse) {
@@ -1332,7 +1335,7 @@ export function MediaLibrarySurface({
     setBulkSession(null);
     setBulkInspectorDirty(false);
     setBulkReviewDirty(false);
-    requestAnimationFrame(returnFocus);
+    scheduleFocus(returnFocus);
   }
   function inspectMediaBatch() {
     setBatchOpen(true);
@@ -1673,7 +1676,7 @@ export function MediaLibrarySurface({
               clearFilters={clearFilters}
               grid={{
                 handleRef: gridRef,
-                inert: bulkSession !== null || activeImageViewer !== null || uploadReload || paging.reloading,
+                inert: gridInert,
                 label: libraryLabel,
                 layout: display.layout,
                 leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,

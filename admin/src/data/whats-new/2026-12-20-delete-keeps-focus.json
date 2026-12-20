@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "fixed",
+  "title": "Delete and Undo keep your place in the media library",
+  "body": "After you delete a photo, video or audio file, the next card on the page takes focus, and Undo returns focus to the restored card. On a phone, focus no longer jumps to the search field.",
+  "prs": []
+}

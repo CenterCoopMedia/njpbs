@@ -142,7 +142,13 @@ import {
   type VideoMediaSort,
 } from "../lib/media-query";
 import { clearVideoFilterChips, setVideoStructuredFilter } from "../lib/media-filters";
-import { focusAfterAction, focusIsFree, useCursorPaging, type ActionFocus } from "../lib/use-cursor-paging";
+import {
+  focusAfterAction,
+  focusIsFree,
+  useCursorPaging,
+  useFocusAfterReload,
+  type ActionFocus,
+} from "../lib/use-cursor-paging";
 import { useMediaDisplay } from "../lib/use-media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import {
@@ -1908,6 +1914,8 @@ export function SourceMediaLibrary({
     onDownload: (assets) =>
       void downloads.run(assets.length, (start) => downloadSourceVideoSet(assets, getIdToken, start)),
   });
+  const gridInert = bulk.open || paging.reloading;
+  const scheduleFocus = useFocusAfterReload(gridInert);
   const contentLocked = metadataDirty || metadataSaving || bulk.dirty || bulk.saving;
   // A video transfer continues in the shell upload tray, so leaving asks only about unsaved details.
   // The shell's reload and sign-out warnings count transfers.
@@ -2051,7 +2059,7 @@ export function SourceMediaLibrary({
           setLoadedPageKey(queryKey);
           const focusRequest = actionFocus.current;
           actionFocus.current = undefined;
-          if (focusRequest?.key === videoQueryKey) requestAnimationFrame(() => focusAfterReload(result, focusRequest));
+          if (focusRequest?.key === videoQueryKey) scheduleFocus(() => focusAfterReload(result, focusRequest));
           // An unfiltered page carries the source's exact total; the tab count reuses it at no cost.
           if (typeof result.total === "number") setMediaSourceCount(source.id, result.total);
           setRefreshingCompletion(false);
@@ -2744,7 +2752,7 @@ export function SourceMediaLibrary({
         grid={{
           className: "source-video-tiles",
           handleRef: gridRef,
-          inert: bulk.open || paging.reloading,
+          inert: gridInert,
           label: "Videos",
           layout: view,
           leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,

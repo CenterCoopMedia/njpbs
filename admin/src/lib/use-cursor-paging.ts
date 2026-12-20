@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export interface CursorPage {
   key: string;
@@ -60,6 +60,22 @@ export interface ActionFocus {
   order: string[];
   /** Set by a viewer close: the name to announce when the item left the page. */
   viewerName?: string;
+}
+
+/**
+ * Holds the focus move for a reloaded list until the list is committed and no longer inert, then
+ * runs it once. Call `schedule` in the same update as the loaded records. The grid drops `inert`
+ * in its own effect, and child effects run before this one, so the cards can take focus here; an
+ * animation frame can run before either and find them inert. A newer move replaces an older one.
+ */
+export function useFocusAfterReload(inert: boolean): (move: () => void) => void {
+  const [pending, setPending] = useState<{ move: () => void }>();
+  useEffect(() => {
+    if (inert || !pending) return;
+    setPending(undefined);
+    pending.move();
+  }, [inert, pending]);
+  return useCallback((move: () => void) => setPending({ move }), []);
 }
 
 /** True when focus is nowhere or on a card, so moving it does not take it from a person's work. */
