@@ -34,12 +34,17 @@ function cloudClientConfig(config, { serverCopy = false, streamsReads = false } 
 // video clients use, and the SDK opens another.
 const SIGN_IN_CLIENT_CONFIG = Object.freeze({
   maxAttempts: 3,
-  requestHandler: { connectionTimeout: 3_000, requestTimeout: 10_000, throwOnRequestTimeout: true },
+  // 5 s of silence closes the socket, also when a response stalls after its headers.
+  requestHandler: {
+    connectionTimeout: 3_000,
+    socketTimeout: 5_000,
+    requestTimeout: 10_000,
+    throwOnRequestTimeout: true,
+  },
 });
-// This ends all attempts together, and a response body that stalls after its
-// headers. On production a whole upload resume call, sign-in included, took 0.3
-// to 6 s. With the 5 s Google token read, the total stays below the shortest
-// timeout (30 s) of the functions that sign in to AWS.
+// This ends all attempts together. On production a whole upload resume call,
+// sign-in included, took 0.3 to 6 s. With the 5 s Google token read, the total
+// stays below the shortest timeout (30 s) of the functions that sign in to AWS.
 const SIGN_IN_MS = 21_000;
 
 /** Rejects when shared work with no limit of its own does not settle in time. */
