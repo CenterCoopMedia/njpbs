@@ -35,12 +35,13 @@ export function useCursorPaging(key: string) {
     /** Marks the next load as a reload of this page after an action on an item. */
     keepPage: () => setReloadKey(key),
     /**
-     * Call with each loaded page. True when an action emptied the page and the previous page now
-     * loads instead; the caller then ignores this result.
+     * Call with each loaded page. True when an action emptied the page and another page now loads
+     * instead: the items after it take its place, else the previous page shows. The caller then
+     * ignores this result.
      */
-    leaveEmptyPage: (records: number) => {
-      if (reloading && records === 0 && previous.length > 0) {
-        setPage(previousPage);
+    leaveEmptyPage: (records: number, nextCursor: string | null) => {
+      if (reloading && records === 0 && (nextCursor || previous.length > 0)) {
+        setPage(nextCursor ? { key, cursor: nextCursor, previous } : previousPage);
         return true;
       }
       setReloadKey(undefined);

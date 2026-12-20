@@ -222,19 +222,15 @@ async function readRankedSourceMediaPage(firestore, source, request, documentIdF
       ...METADATA_BOUND_FIELDS.map((field) => request[field]),
     ],
   });
+  const accept = (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset);
   const { assets, nextCursor } = await rankedVideoPage(firestore, {
     token: request.cursor,
     binding,
     limit: request.limit,
     sources: [source],
-    rank: () =>
-      rankedSourceAssets(
-        firestore,
-        source,
-        request,
-        documentIdField,
-        (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset),
-      ),
+    request,
+    accept,
+    rank: () => rankedSourceAssets(firestore, source, request, documentIdField, accept),
   });
   return { records: assets.map(sourceMediaAssetSummary), assets, hasMore: nextCursor !== null, nextCursor };
 }

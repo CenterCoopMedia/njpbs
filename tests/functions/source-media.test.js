@@ -675,6 +675,11 @@ describe("source media indexed reads", () => {
     expect(second.assets.map(asset => asset.id)).toEqual(["described"]);
     expect(second.nextCursor).toBeNull();
     expect(calls).toHaveLength(4);
+    const described = documents[0].data;
+    documents[0].data = () => ({ ...described(), description: "City lights." });
+    const edited = await readSourceMediaPage(firestore, source(), parse({ cursor: first.nextCursor }), "__name__");
+    expect(edited.assets).toEqual([]);
+    documents[0].data = described;
     await expect(readSourceMediaPage(firestore, source(), parse({ q: "dusk", cursor: first.nextCursor }), "__name__"))
       .rejects.toMatchObject({ status: 409 });
     expect(() => parse({ cursor: "not a continuation" })).toThrow("Cursor is invalid");

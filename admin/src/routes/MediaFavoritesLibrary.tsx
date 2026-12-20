@@ -308,7 +308,7 @@ export function MediaFavoritesLibrary({
         if (currentUser.current !== userId || generation.current !== requestGeneration) return;
         const result = await loadFavorites(token, { cursor: requestCursor, limit: 24 });
         if (currentUser.current !== userId || generation.current !== requestGeneration) return;
-        if (paging.leaveEmptyPage(result.records.length)) return;
+        if (paging.leaveEmptyPage(result.records.length, result.nextCursor)) return;
         setState({ status: "ready", result });
         setViewerOrder((previous) =>
           previous.flatMap((record) => {

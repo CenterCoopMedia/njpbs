@@ -23,6 +23,24 @@ function searchFields(asset) {
   return { fields, text };
 }
 
+/** The search score of one asset; 0 when a term is missing. */
+function searchScore(asset, terms) {
+  const { fields, text } = searchFields(asset);
+  return mediaSearchScore(fields, terms, text);
+}
+
+/** The test `rankedSourceAssets` applies through its query and scores, for a record read by its id. */
+function storedMatch(request, accept) {
+  const terms = mediaSearchTerms(request.q);
+  return (asset, data) =>
+    (!request.tag || data.tags?.includes(request.tag)) &&
+    (!request.createdBy || data.createdBy === request.createdBy) &&
+    (!request.rightsStatus || data.rightsStatus === request.rightsStatus) &&
+    (!request.metadataUpdateRequested || data.metadataUpdateRequested === true) &&
+    searchScore(asset, terms) > 0 &&
+    accept(asset);
+}
+
 /** Best match first; equal scores in document id order. */
 function compareRanked(left, right) {
   return right.score - left.score || Buffer.compare(Buffer.from(left.asset.id), Buffer.from(right.asset.id));
@@ -56,8 +74,7 @@ async function rankedSourceAssets(firestore, source, request, documentIdField, a
   for (const document of docs) {
     const asset = sourceAsset(sources, document.id, document.data());
     if (!asset || !accept(asset)) continue;
-    const { fields, text } = searchFields(asset);
-    const score = mediaSearchScore(fields, terms, text);
+    const score = searchScore(asset, terms);
     if (score > 0) ranked.push({ asset, score });
   }
   return ranked.sort(compareRanked);
@@ -67,9 +84,14 @@ async function rankedSourceAssets(firestore, source, request, documentIdField, a
  * One page of a ranked video search. The first page calls `rank` and stores the ranked ids in a
  * continuation, so a later page reads only its own records and keeps the order staff saw first,
  * whatever edits happen in between. A record deleted or moved out of the sources since then is
- * left out of its page. No continuation is written when `canContinue()` is false after ranking.
+ * left out of its page. With `request`, so is a record edited so that it no longer matches: the
+ * Videos tab reloads a later page after an edit on it. No continuation is written when
+ * `canContinue()` is false after ranking.
  */
-async function rankedVideoPage(firestore, { token, binding, limit, sources, rank, canContinue = () => true }) {
+async function rankedVideoPage(
+  firestore,
+  { token, binding, limit, sources, rank, request, accept = () => true, canContinue = () => true },
+) {
   let ids;
   let offset = 0;
   let assets;
@@ -80,13 +102,15 @@ async function rankedVideoPage(firestore, { token, binding, limit, sources, rank
   } else {
     ({ ids, offset } = (await readCursor(firestore, token, binding)).after);
     const sourcesById = new Map(sources.map((source) => [source.id, source]));
+    const matches = request && storedMatch(request, accept);
     const pageIds = ids.slice(offset, offset + limit);
     const documents = pageIds.length
       ? await firestore.getAll(...pageIds.map((id) => firestore.collection("mediaSourceAssets").doc(id)))
       : [];
     assets = documents.flatMap((document) => {
-      const asset = document.exists ? sourceAsset(sourcesById, document.id, document.data()) : null;
-      return asset ? [asset] : [];
+      const data = document.exists ? document.data() : null;
+      const asset = data && sourceAsset(sourcesById, document.id, data);
+      return asset && (!matches || matches(asset, data)) ? [asset] : [];
     });
   }
   const end = offset + limit;

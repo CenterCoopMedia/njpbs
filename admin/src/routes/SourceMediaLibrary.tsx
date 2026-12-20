@@ -2038,7 +2038,7 @@ export function SourceMediaLibrary({
             setSizeSortFallback(true);
             actionFocus.current = undefined;
           }
-          if (paging.leaveEmptyPage(result.records.length)) return;
+          if (paging.leaveEmptyPage(result.records.length, result.nextCursor)) return;
           for (const poster of result.posters ?? []) {
             const record = result.records.find((item) => item.id === poster.assetId);
             if (!record) continue;

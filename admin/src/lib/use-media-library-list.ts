@@ -24,8 +24,8 @@ interface MediaLibraryListOptions {
   /** Loads the same page again and keeps it on screen, inert, until the response. */
   reloadList: () => void;
   onCountChange: (count: number | null, revision: number) => void;
-  /** True when an action emptied the page and an earlier page loads instead of this result. */
-  leaveEmptyPage: (records: number) => boolean;
+  /** True when an action emptied the page and another page loads instead of this result. */
+  leaveEmptyPage: (records: number, nextCursor: string | null) => boolean;
   onLoaded: (result: ListMediaResponse) => void;
   onFailed: () => void;
   onCorrectPage: (result: ListMediaResponse) => void;
@@ -101,7 +101,7 @@ export function useMediaLibraryList({
             else reloadList();
             return;
           }
-          if (leaveEmptyPage(result.records.length)) return;
+          if (leaveEmptyPage(result.records.length, result.nextCursor ?? null)) return;
           cacheMediaList(userId, requestQuery, result, requestRevision);
           if (result.allCount !== null) onCountChange(result.allCount, requestRevision);
           setState({ status: "ready", result, query: requestQuery });
