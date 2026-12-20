@@ -34,15 +34,18 @@ function normalizeMetadata(metadata) {
   );
 }
 
-function r2ClientConfig({ endpoint, accessKeyId, secretAccessKey }) {
-  return cloudClientConfig({
-    region: "auto",
-    endpoint,
-    forcePathStyle: true,
-    requestChecksumCalculation: "WHEN_REQUIRED",
-    responseChecksumValidation: "WHEN_REQUIRED",
-    credentials: { accessKeyId, secretAccessKey },
-  });
+function r2ClientConfig({ endpoint, accessKeyId, secretAccessKey }, limits) {
+  return cloudClientConfig(
+    {
+      region: "auto",
+      endpoint,
+      forcePathStyle: true,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+      credentials: { accessKeyId, secretAccessKey },
+    },
+    limits,
+  );
 }
 
 class R2MediaStorage {

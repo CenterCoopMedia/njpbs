@@ -133,10 +133,13 @@ async function preparePublicCopy({ firestore, asset, source, actorUid, config = 
   if (!copy.previous?.media || copy.previous.revoked) return { ...copy, record: null };
   try {
     s3 ??= new S3Client(
-      cloudClientConfig({
-        region: config.region,
-        credentials: createAwsRoleCredentialProvider({ ...config, roleArn: source.roleArn }),
-      }),
+      cloudClientConfig(
+        {
+          region: config.region,
+          credentials: createAwsRoleCredentialProvider({ ...config, roleArn: source.roleArn }),
+        },
+        { streamsReads: true },
+      ),
     );
     r2 ??= require("./source-video-publication").defaultR2();
     let record;

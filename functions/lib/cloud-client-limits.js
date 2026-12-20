@@ -14,12 +14,17 @@ const SERVER_COPY_SILENCE_MS = 100_000;
 // The slowest limit that a working client in this package already used.
 const CONNECTION_MS = 5_000;
 
-function cloudClientConfig(config, { serverCopy = false } = {}) {
+// `streamsReads` is for a client whose reader can pause the response, for example
+// while it uploads the previous part. Its limit ends when the headers arrive,
+// because a paused read is silent and still working.
+function cloudClientConfig(config, { serverCopy = false, streamsReads = false } = {}) {
   return {
     ...config,
     requestHandler: {
       connectionTimeout: CONNECTION_MS,
-      socketTimeout: serverCopy ? SERVER_COPY_SILENCE_MS : SILENCE_MS,
+      ...(streamsReads
+        ? { requestTimeout: SILENCE_MS, throwOnRequestTimeout: true }
+        : { socketTimeout: serverCopy ? SERVER_COPY_SILENCE_MS : SILENCE_MS }),
     },
   };
 }

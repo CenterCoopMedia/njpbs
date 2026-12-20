@@ -128,11 +128,14 @@ function createUgcStorage({ client, bucket, sign = getSignedUrl }) {
 function runtimeStorage() {
   return createUgcStorage({
     client: new S3Client(
-      r2ClientConfig({
-        endpoint: R2_ENDPOINT.value(),
-        accessKeyId: R2_ACCESS_KEY_ID.value(),
-        secretAccessKey: R2_SECRET_ACCESS_KEY.value(),
-      }),
+      r2ClientConfig(
+        {
+          endpoint: R2_ENDPOINT.value(),
+          accessKeyId: R2_ACCESS_KEY_ID.value(),
+          secretAccessKey: R2_SECRET_ACCESS_KEY.value(),
+        },
+        { streamsReads: true },
+      ),
     ),
     bucket: UGC_R2_BUCKET.value(),
   });

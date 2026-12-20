@@ -172,14 +172,17 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
     deps.s3ClientFn ??
     ((source, config) =>
       new S3Client(
-        cloudClientConfig({
-          region: config.region,
-          credentials: createAwsRoleCredentialProvider({
-            roleArn: source.roleArn,
-            audience: config.audience,
+        cloudClientConfig(
+          {
             region: config.region,
-          }),
-        }),
+            credentials: createAwsRoleCredentialProvider({
+              roleArn: source.roleArn,
+              audience: config.audience,
+              region: config.region,
+            }),
+          },
+          { streamsReads: true },
+        ),
       ));
   const currentPrincipalFn = deps.currentPrincipalFn ?? currentPublicationPrincipal;
   const log = deps.log ?? logger;
