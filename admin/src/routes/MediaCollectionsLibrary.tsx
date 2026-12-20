@@ -73,7 +73,7 @@ function withAddedItems(state: DetailState, page: MediaCollectionItemPage): Deta
     added.length < page.items.length ||
     page.subclips?.some((item) => shownSubclips.has(mediaCollectionRefKey(item.ref)));
   // With nothing shown in the new first page, items between the two could be missing.
-  if (page.hasMore && !meetsShown) return { status: "ready", page, pages: 1 };
+  if (page.hasMore && !meetsShown) return { ...state, page, pages: 1 };
   return {
     ...state,
     page: { ...state.page, collection: page.collection, items: [...added, ...state.page.items] },
