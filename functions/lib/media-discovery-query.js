@@ -261,7 +261,7 @@ async function continuationPage(firestore, { cursor, pageSize, summaryFields, qu
 }
 
 async function readRankedMedia(firestore, context) {
-  const { query, cursor, binding, pageSize, summaryFields, stateRef, revision, includeContinuation } = context;
+  const { cursor, query, binding, pageSize, stateRef, revision, includeContinuation } = context;
   let page;
   if (cursor) {
     page = await continuationPage(firestore, context);

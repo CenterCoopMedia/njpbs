@@ -422,9 +422,12 @@ export function RecycleBin({
         setFailedParts(failed.map(({ label, kind }) => ({ label, kind })));
         setCanDeletePermanently(loaded.find((stream) => stream.id === "image")?.canDelete ?? false);
         setStreams(
-          loaded.map(({ canDelete: _canDelete, ...stream }) => ({
-            ...stream,
-            rows: withoutLaterRestores(stream.rows, seen),
+          loaded.map(({ id, kind, rows, next, pages }) => ({
+            id,
+            kind,
+            rows: withoutLaterRestores(rows, seen),
+            next,
+            pages,
           })),
         );
         setNow(Date.now());
