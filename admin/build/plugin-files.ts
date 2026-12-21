@@ -4,14 +4,15 @@ import { PLUGIN_FILE_PREFIX, sealPluginResponse, servePluginFile } from "../../c
 
 /**
  * Serves plugin files on the local Admin server. Local work has no CMS API Worker, so this runs the
- * Worker's own handler over the Functions emulator. Deployed Admin builds do not include it.
+ * Worker's own handler over the Functions emulator. Deployed Admin builds do not include it, so the
+ * origin is read when a local request arrives and never during a build.
  */
-export function localPluginFilesPlugin(functionsOrigin: string): Plugin {
+export function localPluginFilesPlugin(functionsOrigin: () => string): Plugin {
   const serve = async (request: IncomingMessage, response: ServerResponse, next: () => void) => {
     if (!request.url?.startsWith(PLUGIN_FILE_PREFIX)) return next();
     const origin = `http://${request.headers.host}`;
     const file = await servePluginFile(new Request(new URL(request.url, origin), { method: request.method }), {
-      functionsOrigin,
+      functionsOrigin: functionsOrigin(),
       edgeSecret: "local-cms-edge-only",
       fetchOrigin: fetch,
     });
