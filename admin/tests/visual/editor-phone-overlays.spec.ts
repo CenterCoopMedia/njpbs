@@ -47,7 +47,7 @@ async function escapeFromSearch(page: Page, picker: Locator) {
 /** A click on a card selects it; the footer button confirms the choice. */
 async function chooseStoryImage(picker: Locator, lead = false) {
   await picker.locator('.media-chooser-grid').getByRole('button', { name: /^Story image, image,/ }).click();
-  await expect(picker.locator('.media-chooser-selected')).toHaveText('Selected: Story image');
+  await expect(picker.locator('.media-chooser-selected')).toHaveText('Selected: Story image · study-photo.webp');
   await picker.getByRole('button', { name: confirmName(lead), exact: true }).click();
 }
 
