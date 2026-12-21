@@ -2070,6 +2070,12 @@
     { "collectionGroup": "cmsPublishQueue", "fieldPath": "recordConfirmationPendingAt",
       "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
     },
+    { "collectionGroup": "cmsPublishQueue", "fieldPath": "withdrawalOutputsPendingAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
+    },
+    { "collectionGroup": "cmsPublishQueue", "fieldPath": "postProofAlertPendingAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
+    },
     {
       "collectionGroup": "superseded", "fieldPath": "recordSeed.master.key",
       "indexes": [

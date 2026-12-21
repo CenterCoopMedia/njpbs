@@ -1,5 +1,6 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
+const { FieldValue } = require("firebase-admin/firestore");
 const { operatorRefusal } = require("./operator-refusal");
 
 const { can } = require("./rbac");
@@ -162,23 +163,35 @@ async function withdrawalOutputs({ firestore, transaction, accepted }) {
 
 async function settlePostWithdrawalOutputs({ firestore, operationId }) {
   return firestore.runTransaction(async (transaction) => {
-    const original = (await transaction.get(firestore.doc(`cmsPublishQueue/${operationId}`))).data();
+    const queueRef = firestore.doc(`cmsPublishQueue/${operationId}`);
+    const original = (await transaction.get(queueRef)).data();
+    // Settled or replaced work leaves the recovery query; pending work keeps it.
+    const settle = () => {
+      if (original?.withdrawalOutputsPendingAt)
+        transaction.update(queueRef, { withdrawalOutputsPendingAt: FieldValue.delete() });
+    };
     if (
       original?.transport !== "post-no-build-v1" ||
       original.noBuildPost?.visible !== false ||
       original.withdrawalOutputsReceipt
     )
-      return;
+      return settle();
     const accepted = await withdrawalOperation({
       firestore,
       transaction,
       postId: original.noBuildPost.postId,
       sourceVersion: original.noBuildPost.sourceVersion,
     });
-    if (!accepted || accepted.state.operationId !== operationId) return;
+    if (!accepted || accepted.state.operationId !== operationId) {
+      const { state } = await readNoBuildPostOwner({ firestore, transaction, postId: original.noBuildPost.postId });
+      // A later operation or a static owner replaced this removal for good.
+      if (state?.operationId !== operationId || state.mode === "static" || state.visible !== false) settle();
+      return;
+    }
     const outputs = await withdrawalOutputs({ firestore, transaction, accepted });
     if (outputs.pending.length || outputs.latched) return;
     transaction.update(accepted.queueRef, {
+      withdrawalOutputsPendingAt: FieldValue.delete(),
       withdrawalOutputsReceipt: {
         schemaVersion: 1,
         operationId,

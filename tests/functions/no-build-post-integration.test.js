@@ -1295,9 +1295,14 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       await queueRef.update({ withdrawalRevision: FieldValue.delete() });
       expect((await queueRef.get()).data().withdrawalOutputsReceipt).toBeUndefined();
       expect(await status()).toMatchObject({ publicUpdatePending: true, withdrawalBuildPending: true });
+      // Recovery finds the unsettled removal by its marker alone.
+      const pending = () => db.collection("cmsPublishQueue").orderBy("withdrawalOutputsPendingAt").get();
+      expect((await pending()).docs.map(row => row.id)).toEqual([operationId]);
       await recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge,
         fetchPublic: async () => { throw new Error("Successful detail must not be republished"); } });
       expect((await queueRef.get()).data().withdrawalOutputsReceipt).toMatchObject({ schemaVersion: 1, operationId, sourceVersion: 2 });
+      // A settled removal leaves the query, so an idle minute reads no withdrawn row.
+      expect((await pending()).empty).toBe(true);
       expect(await status()).toMatchObject({ publicUpdatePending: false, publicBuildQueueId: null });
     }
     // Later unrelated removal/regeneration retains the earlier verified bytes.
@@ -1688,7 +1693,8 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     await recovery.recoverNoBuildPostDetail({ firestore: db, now: () => 2_000,
       fetchPublic: async () => { throw new Error("An exhausted proof must not read again"); } });
     expect((await db.doc(`cmsPublishQueue/${owned.operationId}`).get()).data()).toMatchObject({
-      status: "success", postProof: { status: "failed", claim: null, nextAttemptAt: null, attempts: 4 } });
+      status: "success", postProof: { status: "failed", claim: null, nextAttemptAt: null, attempts: 4 },
+      postProofAlertPendingAt: expect.any(Timestamp) });
     expect((await current()).publicPostProof).toMatchObject({ status: "failed", retryPending: false });
   });
   it("keeps a Post proof retrying while a release holds its lease", async () => {
@@ -1741,7 +1747,9 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       transactions.mockRestore();
     }
     expect(sends).toBe(0);
-    await db.doc(`cmsPublishQueue/${owned.operationId}`).update({ "postProof.attempts": 4, "postProof.nextAttemptAt": null });
+    // Exhaustion records the alert marker with the terminal proof.
+    await db.doc(`cmsPublishQueue/${owned.operationId}`).update({ "postProof.attempts": 4, "postProof.nextAttemptAt": null,
+      postProofAlertPendingAt: Timestamp.now() });
     const superseded = db.collection("cmsPublishQueue").doc();
     await superseded.set((await db.doc(`cmsPublishQueue/${owned.operationId}`).get()).data());
     await check();
@@ -1753,6 +1761,8 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect(messages).toEqual(["NJ PBS Post pilot-story: The public check failed after publication. The publisher needs attention. Reason: Public Post check failed (Error)"]);
     expect((await db.doc(`cmsPublishQueue/${owned.operationId}/alerts/public-proof`).get()).data().sentAt).toBe(time);
     expect((await superseded.collection("alerts").doc("public-proof").get()).exists).toBe(false);
+    // Sent and replaced proofs leave the alert query.
+    expect((await db.collection("cmsPublishQueue").orderBy("postProofAlertPendingAt").get()).empty).toBe(true);
   });
   it.each(["production", "development"])("awaits only %s tags before event-driven ordinary-path confirmation", async environment => {
     const target = publicationTarget(environment);
