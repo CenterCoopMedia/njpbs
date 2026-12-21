@@ -11,10 +11,10 @@ import {
   EmptyState,
   InlineMessage,
   Select,
-  StatusBadge,
   Textarea,
   TextInput,
 } from "../components/ui/Primitives";
+import { Menu } from "../components/ui/Menu";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
@@ -56,8 +56,9 @@ import {
 } from "../lib/upload-collections";
 import { routeChosenFiles } from "../lib/upload-router";
 import { MediaCollectionItems } from "./MediaCollectionItems";
-import { MediaCollectionCards } from "./MediaCollectionCards";
+import { CollectionAudienceBadge, MediaCollectionCards } from "./MediaCollectionCards";
 import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
+import { CollectionStatusDialog } from "../components/media/CollectionStatusDialog";
 import { mediaFullViewerKey } from "../components/media/MediaFullViewer";
 import "./MediaCollectionsLibrary.css";
 
@@ -221,6 +222,8 @@ export function MediaCollectionsLibrary({
   const [editError, setEditError] = useState("");
   const editOperation = useRef<{ fingerprint: string; requestId: string }>();
   const editBaseline = useRef<{ collectionId: string; version: number }>();
+  const [editOpen, setEditOpen] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
   const [archiveDecision, setArchiveDecision] = useState(false);
   const [archivePending, setArchivePending] = useState(false);
   const [archiveError, setArchiveError] = useState("");
@@ -380,6 +383,7 @@ export function MediaCollectionsLibrary({
     setViewerSaving(false);
     setCreatePending(false);
     setEditError("");
+    setEditOpen(false);
     setArchiveError("");
     setArchiveDecision(false);
     setRemoveError("");
@@ -707,6 +711,8 @@ export function MediaCollectionsLibrary({
       setEditName(result.collection.name);
       setEditDescription(result.collection.description);
       setEditColor(result.collection.color ?? "slate");
+      setEditOpen(false);
+      if (blockerRef.current.state !== "blocked") requestAnimationFrame(() => editButtonRef.current?.focus());
       releaseNavigation("edit");
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
@@ -788,12 +794,6 @@ export function MediaCollectionsLibrary({
         parentId,
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
-      // Someone else may have moved the destination while the dialog was open, so the server
-      // answers where the collection is now. The dialog's path stands in when that read fails.
-      const current = await listMediaCollectionItems(token, { collectionId: collection.id, limit: 1 }).catch(
-        () => undefined,
-      );
-      if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       moveOperation.current = undefined;
       // The page stays as it is, with any unsaved details, and only its place changes.
       editBaseline.current = { collectionId: result.collection.id, version: result.collection.version };
@@ -804,7 +804,7 @@ export function MediaCollectionsLibrary({
               page: {
                 ...previous.page,
                 collection: result.collection,
-                path: current?.path ?? path.map(({ id, name }) => ({ id, name })),
+                path: path.map(({ id, name }) => ({ id, name })),
               },
             }
           : previous,
@@ -812,6 +812,18 @@ export function MediaCollectionsLibrary({
       setMoveOpen(false);
       notice.show(`${result.collection.name} moved to ${destination?.name ?? "the top level"}.`);
       releaseNavigation();
+      // Someone else may have moved the destination while the dialog was open, so the server
+      // answers where the collection is now. Only the path changes here: an upload can finish
+      // during this read, and its newer item count must stay.
+      const current = await listMediaCollectionItems(token, { collectionId: collection.id, limit: 1 }).catch(
+        () => undefined,
+      );
+      if (accountGeneration.current !== account || viewIdentity.current !== view || !current?.path) return;
+      setDetailState((previous) =>
+        previous.status === "ready" && previous.page.collection.version === result.collection.version
+          ? { ...previous, page: { ...previous.page, path: current.path } }
+          : previous,
+      );
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
@@ -1246,6 +1258,17 @@ export function MediaCollectionsLibrary({
     </form>
   );
 
+  function closeEdit() {
+    if (!collection) return;
+    setEditOpen(false);
+    setEditName(collection.name);
+    setEditDescription(collection.description);
+    setEditColor(collection.color ?? "slate");
+    setEditError("");
+    editOperation.current = undefined;
+    requestAnimationFrame(() => editButtonRef.current?.focus());
+  }
+
   const listSearch = encodeCollectionsMediaLocation(lifecycle, scopeFilter, null).toString();
   function openCollection({ id }: { id: string }) {
     navigate({ pathname: mediaCollectionsPath(id), search: listSearch });
@@ -1312,7 +1335,11 @@ export function MediaCollectionsLibrary({
                 </span>
                 <div>
                   <h2 id="media-collection-title">{collection.name}</h2>
-                  <p>
+                  {collection.description ? (
+                    <p className="media-collection-description">{collection.description}</p>
+                  ) : null}
+                  <p className="media-collection-access">
+                    <CollectionAudienceBadge collection={collection} />
                     {ownerOnly
                       ? "Only you can see this collection. Each file keeps its existing access."
                       : collection.scope === "all_staff"
@@ -1322,20 +1349,18 @@ export function MediaCollectionsLibrary({
                 </div>
               </div>
               <div className="media-collection-heading-actions">
-                <CopyMediaLink key={collection.id} path={mediaPermalink(mediaCollectionsPath(collection.id))} />
-                <StatusBadge tone="neutral">
-                  {ownerOnly ? "Private" : collection.shared ? "Shared" : "All staff"}
-                </StatusBadge>
-                <Button
-                  variant="ghost"
-                  disabled={!pins || Boolean(pinPending)}
-                  aria-pressed={pinIds.includes(collection.id)}
-                  aria-label={`${pinIds.includes(collection.id) ? "Unpin" : "Pin"} ${collection.name}`}
-                  onClick={() => void togglePin(collection)}
-                >
-                  <Icon name="pin" />
-                  {pinIds.includes(collection.id) ? "Unpin" : "Pin"}
-                </Button>
+                {canOrganize ? (
+                  <Button
+                    ref={editButtonRef}
+                    aria-label="Edit"
+                    aria-expanded={editOpen}
+                    disabled={editPending}
+                    onClick={() => (editOpen ? closeEdit() : setEditOpen(true))}
+                  >
+                    <Icon name="pencil" />
+                    <span className="button-compact-label">Edit</span>
+                  </Button>
+                ) : null}
                 {canArrange ? (
                   <Button
                     onClick={() => {
@@ -1347,17 +1372,67 @@ export function MediaCollectionsLibrary({
                     Move
                   </Button>
                 ) : null}
+                <CopyMediaLink key={collection.id} path={mediaPermalink(mediaCollectionsPath(collection.id))} />
+                <Button
+                  variant="ghost"
+                  disabled={!pins || Boolean(pinPending)}
+                  aria-pressed={pinIds.includes(collection.id)}
+                  aria-label={`${pinIds.includes(collection.id) ? "Unpin" : "Pin"} ${collection.name}`}
+                  onClick={() => void togglePin(collection)}
+                >
+                  <Icon name="pin" />
+                  <span className="button-compact-label">{pinIds.includes(collection.id) ? "Unpin" : "Pin"}</span>
+                </Button>
+                {canOrganize ? (
+                  <Menu
+                    variant="ghost"
+                    label="More collection actions"
+                    tooltip="More collection actions"
+                    items={[
+                      {
+                        key: "archive",
+                        label: "Archive collection",
+                        onSelect: () => {
+                          setArchiveError("");
+                          setArchiveDecision(true);
+                        },
+                      },
+                    ]}
+                  />
+                ) : null}
               </div>
             </header>
             {pinMessage}
-            {collection.canEdit ? (
-              <form className="media-collection-details-form" onSubmit={saveDetails}>
+            {collection.lifecycle === "archived" ? (
+              <InlineMessage tone="warning" title="This collection is archived">
+                {collection.canEdit ? (
+                  <>
+                    <span>Restore it before changing details or items.</span>
+                    <Button
+                      onClick={() => {
+                        setArchiveError("");
+                        setArchiveDecision(true);
+                      }}
+                    >
+                      Restore collection
+                    </Button>
+                  </>
+                ) : null}
+              </InlineMessage>
+            ) : null}
+            {editOpen && canOrganize ? (
+              <form
+                className="media-collection-details-form"
+                aria-label={`Edit ${collection.name}`}
+                onSubmit={saveDetails}
+              >
                 <label>
                   Name
                   <TextInput
+                    autoFocus
                     required
                     maxLength={120}
-                    disabled={editPending || collection.lifecycle === "archived"}
+                    disabled={editPending}
                     value={editName}
                     onChange={(event) => {
                       setEditName(event.target.value);
@@ -1371,7 +1446,7 @@ export function MediaCollectionsLibrary({
                   <Textarea
                     rows={3}
                     maxLength={500}
-                    disabled={editPending || collection.lifecycle === "archived"}
+                    disabled={editPending}
                     value={editDescription}
                     onChange={(event) => {
                       setEditDescription(event.target.value);
@@ -1382,7 +1457,7 @@ export function MediaCollectionsLibrary({
                 </label>
                 <CollectionColorField
                   value={editColor}
-                  disabled={editPending || collection.lifecycle === "archived"}
+                  disabled={editPending}
                   onChange={(color) => {
                     setEditColor(color);
                     editOperation.current = undefined;
@@ -1394,23 +1469,20 @@ export function MediaCollectionsLibrary({
                     {editError}
                   </InlineMessage>
                 ) : null}
-                {collection.lifecycle === "active" ? (
+                <div className="button-row">
                   <AsyncActionButton
                     type="submit"
                     variant="primary"
                     label="Save collection details"
                     pending={editPending}
                     pendingLabel="Saving"
-                    disabled={
-                      editName.trim() === collection.name &&
-                      editDescription.trim() === collection.description &&
-                      editColor === (collection.color ?? "slate")
-                    }
+                    disabled={!editDirty}
                   />
-                ) : null}
+                  <Button disabled={editPending} onClick={closeEdit}>
+                    Cancel
+                  </Button>
+                </div>
               </form>
-            ) : collection.description ? (
-              <p>{collection.description}</p>
             ) : null}
             {canArrange || inside.records.length || inside.error ? (
               <section className="media-collection-inside" aria-labelledby="media-collection-inside-title">
@@ -1480,18 +1552,16 @@ export function MediaCollectionsLibrary({
             <section className="media-collection-items" aria-labelledby="media-collection-items-title">
               <div className="media-collection-section-heading">
                 <div>
-                  <h3 id="media-collection-items-title" ref={itemsHeadingRef} tabIndex={-1}>
-                    Items
-                  </h3>
+                  <div className="media-collection-items-heading">
+                    <h3 id="media-collection-items-title" ref={itemsHeadingRef} tabIndex={-1}>
+                      Items
+                    </h3>
+                    {collection.itemCount !== undefined ? <span>{itemCountLabel(collection.itemCount)}</span> : null}
+                  </div>
                   {collection.canEdit ? (
                     <p>Removing an item from this collection does not delete or change the file.</p>
                   ) : null}
                 </div>
-                {collection.itemCount !== undefined ? (
-                  <StatusBadge tone="neutral">
-                    {collection.itemCount} {collection.itemCount === 1 ? "item" : "items"}
-                  </StatusBadge>
-                ) : null}
               </div>
               {!hasItems ? (
                 <EmptyState
@@ -1567,49 +1637,15 @@ export function MediaCollectionsLibrary({
                 </InlineMessage>
               ) : null}
             </section>
-            {collection.canEdit ? (
-              <>
-                {archiveError ? (
-                  <InlineMessage tone="error" title="Collection status did not change">
-                    {archiveError}
-                  </InlineMessage>
-                ) : null}
-                <section className="media-collection-lifecycle" aria-labelledby="media-collection-status-title">
-                  <h3 id="media-collection-status-title">Collection status</h3>
-                  <p>
-                    {collection.lifecycle === "active"
-                      ? "Archiving hides this collection from active lists. It does not archive or delete any file."
-                      : "This collection is archived. Restore it before changing details or items."}
-                  </p>
-                  {archiveDecision ? (
-                    <InlineMessage
-                      tone="warning"
-                      title={collection.lifecycle === "active" ? "Archive collection?" : "Restore collection?"}
-                    >
-                      <span>
-                        {collection.lifecycle === "active"
-                          ? "The collection and its references are preserved."
-                          : "The collection will return to active lists."}
-                      </span>
-                      <AsyncActionButton
-                        label={collection.lifecycle === "active" ? "Archive collection" : "Restore collection"}
-                        pending={archivePending}
-                        pendingLabel={collection.lifecycle === "active" ? "Archiving" : "Restoring"}
-                        onClick={() => void changeLifecycle()}
-                      />
-                      <Button disabled={archivePending} onClick={() => setArchiveDecision(false)}>
-                        Cancel
-                      </Button>
-                    </InlineMessage>
-                  ) : (
-                    <Button onClick={() => setArchiveDecision(true)}>
-                      {collection.lifecycle === "active" ? "Archive collection" : "Restore collection"}
-                    </Button>
-                  )}
-                </section>
-              </>
-            ) : collection.lifecycle === "archived" ? (
-              <p>This collection is archived.</p>
+            {archiveDecision ? (
+              <CollectionStatusDialog
+                name={collection.name}
+                action={collection.lifecycle === "active" ? "archive" : "restore"}
+                pending={archivePending}
+                error={archiveError}
+                onConfirm={() => void changeLifecycle()}
+                onClose={() => setArchiveDecision(false)}
+              />
             ) : null}
           </>
         ) : null}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "See a collection's files first",
+  "body": "A collection page now opens on its files instead of its settings. Choose Edit to change the name, description or folder color. Archive collection is in the More menu.",
+  "prs": []
+}

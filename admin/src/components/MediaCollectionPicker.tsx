@@ -329,7 +329,7 @@ export function MediaCollectionPicker({
                         >
                           {selectedId === collection.id ? <Icon name="check" /> : null}
                         </span>
-                        <StatusBadge tone="neutral">
+                        <StatusBadge tone="neutral" icon={collection.scope === "private" ? "lock" : "users"}>
                           {collection.scope === "private" ? "Private" : "All staff"}
                         </StatusBadge>
                       </label>

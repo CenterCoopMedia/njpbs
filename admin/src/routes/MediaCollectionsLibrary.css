@@ -37,8 +37,7 @@
 }
 
 .media-collection-create,
-.media-collection-details-form,
-.media-collection-lifecycle {
+.media-collection-details-form {
   display: grid;
   gap: var(--cms-space-4);
   border: var(--border-width) solid var(--cms-line);
@@ -161,10 +160,17 @@
   flex-wrap: wrap;
 }
 
-/* The shared intro rule stacks each side in a grid. The actions stay in one row. */
+/* The shared intro rule stacks each side in a grid. The actions stay in one row, and the
+   folder mark stays beside the name. */
 .surface-intro > .media-collection-heading-actions {
   display: flex;
   align-items: center;
+  gap: var(--cms-space-2);
+}
+
+.surface-intro > .media-collection-detail-title {
+  display: flex;
+  gap: var(--cms-space-3);
 }
 
 .media-collection-detail-title {
@@ -172,6 +178,30 @@
   display: flex;
   align-items: flex-start;
   gap: var(--cms-space-3);
+}
+
+.media-collection-description {
+  overflow-wrap: anywhere;
+}
+
+.media-collection-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-1) var(--cms-space-2);
+  font-size: var(--cms-font-sm);
+}
+
+.surface-intro .media-collection-description {
+  color: var(--cms-ink);
+}
+
+.media-collection-items-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cms-space-2);
+  color: var(--cms-ink-secondary);
 }
 
 .media-collection-folder-mark {
@@ -344,6 +374,10 @@
   .media-collection-heading-actions,
   .media-collection-section-heading {
     justify-content: flex-start;
+  }
+
+  .surface-intro > .media-collection-heading-actions {
+    gap: var(--cms-space-1);
   }
 
   .media-collection-detail-title {
