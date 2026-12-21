@@ -1067,6 +1067,17 @@ describe("uploads that finish while the collection is open", () => {
       expect(router.state.location.search).toBe("?scope=all_staff");
     });
 
+    it("leaves out an empty description and count on a card, and keeps a real count", async () => {
+      mocks.list.mockResolvedValue(listPage([
+        { ...folder("2", "Empty", collectionId), description: "", itemCount: 0 },
+        { ...folder("3", "Filled", collectionId), description: "", itemCount: 5 },
+      ]));
+      renderLibrary(`/media/collections/${collectionId}`);
+      const inside = await screen.findByRole("region", { name: "Collections inside" });
+      expect(within(inside).getByRole("button", { name: /^Empty/ })).toHaveTextContent(/^EmptyAll staff$/);
+      expect(within(inside).getByRole("button", { name: /^Filled/ })).toHaveTextContent(/^FilledAll staff5 items$/);
+    });
+
     it("keeps the path after more items load", async () => {
       mocks.list.mockResolvedValue(listPage([]));
       mocks.listItems

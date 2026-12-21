@@ -317,6 +317,10 @@
   gap: var(--cms-space-4);
 }
 
+.media-collection-inside > .media-collection-section-heading {
+  align-items: center;
+}
+
 .media-collection-section-heading p {
   margin-top: var(--cms-space-1);
   color: var(--cms-ink-secondary);
