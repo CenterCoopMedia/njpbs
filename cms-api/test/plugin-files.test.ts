@@ -47,7 +47,10 @@ describe("plugin files", () => {
     expect(script.headers.get("cache-control")).toContain("immutable");
     expect(script.headers.get("access-control-allow-origin")).toBe("*");
     expect(script.headers.get("content-security-policy")).toContain("sandbox allow-scripts;");
-    expect((await serve(`${base}/notes.bin`).response).headers.get("content-type")).toBe("application/octet-stream");
+    for (const name of ["notes.bin", "notes.constructor", "notes"]) {
+      const other = await serve(`${base}/${name}`).response;
+      expect(other.headers.get("content-type")).toBe("application/octet-stream");
+    }
   });
 
   it("refuses a page without a usable nonce before it reads anything", async () => {

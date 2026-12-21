@@ -10,22 +10,22 @@ import { pluginResponseHeaders } from "../../packages/content-core/src/plugin-he
 export const PLUGIN_FILE_PREFIX = "/plugin-files/";
 const PLUGIN_FILE_FUNCTION = "cmsPluginFile";
 
-const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  html: "text/html; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-  mjs: "text/javascript; charset=utf-8",
-  json: "application/json; charset=utf-8",
-  svg: "image/svg+xml",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-  woff: "font/woff",
-  woff2: "font/woff2",
-};
+const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
+  ["html", "text/html; charset=utf-8"],
+  ["css", "text/css; charset=utf-8"],
+  ["js", "text/javascript; charset=utf-8"],
+  ["mjs", "text/javascript; charset=utf-8"],
+  ["json", "application/json; charset=utf-8"],
+  ["svg", "image/svg+xml"],
+  ["png", "image/png"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["gif", "image/gif"],
+  ["webp", "image/webp"],
+  ["avif", "image/avif"],
+  ["woff", "font/woff"],
+  ["woff2", "font/woff2"],
+]);
 
 /** The plugin, archive digest and file that one address names, or null. */
 export function parsePluginFilePath(pathname: string): { plugin: string; digest: string; path: string } | null {
@@ -69,7 +69,8 @@ export async function servePluginFile(
   const url = new URL(request.url);
   const file = parsePluginFilePath(url.pathname);
   if (!file) return refuse(404, "This plugin file is not available.");
-  const type = CONTENT_TYPES[/\.([a-z0-9]+)$/i.exec(file.path)?.[1].toLowerCase() ?? ""] ?? "application/octet-stream";
+  const type =
+    CONTENT_TYPES.get(/\.([a-z0-9]+)$/i.exec(file.path)?.[1].toLowerCase() ?? "") ?? "application/octet-stream";
   const html = type.startsWith("text/html");
   const nonce = url.searchParams.get("nonce") ?? "";
   // A screen without a nonce can never connect, so it is not served as a page.
