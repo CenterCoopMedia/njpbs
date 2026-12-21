@@ -56,6 +56,10 @@ describe("Home source receipt CORS", () => {
     for (const path of paths) {
       expect(emitted).toContain(`${path}\n  Access-Control-Allow-Origin: https://admin.njpbs.org\n`);
     }
+    // content.list in a plugin screen reads these. On dev the staff gateway sets its own header.
+    for (const path of ["/api/v1/content.json", "/api/v1/content/*"]) {
+      expect(emitted).toContain(`${path}\n  Access-Control-Allow-Origin: https://admin.njpbs.org\n`);
+    }
     expect(emitted).not.toContain("https://dev-admin.example.org");
     expect(emitted).not.toContain("Access-Control-Allow-Credentials");
   });
