@@ -961,10 +961,10 @@ it("reports each due purge row once in dry run and resumes all of them for real 
   const tick = (dryRun) => runtime.processReplacements({ firestore: db, source, now: clock, dryRun, log,
     remove: async (version) => { deleted.push(version.assetId); } });
   await tick(true); await tick(true); await tick(true);
-  expect(reported).toHaveLength(11);
-  expect(new Set(reported).size).toBe(11);
+  const seeded = Array.from({ length: 11 }, (_, i) => `due-${String(i).padStart(2, "0")}`);
+  expect(reported.sort()).toEqual(seeded);
   await tick(false); await tick(false);
-  expect(deleted.sort()).toEqual(reported.sort());
+  expect(deleted.sort()).toEqual(seeded);
 });
 
 describe("deployment and cancellation boundaries", () => {
