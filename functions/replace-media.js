@@ -16,6 +16,7 @@ const { can, hasCapability } = require("./lib/rbac");
 const { markMaskedRefusal } = require("./lib/permission-refusal");
 const { requestHeader } = require("./lib/http-json");
 const {
+  IMAGE_FUNCTION_MEMORY,
   MediaValidationError,
   finalObjectKey,
   mediaProjection,
@@ -1157,7 +1158,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
 const cmsReplaceMediaBinary = cmsOnRequest(
   {
     cors: MEDIA_ALLOWED_ORIGINS,
-    memory: "1GiB",
+    memory: IMAGE_FUNCTION_MEMORY,
     concurrency: 1,
     maxInstances: 5,
     timeoutSeconds: 120,

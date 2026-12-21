@@ -6,6 +6,12 @@ const MAX_CONFIGURED_UPLOAD_BYTES = DEFAULT_MAX_UPLOAD_BYTES;
 const MAX_IMAGE_PIXELS = 100_000_000;
 // Web-copy output and synchronous thumbnail input use the same lower pixel budget.
 const MAX_WEB_COPY_PIXELS = 25_000_000;
+// Memory for a Function that decodes an image up to MAX_IMAGE_PIXELS, one
+// request at a time. The WebP web copy holds its whole frame (about 400 MiB at
+// the 25 MP cap, more with a rotation), inspection of a 100 MP source adds
+// about 300 MiB, and an instance's heap grows over sequential uploads, so
+// 1 GiB leaves no room for a near-limit file.
+const IMAGE_FUNCTION_MEMORY = "2GiB";
 const MAX_TAGS = 20;
 const MAX_MEDIA_CATEGORY_ASSIGNMENTS = 8;
 const CATEGORY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -282,6 +288,7 @@ function mediaProjection(record) {
 
 module.exports = {
   ASSET_ID_MAX_BYTES,
+  IMAGE_FUNCTION_MEMORY,
   CATEGORY_PATTERN,
   DEFAULT_MAX_UPLOAD_BYTES,
   MAX_IMAGE_PIXELS,

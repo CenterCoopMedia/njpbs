@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "title": "Large photos upload without failing",
+  "body": "A photo close to the 25 MB upload limit could fail while Boardwalk made its web copy, and the upload list showed an error. Large photos and replacement files now finish. If a large photo failed before, upload it again.",
+  "prs": []
+}

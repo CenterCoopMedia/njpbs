@@ -293,7 +293,7 @@ describe("media upload validation", () => {
       { key: "CMS_EDGE_ORIGIN_SECRET" },
     ]);
     expect(cmsUploadMedia.__endpoint).toMatchObject({
-      availableMemoryMb: 1024,
+      availableMemoryMb: 2048,
       concurrency: 1,
       maxInstances: 5,
       timeoutSeconds: 120,
