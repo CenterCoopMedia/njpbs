@@ -1,6 +1,7 @@
 "use strict";
 
 const { createHash, randomUUID } = require("node:crypto");
+const { FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
 const {
   SUPPORTED_OUTPUTS: OUTPUTS,
@@ -350,11 +351,9 @@ async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger
 async function checkPostProofAlerts({ firestore, send, now = Date.now, log = logger }) {
   // A failed check with a retry due usually passes on its own. Discover only
   // terminal failures, then recheck the operation and ownership before alerting.
-  const candidates = await firestore
-    .collection("cmsPublishQueue")
-    .where("postProof.status", "==", "failed")
-    .where("postProof.nextAttemptAt", "==", null)
-    .get();
+  // Exhaustion sets the marker; a sent or unneeded alert deletes it.
+  // Older rows need no marker: on Dec. 21, 2026, every exhausted proof was already alerted.
+  const candidates = await firestore.collection("cmsPublishQueue").orderBy("postProofAlertPendingAt").get();
   for (const candidate of candidates.docs) {
     const queueRef = candidate.ref;
     const ref = queueRef.collection("alerts").doc("public-proof");
@@ -362,6 +361,10 @@ async function checkPostProofAlerts({ firestore, send, now = Date.now, log = log
     const acquired = await firestore.runTransaction(async (transaction) => {
       const queue = (await transaction.get(queueRef)).data();
       const postId = queue?.noBuildPost?.postId;
+      const settle = () => {
+        if (queue) transaction.update(queueRef, { postProofAlertPendingAt: FieldValue.delete() });
+        return null;
+      };
       if (
         queue?.transport !== "post-no-build-v1" ||
         queue.status !== "success" ||
@@ -369,11 +372,12 @@ async function checkPostProofAlerts({ firestore, send, now = Date.now, log = log
         queue.postProof.nextAttemptAt !== null ||
         !isNoBuildPostId(postId)
       )
-        return null;
+        return settle();
       const { state } = await readNoBuildPostOwner({ firestore, transaction, postId });
-      if (state?.operationId !== queueRef.id || state.mode === "static") return null;
+      if (state?.operationId !== queueRef.id || state.mode === "static") return settle();
       const prior = (await transaction.get(ref)).data();
-      if (prior?.sentAt || prior?.nextAttemptAt > now()) return null;
+      if (prior?.sentAt) return settle();
+      if (prior?.nextAttemptAt > now()) return null;
       transaction.set(ref, {
         reason: "public_proof_failed",
         claim,
@@ -388,8 +392,10 @@ async function checkPostProofAlerts({ firestore, send, now = Date.now, log = log
         `NJ PBS Post ${acquired.slug}: ${POST_PROOF_EXHAUSTED_WARNING}${acquired.reason ? ` Reason: ${acquired.reason}` : ""}`,
       );
       await firestore.runTransaction(async (transaction) => {
-        if ((await transaction.get(ref)).data()?.claim === claim)
+        if ((await transaction.get(ref)).data()?.claim === claim) {
           transaction.update(ref, { sentAt: now(), claim: null });
+          transaction.update(queueRef, { postProofAlertPendingAt: FieldValue.delete() });
+        }
       });
     } catch {
       log.error("Post public check alert delivery failed", { postId: acquired.postId });

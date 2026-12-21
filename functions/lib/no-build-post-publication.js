@@ -614,7 +614,8 @@ async function prepareNoBuildPostPublication({
     noBuildPost: operation,
     affectedHomeSections,
     homeAffected: affectedHomeSections.length > 0,
-    ...(!operation.visible ? { withdrawalRevision } : {}),
+    // Confirmation recovery finds unsettled withdrawals by this marker only.
+    ...(!operation.visible ? { withdrawalRevision, withdrawalOutputsPendingAt: FieldValue.serverTimestamp() } : {}),
     ...(cloudWithdrawal && writeBackground.preparationFailed ? { backgroundAdmissionFailed: true } : {}),
     nextAttemptAt: 0,
     attempts: 0,

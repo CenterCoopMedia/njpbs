@@ -11,7 +11,6 @@ const {
   isNoBuildPostId,
   readNoBuildPostOwner,
   listNoBuildPostOwners,
-  withdrawnNoBuildPostStates,
   readNoBuildPostCapability,
   effectiveNoBuildPostState,
 } = require("./no-build-post-ownership");
@@ -428,7 +427,7 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
         ? publishedBlockResourceError(document.published.blocks ?? [], "/posts/")
         : null;
     failure.error = resourceError ?? cause;
-    transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
+    transaction.update(queueRef, failedPostProof(queue, failure));
     if (
       document?.publicPostProof?.operationId === state.operationId &&
       document.published?.sourceVersion === state.sourceVersion
@@ -440,6 +439,15 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
       });
     }
   });
+}
+
+// The alert pass finds an exhausted proof by this marker and deletes it once
+// the alert is sent or the proof no longer needs one.
+function failedPostProof(queue, failure) {
+  return {
+    postProof: { ...queue.postProof, ...failure },
+    ...(failure.nextAttemptAt === null ? { postProofAlertPendingAt: FieldValue.serverTimestamp() } : {}),
+  };
 }
 
 // Only the owner's current operation is retried. A proof whose publication a
@@ -481,7 +489,9 @@ async function recoverNoBuildPostDetail({
     const [details, proofs, withdrawn] = await Promise.all([
       queues.where("nextAttemptAt", "<=", startedAt).limit(DUE_QUEUE_LIMIT).get(),
       queues.where("postProof.nextAttemptAt", "<=", startedAt).limit(DUE_QUEUE_LIMIT).get(),
-      withdrawnNoBuildPostStates(firestore),
+      // Only removals with work carry the marker, so no limit can starve one.
+      // Older rows need no marker: on Dec. 21, 2026, every withdrawn owner had its receipt.
+      queues.orderBy("withdrawalOutputsPendingAt").get(),
     ]);
     // An idle minute reads only due rows and their own owners, never every
     // owner (#1140). A full owner read remains for a filled due query.
@@ -539,14 +549,10 @@ async function recoverNoBuildPostDetail({
       if (now() >= deadline) break;
       if (!activeIds.has(row.id)) await closeReplacedPostProof(firestore, row.ref, now);
     }
-    for (const state of withdrawn) {
+    for (const row of withdrawn.docs) {
       if (now() >= deadline) break;
-      if (!isActive(state)) continue;
       try {
-        await require("./no-build-post-withdrawal").settlePostWithdrawalOutputs({
-          firestore,
-          operationId: state.operationId,
-        });
+        await require("./no-build-post-withdrawal").settlePostWithdrawalOutputs({ firestore, operationId: row.id });
       } catch {
         /* Unknown output proof keeps removal feedback pending. */
       }
@@ -577,7 +583,7 @@ async function recoverNoBuildPostDetail({
           await readReleaseLeased(firestore, transaction),
         );
         if (queue.postProof.error) failure.error = queue.postProof.error;
-        transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
+        transaction.update(queueRef, failedPostProof(queue, failure));
         if (
           document?.publicPostProof?.operationId === state.operationId &&
           document.published?.sourceVersion === state.sourceVersion
