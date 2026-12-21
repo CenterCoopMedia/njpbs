@@ -1,0 +1,76 @@
+# The video window
+
+This page maps what staff do in the window that opens from a video in the media
+library, and where each action is. Keep it current when an action moves. The
+arrangement comes from [#1490](https://github.com/CenterCoopMedia/njpbs/issues/1490).
+
+The map comes from the code and from the problems staff reported in #1490.
+[Usage counts](boardwalk-usage.md) cover the Videos screen, transcription
+requests and clip requests. They do not count opened videos, playback,
+downloads or corrections, so the counts cannot rank these paths.
+
+## The layout
+
+Two columns, side by side when both fit:
+
+- **Header**: previous and next video, the facts line (length, size, transcript
+  status and more), **Download**, bookmarks, favorite, **Copy link**, **Close**.
+- **Watch & details**, on the left: the player, **Clip or transcribe**, **Clip,
+  broadcast copy and exports**, and the **Details**, **Comments** and **Your
+  review** tabs.
+- **Transcript**, on the right: the transcript, or the form that requests one.
+
+At narrow widths, the player and the transcript share one scroll. **Clip**,
+**Transcribe** and **Details** stay in a bar at the bottom of the screen. Clip
+and Details open sheets over the page. Escape or Back closes the top sheet and
+leaves the window open.
+
+Only videos in the staff video library (`video-library`) have the transcript
+column. Other sources show the player beside the details.
+
+## Staff paths
+
+| Staff want to | Where they do it | What happens |
+| --- | --- | --- |
+| Watch or check a video | The player, in the first view | The web copy plays when it is ready. The facts line says whether a transcript exists. |
+| Go through several videos | Previous and next in the header, or the left and right arrow keys. A field, the player, the transcript and the clip tools keep those keys for themselves. | The window stays open and shows the next video in the list's order. |
+| Request a transcript | The Transcript column. With no transcript yet, it shows the settings and **Transcribe video**. | The request and its status stay in that column. **Transcribe** under the player moves focus there. |
+| Read or search a transcript | The Transcript column | The search field is in its toolbar. **Follow playback** keeps the spoken passage in view. |
+| Correct a transcript | **Edit** or **Speakers** in the transcript toolbar, or the menu on a passage | The player stays available while staff type. |
+| Finish a transcript | The bar under the passages: **Mark reviewed**, **Review status**, **Timing tools** | These open over the passages, so the text does not move. Caption approval is in **Review status**. |
+| Get captions | **Captions** in the transcript toolbar | The same files, and more formats, are in **Download** in the header. |
+| Make a clip | **Clip** under the player, **Select** in the transcript toolbar, or **Use passage as clip** in a passage's menu | All three open the same clip tools. Choosing a range does not start an export. |
+| Make a broadcast copy or an edit file | **Clip, broadcast copy and exports**, or **Broadcast & editing exports** in **Download** | Both open the same tools. |
+| Add a title, description, rights or tags | The **Details** tab | **Save details** follows the fields. |
+| Comment on a moment | The **Comments** tab, or C with the player focused | The comment also shows on the player's timeline and beside its passage. |
+| Replace or delete a video | The end of the **Details** tab | Delete is last, after Save details, and asks for confirmation. |
+| Share a video with a colleague | **Copy link** in the header | The link opens this video at the current time, for signed-in staff only. |
+
+The window has no publish or embed action. Staff add a library video to a page or
+a post with a video block. A post can also use it as lead media or in a scroll
+story. Publishing that content makes the public copy of the video
+([public-video.js](../../functions/lib/public-video.js)).
+
+## Rules for changes
+
+- Put an action beside the thing it changes, not in a general list of buttons.
+- An action may have a second entrance, but both open the same tools.
+- An action never scrolls the window to a part the staff member did not ask for.
+- Resizing the window never discards unsaved work.
+
+## Source
+
+- [SourceMediaLibrary.tsx](../../admin/src/routes/SourceMediaLibrary.tsx):
+  `VideoPreview` (header, keys, unsaved changes) and `VideoViewerBody` (columns,
+  sheets, player)
+- [VideoViewerCreateGroups.tsx](../../admin/src/components/media/VideoViewerCreateGroups.tsx):
+  the groups under the player and the bar at narrow widths
+- [VideoProductionTools.tsx](../../admin/src/components/VideoProductionTools.tsx):
+  transcript requests, clips, exports and the download list
+- [TranscriptEditor.tsx](../../admin/src/components/TranscriptEditor.tsx):
+  the transcript toolbar, passages and review bar
+- [VideoDetailsInspector.tsx](../../admin/src/components/media/VideoDetailsInspector.tsx):
+  the three tabs
+- [media-labels.ts](../../admin/src/lib/media-labels.ts): the shared labels
+- [video-viewer-panes.spec.ts](../../admin/tests/visual/video-viewer-panes.spec.ts):
+  browser tests of the layout
