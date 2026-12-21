@@ -12,6 +12,7 @@ import {
 } from "./source-media-upload";
 import { HttpError, RequestNotDispatchedError } from "./functions";
 import { videoUploadCompletionMessage } from "./upload-destination";
+import { uploadFailureMessage } from "./upload-failure";
 import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
 import { setMediaSourceCount } from "./media-session-cache";
 import {
@@ -651,9 +652,7 @@ export class VideoTransferQueue {
         transferred,
         controller.signal.aborted
           ? undefined
-          : error instanceof Error
-            ? error.message
-            : "The transfer stopped. Resume to try again.",
+          : uploadFailureMessage(error, "The transfer stopped. Resume to try again."),
       );
     } finally {
       this.busy.delete(row.id);
@@ -816,7 +815,7 @@ export class VideoTransferQueue {
       if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);
       return true;
     } catch (error) {
-      this.update(row.id, "error", 0, error instanceof Error ? error.message : "Cancellation failed. Try again.");
+      this.update(row.id, "error", 0, uploadFailureMessage(error, "Cancellation failed. Try again."));
       return false;
     } finally {
       this.busy.delete(row.id);

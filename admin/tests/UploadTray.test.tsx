@@ -40,11 +40,11 @@ describe("UploadTray", () => {
     expect(within(region).getByText("Uploaded")).toBeVisible();
     expect(within(region).getByRole("status")).toHaveTextContent("One of three files uploaded.");
     const stopButton = within(region).getByRole("button", { name: "Stop studio.png" });
-    const retryButton = within(region).getByRole("button", { name: "Retry report.pdf" });
+    const retryButton = within(region).getByRole("button", { name: "Try again for report.pdf" });
     const clearButton = within(region).getByRole("button", { name: "Clear report.pdf" });
     const viewButton = within(region).getByRole("button", { name: "Open bumper.png" });
     expect([stopButton, retryButton, clearButton, viewButton].map(button => button.textContent))
-      .toEqual(["Stop", "Retry", "Clear", "Open"]);
+      .toEqual(["Stop", "Try again", "Clear", "Open"]);
 
     fireEvent.click(stopButton);
     fireEvent.click(retryButton);

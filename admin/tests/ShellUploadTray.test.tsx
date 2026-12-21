@@ -1,5 +1,5 @@
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
@@ -116,7 +116,7 @@ describe("ShellUploadTray", () => {
     expect(router.state.location.search).toBe("?asset=audio-1");
   });
 
-  it("retries a kept failed upload in the upload dialog", async () => {
+  it("opens a file the server refused in the upload dialog with its details", async () => {
     setViewport(false);
     const router = renderShell();
     const owner = startClosedBatch();
@@ -127,16 +127,16 @@ describe("ShellUploadTray", () => {
     });
     // A row that did not upload offers Remove, which also drops its kept file.
     expect(await screen.findByRole("button", { name: "Remove dock.jpg" })).toHaveTextContent("Remove");
-    fireEvent.click(await screen.findByRole("button", { name: "Retry dock.jpg" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review details for dock.jpg" }));
     // The dialog opens over the current screen with the file and its details.
     expect(router.state.location.pathname).toBe("/content");
     expect(uploadDialogRequest()).not.toBeNull();
     expect(uploadRouterSnapshot().library).toEqual([file]);
     expect(retryDetailsFor(file)).toEqual({ name: "Dock at noon" });
     // The row stays until the dialog accepts the file, so a full dialog loses nothing.
-    expect(screen.getByRole("button", { name: "Retry dock.jpg" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review details for dock.jpg" })).toBeVisible();
     act(() => acceptRetriedUpload(file));
-    expect(screen.queryByRole("button", { name: "Retry dock.jpg" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review details for dock.jpg" })).not.toBeInTheDocument();
     // The router and dialog store outlive this test's shell; the next test must not inherit them.
     resetUploadRouter();
     closeUploadDialog();
@@ -207,5 +207,79 @@ describe("ShellUploadTray", () => {
   it("renders nothing when no closed form has uploads", () => {
     renderShell();
     expect(screen.queryByRole("heading", { name: "Uploads" })).not.toBeInTheDocument();
+  });
+});
+
+describe("sending a failed upload again from the tray", () => {
+  it("names a failed file first and sends it again once from the tray", async () => {
+    setViewport(false);
+    renderShell();
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    act(() => {
+      publishUploadQueue(owner, [
+        { id: "a", name: "harbor.jpg", status: "succeeded", asset },
+        { id: "c", name: "dock.jpg", status: "uploading", asset: null },
+      ]);
+      detach();
+    });
+    let finish: () => void = () => {};
+    const send = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const file = new File(["dock"], "dock.jpg", { type: "image/jpeg" });
+    act(() => {
+      updateUploadRow(owner, "c", { status: "failed", message: "The connection failed." });
+      keepFailedUpload(owner, "c", file, {}, send);
+    });
+    // The collapsed tray shows only this line, so it names the file.
+    expect(await screen.findByText("dock.jpg not uploaded", { selector: "header span" })).toBeVisible();
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("dock.jpg");
+    expect(screen.queryByRole("button", { name: "Try all again" })).not.toBeInTheDocument();
+
+    const again = screen.getByRole("button", { name: "Try again for dock.jpg" });
+    fireEvent.click(again);
+    fireEvent.click(again);
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(uploadDialogRequest()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again for dock.jpg" })).not.toBeInTheDocument();
+    await act(async () => {
+      updateUploadRow(owner, "c", { status: "succeeded", asset });
+      finish();
+    });
+    expect(screen.getByText("2 of 2 done", { selector: "header span" })).toBeVisible();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("sends every failed file again one at a time, and lets staff stop one that waits", async () => {
+    setViewport(false);
+    renderShell();
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    act(() => {
+      publishUploadQueue(owner, ["a.jpg", "b.jpg", "c.jpg"].map((name) => ({ id: name, name, status: "uploading", asset: null })));
+      detach();
+    });
+    const finish: (() => void)[] = [];
+    const sent: string[] = [];
+    act(() => {
+      for (const name of ["a.jpg", "b.jpg", "c.jpg"]) {
+        updateUploadRow(owner, name, { status: "failed", message: "The connection failed." });
+        keepFailedUpload(owner, name, new File([name], name, { type: "image/jpeg" }), {}, () => {
+          sent.push(name);
+          return new Promise<void>((resolve) => finish.push(resolve));
+        });
+      }
+    });
+    expect(await screen.findByText("3 files not uploaded", { selector: "header span" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Try all again" }));
+    await waitFor(() => expect(sent).toEqual(["a.jpg"]));
+    fireEvent.click(screen.getByRole("button", { name: "Stop b.jpg" }));
+    await act(async () => {
+      updateUploadRow(owner, "a.jpg", { status: "succeeded", asset });
+      finish[0]();
+    });
+    await waitFor(() => expect(sent).toEqual(["a.jpg", "c.jpg"]));
+    // The stopped file stays kept, so staff can still send it.
+    expect(screen.getByRole("button", { name: "Try again for b.jpg" })).toBeEnabled();
+    await act(async () => finish[1]());
   });
 });

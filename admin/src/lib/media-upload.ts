@@ -1,7 +1,15 @@
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "./access";
 import { IMAGE_UPLOAD_ACTIONS, measureUsage } from "./boardwalk-usage";
-import { cmsListMedia, cmsUploadMedia, type UploadMediaMetadata, type UploadMediaResponse } from "./functions";
+import {
+  cmsListMedia,
+  cmsUploadMedia,
+  HttpError,
+  type MediaAssetSummary,
+  type UploadMediaMetadata,
+  type UploadMediaResponse,
+} from "./functions";
+import { uploadUnanswered } from "./upload-failure";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -131,6 +139,20 @@ export function uploadMediaReusingDuplicates(
   return measureUsage(IMAGE_UPLOAD_ACTIONS, signal, () => uploadOnce(idToken, file, metadata, signal, onRateLimitWait));
 }
 
+// Files whose upload got no answer, also because staff stopped it. The server may have saved such a file, so its next attempt can find
+// it as a duplicate of itself. With the same details, that is this upload finishing, not a reuse.
+const unanswered = new WeakSet<File>();
+
+function hasDetails(asset: MediaAssetSummary, metadata: UploadMediaMetadata): boolean {
+  return (
+    asset.category === metadata.category &&
+    (["name", "description", "altText", "license", "credit"] as const).every(
+      (field) => !metadata[field] || metadata[field] === (asset[field] ?? ""),
+    ) &&
+    (metadata.tags ?? []).every((tag) => asset.tags.includes(tag))
+  );
+}
+
 async function uploadOnce(
   idToken: string,
   file: File,
@@ -141,7 +163,8 @@ async function uploadOnce(
   try {
     return await uploadPacedByRateLimit(() => cmsUploadMedia(idToken, file, metadata, signal), signal, onRateLimitWait);
   } catch (error) {
-    if (isHiddenDuplicate(error)) throw new Error(HIDDEN_DUPLICATE_MESSAGE);
+    if (isHiddenDuplicate(error)) throw new HttpError(409, HIDDEN_DUPLICATE_MESSAGE);
+    if (signal.aborted || uploadUnanswered(error)) unanswered.add(file);
     const assetId = duplicateUploadAssetId(error);
     if (!assetId) throw error;
     const asset = await cmsListMedia(idToken, { assetIds: [assetId] }, signal)
@@ -149,6 +172,7 @@ async function uploadOnce(
       .catch(() => undefined);
     if (signal.aborted) throw new Error("The upload was canceled.");
     if (!asset) throw error;
+    if (unanswered.has(file) && hasDetails(asset, metadata)) return { success: true, asset };
     return { success: true, asset, reusedDuplicate: true };
   }
 }
@@ -167,7 +191,7 @@ export function rateLimitWaitSeconds(error: unknown): number | null {
   return Math.min(Math.ceil(seconds), MAX_RATE_LIMIT_WAIT_SECONDS);
 }
 
-function waitForBudget(seconds: number, signal: AbortSignal): Promise<void> {
+function waitSeconds(seconds: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(new Error("The upload was canceled."));
@@ -197,7 +221,53 @@ export async function uploadPacedByRateLimit<T>(
       const seconds = rateLimitWaitSeconds(error);
       if (seconds === null || waits >= MAX_RATE_LIMIT_WAITS) throw error;
       onRateLimitWait?.(seconds);
-      await waitForBudget(seconds, signal);
+      await waitSeconds(seconds, signal);
+    }
+  }
+}
+
+function waitUntilOnline(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const done = () => {
+      window.removeEventListener("online", done);
+      signal.removeEventListener("abort", done);
+      if (signal.aborted) reject(new Error("The upload was canceled."));
+      else resolve();
+    };
+    window.addEventListener("online", done);
+    signal.addEventListener("abort", done);
+    if (signal.aborted) done();
+  });
+}
+
+const RESEND_AFTER_SECONDS = [2, 6];
+
+/**
+ * Sends again after a lost connection or a server that stopped, twice at most. While the browser is
+ * offline it waits for the connection to come back, so one outage does not fail the rest of a batch.
+ * The server stores one copy of a file however often it arrives.
+ */
+export async function uploadThroughOutages<T>(
+  send: () => Promise<T>,
+  signal: AbortSignal,
+  onWait?: (message: string) => void,
+): Promise<T> {
+  for (let resends = 0; ; resends += 1) {
+    try {
+      return await send();
+    } catch (error) {
+      // An upload that ran out of time would take as long again, so staff decide.
+      const tooSlow = error instanceof HttpError && error.status === 408;
+      if (signal.aborted || tooSlow || !uploadUnanswered(error)) throw error;
+      if (navigator.onLine === false) {
+        onWait?.("No internet connection. This upload continues when the connection returns.");
+        await waitUntilOnline(signal);
+        resends = -1;
+        continue;
+      }
+      if (resends >= RESEND_AFTER_SECONDS.length) throw error;
+      onWait?.("The upload was interrupted. Trying again.");
+      await waitSeconds(RESEND_AFTER_SECONDS[resends], signal);
     }
   }
 }

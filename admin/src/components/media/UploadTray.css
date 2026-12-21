@@ -41,6 +41,11 @@
   font-size: var(--cms-font-sm);
 }
 
+.media-upload-tray-retry-all {
+  padding: var(--cms-space-2) var(--cms-space-3);
+  border-bottom: var(--cms-border-width) solid var(--cms-line);
+}
+
 .media-upload-tray-rows {
   display: grid;
   margin: 0;
@@ -48,8 +53,10 @@
   list-style: none;
 }
 
+/* Several actions move under the text, so they do not squeeze the reason into a narrow column. */
 .media-upload-tray-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--cms-space-3);
   min-width: 0;
@@ -77,6 +84,7 @@
   display: grid;
   gap: 0.25rem;
   min-width: 0;
+  flex-basis: 11rem;
 }
 
 .media-upload-tray-row + .media-upload-tray-row {
@@ -102,6 +110,7 @@
 
 .media-upload-tray-actions {
   flex: none;
+  margin-left: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -118,4 +127,25 @@
   font-size: var(--cms-font-control);
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* The line can name a failed file, so a long name ends in an ellipsis inside the dock. */
+.media-upload-tray[data-collapsed="true"] {
+  grid-template-columns: minmax(0, auto);
+}
+
+.media-upload-tray-pill {
+  max-width: 100%;
+}
+
+p.media-upload-tray-pill,
+.media-upload-tray-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.media-upload-tray[data-attention="true"] .media-upload-tray-pill {
+  border-color: var(--cms-danger);
+  background: var(--cms-danger-soft);
 }

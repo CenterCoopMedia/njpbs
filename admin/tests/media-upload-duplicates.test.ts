@@ -22,6 +22,20 @@ describe("uploadMediaReusingDuplicates", () => {
     mocks.cmsListMedia.mockResolvedValue({ records: [] });
     await expect(uploadMediaReusingDuplicates("token", new File(["same"], "copy.png", { type: "image/png" }), { category: "news" }, new AbortController().signal)).rejects.toBe(refusal);
   });
+  it("reports a file the server saved before its answer was lost as uploaded, not reused", async () => {
+    const file = new File(["same"], "dock.png", { type: "image/png" });
+    const asset = { id: "saved", name: "Dock", category: "news", tags: ["shore"], credit: "Staff" };
+    const send = (credit: string) =>
+      uploadMediaReusingDuplicates("token", file, { name: "Dock", category: "news", credit, tags: ["shore"] }, new AbortController().signal);
+    mocks.cmsUploadMedia.mockRejectedValueOnce(new HttpError(500, "The server could not finish."));
+    await expect(send("Staff")).rejects.toThrow("The server could not finish.");
+    mocks.cmsUploadMedia.mockRejectedValue(new HttpError(409, "Duplicate media", { duplicateAssetId: "saved" }));
+    mocks.cmsListMedia.mockResolvedValue({ records: [asset] });
+    expect(await send("Staff")).toEqual({ success: true, asset });
+    // Different details were not saved, so staff still hear about it.
+    expect(await send("Wire")).toEqual({ success: true, asset, reusedDuplicate: true });
+  });
+
   it("reports a cancel during the duplicate lookup as a cancel", async () => {
     const controller = new AbortController();
     mocks.cmsUploadMedia.mockRejectedValue(

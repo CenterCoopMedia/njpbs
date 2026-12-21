@@ -155,6 +155,21 @@ export class RequestNotDispatchedError extends Error {
   }
 }
 
+export const CONNECTION_FAILED_MESSAGE = "The connection failed. Check your internet connection, then try again.";
+
+// fetch rejects with the browser's own words ("Failed to fetch"), which staff cannot act on. Every
+// request below replaces them here. The error stays a TypeError, which callers read as "no answer".
+function connectionError(error: unknown): unknown {
+  return error instanceof TypeError ? new TypeError(CONNECTION_FAILED_MESSAGE, { cause: error }) : error;
+}
+
+// An answer without the server's own message, such as a Function that stopped or a gateway page.
+function unexplainedFailure(status: number): string {
+  return status >= 500
+    ? `The server could not finish this request (error ${status}). Try again.`
+    : `The server refused this request (error ${status}).`;
+}
+
 // This 409 means the public deployment fence stopped publication, not that another editor
 // changed the record. Keep it separate so the UI can preserve the actionable error instead
 // of reloading the same saved version and erasing the message.
@@ -320,7 +335,7 @@ async function sendFunction<T>(
   } catch (error) {
     recordReportRequest(endpoint, 0, reportRequestNow() - reportStartedAt);
     transport.end({ outcome: "aborted", statusClass: "none" });
-    throw error;
+    throw connectionError(error);
   }
   recordReportRequest(endpoint, response.status, reportRequestNow() - reportStartedAt);
 
@@ -341,7 +356,7 @@ async function sendFunction<T>(
   });
 
   if (!response.ok) {
-    let message = `Request failed with ${response.status}`;
+    let message = unexplainedFailure(response.status);
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
@@ -350,7 +365,7 @@ async function sendFunction<T>(
       }
       if (typeof data.error === "string") message = data.error;
     } catch {
-      message = response.statusText || message;
+      // The body is not JSON, so the message above stands.
     }
     const retryAfter = Number(response.headers?.get?.("retry-after"));
     if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
@@ -453,7 +468,7 @@ export async function cmsGetVoiceoverAudioResponse(
   } catch (error) {
     recordReportRequest("cmsGetVoiceoverAudio", 0, reportRequestNow() - reportStartedAt);
     transport.end({ outcome: "aborted", statusClass: "none" });
-    throw error;
+    throw connectionError(error);
   }
   recordReportRequest("cmsGetVoiceoverAudio", response.status, reportRequestNow() - reportStartedAt);
   transport.end({
@@ -468,7 +483,7 @@ export async function cmsGetVoiceoverAudioResponse(
     requestId: response.headers?.get?.("x-njpbs-request-id") ?? undefined,
   });
   if (!response.ok) {
-    let message = `Request failed with ${response.status}`;
+    let message = unexplainedFailure(response.status);
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
@@ -477,7 +492,7 @@ export async function cmsGetVoiceoverAudioResponse(
       }
       if (typeof data.error === "string") message = data.error;
     } catch {
-      message = response.statusText || message;
+      // The body is not JSON, so the message above stands.
     }
     throw responseError(response.status, message, data, idToken);
   }
@@ -503,7 +518,7 @@ async function postMultipartFunction<T>(endpoint: string, idToken: string, body:
   } catch (error) {
     recordReportRequest(endpoint, 0, reportRequestNow() - reportStartedAt);
     transport.end({ outcome: "aborted", statusClass: "none" });
-    throw error;
+    throw connectionError(error);
   }
   recordReportRequest(endpoint, response.status, reportRequestNow() - reportStartedAt);
   const requestId = response.headers?.get?.("x-njpbs-request-id") ?? undefined;
@@ -519,7 +534,7 @@ async function postMultipartFunction<T>(endpoint: string, idToken: string, body:
     requestId,
   });
   if (!response.ok) {
-    let message = `Request failed with ${response.status}`;
+    let message = unexplainedFailure(response.status);
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
@@ -528,7 +543,7 @@ async function postMultipartFunction<T>(endpoint: string, idToken: string, body:
       }
       if (typeof data.error === "string") message = data.error;
     } catch {
-      message = response.statusText || message;
+      // The body is not JSON, so the message above stands.
     }
     throw responseError(response.status, message, data, idToken);
   }
@@ -1819,9 +1834,11 @@ async function postMediaFile<T>(
       statusClass: "none",
     });
     if (controller.signal.aborted) {
-      throw new Error(signal?.aborted ? "The upload was canceled." : "The upload took too long. Try again.");
+      throw signal?.aborted
+        ? new Error("The upload was canceled.")
+        : new HttpError(408, "The upload took too long. Try again.");
     }
-    throw error;
+    throw connectionError(error);
   } finally {
     globalThis.clearTimeout(timeout);
     signal?.removeEventListener("abort", cancel);
@@ -1835,7 +1852,7 @@ async function postMediaFile<T>(
     requestId: response.headers?.get?.("x-njpbs-request-id") ?? undefined,
   });
   if (!response.ok) {
-    let message = `Request failed with ${response.status}`;
+    let message = unexplainedFailure(response.status);
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
@@ -1844,7 +1861,7 @@ async function postMediaFile<T>(
       }
       if (typeof data.error === "string") message = data.error;
     } catch {
-      message = response.statusText || message;
+      // The body is not JSON, so the message above stands.
     }
     const retryAfter = Number(response.headers?.get?.("retry-after"));
     if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {

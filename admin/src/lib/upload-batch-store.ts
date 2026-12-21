@@ -45,6 +45,10 @@ export interface UploadBatchRow {
   kind?: "image" | "document" | "audio";
   /** A closed form kept the file and its details: the Media tab whose form takes a retry. */
   retryIn?: "images" | "audio";
+  /** The kept file can be sent again as it is, without its details. */
+  sendAgain?: boolean;
+  /** Staff asked to send the kept file again, and it waits for its turn. */
+  queued?: boolean;
   /** Set once the file uploaded, when staff chose a collection for it. */
   placement?: UploadPlacement;
 }
@@ -88,9 +92,10 @@ let closedUploadPending = false;
 // Owners whose upload finished after their form closed, for a host that tracks its own forms.
 const closedUploadOwners = new Set<string>();
 // A closed form's upload that failed, or that its batch never reached, keeps its file and the
-// details staff entered (#992). Retry hands the file to Media's upload form, which reads the
-// details for that file. The row stays until a form accepts the file, so a full form loses nothing.
-const keptUploads = new Map<string, { file: File; details: unknown }>();
+// details staff entered (#992). A file that failed on its way is sent again from the tray. A file the
+// server refused goes to Media's upload form, which reads the details for that file; its row stays
+// until a form accepts the file, so a full form loses nothing.
+const keptUploads = new Map<string, { file: File; details: unknown; send?: () => Promise<unknown> }>();
 const retryDetails = new WeakMap<File, unknown>();
 
 function rowKey(owner: string, id: string) {
@@ -113,6 +118,7 @@ function ownerState(owner: string): OwnerState {
 function inFlight(row: UploadBatchRow): boolean {
   return (
     row.status === "uploading" ||
+    row.queued === true ||
     row.placement?.state === "adding" ||
     (row.status === "pending" && owners.get(row.owner)?.batchRunning === true)
   );
@@ -254,12 +260,43 @@ export function clearUploadRow(owner: string, id: string) {
 }
 
 /** A closed form keeps a file that did not upload, with its details, for a retry. */
-export function keepFailedUpload(owner: string, id: string, file: File, details: unknown) {
+export function keepFailedUpload(
+  owner: string,
+  id: string,
+  file: File,
+  details: unknown,
+  send?: () => Promise<unknown>,
+) {
   if (uploadOwnerMounted(owner) || !rows.some((row) => row.owner === owner && row.id === id)) return;
-  keptUploads.set(rowKey(owner, id), { file, details });
+  keptUploads.set(rowKey(owner, id), { file, details, send });
   const retryIn = file.type.startsWith("audio/") ? "audio" : "images";
-  rows = rows.map((row) => (row.owner === owner && row.id === id ? { ...row, retryIn } : row));
+  rows = rows.map((row) => (row.owner === owner && row.id === id ? { ...row, retryIn, sendAgain: !!send } : row));
   emit();
+}
+
+// One file at a time, as a batch sends them.
+let lastResend: Promise<unknown> = Promise.resolve();
+
+/** Sends a kept file again from the tray. A second request for a file that waits or sends does nothing. */
+export function sendKeptUploadAgain(owner: string, id: string) {
+  const key = rowKey(owner, id);
+  const kept = keptUploads.get(key);
+  const waiting = () => rows.some((row) => row.owner === owner && row.id === id && row.queued);
+  if (!kept?.send || waiting()) return;
+  const { send } = kept;
+  updateUploadRow(owner, id, { status: "pending", message: undefined, queued: true });
+  lastResend = lastResend.then(async () => {
+    // Staff canceled it, or signed out, while it waited.
+    if (keptUploads.get(key) !== kept || !waiting()) return;
+    keptUploads.delete(key);
+    updateUploadRow(owner, id, { status: "uploading", queued: false, retryIn: undefined, sendAgain: undefined });
+    await send().catch(() => undefined);
+  });
+}
+
+/** Stops a kept file that waits to be sent again. It stays kept. */
+export function cancelQueuedUpload(owner: string, id: string) {
+  updateUploadRow(owner, id, { status: "failed", message: "The upload was canceled.", queued: false });
 }
 
 /** Returns a kept file for a retry. Its row stays until a form accepts the file. */

@@ -35,6 +35,8 @@ export interface UploadTrayRow {
   resumeText?: string;
   onRetry?: () => void;
   retryDisabled?: boolean;
+  /** The file needs its details changed first, so the action opens them. */
+  retryDetails?: boolean;
   onCancel?: () => void;
   cancelDisabled?: boolean;
   onClear?: () => void;
@@ -46,11 +48,14 @@ export interface UploadTrayRow {
 
 export interface UploadTrayProps {
   announcement?: string;
+  /** A row needs staff, so the collapsed tray stands out. */
+  attention?: boolean;
   collapsed: boolean;
   label?: string;
   onCollapsedChange?: (collapsed: boolean) => void;
   /** Opens the route-owned upload sheet from the forced compact pill. */
   onOpen: () => void;
+  onRetryAll?: () => void;
   openLockedReason?: string;
   rows: readonly UploadTrayRow[];
   summary: string;
@@ -132,8 +137,12 @@ function UploadTrayRowView({
             </Button>
           ) : null}
           {row.onRetry ? (
-            <Button aria-label={`Retry ${row.name}`} disabled={row.retryDisabled} onClick={() => run(row.onRetry!)}>
-              Retry
+            <Button
+              aria-label={`${row.retryDetails ? "Review details" : "Try again"} for ${row.name}`}
+              disabled={row.retryDisabled}
+              onClick={() => run(row.onRetry!)}
+            >
+              {row.retryDetails ? "Review details" : "Try again"}
             </Button>
           ) : null}
           {row.onCancel ? (
@@ -164,19 +173,48 @@ function UploadTrayRowView({
 
 export function UploadTrayRows({
   label,
-  onAction = () => undefined,
+  onRetryAll,
   rows,
 }: {
   label?: string;
-  onAction?: (index: number) => void;
+  /** Sends every file that failed on its way again. The caller gives it for two or more files. */
+  onRetryAll?: () => void;
   rows: readonly UploadTrayRow[];
 }) {
+  // An action can remove its own button or row. Focus then goes to the nearest row's first action.
+  const list = useRef<HTMLOListElement>(null);
+  const acted = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (acted.current === null) return;
+    const index = acted.current;
+    acted.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const first = (at: number) =>
+      list.current?.querySelector<HTMLElement>(`[data-upload-row-index="${at}"] button:not([disabled])`);
+    for (let at = index; at < rows.length; at += 1) if (first(at)) return first(at)!.focus();
+    for (let at = Math.min(index, rows.length) - 1; at >= 0; at -= 1) if (first(at)) return first(at)!.focus();
+    list.current?.closest<HTMLElement>(".media-upload-tray")?.focus();
+  });
   return (
-    <ol aria-label={label} className="media-upload-tray-rows">
-      {rows.map((row, index) => (
-        <UploadTrayRowView index={index} key={row.id} onAction={onAction} row={row} />
-      ))}
-    </ol>
+    <>
+      {onRetryAll ? (
+        <div className="media-upload-tray-retry-all">
+          <Button
+            onClick={() => {
+              acted.current = 0;
+              onRetryAll();
+            }}
+          >
+            Try all again
+          </Button>
+        </div>
+      ) : null}
+      <ol aria-label={label} className="media-upload-tray-rows" ref={list}>
+        {rows.map((row, index) => (
+          <UploadTrayRowView index={index} key={row.id} onAction={(at) => (acted.current = at)} row={row} />
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -212,10 +250,12 @@ function useRowAnnouncements(rows: readonly UploadTrayRow[]) {
 /** Controlled upload progress and receipt presentation. It performs no upload work. */
 export function UploadTray({
   announcement = "",
+  attention = false,
   collapsed,
   label = "Upload progress",
   onCollapsedChange,
   onOpen,
+  onRetryAll,
   openLockedReason,
   rows,
   summary,
@@ -225,7 +265,7 @@ export function UploadTray({
   const showPill = compact || collapsed;
   const trayRef = useRef<HTMLElement>(null);
   const rowAnnouncements = useRowAnnouncements(rows);
-  const pendingFocus = useRef<"collapse" | "pill" | { rowIndex: number } | null>(null);
+  const pendingFocus = useRef<"collapse" | "pill" | null>(null);
 
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
@@ -238,21 +278,7 @@ export function UploadTray({
       return;
     }
 
-    let target: HTMLElement | null = null;
-    if (pending === "collapse") {
-      target = tray.querySelector('[data-upload-tray-focus="collapse"]');
-    } else if (pending === "pill") {
-      target = tray.querySelector('[data-upload-tray-focus="pill"]');
-    } else {
-      for (let index = pending.rowIndex; index < rows.length && !target; index += 1) {
-        target = tray.querySelector(`[data-upload-row-index="${index}"] button:not([disabled])`);
-      }
-      for (let index = Math.min(pending.rowIndex - 1, rows.length - 1); index >= 0 && !target; index -= 1) {
-        target = tray.querySelector(`[data-upload-row-index="${index}"] button:not([disabled])`);
-      }
-      target ??= tray.querySelector('[data-upload-tray-focus="collapse"], [data-upload-tray-focus="pill"]');
-      target ??= tray;
-    }
+    const target = tray.querySelector<HTMLElement>(`[data-upload-tray-focus="${pending}"]`);
     pendingFocus.current = null;
     target?.focus();
   });
@@ -274,6 +300,7 @@ export function UploadTray({
         <section
           aria-label={label}
           className="media-upload-tray"
+          data-attention={attention || undefined}
           data-collapsed={showPill || undefined}
           ref={trayRef}
           tabIndex={-1}
@@ -292,7 +319,7 @@ export function UploadTray({
                   if (!openLockedReason) onOpen();
                 }}
               >
-                {summary}
+                <span className="media-upload-tray-pill-text">{summary}</span>
                 {openLockedReason ? (
                   <span className="sr-only" id={openNoteId}>
                     {openLockedReason}
@@ -309,7 +336,7 @@ export function UploadTray({
                   onCollapsedChange(false);
                 }}
               >
-                {summary}
+                <span className="media-upload-tray-pill-text">{summary}</span>
               </Button>
             ) : (
               <p className="media-upload-tray-pill">{summary}</p>
@@ -334,12 +361,7 @@ export function UploadTray({
                   </Button>
                 ) : null}
               </header>
-              <UploadTrayRows
-                onAction={(rowIndex) => {
-                  pendingFocus.current = { rowIndex };
-                }}
-                rows={rows}
-              />
+              <UploadTrayRows onRetryAll={onRetryAll} rows={rows} />
             </>
           )}
         </section>

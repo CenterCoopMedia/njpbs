@@ -455,6 +455,19 @@ describe("upload dialog", () => {
     await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(2));
   });
 
+  it("sends a caller's file again from its row after the connection failed", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockRejectedValueOnce(new Error("The connection dropped."));
+    renderDialog({ caller: { scope: "image", onUploaded: vi.fn() } });
+    act(() => routeChosenFiles([image()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
+    const again = await screen.findByRole("button", { name: "Try again for shore.png" });
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(again);
+    fireEvent.click(again);
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Stop upload" })).toBeEnabled();
+  });
+
   it("returns focus to the shell's Uploads tray after Review details from a workspace without Upload", async () => {
     function ShellDialog() {
       const request = useSyncExternalStore(subscribeUploadDialog, uploadDialogRequest);

@@ -47,7 +47,7 @@ for (const width of [1280, 1024, 820, 390]) {
       const tray = page.getByRole("region", { name: "Upload progress in the background" });
       await expect(tray.getByRole("button", { name: "Stop news-desk.png" })).toBeVisible();
       await expect(tray.getByRole("button", { name: "Open station-id.png" })).toBeVisible();
-      await expect(tray.getByRole("button", { name: "Retry field-briefing.pdf" })).toBeVisible();
+      await expect(tray.getByRole("button", { name: "Try again for field-briefing.pdf" })).toBeVisible();
       await expect(tray.getByRole("button", { name: "Remove field-briefing.pdf" })).toBeVisible();
 
       // A selection's bar stays clear of the tray.
@@ -59,7 +59,7 @@ for (const width of [1280, 1024, 820, 390]) {
       const pill = page.getByRole("button", { name: /^Open upload details,/ });
       await expect(pill).toBeVisible();
       await pill.click();
-      for (const name of ["Retry field-briefing.pdf", "Remove field-briefing.pdf"]) {
+      for (const name of ["Try again for field-briefing.pdf", "Remove field-briefing.pdf"]) {
         const action = page.getByRole("button", { name });
         await expect(action).toBeInViewport();
         await action.click({ trial: true });

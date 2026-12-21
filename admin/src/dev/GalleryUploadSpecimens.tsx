@@ -5,7 +5,7 @@ import { DropOverlay } from "../components/media/DropOverlay";
 import { ShellUploadTray } from "../components/media/ShellUploadTray";
 import { UploadDialogBody, UploadDialogFrame, useOpenCollection } from "../components/media/UploadDialog";
 import { canUploadMedia } from "../lib/access";
-import type { MediaCategoryDefinition } from "../lib/functions";
+import { CONNECTION_FAILED_MESSAGE, type MediaCategoryDefinition } from "../lib/functions";
 import { authorizedMediaUploadCategory } from "../lib/media-upload";
 import {
   keepFailedUpload,
@@ -50,7 +50,7 @@ function seedUploadTray() {
       id: "briefing",
       name: "field-briefing.pdf",
       status: "failed",
-      message: "The upload did not finish.",
+      message: CONNECTION_FAILED_MESSAGE,
       asset: null,
       kind: "document",
     },
@@ -63,7 +63,7 @@ function seedUploadTray() {
       retry: () => undefined,
     },
   });
-  keepFailedUpload(owner, "briefing", pdf("field-briefing.pdf"), {});
+  keepFailedUpload(owner, "briefing", pdf("field-briefing.pdf"), {}, async () => undefined);
   return owner;
 }
 

@@ -5,6 +5,7 @@
 import { HttpError, type MediaAssetSummary } from "./functions";
 import { listMediaCollectionItems, setMediaCollectionItems } from "./media-collections";
 import type { MediaAssetRef } from "./media-identity";
+import { uploadFailureMessage } from "./upload-failure";
 import { updateUploadRow, uploadSession, type UploadCollection, type UploadPlacement } from "./upload-batch-store";
 
 type GetIdToken = () => Promise<string>;
@@ -85,7 +86,7 @@ export function placeUpload(
       report({
         collection,
         state: "failed",
-        error: error instanceof Error ? error.message : "Try again.",
+        error: uploadFailureMessage(error, "Try again."),
         retry: () => placeUpload(getIdToken, collection, ref, report),
       });
     }
