@@ -70,6 +70,8 @@ export interface SourceMediaAssetSummary {
     errorCode?: string;
   };
   replacement?: {
+    /** Present when only the viewing copy is changing. */
+    scope?: "viewing_copy";
     state: "uploading" | "processing" | "ready" | "promoting" | "complete" | "failed";
     requestedAt: string | null;
     requestedBy: string | null;

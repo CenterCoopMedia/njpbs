@@ -1,17 +1,21 @@
 import { postFunction } from "./functions";
 import type { SourceMediaAssetSummary } from "./source-media";
 
+/** What a change covers: the original file, or only the viewing copy made from it. */
+export type VideoReplacementScope = "file" | "viewing_copy";
+
 export interface VideoReplacementStatus {
   asset: SourceMediaAssetSummary;
+  scope?: VideoReplacementScope;
   state: string;
   errorCode: string | null;
   lastAction: "replace" | "rollback" | null;
   migrationPending: boolean;
   transcriptPending: boolean;
-  previous: { id: string; originalName: string; expiresAt: string } | null;
+  previous: { id: string; scope?: VideoReplacementScope; originalName: string; expiresAt: string } | null;
   previousDeleted: boolean;
   previousCleanupPending?: boolean;
-  history: { action: string; at: string; by: string; originalName: string }[];
+  history: { action: string; scope?: VideoReplacementScope; at: string; by: string; originalName: string }[];
 }
 export function getVideoReplacement(token: string, assetId: string) {
   return postFunction<VideoReplacementStatus>(
@@ -25,6 +29,16 @@ export function getVideoReplacement(token: string, assetId: string) {
 export function rollbackVideoReplacement(token: string, assetId: string, expectedVersion: number) {
   return postFunction<{ asset: SourceMediaAssetSummary }>(
     "cmsRollbackSourceVideoReplacement",
+    token,
+    { sourceId: "video-library", assetId, expectedVersion, confirmed: true },
+    {},
+    { appCheck: true },
+  );
+}
+/** A repeated request joins the conversion that is already running. */
+export function requestVideoViewingCopy(token: string, assetId: string, expectedVersion: number) {
+  return postFunction<{ asset: SourceMediaAssetSummary }>(
+    "cmsRequestVideoViewingCopy",
     token,
     { sourceId: "video-library", assetId, expectedVersion, confirmed: true },
     {},

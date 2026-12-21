@@ -514,3 +514,100 @@ it("drops an old history read when another consumer refreshes the binary descrip
   expect(screen.getByRole("list")).not.toHaveTextContent("old-prior.mp4");
   expect(onUpdated).not.toHaveBeenCalled();
 });
+
+describe("new viewing copy", () => {
+  const COPY_ENDPOINT = "cmsRequestVideoViewingCopy";
+  const current = { ...asset, approvalVersions: { original: "original-1", viewingCopy: "copy-1" } };
+  const converting = { ...current, replacement: { scope: "viewing_copy" as const, state: "processing" as const, requestedAt: null, requestedBy: "Editor" } };
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "Make a new viewing copy" }));
+  const confirm = () => fireEvent.click(screen.getByRole("button", { name: "Confirm new viewing copy" }));
+
+  it("sends one confirmed request for a double click and reports that the current copy stays available", async () => {
+    let started = false;
+    answer = endpoint => {
+      if (endpoint === COPY_ENDPOINT) { started = true; return Response.json({ asset: converting }); }
+      return Response.json(started ? status({ scope: "viewing_copy", state: "processing", asset: converting, history: [] }) : status({ state: "none", asset: current, history: [] }));
+    };
+    show({ asset: current }); await act(async () => {});
+    open();
+    expect(screen.getByRole("dialog")).toHaveTextContent("The original file, transcript, clips and placements stay the same");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(requests.some(row => row.endpoint === COPY_ENDPOINT)).toBe(false);
+    confirm(); confirm();
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(converting));
+    expect(requests.filter(row => row.endpoint === COPY_ENDPOINT)).toEqual([{ endpoint: COPY_ENDPOINT,
+      body: { sourceId: asset.sourceId, assetId: asset.id, expectedVersion: 2, confirmed: true } }]);
+    expect(await screen.findByText("Preparing the viewing copy. The current viewing copy stays available.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Replace file" })).toBeDisabled();
+  });
+
+  it("applies the finished copy once although the original file did not change", async () => {
+    const renewed = { ...current, version: 3, approvalVersions: { original: "original-1", viewingCopy: "copy-2" } };
+    answer = () => Response.json(status({ scope: "viewing_copy", lastAction: "replace", asset: renewed }));
+    show({ asset: current });
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(renewed));
+    expect(screen.getByText("New viewing copy in use.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "View file history" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(onUpdated).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a saved file upload when a viewing copy request is refused", async () => {
+    const key = `boardwalk-video-replacement:editor:${asset.id}`;
+    const saved = JSON.stringify({ requestId: "saved-request", expectedVersion: 2 });
+    localStorage.setItem(key, saved);
+    answer = endpoint => endpoint === COPY_ENDPOINT
+      ? Response.json({ error: "The current file stays live" }, { status: 409 })
+      : Response.json(status({ state: "none", asset: current, history: [] }));
+    show({ asset: current }); await act(async () => {});
+    open(); confirm();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The current file stays live");
+    expect(localStorage.getItem(key)).toBe(saved);
+    expect(onUpdated).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeEnabled();
+  });
+
+  it("asks for a restore instead of a request while the original is archived", async () => {
+    show({ asset: current, originalUnavailable: true }); await act(async () => {});
+    open();
+    expect(screen.getByRole("alert")).toHaveTextContent("Restore the original, then try again");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(requests.some(row => row.endpoint === COPY_ENDPOINT)).toBe(false);
+  });
+
+  it("is unavailable until the video has a viewing copy", () => {
+    show({ asset: { ...current, viewingCopy: { state: "processing" } } });
+    expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeDisabled();
+  });
+
+  it.each([
+    ["processing_failed", "Choose Make a new viewing copy to try again"],
+    ["original_archived", "Restore the original, then try again"],
+    ["replacement_video_changed", "The new viewing copy stopped because the video changed"],
+  ])("explains a %s conversion and says the current copy stays", (errorCode, text) => {
+    show({ asset: { ...current, replacement: { ...converting.replacement, state: "failed", errorCode } } });
+    expect(screen.getByRole("alert")).toHaveTextContent(text);
+    expect(screen.getByRole("alert")).toHaveTextContent(/current viewing copy (stays in use|is unchanged)/);
+    expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeEnabled();
+  });
+
+  it("explains why a ready copy waits", async () => {
+    answer = () => Response.json(status({ scope: "viewing_copy", state: "ready", errorCode: "viewing_copy_in_use", asset: converting }));
+    show({ asset: converting });
+    expect(await screen.findByText(/It goes into use after the transcript or clip work on this video finishes/)).toBeVisible();
+  });
+
+  it("names the copy in the history and restores it only after confirmation", async () => {
+    answer = endpoint => Response.json(endpoint === "cmsGetSourceVideoReplacement" ? status({ scope: "viewing_copy", asset: current,
+      previous: { id: "copy-1", scope: "viewing_copy", originalName: "meeting.mp4", expiresAt: "2026-11-17T14:20:00Z" },
+      history: [{ scope: "viewing_copy", action: "replace", at: "2026-11-03T14:20:00Z", by: "Editor", originalName: "meeting.mp4" }] }) : { asset: current });
+    show({ asset: current }); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore previous viewing copy" }));
+    expect(screen.getAllByRole("list")[0]).toHaveTextContent("Started using a new viewing copy of meeting.mp4 — Editor");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Restore the previous viewing copy?");
+    expect(requests.some(row => row.endpoint === "cmsRollbackSourceVideoReplacement")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm rollback" }));
+    await waitFor(() => expect(requests.some(row => row.endpoint === "cmsRollbackSourceVideoReplacement")).toBe(true));
+  });
+});
