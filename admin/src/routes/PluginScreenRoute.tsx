@@ -41,6 +41,7 @@ function SealedScreen({
   const [closed, setClosed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [draft, setDraft] = useState<{ datasetId: string; key: string } | null>(null);
+  const draftOpen = useRef(false);
   const [connectionKey, setConnectionKey] = useState<string | null>(null);
   const datasets = useMemo(() => datasetApi(getIdToken), [getIdToken]);
   // Calls read the current session here. A profile update must not reload the frame: it holds unsaved entries.
@@ -77,7 +78,12 @@ function SealedScreen({
           ui: {
             // Boardwalk has one theme.
             theme: "light",
-            openDraft: (datasetId, key) => setDraft({ datasetId, key }),
+            openDraft: (datasetId, key) => {
+              if (draftOpen.current) return false;
+              draftOpen.current = true;
+              setDraft({ datasetId, key });
+              return true;
+            },
             openConnection: setConnectionKey,
             resize: setHeight,
             notify: (kind, text) => setNotice({ kind, text }),
@@ -122,6 +128,7 @@ function SealedScreen({
           selectedId={draft.datasetId}
           onClose={() => {
             send.current({ event: "dataset-changed", key: draft.key });
+            draftOpen.current = false;
             setDraft(null);
           }}
         />

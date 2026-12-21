@@ -164,7 +164,7 @@ Error codes: `forbidden` (the staff member or the plugin lacks the right), `not-
 - `datasets.requestReview` with `{ key, baseVersion }`: sends the draft for review.
 - `connection.get` with `{ key }`: returns `{ paused, lastGoodAt, pendingApproval, holdReason }`.
 - `content.list` with `{ type?, category?, limit? }`: needs `content:read`. Returns `{ items }`, the newest published public items first. `type` is `post` or `program`; `category` matches one category name exactly; `limit` is 1 to 20 (default 10). Each item has `id`, `type`, `url`, `title`, `summary`, `publishedAt`, `modifiedAt`, `categories` and `tags`. The call searches the 100 newest public items, so a rare category can return fewer than `limit`. A plugin can make 30 calls a minute; more get `rate-limited`.
-- `ui.openDraft` with `{ key }`: opens Boardwalk's own view of the saved draft, where staff read and review it.
+- `ui.openDraft` with `{ key }`: opens Boardwalk's own view of the saved draft, where staff read and review it. While a dataset is open, a second `ui.openDraft` or `ui.openApproval` gets `conflict`.
 - `ui.openApproval` with `{ key }`: opens Boardwalk's own approval dialog. Your screen cannot approve.
 - `ui.openConnection` with `{ key }`: opens Boardwalk's own pause and resume dialog.
 - `ui.resize` with `{ height }`: sets the frame height in pixels.

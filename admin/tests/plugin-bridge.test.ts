@@ -33,7 +33,7 @@ function calls(options: { plugin?: PluginScreenHost; rights?: Partial<PluginStaf
     status: vi.fn(async () => ({ connections: [{ datasetKey: "prices", paused: false, lastGoodAt: null, pendingCommit: "c1",
       configRevision: 2, authorizedConfigRevision: 1, lastHoldReason: "Held", updatedBy: "staff-two" }] })),
   };
-  const ui = { theme: "light", openDraft: vi.fn(), openConnection: vi.fn(), resize: vi.fn(), notify: vi.fn(), navigate: vi.fn() };
+  const ui = { theme: "light", openDraft: vi.fn(() => true), openConnection: vi.fn(), resize: vi.fn(), notify: vi.fn(), navigate: vi.fn() };
   const call = pluginCalls({ plugin, rights: { ...ALL_RIGHTS, ...options.rights }, ui,
     datasets: datasets as never, plugins: plugins as never });
   return { call, datasets, plugins, ui, dataset };
@@ -72,17 +72,29 @@ describe("plugin calls", () => {
     expect(datasets.transition).toHaveBeenCalledWith(expect.objectContaining({ action: "review", id: "nj-prices", baseVersion: 4 }));
   });
 
-  it("writes nothing after the plugin changes or is turned off", async () => {
+  it("writes nothing after the plugin changes, is turned off or gets another dataset", async () => {
     const changed = calls({ digest: "b".repeat(64) });
     expect(await code(changed.call("datasets.saveDraft", { key: "prices", baseVersion: 3, data: {} }))).toBe("unavailable");
     expect(await code(changed.call("datasets.requestReview", { key: "prices", baseVersion: 3 }))).toBe("unavailable");
     const off = calls();
     off.plugins.screens.mockResolvedValue([]);
     expect(await code(off.call("datasets.saveDraft", { key: "prices", baseVersion: 3, data: {} }))).toBe("unavailable");
-    for (const { datasets } of [changed, off]) {
+    const moved = calls();
+    moved.plugins.screens.mockResolvedValue([{ ...host(), datasets: [{ key: "prices", title: "Prices", datasetId: "nj-prices-2" }] }]);
+    expect(await code(moved.call("datasets.saveDraft", { key: "prices", baseVersion: 3, data: {} }))).toBe("unavailable");
+    expect(await code(moved.call("datasets.requestReview", { key: "prices", baseVersion: 3 }))).toBe("unavailable");
+    for (const { datasets } of [changed, off, moved]) {
       expect(datasets.save).not.toHaveBeenCalled();
       expect(datasets.transition).not.toHaveBeenCalled();
     }
+  });
+
+  it("does not replace a dataset that is already open", async () => {
+    const { call, ui } = calls();
+    expect(await call("ui.openDraft", { key: "prices" })).toEqual({});
+    ui.openDraft.mockReturnValue(false);
+    expect(await code(call("ui.openDraft", { key: "prices" }))).toBe("conflict");
+    expect(await code(call("ui.openApproval", { key: "prices" }))).toBe("conflict");
   });
 
   it("refuses bad input and datasets the plugin does not have", async () => {

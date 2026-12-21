@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { sealPluginResponse, servePluginFile } from "../../../cms-api/src/plugin-files";
+import { emptyDatasetRelease } from "../../../packages/content-core/src/datasets";
 import { expect, test } from "./fixtures";
 
 // The sealed plugin screen (docs/cms/plugins.md, "Sealed staff screens") in a real browser. The CMS
@@ -7,7 +8,7 @@ import { expect, test } from "./fixtures";
 
 const DIGEST = "d4".repeat(32);
 const ELSEWHERE = "https://elsewhere.example.org";
-const RELEASE = { title: "Residential prices", rows: 24 };
+const RELEASE = { ...emptyDatasetRelease(), label: "Residential prices", value: 24 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const CONNECT = `
@@ -64,7 +65,7 @@ async function openScreen(page: Page, { script = EDITOR, permissions = ["dataset
       datasets: [{ key: "prices", title: "Residential prices", datasetId: "nj-prices" }] }] } });
   });
   const dataset = { id: "nj-prices", title: "Residential prices", state: "approved", version: 3, archived: false,
-    approvedReleaseId: "release-1", updatedAt: "2026-12-18T14:00:00Z", ownerId: "staff-one", draft: { title: "Staff draft" } };
+    approvedReleaseId: "release-1", updatedAt: "2026-12-18T14:00:00Z", ownerId: "staff-one", workingRelease: { ...emptyDatasetRelease(), label: "Staff draft" }, workingReleaseId: "release-2", canEdit: true };
   await page.route("**/cmsDatasets", async (route) => {
     state.datasetCalls += 1;
     await wait(delay);
@@ -176,6 +177,18 @@ test("an open screen cannot save after the plugin changes or is turned off", asy
   state.digest = "e5".repeat(32);
   expect((await call(page, "datasets.saveDraft", { key: "prices", baseVersion: 3, data: {} })).error?.code).toBe("unavailable");
   expect(saves).toHaveLength(0);
+});
+
+test("a plugin cannot replace the dataset dialog that staff have open", async ({ page }) => {
+  await openScreen(page);
+  await expect(sealed(page).getByRole("status")).toHaveText("Connected to prices");
+  expect((await call(page, "ui.openDraft", { key: "prices" })).ok).toBe(true);
+  const title = page.getByRole("dialog").getByLabel("Dataset title");
+  await page.getByRole("dialog").getByRole("button", { name: "Start next reporting release" }).click({ timeout: 10_000 });
+  await title.fill("Unsaved title", { timeout: 10_000 });
+  for (const method of ["ui.openDraft", "ui.openApproval"])
+    expect((await call(page, method, { key: "prices" })).error?.code).toBe("conflict");
+  await expect(title).toHaveValue("Unsaved title");
 });
 
 test("no port opens for a wrong nonce, and a used nonce opens no second port", async ({ page }) => {

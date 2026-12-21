@@ -99,7 +99,8 @@ export function connectPluginFrame(input: {
 
 export interface PluginScreenUi {
   theme: string;
-  openDraft(datasetId: string, key: string): void;
+  /** False when a dataset is already open: a second one must not replace a person's unsaved work. */
+  openDraft(datasetId: string, key: string): boolean;
   openConnection(key: string): void;
   resize(height: number): void;
   notify(kind: "info" | "success" | "error", text: string): void;
@@ -195,11 +196,18 @@ export function pluginCalls(input: {
     if (record.archived) throw new PluginCallError("not-found", "This dataset is archived.");
     return record;
   };
-  /** The off switch and a new version stop writes from a screen that was already open. */
-  const stillActive = async () => {
+  /** The off switch, a new version and a new connection stop writes from a screen that was already open. */
+  const stillActive = async (key: string, datasetId: string) => {
     const current = (await plugins.screens()).find((item) => item.id === plugin.id);
-    if (current?.digest !== plugin.digest)
+    const bound = current?.datasets.find((item) => item.key === key)?.datasetId;
+    if (current?.digest !== plugin.digest || bound !== datasetId)
       throw new PluginCallError("unavailable", "This plugin changed or was turned off. Open the screen again.");
+  };
+
+  const openDraft = (name: unknown) => {
+    const { datasetId, key } = connected(name);
+    if (!ui.openDraft(datasetId, key))
+      throw new PluginCallError("conflict", "A dataset is already open. Close it first.");
   };
 
   const calls: CallTable = {
@@ -245,10 +253,10 @@ export function pluginCalls(input: {
       allowed: has("datasets:draft") && rights.editDatasets,
       run: async (params) => {
         only(params, "key", "baseVersion", "data");
-        const { datasetId } = connected(params.key);
+        const { datasetId, key } = connected(params.key);
         const baseVersion = version(params.baseVersion);
         if (!isRecord(params.data)) throw new PluginCallError("invalid", "data must be the dataset release.");
-        await stillActive();
+        await stillActive(key, datasetId);
         const { title } = await read(datasetId);
         // The server checks the release, the person's rights and the version, so a repeated save conflicts.
         const saved = await datasets.save({
@@ -265,9 +273,9 @@ export function pluginCalls(input: {
       allowed: has("datasets:draft") && rights.editDatasets,
       run: async (params) => {
         only(params, "key", "baseVersion");
-        const { datasetId } = connected(params.key);
+        const { datasetId, key } = connected(params.key);
         const baseVersion = version(params.baseVersion);
-        await stillActive();
+        await stillActive(key, datasetId);
         const sent = await datasets.transition({
           action: "review",
           id: datasetId,
@@ -297,8 +305,7 @@ export function pluginCalls(input: {
       allowed: has("datasets:draft") && rights.readDatasets,
       run: async (params) => {
         only(params, "key");
-        const { datasetId, key } = connected(params.key);
-        ui.openDraft(datasetId, key);
+        openDraft(params.key);
         return {};
       },
     },
@@ -306,8 +313,7 @@ export function pluginCalls(input: {
       allowed: has("datasets:draft") && rights.approveDatasets,
       run: async (params) => {
         only(params, "key");
-        const { datasetId, key } = connected(params.key);
-        ui.openDraft(datasetId, key);
+        openDraft(params.key);
         return {};
       },
     },
