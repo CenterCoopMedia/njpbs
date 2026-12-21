@@ -1441,6 +1441,34 @@ describe("shared collections", () => {
     })));
   });
 
+  it("takes a colleague's newer details with a share, keeps the person's own edit, and says when both changed one", async () => {
+    mocks.list.mockResolvedValue(listPage([]));
+    mocks.listItems.mockResolvedValue({ ...detail(), collection: owned(1) });
+    mocks.readSharing.mockResolvedValue({ success: true, version: 2, ownerName: "Sam Ortiz", sharing: [], staff });
+    renderLibrary(`/media/collections/${privateCollectionId}`);
+    fireEvent.change(await screen.findByLabelText(/^Description/), { target: { value: "My draft" } });
+    async function shareWith(uid: string, collection: MediaCollectionSummary) {
+      mocks.mutate.mockResolvedValueOnce({ success: true, collection,
+        sharing: [grant("staff-b", "Jordan Avery", "view"), ...(uid === "staff-c" ? [grant("staff-c", "Riley Chen", "view")] : [])] });
+      fireEvent.click(screen.getByRole("button", { name: "Share" }));
+      const open = within(await screen.findByRole("dialog", { name: /^Share / }));
+      fireEvent.change(await open.findByLabelText("Staff member"), { target: { value: uid } });
+      fireEvent.click(open.getByRole("button", { name: "Share" }));
+      await open.findByText(/can view\.$/);
+      fireEvent.click(open.getByRole("button", { name: "Done" }));
+    }
+
+    await shareWith("staff-b", { ...owned(3, true), name: "Renamed by a colleague" });
+    expect(screen.getByLabelText("Name")).toHaveValue("Renamed by a colleague");
+    expect(screen.getByLabelText(/^Description/)).toHaveValue("My draft");
+    expect(screen.queryByText(/Someone else changed a detail/)).toBeNull();
+
+    mocks.readSharing.mockResolvedValue({ success: true, version: 4, ownerName: "Sam Ortiz", sharing: [], staff });
+    await shareWith("staff-c", { ...owned(5, true), name: "Renamed by a colleague", description: "Their text" });
+    expect(screen.getByLabelText(/^Description/)).toHaveValue("My draft");
+    expect(screen.getByText(/Someone else changed a detail that you are editing/)).toBeVisible();
+  });
+
   it("repeats a failed change with the same request and reloads the list after a conflict", async () => {
     const { dialog } = await openShare(owned(1, true), [grant("staff-b", "Jordan Avery", "view")]);
     mocks.mutate.mockRejectedValueOnce(new Error("Connection lost"));

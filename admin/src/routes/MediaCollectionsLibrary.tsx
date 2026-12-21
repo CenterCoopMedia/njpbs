@@ -880,13 +880,34 @@ export function MediaCollectionsLibrary({
     }
   }
 
-  // Sharing changes only the record's version and its people, so unsaved details stay.
+  // The share window reads the latest version, so the saved record can hold details that a
+  // colleague changed after this page loaded. A field without an edit here takes the new value,
+  // so a later save does not put the old one back. An edit stays, and the person is told.
   function settleSharing(saved: MediaCollectionSummary | null) {
     setSharePending(false);
     if (!saved) {
       // A change that did not save keeps the person here to read why.
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
       return;
+    }
+    if (collection) {
+      const color = (item: MediaCollectionSummary) => item.color ?? "slate";
+      const fields = [
+        { shown: editName, before: collection.name, now: saved.name, show: () => setEditName(saved.name) },
+        {
+          shown: editDescription,
+          before: collection.description,
+          now: saved.description,
+          show: () => setEditDescription(saved.description),
+        },
+        { shown: editColor, before: color(collection), now: color(saved), show: () => setEditColor(color(saved)) },
+      ].filter(({ before, now }) => before !== now);
+      for (const field of fields) if (field.shown === field.before) field.show();
+      if (fields.some(({ shown, before, now }) => shown !== before && shown !== now)) {
+        setEditError(
+          "Someone else changed a detail that you are editing. Your text is still here; saving it replaces their change.",
+        );
+      }
     }
     editBaseline.current = { collectionId: saved.id, version: saved.version };
     setDetailState((previous) =>
