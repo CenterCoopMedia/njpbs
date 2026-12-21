@@ -39,12 +39,12 @@ export function parsePluginFilePath(pathname: string): { plugin: string; digest:
 }
 
 /**
- * Puts the nonce ahead of everything the plugin wrote, so the first `boardwalk-nonce` element is always
- * Boardwalk's. The HTML parser opens the head for it and keeps the attributes of a later `<html>` tag.
+ * Puts Boardwalk's doctype and nonce ahead of the page, so the first `boardwalk-nonce` element is always
+ * Boardwalk's. The page itself is not read: the parser ignores a second doctype, opens the head for the
+ * nonce and keeps the attributes of a later `<html>` tag.
  */
 export function withNonce(html: string, nonce: string): string {
-  const doctype = /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i.exec(html)?.[0] ?? "";
-  return `${doctype}<meta name="boardwalk-nonce" content="${nonce}">${html.slice(doctype.length)}`;
+  return `<!doctype html><meta name="boardwalk-nonce" content="${nonce}">${html}`;
 }
 
 /** Seals every response under the prefix, refusals included. The Worker calls it at its one exit. */

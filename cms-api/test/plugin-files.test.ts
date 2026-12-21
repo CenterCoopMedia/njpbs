@@ -24,9 +24,7 @@ describe("plugin files", () => {
     const { response, fetchOrigin } = serve(`${base}/screens/editor.html?nonce=${NONCE}`, new Response(html));
     const page = await response;
     expect(page.status).toBe(200);
-    expect(await page.text()).toBe(
-      `<!doctype html><meta name="boardwalk-nonce" content="${NONCE}">${html.slice("<!doctype html>".length)}`,
-    );
+    expect(await page.text()).toBe(`<!doctype html><meta name="boardwalk-nonce" content="${NONCE}">${html}`);
     const policy = page.headers.get("content-security-policy");
     expect(policy).toContain("sandbox allow-scripts;");
     expect(policy).toContain("frame-ancestors https://admin.example.org");
@@ -72,10 +70,13 @@ describe("plugin files", () => {
     expect((await serve(`${base}/a.js`, new Error("offline")).response).status).toBe(503);
   });
 
-  it("puts the nonce first when a page has a comment before its doctype, or no doctype", () => {
-    expect(withNonce("<!-- x -->\n<!DOCTYPE html><p>", "N")).toBe(
-      '<!-- x -->\n<!DOCTYPE html><meta name="boardwalk-nonce" content="N"><p>',
+  it("puts the nonce first without scanning the page, whatever the page opens with", () => {
+    // This opening made the earlier doctype search back up without end.
+    const hostile = `<!--${"--><!--".repeat(200_000)}`;
+    const started = performance.now();
+    expect(withNonce(hostile, "N").startsWith('<!doctype html><meta name="boardwalk-nonce" content="N"><!--')).toBe(
+      true,
     );
-    expect(withNonce("<p>", "N")).toBe('<meta name="boardwalk-nonce" content="N"><p>');
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });
