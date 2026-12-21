@@ -4,6 +4,7 @@ import alignment from "../../functions/lib/video-transcript-alignment-job.js";
 import processor from "../../functions/lib/video-transcript-processor.js";
 import transcriptJobs from "../../functions/lib/video-transcript-job.js";
 import transcriptContract from "../../functions/lib/video-transcript-contract.js";
+import { sourceMediaRenditionOutputPrefix } from "../../functions/lib/source-media-rendition.js";
 import alignmentHandler from "../../functions/video-transcript-alignment.js";
 
 const now = 1_800_000_000_000;
@@ -244,6 +245,35 @@ describe("corrected transcript alignment jobs", () => {
     expect(processor.selectedTranscriptOutputs(saved).outputs["segments.json"]).toBe("aligned-segments");
     expect(await alignment.completeAlignmentJob(args)).toEqual({ completed: true, available: true });
     expect(writeAlignment).toHaveBeenCalledTimes(1);
+  });
+
+  it("aligns a saved transcript with the viewing copy in use after a new copy is made", async () => {
+    const store = memoryStore();
+    const original = { id: "asset", sourceId: source.id, bucket: source.bucket, objectKey: store.asset.objectKey,
+      objectVersionId: store.asset.objectVersionId, sizeBytes: store.asset.sizeBytes };
+    const key = attemptId => `${sourceMediaRenditionOutputPrefix(original, attemptId)}preview.mp4`;
+    // The transcript was made from the first copy, which cleanup may delete after 14 days.
+    store.job.input.objectKey = key("first-copy");
+    const web = { ...store.asset.rendition.web, objectKey: key("second-copy"), objectVersionId: "web-v2", sizeBytes: 640 };
+    Object.assign(store.asset.rendition, { attemptId: "second-copy", web });
+    const before = alignment.buildAlignmentSnapshot(store.job, segments, config);
+    const queued = await requestJob(store);
+    expect(queued.job.phase).toBe("queued");
+    expect(queued.job.id).not.toBe(before.request.id);
+    const claim = await alignment.claimAlignmentJob({ firestore: store.firestore, source, config, now: now + 1 });
+    expect(claim.transcript.input).toMatchObject({ objectKey: web.objectKey, objectVersionId: "web-v2", sizeBytes: 640 });
+    const result = await alignment.completeAlignmentJob({ firestore: store.firestore, source, config,
+      request: completion(claim), now: now + 2, readSegments: async () => structuredClone(segments),
+      writeAlignment: async () => ({ "segments.json": "aligned" }), assertBillingEnabled: async () => {} });
+    expect(result).toMatchObject({ completed: true });
+    expect(store.rows.get(`mediaSourceTranscriptJobs/${transcriptId}`)).toMatchObject({
+      alignmentState: "review_required", input: { objectKey: key("first-copy"), objectVersionId: "web-v1" } });
+  });
+
+  it("refuses alignment after the original file is replaced", async () => {
+    const store = memoryStore();
+    store.asset.objectVersionId = "original-v2";
+    await expect(requestJob(store)).rejects.toMatchObject({ status: 409 });
   });
 
   it("keeps incomplete model output unavailable and never writes aligned exports", async () => {

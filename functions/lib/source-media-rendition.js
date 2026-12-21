@@ -57,6 +57,16 @@ function sourceMediaRenditionOutputPrefix(asset, attemptId) {
   return `outputs/${sourceMediaRenditionId(asset)}/${attemptId}/`;
 }
 
+/** True for the video of another finished conversion attempt of the asset's current original. */
+function isOtherViewingCopy(asset, objectKey) {
+  const attemptId = /^outputs\/[a-f0-9]{64}\/([A-Za-z0-9_-]{1,128})\/preview\.mp4$/.exec(objectKey ?? "")?.[1];
+  return (
+    Boolean(attemptId) &&
+    attemptId !== asset.rendition?.attemptId &&
+    objectKey === `${sourceMediaRenditionOutputPrefix(asset, attemptId)}preview.mp4`
+  );
+}
+
 function isoTimestamp(value) {
   if (typeof value === "string") {
     const date = new Date(value);
@@ -270,6 +280,7 @@ function sourceMediaViewingCopySummary(rendition) {
 }
 
 module.exports = {
+  isOtherViewingCopy,
   validSourceFrameRate,
   ATTEMPT_ID_PATTERN,
   POSTER_NAME_PATTERN,

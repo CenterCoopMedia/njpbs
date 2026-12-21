@@ -4,6 +4,7 @@ const { enqueueVideoSearchShard } = require("./video-search-outbox");
 
 const { randomUUID, createHash } = require("node:crypto");
 const { sameOriginal } = require("./video-preview-job");
+const { isOtherViewingCopy } = require("./source-media-rendition");
 const { objectKeyWithinSource } = require("./media-sources");
 const { processingChanges } = require("./video-processing-status");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
@@ -21,18 +22,41 @@ const invalid = (message = "Worker request is invalid", status = 400) => Object.
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
 const slotRef = (firestore) => firestore.collection(WORKERS).doc(WORKER_ID);
 
-function sourceMatches(asset, job, source) {
-  const web = asset?.rendition?.web;
+function originalMatches(asset, job, source) {
   return (
     sameOriginal(asset, job) &&
     source?.id === job.sourceId &&
     source.bucket === job.sourceBucket &&
-    objectKeyWithinSource(source, job.sourceObjectKey) &&
+    objectKeyWithinSource(source, job.sourceObjectKey)
+  );
+}
+function sourceMatches(asset, job, source) {
+  const web = asset?.rendition?.web;
+  return (
+    originalMatches(asset, job, source) &&
     asset.rendition?.state === "ready" &&
     web?.objectKey === job.input?.objectKey &&
     web?.objectVersionId === job.input?.objectVersionId &&
     web?.sizeBytes === job.input?.sizeBytes
   );
+}
+/** Finished work stays usable when staff make another viewing copy of the same original. New work uses sourceMatches. */
+function savedSourceMatches(asset, job, source) {
+  return (
+    sourceMatches(asset, job, source) ||
+    (originalMatches(asset, job, source) &&
+      asset.rendition?.state === "ready" &&
+      isOtherViewingCopy({ ...asset, id: job.assetId }, job.input?.objectKey))
+  );
+}
+/**
+ * The saved transcript with the viewing copy that word alignment must read now, or null when
+ * the original changed. The copy the transcript was made from may already be deleted.
+ */
+function transcriptOnCurrentCopy(asset, job, source) {
+  if (!job || !savedSourceMatches(asset, job, source)) return null;
+  const { objectKey, objectVersionId, sizeBytes } = asset.rendition.web;
+  return { ...job, input: { ...job.input, objectKey, objectVersionId, sizeBytes } };
 }
 function validLease(job, request, now) {
   return (
@@ -407,6 +431,8 @@ module.exports = {
   LOCAL_ENGINE,
   LEASE_MS,
   sourceMatches,
+  savedSourceMatches,
+  transcriptOnCurrentCopy,
   parseWorkerRequest,
   validateSegments,
   claimLocalJob,

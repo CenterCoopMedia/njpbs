@@ -7,8 +7,13 @@ const { sourceMediaRenditionId } = require("./source-media-rendition");
 
 const PREVIEW_JOBS = "mediaSourcePreviewJobs";
 const LEASE_MS = 5 * 60 * 1000;
+// The scope of a replacement that keeps the original file and converts it again.
+const VIEWING_COPY = "viewing_copy";
 
 const previewIdentity = sourceMediaRenditionId;
+// The conversion worker recomputes job.id from the original, so every conversion of
+// one original has the same id. The document of a repeat conversion adds its attempt.
+const previewJobKey = (job) => (job.scope === VIEWING_COPY ? `${job.id}-${job.attemptId}` : job.id);
 
 function sameOriginal(asset, job) {
   return (
@@ -117,7 +122,9 @@ async function savePreview(db, ref, job, changes, rendition) {
 module.exports = {
   PREVIEW_JOBS,
   LEASE_MS,
+  VIEWING_COPY,
   previewIdentity,
+  previewJobKey,
   sameOriginal,
   renditionState,
   pendingPreview,

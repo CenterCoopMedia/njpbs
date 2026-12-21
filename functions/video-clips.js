@@ -45,6 +45,7 @@ const {
   jobFormat,
   validateClipResolution,
   clipIdentity,
+  sameClipOriginal,
   sameClipSource,
   clipFileVersion,
   clipSummary,
@@ -129,7 +130,7 @@ function actorClipSummary(job, actor, asset, now = Date.now()) {
   const summary = clipSummary(job, now);
   return {
     ...summary,
-    matchesCurrentFile: sameClipSource(asset, job),
+    matchesCurrentFile: sameClipOriginal(asset, job),
     canCancel: summary.canCancel && job.requestedBy === actor.uid,
   };
 }
@@ -348,7 +349,7 @@ function clipBelongsToAsset(asset, source, job) {
 }
 function availableClip(asset, source, job, now) {
   return (
-    clipBelongsToAsset(asset, source, job) && (sameClipSource(asset, job) || clipSummary(job, now).state === "ready")
+    clipBelongsToAsset(asset, source, job) && (sameClipOriginal(asset, job) || clipSummary(job, now).state === "ready")
   );
 }
 async function getClip(firestore, source, request, now = Date.now(), read = (ref) => ref.get()) {

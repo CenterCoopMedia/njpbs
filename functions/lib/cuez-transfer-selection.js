@@ -3,7 +3,14 @@
 const { parseExportRequest, transferError, SAFE_ERROR_CODES } = require("./cuez-transfer-contract");
 const { ID_PATTERN, parseSourceMediaAsset, sourceMediaFileVersion } = require("./source-media-contract");
 const { authorizeMediaSource, objectKeyWithinSource } = require("./media-sources");
-const { clipIdentity, sameClipSource, clipSummary, jobScope, jobFormat, CLIP_JOBS } = require("./video-clip-contract");
+const {
+  clipIdentity,
+  sameClipOriginal,
+  clipSummary,
+  jobScope,
+  jobFormat,
+  CLIP_JOBS,
+} = require("./video-clip-contract");
 const { getTranscriptJob, assertTranscriptRevision, assertSameTranscriptOutputs } = require("./video-transcript-job");
 const { selectedTranscriptOutputs } = require("./video-transcript-processor");
 const { mediaAssetSummary } = require("./media-library");
@@ -112,7 +119,7 @@ async function resolveVideo({ firestore, tx, selection: s, actor, source, now, r
   if (s.kind === "clip") {
     const jobSnapshot = await tx.get(firestore.collection(CLIP_JOBS).doc(s.clipId));
     const job = requireSelected(jobSnapshot, s.expectedJobUpdateTime);
-    if (job.id !== s.clipId || clipIdentity(job) !== job.id || !sameClipSource(asset, job)) {
+    if (job.id !== s.clipId || clipIdentity(job) !== job.id || !sameClipOriginal(asset, job)) {
       throw transferError("selection_changed");
     }
     if (

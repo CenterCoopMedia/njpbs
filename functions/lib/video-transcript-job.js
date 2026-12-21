@@ -7,6 +7,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { sameOriginal } = require("./video-preview-job");
 const { parseSourceMediaAsset, SourceMediaValidationError } = require("./source-media-contract");
+const { isOtherViewingCopy } = require("./source-media-rendition");
 const { assertTranscriptAuthority, objectKeyWithinSource } = require("./media-sources");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
 const { captionVersion, ENGINE_REVISION, transcriptId, transcriptInput } = require("./video-transcript-contract");
@@ -18,7 +19,7 @@ const {
   ADAPTER_REVISION: BYOK_REVISION,
   AUDIO_ADAPTER_REVISION,
 } = require("./video-transcript-byok-job");
-const { LOCAL_ENGINE, sourceMatches, WORKERS, WORKER_ID } = require("./video-transcript-worker");
+const { LOCAL_ENGINE, sourceMatches, savedSourceMatches, WORKERS, WORKER_ID } = require("./video-transcript-worker");
 const { ALIGNMENT_JOBS } = require("./video-transcript-alignment-job");
 const { PAID_FALLBACK_POLICY, paidFallbackDecision } = require("./video-transcript-fallback-policy");
 const {
@@ -74,7 +75,7 @@ function legacyPaidJob(job) {
 }
 
 function verifiedAttempt(asset, source, id, job) {
-  if (!job || job.id !== id || job.assetId !== asset.id || !sourceMatches(asset, job, source)) return false;
+  if (!job || job.id !== id || job.assetId !== asset.id || !savedSourceMatches(asset, job, source)) return false;
   if (job.provider !== "elevenlabs") {
     return (
       [undefined, "local", "amazon-transcribe"].includes(job.provider) &&
@@ -333,7 +334,7 @@ async function requestTranscript({
                 job.active === false &&
                 job.phase === "needs_reconciliation" &&
                 job.assetId === asset.id &&
-                sourceMatches(asset, job, source),
+                savedSourceMatches(asset, job, source),
             )
             .map(({ id, job }) => [id, job]),
         );
@@ -356,7 +357,7 @@ async function requestTranscript({
           blocking?.active === false &&
           blocking.phase === "needs_reconciliation" &&
           blocking.assetId === asset.id &&
-          sourceMatches(asset, blocking, source);
+          savedSourceMatches(asset, blocking, source);
         throw new SourceMediaValidationError(
           uncertainForVideo
             ? "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again."
@@ -475,13 +476,14 @@ function assertSelectedTranscript(asset, source, request, job, renditionBucket) 
         job.identity.originalSize === asset.sizeBytes &&
         typeof renditionBucket === "string" &&
         job.identity.renditionBucket === renditionBucket &&
-        job.identity.durationSeconds === asset.rendition?.web?.durationSeconds &&
+        (isOtherViewingCopy(asset, job.input?.objectKey) ||
+          job.identity.durationSeconds === asset.rendition?.web?.durationSeconds) &&
         job.identity.durationSeconds === job.durationSeconds &&
         job.input?.durationSeconds === job.durationSeconds &&
         job.identity.renditionKey === job.input?.objectKey &&
         job.identity.renditionVersion === job.input?.objectVersionId &&
         job.identity.renditionSize === job.input?.sizeBytes &&
-        sourceMatches(asset, job, source);
+        savedSourceMatches(asset, job, source);
     } catch {
       /* Malformed variants never release private data. */
     }

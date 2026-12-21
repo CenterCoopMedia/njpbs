@@ -1,7 +1,7 @@
 "use strict";
 
 const { SourceMediaValidationError } = require("./source-media-contract");
-const { sourceMatches } = require("./video-transcript-worker");
+const { sourceMatches, savedSourceMatches } = require("./video-transcript-worker");
 const { createHash } = require("node:crypto");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 
@@ -32,7 +32,7 @@ async function transcriptAttempt(tx, firestore, asset, source, newAttemptOf, att
     !previous ||
     previous.id !== newAttemptOf ||
     previous.assetId !== asset.id ||
-    !sourceMatches(asset, previous, source)
+    !savedSourceMatches(asset, previous, source)
   ) {
     throw new SourceMediaValidationError("Previous transcript is not available for this video", 409);
   }

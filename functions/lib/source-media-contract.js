@@ -491,6 +491,7 @@ function parseSourceMediaAsset(id, value) {
     ...(["uploading", "processing", "ready", "promoting", "complete", "failed"].includes(value.replacement?.state)
       ? {
           replacement: {
+            ...(value.replacement.scope === "viewing_copy" ? { scope: "viewing_copy" } : {}),
             state: value.replacement.state,
             requestedAt: isoTimestamp(value.replacement.requestedAt),
             requestedBy: nullableText(value.replacement.requestedBy, 200),

@@ -7,6 +7,7 @@ import uploadContract from "../../functions/lib/source-media-upload-contract.js"
 import versions from "../../functions/lib/source-video-replacement.js";
 import cleanup from "../../functions/lib/source-video-replacement-cleanup.js";
 import runtime from "../../functions/source-video-replacement.js";
+import viewingCopies from "../../functions/lib/video-viewing-copy.js";
 import previews from "../../functions/video-previews.js";
 import previewJob from "../../functions/lib/video-preview-job.js";
 import previewProcessor from "../../functions/lib/video-preview-processor.js";
@@ -24,6 +25,7 @@ import transcriptWorker from "../../functions/lib/video-transcript-worker.js";
 import transcriptContract from "../../functions/lib/video-transcript-contract.js";
 import byok from "../../functions/lib/video-transcript-byok-job.js";
 import paidBudget from "../../functions/lib/video-transcript-paid-budget.js";
+import clipTranscripts from "../../functions/lib/clip-transcript-export.js";
 import clipContract from "../../functions/lib/video-clip-contract.js";
 import { S3Client } from "@aws-sdk/client-s3";
 import { Readable } from "node:stream";
@@ -1887,4 +1889,255 @@ it("preserves the last successful promotion history after a follow-up upload is 
   await replacementRef().update({ previousId: null });
   expect(await runtime.getReplacement({ firestore: db, request: { sourceId: source.id, assetId }, now: clock }))
     .toMatchObject({ lastAction: "replace", previousDeleted: true, previousCleanupPending: false });
+});
+
+describe("a new viewing copy of the same original", () => {
+  const request = async (overrides = {}, currentActor = actor) => viewingCopies.requestViewingCopy({ firestore: db, actor: currentActor, source,
+    assetId, expectedVersion: (await assetRef().get()).data().version, now: clock, ...overrides });
+  const record = async () => (await replacementRef().get()).data();
+  const copies = async () => (await db.collection("mediaSourcePreviewJobs").where("assetId", "==", assetId).get()).docs;
+  const attempt = asset => asset.rendition.attemptId;
+  const rollback = async () => {
+    const response = await call("rollback", { sourceId: source.id, assetId, expectedVersion: (await assetRef().get()).data().version, confirmed: true });
+    expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+    clock++; return promote();
+  };
+  async function renew() { await request(); await processPreview(); clock++; return promote(); }
+  // The real storage deletion, against the versioned keys each conversion attempt wrote.
+  const store = () => {
+    const keys = new Set();
+    const s3 = { async send(command) {
+      const { Prefix, Key, Bucket } = command.input;
+      if (command.constructor.name === "HeadObjectCommand") return {};
+      if (command.constructor.name === "ListObjectVersionsCommand")
+        return { Versions: [...keys].filter(key => key.startsWith(`${Bucket}/${Prefix}`)).map(key => ({ Key: key.slice(Bucket.length + 1), VersionId: "v" })) };
+      keys.delete(`${Bucket}/${Key}`); return {};
+    } };
+    return { keys, add(asset) {
+      keys.add(`originals/${asset.objectKey}`); keys.add(`replica/${asset.objectKey}`);
+      for (const kind of ["web", "poster"]) keys.add(`derived/${asset.rendition[kind].objectKey}`);
+    }, remove: cleanup.createVideoVersionStorage({ source: { bucket: "originals" }, renditionBucket: "derived", replicaBucket: "replica",
+      renditionExpectedBucketOwner: source.expectedBucketOwner, cleanupRoleArn: "arn:aws:iam::123456789012:role/fixture" }, { s3, replica: s3, readSource: s3 }) };
+  };
+
+  it("converts beside the current copy under its own job, then changes only the viewing copy", async () => {
+    const before = (await assetRef().get()).data();
+    const first = previewJob.pendingPreview(before, clock);
+    await db.doc(`mediaSourcePreviewJobs/${first.id}`).set({ ...first, attemptId: attempt(before), phase: "ready", active: false });
+    await request();
+    const jobs = await copies();
+    expect(jobs).toHaveLength(2);
+    // The worker recomputes this id from the original and refuses any other.
+    expect(new Set(jobs.map(row => row.data().id))).toEqual(new Set([renditions.sourceMediaRenditionId(before)]));
+    expect((await db.doc(`mediaSourcePreviewJobs/${first.id}`).get()).data()).toMatchObject({ attemptId: attempt(before), phase: "ready" });
+    await assetRef().update({ name: "Staff edit during conversion", version: 2 });
+    await processPreview();
+    expect((await assetRef().get()).data().rendition).toEqual(before.rendition);
+    const after = await promote();
+    expect(after).toMatchObject({ ...versions.binary(before), rendition: { state: "ready" }, name: "Staff edit during conversion", version: 3,
+      replacement: { scope: "viewing_copy", state: "complete" } });
+    expect(attempt(after)).not.toBe(attempt(before));
+    const audits = (await db.collection("admin_logs").get()).docs.map(row => row.data());
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ actorUid: actor.uid, action: "media.video.viewing_copy.replace",
+      before: { rendition: { attemptId: attempt(before) } }, after: { rendition: { attemptId: attempt(after) } } });
+    expect(calls.filter(([kind]) => kind === "transcript")).toEqual([]);
+  });
+
+  it("deletes only the retired copy after 14 days, and the whole original only when its file is replaced", async () => {
+    const disk = store();
+    const first = (await assetRef().get()).data(); disk.add(first);
+    const second = await renew(); disk.add(second);
+    await purge(clock, false, disk.remove);
+    expect(disk.keys.has(`derived/${first.rendition.web.objectKey}`)).toBe(true);
+    clock += versions.RETENTION_MS;
+    await purge(clock, false, disk.remove);
+    expect([...disk.keys].sort()).toEqual([`originals/${second.objectKey}`, `replica/${second.objectKey}`,
+      `derived/${second.rendition.web.objectKey}`, `derived/${second.rendition.poster.objectKey}`].sort());
+    expect((await db.collection(versions.PURGE_QUEUE).get()).size).toBe(0);
+    // The preview backfill converts any original that has no job document.
+    expect(await copies()).toHaveLength(1);
+    expect((await db.collection("admin_logs").where("action", "==", "media.video.viewing_copy.delete").get()).size).toBe(1);
+    const { current } = await replace(); disk.add(current);
+    clock += versions.RETENTION_MS;
+    await purge(clock, false, disk.remove);
+    expect([...disk.keys].every(key => key.includes(current.objectKey) || key.includes(renditions.sourceMediaRenditionId(current)))).toBe(true);
+  });
+
+  it("deletes a copy superseded by a later one and keeps the copy in use and the latest previous copy", async () => {
+    const disk = store();
+    const first = (await assetRef().get()).data(); disk.add(first);
+    const second = await renew(); disk.add(second);
+    const third = await renew(); disk.add(third);
+    await purge(clock, false, disk.remove);
+    const kept = key => disk.keys.has(`derived/${key.rendition.web.objectKey}`);
+    expect([first, second, third].map(kept)).toEqual([false, true, true]);
+    expect(disk.keys.has(`originals/${first.objectKey}`)).toBe(true);
+  });
+
+  it("a failed conversion changes nothing in use, frees its capacity and deletes only its own files", async () => {
+    const disk = store();
+    const before = (await assetRef().get()).data(); disk.add(before);
+    const request1 = transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId });
+    const { job } = await transcriptJobs.requestTranscript({ firestore: db, source, request: request1, actor, now: clock });
+    const jobRef = db.doc(`${transcriptJobs.TRANSCRIPT_JOBS}/${job.id}`);
+    await jobRef.update({ phase: "ready", active: false });
+    const transcript = (await jobRef.get()).data();
+    for (let round = 0; round < 2; round++) {
+      await request();
+      const failed = (await record()).candidate.rendition.attemptId;
+      disk.keys.add(`derived/staging/${renditions.sourceMediaRenditionId(before)}/${failed}/source`);
+      await processPreview("FAILED"); await promote();
+    }
+    expect((await assetRef().get()).data()).toEqual({ ...before, replacement: expect.objectContaining({ scope: "viewing_copy", state: "failed" }) });
+    expect((await db.collection("mediaSourcePreviewJobs").where("active", "==", true).get()).empty).toBe(true);
+    // Each failed attempt keeps its own cleanup entry.
+    expect((await db.collection(versions.PURGE_QUEUE).get()).size).toBe(2);
+    await purge(Date.now() + 1000, false, disk.remove);
+    expect([...disk.keys].some(key => key.startsWith("derived/staging/"))).toBe(false);
+    expect(disk.keys.size).toBe(4);
+    expect((await jobRef.get()).data()).toEqual(transcript);
+    expect((await db.collection("admin_logs").where("action", "==", "media.video.viewing_copy.replace").get()).empty).toBe(true);
+    await request();
+  });
+
+  it("joins repeated and concurrent requests, and refuses a stale repeat after the switch", async () => {
+    await Promise.all(Array.from({ length: 3 }, () => request({ expectedVersion: 1 })));
+    await request({ expectedVersion: 1 });
+    expect(await copies()).toHaveLength(1);
+    expect((await start()).statusCode).toBe(409);
+    await processPreview(); await promote();
+    await expect(request({ expectedVersion: 1 })).rejects.toMatchObject({ status: 409 });
+    expect(await copies()).toHaveLength(1);
+  });
+
+  it("refuses a request without permission, without a ready copy, during a file replacement or at capacity", async () => {
+    await expect(request({}, { ...actor, principal: { id: actor.uid, grants: [] } })).rejects.toMatchObject({ status: 403 });
+    await start();
+    await expect(request()).rejects.toMatchObject({ status: 409 });
+    await replacementRef().delete();
+    for (const row of await db.collection("mediaSourcePreviewJobs").listDocuments()) await row.delete();
+    await Promise.all(Array.from({ length: 20 }, (_, index) => db.doc(`mediaSourcePreviewJobs/busy-${index}`).set({ active: true, actorUid: "other" })));
+    await expect(request()).rejects.toMatchObject({ status: 503 });
+    await assetRef().update({ "rendition.state": "failed", "rendition.web": null, "rendition.poster": null });
+    await expect(request()).rejects.toMatchObject({ status: 409 });
+    expect((await replacementRef().get()).exists).toBe(false);
+  });
+
+  it.each(["transcript", "alignment", "clip"])("waits for a %s that started during the conversion, then switches", async kind => {
+    const before = (await assetRef().get()).data();
+    await request(); await processPreview();
+    let ref;
+    if (kind === "transcript") {
+      const parsed = transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId });
+      const { job } = await transcriptJobs.requestTranscript({ firestore: db, source, request: parsed, actor, now: clock });
+      ref = db.doc(`${transcriptJobs.TRANSCRIPT_JOBS}/${job.id}`);
+    } else if (kind === "clip") {
+      const parsed = clipContract.parseClipRequest({ sourceId: source.id, assetId, inMs: 0, outMs: 1000 }, "request");
+      const { id } = await clips.requestClip({ firestore: db, source, actor, now: clock, request: parsed });
+      ref = db.doc(`${clipContract.CLIP_JOBS}/${id}`);
+    } else {
+      ref = db.doc("mediaSourceTranscriptAlignmentJobs/alignment");
+      await ref.set({ assetId, active: true, phase: "running" });
+    }
+    const prepareCopy = vi.fn(async () => null);
+    await promote(prepareCopy);
+    const waiting = await replacementRef().get();
+    expect(waiting.data()).toMatchObject({ state: "ready", errorCode: "viewing_copy_in_use" });
+    await promote(prepareCopy);
+    expect((await replacementRef().get()).updateTime.isEqual(waiting.updateTime)).toBe(true);
+    expect(prepareCopy).not.toHaveBeenCalled();
+    expect((await assetRef().get()).data().rendition).toEqual(before.rendition);
+    await ref.update({ active: false, phase: "ready" });
+    expect(attempt(await promote(prepareCopy))).not.toBe(attempt(before));
+    expect(await record()).toMatchObject({ state: "complete" });
+    expect(await record()).not.toHaveProperty("errorCode");
+  });
+
+  it("does not switch when work starts while the public copy is prepared", async () => {
+    const before = (await assetRef().get()).data();
+    await request(); await processPreview();
+    const parsed = transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId });
+    let job;
+    await expect(promote(async () => {
+      ({ job } = await transcriptJobs.requestTranscript({ firestore: db, source, request: parsed, actor, now: clock }));
+      return null;
+    })).rejects.toThrow("viewing_copy_in_use");
+    expect((await assetRef().get()).data().rendition).toEqual(before.rendition);
+    expect(await record()).toMatchObject({ state: "ready", leaseUntil: 0 });
+    await db.doc(`${transcriptJobs.TRANSCRIPT_JOBS}/${job.id}`).update({ active: false, phase: "ready" });
+    expect(attempt(await promote())).not.toBe(attempt(before));
+  });
+
+  it("keeps saved transcripts readable and editable, and transcribes again from the new copy", async () => {
+    const before = (await assetRef().get()).data();
+    const parsed = transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId });
+    const { job } = await transcriptJobs.requestTranscript({ firestore: db, source, request: parsed, actor, now: clock });
+    const jobRef = db.doc(`${transcriptJobs.TRANSCRIPT_JOBS}/${job.id}`);
+    await jobRef.update({ phase: "ready", active: false, editRevision: 3, speakerNames: { spk_0: "Host" } });
+    const saved = (await jobRef.get()).data();
+    const after = await renew();
+    clock += versions.RETENTION_MS; await purge();
+    expect((await jobRef.get()).data()).toEqual(saved);
+    const read = await transcriptJobs.getTranscriptJob({ firestore: db, source, request: { ...parsed, transcriptId: job.id, languageCode: undefined, maxSpeakers: undefined }, renditionBucket: "fixture-derived" });
+    expect(read.id).toBe(job.id);
+    await transcriptJobs.commitTranscriptEdit({ firestore: db, source, actor, job: read, renditionBucket: "fixture-derived",
+      request: { sourceId: source.id, assetId, transcriptId: job.id, revision: 3, segments: [], speakerNames: { spk_0: "Guest" } }, editedOutputs: {}, speakerNames: { spk_0: "Guest" } });
+    expect((await jobRef.get()).data()).toMatchObject({ editRevision: 4, speakerNames: { spk_0: "Guest" } });
+    const again = await transcriptJobs.requestTranscript({ firestore: db, source, actor, now: clock, localEnabled: true,
+      request: transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId, provider: "local", newAttemptOf: job.id }) });
+    expect(again).toMatchObject({ cached: false, job: { previousTranscriptId: job.id, input: { objectKey: after.rendition.web.objectKey } } });
+    expect(job.input.objectKey).toBe(before.rendition.web.objectKey);
+  });
+
+  it("keeps clip downloads and the full export history", async () => {
+    const make = async (inMs, changes) => {
+      const parsed = clipContract.parseClipRequest({ sourceId: source.id, assetId, inMs, outMs: inMs + 1000 }, "request");
+      const { id } = await clips.requestClip({ firestore: db, source, actor, now: clock, request: parsed });
+      await db.doc(`${clipContract.CLIP_JOBS}/${id}`).update({ active: false, ...changes });
+      clock++; return id;
+    };
+    const ready = await make(0, { phase: "ready" }), failed = await make(100, { phase: "failed" });
+    await renew();
+    const history = await clips.recentClips(db, source, { sourceId: source.id, assetId, scope: "clip" }, actor, clock);
+    expect(history.clips.map(clip => [clip.id, clip.state, clip.matchesCurrentFile])).toEqual([[failed, "failed", true], [ready, "ready", true]]);
+    expect((await clips.getClip(db, source, { assetId, clipId: ready }, clock)).job.id).toBe(ready);
+    expect((await clipTranscripts.readTranscriptClip(db, source, { assetId, clipId: ready }, clock)).clip.id).toBe(ready);
+    await replace();
+    await expect(clipTranscripts.readTranscriptClip(db, source, { assetId, clipId: ready }, clock)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("moves the public copy with the switch and back with the rollback", async () => {
+    const providers = publicCopyProviders();
+    try {
+      const before = (await assetRef().get()).data(), media = await providers.seed(before);
+      const publicRecord = async () => (await db.doc(`cmsPublicVideos/${assetId}`).get()).data();
+      await request(); await processPreview();
+      expect((await publicRecord()).media).toEqual(media);
+      const after = await promote(providers.prepareCopy);
+      expect((await publicRecord()).webVersionId).toBe(after.rendition.web.objectVersionId);
+      expect(providers.publicObjects.has(new URL(media.url).pathname.slice(1))).toBe(true);
+      await promote(providers.prepareCopy);
+      const response = await call("rollback", { sourceId: source.id, assetId, expectedVersion: after.version, confirmed: true });
+      expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+      clock++;
+      expect(attempt(await promote(providers.prepareCopy))).toBe(attempt(before));
+      expect((await publicRecord()).webVersionId).toBe(before.rendition.web.objectVersionId);
+    } finally { providers.close(); }
+  });
+
+  it("keeps a replaced file restorable: undo the viewing copy first, then the file", async () => {
+    const original = (await assetRef().get()).data();
+    const { current: replaced } = await replace(); clock++;
+    const renewed = await renew();
+    await purge();
+    expect(objects.has(original.objectKey)).toBe(true);
+    const status = () => runtime.getReplacement({ firestore: db, request: { sourceId: source.id, assetId }, now: clock });
+    expect(await status()).toMatchObject({ scope: "viewing_copy", previous: { scope: "viewing_copy" } });
+    expect(attempt(renewed)).not.toBe(attempt(replaced));
+    expect(attempt(await rollback())).toBe(attempt(replaced));
+    expect(await status()).toMatchObject({ previous: { scope: "file", originalName: original.originalName } });
+    expect(await rollback()).toMatchObject(versions.binary(original));
+    expect((await assetRef().get()).data().replacement).not.toHaveProperty("scope");
+  });
 });
