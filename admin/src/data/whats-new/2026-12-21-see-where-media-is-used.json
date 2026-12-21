@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "See where a file is used and which version it had",
+  "body": "Open an image, PDF, audio file or video in the media library and choose Used in. The list names the content that uses it. It also tells you when a draft was last saved with an earlier file, or when readers still get an earlier web copy of a video. The media chooser now shows the filename of your selection.",
+  "prs": []
+}

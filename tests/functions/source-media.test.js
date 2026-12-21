@@ -7,6 +7,7 @@ import mediaSources from "../../functions/lib/media-sources.js";
 import sourceContract from "../../functions/lib/source-media-contract.js";
 import s3MediaSource from "../../functions/lib/s3-media-source.js";
 import workloadCredentials from "../../functions/lib/aws-workload-credentials.js";
+import mediaRendition from "../../functions/lib/source-media-rendition.js";
 import videoPreviewJob from "../../functions/lib/video-preview-job.js";
 import { fakeFirestore } from "../helpers/master-cleanup-firestore.js";
 
@@ -23,6 +24,7 @@ const {
 } = mediaSources;
 const { parseSourceMediaAsset, sourceMediaAssetSummary } = sourceContract;
 const { SourceObjectError, createS3MediaSourceReader } = s3MediaSource;
+const { sourceMediaRenditionId } = mediaRendition;
 
 function response() {
   const res = { statusCode: null, body: null, headersSent: false, headers: new Map() };
@@ -224,7 +226,7 @@ describe("source video recycle bin", () => {
     expect(await scrollStoryUsage({ type: "post", title: "Published story", section: "news", publiclyVisible: true,
       published: { blocks: [{ type: "scroll_story", visible: true, data: { steps: [{ text: "The vote.", video: publicVideo }] } }] },
     })).toEqual([
-      { collection: "cmsPosts", documentId: "story-post", title: "Published story", working: false, published: true },
+      { collection: "cmsPosts", documentId: "story-post", title: "Published story", working: false, published: true, webCopy: "unrecorded" },
     ]);
   });
 
@@ -262,9 +264,49 @@ describe("source video recycle bin", () => {
     });
     expect(res.body).toEqual({ success: true, incomplete: false, nextCursor: "cmsPages:0", items: [
       { collection: "cmsPosts", documentId: "open-post", title: "Planning meeting", working: true, published: false },
-      { collection: "cmsPosts", documentId: "published-post", title: "Past coverage", working: false, published: true },
-      { collection: "cmsPosts", documentId: "live-post", title: "Earlier public rendering", working: false, published: true },
+      { collection: "cmsPosts", documentId: "published-post", title: "Past coverage", working: false, published: true, webCopy: "unrecorded" },
+      { collection: "cmsPosts", documentId: "live-post", title: "Earlier public rendering", working: false, published: true, webCopy: "unrecorded" },
     ] });
+  });
+
+  it("says when readers still get an earlier web copy of a replaced video", async () => {
+    const { firestore, rows } = binFixture();
+    const media = (hash) => ({
+      url: `https://media.njpbs.org/cms-media/video/fixture-video/${hash.repeat(64)}.mp4`,
+      posterUrl: `https://media.njpbs.org/cms-media/video/fixture-video/${hash.repeat(64)}.jpg`,
+      width: 1920, height: 1080, mimeType: "video/mp4",
+    });
+    const story = (id, copy) => ({ id, ref: { parent: { id: "cmsPosts" } }, data: () => ({
+      type: "post", title: id, section: "news", publiclyVisible: true,
+      published: { blocks: [{ type: "video", visible: true,
+        data: { ...requestSource, assetId: "fixture-video", title: "Clip", public: media(copy) } }] },
+    }) });
+    const docs = [story("first-copy", "a"), story("second-copy", "b")];
+    const collection = firestore.collection;
+    const query = { orderBy: () => query, offset: () => query, select: () => query, limit: () => query };
+    firestore.collection = name => name === "cmsPosts" ? query : collection(name);
+    firestore.runTransaction = fn => fn({ get: ref => ref === query ? { docs } : ref.get() });
+    const stored = storedAsset();
+    const prefix = `outputs/${sourceMediaRenditionId({ ...stored, id: "fixture-video" })}/attempt/`;
+    const readyRendition = {
+      schemaVersion: 1, state: "ready", attemptId: "attempt", updatedAt: stored.updatedAt,
+      sourceObjectKey: stored.objectKey, sourceObjectVersionId: stored.objectVersionId, sourceSizeBytes: stored.sizeBytes,
+      web: { objectKey: `${prefix}preview.mp4`, objectVersionId: "web1", sizeBytes: 50, mimeType: "video/mp4", durationSeconds: 60 },
+      poster: { objectKey: `${prefix}preview-poster.0000000.jpg`, objectVersionId: "poster1", sizeBytes: 5, mimeType: "image/jpeg" },
+    };
+    const read = async (record) => {
+      rows.set(key, { ...stored, rendition: readyRendition });
+      if (record) rows.set("cmsPublicVideos/fixture-video", record);
+      const { body } = await call({ ...requestSource, action: "usage", assetId: "fixture-video" }, { firestore });
+      return body.items.map(item => item.webCopy);
+    };
+    const { objectVersionId } = readyRendition.web;
+    expect(await read()).toEqual(["unrecorded", "unrecorded"]);
+    expect(await read({ webVersionId: objectVersionId, media: media("b") })).toEqual(["earlier", "current"]);
+    // The library has a new web copy that no reader gets yet.
+    expect(await read({ webVersionId: "older-version", media: media("b") })).toEqual(["earlier", "earlier"]);
+    expect(await read({ webVersionId: objectVersionId, media: media("b"), revoked: true }))
+      .toEqual(["unrecorded", "unrecorded"]);
   });
 
   // The delete dialog names a video's posts before the delete (#1490, piece 9b).

@@ -60,10 +60,10 @@ describe("media usage Firestore reads", () => {
 
     expect(first).toMatchObject({ total: 2, pageCount: 2, coverage: "indexed_only", generation: null });
     expect(first.items).toEqual([
-      { collection: "cmsAuthorProfiles", documentId: "own", title: "My profile", sourceVersion: 2 },
+      { collection: "cmsAuthorProfiles", documentId: "own", title: "My profile", sourceVersion: 2, fileVersion: "unrecorded" },
     ]);
     expect(second.items).toEqual([
-      { collection: "cmsPosts", documentId: "visible", title: "A visible post", sourceVersion: 2 },
+      { collection: "cmsPosts", documentId: "visible", title: "A visible post", sourceVersion: 2, fileVersion: "unrecorded" },
     ]);
     expect((await db.doc("cmsPosts/visible/mediaUsage/working").get()).updateTime.isEqual(before.updateTime)).toBe(true);
     expect((await db.collection("admin_logs").get()).empty).toBe(true);

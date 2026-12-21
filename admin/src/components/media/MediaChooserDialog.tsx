@@ -76,6 +76,18 @@ export function videoUnavailableReason(video: SourceMediaAssetSummary): string |
   }
 }
 
+const replacedDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+
+/** Names the file behind a choice, and when it replaced an earlier one, so staff know which file they add. */
+function fileLabel({ type, asset }: MediaChoice): string {
+  const file = asset.originalName === asset.name ? "" : ` · ${asset.originalName}`;
+  const replaced =
+    type !== "video" && asset.fileReplacedAt
+      ? ` · file replaced ${replacedDate.format(new Date(asset.fileReplacedAt))}`
+      : "";
+  return file + replaced;
+}
+
 type Load<T> =
   | { status: "loading" }
   | { status: "error"; message: string; restart: boolean }
@@ -565,6 +577,7 @@ function ChooserSession({
           <>
             <p className="media-chooser-selected" id={selectedId} aria-live="polite">
               {chosen ? `Selected: ${chosen.asset.name}` : "Nothing selected"}
+              {chosen ? <span>{fileLabel(chosen)}</span> : null}
             </p>
             <Button
               variant="primary"

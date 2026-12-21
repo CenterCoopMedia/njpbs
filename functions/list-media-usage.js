@@ -7,7 +7,8 @@ const { cmsOnRequest } = require("./lib/cms-edge");
 const { requirePrincipal } = require("./lib/auth");
 const { can, hasCapability } = require("./lib/rbac");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
-const { isMediaAssetId } = require("./lib/media-library");
+const { isMediaAssetId, mediaApprovalVersions } = require("./lib/media-library");
+const { recordedAssetVersions } = require("./lib/media-usage");
 const { authorizeContentRead, contentResource } = require("./lib/content-authorization");
 const { assertPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
 const { mayUseMedia, setPrivateNoStore } = require("./list-media");
@@ -112,7 +113,19 @@ function mayReadOwner(user, owner, stored) {
   }).allowed;
 }
 
-function usageRow(owner, stored, query, deployment) {
+/**
+ * Whether the content was last saved with the file the library holds now. "unrecorded" covers
+ * content saved before versions were recorded and built-in files, which have no version.
+ */
+function savedFile(usage, assetId, currentOriginal) {
+  const recorded = recordedAssetVersions(usage.assetVersions, [assetId])[assetId];
+  if (!recorded || !currentOriginal) return { fileVersion: "unrecorded" };
+  return recorded.original === currentOriginal
+    ? { fileVersion: "current" }
+    : { fileVersion: "earlier", savedFileName: recorded.originalName };
+}
+
+function usageRow(owner, stored, query, deployment, currentOriginal) {
   const usage = owner.usage;
   const profile = owner.ownerPath.startsWith("cmsAuthorProfiles/");
   const sourceVersion = query.state === "published" && !profile ? stored.published?.sourceVersion : stored.version;
@@ -144,6 +157,7 @@ function usageRow(owner, stored, query, deployment) {
     documentId: owner.documentId,
     title: typeof label === "string" ? label.slice(0, 200) : owner.documentId,
     sourceVersion: usage.sourceVersion,
+    ...savedFile(usage, query.assetId, currentOriginal),
   };
 }
 
@@ -155,6 +169,7 @@ async function readMediaUsage(firestore, user, query) {
     if (!asset.exists || !mayReadUsageAsset(user.principal, asset.data(), query.scope)) {
       throw new MediaUsageReadError(403, FORBIDDEN_MESSAGE);
     }
+    const currentOriginal = mediaApprovalVersions(query.assetId, asset.data()).original;
     const deployment = query.state === "deployed" ? await readDeployment(transaction, firestore) : null;
     let indexQuery = firestore
       .collectionGroup("mediaUsage")
@@ -178,7 +193,7 @@ async function readMediaUsage(firestore, user, query) {
         const owner = batch[index];
         const stored = record.data();
         if (record.exists && mayReadOwner(user, owner, stored)) {
-          rows.push(usageRow(owner, stored, query, deployment));
+          rows.push(usageRow(owner, stored, query, deployment, currentOriginal));
         }
       });
     }

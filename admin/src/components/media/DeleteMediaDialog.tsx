@@ -11,6 +11,10 @@ import "./DeleteMediaDialog.css";
 export interface MediaUsagePost {
   title: string;
   published: boolean;
+  /** The filename at the last save, when that file has since been replaced. Empty when not recorded. */
+  earlierFile?: string;
+  /** True when readers still get an earlier web copy of a video. */
+  earlierWebCopy?: boolean;
 }
 
 export interface MediaUsageSummary {

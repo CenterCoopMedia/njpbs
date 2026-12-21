@@ -466,6 +466,8 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     // Preserve availability and format when cmsListMedia projects an already-safe summary again.
     ...originalDownload(data),
     approvalVersions: mediaApprovalVersions(id, data, fromSummary),
+    // Set when a replacement puts a new file behind this id. Edits to the details never change it.
+    ...(dateString(data.fileReplacedAt) ? { fileReplacedAt: dateString(data.fileReplacedAt) } : {}),
     ...(voiceover ? { voiceover, voiceoverTakeId: data.voiceoverTakeId } : {}),
     source: data.source === "upload" || data.source === "site_seed" || data.source === "voiceover" ? data.source : null,
     lifecycle: "active",
@@ -635,6 +637,7 @@ module.exports = {
   formatMediaEtag,
   admittedMediaThumbnails,
   isMediaAssetId,
+  mediaApprovalVersions,
   mediaAssetSummary,
   mediaIndexText,
   mediaSearchText,

@@ -6,11 +6,15 @@ const { leadMediaAssetIds } = require("./post-lead-media");
 // The list stays on the content record instead of growing an asset document with
 // every reuse. Lifecycle operations can therefore find users with one
 // collection-group query while each content mutation has a constant write count.
+//
+// `assetVersions` records which file each asset held when the content was saved: the
+// `approvalVersions.original` identity and the filename. Content keeps only the asset
+// id and always shows the current file, so this is the only record of an earlier one.
 
 const { isDeepStrictEqual } = require("node:util");
 const { parseHomeHero } = require("./home-hero");
 const { mediaProjection } = require("./media-contract");
-const { isMediaAssetId } = require("./media-library");
+const { isMediaAssetId, mediaApprovalVersions } = require("./media-library");
 const { mediaReplacementRef } = require("./media-replacement");
 const { assertMediaPublicationReady, PublicDeploymentFenceError } = require("./public-deployment-pointer");
 const {
@@ -270,6 +274,21 @@ function collectPublishedMediaUsage({
   return boundedUsage(occurrences, documentOccurrences);
 }
 
+/** The well-formed file versions recorded for these assets. An asset without one has no entry. */
+function recordedAssetVersions(value, assetIds) {
+  if (!plainObject(value)) return {};
+  return Object.fromEntries(
+    assetIds.flatMap((assetId) => {
+      const entry = Object.hasOwn(value, assetId) ? value[assetId] : null;
+      return typeof entry?.original === "string" &&
+        /^[a-f0-9]{64}$/.test(entry.original) &&
+        typeof entry.originalName === "string"
+        ? [[assetId, { original: entry.original, originalName: entry.originalName }]]
+        : [];
+    }),
+  );
+}
+
 function mediaUsageDocument({ state, sourceVersion, usage }) {
   if (!MEDIA_USAGE_STATES.has(state)) {
     throw new MediaUsageError("The media usage state is invalid", 500);
@@ -292,11 +311,13 @@ function mediaUsageDocument({ state, sourceVersion, usage }) {
   ) {
     throw new MediaUsageError("The media usage list is invalid", 500);
   }
+  const assetVersions = recordedAssetVersions(usage.assetVersions, assetIds);
   return {
     state,
     sourceVersion,
     assetIds: assetIds.sort(),
     occurrenceCount: usage.occurrenceCount,
+    ...(Object.keys(assetVersions).length ? { assetVersions } : {}),
   };
 }
 
@@ -342,6 +363,7 @@ async function prepareMediaUsageWrites({ firestore, transaction, collection, doc
     ]),
   );
   let uploadedPublishedAssetId = null;
+  const currentVersions = {};
   for (const [index, assetId] of assetIds.entries()) {
     const privateSnapshot = snapshots[index * 3];
     const publicSnapshot = snapshots[index * 3 + 1];
@@ -375,6 +397,14 @@ async function prepareMediaUsageWrites({ firestore, transaction, collection, doc
     if (!publicSnapshot?.exists || !isDeepStrictEqual(publicSnapshot.data(), mediaProjection(privateRecord))) {
       throw new MediaUsageError(`Media asset ${assetId} is not ready for use. Try again.`, 409);
     }
+    currentVersions[assetId] = {
+      original: mediaApprovalVersions(assetId, privateRecord).original,
+      originalName: privateRecord.originalName,
+    };
+  }
+  for (const state of Object.values(prepared)) {
+    const assetVersions = recordedAssetVersions(currentVersions, state.document.assetIds);
+    if (Object.keys(assetVersions).length) state.document.assetVersions = assetVersions;
   }
 
   if (uploadedPublishedAssetId !== null) {
@@ -416,4 +446,5 @@ module.exports = {
   mediaUsageDocument,
   prepareMediaUsageWrite,
   prepareMediaUsageWrites,
+  recordedAssetVersions,
 };

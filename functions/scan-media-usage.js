@@ -22,6 +22,7 @@ const {
   collectWorkingMediaUsage,
   mediaUsageDocument,
   prepareMediaUsageWrites,
+  recordedAssetVersions,
 } = require("./lib/media-usage");
 
 const CONTENT_STATUSES = new Set(["draft", "approved", "scheduled", "published", "archived"]);
@@ -315,6 +316,7 @@ function usageAuditReceipt(snapshot, expectedState) {
             usage: {
               assetIds: value.assetIds,
               occurrenceCount: value.occurrenceCount,
+              assetVersions: value.assetVersions,
             },
           }),
         ) && value.state === expectedState;
@@ -419,6 +421,14 @@ async function processMediaUsageOwner({
       working: workingSnapshot,
       published: publishedSnapshot,
     };
+    // A repair is not a save. It keeps the file versions recorded at the last save and never
+    // claims that the content was saved with the file the library holds now.
+    for (const state of ["working", "published"]) {
+      const { document } = prepared[state];
+      const recorded = recordedAssetVersions(existing[state].data()?.assetVersions, document.assetIds);
+      delete document.assetVersions;
+      if (Object.keys(recorded).length) document.assetVersions = recorded;
+    }
     const changedStates = ["working", "published"].filter(
       (state) => !existing[state].exists || !isDeepStrictEqual(existing[state].data(), prepared[state].document),
     );

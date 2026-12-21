@@ -83,6 +83,7 @@ const SUMMARY_FIELDS = Object.freeze([
   "createdBy",
   "updatedAt",
   "updatedBy",
+  "fileReplacedAt",
 ]);
 
 class ListMediaRejection extends Error {

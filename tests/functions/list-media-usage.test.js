@@ -1,6 +1,9 @@
 // Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import listMediaUsage from "../../functions/list-media-usage.js";
+import mediaLibrary from "../../functions/lib/media-library.js";
+
+const { mediaApprovalVersions } = mediaLibrary;
 
 const {
   MAX_USAGE_SCAN,
@@ -305,6 +308,38 @@ describe("cmsListMediaUsage owner authorization", () => {
     expect(denied.observed.queries).toEqual([]);
   });
 
+  it("keeps the version a story was saved with after the file is replaced", async () => {
+    const photo = asset("news", { kind: "image", source: "upload", contentHash: "a".repeat(64) });
+    const { original } = mediaApprovalVersions(ASSET_ID, photo);
+    const read = async (stored, user) => call({
+      user,
+      seed: {
+        [`media_assets/${ASSET_ID}`]: stored,
+        "cmsPosts/a-saved/mediaUsage/working": usage("working", {
+          assetVersions: { [ASSET_ID]: { original, originalName: "council.jpg" } },
+        }),
+        "cmsPosts/b-older/mediaUsage/working": usage(),
+        "cmsPosts/c-damaged/mediaUsage/working": usage("working", {
+          assetVersions: { [ASSET_ID]: { original: "not-a-version", originalName: "council.jpg" } },
+        }),
+        "cmsPosts/a-saved": post(),
+        "cmsPosts/b-older": post(),
+        "cmsPosts/c-damaged": post(),
+      },
+    });
+    const versions = ({ response }) => response.body.items.map(({ fileVersion, savedFileName }) => [fileVersion, savedFileName]);
+    const unrecorded = [["unrecorded", undefined], ["unrecorded", undefined]];
+    expect(versions(await read(photo))).toEqual([["current", undefined], ...unrecorded]);
+    const replaced = { ...photo, contentHash: "b".repeat(64) };
+    expect(versions(await read(replaced))).toEqual([["earlier", "council.jpg"], ...unrecorded]);
+    // A reader who cannot open the story learns nothing about the file it was saved with.
+    const sports = await read(replaced, actor("editor", "editor-1", [
+      { role: "editor", sections: ["sports"], registeredMediaSections: ["sports"] },
+    ]));
+    expect(sports.response.body).toMatchObject({ total: 0, items: [] });
+    expect(JSON.stringify(sports.response.body)).not.toContain("council.jpg");
+  });
+
   it("filters content owners before totals and paging and projects public fields only", async () => {
     const seed = {
       [`media_assets/${ASSET_ID}`]: asset(),
@@ -356,6 +391,7 @@ describe("cmsListMediaUsage owner authorization", () => {
     expect(Object.keys(result.response.body.items[0]).sort()).toEqual([
       "collection",
       "documentId",
+      "fileVersion",
       "sourceVersion",
       "title",
     ]);

@@ -123,10 +123,15 @@ describe("image replacement approval integrity", () => {
     const { firestore, records, use } = database();
     use("draft", "draft");
     use("other-image", "scheduled", "cmsPosts", "asset-other");
+    const usage = records.get("cmsPosts/draft/mediaUsage/working");
 
     await commitReplacement(await ready(firestore));
 
-    expect(records.get(`media_assets/${assetId}`)).toMatchObject({ contentHash: newHash, version: 3 });
+    expect(records.get(`media_assets/${assetId}`)).toMatchObject({
+      contentHash: newHash, version: 3, fileReplacedAt: nowIso,
+    });
+    // The draft keeps the version recorded at its last save.
+    expect(records.get("cmsPosts/draft/mediaUsage/working")).toBe(usage);
     expect(records.get(`media_assets_public/${assetId}`).url).toContain(newHash);
     expect(records.get("cmsPosts/draft").status).toBe("draft");
     expect(records.has(`system/media/replacements/${assetId}`)).toBe(false);

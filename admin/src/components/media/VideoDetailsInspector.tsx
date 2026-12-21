@@ -8,6 +8,7 @@ import { AsyncActionButton, Button, InlineMessage, TextInput, Textarea } from ".
 import { HttpError } from "../../lib/functions";
 import { deleteFailureMessage, logVideoDeleteUsageError, readVideoUsage } from "../../lib/media-delete";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
+import { MediaUsageSection } from "./MediaUsageSection";
 import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
@@ -476,6 +477,14 @@ export function VideoDetailsInspector({
           />
         </InspectorSection>
       )}
+      {/* The usage read needs the delete permission, the same as the delete dialog's list. */}
+      {canDelete ? (
+        <MediaUsageSection
+          key={`usage-${asset.sourceId}-${asset.id}-${approvalVersions?.viewingCopy ?? ""}`}
+          noun="video"
+          load={async (signal) => readVideoUsage(await getIdToken(), asset.sourceId, asset.id, signal)}
+        />
+      ) : null}
     </>
   );
   const fileFields = (

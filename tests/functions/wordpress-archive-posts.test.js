@@ -18,6 +18,7 @@ import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-f
 
 const require = createRequire(import.meta.url);
 const { mediaProjection } = require("../../functions/lib/media-contract.js");
+const { mediaApprovalVersions } = require("../../functions/lib/media-library.js");
 
 const fixture = fileURLToPath(new URL("../fixtures/wordpress-archive/interchange.ndjson", import.meta.url));
 const firestore = isolatedFirestore("wordpress-archive-posts");
@@ -246,6 +247,12 @@ it("wires active registered archive media into body image blocks, draft leadMedi
     sourceVersion: 1,
     assetIds: [assetId],
     occurrenceCount: 2,
+    assetVersions: {
+      [assetId]: {
+        original: mediaApprovalVersions(assetId, mediaRecord).original,
+        originalName: mediaRecord.originalName,
+      },
+    },
   });
 });
 

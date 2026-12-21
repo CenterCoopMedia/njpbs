@@ -15,7 +15,7 @@ export async function readMediaUsage(
     cmsListMediaUsage(idToken, assetId, "published", 1, signal),
     cmsListMediaUsage(idToken, assetId, "working", 1, signal),
   ]);
-  const seen = new Set<string>();
+  const seen = new Map<string, MediaUsageSummary["posts"][number]>();
   const posts: MediaUsageSummary["posts"] = [];
   for (const [page, isPublished] of [
     [published, true],
@@ -23,9 +23,20 @@ export async function readMediaUsage(
   ] as const) {
     for (const item of page.items) {
       const key = `${item.collection}/${item.documentId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      posts.push({ title: item.title || "Untitled", published: isPublished });
+      const earlierFile = item.fileVersion === "earlier" ? (item.savedFileName ?? "") : undefined;
+      const found = seen.get(key);
+      if (found) {
+        // The published row is listed first; the draft of the same content can hold the older save.
+        found.earlierFile ??= earlierFile;
+        continue;
+      }
+      const post = {
+        title: item.title || "Untitled",
+        published: isPublished,
+        ...(earlierFile === undefined ? {} : { earlierFile }),
+      };
+      seen.set(key, post);
+      posts.push(post);
     }
   }
   return { posts, more: published.pageCount > 1 || working.pageCount > 1 };
@@ -44,7 +55,7 @@ export async function readVideoUsage(
   assetId: string,
   signal: AbortSignal,
 ): Promise<MediaUsageSummary> {
-  const found = new Map<string, { title: string; published: boolean }>();
+  const found = new Map<string, MediaUsageSummary["posts"][number]>();
   let cursor: string | undefined;
   let more = false;
   for (let page = 0; ; page += 1) {
@@ -56,7 +67,11 @@ export async function readVideoUsage(
     for (const item of result.items) {
       const key = `${item.collection}/${item.documentId}`;
       const previous = found.get(key);
-      found.set(key, { title: item.title || "Untitled", published: item.published || Boolean(previous?.published) });
+      found.set(key, {
+        title: item.title || "Untitled",
+        published: item.published || Boolean(previous?.published),
+        ...(item.webCopy === "earlier" || previous?.earlierWebCopy ? { earlierWebCopy: true } : {}),
+      });
     }
     if (result.incomplete) more = true;
     if (!result.nextCursor) break;
@@ -115,7 +130,7 @@ export function logDeleteUsageError(
   if (error instanceof DOMException && error.name === "AbortError") return;
   reportClientError({
     kind: "request_failed",
-    message: "The delete dialog could not read media usage",
+    message: "Boardwalk could not read media usage",
     error,
     ...(error instanceof HttpError ? { status: error.status } : {}),
     path,

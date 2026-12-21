@@ -21,6 +21,7 @@ import { InfoTooltip } from "../ui/InfoTooltip";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import { DangerZone } from "../ui/ActionGroup";
 import { DeleteMediaDialog, type MediaUsageSummary } from "./DeleteMediaDialog";
+import { MediaUsageSection } from "./MediaUsageSection";
 import { deleteFailureMessage, deleteKindFor, logDeleteUsageError } from "../../lib/media-delete";
 import { mediaLabels } from "../../lib/media-labels";
 import "./MediaViewerFrame.css";
@@ -924,6 +925,14 @@ function MediaInspectorContent({
               />
             </InspectorSection>
           ) : null}
+          {loadDeleteUsage ? (
+            <MediaUsageSection
+              // A replaced file changes what each row says, so the list is read again.
+              key={`usage-${asset.id}-${approvalVersions?.original ?? ""}`}
+              noun={asset.kind === "audio" ? "audio file" : asset.kind}
+              load={(signal) => loadDeleteUsage(asset, signal)}
+            />
+          ) : null}
           <MediaFeedbackSections
             feedback={feedback}
             locked={locked || saving || deleting}
@@ -959,6 +968,12 @@ function MediaInspectorContent({
                 <dt>Version</dt>
                 <dd>{asset.version}</dd>
               </div>
+              {asset.fileReplacedAt ? (
+                <div>
+                  <dt>File replaced</dt>
+                  <dd>{displayDate(asset.fileReplacedAt)}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Updated</dt>
                 <dd>{displayDate(asset.updatedAt)}</dd>

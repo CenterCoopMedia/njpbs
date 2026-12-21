@@ -125,6 +125,26 @@ describe("MediaInspector viewer modes", () => {
   });
 });
 
+it("lists what uses the file and names the earlier file a draft was saved with", async () => {
+  const loadDeleteUsage = vi.fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ posts: [
+      { title: "Budget story", published: true },
+      { title: "Council draft", published: false, earlierFile: "council-old.jpg" },
+    ], more: false });
+  render(<MediaInspector {...commonProps} docked loadDeleteUsage={loadDeleteUsage} />);
+  expect(loadDeleteUsage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Used in" }));
+  const list = screen.getByRole("region", { name: "Content that uses this image" });
+  fireEvent.click(await within(list).findByRole("button", { name: "Try again" }));
+  const rows = await within(list).findAllByRole("listitem");
+  expect(rows.map(row => [...row.children].map(part => part.textContent))).toEqual([
+    ["Budget story", "Published"],
+    ["Council draft", "Not published",
+      "Last saved with council-old.jpg, an earlier file. It now shows the current file."],
+  ]);
+});
+
 it.each([false, true])("renders the replace action slot with docked=%s", docked => {
   render(<MediaInspector {...commonProps} {...(docked ? { docked: true } : { onClose: vi.fn() })} replaceControl={<button>Replace file</button>} />);
   const inspector = screen.getByRole("complementary", { name: "Asset details" });
