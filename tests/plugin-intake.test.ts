@@ -273,6 +273,7 @@ describe("plugin frame headers", () => {
   });
   it("lets only Boardwalk frame a screen and sends the other headers", () => {
     expect(directives(pluginContentPolicy("screen", "https://admin.example.org/path")).get("frame-ancestors")).toEqual(["https://admin.example.org"]);
+    expect(directives(pluginContentPolicy("screen", "https://admin.example.org")).get("sandbox")).toEqual(["allow-scripts"]);
     expect(pluginResponseHeaders("embed", "https://admin.example.org")).toMatchObject({ "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" });
   });
 });

@@ -51,7 +51,7 @@ const {
   readIntakeRun,
   pluginDispatchSecrets,
 } = require("./lib/plugin-intake-dispatch");
-const { isAccessTier } = require("./lib/rbac");
+const { can, isAccessTier } = require("./lib/rbac");
 
 const fail = (message, status = 400) => {
   throw new PluginError(message, status);
@@ -71,6 +71,7 @@ const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"],
   status: ["pluginId"],
   icon: ["pluginId"],
+  screens: [],
   preview: ["repository", "commit"],
   install: ["repository", "repositoryId", "commit", "screenAudience", "authorProvider", "baseVersion"],
   // Older open Boardwalk tabs still call reviewInstall and require a preview or an HTTP error.
@@ -820,6 +821,52 @@ async function rollback({ firestore, actor, request, now }) {
   });
 }
 
+// The capability that separates each access level from the one below it, so older role grants resolve too.
+const AUDIENCE_CAPABILITY = Object.freeze({
+  viewer: "guide.view",
+  contributor: "content.create",
+  editor: "content.edit.any",
+  publisher: "datasets.approve",
+  admin: "settings.manage",
+  owner: "roles.grant",
+});
+
+/**
+ * The plugin screens this staff member can open: the plugin is on, the active version came through host
+ * intake (so its files exist and passed review), and the member holds the level the admin chose.
+ */
+async function screens({ firestore, actor }) {
+  return firestore.runTransaction(async (transaction) => {
+    const principal = await staffPrincipal({ firestore, transaction, actor, capability: "guide.view" });
+    const rows = await transaction.get(firestore.collection(PLUGINS).where("enabled", "==", true));
+    const plugins = [];
+    for (const row of rows.docs) {
+      const plugin = row.data();
+      const capability = AUDIENCE_CAPABILITY[plugin.screenAudience];
+      if (!capability || !can(principal, capability, {})) continue;
+      const version = (await transaction.get(firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`))).data();
+      if (!version?.build?.digest || !version.manifest.permissions.includes("screens")) continue;
+      if (!version.manifest.screens.length) continue;
+      const datasets = [];
+      for (const { key, title } of version.manifest.datasets) {
+        const connection = (await transaction.get(connectionRef(firestore, plugin.id, key))).data();
+        datasets.push({ key, title, datasetId: connection?.config?.datasetId ?? null });
+      }
+      plugins.push({
+        id: plugin.id,
+        name: plugin.name,
+        version: version.manifest.version,
+        hostApi: version.manifest.hostApi,
+        digest: version.build.digest,
+        permissions: version.manifest.permissions,
+        screens: version.manifest.screens,
+        datasets,
+      });
+    }
+    return { plugins };
+  });
+}
+
 /** Open review jobs, with the plugin repository the fleet diffs. */
 async function reviewJobs({ firestore, actor, now }) {
   return firestore.runTransaction(async (transaction) => {
@@ -1025,6 +1072,7 @@ const ACTIONS = {
   list,
   status,
   icon,
+  screens,
   preview,
   reviewInstall,
   checkInstall: reviewInstall,

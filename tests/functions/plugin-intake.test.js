@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import firebase from "../../functions/lib/firebase.js";
 import plugins from "../../functions/plugins.js";
 import pluginIntake from "../../functions/plugin-intake.js";
+import pluginFiles from "../../functions/plugin-files.js";
 import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { publicationTarget } from "../../functions/lib/publication-target.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
@@ -76,6 +77,7 @@ async function serve(inner) {
     res.set = (name, value) => { res.setHeader(name, value); return res; };
     res.status = code => { res.statusCode = code; return res; };
     res.json = value => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(value)); return res; };
+    res.send = value => { res.end(value); return res; };
     await handler(req, res);
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -330,6 +332,56 @@ describe("plugin host intake", () => {
       expect(refused.status).toBe(409);
       expect(await version(sha)).toBeUndefined();
     } finally { github[`https://api.github.com/repos/${REPOSITORY}`] = { id: 4343, full_name: REPOSITORY, default_branch: "main" }; }
+  });
+});
+
+describe("plugin screens", () => {
+  const screenManifest = { ...manifest(["datasets:connect", "datasets:read", "screens"]),
+    screens: [{ id: "editor", title: "Prices", entry: "screens/editor.html", icon: "file" }] };
+  const page = "<!doctype html><title>Prices</title>";
+  const bytes = gzipSync(tar({ "./screens/editor.html": page }));
+  const digest = sha256(bytes);
+  const id = "screen-demo";
+  let filesOrigin;
+  const file = async (body, edge = "synthetic-edge") => {
+    const response = await fetch(filesOrigin, { method: "POST", headers: { "Content-Type": "application/json", "x-njpbs-cms-edge": edge }, body: JSON.stringify(body) });
+    return { status: response.status, text: await response.text() };
+  };
+  const screensFor = async actor => (await call({ action: "screens" }, actor)).body.plugins.filter(item => item.id === id);
+  beforeAll(async () => {
+    filesOrigin = await serve(pluginFiles.createPluginFileHandler({ store }));
+    stored.set(`plugins/${id}/${digest}.tgz`, bytes);
+    await db.doc(`cmsPluginVersions/${id}-${BASE}`).set({ pluginId: id, commit: BASE, manifest: { ...screenManifest, id }, build: { digest, passed: true } });
+    await db.doc(`cmsPlugins/${id}`).set({ id, name: "Screen demo", activeVersionId: `${id}-${BASE}`, enabled: true, screenAudience: "editor", version: 1 });
+  });
+  afterAll(() => db.doc(`cmsPlugins/${id}`).delete());
+
+  it("lists a built screen only to staff at the chosen level, and only while the plugin is on", async () => {
+    expect(await screensFor(adminAccount)).toEqual([{ id, name: "Screen demo", version: "1.0.1", hostApi: "2026-12", digest,
+      permissions: screenManifest.permissions, screens: screenManifest.screens, datasets: [{ key: "electricity", title: "Electricity price", datasetId: null }] }]);
+    expect(await screensFor(contributor)).toEqual([]);
+    await db.doc(`cmsPlugins/${id}`).update({ screenAudience: "contributor" });
+    expect(await screensFor(contributor)).toHaveLength(1);
+    await db.doc(`cmsPlugins/${id}`).update({ enabled: false });
+    expect(await screensFor(adminAccount)).toEqual([]);
+    await db.doc(`cmsPlugins/${id}`).update({ enabled: true });
+  });
+  it("leaves out an installed version that host intake never built", async () => {
+    const ref = db.doc(`cmsPluginVersions/${id}-${BASE}`);
+    const { build } = (await ref.get()).data();
+    await ref.update({ build: admin.firestore.FieldValue.delete() });
+    expect(await screensFor(adminAccount)).toEqual([]);
+    await ref.update({ build });
+  });
+  it("serves files of the active build of an enabled plugin to the edge only", async () => {
+    const wanted = { plugin: id, digest, path: "screens/editor.html" };
+    expect(await file(wanted)).toEqual({ status: 200, text: page });
+    expect((await file(wanted, "wrong")).status).toBe(403);
+    for (const change of [{ path: "../boardwalk-plugin.json" }, { path: "missing.js" }, { digest: "0".repeat(64) }, { plugin: PLUGIN }, { plugin: "../x" }, { path: 4 }])
+      expect((await file({ ...wanted, ...change })).status).toBe(404);
+    await db.doc(`cmsPlugins/${id}`).update({ enabled: false });
+    expect((await file(wanted)).status).toBe(404);
+    await db.doc(`cmsPlugins/${id}`).update({ enabled: true });
   });
 });
 

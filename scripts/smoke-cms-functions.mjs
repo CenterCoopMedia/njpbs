@@ -284,6 +284,7 @@ export const WEBHOOK_FUNCTION_NAMES = Object.freeze(["githubBugReportWebhook", "
 // entrypoint. The public CMS API route table must not expose them.
 export const PRIVATE_RPC_FUNCTION_NAMES = Object.freeze([
   "cmsGetPublicPage",
+  "cmsPluginFile",
   "cmsValidateSiteAccess",
   "ugcGetConfig",
   "ugcStartSubmission",

@@ -21,8 +21,10 @@ const SHARED = [
 /** The content policy for one kind of plugin frame. `adminOrigin` is the Boardwalk origin that frames screens. */
 export function pluginContentPolicy(kind: PluginFrameKind, adminOrigin: string): string {
   const scripts = kind === "embed" ? [] : ["script-src 'self'", "worker-src 'self'"];
+  // Boardwalk's frame sets the same sandbox; this one holds when a screen's address is opened outside it.
+  const sandbox = kind === "screen" ? ["sandbox allow-scripts"] : [];
   const ancestors = kind === "screen" ? `frame-ancestors ${new URL(adminOrigin).origin}` : "frame-ancestors *";
-  return [...SHARED, ...scripts, ancestors].join("; ");
+  return [...SHARED, ...scripts, ...sandbox, ancestors].join("; ");
 }
 
 export function pluginResponseHeaders(kind: PluginFrameKind, adminOrigin: string): Record<string, string> {

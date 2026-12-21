@@ -77,6 +77,60 @@ it("refuses expensive usage reports at their own budget without denying editoria
   expect(fetchOrigin).toHaveBeenCalledTimes(1);
 });
 
+it("seals every plugin file response, refusals included, and drops cookies", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const digest = "a".repeat(64);
+  const file = `https://api.example.org/plugin-files/data-hub/${digest}/screens/editor.js`;
+  const origin = (status: number) =>
+    vi.fn<typeof fetch>(
+      async () => new Response("body", { status, headers: { "set-cookie": "a=b", location: "https://example.org" } }),
+    );
+  const read = (url: string, upstream: typeof fetch, env = fakeEnv(), init?: RequestInit) =>
+    handler(upstream).fetch(new Request(url, init), env);
+  const denied = fakeEnv(() => ({ allowed: false, remaining: 0, retryAfterSeconds: 10 }));
+  const broken = fakeEnv(() => {
+    throw new Error("limiter offline");
+  });
+  const refusedDev = { ...fakeEnv(), CMS_DEPLOYMENT_ENVIRONMENT: "development" } as ReturnType<typeof fakeEnv>;
+  const responses = {
+    200: await read(file, origin(200)),
+    301: await read(file, origin(301)),
+    404: await read(file, origin(404)),
+    405: await read(file, origin(200), fakeEnv(), { method: "OPTIONS" }),
+    429: await read(file, origin(200), denied),
+    limiter: await read(file, origin(200), broken),
+    secret: await read(file, origin(200), { ...fakeEnv(), CMS_EDGE_ORIGIN_SECRET: "" }),
+    dev: await read(file, origin(200), refusedDev),
+    page: await read(file.replace(".js", ".html"), origin(200)),
+  };
+  expect(Object.values(responses).map(({ status }) => status)).toEqual([200, 503, 404, 405, 429, 503, 503, 503, 404]);
+  for (const response of Object.values(responses)) {
+    const policy = response.headers.get("content-security-policy");
+    expect(policy).toContain("sandbox allow-scripts;");
+    expect(policy).toContain("connect-src 'none'");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+  }
+});
+
+it("lets no encoded path leave the plugin files or name another Function", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const base = `https://api.example.org/plugin-files/data-hub/${"a".repeat(64)}`;
+  const upstream = vi.fn<typeof fetch>(async () => new Response("{}", { status: 404 }));
+  for (const path of ["..%2f..%2f..%2fcmsDatasets", "%252e%252e%252fcmsDatasets", "..%5c..%5ccmsDatasets"]) {
+    const response = await handler(upstream).fetch(new Request(`${base}/${path}`), fakeEnv());
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-security-policy")).toContain("sandbox allow-scripts;");
+  }
+  // Each one reached the file Function as a plain name, which no reviewed archive holds.
+  expect(upstream.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(Array(3).fill("/cmsPluginFile"));
+  // The URL parser resolves dot segments first, so these are ordinary addresses outside the prefix.
+  await handler(upstream).fetch(new Request(`${base}/%2e%2e/%2e%2e/%2e%2e/cmsDatasets`), fakeEnv());
+  expect(upstream).toHaveBeenCalledTimes(3);
+});
+
 describe("server-side sign-in audit", () => {
   const AUDIT_URL = "registerStaffProfile";
   function session() {

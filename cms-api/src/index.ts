@@ -22,6 +22,7 @@ import {
   isLiveCommandRequest,
 } from "./live-production-relay";
 import { parseLiveCommand } from "../../packages/content-core/src/live-production";
+import { PLUGIN_FILE_PREFIX, sealPluginResponse, servePluginFile } from "./plugin-files";
 import { endpointPolicy, RATE_POLICIES, type RateClass } from "./config";
 import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
@@ -1014,6 +1015,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         (pathname === `/${CONTENT_OPS_ENDPOINT}`
           ? { endpoint: CONTENT_OPS_ENDPOINT, policy: CONTENT_OPS_POLICY }
           : null);
+      const pluginFile = pathname.startsWith(PLUGIN_FILE_PREFIX);
       const allowLocalOrigins = !isDev && env.ALLOW_LOCAL_ORIGINS === "true";
 
       const respond = (response: Response, endpoint = "unknown") => {
@@ -1022,16 +1024,16 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         if (response.status === 401 && SETTINGS_CONTRACT_ENDPOINTS.has(endpoint)) {
           headers.set(SETTINGS_CONTRACT_HEADER, SETTINGS_CONTRACT);
         }
-        const finalResponse = withCors(
-          new Response(response.body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers,
-          }),
-          origin,
-          allowLocalOrigins,
-          isDev ? "https://dev-admin.example.org" : env.ADMIN_ORIGIN,
-        );
+        const adminOrigin = isDev ? "https://dev-admin.example.org" : env.ADMIN_ORIGIN;
+        const answer = new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+        // The one exit for plugin files: no refusal can leave without the seal.
+        const finalResponse = pluginFile
+          ? sealPluginResponse(answer, adminOrigin ?? PRODUCTION_ADMIN_ORIGIN)
+          : withCors(answer, origin, allowLocalOrigins, adminOrigin);
         logEvent({
           event: "cms_api_request",
           endpoint,
@@ -1055,6 +1057,25 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
 
       if (pathname === "/_internal/record-code") {
         return handlePrivateRecordCode(request, env);
+      }
+      if (pluginFile) {
+        if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) return respond(new Response(null, { status: 503 }), "cmsPluginFile");
+        try {
+          const limit = await consume(env, "ip", "staffSite", clientIp(request) ?? "missing", startedAt);
+          if (!limit.allowed)
+            return respond(
+              new Response(null, { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }),
+              "cmsPluginFile",
+            );
+        } catch {
+          return respond(new Response(null, { status: 503 }), "cmsPluginFile");
+        }
+        const file = await servePluginFile(request, {
+          functionsOrigin: env.FUNCTIONS_ORIGIN,
+          edgeSecret: env.CMS_EDGE_ORIGIN_SECRET,
+          fetchOrigin,
+        });
+        return respond(file, "cmsPluginFile");
       }
       if (pathname === LIVE_STREAM_PATH) {
         const streamResponse = (response: Response) => {

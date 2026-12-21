@@ -173,6 +173,10 @@
           "module": "functions/plugin-intake.js"
         },
         {
+          "name": "cmsPluginFile",
+          "module": "functions/plugin-files.js"
+        },
+        {
           "name": "cmsGetAnalytics",
           "module": "functions/analytics.js"
         },
