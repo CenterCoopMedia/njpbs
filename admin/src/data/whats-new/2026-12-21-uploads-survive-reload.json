@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "Uploads survive a reload",
+  "body": "If Boardwalk reloads or closes before a photo, PDF or audio file uploads, the file is in the Uploads list when you open Boardwalk again on the same computer, with the details you entered. Choose Try again to send it. Boardwalk keeps these files until they upload, you remove them or you sign out. On a shared computer, sign out when you finish.",
+  "prs": []
+}

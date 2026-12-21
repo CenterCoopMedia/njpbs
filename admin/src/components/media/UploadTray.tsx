@@ -55,6 +55,7 @@ export interface UploadTrayProps {
   onCollapsedChange?: (collapsed: boolean) => void;
   /** Opens the route-owned upload sheet from the forced compact pill. */
   onOpen: () => void;
+  note?: string;
   onRetryAll?: () => void;
   openLockedReason?: string;
   rows: readonly UploadTrayRow[];
@@ -173,10 +174,13 @@ function UploadTrayRowView({
 
 export function UploadTrayRows({
   label,
+  note,
   onRetryAll,
   rows,
 }: {
   label?: string;
+  /** A sentence about all of the rows, shown below them. */
+  note?: string;
   /** Sends every file that failed on its way again. The caller gives it for two or more files. */
   onRetryAll?: () => void;
   rows: readonly UploadTrayRow[];
@@ -214,6 +218,7 @@ export function UploadTrayRows({
           <UploadTrayRowView index={index} key={row.id} onAction={(at) => (acted.current = at)} row={row} />
         ))}
       </ol>
+      {note ? <p className="media-upload-tray-note">{note}</p> : null}
     </>
   );
 }
@@ -255,6 +260,7 @@ export function UploadTray({
   label = "Upload progress",
   onCollapsedChange,
   onOpen,
+  note,
   onRetryAll,
   openLockedReason,
   rows,
@@ -361,7 +367,7 @@ export function UploadTray({
                   </Button>
                 ) : null}
               </header>
-              <UploadTrayRows onRetryAll={onRetryAll} rows={rows} />
+              <UploadTrayRows note={note} onRetryAll={onRetryAll} rows={rows} />
             </>
           )}
         </section>

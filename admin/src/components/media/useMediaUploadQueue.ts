@@ -2,12 +2,7 @@
 // dialog and the post editor picker's form share it, so both upload the same way (#1490).
 import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "../../lib/media-tags";
 import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } from "react";
-import type {
-  MediaCategoryDefinition,
-  MediaAssetSummary,
-  UploadMediaMetadata,
-  UploadMediaResponse,
-} from "../../lib/functions";
+import type { MediaCategoryDefinition, MediaAssetSummary, UploadMediaMetadata } from "../../lib/functions";
 import {
   AUDIO_UPLOAD_MIME_TYPE,
   IMAGE_UPLOAD_MIME_TYPES,
@@ -17,7 +12,8 @@ import {
   reusedUploadMessage,
   validateMediaUploadFile,
 } from "../../lib/media-upload";
-import { uploadFailureMessage, uploadNeedsChanges } from "../../lib/upload-failure";
+import { libraryFileKind, sendKeptFile, uploadFailure, type MediaUploader } from "../../lib/library-upload";
+import { dropUploadFile, keepUploadFile, noteUploadFailure } from "../../lib/upload-file-store";
 import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import { routeChosenFiles } from "../../lib/upload-router";
 import {
@@ -34,14 +30,6 @@ import {
   type UploadCollection,
   type UploadFormDraftStore,
 } from "../../lib/upload-batch-store";
-
-export type MediaUploader = (
-  file: File,
-  metadata: UploadMediaMetadata,
-  signal: AbortSignal,
-  /** Says why a file that is still uploading waits. */
-  onWait?: (message: string) => void,
-) => Promise<UploadMediaResponse>;
 
 export interface MediaUploadInitialState {
   file: File;
@@ -409,12 +397,7 @@ export function useMediaUploadQueue({
       status: item.status,
       ...(item.error ? { message: item.error } : {}),
       asset: item.asset,
-      kind:
-        item.file.type === AUDIO_UPLOAD_MIME_TYPE
-          ? ("audio" as const)
-          : item.file.type === "application/pdf"
-            ? ("document" as const)
-            : ("image" as const),
+      kind: libraryFileKind(item.file),
     }));
     // The shell tray may outlive this form's receipt, so its row carries the reuse warning.
     publishUploadQueue(
@@ -679,6 +662,7 @@ export function useMediaUploadQueue({
   function removeItem(id: string) {
     const removed = items.findIndex((item) => item.id === id);
     if (removed < 0 || busy || items[removed].status === "succeeded") return;
+    if (items[removed].file) void dropUploadFile(items[removed].file);
     const next = items.filter((_, index) => index !== removed);
     if (next.length === 0) {
       setItems([makeItem(null)]);
@@ -695,21 +679,78 @@ export function useMediaUploadQueue({
     }
   }
 
-  // A closed form cannot show a failure, so the shell tray keeps the file and its details for a
-  // retry. The batch title and description fill in what the file left blank, as the upload did.
-  function keepIfClosed(item: MediaUploadQueueItem, sendAgain: boolean) {
-    if (mounted.current || !item.file) return;
-    keepFailedUpload(
-      owner,
-      item.id,
-      item.file,
-      {
-        ...item,
-        name: item.name.trim() || batchTitle.trim(),
-        description: item.description.trim() || batchDescription.trim(),
+  /** The details staff entered, with the batch title and description where the file has none. */
+  function typedDetails(item: MediaUploadQueueItem) {
+    return {
+      ...item,
+      file: null,
+      asset: null,
+      name: item.name.trim() || batchTitle.trim(),
+      description: item.description.trim() || batchDescription.trim(),
+    };
+  }
+
+  /** What the server receives for a file, or why it cannot be sent. */
+  function prepareUpload(
+    item: MediaUploadQueueItem & { file: File },
+  ): { metadata: UploadMediaMetadata; error: null } | { metadata: null; error: string } {
+    const fileError = validateScopedUploadFile(item.file, resolvedUploadScope);
+    if (fileError) return { metadata: null, error: fileError };
+    const category = item.category.trim().toLocaleLowerCase("en-US");
+    const selectedCategory = categories.find((candidate) => candidate.id === category);
+    if (!selectedCategory?.active || !selectedCategory.canUpload || !canUploadCategory(category)) {
+      return { metadata: null, error: "Choose a category you can upload to." };
+    }
+    const tagResult = normalizeMediaTags(uploadMediaTagsText(item.tags));
+    if (tagResult.error) return { metadata: null, error: tagResult.error };
+    // Extra categories are discovery guidance. Keep the authorized primary category and
+    // omit stale choices rather than preventing an otherwise valid upload.
+    const additionalCategories = item.assignedCategories
+      .filter((id) => id !== category && categories.some((candidate) => candidate.id === id && candidate.active))
+      .slice(0, 7);
+    const { name, description } = typedDetails(item);
+    return {
+      error: null,
+      metadata: {
+        name: name || undefined,
+        metadataUpdateRequested: item.metadataUpdateRequested,
+        category,
+        categories: [category, ...additionalCategories],
+        description: description || undefined,
+        altText: item.file.type === AUDIO_UPLOAD_MIME_TYPE ? undefined : item.altText.trim() || undefined,
+        license: item.license.trim() || undefined,
+        credit: item.credit.trim() || undefined,
+        tags: tagResult.tags,
+        imageProcessing:
+          item.optimizeToWebp && (item.file.type === "image/jpeg" || item.file.type === "image/png")
+            ? "webp"
+            : undefined,
       },
-      sendAgain ? () => uploadItem([{ ...item, status: "pending", error: null }], 0) : undefined,
-    );
+    };
+  }
+
+  /** Keeps a file in the browser from the moment staff send it, so a reload does not lose it. */
+  function keepInBrowser(item: MediaUploadQueueItem) {
+    if (!item.file) return;
+    void keepUploadFile(item.file, {
+      metadata: prepareUpload({ ...item, file: item.file }).metadata,
+      details: typedDetails(item),
+      collection: item.collection,
+    });
+  }
+
+  // A closed form cannot show a failure, so the shell tray keeps the file and its details for a
+  // retry.
+  function keepIfClosed(item: MediaUploadQueueItem, sendAgain: boolean) {
+    const { file, id, collection } = item;
+    if (mounted.current || !file) return;
+    const { metadata } = prepareUpload({ ...item, file });
+    const details = typedDetails(item);
+    const send =
+      sendAgain && metadata
+        ? () => sendKeptFile({ owner, id, file, metadata, details, collection, upload: uploadMedia, place: onPlace })
+        : undefined;
+    keepFailedUpload(owner, id, file, details, send);
   }
 
   async function uploadItem(
@@ -721,30 +762,9 @@ export function useMediaUploadQueue({
     if (!item?.file || item.status === "succeeded") {
       return { queue: [...queue], stopped: false };
     }
-    const fileError = validateScopedUploadFile(item.file, resolvedUploadScope);
-    const normalizedCategory = item.category.trim().toLocaleLowerCase("en-US");
-    const normalizedLicense = item.license.trim();
-    const tagResult = normalizeMediaTags(uploadMediaTagsText(item.tags));
-    const selectedCategory = categories.find((candidate) => candidate.id === normalizedCategory);
-    let validationError = fileError;
-    if (
-      !validationError &&
-      (!selectedCategory ||
-        !selectedCategory.active ||
-        !selectedCategory.canUpload ||
-        !canUploadCategory(normalizedCategory))
-    ) {
-      validationError = "Choose a category you can upload to.";
-    }
-    // Extra categories are discovery guidance. Keep the authorized primary category and
-    // omit stale choices rather than preventing an otherwise valid upload.
-    const additionalCategories = item.assignedCategories
-      .filter(
-        (id) => id !== normalizedCategory && categories.some((candidate) => candidate.id === id && candidate.active),
-      )
-      .slice(0, 7);
-    if (!validationError && tagResult.error) validationError = tagResult.error;
-    if (validationError) {
+    const prepared = prepareUpload({ ...item, file: item.file });
+    if (prepared.error !== null) {
+      const validationError = prepared.error;
       const failedQueue = queue.map((candidate, candidateIndex) =>
         candidateIndex === index
           ? {
@@ -758,6 +778,7 @@ export function useMediaUploadQueue({
       );
       setItems(failedQueue);
       updateUploadRow(owner, item.id, { status: "failed", message: validationError });
+      void noteUploadFailure(item.file, validationError, true);
       keepIfClosed(item, false);
       return { queue: failedQueue, stopped: false };
     }
@@ -773,25 +794,8 @@ export function useMediaUploadQueue({
     setUploadController(owner, controller);
     updateUploadRow(owner, item.id, { status: "uploading", message: undefined });
     try {
-      const response = await uploadMedia(
-        item.file,
-        {
-          name: item.name.trim() || batchTitle.trim() || undefined,
-          metadataUpdateRequested: item.metadataUpdateRequested,
-          category: normalizedCategory,
-          categories: [normalizedCategory, ...additionalCategories],
-          description: item.description.trim() || batchDescription.trim() || undefined,
-          altText: item.file.type === AUDIO_UPLOAD_MIME_TYPE ? undefined : item.altText.trim() || undefined,
-          license: normalizedLicense || undefined,
-          credit: item.credit.trim() || undefined,
-          tags: tagResult.tags,
-          imageProcessing:
-            item.optimizeToWebp && (item.file.type === "image/jpeg" || item.file.type === "image/png")
-              ? "webp"
-              : undefined,
-        },
-        controller.signal,
-        (message) => updateUploadRow(owner, item.id, { message }),
+      const response = await uploadMedia(item.file, prepared.metadata, controller.signal, (message) =>
+        updateUploadRow(owner, item.id, { message }),
       );
       if (controller.signal.aborted) {
         const stoppedQueue = uploadingQueue.map((candidate, candidateIndex) =>
@@ -801,6 +805,7 @@ export function useMediaUploadQueue({
         );
         setItems(stoppedQueue);
         updateUploadRow(owner, item.id, { status: "failed", message: "The upload was canceled." });
+        void noteUploadFailure(item.file, "The upload was canceled.", false);
         keepIfClosed(item, true);
         return { queue: stoppedQueue, stopped: true };
       }
@@ -816,6 +821,7 @@ export function useMediaUploadQueue({
           : candidate,
       );
       setItems(next);
+      void dropUploadFile(item.file);
       updateUploadRow(owner, item.id, {
         status: "succeeded",
         message: response.reusedDuplicate ? reusedUploadMessage(item.file.name, response.asset.name) : undefined,
@@ -831,10 +837,8 @@ export function useMediaUploadQueue({
       onSuccess?.(next);
       return { queue: next, stopped: false };
     } catch (uploadError) {
-      const message = controller.signal.aborted
-        ? "The upload was canceled."
-        : uploadFailureMessage(uploadError, "The upload did not finish. Try again.");
-      const sendAgain = !uploadNeedsChanges(uploadError);
+      const { message, needsChanges } = uploadFailure(uploadError, controller.signal.aborted);
+      const sendAgain = !needsChanges;
       const failedQueue = uploadingQueue.map((candidate, candidateIndex) =>
         candidateIndex === index
           ? {
@@ -848,6 +852,7 @@ export function useMediaUploadQueue({
       );
       setItems(failedQueue);
       updateUploadRow(owner, item.id, { status: "failed", message });
+      void noteUploadFailure(item.file, message, needsChanges);
       keepIfClosed(item, sendAgain);
       return { queue: failedQueue, stopped: controller.signal.aborted };
     } finally {
@@ -863,6 +868,7 @@ export function useMediaUploadQueue({
     // Portal submit events still bubble through a surrounding record form.
     event.stopPropagation();
     if (!current?.file || busy || current.status === "succeeded") return;
+    keepInBrowser(current);
     await uploadItem(items, currentIndex, (nextQueue) => {
       const nextPendingIndex = findNextPending(nextQueue, currentIndex);
       if (nextPendingIndex >= 0) {
@@ -882,6 +888,7 @@ export function useMediaUploadQueue({
     );
     if (busy || !queue.some((item) => item.file && item.status === "pending")) return;
     stopBatchRequested.current = false;
+    for (const item of queue) if (item.status === "pending") keepInBrowser(item);
     setUploadingBatch(true);
     setUploadBatchRunning(owner, true);
     let stopped = false;
@@ -944,6 +951,7 @@ export function useMediaUploadQueue({
   /** Clears every file that is not uploading and the batch details. */
   function discard() {
     if (busy) return;
+    for (const item of items) if (item.file) void dropUploadFile(item.file);
     setItems([makeItem(null)]);
     setCurrentIndex(0);
     setIntakeErrors([]);

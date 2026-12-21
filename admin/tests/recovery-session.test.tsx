@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "firebase/auth";
 import { AuthProvider, useAuth } from "../src/context/AuthContext";
 import { holdNewRecord } from "../src/lib/new-record-recovery";
+import { reportSessionExpired, sessionScope } from "../src/lib/session-ended";
+import { keepUploadFile, pruneKeptUploads } from "../src/lib/upload-file-store";
+import { installTestIndexedDb } from "./helpers/indexed-db";
+import { installTestLockManager } from "./helpers/web-locks";
 
 // Replace only external SDK and HTTP boundaries. Recovery, admission transport and
 // the auth provider run together against jsdom's actual localStorage.
@@ -113,6 +117,44 @@ function expectOnlyPreference(...signOutMark: string[]) {
 }
 
 const deliberateSignOut = "njpbs-admin:deliberate-sign-out";
+
+describe("files that did not upload, at the auth boundary", () => {
+  let storage: ReturnType<typeof installTestIndexedDb>;
+  const stored = () => storage.count("boardwalk-uploads-v1", "files");
+
+  beforeEach(async () => {
+    storage = installTestIndexedDb();
+    installTestLockManager();
+    mount();
+    await authenticate("ana");
+    const file = new File(["harbor"], "harbor.jpg", { type: "image/jpeg" });
+    await keepUploadFile(file, { metadata: { category: "news" }, details: {} });
+    expect(stored()).toBe(1);
+  });
+
+  afterEach(() => Reflect.deleteProperty(navigator, "locks"));
+
+  it("deletes them when the person signs out", async () => {
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign out" })); });
+    await vi.waitFor(() => expect(stored()).toBe(0));
+  });
+
+  it("keeps them for the same account when the session expired", async () => {
+    await act(async () => { reportSessionExpired(sessionScope()); });
+    await authenticate(null);
+    await authenticate("ana");
+    // Storage steps run in order, so this one ends after every delete the session change asked for.
+    await pruneKeptUploads("ana");
+    expect(stored()).toBe(1);
+  });
+
+  it("deletes them when another account signs in after the session expired", async () => {
+    await act(async () => { reportSessionExpired(sessionScope()); });
+    await authenticate(null);
+    await authenticate("ben");
+    await vi.waitFor(() => expect(stored()).toBe(0));
+  });
+});
 
 describe("staff cookie cleanup at the auth boundary", () => {
   it("makes no remote request when a local startup resolves signed out, including repeated null events", async () => {

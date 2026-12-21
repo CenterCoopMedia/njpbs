@@ -7,11 +7,13 @@ const COMPACT_QUERY = "(max-width: 61.99rem)";
 /** The shell tray's presentation. Narrow screens open the rows in a drawer from the tray pill. */
 export function ShellUploadTrayView({
   attention,
+  note,
   onRetryAll,
   rows,
   summary,
 }: {
   attention?: boolean;
+  note?: string;
   onRetryAll?: () => void;
   rows: readonly UploadTrayRow[];
   summary: string;
@@ -25,6 +27,7 @@ export function ShellUploadTrayView({
         attention={attention}
         collapsed={collapsed}
         label="Upload progress in the background"
+        note={note}
         onCollapsedChange={setCollapsed}
         onOpen={() => setDetailsOpen(true)}
         onRetryAll={onRetryAll}
@@ -42,6 +45,7 @@ export function ShellUploadTrayView({
       >
         <UploadTrayRows
           label="Uploads"
+          note={note}
           onRetryAll={onRetryAll}
           rows={rows.map((row) =>
             row.onViewAsset

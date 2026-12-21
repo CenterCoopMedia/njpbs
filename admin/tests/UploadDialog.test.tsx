@@ -5,6 +5,8 @@ import { useSyncExternalStore } from "react";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadDialog";
 import { cmsUpdateMediaMetadata, type MediaCategoryDefinition } from "../src/lib/functions";
+import { pruneKeptUploads } from "../src/lib/upload-file-store";
+import { installTestIndexedDb } from "./helpers/indexed-db";
 import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
 import {
@@ -147,6 +149,45 @@ describe("upload dialog", () => {
     // The dialog closes once the uploads run; progress moves to the shell tray.
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
     expect(uploadBatchRows()).toEqual([expect.objectContaining({ name: "shore.png", status: "uploading" })]);
+  });
+
+  describe("with browser storage", () => {
+    let storage: ReturnType<typeof installTestIndexedDb>;
+    const stored = () => storage.count("boardwalk-uploads-v1", "files");
+    beforeEach(async () => {
+      storage = installTestIndexedDb();
+      await pruneKeptUploads("ana");
+    });
+    afterEach(async () => {
+      await pruneKeptUploads(null);
+      vi.unstubAllGlobals();
+    });
+
+    it("keeps a file in the browser while it uploads, and deletes it once it is in the library", async () => {
+      let finish: (value: unknown) => void = () => {};
+      vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+        () => new Promise((resolve) => (finish = resolve as typeof finish)),
+      );
+      renderDialog();
+      act(() => routeChosenFiles([image()]));
+      expect(await screen.findByText(/Image · .* · goes to Images/)).toBeVisible();
+      expect(stored()).toBe(0);
+      fireEvent.click(screen.getByRole("button", { name: /Start upload \(1 file\)/ }));
+      await waitFor(() => expect(stored()).toBe(1));
+      await act(async () => finish({ success: true, asset: { id: "a", name: "Shore", kind: "image" } }));
+      await waitFor(() => expect(stored()).toBe(0));
+    });
+
+    it("deletes a file that failed in the dialog when staff remove it there", async () => {
+      vi.mocked(uploadMediaReusingDuplicates).mockRejectedValue(new Error("The upload was interrupted."));
+      renderDialog({ caller: { scope: "image", onUploaded: vi.fn() } });
+      act(() => routeChosenFiles([image()]));
+      fireEvent.click(await screen.findByRole("button", { name: /Start upload \(1 file\)/ }));
+      expect((await screen.findAllByText("The upload was interrupted."))[0]).toBeVisible();
+      await waitFor(() => expect(stored()).toBe(1));
+      fireEvent.click(screen.getByRole("button", { name: "Remove shore.png" }));
+      await waitFor(() => expect(stored()).toBe(0));
+    });
   });
 
   it("returns a caller's uploaded image once, closes, and refuses a video", async () => {

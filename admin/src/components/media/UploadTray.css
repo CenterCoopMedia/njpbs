@@ -108,6 +108,14 @@
   overflow-wrap: anywhere;
 }
 
+.media-upload-tray-note {
+  margin: 0;
+  border-top: var(--cms-border-width) solid var(--cms-line);
+  padding: var(--cms-space-2) var(--cms-space-3);
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
 .media-upload-tray-actions {
   flex: none;
   margin-left: auto;

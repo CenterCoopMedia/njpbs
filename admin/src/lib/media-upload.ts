@@ -242,6 +242,11 @@ function waitUntilOnline(signal: AbortSignal): Promise<void> {
   });
 }
 
+/** A file from before a reload may have reached the server, and nobody saw the answer. */
+export function markUploadUnanswered(file: File) {
+  unanswered.add(file);
+}
+
 const RESEND_AFTER_SECONDS = [2, 6];
 
 /**

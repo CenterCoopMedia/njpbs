@@ -6,7 +6,7 @@
 // The dialog hosts the two upload engines that already exist: the library queue
 // (useMediaUploadQueue) and the video transfer queue (video-transfer-store). Both keep running
 // after the dialog closes, which is how an upload survives a move to another Boardwalk screen.
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useShell } from "../../routes/ShellContext";
 import { LeaveGuardDialog } from "../../routes/LeaveGuardDialog";
@@ -18,18 +18,12 @@ import {
   type MediaAssetSummary,
   type MediaCategoryDefinition,
   type UpdateMediaMetadata,
-  type UploadMediaMetadata,
 } from "../../lib/functions";
 import { invalidateMediaLists, setMediaSourceCount } from "../../lib/media-session-cache";
 import { formatVideoBytes } from "../../lib/media-format";
 import { uploadMediaTagsText } from "../../lib/media-tags";
-import {
-  AUDIO_UPLOAD_MIME_TYPE,
-  authorizedMediaUploadCategory,
-  EMPTY_FILE_MESSAGE,
-  uploadMediaReusingDuplicates,
-  uploadThroughOutages,
-} from "../../lib/media-upload";
+import { AUDIO_UPLOAD_MIME_TYPE, authorizedMediaUploadCategory, EMPTY_FILE_MESSAGE } from "../../lib/media-upload";
+import { libraryUploader } from "../../lib/library-upload";
 import { listMediaSources, uploadableSharedVideoSource } from "../../lib/source-media";
 import { universalUploadAccept, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import type { VideoUploadResult } from "../../lib/source-media-upload";
@@ -337,18 +331,7 @@ export function UploadDialogBody({
   const starting = useRef(false);
   const libraryScope = caller?.scope === "video" ? null : (caller?.scope ?? "library");
   const libraryAllowed = defaultCategory !== "" && libraryScope !== null;
-  const uploadMedia = useCallback(
-    (file: File, metadata: UploadMediaMetadata, signal: AbortSignal, onWait?: (message: string) => void) =>
-      uploadThroughOutages(
-        async () =>
-          uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal, (seconds) =>
-            onWait?.(`Waiting ${seconds} seconds for the upload limit.`),
-          ),
-        signal,
-        onWait,
-      ),
-    [getIdToken],
-  );
+  const uploadMedia = useMemo(() => libraryUploader(getIdToken), [getIdToken]);
   // The open collection stays a choice: a private one that a colleague shared is not in the lists.
   const collections = { ...useUploadCollections(userId, getIdToken), open: openCollection?.collection };
   // What "Collection for every file" last said. Files that staff changed one by one keep their own.
