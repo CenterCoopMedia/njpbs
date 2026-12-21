@@ -140,7 +140,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       adminStatusManifestPlugin(),
       localPluginFilesPlugin(
-        () => `http://127.0.0.1:${functions.port}/${resolveFirebaseConfig(loadEnv(mode, import.meta.dirname, "VITE_FIREBASE_"), { emulatorMode: true }).projectId}/us-central1`,
+        () => `http://127.0.0.1:${functions.port}/${resolveFirebaseConfig(loadEnv(mode, import.meta.dirname, "VITE_FIREBASE_PROJECT_ID"), { emulatorMode: true }).projectId}/us-central1`,
       ),
       adminAssetHeadersPlugin(),
       adminAssetLimitsPlugin(),
