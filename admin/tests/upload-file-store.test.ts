@@ -134,6 +134,18 @@ describe("files kept in the browser until they upload", () => {
     expect(await tab.recoverUploads("ana")).toHaveLength(2);
   });
 
+  it("finds a file that a recovery was still claiming when its session ended", async () => {
+    const before = await openTab("ana");
+    await before.keepUploadFile(photo(), kept);
+    before.releaseKeptUploads();
+
+    const after = await openTab("ana");
+    const late = after.recoverUploads("ana");
+    after.releaseKeptUploads();
+    await late;
+    expect(await after.recoverUploads("ana")).toHaveLength(1);
+  });
+
   it("owes a delete that failed at sign-out, and brings nothing back before it succeeds", async () => {
     const tab = await openTab("ana");
     await tab.keepUploadFile(photo(), kept);

@@ -118,6 +118,8 @@ function thisTab() {
       })
       .catch(reject);
   });
+  // A step that ends early never waits for the lock, and a refused lock must not be reported as a crash.
+  ready.catch(() => {});
   tab = { id, ready, release };
   return tab;
 }
@@ -216,16 +218,18 @@ export function releaseKeptUploads() {
 /** Takes over the account's files from tabs that have closed. Each file goes to one tab. */
 export function recoverUploads(uid: string): Promise<RecoveredUpload[]> {
   if (!supported()) return Promise.resolve([]);
+  // Taken now, as in keepUploadFile: files claimed after the session ended belong to a closed tab, so
+  // the next session finds them.
+  const { id, ready } = thisTab();
   return inOrder(async () => {
     if (uid !== account || deleteOwed()) return [];
     const tabs = new Set<string>();
     await change((_files, details) =>
       eachKept(details, (_key, kept) => {
-        if (kept.uid === uid && kept.tab !== tab?.id) tabs.add(kept.tab);
+        if (kept.uid === uid && kept.tab !== id) tabs.add(kept.tab);
       }),
     );
     if (tabs.size === 0) return [];
-    const { id, ready } = thisTab();
     await ready;
     const recovered: RecoveredUpload[] = [];
     for (const closedTab of tabs) {
