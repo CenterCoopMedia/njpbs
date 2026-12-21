@@ -272,9 +272,14 @@ header sets no `frame-src` (`_headers:4`), so a plugin frame needs no header
 change. The design adds a `frame-src` that names only the plugin origin, as a
 tightening.
 
-- Plugin files are served by a new Worker from Boardwalk's storage, by digest,
-  on a separate origin (recommended: `https://<id>.plugins.njpbs.org`, open
-  decision D1).
+- The CMS API Worker serves the files of a plugin's active build from Boardwalk's
+  storage, by digest, under `/plugin-files/<id>/<digest>/<file>` (decision D1).
+  Staff sign in to that host with bearer tokens, so it has no cookie to take. One
+  exit in the Worker seals every response on the path, refusals included, and
+  removes any cookie. A file from an older version, or from a plugin that is off,
+  is not served.
+- The content policy also carries `sandbox allow-scripts`, so a plugin file that
+  someone opens outside the frame has no named origin either.
 - The frame uses `sandbox="allow-scripts"` and nothing else: no forms, no
   popups, no top navigation, no `allow-same-origin`. The browser gives the
   screen no cookies, no storage and no named origin. A frame with both
@@ -282,7 +287,7 @@ tightening.
 - The plugin Worker sends the headers that
   `packages/content-core/src/plugin-headers.ts` defines, and nothing else
   defines them. For a screen the content policy is
-  `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'; frame-ancestors https://admin.njpbs.org`.
+  `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'; sandbox allow-scripts; frame-ancestors https://admin.njpbs.org`.
   A test pins that every kind of plugin frame runs only its own scripts and
   workers, reaches no network, submits no form and allows no `unsafe-eval`.
 - Boardwalk opens a `MessageChannel` (a private two-way pipe between two
@@ -769,10 +774,11 @@ the plugin supplies data only, so no plugin code runs anywhere.
 
 ## Open decisions, with a recommended answer
 
-- **D1. Plugin origin.** Recommended: `<id>.plugins.njpbs.org` for screens and
-  `embeds.plugins.njpbs.org` for embeds, with the sandbox above. A separate
-  registered domain gives stronger cookie separation and costs a domain; move
-  there before outside partners build plugins.
+- **D1. Plugin origin.** Decided for screens, Dec. 21, 2026: the CMS API host,
+  under `/plugin-files/`, with the sandbox above. A name under `njpbs.org` would
+  still share that domain's cookies, so it adds no protection. A separate
+  registered domain does, and it must hold the plugin files before outside
+  partners build plugins. The address for embeds is still open.
 - **D3. Old embeds: frozen bytes or frozen data.** #213 says dated embeds keep
   their original bytes. #879 asks how a reader fix reaches old embeds.
   Recommended: freeze the data revision and draw it with the active plugin
