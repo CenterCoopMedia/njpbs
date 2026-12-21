@@ -30,6 +30,8 @@ const DEFAULT_PAGE_SIZE = 30;
 const MAX_NAME_SORT_LENGTH = 512;
 const MAX_NAME_SORT_BYTES = 1500;
 const MAX_STEWARD_LENGTH = 120;
+// The maintainer of a video, image, document or audio file fits on one line.
+const STEWARD_LINE_BREAK = /[\r\n\u2028\u2029]/u;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const RIGHTS_STATUSES = new Set(["pending", "complete"]);
 const RIGHTS_STATUS_ALIASES = new Map([
@@ -583,6 +585,7 @@ module.exports = {
   MAX_NAME_SORT_LENGTH,
   MAX_NAME_SORT_BYTES,
   MAX_STEWARD_LENGTH,
+  STEWARD_LINE_BREAK,
   SourceMediaValidationError,
   encodeCursor,
   normalizeSearchPrefix,

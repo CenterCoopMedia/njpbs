@@ -239,6 +239,8 @@ function MediaInspectorContent({
   const [altText, setAltText] = useState(asset.altText ?? "");
   const [license, setLicense] = useState(asset.license ?? "");
   const [credit, setCredit] = useState(asset.credit ?? "");
+  const [steward, setSteward] = useState(asset.steward ?? "");
+  const stewardChanged = steward.trim() !== (asset.steward ?? "");
   const [tags, setTags] = useState<Token[]>(() => tagsToTokens(asset.tags));
   const [tagDraft, setTagDraft] = useState("");
   const [assignedCategories, setAssignedCategories] = useState(asset.categories);
@@ -261,6 +263,7 @@ function MediaInspectorContent({
     setAltText(asset.altText ?? "");
     setLicense(asset.license ?? "");
     setCredit(asset.credit ?? "");
+    setSteward(asset.steward ?? "");
     setTags(tagsToTokens(asset.tags));
     setTagDraft("");
     setAssignedCategories(asset.categories);
@@ -284,6 +287,7 @@ function MediaInspectorContent({
     altText !== (asset.altText ?? "") ||
     license !== (asset.license ?? "") ||
     credit !== (asset.credit ?? "") ||
+    stewardChanged ||
     tagDraft.trim() !== "" ||
     JSON.stringify(currentTags) !== JSON.stringify(asset.tags) ||
     JSON.stringify(assignedCategories) !== JSON.stringify(asset.categories) ||
@@ -308,6 +312,7 @@ function MediaInspectorContent({
     setAltText(asset.altText ?? "");
     setLicense(asset.license ?? "");
     setCredit(asset.credit ?? "");
+    setSteward(asset.steward ?? "");
     setTags(tagsToTokens(asset.tags));
     setTagDraft("");
     setAssignedCategories(asset.categories);
@@ -319,6 +324,7 @@ function MediaInspectorContent({
 
   function previousMetadata(restoreOriginalName: boolean, restoreFocalPoint: boolean): UpdateMediaMetadata {
     return {
+      ...(stewardChanged ? { steward: asset.steward ?? null } : {}),
       ...(restoreFocalPoint ? { focalPoint: asset.focalPoint ?? null } : {}),
       ...(restoreOriginalName ? { originalName: asset.originalName } : {}),
       name: asset.name,
@@ -399,7 +405,8 @@ function MediaInspectorContent({
       credit: credit.trim() || null,
       tags: tagResult.tags,
       categories: [asset.category, ...assignedCategories.filter((category) => category !== asset.category)],
-      // Sent only when it changed, so an older server never sees the field otherwise.
+      // Sent only when they changed, so an older server never sees the fields otherwise.
+      ...(stewardChanged ? { steward: steward.trim() || null } : {}),
       ...(focalChanged ? { focalPoint: focalDraft.value } : {}),
     };
 
@@ -420,6 +427,7 @@ function MediaInspectorContent({
       setAltText(response.asset.altText ?? "");
       setLicense(response.asset.license ?? "");
       setCredit(response.asset.credit ?? "");
+      setSteward(response.asset.steward ?? "");
       setTags(tagsToTokens(response.asset.tags));
       setTagDraft("");
       setAssignedCategories(response.asset.categories);
@@ -770,6 +778,16 @@ function MediaInspectorContent({
                     </span>
                   </div>
                 ) : null}
+                <label className="media-inspector-field">
+                  {mediaLabels.steward}
+                  <TextInput
+                    disabled={fieldsLocked}
+                    maxLength={120}
+                    onChange={(event) => setSteward(event.target.value)}
+                    placeholder="Person or team"
+                    value={steward}
+                  />
+                </label>
               </>
             ) : (
               <>
@@ -777,6 +795,7 @@ function MediaInspectorContent({
                 {asset.source === "upload" ? <ReadOnlyField label="Filename" value={originalName} /> : null}
                 <ReadOnlyField label="Description" value={description} />
                 {asset.kind !== "audio" ? <ReadOnlyField label={mediaLabels.altText} value={altText} /> : null}
+                <ReadOnlyField label={mediaLabels.steward} value={asset.steward ?? "Unassigned"} />
               </>
             )}
             {asset.metadataUpdateRequested ? (

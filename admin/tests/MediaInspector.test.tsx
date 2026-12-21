@@ -64,6 +64,32 @@ describe("MediaInspector viewer modes", () => {
     vi.clearAllMocks();
   });
 
+  it("records who maintains an image, and sends the field only when it changed (#381)", async () => {
+    const saveMetadata = vi.fn(async (item: MediaAssetSummary, metadata) => ({
+      success: true as const, changed: true, asset: { ...item, ...metadata, etag: `${item.etag}+`, version: item.version + 1 },
+    }));
+    const onSaveReceipt = vi.fn();
+    const props = { ...commonProps, saveMetadata, onSaveReceipt, onClose: vi.fn() };
+    const { rerender } = render(<MediaInspector {...props} />);
+    const field = () => screen.getByRole("textbox", { name: "Maintained by" });
+    fireEvent.change(field(), { target: { value: " Archive team " } });
+    fireEvent.submit(field().closest("form")!);
+    await waitFor(() => expect(onSaveReceipt).toHaveBeenCalledOnce());
+    expect(saveMetadata.mock.calls[0][1]).toMatchObject({ steward: "Archive team" });
+    // Undo clears it again.
+    expect(onSaveReceipt.mock.calls[0][0].previous).toMatchObject({ steward: null });
+
+    rerender(<MediaInspector {...props} asset={{ ...asset, steward: "Archive team", etag: '"studio.3"' }} />);
+    expect(field()).toHaveValue("Archive team");
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Control room" } });
+    fireEvent.submit(field().closest("form")!);
+    await waitFor(() => expect(saveMetadata).toHaveBeenCalledTimes(2));
+    expect(saveMetadata.mock.calls[1][1]).not.toHaveProperty("steward");
+
+    rerender(<MediaInspector {...props} canEdit={false} />);
+    expect(screen.getByText("Maintained by").parentElement).toHaveTextContent("Unassigned");
+  });
+
   it("opens the full-size viewer from the standalone preview", () => {
     const onOpenFullSize = vi.fn();
     render(

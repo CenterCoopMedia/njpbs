@@ -450,6 +450,8 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     metadataUpdateRequested: data.metadataUpdateRequested === true,
     license: data.license?.trim() ? data.license : null,
     credit: nullableString(data.credit),
+    // Who maintains the file, apart from createdBy, who uploaded it. Absent means unassigned.
+    ...(typeof data.steward === "string" && data.steward ? { steward: data.steward } : {}),
     ...(data.kind === "image" && mediaFocalPoint(data.focalPoint)
       ? { focalPoint: mediaFocalPoint(data.focalPoint) }
       : {}),

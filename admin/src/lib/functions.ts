@@ -1614,6 +1614,8 @@ export interface UpdateMediaMetadata {
   credit?: string | null;
   tags?: string[];
   categories?: string[];
+  /** Null clears the maintainer. */
+  steward?: string | null;
   /** Null clears the library focal point back to center. */
   focalPoint?: MediaFocalPoint | null;
 }

@@ -37,12 +37,14 @@ export function sameStoredFocalPoint(
   return sameFocalPoint(left, right);
 }
 
-/** A summary after a metadata save, for local fixtures: null clears the focal point. */
+/** A summary after a metadata save, for local fixtures: null clears the focal point and the maintainer. */
 export function withSavedMetadata(asset: MediaAssetSummary, metadata: UpdateMediaMetadata): MediaAssetSummary {
-  const { focalPoint, ...rest } = metadata;
+  const { focalPoint, steward, ...rest } = metadata;
   const next: MediaAssetSummary = { ...asset, ...rest };
   if (focalPoint === null) delete next.focalPoint;
   else if (focalPoint !== undefined) next.focalPoint = focalPoint;
+  if (steward === null) delete next.steward;
+  else if (steward !== undefined) next.steward = steward;
   return next;
 }
 

@@ -2,6 +2,7 @@
 
 const {
   MAX_STEWARD_LENGTH,
+  STEWARD_LINE_BREAK,
   SourceMediaValidationError,
   normalizeSourceMediaNameSort,
   normalizeSourceMediaRightsStatus,
@@ -120,7 +121,7 @@ function normalizeMetadata(value, originalName, { partial = false } = {}) {
   }
   if (value.steward !== undefined) {
     const steward = boundedText(value.steward, "Maintainer", MAX_STEWARD_LENGTH, { nullable: true });
-    if (steward && /[\r\n\u2028\u2029]/u.test(steward)) {
+    if (steward && STEWARD_LINE_BREAK.test(steward)) {
       throw new SourceMediaValidationError("Maintainer must fit on one line");
     }
     output.steward = steward;
