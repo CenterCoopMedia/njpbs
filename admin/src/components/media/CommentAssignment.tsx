@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { MediaComment, MediaCommentPerson } from "../../lib/media-feedback";
 import type { MediaFeedback } from "../../lib/use-media-feedback";
 import { AsyncActionButton, Button, Select } from "../ui/Primitives";
@@ -38,7 +38,12 @@ export function CommentAssignmentForm({
   // A saved assignee who left the staff list stays selectable, so the field shows the truth.
   const options =
     comment.assignee && !people.some((person) => person.uid === saved) ? [comment.assignee, ...people] : people;
+  // The form asks once when it opens. After a failure the person asks again with the button, so a
+  // list that keeps failing is not requested on every render.
+  const askedForStaff = useRef(false);
   useEffect(() => {
+    if (askedForStaff.current) return;
+    askedForStaff.current = true;
     onNeedStaff();
     document.getElementById(selectId)?.focus();
   }, [onNeedStaff, selectId]);

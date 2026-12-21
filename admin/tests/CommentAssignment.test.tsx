@@ -63,14 +63,17 @@ describe("comment file and assignment", () => {
     install([
       comment(1, { file: { name: "council-old.jpg", current: false } }),
       comment(2, { parentId: id(1), file: { name: "council.jpg", current: true } }),
-      comment(3, { parentId: id(1), file: { name: null, current: false } }),
+      comment(3, { parentId: id(1), file: { name: "council-old.jpg", current: false } }),
       comment(4),
+      comment(5, { parentId: id(1), file: { name: "council-second.jpg", current: false } }),
     ]);
     render(<Harness />);
     await screen.findByText("Comment 1");
     expect(row(1)).toHaveTextContent("Earlier file: council-old.jpg");
     expect(row(2)).toHaveTextContent("Current file: council.jpg");
     expect(row(3)).not.toHaveTextContent(/earlier file/i);
+    // Two replacements: this reply is about a different earlier file.
+    expect(row(5)).toHaveTextContent("Earlier file: council-second.jpg");
     expect(row(4)).toHaveTextContent("File version not recorded");
   });
 
@@ -109,6 +112,26 @@ describe("comment file and assignment", () => {
     expect(mutations[1].requestId).toBe(mutations[0].requestId);
     expect(screen.getByText("Thread assigned to Walter Casey.")).toBeVisible();
     await waitFor(() => expect(screen.getByRole("button", { name: "Change assignee" })).toHaveFocus());
+  });
+
+  it("asks for the staff list once and offers a retry when it fails", async () => {
+    install([comment(1)]);
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let staffReads = 0;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(init?.body).includes('"staff":true')) return answer(input, init);
+      staffReads += 1;
+      return staffReads === 1 ? json({ error: "The staff list is not available" }, 400) : answer(input, init);
+    });
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "Assign" }));
+    const retry = await screen.findByRole("button", { name: "Load the staff list again" });
+    expect(screen.getByText("The staff list is not available")).toBeVisible();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(staffReads).toBe(1);
+    fireEvent.click(retry);
+    await screen.findByRole("option", { name: "Walter Casey" });
+    expect(staffReads).toBe(2);
   });
 
   it("offers no assignment to a reader who may not change the thread", async () => {

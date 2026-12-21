@@ -68,7 +68,8 @@ function ResolvedState({ comment }: { comment: MediaComment }) {
 
 /** The file a comment is about. A reply names its file only when it differs from the thread's file. */
 function CommentFile({ comment, thread }: { comment: MediaComment; thread: MediaComment | null }) {
-  if (thread && (!comment.file || comment.file.current === thread.file?.current)) return null;
+  const sameFile = comment.file?.current === thread?.file?.current && comment.file?.name === thread?.file?.name;
+  if (thread && (!comment.file || sameFile)) return null;
   const label = commentFileLabel(comment);
   return label ? <p className="media-feedback-comment-meta">{label}</p> : null;
 }
