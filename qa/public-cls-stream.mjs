@@ -66,8 +66,7 @@ export async function startStream(upstream) {
   };
   const until = test => test() ? Promise.resolve() : new Promise(resolve => waiters.add({ test, resolve }));
 
-  async function stream(response, res, url) {
-    const body = Buffer.from(await response.arrayBuffer());
+  async function stream(body, res, url) {
     const headEnd = body.indexOf("</head>");
     if (headEnd < 0) return res.end(body);
     const head = body.subarray(0, headEnd).toString("utf8");
@@ -87,28 +86,35 @@ export async function startStream(upstream) {
     res.end(body.subarray(sent));
   }
 
-  const { origin } = new URL(upstream);
+  // Every request goes to the preview server's host and port; only the path comes from the
+  // browser, so an absolute request URL for another host cannot pick the host.
+  const { origin, hostname, port } = new URL(upstream);
+  const forward = (path, accept) => new Promise((resolve, reject) => {
+    http.get({ hostname, port, path, headers: { accept } }, response => {
+      const chunks = [];
+      response.on("data", chunk => chunks.push(chunk));
+      response.on("end", () => resolve({ response, body: Buffer.concat(chunks) }));
+      response.on("error", reject);
+    }).on("error", reject);
+  });
   const server = http.createServer(async (req, res) => {
     try {
-      // Only the preview server: an absolute request URL to another host is refused.
       const target = new URL(req.url, origin);
       if (target.origin !== origin) return res.writeHead(400).end();
-      const response = await fetch(`${origin}/${target.pathname.slice(1)}${target.search}`, {
-        headers: { accept: req.headers.accept ?? "*/*" }, redirect: "manual",
-      });
-      const headers = Object.fromEntries([...response.headers]
+      const { response, body } = await forward(`${target.pathname}${target.search}`, req.headers.accept ?? "*/*");
+      const headers = Object.fromEntries(Object.entries(response.headers)
         .filter(([name]) => !["connection", "content-encoding", "content-length", "transfer-encoding"].includes(name)));
-      res.writeHead(response.status, headers);
-      const html = (response.headers.get("content-type") ?? "").includes("text/html");
-      if (!html || streamed) return res.end(Buffer.from(await response.arrayBuffer()));
+      res.writeHead(response.statusCode, headers);
+      const html = (response.headers["content-type"] ?? "").includes("text/html");
+      if (!html || streamed) return res.end(body);
       streamed = true;
-      await stream(response, res, `${base}${req.url}`);
+      await stream(body, res, `${base}${target.pathname}${target.search}`);
     } catch (error) {
       res.destroy(error);
     }
   });
-  await new Promise(resolve => server.listen(0, new URL(origin).hostname, resolve));
-  const base = `http://${new URL(origin).hostname}:${server.address().port}`;
+  await new Promise(resolve => server.listen(0, hostname, resolve));
+  const base = `http://${hostname}:${server.address().port}`;
 
   return {
     base,
