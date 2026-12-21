@@ -20,6 +20,32 @@ const PLUGIN_CONNECTION_ACTIONS = Object.freeze(["connect", "approve", "pause", 
 // A pending feed older than this needs a newer feed before approval.
 const FEED_MAX_AGE_SECONDS = 30 * 86400;
 
+// The names staff see on the dataset form (admin/src/components/DatasetReleaseFields.tsx).
+const DATASET_FIELD_NAMES = {
+  label: "Measure label",
+  unit: "Unit",
+  value: "Value",
+  adjustment: "Adjustment",
+  period: "Reporting period",
+  geography: "Geography",
+  points: "Source observations",
+  comparators: "Reviewed comparisons",
+  source: "Source",
+  "source.seriesId": "Source series",
+  releasedOn: "Released on",
+  verifiedOn: "Verified on",
+  nextReviewOn: "Next review",
+  chartText: "Chart text",
+  methodNote: "Method",
+  reuse: "Reuse permission",
+  changeNote: "Change note",
+};
+
+function datasetFieldName({ instancePath, params }) {
+  const path = [...instancePath.split("/").slice(1), params.missingProperty].filter(Boolean);
+  return DATASET_FIELD_NAMES[path.join(".")] ?? DATASET_FIELD_NAMES[path[0]] ?? path[0] ?? "Dataset";
+}
+
 class PluginError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -139,13 +165,13 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
           // staff approved the revision (a correction keeps its release), so the check reads it as new.
           // A field the plugin does not send, such as Boardwalk's reuse.license, is not a mismatch.
           validate({ ...release, changeKind: "new_release" });
-          const error = (validate.errors ?? []).find((item) => item.keyword !== "additionalProperties");
-          if (error) {
-            const property = error.params.missingProperty;
-            const path =
-              [error.instancePath.slice(1).replaceAll("/", "."), property].filter(Boolean).join(".") || "release";
-            const reason = error.keyword === "required" ? "is missing" : "does not match the plugin schema";
-            fail(`The Boardwalk dataset field ${path.slice(0, 140)} ${reason}. Choose a different dataset.`, 409);
+          const errors = (validate.errors ?? []).filter((item) => item.keyword !== "additionalProperties");
+          if (errors.length) {
+            const fields = [...new Set(errors.map(datasetFieldName))].join(", ");
+            fail(
+              `This dataset does not match the data this plugin sends. Fields to check: ${fields}. Correct the dataset, or choose a different one.`,
+              409,
+            );
           }
         }
         return {
