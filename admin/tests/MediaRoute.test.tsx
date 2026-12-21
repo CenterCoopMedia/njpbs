@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { LOCKED_MENU_REASON } from "../src/lib/media-tile-actions";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -1174,6 +1175,38 @@ describe("MediaRoute", () => {
     expect(screen.queryByRole("heading", { name: "Videos" })).not.toBeInTheDocument();
     await act(async () => { finish(available); });
     expect(await screen.findByRole("heading", { name: "Videos" })).toBeInTheDocument();
+  });
+
+  it("holds the toolbar's row while video sources load, from the first render until the library's toolbar mounts", async () => {
+    let finish!: (value: unknown) => void;
+    const answer = new Promise(resolve => { finish = resolve; });
+    mocks.listSources.mockReturnValueOnce(answer).mockReturnValueOnce(answer);
+    // Layout effects run after the first commit and before the source request starts.
+    let firstFrame: string | undefined;
+    function FirstFrame() {
+      useLayoutEffect(() => { firstFrame ??= document.body.textContent ?? ""; });
+      return null;
+    }
+    const early = render(
+      <ShellProvider value={shell}>
+        <RouterProvider router={createMemoryRouter([{ path: "/media/*", element: <><MediaRoute /><FirstFrame /></> }], { initialEntries: ["/media/videos"] })} />
+      </ShellProvider>,
+    );
+    expect(firstFrame).toContain("Loading media sources");
+    expect(firstFrame).not.toContain("No video sources available");
+    await waitFor(() => expect(mocks.listSources).toHaveBeenCalledTimes(1));
+    early.unmount();
+
+    const { container } = renderRoute("/media/videos");
+    const shape = () => container.querySelector(".media-chrome[data-skeleton]");
+    expect(shape()).toBeInTheDocument();
+    // The shape stands for the toolbar; it offers nothing to press or to read.
+    expect(screen.queryByRole("toolbar", { name: "Library controls" })).not.toBeInTheDocument();
+    await act(async () => {
+      finish({ sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: false }] });
+    });
+    expect(await screen.findByRole("toolbar", { name: "Library controls" })).toBeInTheDocument();
+    expect(shape()).not.toBeInTheDocument();
   });
 
   it("keeps listing images when an older Functions version rejects the flag", async () => {

@@ -27,5 +27,13 @@ export async function routeVideoLibraryFixture(page: Page, delay: number): Promi
       success: true, records: [VIDEO_LIBRARY_RECORD], nextCursor: null, hasMore: false, total: 1, posters: [],
     } });
   });
+  await page.route("**/cmsListMediaSources", async route => {
+    await new Promise(resolve => setTimeout(resolve, delay));
+    await route.fulfill({ json: { success: true, sources: [{
+      id: "video-library", label: "Video library", description: "Browse private staff videos.", mediaKind: "video",
+      canBrowse: true, canUpload: true, canEditMetadata: true, canReplace: true, canRequestProduction: true, canDelete: true,
+    }] } });
+  });
+  await page.route("**/cmsSourceMediaMetadataBatch", route => route.fulfill({ json: { batch: null } }));
   await page.route("**/cmsListMediaFavorites", route => route.fulfill({ json: { success: true, states: [] } }));
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "title": "The media library stays in place while it loads",
+  "body": "When you open Videos, Favorites or Collections, the page no longer moves down when the search and filter bar appears. Videos also no longer shows \"No video sources available\" for a moment before it loads.",
+  "prs": []
+}
