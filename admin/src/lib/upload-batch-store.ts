@@ -236,7 +236,7 @@ export function setUploadBatchRunning(owner: string, running: boolean) {
   if (!running && !state.mounted) {
     // The batch ended after its form closed: what it did not reach will not run.
     rows = rows.map((row) =>
-      row.owner === owner && row.status === "pending"
+      row.owner === owner && row.status === "pending" && !row.queued
         ? { ...row, status: "cancelled", message: "Not uploaded. The batch stopped before this file." }
         : row,
     );
@@ -274,6 +274,24 @@ export function keepFailedUpload(
   emit();
 }
 
+/**
+ * Resolves once the owner's batch has ended. An owner has one controller, which Stop and sign-out
+ * use, so a resend never runs beside the batch it came from.
+ */
+function ownerIdle(owner: string): Promise<void> {
+  return new Promise((resolve) => {
+    const busy = () =>
+      owners.get(owner)?.batchRunning === true || rows.some((row) => row.owner === owner && row.status === "uploading");
+    const check = () => {
+      if (busy()) return;
+      listeners.delete(check);
+      resolve();
+    };
+    listeners.add(check);
+    check();
+  });
+}
+
 // One file at a time, as a batch sends them.
 let lastResend: Promise<unknown> = Promise.resolve();
 
@@ -286,6 +304,7 @@ export function sendKeptUploadAgain(owner: string, id: string) {
   const { send } = kept;
   updateUploadRow(owner, id, { status: "pending", message: undefined, queued: true });
   lastResend = lastResend.then(async () => {
+    await ownerIdle(owner);
     // Staff canceled it, or signed out, while it waited.
     if (keptUploads.get(key) !== kept || !waiting()) return;
     keptUploads.delete(key);

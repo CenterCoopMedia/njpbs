@@ -149,7 +149,9 @@ function hasDetails(asset: MediaAssetSummary, metadata: UploadMediaMetadata): bo
     (["name", "description", "altText", "license", "credit"] as const).every(
       (field) => !metadata[field] || metadata[field] === (asset[field] ?? ""),
     ) &&
-    (metadata.tags ?? []).every((tag) => asset.tags.includes(tag))
+    (metadata.tags ?? []).every((tag) => asset.tags.includes(tag)) &&
+    (metadata.categories ?? []).every((category) => asset.categories.includes(category)) &&
+    (!metadata.metadataUpdateRequested || asset.metadataUpdateRequested === true)
   );
 }
 

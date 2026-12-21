@@ -282,4 +282,30 @@ describe("sending a failed upload again from the tray", () => {
     expect(screen.getByRole("button", { name: "Try again for b.jpg" })).toBeEnabled();
     await act(async () => finish[1]());
   });
+
+  it("holds a retry until the batch it came from has ended, so Stop reaches the running file", async () => {
+    setViewport(false);
+    renderShell();
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    const send = vi.fn(async () => {});
+    act(() => {
+      publishUploadQueue(owner, ["a.jpg", "b.jpg"].map((name) => ({ id: name, name, status: "uploading", asset: null })));
+      setUploadBatchRunning(owner, true);
+      detach();
+      updateUploadRow(owner, "a.jpg", { status: "failed", message: "The connection failed." });
+      keepFailedUpload(owner, "a.jpg", new File(["a"], "a.jpg", { type: "image/jpeg" }), {}, send);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Try again for a.jpg" }));
+    await act(async () => {});
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => {
+      updateUploadRow(owner, "b.jpg", { status: "succeeded", asset });
+    });
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => setUploadBatchRunning(owner, false));
+    // The batch ends the files it never reached, but not a file that waits to be sent again.
+    expect(screen.queryByText(/The batch stopped before this file/)).not.toBeInTheDocument();
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  });
 });
