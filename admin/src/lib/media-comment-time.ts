@@ -1,5 +1,5 @@
 import type { SourceFrameRate } from "./video-frame-rate";
-import type { MediaCommentTime, MediaCommentTimeInput } from "./media-feedback";
+import type { MediaCommentPassageInput, MediaCommentTime, MediaCommentTimeInput } from "./media-feedback";
 
 /** A source frame rate as an exact fraction; 29.97 fps is 30000/1001. */
 export interface FrameRate {
@@ -120,6 +120,44 @@ export function commentTimeSpoken(time: MediaCommentTime): string {
 export interface CommentTimeDraft {
   start: number;
   end: number | null;
+  /** The transcript passage that set this time. */
+  passage?: MediaCommentPassageInput;
+}
+
+/** A passage picked in the transcript, with its place in the web copy. */
+export interface PickedPassage extends MediaCommentPassageInput {
+  startSeconds: number;
+  endSeconds: number;
+}
+
+const MAX_QUOTE_CHARACTERS = 500;
+
+/** The server keeps up to 500 characters. A longer passage is cut and ends with an ellipsis. */
+export function passageQuote(text: string): string {
+  const characters = Array.from(text.trim());
+  return characters.length <= MAX_QUOTE_CHARACTERS
+    ? characters.join("")
+    : `${characters
+        .slice(0, MAX_QUOTE_CHARACTERS - 1)
+        .join("")
+        .trimEnd()}…`;
+}
+
+/**
+ * The comment time for a passage: the first frame that starts in it through the last one. Null when
+ * the passage starts after the web copy ends. A passage shorter than two frames gets a point.
+ */
+export function passageTimeDraft(
+  { startSeconds, endSeconds, ...passage }: PickedPassage,
+  rate: FrameRate | null,
+  durationSeconds: number,
+): CommentTimeDraft | null {
+  const perSecond = rate ? rate.num / rate.den : 1000;
+  const start = Math.ceil(startSeconds * perSecond - 1e-6);
+  // A frame range names its last frame; a millisecond range names the moment it ends.
+  const last = Math.ceil(Math.min(endSeconds, durationSeconds) * perSecond - 1e-6) - (rate ? 1 : 0);
+  if (start / perSecond >= durationSeconds) return null;
+  return { start, end: last > start ? last : null, passage };
 }
 
 export function draftCommentTime(draft: CommentTimeDraft, rate: FrameRate | null): MediaCommentTime {

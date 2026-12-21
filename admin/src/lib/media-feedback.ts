@@ -71,6 +71,24 @@ export type MediaCommentTimeInput = (
   { startFrame: number; endFrame?: number } | { startMs: number; endMs?: number }
 ) & { fileVersion: string };
 
+/** The passage a comment is about, in the transcript version that was open. */
+export interface MediaCommentPassageInput {
+  transcriptId: string;
+  revision: number;
+  /** Position of the passage in the whole transcript, from 0. */
+  index: number;
+  quote: string;
+}
+
+export interface MediaCommentPassage {
+  transcriptId: string;
+  index: number;
+  /** The words of the passage when the comment was made, shortened when long. */
+  quote: string;
+  /** False when the transcript or the file changed after the comment. */
+  current: boolean;
+}
+
 /** A staff member named on a comment. The name is read from the staff directory at request time. */
 export interface MediaCommentPerson {
   uid: string;
@@ -94,6 +112,7 @@ export interface MediaComment {
   updatedAt: string;
   canEdit: boolean;
   time?: MediaCommentTime;
+  passage?: MediaCommentPassage;
   /** The first comment of the thread for a reply; null for a first comment. */
   parentId?: string | null;
   mentions?: MediaCommentPerson[];
@@ -214,6 +233,7 @@ export type MediaCommentMutation =
       requestId: string;
       text: string;
       time?: MediaCommentTimeInput;
+      passage?: MediaCommentPassageInput;
       parentId?: string;
       mentions?: string[];
       /** The `approvalVersions.original` token of the file that was open. */

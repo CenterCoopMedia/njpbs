@@ -126,6 +126,15 @@
   padding-inline-start: var(--cms-space-2);
 }
 
+.media-feedback-quote {
+  margin: 0;
+  padding-inline-start: var(--cms-space-2);
+  border-inline-start: 2px solid var(--cms-line);
+  color: var(--cms-ink-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 .media-feedback-time-jump {
   min-height: 24px;
   padding-inline: 0;

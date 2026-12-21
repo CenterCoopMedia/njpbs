@@ -2,6 +2,7 @@ import { originalAccessMessage } from "../lib/video-original";
 import { clipExportMessage } from "../lib/clip-export-message";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { CommentThread } from "../lib/media-comment-threads";
+import type { PickedPassage } from "../lib/media-comment-time";
 import type { MediaComment } from "../lib/media-feedback";
 import { Button, InlineMessage, Select, TextInput } from "./ui/Primitives";
 import { VideoProcessingStatus } from "./VideoProcessingStatus";
@@ -180,6 +181,8 @@ export function useVideoProductionTools({
   commentThreads,
   commentsIncomplete,
   onOpenComment,
+  onCommentPassage,
+  onTranscriptSaved,
   commentsAction,
   correctionReturnTarget,
   onWorkspacePaneChange,
@@ -208,6 +211,9 @@ export function useVideoProductionTools({
   commentThreads?: readonly CommentThread[];
   commentsIncomplete?: boolean;
   onOpenComment?: (comment: MediaComment) => void;
+  onCommentPassage?: (passage: PickedPassage) => void;
+  /** A correction or review was saved, so comments on passages may now be about an earlier version. */
+  onTranscriptSaved?: () => void;
   commentsAction?: ReactNode;
   correctionReturnTarget?: HTMLElement | null;
   /** Shows a part of the viewer: the player, the transcript, or the clip and export tools. */
@@ -1111,6 +1117,7 @@ export function useVideoProductionTools({
           commentThreads={commentThreads}
           commentsIncomplete={commentsIncomplete}
           onOpenComment={onOpenComment}
+          onCommentPassage={onCommentPassage}
           commentsAction={commentsAction}
           loadMoreAction={
             workspace && transcript.nextCursor ? (
@@ -1171,7 +1178,10 @@ export function useVideoProductionTools({
               )
             ).alignment;
           }}
-          onSaved={setTranscript}
+          onSaved={(saved) => {
+            setTranscript(saved);
+            onTranscriptSaved?.();
+          }}
           onReload={() => setTranscriptRefresh((value) => value + 1)}
         />
         {!workspace && transcript.nextCursor ? (

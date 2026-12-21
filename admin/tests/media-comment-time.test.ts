@@ -7,6 +7,8 @@ import {
   frameAtPresentationTime,
   frameAtSeconds,
   frameTimecode,
+  passageQuote,
+  passageTimeDraft,
   seekSecondsForFrame,
 } from "../src/lib/media-comment-time";
 
@@ -91,5 +93,30 @@ describe("comment frame rate", () => {
     // A web copy made before its own rate was recorded.
     expect(commentFrameRate(copy(null, [30000, 1001]))).toBeNull();
     expect(commentFrameRate(undefined)).toBeNull();
+  });
+});
+
+describe("comment on a transcript passage", () => {
+  const passage = { transcriptId: "d".repeat(64), revision: 2, index: 4, quote: "We open at nine." };
+  const pick = (startSeconds: number, endSeconds: number) => ({ ...passage, startSeconds, endSeconds });
+
+  it("covers the first through the last frame that start inside the passage", () => {
+    // At 25 fps, 1.01 s is inside frame 25, so the first whole frame is 26. Frame 50 starts at 2 s.
+    expect(passageTimeDraft(pick(1.01, 2), { num: 25, den: 1 }, 60)).toEqual({ start: 26, end: 49, passage });
+    expect(passageTimeDraft(pick(1, 2), { num: 25, den: 1 }, 60)).toEqual({ start: 25, end: 49, passage });
+  });
+  it("uses milliseconds without a frame rate, and a point for a very short passage", () => {
+    expect(passageTimeDraft(pick(1.2, 3.4), null, 60)).toEqual({ start: 1200, end: 3400, passage });
+    expect(passageTimeDraft(pick(1, 1.04), { num: 25, den: 1 }, 60)).toEqual({ start: 25, end: null, passage });
+  });
+  it("stays inside the video, and gives nothing for a passage after its end", () => {
+    expect(passageTimeDraft(pick(58, 70), { num: 25, den: 1 }, 60)).toMatchObject({ start: 1450, end: 1499 });
+    expect(passageTimeDraft(pick(60, 62), null, 60)).toBeNull();
+  });
+  it("cuts a long quote at 500 characters without splitting a character", () => {
+    expect(passageQuote("  Short  ")).toBe("Short");
+    const long = passageQuote("😀".repeat(600));
+    expect(Array.from(long)).toHaveLength(500);
+    expect(long.endsWith("😀…")).toBe(true);
   });
 });

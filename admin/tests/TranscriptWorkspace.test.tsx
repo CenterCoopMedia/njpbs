@@ -191,6 +191,22 @@ describe("long transcript workspace", () => {
     expect(screen.getByRole("button", { name: "Discard edits and reload" })).toBeEnabled();
     expect(screen.queryByText("private detail")).not.toBeInTheDocument();
   });
+  it("starts a comment from the saved words of a passage, also for read-only staff", () => {
+    const onCommentPassage = vi.fn();
+    setup(fixture(60), { canEdit: false, onCommentPassage });
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(within(row("Passage 52")).getByRole("button", { name: "Passage 52 actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Comment on passage 52" }));
+    expect(onCommentPassage).toHaveBeenCalledWith({
+      transcriptId: "saved", revision: 3, index: 51, quote: "Passage text 52", startSeconds: 1530, endSeconds: 1540,
+    });
+  });
+  it("offers no passage comment while corrections are unsaved", () => {
+    setup(fixture(4), { onCommentPassage: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: "Edit transcript" }));
+    fireEvent.click(within(row("Passage 2")).getByRole("button", { name: "Passage 2 actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Comment on passage 2" })).not.toBeInTheDocument();
+  });
   it("retains selection across pages and filters, and hands off one explicitly continuous range", () => {
     const { props } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Select passages" }));

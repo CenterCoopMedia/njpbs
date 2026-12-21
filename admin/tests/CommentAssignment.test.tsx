@@ -214,6 +214,15 @@ describe("assigned comments list", () => {
     expect(load.mock.calls.map((call) => call[1])).toEqual([undefined, "next", "next"]);
   });
 
+  it("shows the transcript passage of a comment", async () => {
+    const row = assigned(1, "video");
+    const passage = { transcriptId: VERSION, index: 4, quote: "We open at nine.", current: false };
+    show(vi.fn().mockResolvedValue({
+      success: true, assigned: [{ ...row, comment: { ...row.comment, passage } }], nextCursor: null,
+    }) as never);
+    expect(await screen.findByLabelText("Transcript passage")).toHaveTextContent("We open at nine.");
+  });
+
   it("explains an empty list", async () => {
     show(vi.fn().mockResolvedValue({ success: true, assigned: [], nextCursor: null }) as never);
     expect(await screen.findByText("No comments are assigned to you")).toBeVisible();

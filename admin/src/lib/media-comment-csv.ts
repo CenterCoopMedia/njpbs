@@ -39,12 +39,15 @@ export function mediaCommentsCsv(comments: readonly MediaComment[]): string {
       "Parent ID",
       "File name",
       "Assigned to",
+      "Transcript passage",
+      "Transcript version",
     ],
   ];
   for (const thread of commentThreads(comments)) {
     for (const comment of [thread.comment, ...thread.replies]) {
       const time = thread.comment.time;
       const file = comment.file;
+      const passage = thread.comment.passage;
       rows.push([
         ...point(time, false),
         ...point(time, true),
@@ -59,6 +62,8 @@ export function mediaCommentsCsv(comments: readonly MediaComment[]): string {
         comment.parentId ?? "",
         file?.name ?? "",
         thread.comment.assignee?.name ?? "",
+        passage?.quote ?? "",
+        passage ? (passage.current ? "Current" : "Earlier") : "",
       ]);
     }
   }

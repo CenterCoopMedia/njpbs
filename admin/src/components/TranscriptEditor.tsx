@@ -28,6 +28,7 @@ import { Button, InlineMessage, Select, TextInput, Textarea } from "./ui/Primiti
 import type { CommentThread } from "../lib/media-comment-threads";
 import type { MediaComment } from "../lib/media-feedback";
 import { transcriptCommentGroups } from "../lib/transcript-playback";
+import { passageQuote, type PickedPassage } from "../lib/media-comment-time";
 import { TranscriptComment } from "./media/TranscriptComment";
 import "./TranscriptEditor.css";
 
@@ -115,6 +116,7 @@ export function TranscriptEditor({
   commentThreads = [],
   commentsIncomplete,
   onOpenComment,
+  onCommentPassage,
   commentsAction,
   loadMoreAction,
   correctionReturnTarget,
@@ -148,6 +150,8 @@ export function TranscriptEditor({
   commentThreads?: readonly CommentThread[];
   commentsIncomplete?: boolean;
   onOpenComment?: (comment: MediaComment) => void;
+  /** Starts a comment on one saved passage. */
+  onCommentPassage?: (passage: PickedPassage) => void;
   commentsAction?: ReactNode;
   loadMoreAction?: ReactNode;
   correctionReturnTarget?: HTMLElement | null;
@@ -322,8 +326,8 @@ export function TranscriptEditor({
   const playingId = playingPosition < 0 ? null : passageId(originals[playingPosition], playingPosition);
   const canFollow = following && !editing && !selecting && !query && !speakerFilter;
   const timedComments = useMemo(
-    () => transcriptCommentGroups(originals, commentThreads, !response.nextCursor),
-    [originals, commentThreads, response.nextCursor],
+    () => transcriptCommentGroups(originals, commentThreads, !response.nextCursor, response.transcript.id),
+    [originals, commentThreads, response.nextCursor, response.transcript.id],
   );
   function pauseFollowing() {
     if (playbackSeconds !== undefined) setFollowing(false);
@@ -837,6 +841,22 @@ export function TranscriptEditor({
                     label: "Passage details",
                     description: `${passageFacts(segment)}${onSelectPassage && clipReason ? ` · ${clipReason}` : ""}`,
                     onSelect: () => setDetailsPassage(id),
+                  },
+                  {
+                    key: "comment",
+                    label: `Comment on passage ${position + 1}`,
+                    // A comment quotes saved words, so it waits until corrections are saved.
+                    hidden:
+                      editing || selecting || !onCommentPassage || !response.transcript.id || !segment.text.trim(),
+                    onSelect: () =>
+                      onCommentPassage?.({
+                        transcriptId: response.transcript.id!,
+                        revision: response.transcript.editRevision ?? 0,
+                        index: segment.index ?? position,
+                        quote: passageQuote(segment.text),
+                        startSeconds: segment.startSeconds,
+                        endSeconds: segment.endSeconds,
+                      }),
                   },
                   {
                     key: "edit",

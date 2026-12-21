@@ -7,6 +7,7 @@ import {
   mutateMediaComment,
   saveMediaReview,
   type MediaComment,
+  type MediaCommentPassageInput,
   type MediaCommentPerson,
   type MediaCommentTimeInput,
   type MediaReview,
@@ -451,6 +452,7 @@ export function useMediaFeedback(
       commentId?: string;
       text?: string;
       time?: MediaCommentTimeInput;
+      passage?: MediaCommentPassageInput;
       parentId?: string;
       mentions?: string[];
       assignee?: string | null;
@@ -464,7 +466,7 @@ export function useMediaFeedback(
     const text = options.text?.trim();
     if ((action === "create" || action === "edit") && !text) return false;
     // A retry reuses the request id only for the same text at the same time in the same thread.
-    const time = JSON.stringify(options.time ?? null);
+    const time = JSON.stringify([options.time ?? null, options.passage ?? null]);
     const thread = JSON.stringify([options.parentId ?? null, options.mentions ?? []]);
     const create =
       action === "create"
@@ -519,6 +521,7 @@ export function useMediaFeedback(
               requestId: create!.requestId,
               text: text!,
               ...(options.time ? { time: options.time } : {}),
+              ...(options.passage ? { passage: options.passage } : {}),
               ...(options.parentId ? { parentId: options.parentId } : {}),
               ...(create!.originalVersion ? { originalVersion: create!.originalVersion } : {}),
               ...mentions,
@@ -646,8 +649,12 @@ export function useMediaFeedback(
     loadMoreComments,
     exportComments,
     commentExport: commentExport.key === key ? commentExport : { key, pending: false, error: "", notice: "" },
-    createComment: (text: string, time?: MediaCommentTimeInput, mentions?: string[]) =>
-      runCommentMutation("create", { text, time, mentions }),
+    createComment: (
+      text: string,
+      time?: MediaCommentTimeInput,
+      mentions?: string[],
+      passage?: MediaCommentPassageInput,
+    ) => runCommentMutation("create", { text, time, mentions, passage }),
     replyToComment: (parentId: string, text: string, mentions?: string[]) =>
       runCommentMutation("create", { text, parentId, mentions }),
     editComment: (commentId: string, text: string, mentions?: string[]) =>

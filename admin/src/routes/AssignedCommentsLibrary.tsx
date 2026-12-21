@@ -37,6 +37,11 @@ function AssignedComment({ row }: { row: AssignedMediaComment }) {
         </Link>
       </h3>
       <p className="assigned-comment-meta">{facts.join(" · ")}</p>
+      {comment.passage ? (
+        <blockquote className="assigned-comment-quote" aria-label="Transcript passage">
+          {comment.passage.quote}
+        </blockquote>
+      ) : null}
       <p className="assigned-comment-text">{comment.text}</p>
       <p className="assigned-comment-meta">
         {comment.authorName} · {commentTime(comment.createdAt)}

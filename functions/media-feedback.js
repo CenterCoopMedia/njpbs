@@ -23,6 +23,7 @@ const { principalFromStoredUserDoc } = require("./lib/principal");
 const { can } = require("./lib/rbac");
 const { parseSourceMediaAsset } = require("./lib/source-media-contract");
 const { requesterName } = require("./lib/video-processing-status");
+const { TRANSCRIPT_JOBS } = require("./lib/video-transcript-job");
 const {
   REVIEWS_COLLECTION: VOICEOVER_REVIEWS_COLLECTION,
   VoiceoverError,
@@ -49,6 +50,7 @@ const {
   parseListMediaCommentsRequest,
   parseMutateMediaCommentRequest,
   parseSaveMediaReviewRequest,
+  passageFields,
   reviewProjection,
   storedMediaComment,
   storedMediaReview,
@@ -337,6 +339,20 @@ function namedIds(comments) {
   ]);
 }
 
+/** The saved version of each transcript that these comments quote. */
+async function transcriptRevisions(firestore, comments) {
+  const ids = [...new Set(comments.flatMap(({ passage }) => (passage ? [passage.transcriptId] : [])))];
+  if (ids.length === 0) return new Map();
+  const snapshots = await firestore.getAll(...ids.map((id) => firestore.collection(TRANSCRIPT_JOBS).doc(id)), {
+    fieldMask: ["editRevision", "phase"],
+  });
+  return new Map(
+    snapshots.flatMap((snapshot) =>
+      snapshot.data()?.phase === "ready" ? [[snapshot.id, snapshot.data().editRevision ?? 0]] : [],
+    ),
+  );
+}
+
 // The staff that can be mentioned: approved active accounts with a usable name. This is the
 // same rule as isApprovedActiveAccount, which the server applies again to each mention.
 async function listMentionStaff(firestore) {
@@ -362,9 +378,16 @@ async function readCommentPage({ firestore, actor, target, request, documentIdFi
   const hasMore = snapshot.docs.length > request.limit;
   const documents = snapshot.docs.slice(0, request.limit);
   const stored = documents.map((document) => storedMediaComment(document.id, request.ref, document.data()));
-  const names = await activeStaffNames(firestore, namedIds(stored));
+  const [names, revisions] = await Promise.all([
+    activeStaffNames(firestore, namedIds(stored)),
+    transcriptRevisions(firestore, stored),
+  ]);
   const comments = documents.map((document, index) =>
-    commentProjection(document.id, stored[index], actor.uid, currentFile(request.ref, asset), { names, moderates }),
+    commentProjection(document.id, stored[index], actor.uid, currentFile(request.ref, asset), {
+      names,
+      moderates,
+      revisions,
+    }),
   );
   return {
     comments,
@@ -407,9 +430,13 @@ async function readAssignedComments({
       return { id: document.id, ref, comment: storedMediaComment(document.id, ref, document.data()) };
     });
     const refs = [...new Map(stored.map(({ ref }) => [canonicalMediaAssetRef(ref), ref])).values()];
-    const [resolved, names] = await Promise.all([
+    const [resolved, names, revisions] = await Promise.all([
       refs.length ? resolveMediaAssets({ firestore, actor, refs, registryFn, authorizeFn }) : [],
       activeStaffNames(firestore, namedIds(stored.map(({ comment }) => comment))),
+      transcriptRevisions(
+        firestore,
+        stored.map(({ comment }) => comment),
+      ),
     ]);
     const items = new Map(
       resolved.flatMap((item) => (item.available ? [[canonicalMediaAssetRef(item.ref), item.summary]] : [])),
@@ -425,7 +452,7 @@ async function readAssignedComments({
         ref,
         itemName: item.name,
         itemKind: ref.backend === "s3" ? "video" : item.kind,
-        comment: commentProjection(id, comment, actor.uid, current, { names }),
+        comment: commentProjection(id, comment, actor.uid, current, { names, revisions }),
       });
     }
     if (!nextCursor) break;
@@ -472,10 +499,16 @@ async function exportMediaComments({ firestore, actor, target, request, document
       );
     }
     const stored = snapshot.docs.map((document) => storedMediaComment(document.id, target.ref, document.data()));
-    const names = await activeStaffNames(firestore, namedIds(stored));
+    const [names, revisions] = await Promise.all([
+      activeStaffNames(firestore, namedIds(stored)),
+      transcriptRevisions(firestore, stored),
+    ]);
     const comments = exportFilteredComments(
       stored.map((comment, index) =>
-        commentProjection(snapshot.docs[index].id, comment, actor.uid, currentFile(target.ref, asset), { names }),
+        commentProjection(snapshot.docs[index].id, comment, actor.uid, currentFile(target.ref, asset), {
+          names,
+          revisions,
+        }),
       ),
       request.export,
     );
@@ -531,14 +564,7 @@ async function verifiedStaffName(firestore, uid) {
 }
 
 function createFingerprint(target, request) {
-  return commentCreateFingerprint(
-    target.ref,
-    request.text,
-    request.time,
-    request.parentId,
-    request.mentions,
-    request.originalVersion,
-  );
+  return commentCreateFingerprint(target.ref, request.text, request);
 }
 
 function newComment(target, actor, authorName, request, timestamp, fileFields) {
@@ -765,11 +791,16 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
         throw new MediaFeedbackValidationError("Reply to the first comment in the thread, not to a reply");
       }
       assertMentionedStaff(mentions, mentionSnapshots);
+      const timed = timedCommentFields(target.ref.backend === "s3" ? asset : null, request.time);
+      const transcript = request.passage
+        ? (await transaction.get(firestore.collection(TRANSCRIPT_JOBS).doc(request.passage.transcriptId))).data()
+        : null;
       const timestamp = nowFn();
       if (!timestampIso(timestamp)) throw new Error("The media comment timestamp is invalid");
       const created = newComment(target, actor, authorName, request, timestamp, {
         ...commentFileFields(target.ref, asset, request.originalVersion),
-        ...timedCommentFields(target.ref.backend === "s3" ? asset : null, request.time),
+        ...timed,
+        ...passageFields(asset, request.passage, transcript),
       });
       transaction.create(reference, created);
       transaction.create(receiptReference, createReceipt(target, actor, request, commentId, timestamp));
@@ -881,8 +912,11 @@ async function mutateMediaComment(options) {
   const { firestore, actor } = options;
   const { commentId, comment, file, moderates } = await commitCommentChange(options);
   if (!comment) return null;
-  const names = await activeStaffNames(firestore, namedIds([comment]));
-  return commentProjection(commentId, comment, actor.uid, file, { names, moderates });
+  const [names, revisions] = await Promise.all([
+    activeStaffNames(firestore, namedIds([comment])),
+    transcriptRevisions(firestore, [comment]),
+  ]);
+  return commentProjection(commentId, comment, actor.uid, file, { names, moderates, revisions });
 }
 
 function expectedError(error) {
