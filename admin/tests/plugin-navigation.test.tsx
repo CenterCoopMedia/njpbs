@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useContext } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NavigationPreferences } from "../src/components/NavigationPreferences";
 import { NAV_DESTINATIONS } from "../src/lib/nav-destinations";
 import { parseNavigationPreferences, resolveNavigation, storedFromResolved } from "../src/lib/navigation-preferences";
 import { PluginMenuContext, pluginNavDestinations } from "../src/lib/plugin-navigation";
@@ -93,6 +94,25 @@ describe("plugin screens in the menu", () => {
     expect(rail().queryByRole("link", { name: "Electricity prices" })).toBeNull();
     fireEvent.click(rail().getByRole("button", { name: "Show Desk tools actions" }));
     expect(rail().getByRole("link", { name: "Second" })).toHaveAttribute("href", "/plugins/desk/two");
+  });
+
+  it("adds a late plugin to an unsaved rail draft and keeps the draft", async () => {
+    const save = vi.fn();
+    const panel = (plugins: unknown[]) => (
+      <NavigationPreferences stored={null} onSave={save} onReset={vi.fn()} eligible={[
+        ...NAV_DESTINATIONS.filter((item) => ["home", "reports", "resources"].includes(item.id)), ...pluginNavDestinations(plugins as never)]} />
+    );
+    const view = render(panel([]));
+    const order = () => within(screen.getByRole("list", { name: "Your rail order" }));
+    fireEvent.click(order().getByRole("button", { name: "Hide: Reports" }));
+    view.rerender(panel([PRICES]));
+    expect(await order().findByText("Electricity prices")).toBeInTheDocument();
+    expect(order().getByRole("button", { name: "Show: Reports" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save rail" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      order: ["home", "resources", "reports", "plugin:prices"], hidden: ["reports"] })));
+    view.rerender(panel([]));
+    await waitFor(() => expect(order().queryByText("Electricity prices")).toBeNull());
   });
 
   it("keeps a plugin's saved place while the plugin is off", () => {
