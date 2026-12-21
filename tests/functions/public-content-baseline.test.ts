@@ -20,7 +20,7 @@ import { createHomeEditorialCatalog } from "../../site/src/lib/home-editorial-ca
 const target = publicationTarget("production"), rendererSha = "a".repeat(40);
 const sha = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const sources = retainedHomeSources(rendererSha);
-const contents = { "index.html": "<!doctype html><html>Verified Home baseline</html>",
+const contents = { "api/v1/content.json": '{"pages":[{"page":1}]}', "api/v1/content/1.json": '{"items":[]}', "api/v1/feeds.json": '{"feeds":[]}', "index.html": "<!doctype html><html>Verified Home baseline</html>",
   "wiki/index.html": "<!doctype html><html>Curated public wiki</html>",
   "_home-sources.json": JSON.stringify(sources), "_content-status.json": '{"schemaVersion":1}',
   "_schedule-sources.json": '{"syntheticSchedule":true}', "posts/fixture/index.html": "<html>Public Post fixture</html>",
@@ -107,6 +107,12 @@ it("prepares without a storage write, seeds once and serves cold content with co
   const home = await read(new Request(target.origin + "/_home-sources.json"));
   expect(readHomeSourceSnapshot(await home.json(), input.plan.baseline.publication)).toEqual(input.homeSources);
   expect(home.headers.get("access-control-allow-origin")).toBe("https://admin.njpbs.org");
+  // Boardwalk reads the content files for plugin screens. The other feeds stay closed to it.
+  for (const [route, allowed] of [["/api/v1/content.json", "https://admin.njpbs.org"], ["/api/v1/content/1.json", "https://admin.njpbs.org"], ["/api/v1/feeds.json", null]] as const) {
+    const feed = await read(new Request(target.origin + route));
+    expect(feed.status).toBe(200);
+    expect(feed.headers.get("access-control-allow-origin")).toBe(allowed);
+  }
   const head = await read(new Request(target.origin + "/wiki/", { method: "HEAD" }));
   expect(await head.text()).toBe("");
   expect(head.headers.get("content-length")).toBe(String(Buffer.byteLength(contents["wiki/index.html"])));

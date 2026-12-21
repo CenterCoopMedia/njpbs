@@ -103,7 +103,11 @@ function sealedFileResponse(
     "content-length": String(file.bytes),
     "x-njpbs-asset-storage": "r2-baseline",
   });
-  if (["/_home-sources.json", "/_content-status.json", "/_schedule-sources.json"].includes(path)) {
+  if (
+    ["/_home-sources.json", "/_content-status.json", "/_schedule-sources.json"].includes(path) ||
+    // A plugin screen's content.list reads these through Boardwalk's page (#1180).
+    /^\/api\/v1\/content(?:\/\d+)?\.json$/.test(path)
+  ) {
     headers.set(
       "access-control-allow-origin",
       target.environment === "production" ? "https://admin.njpbs.org" : "https://dev-admin.example.org",

@@ -27,6 +27,13 @@
   Access-Control-Allow-Origin: https://admin.njpbs.org
   Cache-Control: no-store
 
+# Boardwalk's page reads these for a plugin screen's content.list call.
+/api/v1/content.json
+  Access-Control-Allow-Origin: https://admin.njpbs.org
+
+/api/v1/content/*
+  Access-Control-Allow-Origin: https://admin.njpbs.org
+
 # A Post URL can change from missing to published, or back, in one generation.
 # Apply this to the requested path, including the shared 404.html fallback.
 /posts/*
