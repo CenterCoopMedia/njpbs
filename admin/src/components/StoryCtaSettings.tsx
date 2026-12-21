@@ -160,7 +160,7 @@ body { background: var(--color-surface-page); color: var(--color-text-on-surface
 .story-cta-sample__header { margin-block-end: 2rem; }
 .story-cta-sample__header h1 { margin: 0 0 .5rem; font-size: clamp(1.75rem, 4vw, 3rem); }
 .story-cta-sample__header p { margin: 0; color: var(--color-text-muted); }
-.story-cta-sample__body { display: grid; gap: clamp(1.25rem, 3vw, 2.4rem); --post-prose-width: 100%; }
+.story-cta-sample__body { display: grid; gap: clamp(1.25rem, 3vw, 2.4rem); }
 .story-cta-sample__body > .cms-block { min-width: 0; line-height: 1.7; }
 .story-cta-sample__body > .cms-block > :first-child { margin-block-start: 0; }
 .story-cta-sample__body > .cms-block > :last-child { margin-block-end: 0; }

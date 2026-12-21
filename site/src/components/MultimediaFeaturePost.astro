@@ -228,6 +228,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
 
   .multimedia-feature__body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: clamp(2rem, 5vw, 4.5rem);
     margin: 0;
     color: var(--color-text-soft);
@@ -240,19 +241,6 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     max-width: none;
     margin-inline: 0;
     color: inherit;
-  }
-
-  .multimedia-feature__body
-    > :is(
-      .cms-block--image,
-      .cms-block--image_gallery,
-      .cms-block--embed,
-      .cms-block--cta_row,
-      .cms-block--topic_shelf
-    ) {
-    width: min(92rem, calc(100vw - 2rem));
-    margin-left: 50%;
-    transform: translateX(-50%);
   }
 
   .multimedia-feature__body :is(p, ul, ol, blockquote) {
