@@ -6,6 +6,7 @@ import { HttpError } from "../src/lib/functions";
 import { MediaCollectionsLibrary } from "../src/routes/MediaCollectionsLibrary";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { noteCollectionAddition } from "../src/lib/upload-collections";
+import { resetUploadBatches } from "../src/lib/upload-batch-store";
 import { resolveCollectionAssetOverrides } from "../src/routes/MediaCollectionItems";
 import type { MediaAssetSummary } from "../src/lib/functions";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
@@ -1102,6 +1103,8 @@ describe("uploads that finish while the collection is open", () => {
 
       mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false,
         collection: { ...detail(2).collection, name: "Election package", parentId: id("4") } });
+      mocks.listItems.mockResolvedValue({ ...nestedDetail(),
+        path: [{ id: id("6"), name: "Past years" }, { id: id("4"), name: "Archive" }] });
       const move = within(dialog).getByRole("button", { name: "Move here" });
       fireEvent.click(move);
       fireEvent.click(move);
@@ -1111,8 +1114,10 @@ describe("uploads that finish while the collection is open", () => {
       const path = screen.getByRole("navigation", { name: "Collection path" });
       expect(within(path).getByRole("button", { name: "Archive" })).toBeVisible();
       expect(within(path).queryByRole("button", { name: "Elections" })).toBeNull();
+      // Another person moved the destination while the dialog was open: the server's path shows it.
+      expect(within(path).getByRole("button", { name: "Past years" })).toBeVisible();
       expect(screen.getByLabelText("Name")).toHaveValue("Unsaved name");
-      expect(mocks.listItems).toHaveBeenCalledTimes(1);
+      expect(mocks.listItems).toHaveBeenLastCalledWith("token-a", { collectionId, limit: 1 });
     });
 
     it("moves a file from the second page, adding it before removing it", async () => {
@@ -1150,6 +1155,27 @@ describe("uploads that finish while the collection is open", () => {
       expect(screen.getByText("Shore")).toBeVisible();
       expect(screen.getAllByText("1 item moved to Archive.").length).toBeGreaterThan(0);
       expect(mocks.listItems).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops a file move when the signed-in account changes before the retry", async () => {
+      serveLevels({ null: [folder("4", "Archive")] });
+      mocks.listItems.mockResolvedValue({ ...detail(), items: [record("pier", "Pier")] });
+      // The account changes while the add waits, and the add then meets a membership conflict.
+      mocks.setItems.mockImplementationOnce(async () => {
+        resetUploadBatches();
+        throw new HttpError(409, "This collection changed", {
+          code: "media_collection_conflict", collection: { membershipVersion: 9 },
+        });
+      });
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select Pier" }));
+      fireEvent.click(within(screen.getByRole("group", { name: "Collection selection" }))
+        .getByRole("button", { name: "Move to collection" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move item to collection" });
+      fireEvent.click(await within(dialog).findByRole("button", { name: /^Archive/ }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move here" }));
+      expect(await within(dialog).findByText("Sign in again to move these files.")).toBeVisible();
+      expect(mocks.setItems).toHaveBeenCalledTimes(1);
     });
 
     it("leaves the file where it is when the destination refuses it", async () => {

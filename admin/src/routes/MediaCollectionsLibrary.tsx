@@ -48,7 +48,12 @@ import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import { DropOverlay } from "../components/media/DropOverlay";
 import { canUploadMedia } from "../lib/access";
-import { addRefsToCollection, collectionAdditions, subscribeCollectionAdditions } from "../lib/upload-collections";
+import {
+  addRefsToCollection,
+  collectionAdditions,
+  sessionTokenGetter,
+  subscribeCollectionAdditions,
+} from "../lib/upload-collections";
 import { routeChosenFiles } from "../lib/upload-router";
 import { MediaCollectionItems } from "./MediaCollectionItems";
 import { MediaCollectionCards } from "./MediaCollectionCards";
@@ -783,6 +788,12 @@ export function MediaCollectionsLibrary({
         parentId,
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
+      // Someone else may have moved the destination while the dialog was open, so the server
+      // answers where the collection is now. The dialog's path stands in when that read fails.
+      const current = await listMediaCollectionItems(token, { collectionId: collection.id, limit: 1 }).catch(
+        () => undefined,
+      );
+      if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       moveOperation.current = undefined;
       // The page stays as it is, with any unsaved details, and only its place changes.
       editBaseline.current = { collectionId: result.collection.id, version: result.collection.version };
@@ -793,7 +804,7 @@ export function MediaCollectionsLibrary({
               page: {
                 ...previous.page,
                 collection: result.collection,
-                path: path.map(({ id, name }) => ({ id, name })),
+                path: current?.path ?? path.map(({ id, name }) => ({ id, name })),
               },
             }
           : previous,
@@ -825,11 +836,12 @@ export function MediaCollectionsLibrary({
     const account = accountGeneration.current;
     const view = viewIdentity.current;
     const isCurrent = () => accountGeneration.current === account && viewIdentity.current === view;
+    const getSessionToken = sessionTokenGetter(getIdToken, "Sign in again to move these files.");
     setItemsMoving(true);
     try {
-      await addRefsToCollection(getIdToken, destination.id, refs, destination.membershipVersion);
+      await addRefsToCollection(getSessionToken, destination.id, refs, destination.membershipVersion);
       if (!isCurrent()) return null;
-      return (await removeItems(refs, destination.name))
+      return (await removeItems(refs, destination.name, getSessionToken))
         ? null
         : `The files are in ${destination.name} and still in this collection. Try again to finish the move.`;
     } catch (error) {
@@ -839,7 +851,11 @@ export function MediaCollectionsLibrary({
     }
   }
 
-  async function removeItems(refs: readonly MediaCollectionItemRef[], movedTo?: string): Promise<boolean> {
+  async function removeItems(
+    refs: readonly MediaCollectionItemRef[],
+    movedTo?: string,
+    getToken = getIdToken,
+  ): Promise<boolean> {
     if (!collection || removePending || collection.lifecycle !== "active" || refs.length < 1 || refs.length > 30)
       return false;
     const key = JSON.stringify(refs);
@@ -855,7 +871,7 @@ export function MediaCollectionsLibrary({
     setRemovePending(key);
     setRemoveError("");
     try {
-      const token = await getIdToken();
+      const token = await getToken();
       if (accountGeneration.current !== account || viewIdentity.current !== view) return false;
       const result = await setMediaCollectionItems(token, {
         collectionId: collection.id,
