@@ -1,4 +1,4 @@
-import { postFunction, type MediaAssetSummary } from "./functions";
+import { HttpError, postFunction, type MediaAssetSummary } from "./functions";
 import type { MediaAssetRef } from "./media-identity";
 import type { SourceMediaAssetSummary } from "./source-media";
 
@@ -58,9 +58,43 @@ export interface MediaCollectionSummary {
   canEdit: boolean;
   access?: MediaCollectionPermission;
   shared?: true;
+  /** The collection this one is inside, or null at the top level. Absent when a colleague shared it with you. */
+  parentId?: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  /** Only the owner of a private collection receives its count. */
   itemCount?: number;
+}
+
+/** The server refuses a deeper collection. The top level counts as one. */
+export const MAX_COLLECTION_DEPTH = 5;
+
+/** Moving a collection or making one inside it changes its owner's tree, so a sharing grant does not allow it. */
+export function canArrangeCollection(collection: MediaCollectionSummary): boolean {
+  return (
+    collection.canEdit &&
+    collection.lifecycle === "active" &&
+    (collection.scope === "all_staff" || collection.itemCount !== undefined)
+  );
+}
+
+/** Tells apart collections with the same name in a list that mixes levels. */
+export function collectionPlaceLabel(
+  collection: MediaCollectionSummary,
+  records: readonly MediaCollectionSummary[],
+): string | null {
+  if (!collection.parentId) return null;
+  const parent = records.find((record) => record.id === collection.parentId);
+  return parent ? `Inside ${parent.name}` : "Inside another collection";
+}
+
+/** True when someone else changed the collection first. A refusal with its own code explains itself. */
+export function isCollectionConflict(error: unknown): boolean {
+  return (
+    error instanceof HttpError &&
+    error.status === 409 &&
+    (error.data.code === undefined || error.data.code === "media_collection_conflict")
+  );
 }
 
 export type MediaCollectionItem =
@@ -100,6 +134,8 @@ export interface MediaCollectionPage {
 export interface MediaCollectionItemPage {
   success: true;
   collection: MediaCollectionSummary;
+  /** The collections above this one that the account can open, top level first. First page only. */
+  path?: { id: string; name: string }[];
   items: MediaCollectionItem[];
   subclips?: MediaCollectionSubclip[];
   nextCursor: string | null;
@@ -114,6 +150,14 @@ export type MediaCollectionMutation =
       name: string;
       description?: string;
       color?: MediaCollectionColor;
+      parentId?: string;
+    }
+  | {
+      action: "move";
+      requestId: string;
+      collectionId: string;
+      baseVersion: number;
+      parentId: string | null;
     }
   | {
       action: "update";
@@ -135,12 +179,12 @@ export type MediaCollectionMutation =
 export function listMediaCollections(
   token: string | null,
   query: {
-    scope: MediaCollectionScope;
     lifecycle: MediaCollectionLifecycle;
     cursor?: string;
     limit?: number;
     pinnedIds?: string[];
-  },
+    /** Leave parentId out for every level, or send null for the top level. */
+  } & ({ scope: MediaCollectionScope; parentId?: null } | { scope?: undefined; parentId: string }),
 ) {
   return postFunction<MediaCollectionPage>("cmsListMediaCollections", token, query);
 }

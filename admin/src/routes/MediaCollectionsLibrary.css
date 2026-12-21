@@ -161,6 +161,12 @@
   flex-wrap: wrap;
 }
 
+/* The shared intro rule stacks each side in a grid. The actions stay in one row. */
+.surface-intro > .media-collection-heading-actions {
+  display: flex;
+  align-items: center;
+}
+
 .media-collection-detail-title {
   min-width: 0;
   display: flex;
@@ -260,10 +266,22 @@
   overflow-wrap: anywhere;
 }
 
-.media-collection-back {
-  justify-self: start;
+.media-collection-path,
+.media-collection-path > span {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
+.media-collection-path .button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.media-collection-inside,
 .media-collection-items {
   display: grid;
   gap: var(--cms-space-4);

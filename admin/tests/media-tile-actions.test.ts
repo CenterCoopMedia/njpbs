@@ -95,11 +95,12 @@ describe("media tile actions", () => {
     expect(actions.map(action => action.id)).not.toContain("open");
   });
 
-  it("gives available collection items open, Quick Look, removal and selection only", () => {
+  it("gives available collection items open, Quick Look, move, removal and selection only", () => {
     expect(mediaCollectionTileActions({ available: true, selected: false, video: false }))
       .toMatchObject([
         { id: "open", label: "Open", hidden: false },
         { id: "quick-look", label: "Quick Look", hidden: false },
+        { id: "move-collection", label: "Move to collection…", hidden: false },
         { id: "remove-collection", label: "Remove from collection", hidden: false },
         { id: "select", label: "Select", hidden: false },
       ]);
@@ -107,6 +108,7 @@ describe("media tile actions", () => {
     expect(videoActions).toMatchObject([
       { id: "open", label: "Open" },
       { id: "quick-look" },
+      { id: "move-collection" },
       { id: "remove-collection" },
       { id: "select", label: "Deselect" },
     ]);
@@ -223,23 +225,26 @@ describe("media tile actions", () => {
     expect(mediaBarActions(empty).map(action => action.id)).toEqual(["clear-selection"]);
   });
 
-  it("offers one bounded collection removal and clear action without add or delete", () => {
-    const bounded = mediaCollectionSelectionActions(30);
+  it("offers bounded collection move and removal and a clear action without add or delete", () => {
+    const bounded = mediaCollectionSelectionActions(30, true);
+    expect(mediaCollectionSelectionActions(2, false).find(action => action.id === "move-collection")).toMatchObject({
+      hidden: true, disabledReason: "Unavailable items cannot be moved. Remove them instead.",
+    });
     expect(bounded.filter(action => !action.hidden).map(action => action.id)).toEqual([
-      "remove-collection", "clear-selection",
+      "move-collection", "remove-collection", "clear-selection",
     ]);
     expect(bounded.map(action => action.id)).not.toContain("collect");
     expect(bounded.map(action => action.id)).not.toContain("delete");
 
-    const over = mediaCollectionSelectionActions(31);
+    const over = mediaCollectionSelectionActions(31, true);
     expect(over.find(action => action.id === "remove-collection")).toMatchObject({
       hidden: true,
       disabledReason: "Select no more than 30 items for one collection change.",
     });
     expect(mediaBarActions(over).map(action => action.id)).toEqual([
-      "remove-collection", "clear-selection",
+      "move-collection", "remove-collection", "clear-selection",
     ]);
-    expect(mediaBarActions(mediaCollectionSelectionActions(0)).map(action => action.id))
+    expect(mediaBarActions(mediaCollectionSelectionActions(0, true)).map(action => action.id))
       .toEqual(["clear-selection"]);
   });
 

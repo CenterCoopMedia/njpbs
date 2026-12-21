@@ -4,8 +4,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import { useBeforeUnload, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { CollectionColorField } from "../components/CollectionColorField";
-import { useControlPresentation } from "../context/ControlPresentationContext";
-import { Tooltip } from "../components/ui/Tooltip";
 import { Icon } from "../components/ui/Icon";
 import {
   AsyncActionButton,
@@ -24,7 +22,10 @@ import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { HttpError, type MediaCategoryDefinition } from "../lib/functions";
 import {
+  MAX_COLLECTION_DEPTH,
+  canArrangeCollection,
   confirmedCollectionChangedRefs,
+  isCollectionConflict,
   listMediaCollectionItems,
   listMediaCollections,
   mutateMediaCollection,
@@ -47,9 +48,11 @@ import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import { DropOverlay } from "../components/media/DropOverlay";
 import { canUploadMedia } from "../lib/access";
-import { collectionAdditions, subscribeCollectionAdditions } from "../lib/upload-collections";
+import { addRefsToCollection, collectionAdditions, subscribeCollectionAdditions } from "../lib/upload-collections";
 import { routeChosenFiles } from "../lib/upload-router";
 import { MediaCollectionItems } from "./MediaCollectionItems";
+import { MediaCollectionCards } from "./MediaCollectionCards";
+import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
 import { mediaFullViewerKey } from "../components/media/MediaFullViewer";
 import "./MediaCollectionsLibrary.css";
 
@@ -57,6 +60,17 @@ type CollectionListState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; records: MediaCollectionSummary[]; cursors: Record<MediaCollectionScope, string | null> };
+
+/** The collections inside the open one. They load with its items, so the page appears once. */
+type InsideState = {
+  loaded: boolean;
+  pending: boolean;
+  records: MediaCollectionSummary[];
+  cursor: string | null;
+  error: string;
+};
+
+const emptyInside: InsideState = { loaded: false, pending: true, records: [], cursor: null, error: "" };
 
 type DetailState =
   | { status: "loading" }
@@ -66,6 +80,7 @@ type DetailState =
 function joinItemPages(page: MediaCollectionItemPage, next: MediaCollectionItemPage): MediaCollectionItemPage {
   return {
     ...next,
+    path: page.path,
     items: [...page.items, ...next.items],
     subclips: [...(page.subclips ?? []), ...(next.subclips ?? [])],
   };
@@ -94,48 +109,28 @@ function newRequestId(): string {
   return globalThis.crypto.randomUUID().replaceAll("-", "");
 }
 
-function isConflict(error: unknown): boolean {
-  return error instanceof HttpError && error.status === 409;
-}
-
 function collectionFailureMessage(error: unknown, fallback: string): string {
-  if (error instanceof HttpError && (error.status === 401 || error.status === 403)) {
+  // A refusal with its own code says what to do. The others mean the account lost access.
+  if (error instanceof HttpError && (error.status === 401 || error.status === 403) && !error.data.code) {
     return "Your collection access changed. Reload the page, then sign in again if needed.";
   }
   return error instanceof Error ? error.message : fallback;
 }
 
-function itemCountLabel(count: number): string {
-  return `${count} ${count === 1 ? "item" : "items"}`;
+/** Pinned collections first, in pin order, then by name. */
+function inPinOrder(records: readonly MediaCollectionSummary[], pinIds: readonly string[]): MediaCollectionSummary[] {
+  return [...records].sort((left, right) => {
+    const leftPin = pinIds.indexOf(left.id);
+    const rightPin = pinIds.indexOf(right.id);
+    if (leftPin >= 0 && rightPin >= 0) return leftPin - rightPin;
+    if (leftPin >= 0) return -1;
+    if (rightPin >= 0) return 1;
+    return left.name.localeCompare(right.name);
+  });
 }
 
-function CollectionPin({
-  name,
-  pinned,
-  disabled,
-  onClick,
-}: {
-  name: string;
-  pinned: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  const presentation = useControlPresentation();
-  const label = `${pinned ? "Unpin" : "Pin"} ${name}`;
-  const button = (
-    <Button
-      className="media-collection-card-pin"
-      data-presentation={presentation}
-      variant="ghost"
-      aria-pressed={pinned}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {presentation === "text" ? pinned ? "Unpin" : "Pin" : <Icon name="pin" />}
-    </Button>
-  );
-  return disabled || presentation === "text" ? button : <Tooltip content={label}>{button}</Tooltip>;
+function itemCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "item" : "items"}`;
 }
 
 export function MediaCollectionsLibrary({
@@ -198,6 +193,14 @@ export function MediaCollectionsLibrary({
   const [detailState, setDetailState] = useState<DetailState>({ status: "loading" });
   const [detailLoadingMore, setDetailLoadingMore] = useState(false);
   const [detailMoreError, setDetailMoreError] = useState("");
+  const [inside, setInside] = useState<InsideState>(emptyInside);
+  const insideGeneration = useRef(0);
+  const insideHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [movePending, setMovePending] = useState(false);
+  const [moveError, setMoveError] = useState("");
+  const moveOperation = useRef<{ key: string; requestId: string }>();
+  const [itemsMoving, setItemsMoving] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createScope, setCreateScope] = useState<MediaCollectionScope>("private");
   const [createName, setCreateName] = useState("");
@@ -258,7 +261,14 @@ export function MediaCollectionsLibrary({
       openedRef &&
       detail?.items.some((item) => item.available && mediaFullViewerKey(item.ref) === mediaFullViewerKey(openedRef)),
     );
-  const mutationPending = createPending || editPending || archivePending || Boolean(removePending) || viewerSaving;
+  const mutationPending =
+    createPending ||
+    editPending ||
+    archivePending ||
+    movePending ||
+    itemsMoving ||
+    Boolean(removePending) ||
+    viewerSaving;
   const createDirty =
     createOpen &&
     (Boolean(createName) || Boolean(createDescription) || createScope !== "private" || createColor !== "slate");
@@ -350,6 +360,12 @@ export function MediaCollectionsLibrary({
     editOperation.current = undefined;
     archiveOperation.current = undefined;
     removeOperation.current = undefined;
+    moveOperation.current = undefined;
+    setMoveOpen(false);
+    setMovePending(false);
+    setMoveError("");
+    setItemsMoving(false);
+    setCreateError("");
     setEditPending(false);
     setArchivePending(false);
     setRemovePending("");
@@ -365,6 +381,9 @@ export function MediaCollectionsLibrary({
     setDetailLoadingMore(false);
   }, [collectionId, userId]);
 
+  // Active collections open one level at a time. An archived one can sit inside an active
+  // collection, so the archived list shows every level.
+  const topLevelOnly = lifecycle === "active" ? { parentId: null } : {};
   useEffect(() => {
     if (collectionId || !pinsReady) return;
     const current = ++generation.current;
@@ -376,6 +395,7 @@ export function MediaCollectionsLibrary({
         const result = await listMediaCollections(await getIdToken(), {
           scope,
           lifecycle,
+          ...topLevelOnly,
           limit: 30,
           // One request can resolve personal pins across both scopes.
           ...(scope === "private" && pinnedIds.length > 0 && { pinnedIds }),
@@ -421,6 +441,35 @@ export function MediaCollectionsLibrary({
       generation.current++;
     };
   }, [collectionId, detailAttempt, getIdToken, userId]);
+
+  async function loadInside(id: string, cursor: string | undefined) {
+    const current = insideGeneration.current;
+    setInside((previous) => ({ ...previous, pending: true }));
+    try {
+      const result = await listMediaCollections(await getIdToken(), { parentId: id, lifecycle, cursor, limit: 30 });
+      if (insideGeneration.current !== current) return;
+      setInside((previous) => ({
+        loaded: true,
+        pending: false,
+        records: cursor ? [...previous.records, ...result.collections] : result.collections,
+        cursor: result.nextCursor,
+        error: "",
+      }));
+    } catch (error) {
+      if (insideGeneration.current !== current) return;
+      const message = collectionFailureMessage(error, "The collections inside this one could not be loaded.");
+      setInside((previous) => ({ ...previous, loaded: true, pending: false, error: message }));
+    }
+  }
+
+  useEffect(() => {
+    setInside(emptyInside);
+    if (!collectionId || !/^[a-f0-9]{64}$/.test(collectionId)) return;
+    void loadInside(collectionId, undefined);
+    return () => {
+      insideGeneration.current++;
+    };
+  }, [collectionId, detailAttempt, getIdToken, lifecycle, userId]);
 
   // Uploads that finish while this page is open show here without a reload.
   const additions = useSyncExternalStore(subscribeCollectionAdditions, () =>
@@ -544,7 +593,10 @@ export function MediaCollectionsLibrary({
     const name = createName.trim();
     const description = createDescription.trim();
     if (!name || createPending) return;
-    const fingerprint = JSON.stringify([createScope, name, description, createColor]);
+    const parent = collectionId ? collection : undefined;
+    if (collectionId && !parent) return;
+    const scope = parent?.scope ?? createScope;
+    const fingerprint = JSON.stringify([parent?.id, scope, name, description, createColor]);
     const operation =
       createOperation.current?.fingerprint === fingerprint
         ? createOperation.current
@@ -560,10 +612,11 @@ export function MediaCollectionsLibrary({
       const result = await mutateMediaCollection(token, {
         action: "create",
         requestId: operation.requestId,
-        scope: createScope,
+        scope,
         name,
         description,
         color: createColor,
+        ...(parent ? { parentId: parent.id } : {}),
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       createOperation.current = undefined;
@@ -574,6 +627,13 @@ export function MediaCollectionsLibrary({
       setCreateColor("slate");
       if (blockerRef.current.state === "blocked") {
         if (!extraExitRef.current && !videoActiveRef.current) blockerRef.current.proceed();
+      } else if (parent) {
+        setInside((previous) => ({
+          ...previous,
+          records: [...previous.records.filter((item) => item.id !== result.collection.id), result.collection],
+        }));
+        notice.show(`${result.collection.name} created in ${parent.name}.`);
+        requestAnimationFrame(() => insideHeadingRef.current?.focus());
       } else {
         internalNavigation.current = true;
         navigate(mediaCollectionsPath(result.collection.id));
@@ -635,7 +695,7 @@ export function MediaCollectionsLibrary({
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
-      if (isConflict(error)) {
+      if (isCollectionConflict(error)) {
         editOperation.current = undefined;
         setEditError("This collection changed. Current details were reloaded; review them before saving again.");
         refreshDetail();
@@ -680,12 +740,12 @@ export function MediaCollectionsLibrary({
         blockerRef.current.proceed();
       else if (blockerRef.current.state !== "blocked") {
         internalNavigation.current = true;
-        navigate(mediaCollectionsPath());
+        navigate(mediaCollectionsPath(detail?.path?.at(-1)?.id));
       }
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
-      if (isConflict(error)) {
+      if (isCollectionConflict(error)) {
         archiveOperation.current = undefined;
         setArchiveError("This collection changed. Reload it before trying again.");
         refreshDetail();
@@ -697,7 +757,90 @@ export function MediaCollectionsLibrary({
     }
   }
 
-  async function removeItems(refs: readonly MediaCollectionItemRef[]): Promise<boolean> {
+  async function moveCollection(destination: MediaCollectionSummary | null, path: MediaCollectionSummary[]) {
+    if (!collection || movePending) return;
+    const parentId = destination?.id ?? null;
+    const key = JSON.stringify([collection.id, collection.version, parentId]);
+    const operation = moveOperation.current?.key === key ? moveOperation.current : { key, requestId: newRequestId() };
+    moveOperation.current = operation;
+    const account = accountGeneration.current;
+    const view = viewIdentity.current;
+    setMovePending(true);
+    setMoveError("");
+    try {
+      const token = await getIdToken();
+      if (accountGeneration.current !== account || viewIdentity.current !== view) return;
+      const result = await mutateMediaCollection(token, {
+        action: "move",
+        requestId: operation.requestId,
+        collectionId: collection.id,
+        baseVersion: collection.version,
+        parentId,
+      });
+      if (accountGeneration.current !== account || viewIdentity.current !== view) return;
+      moveOperation.current = undefined;
+      // The page stays as it is, with any unsaved details, and only its place changes.
+      editBaseline.current = { collectionId: result.collection.id, version: result.collection.version };
+      setDetailState((previous) =>
+        previous.status === "ready"
+          ? {
+              ...previous,
+              page: {
+                ...previous.page,
+                collection: result.collection,
+                path: path.map(({ id, name }) => ({ id, name })),
+              },
+            }
+          : previous,
+      );
+      setMoveOpen(false);
+      notice.show(`${result.collection.name} moved to ${destination?.name ?? "the top level"}.`);
+      if (
+        blockerRef.current.state === "blocked" &&
+        !editDirtyRef.current &&
+        !extraExitRef.current &&
+        !videoActiveRef.current
+      )
+        blockerRef.current.proceed();
+    } catch (error) {
+      if (accountGeneration.current !== account || viewIdentity.current !== view) return;
+      if (blockerRef.current.state === "blocked") blockerRef.current.reset();
+      if (isCollectionConflict(error)) {
+        moveOperation.current = undefined;
+        setMoveError("This collection changed. Current details were reloaded; try the move again.");
+        refreshDetail();
+      } else {
+        setMoveError(collectionFailureMessage(error, "The collection could not be moved. Try again."));
+      }
+    } finally {
+      if (accountGeneration.current === account && viewIdentity.current === view) setMovePending(false);
+    }
+  }
+
+  // The items join the destination before they leave this collection, so an interrupted move
+  // leaves them in both and never in neither. A repeat finishes it.
+  async function moveItems(
+    refs: readonly MediaCollectionItemRef[],
+    destination: MediaCollectionSummary,
+  ): Promise<string | null> {
+    const account = accountGeneration.current;
+    const view = viewIdentity.current;
+    const isCurrent = () => accountGeneration.current === account && viewIdentity.current === view;
+    setItemsMoving(true);
+    try {
+      await addRefsToCollection(getIdToken, destination.id, refs, destination.membershipVersion);
+      if (!isCurrent()) return null;
+      return (await removeItems(refs, destination.name))
+        ? null
+        : `The files are in ${destination.name} and still in this collection. Try again to finish the move.`;
+    } catch (error) {
+      return collectionFailureMessage(error, "The files could not be moved. Try again.");
+    } finally {
+      if (isCurrent()) setItemsMoving(false);
+    }
+  }
+
+  async function removeItems(refs: readonly MediaCollectionItemRef[], movedTo?: string): Promise<boolean> {
     if (!collection || removePending || collection.lifecycle !== "active" || refs.length < 1 || refs.length > 30)
       return false;
     const key = JSON.stringify(refs);
@@ -754,7 +897,9 @@ export function MediaCollectionsLibrary({
               },
             },
       );
-      if (changedRefs) {
+      if (movedTo) {
+        notice.show(`${itemCountLabel(refs.length)} moved to ${movedTo}.`);
+      } else if (changedRefs) {
         const changedKeys = new Set(changedRefs.map(mediaCollectionRefKey));
         const removedItems = previousItems.filter((item) => changedKeys.has(mediaCollectionRefKey(item.ref)));
         if (removedItems.length === changedRefs.length) {
@@ -908,7 +1053,7 @@ export function MediaCollectionsLibrary({
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return false;
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
-      if (isConflict(error)) {
+      if (isCollectionConflict(error)) {
         removeOperation.current = undefined;
         setRemoveError(
           "Collection items changed. The current collection was reloaded; review your selection and try again.",
@@ -961,7 +1106,13 @@ export function MediaCollectionsLibrary({
     setListLoadingScope(scope);
     setListMoreError("");
     try {
-      const result = await listMediaCollections(await getIdToken(), { scope, lifecycle, cursor, limit: 30 });
+      const result = await listMediaCollections(await getIdToken(), {
+        scope,
+        lifecycle,
+        ...topLevelOnly,
+        cursor,
+        limit: 30,
+      });
       if (generation.current !== current || listMoreGeneration.current !== paging) return;
       setListState((previous) =>
         previous.status !== "ready"
@@ -991,7 +1142,110 @@ export function MediaCollectionsLibrary({
     </InlineMessage>
   ) : null;
 
+  const createForm = (
+    <form className="media-collection-create" onSubmit={createCollection}>
+      {collectionId ? <h4>New collection inside {collection?.name}</h4> : <h3>New collection</h3>}
+      <label>
+        Name
+        <TextInput
+          autoFocus
+          required
+          maxLength={120}
+          value={createName}
+          disabled={createPending}
+          onChange={(event) => {
+            setCreateName(event.target.value);
+            changeCreateIntent();
+          }}
+        />
+      </label>
+      {collectionId ? (
+        <p>
+          {collection?.scope === "all_staff"
+            ? "All active staff can see and organize it, like this collection."
+            : "Only you can see it until you share it."}
+        </p>
+      ) : (
+        <>
+          <label>
+            Who can see and organize it?
+            <Select
+              value={createScope}
+              disabled={createPending}
+              onChange={(event) => {
+                setCreateScope(event.target.value as MediaCollectionScope);
+                changeCreateIntent();
+              }}
+            >
+              <option value="private">Only me</option>
+              <option value="all_staff">All active staff</option>
+            </Select>
+          </label>
+          <p>
+            {createScope === "private"
+              ? "Only you can see this collection. Each file keeps its existing access."
+              : "All active staff can see and organize this collection. Each file still requires its own access."}
+          </p>
+        </>
+      )}
+      <label>
+        Description <span>(optional)</span>
+        <Textarea
+          rows={3}
+          maxLength={500}
+          value={createDescription}
+          disabled={createPending}
+          onChange={(event) => {
+            setCreateDescription(event.target.value);
+            changeCreateIntent();
+          }}
+        />
+      </label>
+      <CollectionColorField
+        value={createColor}
+        disabled={createPending}
+        onChange={(color) => {
+          setCreateColor(color);
+          changeCreateIntent();
+        }}
+      />
+      {createError ? (
+        <InlineMessage tone="error" title="Collection was not created">
+          {createError}
+        </InlineMessage>
+      ) : null}
+      <div className="button-row">
+        <AsyncActionButton
+          type="submit"
+          variant="primary"
+          label="Create collection"
+          pending={createPending}
+          pendingLabel="Creating"
+          disabled={!createName.trim()}
+        />
+        <Button
+          disabled={createPending}
+          onClick={() => {
+            setCreateOpen(false);
+            setCreateError("");
+            createOperation.current = undefined;
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+
+  const listSearch = encodeCollectionsMediaLocation(lifecycle, scopeFilter, null).toString();
+  function openCollection({ id }: { id: string }) {
+    navigate({ pathname: mediaCollectionsPath(id), search: listSearch });
+  }
+
   if (collectionId) {
+    const canArrange = Boolean(collection && canArrangeCollection(collection));
+    // The path is complete for everyone who can arrange, so its length is the level above this one.
+    const canCreateInside = canArrange && (detail?.path?.length ?? 0) + 1 < MAX_COLLECTION_DEPTH;
     const canOrganize = Boolean(collection?.canEdit && collection.lifecycle === "active");
     const ownerOnly = collection?.scope === "private" && !collection.shared;
     const hasItems = Boolean(detail?.items.length || detail?.subclips?.length);
@@ -1012,19 +1266,24 @@ export function MediaCollectionsLibrary({
             Wait for this change to finish before leaving the collection.
           </InlineMessage>
         ) : null}
-        <Button
-          className="media-collection-back"
-          variant="ghost"
-          onClick={() =>
-            navigate({
-              pathname: mediaCollectionsPath(),
-              search: encodeCollectionsMediaLocation(lifecycle, scopeFilter, null).toString(),
-            })
-          }
-        >
-          <Icon name="arrow-left" /> <span className="button-compact-label">All collections</span>
-        </Button>
-        {detailState.status === "loading" ? (
+        <nav className="media-collection-path" aria-label="Collection path">
+          <Button
+            className="media-collection-back"
+            variant="ghost"
+            onClick={() => navigate({ pathname: mediaCollectionsPath(), search: listSearch })}
+          >
+            <Icon name="arrow-left" /> <span className="button-compact-label">All collections</span>
+          </Button>
+          {detail?.path?.map((step) => (
+            <span key={step.id}>
+              <Icon name="chevron-right" />
+              <Button variant="ghost" onClick={() => openCollection(step)}>
+                {step.name}
+              </Button>
+            </span>
+          ))}
+        </nav>
+        {detailState.status === "loading" || (detailState.status === "ready" && !inside.loaded) ? (
           <LoadingIndicator label="Loading collection" />
         ) : detailState.status === "error" ? (
           <InlineMessage tone="error" title="Collection unavailable">
@@ -1068,6 +1327,17 @@ export function MediaCollectionsLibrary({
                   <Icon name="pin" />
                   {pinIds.includes(collection.id) ? "Unpin" : "Pin"}
                 </Button>
+                {canArrange ? (
+                  <Button
+                    onClick={() => {
+                      setMoveError("");
+                      setMoveOpen(true);
+                    }}
+                  >
+                    <Icon name="folder" />
+                    Move
+                  </Button>
+                ) : null}
               </div>
             </header>
             {pinMessage}
@@ -1133,6 +1403,71 @@ export function MediaCollectionsLibrary({
             ) : collection.description ? (
               <p>{collection.description}</p>
             ) : null}
+            {canArrange || inside.records.length || inside.error ? (
+              <section className="media-collection-inside" aria-labelledby="media-collection-inside-title">
+                <div className="media-collection-section-heading">
+                  <div>
+                    <h3 id="media-collection-inside-title" ref={insideHeadingRef} tabIndex={-1}>
+                      {lifecycle === "archived" ? "Archived collections inside" : "Collections inside"}
+                    </h3>
+                    {inside.records.length || inside.error ? null : <p>No collections inside.</p>}
+                    {canArrange && !canCreateInside ? (
+                      <p>Collections can be nested up to {MAX_COLLECTION_DEPTH} levels, and this one is at the last.</p>
+                    ) : null}
+                  </div>
+                  {canCreateInside && lifecycle === "active" ? (
+                    <Button aria-expanded={createOpen} onClick={() => setCreateOpen((value) => !value)}>
+                      {createOpen ? "Close new collection" : "New collection inside"}
+                    </Button>
+                  ) : null}
+                </div>
+                {createOpen && canCreateInside ? createForm : null}
+                {inside.records.length ? (
+                  <MediaCollectionCards
+                    records={inPinOrder(inside.records, pinIds)}
+                    pinIds={pinIds}
+                    pinsDisabled={!pins || Boolean(pinPending)}
+                    onOpen={openCollection}
+                    onTogglePin={(item) => void togglePin(item)}
+                  />
+                ) : null}
+                {inside.error ? (
+                  <InlineMessage tone="error" title="Collections inside were not loaded">
+                    <span>{inside.error}</span>
+                    <Button
+                      disabled={inside.pending}
+                      onClick={() => void loadInside(collection.id, inside.cursor ?? undefined)}
+                    >
+                      Try again
+                    </Button>
+                  </InlineMessage>
+                ) : inside.cursor ? (
+                  <div className="button-row">
+                    <Button
+                      disabled={inside.pending}
+                      onClick={() => void loadInside(collection.id, inside.cursor ?? undefined)}
+                    >
+                      {inside.pending ? "Loading collections" : "Load more collections"}
+                    </Button>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+            {moveOpen ? (
+              <CollectionDestinationDialog
+                title={`Move ${collection.name}`}
+                description="Everything inside moves with it. Links to the collection and its files stay the same."
+                scopes={[collection.scope]}
+                currentId={collection.parentId ?? null}
+                movingId={collection.id}
+                allowTopLevel
+                pending={movePending}
+                error={moveError}
+                getIdToken={getIdToken}
+                onChoose={(destination, path) => void moveCollection(destination, path)}
+                onClose={() => setMoveOpen(false)}
+              />
+            ) : null}
             <section className="media-collection-items" aria-labelledby="media-collection-items-title">
               <div className="media-collection-section-heading">
                 <div>
@@ -1187,9 +1522,10 @@ export function MediaCollectionsLibrary({
                   categories={categories}
                   getIdToken={getIdToken}
                   userId={userId}
-                  removalPending={Boolean(removePending)}
+                  removalPending={Boolean(removePending) || itemsMoving}
                   removalError={removeError}
-                  onRemoveMany={removeItems}
+                  onRemoveMany={(refs) => removeItems(refs)}
+                  onMoveMany={moveItems}
                   onLoadMore={() => void loadMoreItems()}
                   loadingMore={detailLoadingMore}
                   nextCursor={detail.nextCursor}
@@ -1284,16 +1620,10 @@ export function MediaCollectionsLibrary({
 
   const loadedRecords =
     listState.status === "ready" ? [...new Map(listState.records.map((item) => [item.id, item])).values()] : [];
-  const orderedRecords = loadedRecords
-    .filter((item) => !scopeFilter || item.scope === scopeFilter)
-    .sort((left, right) => {
-      const leftPin = pinIds.indexOf(left.id);
-      const rightPin = pinIds.indexOf(right.id);
-      if (leftPin >= 0 && rightPin >= 0) return leftPin - rightPin;
-      if (leftPin >= 0) return -1;
-      if (rightPin >= 0) return 1;
-      return left.name.localeCompare(right.name);
-    });
+  const orderedRecords = inPinOrder(
+    loadedRecords.filter((item) => !scopeFilter || item.scope === scopeFilter),
+    pinIds,
+  );
   function applySavedView(view: SavedMediaView) {
     const savedLocation = parseCollectionsMediaLocation(view.query);
     const next = encodeCollectionsMediaLocation(savedLocation.show, savedLocation.scope, null, view.id);
@@ -1406,90 +1736,7 @@ export function MediaCollectionsLibrary({
           {createOpen ? "Close new collection" : "New collection"}
         </Button>
       </header>
-      {createOpen ? (
-        <form className="media-collection-create" onSubmit={createCollection}>
-          <h3>New collection</h3>
-          <label>
-            Name
-            <TextInput
-              autoFocus
-              required
-              maxLength={120}
-              value={createName}
-              disabled={createPending}
-              onChange={(event) => {
-                setCreateName(event.target.value);
-                changeCreateIntent();
-              }}
-            />
-          </label>
-          <label>
-            Who can see and organize it?
-            <Select
-              value={createScope}
-              disabled={createPending}
-              onChange={(event) => {
-                setCreateScope(event.target.value as MediaCollectionScope);
-                changeCreateIntent();
-              }}
-            >
-              <option value="private">Only me</option>
-              <option value="all_staff">All active staff</option>
-            </Select>
-          </label>
-          <p>
-            {createScope === "private"
-              ? "Only you can see this collection. Each file keeps its existing access."
-              : "All active staff can see and organize this collection. Each file still requires its own access."}
-          </p>
-          <label>
-            Description <span>(optional)</span>
-            <Textarea
-              rows={3}
-              maxLength={500}
-              value={createDescription}
-              disabled={createPending}
-              onChange={(event) => {
-                setCreateDescription(event.target.value);
-                changeCreateIntent();
-              }}
-            />
-          </label>
-          <CollectionColorField
-            value={createColor}
-            disabled={createPending}
-            onChange={(color) => {
-              setCreateColor(color);
-              changeCreateIntent();
-            }}
-          />
-          {createError ? (
-            <InlineMessage tone="error" title="Collection was not created">
-              {createError}
-            </InlineMessage>
-          ) : null}
-          <div className="button-row">
-            <AsyncActionButton
-              type="submit"
-              variant="primary"
-              label="Create collection"
-              pending={createPending}
-              pendingLabel="Creating"
-              disabled={!createName.trim()}
-            />
-            <Button
-              disabled={createPending}
-              onClick={() => {
-                setCreateOpen(false);
-                setCreateError("");
-                createOperation.current = undefined;
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : null}
+      {createOpen ? createForm : null}
       {pinMessage}
       <MediaToolbar
         configuration={listToolbar}
@@ -1538,43 +1785,13 @@ export function MediaCollectionsLibrary({
         />
       ) : (
         <>
-          <ul className="media-collection-grid">
-            {orderedRecords.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="media-collection-card"
-                  data-color={item.color ?? "slate"}
-                  onClick={() => {
-                    const params = encodeCollectionsMediaLocation(lifecycle, scopeFilter, null);
-                    navigate(`${mediaCollectionsPath(item.id)}${params.toString() ? `?${params}` : ""}`);
-                  }}
-                >
-                  <span className="media-collection-folder-mark" data-color={item.color ?? "slate"} aria-hidden="true">
-                    <Icon name="folder" />
-                  </span>
-                  <span className="media-collection-card-heading">
-                    <strong>{item.name}</strong>
-                    <StatusBadge tone="neutral">
-                      {item.shared ? "Shared" : item.scope === "private" ? "Private" : "All staff"}
-                    </StatusBadge>
-                  </span>
-                  <span className="media-collection-card-description">{item.description || "No description"}</span>
-                  {item.itemCount !== undefined ? (
-                    <span>
-                      {item.itemCount} {item.itemCount === 1 ? "item" : "items"}
-                    </span>
-                  ) : null}
-                </button>
-                <CollectionPin
-                  name={item.name}
-                  pinned={pinIds.includes(item.id)}
-                  disabled={!pins || Boolean(pinPending)}
-                  onClick={() => void togglePin(item)}
-                />
-              </li>
-            ))}
-          </ul>
+          <MediaCollectionCards
+            records={orderedRecords}
+            pinIds={pinIds}
+            pinsDisabled={!pins || Boolean(pinPending)}
+            onOpen={openCollection}
+            onTogglePin={(item) => void togglePin(item)}
+          />
           {listState.status === "ready" && (listState.cursors.private || listState.cursors.all_staff) ? (
             <div className="button-row">
               {listState.cursors.private && (!scopeFilter || scopeFilter === "private") ? (

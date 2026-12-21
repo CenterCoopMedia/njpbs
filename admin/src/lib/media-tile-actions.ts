@@ -26,6 +26,7 @@ export type MediaTileActionId =
   | "favorite-add"
   | "favorite-remove"
   | "collect"
+  | "move-collection"
   | "remove-collection"
   | "select"
   | "copy-link"
@@ -196,7 +197,15 @@ export interface MediaCollectionTileActionInput {
   video: boolean;
 }
 
-/** Collection items can be opened or removed, but never added back to their current collection. */
+const moveToCollection: MediaTileAction = {
+  id: "move-collection",
+  label: "Move to collection…",
+  icon: "folder",
+  group: "organize",
+  hidden: false,
+};
+
+/** Collection items can be opened, moved or removed, but never added back to their current collection. */
 export function mediaCollectionTileActions(input: MediaCollectionTileActionInput): MediaTileAction[] {
   const remove: MediaTileAction = {
     id: "remove-collection",
@@ -223,6 +232,7 @@ export function mediaCollectionTileActions(input: MediaCollectionTileActionInput
       hidden: false,
     },
     { id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false },
+    moveToCollection,
     remove,
     select,
   ];
@@ -364,10 +374,17 @@ export function mediaFavoriteSelectionActions({
   ];
 }
 
-/** One collection membership write removes at most 30 full media references. */
-export function mediaCollectionSelectionActions(count: number): MediaTileAction[] {
+/** One collection membership write moves or removes at most 30 full media references. */
+export function mediaCollectionSelectionActions(count: number, allAvailable: boolean): MediaTileAction[] {
   const capError = collectionCapError(count, "items");
+  const moveError = capError ?? (allAvailable ? null : "Unavailable items cannot be moved. Remove them instead.");
   return [
+    {
+      ...moveToCollection,
+      label: "Move to collection",
+      hidden: count < 1 || moveError !== null,
+      ...(moveError ? { disabledReason: moveError } : {}),
+    },
     {
       id: "remove-collection",
       label: "Remove from collection",

@@ -210,16 +210,19 @@ function parseParentId(value) {
   return value === null ? null : requiredDocumentId(value, "Parent collection id");
 }
 
-/** Omit `parentId` for every collection, send null for the top level, or an id for the collections inside it. */
+/** Omit `parentId` for every collection, or send null for the top level. A parent id lists what is inside it and fixes the scope. */
 function parseListCollectionsRequest(value, uid) {
   rejectUnknownFields(value, new Set(["scope", "lifecycle", "cursor", "limit", "pinnedIds", "parentId"]));
-  const scope = requiredChoice(value.scope, COLLECTION_SCOPES, "Collection scope");
+  const placement = value.parentId === undefined ? {} : { parentId: parseParentId(value.parentId) };
+  const scope =
+    placement.parentId && value.scope === undefined
+      ? undefined
+      : requiredChoice(value.scope, COLLECTION_SCOPES, "Collection scope");
   const lifecycle = requiredChoice(value.lifecycle, COLLECTION_LIFECYCLES, "Collection lifecycle");
   const pinnedIds = value.pinnedIds === undefined ? [] : value.pinnedIds;
   if (!Array.isArray(pinnedIds) || pinnedIds.length > MAX_PINNED_COLLECTIONS) {
     throw new MediaCollectionValidationError(`Choose up to ${MAX_PINNED_COLLECTIONS} pinned collections`);
   }
-  const placement = value.parentId === undefined ? {} : { parentId: parseParentId(value.parentId) };
   return {
     scope,
     lifecycle,

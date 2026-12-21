@@ -36,7 +36,8 @@ vi.mock("../src/lib/source-media", async (original) => ({
   ...(await original<typeof import("../src/lib/source-media")>()),
   listMediaSources: vi.fn(async () => ({ success: true, sources: [{ id: "video-library", canUpload: true }] })),
 }));
-vi.mock("../src/lib/media-collections", () => ({
+vi.mock("../src/lib/media-collections", async (original) => ({
+  ...(await original<typeof import("../src/lib/media-collections")>()),
   listMediaCollections: vi.fn(async (_token: string, { scope }: { scope: string }) => ({
     success: true,
     collections: scope === "private" ? [{ id: "d".repeat(64), name: "Shore photos", scope: "private" }] : [],

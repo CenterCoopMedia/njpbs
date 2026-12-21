@@ -4,6 +4,7 @@ import { AsyncActionButton, Button, EmptyState, InlineMessage, StatusBadge } fro
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { Icon } from "./ui/Icon";
 import {
+  collectionPlaceLabel,
   confirmedCollectionChangedRefs,
   listMediaCollections,
   setMediaCollectionItems,
@@ -319,6 +320,7 @@ export function MediaCollectionPicker({
                         />
                         <span className="media-collection-picker-copy">
                           <strong>{collection.name}</strong>
+                          {collection.parentId ? <span>{collectionPlaceLabel(collection, collections)}</span> : null}
                           {collection.description ? <span>{collection.description}</span> : null}
                         </span>
                         <span

@@ -50,7 +50,8 @@ vi.mock("../src/lib/source-media", async (original) => ({
   ...(await original<typeof import("../src/lib/source-media")>()),
   listMediaSources: vi.fn(),
 }));
-vi.mock("../src/lib/media-collections", () => ({
+vi.mock("../src/lib/media-collections", async (original) => ({
+  ...(await original<typeof import("../src/lib/media-collections")>()),
   listMediaCollections: vi.fn(async () => ({ success: true, collections: [], nextCursor: null, hasMore: false })),
 }));
 vi.mock("../src/lib/media-upload", async (original) => ({

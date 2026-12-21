@@ -1498,7 +1498,7 @@ describe("media collection service", () => {
 
       for (const name of ["Hidden child", "Unused name"]) {
         const refused = await change("update", child.id, { name }, delegate);
-        expect([refused.statusCode, refused.body.code]).toEqual([403, undefined]);
+        expect([refused.statusCode, refused.body.code]).toEqual([403, "media_collection_owner_only"]);
       }
       expect((await change("update", child.id, { description: "Shared notes" }, delegate)).statusCode).toBe(200);
     });
@@ -1545,6 +1545,9 @@ describe("media collection service", () => {
       expect(await pages(null)).toEqual([...tops].reverse());
       expect(await pages(parent.id)).toEqual([...inside].reverse());
       expect(await pages(undefined)).toHaveLength(6);
+      const byParent = await list({ lifecycle: "active", parentId: parent.id });
+      expect(byParent.body.collections.map(({ id }) => id)).toEqual([...inside].reverse());
+      expect((await list({ lifecycle: "active", parentId: null })).statusCode).toBe(400);
       const { nextCursor } = await page(parent.id, { limit: 1 });
       expect((await list({ scope: "all_staff", lifecycle: "active", parentId: null, cursor: nextCursor })).statusCode)
         .toBe(400);
