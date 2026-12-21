@@ -706,7 +706,8 @@ describe("connecting a dataset checks it against the template schema", () => {
       body: { error: "This dataset does not match the data this plugin sends. Fields to check: Unit, Reviewed comparisons. Correct the dataset, or choose a different one." } });
 
     // A first release typed by hand, with the parts that the form does not require left out.
-    const { seriesId: _seriesId, ...source } = templateFeed.data.source;
+    const source = { ...templateFeed.data.source };
+    delete source.seriesId;
     const typed = await approvedDataset(templateRelease({ comparators: [], source }));
     expect(await connect(typed, 0)).toMatchObject({ status: 409,
       body: { error: "This dataset does not match the data this plugin sends. Fields to check: Reviewed comparisons, Source series. Correct the dataset, or choose a different one." } });
