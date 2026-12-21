@@ -275,15 +275,16 @@ export function keepFailedUpload(
 }
 
 /**
- * Resolves once the owner's batch has ended. An owner has one controller, which Stop and sign-out
- * use, so a resend never runs beside the batch it came from.
+ * Resolves once the owner's batch has ended, or once the file no longer waits. An owner has one
+ * controller, which Stop and sign-out use, so a resend never runs beside the batch it came from.
+ * A canceled file must not hold the files queued after it.
  */
-function ownerIdle(owner: string): Promise<void> {
+function ownerIdle(owner: string, waiting: () => boolean): Promise<void> {
   return new Promise((resolve) => {
     const busy = () =>
       owners.get(owner)?.batchRunning === true || rows.some((row) => row.owner === owner && row.status === "uploading");
     const check = () => {
-      if (busy()) return;
+      if (busy() && waiting()) return;
       listeners.delete(check);
       resolve();
     };
@@ -304,7 +305,7 @@ export function sendKeptUploadAgain(owner: string, id: string) {
   const { send } = kept;
   updateUploadRow(owner, id, { status: "pending", message: undefined, queued: true });
   lastResend = lastResend.then(async () => {
-    await ownerIdle(owner);
+    await ownerIdle(owner, waiting);
     // Staff canceled it, or signed out, while it waited.
     if (keptUploads.get(key) !== kept || !waiting()) return;
     keptUploads.delete(key);

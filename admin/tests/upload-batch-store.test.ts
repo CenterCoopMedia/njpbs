@@ -1,12 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   attachUploadOwner,
+  cancelQueuedUpload,
   clearUploadRow,
   closeRoutedLibrary,
   closedUploadFinished,
   closedUploadsWaiting,
   hasActiveUploads,
   hasUnsavedUploadWork,
+  keepFailedUpload,
   markClosedUploadHandled,
   markClosedUploadsHandled,
   newUploadOwner,
@@ -14,6 +16,7 @@ import {
   resetUploadBatches,
   routedLibraryDraftStore,
   routedLibraryFiles,
+  sendKeptUploadAgain,
   setRoutedLibraryFiles,
   setUploadBatchRunning,
   setUploadController,
@@ -174,5 +177,32 @@ describe("upload batch store", () => {
     await Promise.resolve();
     expect(routedLibraryFiles()).toBeNull();
     expect(uploadRouterSnapshot().library).toEqual([]);
+  });
+
+  it("sends another batch's file when a canceled retry was waiting for its own batch", async () => {
+    const closedBatch = (statuses: Parameters<typeof queue>[0][], running: boolean) => {
+      const owner = newUploadOwner();
+      const detach = attachUploadOwner(owner);
+      publishUploadQueue(owner, queue(...statuses));
+      setUploadBatchRunning(owner, running);
+      detach();
+      return owner;
+    };
+    const send = vi.fn(async () => undefined);
+    const file = new File(["image"], "file.jpg", { type: "image/jpeg" });
+    const running = closedBatch(["failed", "uploading"], true);
+    keepFailedUpload(running, "item-0", file, {}, send);
+    const ended = closedBatch(["failed", "uploading"], false);
+    updateUploadRow(ended, "item-1", { status: "succeeded" });
+    const other = vi.fn(async () => undefined);
+    keepFailedUpload(ended, "item-0", file, {}, other);
+
+    sendKeptUploadAgain(running, "item-0");
+    sendKeptUploadAgain(ended, "item-0");
+    await Promise.resolve();
+    expect(other).not.toHaveBeenCalled();
+    cancelQueuedUpload(running, "item-0");
+    await vi.waitFor(() => expect(other).toHaveBeenCalledOnce());
+    expect(send).not.toHaveBeenCalled();
   });
 });
