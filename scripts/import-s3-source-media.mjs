@@ -11,7 +11,6 @@ import searchOutbox from "../functions/lib/video-search-outbox.js";
 import mediaSources from "../functions/lib/media-sources.js";
 import sourceContract from "../functions/lib/source-media-contract.js";
 import uploadContract from "../functions/lib/source-media-upload-contract.js";
-import searchTokens from "../functions/lib/source-media-search-tokens.js";
 
 const PAGE_SIZE = 100;
 const PROFILE = "njpbs";
@@ -141,7 +140,6 @@ function importedAsset(source, assetId, version, head, existing, now) {
     originalName,
     description,
     nameSort: name.normalize("NFKC").toLocaleLowerCase("en-US"),
-    searchTokens: searchTokens.sourceMediaSearchTokens({ name, description, tags }),
     updatedAtSort: now,
     mimeType,
     kind: "video",
