@@ -87,9 +87,13 @@ export async function startStream(upstream) {
     res.end(body.subarray(sent));
   }
 
+  const { origin } = new URL(upstream);
   const server = http.createServer(async (req, res) => {
     try {
-      const response = await fetch(new URL(req.url, upstream), {
+      // Only the preview server: an absolute request URL to another host is refused.
+      const target = new URL(req.url, origin);
+      if (target.origin !== origin) return res.writeHead(400).end();
+      const response = await fetch(`${origin}/${target.pathname.slice(1)}${target.search}`, {
         headers: { accept: req.headers.accept ?? "*/*" }, redirect: "manual",
       });
       const headers = Object.fromEntries([...response.headers]
@@ -103,8 +107,8 @@ export async function startStream(upstream) {
       res.destroy(error);
     }
   });
-  await new Promise(resolve => server.listen(0, new URL(upstream).hostname, resolve));
-  const base = `http://${new URL(upstream).hostname}:${server.address().port}`;
+  await new Promise(resolve => server.listen(0, new URL(origin).hostname, resolve));
+  const base = `http://${new URL(origin).hostname}:${server.address().port}`;
 
   return {
     base,
