@@ -3,12 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readBack } from "../../scripts/read-back-firebase-writes.mjs";
-import { changedRules, deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { changedRules, deployFirebase, indexesUnchanged, newlyRetried, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
 const asked = "\u001b[1m\u001b[31mError:\u001b[39m\u001b[22m The following functions are found in your project but do not exist in your local source code:\n" +
   "\tcmsGetBroadcastSchedule(us-central1)\n\tcmsGetPublishedSettings(us-central1)\n\nAborting because deletion cannot proceed in non-interactive mode.";
+// Firebase 15.36.0, the development release of 367e1fb7: two new triggers with retry: true (njpbs-site#4097).
+const retryAsked = "\u26a0  functions: The following functions will newly be retried in case of failure: \u001b[1mdev:onAlignmentAudioOwnerWrite(us-central1), dev:onTranscriptAudioOwnerWrite(us-central1)\u001b[22m. " +
+  "Retried executions are billed as any other execution, and functions are retried repeatedly until they either successfully execute or the maximum retry period has elapsed, which can be up to 7 days. " +
+  "For safety, you might want to ensure that your functions are idempotent; see https://firebase.google.com/docs/functions/retries to learn more.\n" +
+  "Error: Pass the --force option to deploy functions with a failure policy";
+const retrying = ["health", "onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"];
 const targets = { development: ["njpbs-site-dev", "firebase.dev.json", "dev"], production: ["njpbs-site", "firebase.json", "default"] };
 
 async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined, changed = async () => []) {
@@ -166,4 +172,36 @@ describe("CMS Firebase deploy", () => {
       log: () => {} })).toEqual([]);
   });
 
+  it("deploys exactly the new failure-policy Functions by name with --force, then repeats the whole deploy", async () => {
+    const refused = { ok: false, log: retryAsked, error: new Error("exited 1") };
+    const { calls, said } = await release("development", [{ ok: true }, refused], retrying);
+    const deploy = (only, ...force) => ["firebase", "deploy", "--project", "njpbs-site-dev", "--config", "firebase.dev.json", "--only", only, ...force, "--non-interactive"];
+    expect(calls.slice(1)).toEqual([
+      deploy("functions"),
+      deploy("functions:dev:onAlignmentAudioOwnerWrite,functions:dev:onTranscriptAudioOwnerWrite", "--force"),
+      deploy("functions"),
+    ]);
+    expect(said).toContain("New failure policy on onAlignmentAudioOwnerWrite, onTranscriptAudioOwnerWrite: deploying them by name with --force, then functions again");
+    // A selection deploys its names the same way, and the forced names keep the provider-limit repeat.
+    const selected = await release("production", [{ ok: true }, refused, { ok: false, log: "Error: HTTP Error: 503, unavailable" }], retrying, ["onTranscriptAudioOwnerWrite"]);
+    expect(selected.only.slice(1)).toEqual(["functions:onTranscriptAudioOwnerWrite", "functions:onAlignmentAudioOwnerWrite,functions:onTranscriptAudioOwnerWrite",
+      "functions:onAlignmentAudioOwnerWrite,functions:onTranscriptAudioOwnerWrite", "functions:onTranscriptAudioOwnerWrite"]);
+    expect(selected.calls.filter(args => args.includes("--force")).length).toBe(2);
+  });
+
+  it("never forces a name the source does not export, and stops when Firebase asks again after the forced deploy", async () => {
+    const refused = () => ({ ok: false, log: retryAsked, error: new Error("exited 1") });
+    // A forced name that the source does not export could delete that live Function.
+    const missing = await release("development", [{ ok: true }, refused()], ["health", "onTranscriptAudioOwnerWrite"]).catch(error => error);
+    expect(missing.message).toContain("onAlignmentAudioOwnerWrite, which the source does not export");
+    const again = await release("development", [{ ok: true }, refused(), { ok: true }, refused()], retrying).catch(error => error);
+    expect(again.message).toContain("already deployed with it");
+  });
+
+  it("reads the Functions Firebase names for a new failure policy, in either codebase", () => {
+    expect(newlyRetried(retryAsked)).toEqual(["onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"]);
+    expect(newlyRetried("will newly be retried in case of failure: cmsSaveContent(us-central1). Retried\nError: Pass the --force option to deploy functions with a failure policy")).toEqual(["cmsSaveContent"]);
+    expect(newlyRetried(asked)).toBeNull();
+    expect(() => newlyRetried("Error: Pass the --force option to deploy functions with a failure policy")).toThrow("names no Function");
+  });
 });
