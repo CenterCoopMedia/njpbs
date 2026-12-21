@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "Media search finds words written together or apart",
+  "body": "A search for \"newsroom\" now also finds photos, videos and audio described as \"news room\", and \"broll\" finds \"B-roll\". Results that hold the word exactly as you typed it still come first within each field.",
+  "prs": []
+}

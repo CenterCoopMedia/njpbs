@@ -6,6 +6,10 @@
 // text, then description, then the remaining text. Inside that order a match at the start of a
 // word, and a field that holds the whole phrase (with or without its spaces), rank first, so
 // "news room" ranks a "newsroom" tag first among tag matches.
+//
+// A term also matches two neighbouring words of one value that spell it together, so "newsroom"
+// finds "news room" and "broll" finds "b-roll". The pair must start and end at word edges (a
+// final s may follow), which keeps "cart" from matching "music arts".
 
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}]/u;
 const VOWEL = /[aeiouy]/u;
@@ -13,6 +17,11 @@ const VOWEL = /[aeiouy]/u;
 // so this follows the Snowball English stemmer's invariant forms (snowballstem.org).
 const INVARIANT = new Set(["news", "atlas", "cosmos", "bias", "andes", "howe"]);
 const MIN_FORM_LENGTH = 3;
+// Two words written with one of these between them match the term that joins them.
+const JOIN_SEPARATORS = [" ", "-", "_"];
+const MIN_JOINED_LENGTH = 4;
+// "a" and "i" are words of their own: "along" must not match "a long".
+const LONE_WORDS = new Set(["a", "i"]);
 // Search text splits into terms at spaces and at punctuation that separates words, as in
 // "dusk,harbor", "dusk/harbor" or "dusk—harbor". Other punctuation at either end of a term
 // drops, and text of punctuation alone stays as typed.
@@ -29,8 +38,7 @@ function lower(text) {
 }
 
 // The forms a term matches: the term, then its singular forms when it reads as a plural, after
-// Snowball's step 1a. Every form shares the term's first letters, so the candidate gram drawn
-// from the shared root is stored for every match.
+// Snowball's step 1a.
 function termForms(term) {
   if (INVARIANT.has(term) || !term.endsWith("s") || term.endsWith("ss")) return [term];
   const singulars = term.endsWith("ies")
@@ -45,15 +53,41 @@ function termForms(term) {
   return [term, ...singulars.filter((form) => form.length >= MIN_FORM_LENGTH)];
 }
 
-function commonPrefix(forms) {
-  let prefix = forms[0];
-  for (const form of forms) while (!form.startsWith(prefix)) prefix = prefix.slice(0, -1);
-  return prefix;
+// Matches the text of two words that spell one of the forms, or null when no form can split.
+function joinedPattern(forms) {
+  const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&");
+  const splits = forms
+    .filter((form) => form.length >= MIN_JOINED_LENGTH)
+    .flatMap((form) => Array.from({ length: form.length - 1 }, (_, i) => [form.slice(0, i + 1), form.slice(i + 1)]))
+    .filter((pair) => !pair.some((word) => LONE_WORDS.has(word)))
+    .map((pair) => pair.map(escaped).join(`[${JOIN_SEPARATORS.join("")}]`));
+  if (!splits.length) return null;
+  const word = "[\\p{L}\\p{M}\\p{N}]";
+  return new RegExp(`(?<!${word})(?:${splits.join("|")})s?(?!${word})`, "u");
 }
 
 /**
- * The distinct lowercase terms of a search. `forms` lists what each term matches; `root` is
- * the prefix every form shares, which the indexed read draws its candidate gram from.
+ * Three-letter grams of which every text that matches the term holds at least one, or null when
+ * a form is too short to have one. A match inside one word, and a pair whose first word has three
+ * or more letters, holds the start of the form. After a shorter first word, the second word holds
+ * the letters that follow it; the pair of a four-letter form ("hd tv") holds them around the break.
+ */
+function candidateGrams({ forms }) {
+  if (forms.some((form) => form.length < 3)) return null;
+  const grams = new Set();
+  for (const form of forms) {
+    grams.add(form.slice(0, 3));
+    if (form.length < MIN_JOINED_LENGTH) continue;
+    if (!LONE_WORDS.has(form[0])) grams.add(form.slice(1, 4));
+    if (form.length > 4) grams.add(form.slice(2, 5));
+    else for (const separator of JOIN_SEPARATORS) grams.add(form[1] + separator + form[2]);
+  }
+  return [...grams];
+}
+
+/**
+ * The distinct lowercase terms of a search. `forms` lists what each term matches, and `joined`
+ * is the pattern of two words that spell a form.
  */
 function mediaSearchTerms(q) {
   const words = lower(q)
@@ -63,7 +97,7 @@ function mediaSearchTerms(q) {
   const terms = words.length ? words : lower(q).split(/\s+/u).filter(Boolean);
   return [...new Set(terms)].map((term) => {
     const forms = termForms(term);
-    return { term, forms, root: commonPrefix(forms) };
+    return { term, forms, joined: joinedPattern(forms) };
   });
 }
 
@@ -72,8 +106,9 @@ function startsWord(text, index) {
 }
 
 // Score of one term in one field: 0 when absent, else four times the field weight, plus two
-// at a word start. The field decides the order; a word start only breaks ties inside it.
-function fieldScore(text, forms, weight) {
+// at a word start. The field decides the order; a word start only breaks ties inside it. Two
+// words that spell the term score like a match inside a word.
+function fieldScore(text, { forms, joined }, weight) {
   let best = 0;
   for (const needle of forms) {
     for (let index = text.indexOf(needle); index !== -1; index = text.indexOf(needle, index + 1)) {
@@ -81,7 +116,12 @@ function fieldScore(text, forms, weight) {
       best = weight * 4;
     }
   }
-  return best;
+  return best || (joined?.test(text) ? weight * 4 : 0);
+}
+
+/** Whether the lowercase text holds a match of the term. */
+function matchesTerm(text, term) {
+  return fieldScore(text, term, 1) > 0;
 }
 
 function weightedFields(asset) {
@@ -98,20 +138,17 @@ function weightedFields(asset) {
  * The relevance of an asset for the parsed terms, or 0 when a term is missing. The lowercase
  * search text (`mediaSearchText`: names, tags, alt text, description, filename, credit,
  * license, categories and labels, voiceover fields) decides whether a term matches; the
- * weighted fields only order the matches.
- *
- * A term matches inside one value only, so "newsroom" does not match "news room". Joined-word
- * matching is out of scope here by coordinator ruling on #927: it must keep the indexed
- * candidate read complete while category labels stay out of the index, and #934 tracks it.
+ * weighted fields only order the matches. The values of `all` must be on lines of their own, so
+ * the end of one value and the start of the next never join into a match.
  */
 function mediaSearchScore(asset, terms, all) {
   if (!terms.length) return 0;
   const fields = weightedFields(asset);
   let score = 0;
-  for (const { forms } of terms) {
-    const anywhere = fieldScore(all, forms, 1);
+  for (const term of terms) {
+    const anywhere = fieldScore(all, term, 1);
     if (!anywhere) return 0;
-    score += Math.max(anywhere, ...fields.map(([weight, text]) => fieldScore(text, forms, weight)));
+    score += Math.max(anywhere, ...fields.map(([weight, text]) => fieldScore(text, term, weight)));
   }
   if (terms.length < 2) return score;
   // The whole phrase only breaks ties, below one field step, so it never lifts a lower field.
@@ -120,4 +157,4 @@ function mediaSearchScore(asset, terms, all) {
   return score + (fields.some(([, text]) => text.includes(phrase) || text.includes(joined)) ? 1 : 0);
 }
 
-module.exports = { mediaSearchScore, mediaSearchTerms };
+module.exports = { candidateGrams, matchesTerm, mediaSearchScore, mediaSearchTerms };

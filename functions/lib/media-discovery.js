@@ -3,7 +3,7 @@
 const { bumpPublicContextRevision } = require("./public-context-revision");
 const { FieldValue } = require("firebase-admin/firestore");
 const { isDeepStrictEqual } = require("node:util");
-const { mediaAssetSummary, mediaSearchText } = require("./media-library");
+const { mediaAssetSummary, mediaIndexText } = require("./media-library");
 
 const MEDIA_DISCOVERY_SCHEMA = 1;
 const MEDIA_DISCOVERY_STATE = "system/mediaDiscovery";
@@ -91,7 +91,7 @@ function deriveMediaDiscovery(id, record, { legacyTermLimit = false } = {}) {
     terms: [
       BROWSE_TERM,
       ...discoveryTerms(
-        mediaSearchText(summary).toWellFormed(),
+        mediaIndexText(summary).toWellFormed(),
         legacyTermLimit ? MAX_DISCOVERY_TERMS : discoveryTermLimit(id, summary, nameKey),
       ),
     ],

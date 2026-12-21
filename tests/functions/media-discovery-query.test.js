@@ -22,7 +22,7 @@ const {
   authorizedOwners,
   comparePositions,
   discoveryQueries,
-  searchCandidateTerm,
+  searchCandidateTerms,
 } = queryApi;
 const { parseMediaListRequest } = mediaLibrary;
 const { SUMMARY_FIELDS } = listApi;
@@ -260,7 +260,7 @@ describe("private indexed discovery", () => {
       discoveryQueries(firestore, {
         owners,
         kinds,
-        term: discoveryTerm("needle"),
+        terms: [discoveryTerm("needle")],
         sort: "updatedAt",
         direction: "desc",
         limit: 31,
@@ -435,7 +435,7 @@ describe("private indexed discovery", () => {
     expect(await ids("studios")).toEqual(["name", "tag", "description"]);
     expect(await ids("studio", { sort: "sizeBytes", direction: "desc" })).toEqual(["description", "tag", "name"]);
     expect(await ids("portrait studio")).toEqual(["name"]);
-    expect(await ids("newsroom")).toEqual(["joined"]);
+    expect(await ids("newsroom")).toEqual(["joined", "spaced"]);
     expect(await ids("news room")).toEqual(["joined", "spaced"]);
     expect(await ids("studio night")).toEqual([]);
     expect((await exhaust(body({ q: "harbor studio" }), editor, { news: "News", events: "Harbor" })).rows).toHaveLength(3);
@@ -505,6 +505,24 @@ describe("private indexed discovery", () => {
     expect(direct.records[0]).not.toHaveProperty("mediaDiscovery");
   });
 
+  it("finds words written together through the index, a label and a continuation", async () => {
+    const labels = { studio: "News Room" };
+    const listed = async (q, overrides = {}) =>
+      (await readIndexedMedia(db, editor, body({ q, ...overrides }), labels, SUMMARY_FIELDS)).records.map(row => row.id).sort();
+    await put("alt", 1, { altText: "Anchors in the news room" });
+    await put("tag", 2, { tags: ["newsroom"] });
+    await put("label", 3, { category: "studio", categories: ["studio"] });
+    await put("apart", 4, { tags: ["news", "room"] });
+    await put("tv", 5, { name: "HD TV rack" });
+    expect(await listed("newsroom")).toEqual(["alt", "label", "tag"]);
+    delete labels.studio;
+    expect(await listed("newsroom")).toEqual(["alt", "tag"]);
+    expect(await listed("hdtv")).toEqual(["tv"]);
+    const first = await page({ ...body({ q: "newsroom" }), pageSize: 1 });
+    const second = await page({ ...body({ q: "newsroom" }), pageSize: 1, cursor: first.nextCursor, page: 2 });
+    expect([...first.records, ...second.records].map(row => row.id).sort()).toEqual(["alt", "tag"]);
+  });
+
   it("bounds terms by composite index bytes and still reads 512-term records", async () => {
     const termIndexes = JSON.parse(readFileSync(new URL("../../firestore.indexes.json", import.meta.url), "utf8"))
       .indexes.filter(index => index.collectionGroup === "media_assets" &&
@@ -536,10 +554,12 @@ describe("private indexed discovery", () => {
     expect(comparePositions(["z", "a"], ["é", "b"], "asc")).toBeLessThan(0);
     expect(discoveryTerm("😀a")).toBe("d83dde000061");
     expect(discoveryTerms("abc" + Array.from({ length: 900 }, (_, i) => `word${i}`).join(" ")).length).toBeLessThanOrEqual(513);
-    expect(searchCandidateTerm("river crossings", { news: "River" })).toBe(discoveryTerm("cro"));
-    expect(searchCandidateTerm("news room", { news: "News" })).toBe(discoveryTerm("roo"));
-    expect(searchCandidateTerm("news", { news: "News" })).toBeNull();
-    expect(searchCandidateTerm("é", {})).toBeNull();
+    const grams = (...values) => values.map(discoveryTerm);
+    expect(searchCandidateTerms("river crossings", { news: "River" })).toEqual(grams("cro", "ros", "oss"));
+    expect(searchCandidateTerms("news rooms", { news: "News" })).toEqual(grams("roo", "oom", "oms", "o o", "o-o", "o_o"));
+    expect(searchCandidateTerms("news", { news: "News" })).toBeNull();
+    expect(searchCandidateTerms("newsroom", { news: "News Room" })).toBeNull();
+    expect(searchCandidateTerms("é", {})).toBeNull();
     const record = withMediaDiscovery("legacy", asset(1, { createdAt: Timestamp.fromMillis(10), updatedAt: null }));
     expect(record.mediaDiscovery.createdAtKey).toBe(10);
     expect(record.mediaDiscovery.updatedAtKey).toBe(Number.MAX_SAFE_INTEGER);

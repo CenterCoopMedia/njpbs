@@ -132,9 +132,9 @@ describe("media discovery backfill", () => {
     const queries = [];
     for (const owners of [null, ["general", "news", "programs", "education", "events", "staff-profile"]]) {
       for (const direction of ["asc", "desc"]) {
-        for (const term of [null, discoveryTerm("xyz")]) {
+        for (const terms of [null, [discoveryTerm("xyz")]]) {
           queries.push(...discoveryQueries(db, {
-            owners, kinds, sort, direction, term, limit: 1, fields: ["name"],
+            owners, kinds, sort, direction, terms, limit: 1, fields: ["name"],
           }).map((query) => query.get()));
         }
       }
