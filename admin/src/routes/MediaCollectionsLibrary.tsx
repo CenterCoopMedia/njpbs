@@ -773,6 +773,20 @@ export function MediaCollectionsLibrary({
     }
   }
 
+  // Someone else may have moved the destination while the move dialog was open, so the server
+  // answers where the collection is now. Only the path changes here: an upload can finish during
+  // this read, and its newer item count must stay. The move is already done, so nothing waits.
+  async function refreshPath(token: string, moved: MediaCollectionSummary, isCurrent: () => boolean) {
+    const page = await listMediaCollectionItems(token, { collectionId: moved.id, limit: 1 }).catch(() => undefined);
+    const path = page?.path;
+    if (!path || !isCurrent()) return;
+    setDetailState((previous) =>
+      previous.status === "ready" && previous.page.collection.version === moved.version
+        ? { ...previous, page: { ...previous.page, path } }
+        : previous,
+    );
+  }
+
   async function moveCollection(destination: MediaCollectionSummary | null, path: MediaCollectionSummary[]) {
     if (!collection || movePending) return;
     const parentId = destination?.id ?? null;
@@ -812,17 +826,10 @@ export function MediaCollectionsLibrary({
       setMoveOpen(false);
       notice.show(`${result.collection.name} moved to ${destination?.name ?? "the top level"}.`);
       releaseNavigation();
-      // Someone else may have moved the destination while the dialog was open, so the server
-      // answers where the collection is now. Only the path changes here: an upload can finish
-      // during this read, and its newer item count must stay.
-      const current = await listMediaCollectionItems(token, { collectionId: collection.id, limit: 1 }).catch(
-        () => undefined,
-      );
-      if (accountGeneration.current !== account || viewIdentity.current !== view || !current?.path) return;
-      setDetailState((previous) =>
-        previous.status === "ready" && previous.page.collection.version === result.collection.version
-          ? { ...previous, page: { ...previous.page, path: current.path } }
-          : previous,
+      void refreshPath(
+        token,
+        result.collection,
+        () => accountGeneration.current === account && viewIdentity.current === view,
       );
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;

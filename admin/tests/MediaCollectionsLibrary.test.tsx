@@ -1192,6 +1192,22 @@ describe("uploads that finish while the collection is open", () => {
       expect(mocks.listItems).toHaveBeenCalledWith("token-a", { collectionId, limit: 1 });
     });
 
+    it("lets the person leave while the page reads its path after a move", async () => {
+      serveLevels({ null: [folder("4", "Archive")] });
+      mocks.listItems.mockResolvedValueOnce(nestedDetail()).mockImplementationOnce(() => new Promise(() => {}));
+      mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false,
+        collection: { ...detail(2).collection, name: "Election package", parentId: id("4") } });
+      const { router } = renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "Move" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move Election package" });
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Archive" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move here" }));
+      await waitFor(() => expect(mocks.listItems).toHaveBeenCalledTimes(2));
+      await act(async () => { await router.navigate("/media/collections"); });
+      expect(router.state.location.pathname).toBe("/media/collections");
+      expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
+    });
+
     it("moves a file from the second page, adding it before removing it", async () => {
       serveLevels({ null: [folder("4", "Archive")] });
       mocks.listItems
