@@ -1495,6 +1495,35 @@ describe("media collection service", () => {
       const visible = await page(parent.id, mine, delegate);
       expect(visible.collections.map(({ id }) => id)).toEqual([child.id]);
       expect(JSON.stringify(visible)).not.toContain(hidden.id);
+
+      for (const name of ["Hidden child", "Unused name"]) {
+        const refused = await change("update", child.id, { name }, delegate);
+        expect([refused.statusCode, refused.body.code]).toEqual([403, undefined]);
+      }
+      expect((await change("update", child.id, { description: "Shared notes" }, delegate)).statusCode).toBe(200);
+    });
+
+    it("reads past hidden collections without naming one in a cursor", async () => {
+      const mine = { scope: "private" };
+      const parent = await made("Private parent", undefined, mine);
+      const visible = [];
+      for (const name of ["Shared 1", "Shared 2"]) visible.push(await made(name, parent.id, mine));
+      for (const collection of [parent, ...visible]) {
+        expect((await setSharing(collection, "staff-2", "view")).statusCode).toBe(200);
+      }
+      const template = await stored((await made("Template", parent.id, mine)).id);
+      const batch = db.batch();
+      for (let index = 0; index < 101; index += 1) {
+        batch.set(db.doc(`mediaCollections/${collectionDocumentId("staff-1", `hidden-${index}`)}`),
+          { ...template, name: `Hidden ${index}` });
+      }
+      await batch.commit();
+      const first = await page(parent.id, { ...mine, limit: 1 }, actor("staff-2"));
+      expect(first.collections.map(({ id }) => id)).toEqual([visible[1].id]);
+      expect(JSON.parse(Buffer.from(first.nextCursor, "base64url").toString("utf8")).id).toBe(visible[1].id);
+      const second = await page(parent.id, { ...mine, limit: 1, cursor: first.nextCursor }, actor("staff-2"));
+      expect(second.collections.map(({ id }) => id)).toEqual([visible[0].id]);
+      expect(second.nextCursor).toBeNull();
     });
 
     it("pages the top level and one parent without repeats and lists all without a parent filter", async () => {

@@ -300,28 +300,29 @@ async function readCollectionPage(firestore, actor, request, documentIdField, ti
     if (request.scope === "private") query = query.where("ownerUid", "==", actor.uid);
   }
   query = query.orderBy("updatedAt", "desc").orderBy(documentIdField, "desc");
-  if (request.cursor) {
-    query = query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id);
-  }
   // A query cannot match the missing parentId of an older record, and a delegate may
-  // not see every collection inside a parent. Both filter one bounded scan, so a page
-  // can be short and still have a cursor.
-  const scan = parentId === undefined ? request.limit : MAX_COLLECTION_ITEM_SCAN;
-  const snapshot = await query.limit(scan + 1).get();
-  const documents = [];
-  let consumed = 0;
-  for (const document of snapshot.docs.slice(0, scan)) {
-    consumed += 1;
-    const collection = parentId === undefined ? null : storedCollectionOrThrow(document);
-    if (!collection || (parentId ? collectionPermission(actor.uid, collection) : !collection.parentId)) {
-      documents.push(document);
-    }
-    if (documents.length === request.limit) break;
+  // not see every collection inside a parent. Both filter after the read, and the
+  // cursor names the last returned record so it never describes a hidden one.
+  const matches = (document) => {
+    if (parentId === undefined) return true;
+    const collection = storedCollectionOrThrow(document);
+    return parentId ? Boolean(collectionPermission(actor.uid, collection)) : !collection.parentId;
+  };
+  const batchSize = parentId === undefined ? request.limit + 1 : MAX_COLLECTION_ITEM_SCAN;
+  const found = [];
+  let next = request.cursor
+    ? query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id)
+    : query;
+  while (next && found.length <= request.limit) {
+    const { docs } = await next.limit(batchSize).get();
+    found.push(...docs.filter(matches));
+    next = docs.length === batchSize ? query.startAfter(docs.at(-1)) : null;
   }
+  const documents = found.slice(0, request.limit);
   return {
     documents,
     nextCursor:
-      consumed > 0 && consumed < snapshot.docs.length
+      found.length > request.limit
         ? encodeCursor(
             {
               uid: actor.uid,
@@ -330,7 +331,7 @@ async function readCollectionPage(firestore, actor, request, documentIdField, ti
               ...(parentId === undefined ? {} : { parentId }),
               kind: "collections",
             },
-            snapshot.docs[consumed - 1],
+            documents.at(-1),
             "updatedAt",
           )
         : null,
@@ -676,6 +677,10 @@ async function assertTreeAccepts({ transaction, firestore, actor, collectionId, 
     }
   }
   if (next.parentId && next.lifecycle === "active" && (updates.name || updates.parentId || updates.lifecycle)) {
+    // The name check reads every sibling, and a grant on this collection does not cover them.
+    if (collection.scope === "private" && collection.ownerUid !== actor.uid) {
+      throw new MediaCollectionRejection(403, "Only the owner can rename or restore this collection");
+    }
     await assertNameAvailable(transaction, firestore, collectionId, next.parentId, next.name);
   }
 }
