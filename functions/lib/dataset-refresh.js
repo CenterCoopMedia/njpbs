@@ -685,7 +685,12 @@ async function retryDatasetRefreshJob({ firestore, jobId, actor }) {
     }
     await firestore.runTransaction(async (transaction) => {
       const current = (await transaction.get(row.ref)).data();
-      if (current?.status === "failed") transaction.update(row.ref, { status: "pending", error: null });
+      const job = (await transaction.get(jobRef)).data();
+      if (current?.status !== "failed") return;
+      transaction.update(row.ref, { status: "pending", error: null });
+      // A pending owner and a pending job commit together, so the minute
+      // recovery finds this owner even if the retry stops before its last step.
+      if (job && job.status !== "success") transaction.update(jobRef, { status: "pending" });
     });
   }
   await firestore.runTransaction(async (transaction) => {
