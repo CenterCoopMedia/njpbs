@@ -12,6 +12,7 @@ import { pluginFileUrl } from "../lib/functions";
 import { connectPluginFrame, pluginCalls, pluginNonce, type PluginEvent } from "../lib/plugin-bridge";
 import { pluginApi, type PluginScreenHost } from "../lib/plugins";
 import { pluginScreenPath, pluginsPath } from "../lib/routes";
+import { QuickEditLeaveGuard } from "./QuickEditLeaveGuard";
 import { RequireCapability } from "./RequireCapability";
 import { useShell } from "./ShellContext";
 import "./PluginScreenRoute.css";
@@ -168,6 +169,7 @@ export function PluginScreenSurface({ getIdToken }: { getIdToken: () => Promise<
   const screen = plugin?.screens.find((item) => item.id === screenId);
   return (
     <section className="plugin-screen" aria-busy={!plugins && !failed}>
+      <QuickEditLeaveGuard />
       {failed ? (
         <InlineMessage tone="error" title="This screen could not be loaded">
           <Button onClick={() => setOpened((value) => value + 1)}>Try again</Button>

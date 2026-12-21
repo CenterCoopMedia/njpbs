@@ -105,10 +105,14 @@ if (import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" && baseUrl
 
 const emulatorEdgeHeaders: Record<string, string> = emulatorMode ? { "X-NJPBS-CMS-Edge": "local-cms-edge-only" } : {};
 
-/** One file of a plugin's reviewed build, served sealed by the CMS API (cms-api/src/plugin-files.ts). */
+/**
+ * One file of a plugin's reviewed build, served sealed by the CMS API (cms-api/src/plugin-files.ts).
+ * The local Admin server runs the same handler (admin/build/plugin-files.ts).
+ */
 export function pluginFileUrl(pluginId: string, digest: string, path: string, nonce: string): string {
   const file = path.split("/").map(encodeURIComponent).join("/");
-  return `${new URL(baseUrl!).origin}/plugin-files/${pluginId}/${digest}/${file}?nonce=${nonce}`;
+  const origin = emulatorMode ? window.location.origin : new URL(baseUrl!).origin;
+  return `${origin}/plugin-files/${pluginId}/${digest}/${file}?nonce=${nonce}`;
 }
 
 // A function call that came back non-2xx. It carries the status alongside the server's

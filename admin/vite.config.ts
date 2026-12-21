@@ -4,6 +4,7 @@ import { adminAssetHeadersPlugin } from "./build/asset-headers";
 import { adminAssetLimitsPlugin } from "./build/asset-limits";
 import { homeHeroCatalogPlugin } from "./build/home-hero-catalog";
 import { njDecidesAssetsPlugin } from "./build/nj-decides-assets";
+import { localPluginFilesPlugin } from "./build/plugin-files";
 import { publicFontsPlugin } from "./build/public-fonts";
 import { boardwalkGuideContentPlugin } from "./build/boardwalk-guide-content";
 import { politicsResourceContentPlugin } from "./build/politics-resource-content";
@@ -14,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import firebaseConfig from "../firebase.json";
 import { resolveAdminBuildRevision } from "../scripts/lib/admin-build-revision.mjs";
 import { resolveFirebaseEmulatorConfig } from "../scripts/firebase-emulator-config.mjs";
+import { resolveFirebaseConfig } from "./src/lib/firebase-config";
 import {
   parseAdminStatusManifest,
   type AdminStatusManifest,
@@ -137,6 +139,9 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       adminStatusManifestPlugin(),
+      localPluginFilesPlugin(
+        `http://127.0.0.1:${functions.port}/${resolveFirebaseConfig(loadEnv(mode, import.meta.dirname, "VITE_FIREBASE_"), { emulatorMode: true }).projectId}/us-central1`,
+      ),
       adminAssetHeadersPlugin(),
       adminAssetLimitsPlugin(),
     ],
