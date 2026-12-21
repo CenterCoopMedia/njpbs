@@ -512,19 +512,23 @@ const onVideoTranscriptTick = onSchedule(
 
 // An owner job that may have become final marks its audio uses, so the tick
 // cleanup reads only marked uses. It does not need the audio configuration.
-const audioOwnerWrite = (collection) =>
-  onDocumentWritten({ document: `${collection}/{jobId}`, region: "us-central1", retry: true }, (event) =>
-    markCleanup({
-      firestore: db,
-      collection,
-      id: event.params.jobId,
-      before: event.data?.before?.data(),
-      after: event.data?.after?.data(),
-      now: Date.now(),
-    }),
-  );
-const onTranscriptAudioOwnerWrite = audioOwnerWrite("mediaSourceTranscriptJobs");
-const onAlignmentAudioOwnerWrite = audioOwnerWrite("mediaSourceTranscriptAlignmentJobs");
+const markAudioOwner = (collection, event) =>
+  markCleanup({
+    firestore: db,
+    collection,
+    id: event.params.jobId,
+    before: event.data?.before?.data(),
+    after: event.data?.after?.data(),
+    now: Date.now(),
+  });
+const onTranscriptAudioOwnerWrite = onDocumentWritten(
+  { document: "mediaSourceTranscriptJobs/{jobId}", region: "us-central1", retry: true },
+  (event) => markAudioOwner("mediaSourceTranscriptJobs", event),
+);
+const onAlignmentAudioOwnerWrite = onDocumentWritten(
+  { document: "mediaSourceTranscriptAlignmentJobs/{jobId}", region: "us-central1", retry: true },
+  (event) => markAudioOwner("mediaSourceTranscriptAlignmentJobs", event),
+);
 
 module.exports = {
   cmsRequestVideoTranscript,
