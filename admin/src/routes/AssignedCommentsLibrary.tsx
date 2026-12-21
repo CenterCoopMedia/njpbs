@@ -62,6 +62,8 @@ export function AssignedCommentsLibrary({
 }) {
   const [state, setState] = useState<ListState>({ status: "loading", rows: [], nextCursor: null });
   const request = useRef<AbortController>();
+  // A page can hold no rows and still have a next page, so a failed page keeps its own cursor.
+  const failedCursor = useRef<string>();
 
   async function load(cursor?: string) {
     request.current?.abort();
@@ -77,7 +79,9 @@ export function AssignedCommentsLibrary({
         return { status: "ready", rows: [...rows.values()], nextCursor: page.nextCursor };
       });
     } catch {
-      if (!controller.signal.aborted) setState((previous) => ({ ...previous, status: "error" }));
+      if (controller.signal.aborted) return;
+      failedCursor.current = cursor;
+      setState((previous) => ({ ...previous, status: "error" }));
     }
   }
 
@@ -103,7 +107,7 @@ export function AssignedCommentsLibrary({
       ) : null}
       {status === "error" ? (
         <InlineMessage tone="error" title="Assigned comments could not be loaded">
-          <Button onClick={() => void load(rows.length > 0 ? (nextCursor ?? undefined) : undefined)}>Try again</Button>
+          <Button onClick={() => void load(failedCursor.current)}>Try again</Button>
         </InlineMessage>
       ) : status === "loading" && rows.length === 0 ? (
         <LoadingIndicator label="Loading assigned comments" />

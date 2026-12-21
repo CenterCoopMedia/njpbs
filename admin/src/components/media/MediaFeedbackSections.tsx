@@ -384,7 +384,8 @@ export function MediaFeedbackSections({
       return;
     }
     if (focusRequest.kind === "assign") {
-      item?.querySelector<HTMLButtonElement>("button[data-comment-assign]")?.focus();
+      // An assignee who hands on a thread they did not write can no longer assign it.
+      (item?.querySelector<HTMLButtonElement>("button[data-comment-assign]") ?? item)?.focus();
       return;
     }
     const stateButton = item?.querySelector<HTMLButtonElement>(

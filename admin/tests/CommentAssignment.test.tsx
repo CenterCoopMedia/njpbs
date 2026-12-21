@@ -114,6 +114,19 @@ describe("comment file and assignment", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Change assignee" })).toHaveFocus());
   });
 
+  it("moves focus to the thread when an assignee hands on a thread they did not write", async () => {
+    install([comment(1, { assignee: JODY, assignedBy: WALTER })], () => json({
+      success: true, comment: comment(1, { version: 2, assignee: WALTER, assignedBy: JODY, canResolve: false }),
+    }));
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change assignee" }));
+    await screen.findByRole("option", { name: "Walter Casey" });
+    fireEvent.change(screen.getByLabelText("Assign to"), { target: { value: WALTER.uid } });
+    fireEvent.click(screen.getByRole("button", { name: "Save assignee" }));
+    await waitFor(() => expect(row(1)).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Change assignee" })).not.toBeInTheDocument();
+  });
+
   it("asks for the staff list once and offers a retry when it fails", async () => {
     install([comment(1)]);
     const answer = vi.mocked(fetch).getMockImplementation()!;
@@ -187,6 +200,18 @@ describe("assigned comments list", () => {
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href")!.split("?")[0])).toEqual([
       "/media/videos/video-library", "/media/images", "/media/voiceovers",
     ]);
+  });
+
+  it("retries the page that failed, also after a page with no rows", async () => {
+    const load = vi.fn()
+      .mockResolvedValueOnce({ success: true, assigned: [], nextCursor: "next" })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ success: true, assigned: [assigned(3, "audio")], nextCursor: null });
+    show(load as never);
+    fireEvent.click(await screen.findByRole("button", { name: "Load more comments" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByText("Comment 3");
+    expect(load.mock.calls.map((call) => call[1])).toEqual([undefined, "next", "next"]);
   });
 
   it("explains an empty list", async () => {
