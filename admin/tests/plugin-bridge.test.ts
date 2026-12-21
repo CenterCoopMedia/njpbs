@@ -34,9 +34,12 @@ function calls(options: { plugin?: PluginScreenHost; rights?: Partial<PluginStaf
       configRevision: 2, authorizedConfigRevision: 1, lastHoldReason: "Held", updatedBy: "staff-two" }] })),
   };
   const ui = { theme: "light", openDraft: vi.fn(() => true), openConnection: vi.fn(), resize: vi.fn(), notify: vi.fn(), navigate: vi.fn() };
+  const readPublic = vi.fn(async (path: string): Promise<unknown> => path.endsWith("/content.json") ? { pages: [{ page: 1 }] } : { items: [
+    { id: "post:1", type: "post", url: "https://njpbs.org/posts/1/", title: "Story", summary: "Summary", publishedAt: "2026-12-01T12:00:00Z",
+      modifiedAt: "2026-12-01T12:00:00Z", categories: ["Politics"], tags: [], sourceVersion: 4, contentHtml: "<p>Body</p>" }] });
   const call = pluginCalls({ plugin, rights: { ...ALL_RIGHTS, ...options.rights }, ui,
-    datasets: datasets as never, plugins: plugins as never });
-  return { call, datasets, plugins, ui, dataset };
+    datasets: datasets as never, plugins: plugins as never, readPublic });
+  return { call, datasets, plugins, ui, dataset, readPublic };
 }
 const code = (promise: Promise<unknown>) => promise.then(() => "answered", (error: { code: string }) => error.code);
 
@@ -62,6 +65,24 @@ describe("plugin calls", () => {
       { key: "outages", title: "Outages", state: "none", version: null, updatedAt: null },
     ]);
     expect(await call("connection.get", { key: "prices" })).toEqual({ paused: false, lastGoodAt: null, pendingApproval: true, holdReason: "Held" });
+  });
+
+  it("lists public content only with content:read, thirty times a minute", async () => {
+    const without = calls();
+    expect(await code(without.call("content.list", {}))).toBe("forbidden");
+    expect(without.readPublic).not.toHaveBeenCalled();
+    const { call, readPublic } = calls({ plugin: host(["content:read", "screens"]) });
+    expect(await call("context.get", {})).toMatchObject({ allowed: ["context.get", "content.list", "ui.resize", "ui.notify"] });
+    expect(await call("content.list", { type: "post", category: "Politics", limit: 5 })).toEqual({ items: [{ id: "post:1", type: "post",
+      url: "https://njpbs.org/posts/1/", title: "Story", summary: "Summary", publishedAt: "2026-12-01T12:00:00Z",
+      modifiedAt: "2026-12-01T12:00:00Z", categories: ["Politics"], tags: [] }] });
+    expect(readPublic.mock.calls).toEqual([["/api/v1/content.json"], ["/api/v1/content/1.json"]]);
+    expect(await code(call("content.list", { limit: 21 }))).toBe("invalid");
+    readPublic.mockRejectedValueOnce(new Error("offline"));
+    expect(await code(call("content.list", {}))).toBe("unavailable");
+    for (let count = 0; count < 28; count += 1) await call("content.list", {});
+    // A second screen of the same plugin shares the count.
+    expect(await code(calls({ plugin: host(["content:read", "screens"]) }).call("content.list", {}))).toBe("rate-limited");
   });
 
   it("saves and sends for review with the version the screen read", async () => {

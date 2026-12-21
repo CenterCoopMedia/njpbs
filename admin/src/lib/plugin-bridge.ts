@@ -9,9 +9,16 @@ import type { DatasetApi } from "./datasets";
 import { HttpError } from "./functions";
 import type { PluginApi, PluginScreenHost } from "./plugins";
 import type { DatasetRelease } from "../../../packages/content-core/src/datasets";
+import {
+  createContentReadBudget,
+  pluginContentList,
+  type PublicContentReader,
+} from "../../../packages/content-core/src/plugin-content";
 
 export const PLUGIN_HOST_API = "2026-12";
 const MAX_OPEN_CALLS = 8;
+// One count per plugin for the whole tab, so opening a screen again does not reset it.
+const contentReads = createContentReadBudget();
 
 export type PluginCallErrorCode = "forbidden" | "not-found" | "conflict" | "invalid" | "rate-limited" | "unavailable";
 export class PluginCallError extends Error {
@@ -170,10 +177,12 @@ export function pluginCalls(input: {
   plugin: PluginScreenHost;
   datasets: Pick<DatasetApi, "get" | "release" | "save" | "transition">;
   plugins: Pick<PluginApi, "screens" | "status">;
+  /** Reads one path of the public content API from the public site. */
+  readPublic: PublicContentReader;
   rights: PluginStaffRights;
   ui: PluginScreenUi;
 }): PluginCall {
-  const { plugin, datasets, plugins, rights, ui } = input;
+  const { plugin, datasets, plugins, readPublic, rights, ui } = input;
   const has = (permission: PluginScreenHost["permissions"][number]) => plugin.permissions.includes(permission);
 
   const dataset = (key: unknown) => {
@@ -299,6 +308,14 @@ export function pluginCalls(input: {
             Boolean(connection.pendingCommit) && connection.authorizedConfigRevision !== connection.configRevision,
           holdReason: connection.lastHoldReason,
         };
+      },
+    },
+    "content.list": {
+      allowed: has("content:read"),
+      run: async (params) => {
+        const reply = await pluginContentList({ manifest: plugin, params, read: readPublic, budget: contentReads });
+        if (!reply.ok) throw new PluginCallError(reply.error.code, reply.error.message);
+        return reply.result;
       },
     },
     "ui.openDraft": {

@@ -8,10 +8,12 @@ import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { useAuth } from "../context/AuthContext";
 import { canAccessAdmin, canApproveDatasets, canUseContentStudio } from "../lib/access";
 import { datasetApi } from "../lib/datasets";
+import { publicSiteOrigin } from "../lib/dev-origins";
 import { pluginFileUrl } from "../lib/functions";
 import { connectPluginFrame, pluginCalls, pluginNonce, type PluginEvent } from "../lib/plugin-bridge";
 import { pluginApi, type PluginScreenHost } from "../lib/plugins";
 import { pluginScreenPath, pluginsPath } from "../lib/routes";
+import { fetchStaffSiteRead } from "../lib/staff-site-read";
 import { QuickEditLeaveGuard } from "./QuickEditLeaveGuard";
 import { RequireCapability } from "./RequireCapability";
 import { useShell } from "./ShellContext";
@@ -19,6 +21,16 @@ import "./PluginScreenRoute.css";
 
 const FIRST_HEIGHT = 720;
 type Notice = { kind: "info" | "success" | "error"; text: string };
+
+/** One file of the public content API. No sign-in goes with it in production. */
+async function readPublicContent(path: string): Promise<unknown> {
+  const response = await fetchStaffSiteRead(`${publicSiteOrigin}${path}`, {
+    credentials: "omit",
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`Public content answered ${response.status}`);
+  return response.json();
+}
 
 /** One sealed load of one screen. A new `key` makes a new frame, nonce and channel. */
 function SealedScreen({
@@ -70,6 +82,7 @@ function SealedScreen({
           plugin,
           datasets: now.datasets,
           plugins: pluginApi(now.getIdToken),
+          readPublic: readPublicContent,
           rights: {
             readDatasets: canUseContentStudio(now.principal),
             editDatasets: can(now.principal, "content.create", { ownerId: now.principal.id, unassignedDraft: true }),

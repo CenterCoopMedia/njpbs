@@ -342,10 +342,9 @@ follow:
   `packages/content-core/src/plugin-content.ts`. It reads only the public
   content API (`/api/v1/content.json` and the pages it lists), copies a fixed list of public fields, drops member-only and
   future-dated items, reads at most 5 pages per call and allows 30 calls a
-  minute per plugin. It never reads Firestore. The bridge serves it once
-  sealed screens (build order step 7) land. The public site sends no CORS
-  header to Boardwalk's origin for these files, so the bridge reads them
-  same-origin through the CMS API Worker.
+  minute per plugin. It never reads Firestore. Boardwalk's page reads these
+  files from the public site, which lets Boardwalk's origin read them. The
+  screen itself still has no network.
 - `ui.openDraft`, `ui.openApproval`, `ui.openConnection`: open Boardwalk's own
   dialog.
 - `ui.resize`, `ui.notify`, `ui.navigate`.

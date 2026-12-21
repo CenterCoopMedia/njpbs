@@ -30,10 +30,8 @@ export interface ContentListResult {
 export type PluginErrorCode = "forbidden" | "invalid" | "rate-limited" | "unavailable";
 export type PluginReply<T> = { ok: true; result: T } | { ok: false; error: { code: PluginErrorCode; message: string } };
 /**
- * Reads one public content API path as JSON. The bridge supplies it (sealed screens, build order step 7).
- * No reader or route exists yet, and this slice has no caller: the public site sends no CORS header to
- * Boardwalk's origin, and the coordinator ruled that the same-origin route through the CMS API Worker
- * ships with the bridge (#1180), not here.
+ * Reads one public content API path as JSON. Boardwalk's page supplies it (admin/src/routes/PluginScreenRoute.tsx)
+ * and reads the public site directly: the site lets Boardwalk's origin read these files.
  */
 export type PublicContentReader = (path: string) => Promise<unknown>;
 

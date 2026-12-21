@@ -171,6 +171,41 @@ test("a screen gets only what its plugin was granted, and no draft or staff deta
   expect(state.datasetCalls).toBe(2);
 });
 
+const NEWS = `${CONNECT}
+ready();
+document.querySelector("h2").textContent = "Politics coverage";
+document.querySelectorAll("label, input, button").forEach((element) => element.remove());
+const reply = await call("content.list", { type: "post", category: "Politics", limit: 5 });
+const list = document.createElement("ol");
+for (const item of reply.result.items) {
+  const row = document.createElement("li");
+  row.textContent = item.title;
+  list.append(row);
+}
+document.querySelector("#result").replaceWith(list);
+`;
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`a plugin screen lists the five newest public Posts of a section at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    const items = Array.from({ length: 20 }, (_, index) => ({ id: `post:${index + 1}`, type: index === 2 ? "program" : "post",
+      url: `https://njpbs.org/posts/${index + 1}/`, title: `Story ${index + 1}`, summary: "Summary", contentHtml: "<p>Body</p>",
+      publishedAt: `2026-11-${30 - index}T12:00:00Z`, modifiedAt: `2026-11-${30 - index}T12:00:00Z`,
+      categories: [index % 2 ? "Health" : "Politics"], tags: [] }));
+    const asked: Array<[string, string | undefined]> = [];
+    await page.route("https://njpbs.org/api/v1/**", (route) => {
+      const { pathname } = new URL(route.request().url());
+      asked.push([pathname, route.request().headers().authorization]);
+      return route.fulfill({ json: pathname.endsWith("/content.json") ? { pages: [{ page: 1 }] } : { items } });
+    });
+    const { state } = await openScreen(page, { script: NEWS, permissions: ["content:read", "screens"] });
+    await expect(sealed(page).getByRole("listitem")).toHaveText(["Story 1", "Story 5", "Story 7", "Story 9", "Story 11"]);
+    expect(asked).toEqual([["/api/v1/content.json", undefined], ["/api/v1/content/1.json", undefined]]);
+    expect(state.datasetCalls).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`plugin-content-${width}.png`) });
+  });
+}
+
 test("an open screen cannot save after the plugin changes or is turned off", async ({ page }) => {
   const { state, saves } = await openScreen(page);
   await expect(sealed(page).getByRole("status")).toHaveText("Connected to prices");
