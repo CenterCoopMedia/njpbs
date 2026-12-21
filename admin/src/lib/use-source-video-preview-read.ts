@@ -66,7 +66,17 @@ export function useSourceVideoPreviewRead({
     return () => {
       current = false;
     };
-  }, [asset.id, asset.sourceId, asset.fileVersion, asset.preview, asset.viewingCopy?.state, attempt, getIdToken]);
+    // A new viewing copy keeps the file identity, so the player keeps its place and changes copy when it is paused.
+  }, [
+    asset.id,
+    asset.sourceId,
+    asset.fileVersion,
+    asset.approvalVersions?.viewingCopy,
+    asset.preview,
+    asset.viewingCopy?.state,
+    attempt,
+    getIdToken,
+  ]);
 
   return { renewing, refreshPreview };
 }

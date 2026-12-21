@@ -181,3 +181,36 @@ it("retains a long private preview during playback and renews it after pause", a
   fireEvent.pause(video);
   await waitFor(() => expect(requests.filter(value => value === "cmsCreateSourceMediaRead:preview")).toHaveLength(2));
 });
+
+it("changes to a new viewing copy after pause and keeps the playback position", async () => {
+  const props = {
+    getIdToken: async () => "fixture-token", canEditMetadata: false, canRequestProduction: false, canDelete: false,
+    navigationBlocked: false, onClose: noop, onDeleted: noop, onUpdated: noop, onDirtyChange: noop,
+    onSavingChange: noop, onDiscardNavigation: noop, onKeepNavigation: noop,
+  };
+  const copy = (viewingCopy: string) => ({ ...asset, fileVersion: "file-1", approvalVersions: { original: "original-1", viewingCopy } });
+  const respond = fetch;
+  let reads = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await respond(input, init);
+    if (JSON.parse(String(init?.body)).action !== "preview") return response;
+    const body = await response.json();
+    return Response.json({ ...body, access: { ...body.access, url: `https://media.example.test/preview-${++reads}` } });
+  });
+  // One function identity, as in the app, so only the copy change can start a read.
+  const view = render(<VideoPreview {...props} asset={copy("copy-1")} />);
+  const video = await screen.findByLabelText("Preview County meeting") as HTMLVideoElement;
+  expect(video.src).toBe("https://media.example.test/preview-1");
+  Object.defineProperty(video, "paused", { configurable: true, value: false });
+  video.currentTime = 42;
+  view.rerender(<VideoPreview {...props} asset={copy("copy-2")} />);
+  await waitFor(() => expect(reads).toBe(2));
+  expect(screen.getByLabelText("Preview County meeting")).toBe(video);
+  expect(video.src).toBe("https://media.example.test/preview-1");
+  Object.defineProperty(video, "paused", { configurable: true, value: true });
+  fireEvent.pause(video);
+  await waitFor(() => expect(video.src).toBe("https://media.example.test/preview-2"));
+  video.currentTime = 0;
+  fireEvent.loadedMetadata(video);
+  expect(video.currentTime).toBe(42);
+});

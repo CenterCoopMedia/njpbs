@@ -1119,6 +1119,7 @@ export function VideoViewerBody({
         disabled={
           dirty || detailsSaving || transcriptSaving || credentialsBusy || productionBusy || Boolean(downloading)
         }
+        originalUnavailable={["archived", "restoring"].includes(originalControls.original?.state ?? "")}
         getIdToken={getIdToken}
         onUpdated={onUpdated}
         onBusyChange={setReplacementBusy}

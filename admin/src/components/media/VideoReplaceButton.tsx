@@ -11,6 +11,7 @@ import {
 } from "../../lib/source-media-upload";
 import {
   getVideoReplacement,
+  requestVideoViewingCopy,
   rollbackVideoReplacement,
   type VideoReplacementStatus,
 } from "../../lib/source-video-replacement";
@@ -20,6 +21,20 @@ import "./MediaReplaceButton.css";
 
 const ACCEPT = ".mp4,.m4v,.mov,.webm,.mpeg,.mpg,.mkv,.avi,.wmv,.mxf";
 const processingState = (state?: string) => Boolean(state && ["processing", "ready", "promoting"].includes(state));
+/** Changes when either the original file or its viewing copy changes. */
+const videoVersion = (asset: SourceMediaAssetSummary) =>
+  JSON.stringify([asset.fileVersion, asset.approvalVersions?.viewingCopy]);
+const observedState = (asset: SourceMediaAssetSummary) =>
+  JSON.stringify([videoVersion(asset), asset.replacement?.state, asset.replacement?.errorCode]);
+function historyLabel({ action, scope }: VideoReplacementStatus["history"][number]) {
+  if (scope === "viewing_copy")
+    return action === "rollback"
+      ? "Restored the previous viewing copy of"
+      : action === "replace"
+        ? "Started using a new viewing copy of"
+        : "Requested a new viewing copy of";
+  return action === "rollback" ? "Restored" : action === "replace" ? "Replaced" : "Replacement requested";
+}
 interface SavedTransfer {
   requestId: string;
   expectedVersion: number;
@@ -40,6 +55,7 @@ export function VideoReplaceButton({
   userId,
   canReplace,
   disabled = false,
+  originalUnavailable = false,
   getIdToken,
   onUpdated,
   onBusyChange,
@@ -48,6 +64,8 @@ export function VideoReplaceButton({
   userId: string;
   canReplace: boolean;
   disabled?: boolean;
+  /** The original is archived or still restoring, so nothing can be made from it yet. */
+  originalUnavailable?: boolean;
   getIdToken: () => Promise<string>;
   onUpdated: (asset: SourceMediaAssetSummary) => void;
   onBusyChange: (busy: boolean) => void;
@@ -60,7 +78,8 @@ export function VideoReplaceButton({
   const cancel = useRef<HTMLButtonElement>(null),
     descriptionId = useId();
   const heading = useRef<HTMLHeadingElement>(null),
-    rollbackTrigger = useRef<HTMLButtonElement>(null);
+    rollbackTrigger = useRef<HTMLButtonElement>(null),
+    copyTrigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null),
     restoreFocus = useRef(false),
     historyRequest = useRef(false);
@@ -70,17 +89,15 @@ export function VideoReplaceButton({
   const alive = useRef(true),
     inFlight = useRef(false);
   const statusGeneration = useRef(0);
-  const notifiedFileVersion = useRef(asset.fileVersion);
-  const observedStatus = useRef(
-    JSON.stringify([asset.fileVersion, asset.replacement?.state, asset.replacement?.errorCode]),
-  );
+  const notifiedVersion = useRef(videoVersion(asset));
+  const observedStatus = useRef(observedState(asset));
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
   const callbacks = useRef({ onUpdated, onBusyChange });
   callbacks.current = { onUpdated, onBusyChange };
   const [file, setFile] = useState<File | null>(null),
     [busy, setBusy] = useState(false);
-  const [confirmRollback, setConfirmRollback] = useState(false),
+  const [confirming, setConfirming] = useState<"rollback" | "viewing_copy" | null>(null),
     [error, setError] = useState("");
   const [statusError, setStatusError] = useState(""),
     [historyLoading, setHistoryLoading] = useState(false);
@@ -102,7 +119,7 @@ export function VideoReplaceButton({
     };
   }, []);
   useEffect(() => {
-    if (file || confirmRollback) {
+    if (file || confirming) {
       restoreFocus.current = true;
       dialog.current?.showModal();
       cancel.current?.focus();
@@ -118,7 +135,7 @@ export function VideoReplaceButton({
         });
       }
     }
-  }, [file, confirmRollback]);
+  }, [file, confirming]);
   async function refresh(
     failureMessage = "Replacement status could not be checked. Reload the video to check again. The current file stays available.",
   ) {
@@ -138,18 +155,18 @@ export function VideoReplaceButton({
       );
       if (
         result.state === "complete" &&
-        result.asset.fileVersion !== notifiedFileVersion.current &&
+        videoVersion(result.asset) !== notifiedVersion.current &&
         !disabledRef.current
       ) {
         invalidateVideoSearchCorpus(asset.sourceId);
-        notifiedFileVersion.current = result.asset.fileVersion;
+        notifiedVersion.current = videoVersion(result.asset);
         callbacks.current.onUpdated(result.asset);
       }
       setPolling(
         processingState(result.state) ||
           result.migrationPending ||
           result.transcriptPending ||
-          (result.state === "complete" && result.asset.fileVersion !== notifiedFileVersion.current),
+          (result.state === "complete" && videoVersion(result.asset) !== notifiedVersion.current),
       );
     } catch {
       if (current()) setStatusError(failureMessage);
@@ -158,16 +175,16 @@ export function VideoReplaceButton({
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   useEffect(() => {
-    const identity = JSON.stringify([asset.fileVersion, asset.replacement?.state, asset.replacement?.errorCode]);
+    const identity = observedState(asset);
     if (observedStatus.current === identity) return;
     observedStatus.current = identity;
     statusGeneration.current++;
-    notifiedFileVersion.current = asset.fileVersion;
+    notifiedVersion.current = videoVersion(asset);
     setStatus(undefined);
     setProcessing(processingState(asset.replacement?.state));
     setPolling(true);
     if (canReplace && asset.sourceId === "video-library") void refreshRef.current();
-  }, [asset.fileVersion, asset.replacement?.state, asset.replacement?.errorCode, canReplace, asset.sourceId]);
+  }, [observedState(asset), canReplace, asset.sourceId]);
   useEffect(() => {
     const expiry = status?.previous ? Date.parse(status.previous.expiresAt) : 0;
     if (!expiry || expiry <= Date.now()) return;
@@ -199,7 +216,7 @@ export function VideoReplaceButton({
   }
   function finishDialog() {
     setFile(null);
-    setConfirmRollback(false);
+    setConfirming(null);
   }
   async function showHistory() {
     if (historyRequest.current) return;
@@ -214,10 +231,10 @@ export function VideoReplaceButton({
     }
   }
   async function run() {
-    if (inFlight.current || disabled || !canReplace || (!file && !confirmRollback)) return;
+    if (inFlight.current || disabled || !canReplace || (!file && !confirming)) return;
     const expectedVersion = confirmedVersion.current;
     if (expectedVersion !== asset.version) {
-      setError("The video changed. Review its details and confirm the replacement or rollback again.");
+      setError("The video changed. Review its details and confirm again.");
       finishDialog();
       return;
     }
@@ -228,11 +245,12 @@ export function VideoReplaceButton({
     setStatusError("");
     setRecoveryMessage("");
     statusGeneration.current += 1;
-    setMessage(confirmRollback ? "Restoring the previous file…" : "Starting replacement upload…");
+    setMessage(file ? "Starting replacement upload…" : "");
     controller.current = new AbortController();
     try {
-      if (confirmRollback) {
-        const result = await rollbackVideoReplacement(await getIdToken(), asset.id, expectedVersion);
+      if (confirming) {
+        const send = confirming === "rollback" ? rollbackVideoReplacement : requestVideoViewingCopy;
+        const result = await send(await getIdToken(), asset.id, expectedVersion);
         if (alive.current) callbacks.current.onUpdated(result.asset);
       } else if (file) {
         const requireActiveSession = Boolean(transfer.current);
@@ -288,7 +306,7 @@ export function VideoReplaceButton({
       setStatus(undefined);
       setProcessing(true);
       setPolling(true);
-      setMessage("Preparing the replacement. The current video stays live until the new viewing copy is ready.");
+      setMessage("");
     } catch (cause) {
       if (!alive.current) return;
       if (cause instanceof VideoUploadCompletedError) {
@@ -315,9 +333,10 @@ export function VideoReplaceButton({
           ? "Upload paused. Choose the same file to resume, or cancel the saved replacement."
           : cause instanceof Error
             ? cause.message
-            : "Replacement failed. The current video is unchanged.",
+            : "The request failed. The current video is unchanged.",
       );
       if (
+        file &&
         cause instanceof HttpError &&
         ([404, 410].includes(cause.status) || (!transfer.current?.session && [400, 403, 409].includes(cause.status)))
       )
@@ -374,19 +393,29 @@ export function VideoReplaceButton({
   const migrationFailed = (status ? status.errorCode : asset.replacement?.errorCode) === "publication_refresh_failed";
   const permissionChanged = (status?.errorCode ?? asset.replacement?.errorCode) === "replacement_permission_changed";
   const videoChanged = (status?.errorCode ?? asset.replacement?.errorCode) === "replacement_video_changed";
+  const errorCode = status ? status.errorCode : asset.replacement?.errorCode;
+  const copyOnly = (status?.scope ?? asset.replacement?.scope) === "viewing_copy";
+  const previousIsCopy = status?.previous?.scope === "viewing_copy";
+  const previousName = previousIsCopy ? "viewing copy" : "file";
   const failed = !pending && !busy && !error && (status?.state ?? asset.replacement?.state) === "failed";
   const expired = Boolean(status?.previous && Date.parse(status.previous.expiresAt) <= now);
   const statusMessage =
     error || busy || migrationFailed
       ? ""
       : pending
-        ? "Preparing replacement and updating published players. The current viewing copy stays available."
+        ? errorCode === "viewing_copy_in_use"
+          ? "The new viewing copy is ready. It goes into use after the transcript or clip work on this video finishes."
+          : copyOnly
+            ? "Preparing the viewing copy. The current viewing copy stays available."
+            : "Preparing replacement and updating published players. The current viewing copy stays available."
         : failed
           ? ""
           : status?.state === "complete"
             ? status.lastAction === "rollback"
-              ? "Previous video file restored."
-              : "Video file replaced."
+              ? `Previous ${copyOnly ? "viewing copy" : "video file"} restored.`
+              : copyOnly
+                ? "New viewing copy in use."
+                : "Video file replaced."
             : message;
   return (
     <section
@@ -428,11 +457,33 @@ export function VideoReplaceButton({
           Cancel saved replacement
         </Button>
       ) : null}
+      <Button
+        ref={copyTrigger}
+        disabled={disabled || busy || pending || migrationFailed || asset.viewingCopy?.state !== "ready"}
+        onClick={() => {
+          if (originalUnavailable) {
+            setError("A new viewing copy needs the original file. Restore the original, then try again.");
+            return;
+          }
+          setError("");
+          confirmedVersion.current = asset.version;
+          opener.current = copyTrigger.current;
+          setConfirming("viewing_copy");
+        }}
+      >
+        Make a new viewing copy
+      </Button>
       <dialog
         ref={dialog}
         tabIndex={-1}
         className="media-replace-dialog"
-        aria-label={confirmRollback ? "Confirm video rollback" : `Confirm replacement of ${asset.name}`}
+        aria-label={
+          confirming === "rollback"
+            ? "Confirm video rollback"
+            : confirming
+              ? `Confirm a new viewing copy of ${asset.name}`
+              : `Confirm replacement of ${asset.name}`
+        }
         aria-describedby={descriptionId}
         onKeyDown={(event) => {
           event.stopPropagation();
@@ -447,19 +498,32 @@ export function VideoReplaceButton({
           else finishDialog();
         }}
       >
-        <h2>{confirmRollback ? "Restore previous file" : "Replace file"}</h2>
+        <h2>
+          {confirming === "rollback"
+            ? `Restore previous ${previousName}`
+            : confirming
+              ? "Make a new viewing copy"
+              : "Replace file"}
+        </h2>
         <p>
-          {confirmRollback
-            ? "Restore the previous video file?"
-            : `Replace the file for “${asset.name}” with “${file?.name}”?`}
+          {confirming === "rollback"
+            ? `Restore the previous ${previousIsCopy ? "viewing copy" : "video file"}?`
+            : confirming
+              ? `Make a new viewing copy of “${asset.name}” from its original file?`
+              : `Replace the file for “${asset.name}” with “${file?.name}”?`}
         </p>
         <p id={descriptionId}>
-          The video keeps its ID, metadata and placements. The current video stays live while the replacement processes.
-          One previous file is available for rollback for 14 days; replacing again removes that older rollback option.
+          {confirming === "viewing_copy" || (confirming === "rollback" && previousIsCopy)
+            ? "The original file, transcript, clips and placements stay the same. The current viewing copy stays in use until the other one is ready. You can then restore the copy it replaced for 14 days."
+            : "The video keeps its ID, metadata and placements. The current video stays live while the replacement processes. One previous file is available for rollback for 14 days; replacing again removes that older rollback option."}
         </p>
         <div className="media-form-actions">
           <Button variant="primary" disabled={disabled || busy} aria-busy={busy} onClick={() => void run()}>
-            {confirmRollback ? "Confirm rollback" : "Confirm replacement"}
+            {confirming === "rollback"
+              ? "Confirm rollback"
+              : confirming
+                ? "Confirm new viewing copy"
+                : "Confirm replacement"}
           </Button>
           <Button ref={cancel} disabled={busy} onClick={finishDialog}>
             Cancel
@@ -472,7 +536,11 @@ export function VideoReplaceButton({
             <Button onClick={() => controller.current?.abort()}>Pause upload</Button>
           </>
         ) : null}
-        {busy && confirmRollback ? <p role="status">Restoring the previous file…</p> : null}
+        {busy && confirming ? (
+          <p role="status">
+            {confirming === "rollback" ? `Restoring the previous ${previousName}…` : "Requesting a new viewing copy…"}
+          </p>
+        ) : null}
       </dialog>
       {error ? <p role="alert">{error}</p> : null}
       {recoveryMessage ? <p role="status">{recoveryMessage}</p> : null}
@@ -480,8 +548,8 @@ export function VideoReplaceButton({
       {migrationFailed ? (
         <p role="alert">
           Some published players could not be updated. Existing viewing copies stay available. Open file history to
-          restore the previous file, or ask an administrator to repair the published content. Processing retries
-          automatically.
+          restore the previous {previousName}, or ask an administrator to repair the published content. Processing
+          retries automatically.
         </p>
       ) : null}
       {status?.errorCode === "promotion_retry" ? (
@@ -495,17 +563,24 @@ export function VideoReplaceButton({
       ) : null}
       {failed && (permissionChanged || videoChanged) ? (
         <p role="alert">
-          The replacement stopped because{" "}
-          {permissionChanged ? "publish or video-management permission changed" : "the video changed"}. The current file
-          is unchanged. Reload its details; an authorized staff member can replace or restore it again.
+          {copyOnly ? "The new viewing copy" : "The replacement"} stopped because{" "}
+          {permissionChanged ? "publish or video-management permission changed" : "the video changed"}. The current{" "}
+          {copyOnly ? "viewing copy" : "file"} is unchanged. Reload its details; an authorized staff member can{" "}
+          {copyOnly ? "try again" : "replace or restore it again"}.
         </p>
       ) : null}
       {failed && !permissionChanged && !videoChanged ? (
         <p role="alert">
-          The replacement could not be processed. The previous file is still live. Choose Replace file to try again.
+          {!copyOnly
+            ? "The replacement could not be processed. The previous file is still live. Choose Replace file to try again."
+            : errorCode === "original_archived"
+              ? "A new viewing copy needs the original file, which is archived. Restore the original, then try again. The current viewing copy stays in use."
+              : "The new viewing copy could not be made. The current viewing copy stays in use. Choose Make a new viewing copy to try again."}
         </p>
       ) : null}
-      {statusMessage ? <p role="status">{statusMessage}</p> : null}
+      <p role="status" className="video-replace-status">
+        {statusMessage || "Replace the original file, or make a new viewing copy from it."}
+      </p>
       <Button
         disabled={busy || historyLoading}
         aria-busy={historyLoading}
@@ -524,12 +599,7 @@ export function VideoReplaceButton({
                 <ol>
                   {status.history.map((event, index) => (
                     <li key={`${event.at}-${index}`}>
-                      {event.action === "rollback"
-                        ? "Restored"
-                        : event.action === "replace"
-                          ? "Replaced"
-                          : "Replacement requested"}{" "}
-                      {event.originalName} — {event.by}, {new Date(event.at).toLocaleString()}
+                      {historyLabel(event)} {event.originalName} — {event.by}, {new Date(event.at).toLocaleString()}
                     </li>
                   ))}
                 </ol>
@@ -539,7 +609,7 @@ export function VideoReplaceButton({
               {status.previous && !expired && !pending ? (
                 <>
                   <p>
-                    Previous file: {status.previous.originalName}. Rollback expires{" "}
+                    Previous {previousName}: {status.previous.originalName}. Rollback expires{" "}
                     {new Date(status.previous.expiresAt).toLocaleString()}.
                   </p>
                   <Button
@@ -548,10 +618,10 @@ export function VideoReplaceButton({
                     onClick={() => {
                       confirmedVersion.current = asset.version;
                       opener.current = rollbackTrigger.current;
-                      setConfirmRollback(true);
+                      setConfirming("rollback");
                     }}
                   >
-                    Restore previous file
+                    Restore previous {previousName}
                   </Button>
                 </>
               ) : null}
@@ -559,8 +629,8 @@ export function VideoReplaceButton({
                 <p>Previous version deleted after 14 days</p>
               ) : status.previousCleanupPending || expired ? (
                 <p>
-                  Previous file’s restore window has ended. Cleanup is waiting for protected work to finish. Ask an
-                  administrator if it needs repair.
+                  Previous {copyOnly ? "viewing copy" : "file"}’s restore window has ended. Cleanup is waiting for
+                  protected work to finish. Ask an administrator if it needs repair.
                 </p>
               ) : null}
             </>

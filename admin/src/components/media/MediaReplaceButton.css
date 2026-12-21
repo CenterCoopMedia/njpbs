@@ -33,6 +33,11 @@
   margin: 0;
 }
 
+/* Room for a two-line message at narrow widths, so a status change does not move the controls below. */
+.video-replace-control > .video-replace-status {
+  min-height: 2lh;
+}
+
 .video-replace-history {
   display: grid;
   gap: var(--cms-space-2);
