@@ -63,6 +63,7 @@ describe("Admin performance instrumentation", () => {
     liveProduction: async () => undefined,
       staff: async () => undefined,
       plugins: async () => undefined,
+      pluginScreen: async () => undefined,
     });
 
     const receipt = adminPerf.receipt();

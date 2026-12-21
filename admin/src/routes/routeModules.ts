@@ -58,6 +58,7 @@ export const adminRouteModules = {
   ),
   staff: loadStaffRoute,
   plugins: page(() => import("./PluginsRoute")),
+  pluginScreen: page(() => import("./PluginScreenRoute")),
 };
 
 export interface InitialRoutePreloaders {
@@ -84,6 +85,7 @@ export interface InitialRoutePreloaders {
   liveProduction: () => Promise<unknown>;
   staff: () => Promise<unknown>;
   plugins: () => Promise<unknown>;
+  pluginScreen: () => Promise<unknown>;
 }
 
 // The loader map every speculative start uses: `adminRouteModules` with one deliberate
@@ -125,6 +127,7 @@ const MODULE_KEY_FOR_ROUTE_CATEGORY: Record<RouteCategory, RouteModuleKey> = {
   costs: "costs",
   "staff-access": "staff",
   plugins: "plugins",
+  "plugin-screen": "pluginScreen",
   "not-found": "notFound",
 };
 

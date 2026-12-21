@@ -75,6 +75,9 @@ const lazyAuthorProfilesRoute: RouteObject["lazy"] = async () => ({
 const lazyPluginsRoute: RouteObject["lazy"] = async () => ({
   Component: (await adminRouteModules.plugins()).PluginsRoute,
 });
+const lazyPluginScreenRoute: RouteObject["lazy"] = async () => ({
+  Component: (await adminRouteModules.pluginScreen()).PluginScreenRoute,
+});
 const lazyAdminSettingsRoute: RouteObject["lazy"] = async () => ({
   Component: (await adminRouteModules.adminSettings()).AdminSettingsRoute,
 });
@@ -357,6 +360,15 @@ export function buildRoutes(): RouteObject[] {
               handle: {
                 title: "Plugins",
                 description: "Install plugins, connect their data and approve the first feed of each connection.",
+              } satisfies RouteHandle,
+            },
+            {
+              path: `${segment(ROUTE_PATHS.plugins)}/:pluginId/:screenId`,
+              lazy: lazyPluginScreenRoute,
+              hydrateFallbackElement: <RouteLoading />,
+              handle: {
+                title: "Plugin screen",
+                description: "A tool from an installed plugin. It can use only the data Boardwalk gives it.",
               } satisfies RouteHandle,
             },
             {

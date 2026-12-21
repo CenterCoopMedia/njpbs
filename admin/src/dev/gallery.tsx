@@ -223,6 +223,7 @@ import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } fr
 import { QueueList, type QueueItem } from "../components/QueueList";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
 import { PluginsSurface } from "../routes/PluginsRoute";
+import { PluginScreenSurface } from "../routes/PluginScreenRoute";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { NewsroomHome, type NewsroomRecord } from "../components/NewsroomHome";
 import { RecordList, type RecordListPage } from "../components/RecordList";
@@ -2105,6 +2106,7 @@ const refuseNjDecidesBrandMutation = async () => {
   throw new Error("This local fixture does not save or publish settings.");
 };
 
+const galleryToken = async () => "local-gallery-fixture";
 function ShellSpecimen({
   adminSettingsPanel,
   getIdToken,
@@ -2257,6 +2259,14 @@ function ShellSpecimen({
               handle: {
                 title: "Plugins",
                 description: "Install plugins, connect their data and approve the first feed of each connection.",
+              } satisfies RouteHandle,
+            },
+            {
+              path: "plugins/:pluginId/:screenId",
+              element: <PluginScreenSurface getIdToken={galleryToken} />,
+              handle: {
+                title: "Plugin screen",
+                description: "A tool from an installed plugin. It can use only the data Boardwalk gives it.",
               } satisfies RouteHandle,
             },
             {
@@ -3555,6 +3565,12 @@ export const SHOTS: Shot[] = [
     title: "Admin shell — plugins for a publisher",
     note: "A publisher approves, pauses and resumes connections but neither installs nor switches a plugin.",
     render: () => <ShellSpecimen initialEntry="/plugins" principal={publisher} surface={{ kind: "page-list" }} />,
+  },
+  {
+    id: "shell-plugin-screen",
+    title: "Admin shell — a sealed plugin screen",
+    note: "A plugin's staff screen in its sealed frame. The visual spec answers cmsPlugins, cmsDatasets and the plugin files.",
+    render: () => <ShellSpecimen initialEntry="/plugins/prices/editor" />,
   },
   {
     id: "shell-home",

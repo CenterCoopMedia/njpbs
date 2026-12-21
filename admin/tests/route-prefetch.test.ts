@@ -60,6 +60,7 @@ function modules(): {
     liveProduction: vi.fn(async () => undefined),
     staff: vi.fn(async () => undefined),
     plugins: vi.fn(async () => undefined),
+    pluginScreen: vi.fn(async () => undefined),
   };
   return { loaders: calls, calls };
 }

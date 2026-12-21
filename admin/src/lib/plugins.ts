@@ -1,6 +1,6 @@
 import { postFunction } from "./functions";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
-import type { PluginPermission } from "../../../packages/content-core/src/plugins";
+import type { PluginPermission, PluginScreen } from "../../../packages/content-core/src/plugins";
 import type { PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
 
 // The plugin page's calls to cmsPlugins (docs/cms/plugins.md). The server checks every role:
@@ -185,11 +185,25 @@ export interface PluginStatus {
   activity?: Array<{ id: string; label: string; at: string }>;
 }
 
+/** An enabled plugin whose reviewed build has screens this person may open. */
+export interface PluginScreenHost {
+  id: string;
+  name: string;
+  version: string;
+  hostApi: string;
+  /** The archive digest: it names the exact files the frame loads. */
+  digest: string;
+  permissions: PluginPermission[];
+  screens: PluginScreen[];
+  datasets: Array<{ key: string; title: string; datasetId: string | null }>;
+}
+
 export type ConnectionAction = "approve" | "pause" | "resume";
 
 export interface PluginApi {
   list(cursor: string | null): Promise<{ plugins: PluginStatus[]; nextCursor: string | null }>;
   icon(pluginId: string): Promise<PluginIcon | null>;
+  screens(): Promise<PluginScreenHost[]>;
   status(pluginId: string): Promise<PluginStatus>;
   preview(input: { repository: string; commit: string }): Promise<PluginPreview>;
   reviewInstall(link: string): Promise<PluginInstallReview>;
@@ -243,6 +257,7 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     list: (cursor) => request<{ plugins: PluginStatus[]; nextCursor: string | null }>({ action: "list", cursor }),
     icon: (pluginId) =>
       request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then((result) => result.icon),
+    screens: () => request<{ plugins: PluginScreenHost[] }>({ action: "screens" }).then((result) => result.plugins),
     status: (pluginId) => request<PluginStatus>({ action: "status", pluginId }),
     preview: (input) =>
       request<{ preview: PluginPreview }>({ action: "preview", ...input }).then((result) => result.preview),
