@@ -1,5 +1,11 @@
 "use strict";
 
+// A folder is a collection with a `parentId`. A record without one is at the top
+// level, which is every record written before nesting, so none needs a migration.
+// Every collection in a tree has the scope and owner of the collection above it.
+// Names are unique among the active collections inside one parent. Top-level names
+// may repeat, because existing records do.
+
 const { createHash } = require("node:crypto");
 const {
   MediaAssetRefValidationError,
@@ -18,6 +24,8 @@ const STAFF_UID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const COLLECTION_LIFECYCLES = Object.freeze(["active", "archived"]);
 const COLLECTION_COLORS = Object.freeze(["slate", "blue", "green", "gold", "red", "purple"]);
 const MAX_COLLECTION_PAGE_SIZE = 30;
+// Counts the top level. Placement and breadcrumb reads walk at most this many parents.
+const MAX_COLLECTION_DEPTH = 5;
 const MAX_PINNED_COLLECTIONS = 20;
 const MAX_COLLECTION_ITEM_BATCH = 30;
 const MAX_COLLECTION_ITEM_SCAN = 100;
@@ -198,21 +206,30 @@ function pageLimit(value) {
   return limit;
 }
 
+function parseParentId(value) {
+  return value === null ? null : requiredDocumentId(value, "Parent collection id");
+}
+
+/** Omit `parentId` for every collection, send null for the top level, or an id for the collections inside it. */
 function parseListCollectionsRequest(value, uid) {
-  rejectUnknownFields(value, new Set(["scope", "lifecycle", "cursor", "limit", "pinnedIds"]));
+  rejectUnknownFields(value, new Set(["scope", "lifecycle", "cursor", "limit", "pinnedIds", "parentId"]));
   const scope = requiredChoice(value.scope, COLLECTION_SCOPES, "Collection scope");
   const lifecycle = requiredChoice(value.lifecycle, COLLECTION_LIFECYCLES, "Collection lifecycle");
   const pinnedIds = value.pinnedIds === undefined ? [] : value.pinnedIds;
   if (!Array.isArray(pinnedIds) || pinnedIds.length > MAX_PINNED_COLLECTIONS) {
     throw new MediaCollectionValidationError(`Choose up to ${MAX_PINNED_COLLECTIONS} pinned collections`);
   }
+  const placement = value.parentId === undefined ? {} : { parentId: parseParentId(value.parentId) };
   return {
     scope,
     lifecycle,
+    ...placement,
     limit: pageLimit(value.limit),
     pinnedIds: [...new Set(pinnedIds.map((id) => requiredDocumentId(id, "Pinned collection id")))],
     cursor:
-      value.cursor === undefined ? null : parseCursor(value.cursor, { uid, scope, lifecycle, kind: "collections" }),
+      value.cursor === undefined
+        ? null
+        : parseCursor(value.cursor, { uid, scope, lifecycle, ...placement, kind: "collections" }),
   };
 }
 
@@ -232,32 +249,36 @@ function parseListCollectionItemsRequest(value, uid) {
   };
 }
 
+function parseCreateRequest(value, requestId) {
+  return {
+    action: /** @type {const} */ ("create"),
+    requestId,
+    scope: requiredChoice(value.scope, COLLECTION_SCOPES, "Collection scope"),
+    name: parseName(value.name),
+    description: value.description === undefined ? "" : parseDescription(value.description),
+    ...(value.color === undefined ? {} : { color: parseColor(value.color) }),
+    ...(value.parentId === undefined ? {} : { parentId: requiredDocumentId(value.parentId, "Parent collection id") }),
+  };
+}
+
 function parseMutateCollectionRequest(value) {
   if (!plainObject(value)) {
     throw new MediaCollectionValidationError("Request must be an object");
   }
-  const action = /** @type {"create" | "update" | "archive" | "restore" | "set_sharing"} */ (
-    requiredChoice(value.action, ["create", "update", "archive", "restore", "set_sharing"], "Collection action")
+  const action = /** @type {"create" | "update" | "move" | "archive" | "restore" | "set_sharing"} */ (
+    requiredChoice(value.action, ["create", "update", "move", "archive", "restore", "set_sharing"], "Collection action")
   );
   const allowed = {
-    create: new Set(["action", "requestId", "scope", "name", "description", "color"]),
+    create: new Set(["action", "requestId", "scope", "name", "description", "color", "parentId"]),
     update: new Set(["action", "requestId", "collectionId", "baseVersion", "name", "description", "coverRef", "color"]),
+    move: new Set(["action", "requestId", "collectionId", "baseVersion", "parentId"]),
     archive: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     restore: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     set_sharing: new Set(["action", "requestId", "collectionId", "baseVersion", "uid", "permission"]),
   }[action];
   rejectUnknownFields(value, allowed);
   const requestId = requiredRequestId(value.requestId);
-  if (action === "create") {
-    return {
-      action: /** @type {const} */ ("create"),
-      requestId,
-      scope: requiredChoice(value.scope, COLLECTION_SCOPES, "Collection scope"),
-      name: parseName(value.name),
-      description: value.description === undefined ? "" : parseDescription(value.description),
-      ...(value.color === undefined ? {} : { color: parseColor(value.color) }),
-    };
-  }
+  if (action === "create") return parseCreateRequest(value, requestId);
   const request = {
     action,
     requestId,
@@ -277,6 +298,9 @@ function parseMutateCollectionRequest(value) {
           ? null
           : requiredChoice(value.permission, COLLECTION_PERMISSIONS, "Collection permission"),
     };
+  }
+  if (action === "move") {
+    return { ...request, action: /** @type {const} */ ("move"), parentId: parseParentId(value.parentId) };
   }
   if (action === "archive" || action === "restore") return { ...request, action };
   if (
@@ -351,6 +375,7 @@ function storedCollection(value) {
     typeof value.description !== "string" ||
     value.description.length > 500 ||
     (value.color !== undefined && !COLLECTION_COLORS.includes(value.color)) ||
+    (value.parentId !== undefined && value.parentId !== null && !DOCUMENT_ID_PATTERN.test(value.parentId)) ||
     !Number.isSafeInteger(value.version) ||
     value.version < 1 ||
     !Number.isSafeInteger(value.membershipVersion) ||
@@ -386,7 +411,18 @@ function storedCollection(value) {
       return null;
     }
   }
-  return { ...value, sharing, coverRef, color: value.color === undefined ? "slate" : value.color };
+  return {
+    ...value,
+    sharing,
+    coverRef,
+    color: value.color === undefined ? "slate" : value.color,
+    parentId: value.parentId ?? null,
+  };
+}
+
+function sameCollectionName(left, right) {
+  const key = (name) => name.normalize("NFKC").toLowerCase();
+  return key(left) === key(right);
 }
 
 function collectionPermission(actorUid, collection) {
@@ -427,6 +463,7 @@ module.exports = {
   COLLECTION_SCHEMA_VERSION,
   COLLECTION_SCOPES,
   DOCUMENT_ID_PATTERN,
+  MAX_COLLECTION_DEPTH,
   MAX_COLLECTION_ITEM_BATCH,
   MAX_COLLECTION_ITEM_SCAN,
   MAX_COLLECTION_PAGE_SIZE,
@@ -445,6 +482,7 @@ module.exports = {
   parseMutateCollectionRequest,
   parseSetCollectionItemsRequest,
   requestFingerprint,
+  sameCollectionName,
   storedCollection,
   storedCollectionItem,
   timestampIso,

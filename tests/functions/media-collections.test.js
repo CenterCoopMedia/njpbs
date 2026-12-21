@@ -153,16 +153,17 @@ function storedSourceAsset(id, overrides = {}) {
 }
 
 describe("media collection contract", () => {
-  it("declares the private and all-staff list indexes", () => {
+  it("declares the private, all-staff, and nested list indexes", () => {
     const indexes = JSON.parse(readFileSync(
       new URL("../../firestore.indexes.json", import.meta.url),
       "utf8",
     )).indexes.filter((index) => index.collectionGroup === "mediaCollections");
-    expect(indexes).toHaveLength(2);
+    expect(indexes).toHaveLength(3);
     expect(indexes.map((index) => index.fields.map((field) => field.fieldPath)))
       .toEqual(expect.arrayContaining([
         ["scope", "ownerUid", "lifecycle", "updatedAt", "__name__"],
         ["scope", "lifecycle", "updatedAt", "__name__"],
+        ["parentId", "lifecycle", "updatedAt", "__name__"],
       ]));
   });
 
@@ -183,6 +184,12 @@ describe("media collection contract", () => {
       scope: "team",
       name: "Unapproved scope",
     })).toThrow(/scope/i);
+    expect(() => parseMutateCollectionRequest({
+      action: "move",
+      requestId: "request_12345678",
+      collectionId: "a".repeat(64),
+      baseVersion: 1,
+    })).toThrow(/parent/i);
     expect(parseMutateCollectionRequest({
       action: "create",
       requestId: "request_12345678",
@@ -1343,6 +1350,176 @@ describe("media collection service", () => {
     expect(revoked.statusCode).toBe(200);
     expect(revoked.body.pinnedCollections).toEqual([]);
     expect((await listItems({ collectionId: collection.id }, reader)).statusCode).toBe(404);
+  });
+
+  describe("nested collections", () => {
+    const make = (name, parentId, { scope = "all_staff", by = actor(), requestId = randomUUID() } = {}) =>
+      mutate({ action: "create", requestId, scope, name, ...(parentId ? { parentId } : {}) }, by);
+    async function made(...args) {
+      const result = await make(...args);
+      expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
+      return result.body.collection;
+    }
+    const change = async (action, id, fields = {}, by = actor()) => {
+      const { version } = (await db.doc(`mediaCollections/${id}`).get()).data();
+      return mutate({ action, requestId: randomUUID(), collectionId: id, baseVersion: version, ...fields }, by);
+    };
+    const move = (id, parentId, by) => change("move", id, { parentId }, by);
+    const stored = async (id) => (await db.doc(`mediaCollections/${id}`).get()).data();
+    const page = async (parentId, extra = {}, by = actor()) => {
+      const result = await list({ scope: "all_staff", lifecycle: "active", parentId, ...extra }, by);
+      expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
+      return result.body;
+    };
+    async function chain(length, prefix = "Level") {
+      const levels = [];
+      for (let index = 0; index < length; index += 1) {
+        levels.push(await made(`${prefix} ${index + 1}`, levels.at(-1)?.id));
+      }
+      return levels;
+    }
+
+    it("creates inside a parent, moves, and keeps the id, items, and parent record", async () => {
+      const [first, second] = [await made("First"), await made("Second")];
+      const parentBefore = await stored(first.id);
+      const requestId = randomUUID();
+      const child = await made("Child", first.id, { requestId });
+      expect(child.parentId).toBe(first.id);
+      const replay = await make("Child", first.id, { requestId });
+      expect(replay.body).toMatchObject({ replayed: true, collection: { id: child.id } });
+      expect((await setItems({ collectionId: child.id, requestId: randomUUID(), baseMembershipVersion: 1,
+        present: true, refs: [{ backend: "r2", id: "asset-1" }] })).statusCode).toBe(200);
+
+      const moved = await move(child.id, second.id);
+      expect(moved.body).toMatchObject({ changed: true, collection: { id: child.id, parentId: second.id } });
+      const opened = await listItems({ collectionId: child.id });
+      expect(opened.body.path).toEqual([{ id: second.id, name: "Second" }]);
+      expect(opened.body.items.map(({ ref }) => ref.id)).toEqual(["asset-1"]);
+      expect((await move(child.id, second.id)).body.changed).toBe(false);
+
+      expect((await move(child.id, null)).body.collection.parentId).toBeNull();
+      expect((await listItems({ collectionId: child.id })).body.path).toEqual([]);
+      expect(await stored(first.id)).toEqual(parentBefore);
+      expect(parentBefore).not.toHaveProperty("parentId");
+      const audits = (await db.collection("admin_logs").where("action", "==", "media_collection_move").get()).docs;
+      expect(audits.map((doc) => [doc.data().before.parentId, doc.data().after.parentId]))
+        .toEqual(expect.arrayContaining([[first.id, second.id], [second.id, null]]));
+    });
+
+    it("refuses a cycle, including one made by two concurrent moves", async () => {
+      const [top, middle, bottom] = await chain(3);
+      for (const target of [top, middle, bottom]) {
+        const refused = await move(top.id, target.id);
+        expect([refused.statusCode, refused.body.code]).toEqual([409, "media_collection_cycle"]);
+      }
+      const [left, right] = [await made("Left"), await made("Right")];
+      const results = await Promise.all([move(left.id, right.id), move(right.id, left.id)]);
+      expect(results.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
+      const parents = [(await stored(left.id)).parentId, (await stored(right.id)).parentId];
+      expect(parents.filter(Boolean)).toHaveLength(1);
+    });
+
+    it("refuses more than five levels and counts archived collections in a moved tree", async () => {
+      const levels = await chain(5);
+      const tooDeep = await make("Level 6", levels[4].id);
+      expect([tooDeep.statusCode, tooDeep.body.code]).toEqual([409, "media_collection_too_deep"]);
+      const [branch, leaf] = await chain(2, "Branch");
+      expect((await change("archive", leaf.id)).statusCode).toBe(200);
+      expect((await move(branch.id, levels[3].id)).body.code).toBe("media_collection_too_deep");
+      expect((await move(branch.id, levels[2].id)).statusCode).toBe(200);
+      expect((await listItems({ collectionId: leaf.id })).body.path.map(({ name }) => name))
+        .toEqual(["Level 1", "Level 2", "Level 3", "Branch 1"]);
+    });
+
+    it("refuses a used name on create, rename, move, and restore but only inside one parent", async () => {
+      const [parent, other] = [await made("Parent"), await made("Other")];
+      const taken = await made("Shore", parent.id);
+      const inOther = await made("SHORE", other.id);
+      const sibling = await made("Pines", parent.id);
+      const expectTaken = (result) =>
+        expect([result.statusCode, result.body.code]).toEqual([409, "media_collection_name_taken"]);
+      expectTaken(await make("shore", parent.id));
+      expectTaken(await change("update", sibling.id, { name: "sHore" }));
+      expectTaken(await move(inOther.id, parent.id));
+      expect((await change("update", taken.id, { name: "SHORE" })).statusCode).toBe(200);
+
+      expect((await change("archive", taken.id)).statusCode).toBe(200);
+      expect((await move(inOther.id, parent.id)).statusCode).toBe(200);
+      expectTaken(await change("restore", taken.id));
+
+      await made("Repeated");
+      await made("Repeated");
+      const raced = await Promise.all([make("Race", other.id), make("race", other.id)]);
+      expect(raced.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
+    });
+
+    it("keeps active collections out of archived parents", async () => {
+      const [parent, child] = await chain(2);
+      const loose = await made("Loose");
+      expect((await change("archive", parent.id)).body.code).toBe("media_collection_not_empty");
+      expect((await change("archive", child.id)).statusCode).toBe(200);
+      expect((await change("archive", parent.id)).statusCode).toBe(200);
+      for (const refused of [
+        await make("New", parent.id), await move(loose.id, parent.id), await change("restore", child.id),
+      ]) {
+        expect([refused.statusCode, refused.body.code]).toEqual([409, "media_collection_parent_archived"]);
+      }
+      expect((await move(child.id, null)).statusCode).toBe(409);
+      expect((await change("restore", parent.id)).statusCode).toBe(200);
+      expect((await change("restore", child.id)).statusCode).toBe(200);
+    });
+
+    it("keeps each tree with one owner and hides the parents a delegate cannot open", async () => {
+      const mine = { scope: "private" };
+      const parent = await made("Private parent", undefined, mine);
+      const child = await made("Private child", parent.id, mine);
+      const hidden = await made("Hidden child", parent.id, mine);
+      const shared = await made("Shared");
+      const delegate = actor("staff-2");
+      expect((await make("Intruder", parent.id, { ...mine, by: delegate })).statusCode).toBe(404);
+      expect((await make("Mixed", parent.id)).body.code).toBe("media_collection_parent_mismatch");
+      expect((await move(child.id, shared.id)).body.code).toBe("media_collection_parent_mismatch");
+      expect((await list({ scope: "private", lifecycle: "active", parentId: parent.id }, delegate)).statusCode)
+        .toBe(404);
+      expect((await list({ scope: "all_staff", lifecycle: "active", parentId: parent.id })).statusCode).toBe(404);
+
+      expect((await setSharing(child, "staff-2", "organize")).statusCode).toBe(200);
+      const opened = await listItems({ collectionId: child.id }, delegate);
+      expect(opened.body.path).toEqual([]);
+      expect(opened.body.collection).not.toHaveProperty("parentId");
+      expect((await move(child.id, null, delegate)).statusCode).toBe(403);
+
+      expect((await setSharing(parent, "staff-2", "organize")).statusCode).toBe(200);
+      expect((await make("Intruder", parent.id, { ...mine, by: delegate })).body.code)
+        .toBe("media_collection_parent_mismatch");
+      const visible = await page(parent.id, mine, delegate);
+      expect(visible.collections.map(({ id }) => id)).toEqual([child.id]);
+      expect(JSON.stringify(visible)).not.toContain(hidden.id);
+    });
+
+    it("pages the top level and one parent without repeats and lists all without a parent filter", async () => {
+      const parent = await made("Parent");
+      const inside = [];
+      for (const name of ["A", "B", "C"]) inside.push((await made(name, parent.id)).id);
+      const tops = [parent.id, (await made("Top 1")).id, (await made("Top 2")).id];
+      async function pages(parentId) {
+        const seen = [];
+        let cursor;
+        do {
+          const result = await page(parentId, { limit: 2, ...(cursor ? { cursor } : {}) });
+          expect(result.collections.length).toBeLessThanOrEqual(2);
+          seen.push(...result.collections.map(({ id }) => id));
+          cursor = result.nextCursor;
+        } while (cursor);
+        return seen;
+      }
+      expect(await pages(null)).toEqual([...tops].reverse());
+      expect(await pages(parent.id)).toEqual([...inside].reverse());
+      expect(await pages(undefined)).toHaveLength(6);
+      const { nextCursor } = await page(parent.id, { limit: 1 });
+      expect((await list({ scope: "all_staff", lifecycle: "active", parentId: null, cursor: nextCursor })).statusCode)
+        .toBe(400);
+    });
   });
 
   it("blocks inactive accounts without deleting shared collection state", async () => {
