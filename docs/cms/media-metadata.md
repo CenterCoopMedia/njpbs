@@ -21,7 +21,8 @@ Use the [upload library contract](../../functions/lib/media-contract.js) and the
 [video read](../../functions/lib/source-media-contract.js) and
 [video write](../../functions/lib/source-media-upload-contract.js) contracts
 for API validation details. The [video browse filters](video-browse-filters.md)
-document the supported query combinations. The upload library includes saved
+document the supported query combinations. [The video window](video-window.md)
+maps where staff edit these fields. The upload library includes saved
 descriptive fields in text search. A video browse tag filter matches a saved
 tag in the selected source. A suggestion from saved tags is a freeform value.
 
