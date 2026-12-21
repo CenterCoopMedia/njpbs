@@ -3,6 +3,7 @@
 import { writeFile } from "node:fs/promises";
 import { chromium } from "../site/node_modules/playwright/index.mjs";
 import { scenarios, viewports } from "./public-cls-scenarios.mjs";
+import { startStream } from "./public-cls-stream.mjs";
 
 function installObserver() {
   const shifts = [];
@@ -50,8 +51,7 @@ function cls(entries) {
   return maximum;
 }
 
-const base = process.env.PUBLIC_CLS_URL ?? "http://127.0.0.1:4618";
-const origin = new URL(base).origin;
+const upstream = process.env.PUBLIC_CLS_URL ?? "http://127.0.0.1:4618";
 // A phase ends when the page is quiet, not after a fixed time. Quiet means no
 // same-origin request in flight, fonts loaded, no timer due within 3 s,
 // no running finite animation, and two frames with no DOM change, no scroll
@@ -192,17 +192,21 @@ async function checkBookings(page, clock, network) {
 async function measure(browser, viewport, scenario) {
   const isMobile = viewport.width === 390;
   const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+  // Each run reads the site through its own streaming proxy (public-cls-stream.mjs).
+  const stream = await startStream(upstream);
+  const { base } = stream;
   let page;
   try {
     await context.addInitScript(installObserver);
     // The lab covers public markup, the site's own resources and player placement.
     // Unrelated third-party uptime does not decide the result of a source check.
-    await context.route(url => url.origin !== origin, route => route.abort());
+    await context.route(url => url.origin !== base, route => route.abort());
     page = await context.newPage();
     await installClock(page, scenario.clock);
     await page.addInitScript(trackShortTimers, SHORT_TIMER_MS);
     const cdp = await context.newCDPSession(page);
     const network = await trackNetwork(cdp);
+    stream.attach(cdp, page);
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await cdp.send("Network.emulateNetworkConditions", {
@@ -282,6 +286,7 @@ async function measure(browser, viewport, scenario) {
     throw new Error(state ? `${message}; header state ${JSON.stringify(state)}` : message, { cause: error });
   } finally {
     await context.close();
+    await stream.close();
   }
 }
 
