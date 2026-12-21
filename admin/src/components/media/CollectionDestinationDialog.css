@@ -1,0 +1,88 @@
+/* A fixed height keeps the header and footer in place while a level loads. */
+.collection-destination-dialog.component-editor-dialog {
+  width: min(40rem, calc(100vw - var(--space-6)));
+  height: min(40rem, calc(100dvh - var(--space-6)));
+}
+
+.collection-destination-dialog > .component-editor-dialog-body {
+  flex: 1;
+  scrollbar-gutter: stable;
+}
+
+.collection-destination {
+  display: grid;
+  align-content: start;
+  gap: var(--cms-space-4);
+}
+
+.collection-destination h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.collection-destination-status {
+  margin: var(--cms-space-1) 0 0;
+  color: var(--cms-ink-secondary);
+}
+
+.collection-destination-path,
+.collection-destination-path > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
+.collection-destination-path .button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.collection-destination ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--cms-space-2);
+  list-style: none;
+}
+
+.collection-destination li > button {
+  width: 100%;
+  min-height: var(--cms-control-height);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--cms-space-3);
+  border: var(--border-width) solid var(--cms-line);
+  border-radius: var(--radius-control);
+  padding: var(--cms-space-2) var(--cms-space-3);
+  background: var(--cms-surface);
+  color: var(--cms-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.collection-destination li > button > :last-child {
+  grid-column: 4;
+}
+
+.collection-destination li > button:hover:not(:disabled) {
+  border-color: var(--cms-brand);
+}
+
+.collection-destination li > button:focus-visible {
+  outline: var(--cms-focus-width) solid var(--cms-focus);
+  outline-offset: var(--cms-focus-offset);
+}
+
+.collection-destination li > button:disabled {
+  color: var(--cms-ink-muted);
+  cursor: default;
+}
+
+.collection-destination li strong {
+  overflow-wrap: anywhere;
+}

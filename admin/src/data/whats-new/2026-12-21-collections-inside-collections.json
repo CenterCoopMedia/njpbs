@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Put collections inside collections",
+  "body": "Open a collection and choose New collection inside to make one there. Choose Move to put a collection, with everything in it, inside another or back at the top level. You can also select files in a collection and choose Move to collection. The path at the top of the page takes you back to each collection above. Links to collections and files stay the same.",
+  "prs": []
+}

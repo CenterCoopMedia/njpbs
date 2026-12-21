@@ -50,6 +50,7 @@ const GALLERY_MIXED_VIDEO: SourceMediaAssetSummary = {
 };
 
 export const GALLERY_COLLECTION_ID = "c".repeat(64);
+export const GALLERY_NESTED_COLLECTION_ID = "7".repeat(64);
 export const GALLERY_COLLECTION_IMAGE: MediaAssetSummary = {
   ...GALLERY_MEDIA[0],
   id: "gallery-collection-image",
@@ -112,6 +113,7 @@ const GALLERY_COLLECTION: MediaCollectionSummary = {
   membershipVersion: 7,
   cover: GALLERY_COLLECTION_IMAGE,
   canEdit: true,
+  parentId: null,
   createdAt: "2026-08-15T14:00:00.000Z",
   updatedAt: "2026-08-20T14:00:00.000Z",
   itemCount: 4,
@@ -165,7 +167,30 @@ const GALLERY_COLLECTIONS: readonly MediaCollectionSummary[] = [
     cover: null,
     itemCount: 0,
   },
+  {
+    ...GALLERY_COLLECTION,
+    id: GALLERY_NESTED_COLLECTION_ID,
+    parentId: GALLERY_COLLECTION_ID,
+    name: "Budget hearing",
+    description: "Stills and clips from the hearing room.",
+    color: "green",
+    itemCount: 4,
+  },
+  {
+    ...GALLERY_COLLECTION,
+    id: "8".repeat(64),
+    parentId: GALLERY_NESTED_COLLECTION_ID,
+    name: "Witness interviews",
+    description: "",
+    color: "gold",
+    itemCount: 0,
+  },
 ];
+
+function galleryCollectionPath(collection: MediaCollectionSummary): { id: string; name: string }[] {
+  const parent = GALLERY_COLLECTIONS.find((item) => item.id === collection.parentId);
+  return parent ? [...galleryCollectionPath(parent), { id: parent.id, name: parent.name }] : [];
+}
 const GALLERY_COLLECTION_ITEMS_PAGE: MediaCollectionItemPage = {
   success: true,
   collection: GALLERY_COLLECTION,
@@ -214,6 +239,7 @@ const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
     access: "view",
     shared: true,
     canEdit: false,
+    parentId: undefined,
     itemCount: undefined,
   },
   items: [],
@@ -768,12 +794,25 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         const page: MediaCollectionPage = {
           success: true,
           collections: GALLERY_COLLECTIONS.filter(
-            (collection) => collection.scope === request.scope && collection.lifecycle === request.lifecycle,
+            (collection) =>
+              collection.lifecycle === request.lifecycle &&
+              (request.scope === undefined || collection.scope === request.scope) &&
+              (request.parentId === undefined || collection.parentId === request.parentId),
           ),
           nextCursor: null,
           hasMore: false,
         };
         return galleryJsonResponse(page);
+      }
+      if (endpoint === "cmsMutateMediaCollection" && request.action === "move") {
+        const collection = GALLERY_COLLECTIONS.find((item) => item.id === request.collectionId);
+        if (!collection) return galleryJsonResponse({ error: "Media collection not found" }, 404);
+        return galleryJsonResponse({
+          success: true,
+          changed: true,
+          replayed: false,
+          collection: { ...collection, parentId: request.parentId, version: collection.version + 1 },
+        });
       }
       if (endpoint === "cmsListMediaCollectionItems") {
         if (request.collectionId === GALLERY_SHARED_COLLECTION.collection.id) {
@@ -795,7 +834,12 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         if (request.collectionId === GALLERY_COLLECTION_ID) return galleryJsonResponse(GALLERY_COLLECTION_ITEMS_PAGE);
         const collection = GALLERY_COLLECTIONS.find((item) => item.id === request.collectionId);
         return collection
-          ? galleryJsonResponse({ ...GALLERY_COLLECTION_ITEMS_PAGE, collection, items: [] })
+          ? galleryJsonResponse({
+              ...GALLERY_COLLECTION_ITEMS_PAGE,
+              collection,
+              path: galleryCollectionPath(collection),
+              ...(collection.id === GALLERY_NESTED_COLLECTION_ID ? {} : { items: [] }),
+            })
           : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
       }
       if (endpoint === "cmsListBinnedMedia") {

@@ -299,6 +299,7 @@ import {
   GALLERY_COLLECTION_ID,
   GALLERY_COLLECTION_IMAGE,
   GALLERY_COLLECTION_VIDEO,
+  GALLERY_NESTED_COLLECTION_ID,
   useGalleryMediaTransport,
 } from "./gallery-media-transport";
 import { parseMediaWorkspacePath } from "../lib/routes";
@@ -4575,6 +4576,13 @@ export const SHOTS: Shot[] = [
     note: "One shared collection contains a local image, private video, PDF and unavailable reference in the shared grid. Local records only.",
     isolateDocument: true,
     render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}`} />,
+  },
+  {
+    id: "media-collections-nested",
+    title: "Media library — collection inside another",
+    note: "The path leads back to each collection above. New collection inside and Move act on the open collection. Local records only.",
+    isolateDocument: true,
+    render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_NESTED_COLLECTION_ID}`} />,
   },
   {
     id: "media-collection-picker",

@@ -9,6 +9,7 @@ import { MediaFullViewer, mediaFullViewerKey, type MediaFullViewerItem } from ".
 import { MediaGrid, type MediaGridHandle, type MediaGridItemContext } from "../components/media/MediaGrid";
 import { ImageViewerBody, ImageViewerHeaderActions, imageViewerFacts } from "../components/media/ImageViewer";
 import { MediaPaging } from "../components/media/MediaPaging";
+import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
 import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
 import { MediaRow, MediaRowHeader, mediaRowColumnStyle } from "../components/media/MediaRow";
 import { SelectionBar } from "../components/media/SelectionBar";
@@ -101,6 +102,8 @@ export interface MediaCollectionItemsProps {
   removalPending?: boolean;
   removalError?: string;
   onRemoveMany: (refs: readonly MediaCollectionItemRef[]) => Promise<boolean>;
+  /** Adds the items to the destination, then removes them here. Returns why the move did not finish, or null. */
+  onMoveMany: (refs: readonly MediaAssetRef[], destination: MediaCollectionSummary) => Promise<string | null>;
   onLoadMore: () => void;
   loadingMore: boolean;
   nextCursor: string | null;
@@ -130,6 +133,10 @@ function isAvailable(item: MediaCollectionItem): item is AvailableCollectionItem
   return item.available;
 }
 
+function changesMembership(id: MediaTileActionId): boolean {
+  return id === "remove-collection" || id === "move-collection";
+}
+
 function sameRef(left: MediaAssetRef, right: MediaAssetRef): boolean {
   return mediaFullViewerKey(left) === mediaFullViewerKey(right);
 }
@@ -149,6 +156,7 @@ export function MediaCollectionItems({
   onDiscardNavigation,
   onReload,
   onRemoveMany,
+  onMoveMany,
   onViewerRiskChange,
   onViewerSavingChange,
   onSubclipViewerOpenChange,
@@ -176,6 +184,8 @@ export function MediaCollectionItems({
   }>();
   const [sourceState, setSourceState] = useState<SourceState>({ status: "idle" });
   const [sourceAttempt, setSourceAttempt] = useState(0);
+  const [moving, setMoving] = useState<readonly MediaAssetRef[]>();
+  const [moveError, setMoveError] = useState("");
   const [viewerDirty, setViewerDirty] = useState(false);
   const [viewerSaving, setViewerSaving] = useState(false);
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
@@ -196,9 +206,10 @@ export function MediaCollectionItems({
     (offPage ? `, ${offPage} from other loaded pages` : "") +
     (selection.items.length === 30 ? ". Limit of 30 reached" : "");
   const canRemove = collection.canEdit && collection.lifecycle === "active";
-  const selectionActions = mediaCollectionSelectionActions(selection.items.length).map((action) =>
-    !canRemove && action.id === "remove-collection" ? { ...action, hidden: true } : action,
-  );
+  const selectionActions = mediaCollectionSelectionActions(
+    selection.items.length,
+    selection.items.every((selected) => selected.item.available),
+  ).filter((action) => canRemove || !changesMembership(action.id));
   const actionsDisabled = removalPending || viewerDirty || viewerSaving;
 
   function writeOpened(ref: MediaAssetRef | null) {
@@ -392,7 +403,28 @@ export function MediaCollectionItems({
     } catch {
       return;
     }
-    if (!removed) return;
+    if (removed) forget(refs);
+  }
+
+  async function moveMany(destination: MediaCollectionSummary) {
+    if (!moving || removalPending) return;
+    setMoveError("");
+    const failure = await onMoveMany(moving, destination);
+    if (failure) {
+      setMoveError(failure);
+      return;
+    }
+    forget(moving);
+    setMoving(undefined);
+  }
+
+  function openMove(refs: readonly MediaAssetRef[]) {
+    setMoveError("");
+    setMoving(refs);
+  }
+
+  /** Drops items that left this collection from the selection and the open viewers. */
+  function forget(refs: readonly MediaAssetRef[]) {
     const keys = new Set(refs.map(mediaFullViewerKey));
     setSelection((previous) => ({ ...previous, items: previous.items.filter((item) => !keys.has(item.id)) }));
     setViewerOrder((previous) => previous.filter((item) => !keys.has(mediaFullViewerKey(item.ref))));
@@ -413,6 +445,7 @@ export function MediaCollectionItems({
 
   function onSelectionAction(id: MediaTileActionId) {
     if (id === "remove-collection") void removeMany(selection.items.map((item) => item.item.ref));
+    if (id === "move-collection") openMove(selection.items.map((item) => item.item.ref));
     if (id === "clear-selection") clearSelection();
   }
 
@@ -423,7 +456,7 @@ export function MediaCollectionItems({
       video: item.ref.backend === "s3",
     });
     return !canRemove
-      ? actions.map((action) => (action.id === "remove-collection" ? { ...action, hidden: true } : action))
+      ? actions.map((action) => (changesMembership(action.id) ? { ...action, hidden: true } : action))
       : actions;
   }
 
@@ -433,6 +466,7 @@ export function MediaCollectionItems({
     if (!item.available) return;
     if (id === "open") openViewer(item);
     if (id === "quick-look") openQuickLook(item);
+    if (id === "move-collection") openMove([item.ref]);
   }
 
   function contextMenu(item: MediaCollectionItem, context: MediaGridItemContext, children: ReactNode) {
@@ -919,6 +953,23 @@ export function MediaCollectionItems({
         onClear={clearSelection}
         error={selection.error}
       />
+
+      {moving ? (
+        <CollectionDestinationDialog
+          title={moving.length === 1 ? "Move item to collection" : `Move ${moving.length} items to collection`}
+          description="The files keep their links and access. They leave this collection when they are in the new one."
+          scopes={["private", "all_staff"]}
+          currentId={collection.id}
+          pending={removalPending}
+          error={moveError}
+          getIdToken={getIdToken}
+          onChoose={(destination) => {
+            if (destination) void moveMany(destination);
+          }}
+          onClose={() => setMoving(undefined)}
+          onFocusFallback={() => document.getElementById("media-collection-items-title")?.focus()}
+        />
+      ) : null}
 
       {quickLook && quickLookRecord && quickLookItem ? (
         <QuickLook

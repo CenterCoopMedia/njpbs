@@ -679,7 +679,11 @@ async function assertTreeAccepts({ transaction, firestore, actor, collectionId, 
   if (next.parentId && next.lifecycle === "active" && (updates.name || updates.parentId || updates.lifecycle)) {
     // The name check reads every sibling, and a grant on this collection does not cover them.
     if (collection.scope === "private" && collection.ownerUid !== actor.uid) {
-      throw new MediaCollectionRejection(403, "Only the owner can rename or restore this collection");
+      throw new MediaCollectionRejection(
+        403,
+        "Only the owner can rename or restore this collection",
+        "media_collection_owner_only",
+      );
     }
     await assertNameAvailable(transaction, firestore, collectionId, next.parentId, next.name);
   }
@@ -1169,7 +1173,8 @@ function createCmsListMediaCollectionsHandler(deps = {}) {
       const request = parseListCollectionsRequest(req.body, actor.uid);
       if (request.parentId) {
         const parent = await readAuthorizedCollection(runtime.firestore, actor, request.parentId, "view");
-        if (parent.scope !== request.scope) throw new MediaCollectionRejection(404, COLLECTION_NOT_FOUND_MESSAGE);
+        if (request.scope && parent.scope !== request.scope)
+          throw new MediaCollectionRejection(404, COLLECTION_NOT_FOUND_MESSAGE);
       }
       const page = await readCollectionPage(
         runtime.firestore,

@@ -964,4 +964,237 @@ describe("uploads that finish while the collection is open", () => {
     expect(await screen.findByText("Debate")).toBeVisible();
     expect(screen.getByText("Pier")).toBeVisible();
   });
+
+  describe("nested collections", () => {
+    const id = (digit: string) => digit.repeat(64);
+    const folder = (digit: string, name: string, parentId: string | null = null): MediaCollectionSummary =>
+      ({ ...summary("all_staff"), id: id(digit), name, parentId });
+    const listPage = (collections: MediaCollectionSummary[], nextCursor: string | null = null) =>
+      ({ success: true, collections, nextCursor, hasMore: nextCursor !== null });
+    const nestedDetail = () => ({
+      ...detail(),
+      collection: { ...detail().collection, parentId: id("1") },
+      path: [{ id: id("1"), name: "Elections" }],
+    });
+    /** Answers each level by parent id: null is the top level. */
+    function serveLevels(levels: Record<string, MediaCollectionSummary[]>) {
+      mocks.list.mockImplementation(async (_token: string, query: { scope?: string; parentId?: string | null }) =>
+        listPage(query.scope === "private" ? [] : (levels[String(query.parentId)] ?? [])));
+    }
+
+    it("lists the top level when active and every level when archived", async () => {
+      renderLibrary();
+      await screen.findAllByRole("button", { name: /^Election package/ });
+      expect(mocks.list.mock.calls.map(([, query]) => query.parentId)).toEqual([null, null]);
+      mocks.list.mockClear();
+      renderLibrary("/media/collections?show=archived");
+      await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+      for (const [, query] of mocks.list.mock.calls) expect(query).not.toHaveProperty("parentId");
+    });
+
+    it("shows the path and pages the collections inside, and opens one", async () => {
+      mocks.listItems.mockResolvedValue(nestedDetail());
+      mocks.list
+        .mockResolvedValueOnce(listPage([folder("2", "Debates", collectionId)], "inside-2"))
+        .mockResolvedValueOnce(listPage([folder("3", "Ballots", collectionId)]));
+      const { router } = renderLibrary(`/media/collections/${collectionId}?scope=all_staff`);
+      const inside = await screen.findByRole("region", { name: "Collections inside" });
+      fireEvent.click(within(inside).getByRole("button", { name: "Load more collections" }));
+      await within(inside).findByRole("button", { name: /^Ballots/ });
+      expect(mocks.list.mock.calls.map(([, query]) => query)).toEqual([
+        { parentId: collectionId, lifecycle: "active", cursor: undefined, limit: 30 },
+        { parentId: collectionId, lifecycle: "active", cursor: "inside-2", limit: 30 },
+      ]);
+      expect(within(inside).queryByRole("button", { name: "Load more collections" })).toBeNull();
+      expect(within(inside).getAllByRole("button", { name: /^(Ballots|Debates)/ }).map((card) => card.textContent))
+        .toEqual([expect.stringContaining("Ballots"), expect.stringContaining("Debates")]);
+
+      const path = screen.getByRole("navigation", { name: "Collection path" });
+      fireEvent.click(within(path).getByRole("button", { name: "Elections" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/media/collections/${id("1")}`));
+      expect(router.state.location.search).toBe("?scope=all_staff");
+    });
+
+    it("keeps the path after more items load", async () => {
+      mocks.list.mockResolvedValue(listPage([]));
+      mocks.listItems
+        .mockResolvedValueOnce({ ...nestedDetail(), nextCursor: "page-2", hasMore: true })
+        .mockResolvedValueOnce({ ...detail(), items: [record("pier", "Pier")] });
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: /Load more/ }));
+      expect(await screen.findByText("Pier")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Elections" })).toBeVisible();
+    });
+
+    it("creates inside the open collection, stays there, and explains a used name", async () => {
+      mocks.list.mockResolvedValue(listPage([]));
+      mocks.mutate.mockRejectedValueOnce(new HttpError(409, "A collection with this name is already here. Choose another name", {
+        code: "media_collection_name_taken",
+      }));
+      const { router } = renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "New collection inside" }));
+      expect(screen.getByRole("heading", { name: "New collection inside Election package" })).toBeVisible();
+      expect(screen.queryByLabelText("Who can see and organize it?")).toBeNull();
+      const form = screen.getByRole("button", { name: "Create collection" }).closest("form")!;
+      fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Debates" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+      expect(await screen.findByText(/already here. Choose another name/)).toBeVisible();
+
+      mocks.mutate.mockResolvedValueOnce({ success: true, changed: true, replayed: false,
+        collection: folder("2", "Debates 2", collectionId) });
+      fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Debates 2" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+      expect(await screen.findByRole("button", { name: /^Debates 2/ })).toBeVisible();
+      expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({
+        action: "create", scope: "all_staff", name: "Debates 2", parentId: collectionId,
+      }));
+      expect(router.state.location.pathname).toBe(`/media/collections/${collectionId}`);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Collections inside" })).toHaveFocus());
+    });
+
+    it.each([
+      { saved: "Create collection", kept: "Save collection details" },
+      { saved: "Save collection details", kept: "Create collection" },
+    ])("asks before leaving when $saved finishes and the other form has unsaved work", async ({ saved, kept }) => {
+      mocks.list.mockResolvedValue(listPage([]));
+      let finish!: (value: unknown) => void;
+      mocks.mutate.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      const { router } = renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "New collection inside" }));
+      const nameIn = (submit: string) =>
+        within(screen.getByRole("button", { name: submit }).closest("form")!).getByLabelText("Name");
+      fireEvent.change(nameIn("Create collection"), { target: { value: "Debates" } });
+      fireEvent.change(nameIn("Save collection details"), { target: { value: "Renamed package" } });
+      const draft = kept === "Create collection" ? "Debates" : "Renamed package";
+      fireEvent.click(screen.getByRole("button", { name: saved }));
+      await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+      await act(async () => { await router.navigate("/media/collections"); });
+
+      await act(async () => {
+        finish({ success: true, changed: true, replayed: false, collection: saved === "Create collection"
+          ? folder("2", "Debates", collectionId)
+          : { ...detail(2).collection, name: "Renamed package" } });
+      });
+      expect(router.state.location.pathname).toBe(`/media/collections/${collectionId}`);
+      expect(screen.getByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+      expect(nameIn(kept)).toHaveValue(draft);
+    });
+
+    it("moves the collection once and keeps unsaved details", async () => {
+      mocks.listItems.mockResolvedValue(nestedDetail());
+      serveLevels({
+        null: [folder("1", "Elections"), folder("4", "Archive")],
+        [id("4")]: [folder("5", "2026", id("4")), { ...detail().collection, parentId: id("4") }],
+      });
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Unsaved name" } });
+      fireEvent.click(screen.getByRole("button", { name: "Move" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move Election package" });
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Elections" }));
+      expect(within(dialog).getByRole("button", { name: "Move here" })).toBeDisabled();
+      expect(within(dialog).getByText("The collection is already here.")).toBeVisible();
+      fireEvent.click(within(dialog).getByRole("button", { name: "All collections" }));
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Archive" }));
+      expect(await within(dialog).findByRole("button", { name: "2026" })).toBeVisible();
+      // The moved collection is not a destination for itself.
+      expect(within(dialog).queryByRole("button", { name: "Election package" })).toBeNull();
+
+      mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false,
+        collection: { ...detail(2).collection, name: "Election package", parentId: id("4") } });
+      const move = within(dialog).getByRole("button", { name: "Move here" });
+      fireEvent.click(move);
+      fireEvent.click(move);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(mocks.mutate).toHaveBeenCalledTimes(1);
+      expect(mocks.mutate.mock.calls[0][1]).toMatchObject({ action: "move", collectionId, baseVersion: 1, parentId: id("4") });
+      const path = screen.getByRole("navigation", { name: "Collection path" });
+      expect(within(path).getByRole("button", { name: "Archive" })).toBeVisible();
+      expect(within(path).queryByRole("button", { name: "Elections" })).toBeNull();
+      expect(screen.getByLabelText("Name")).toHaveValue("Unsaved name");
+      expect(mocks.listItems).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves a file from the second page, adding it before removing it", async () => {
+      serveLevels({ null: [folder("4", "Archive")] });
+      mocks.listItems
+        .mockResolvedValueOnce({ ...detail(), items: [record("shore", "Shore")], nextCursor: "page-2", hasMore: true })
+        .mockResolvedValueOnce({ ...detail(), items: [record("pier", "Pier")] });
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: /Load more/ }));
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select Pier" }));
+      const openMove = () => fireEvent.click(within(screen.getByRole("group", { name: "Collection selection" }))
+        .getByRole("button", { name: "Move to collection" }));
+      openMove();
+      const dialog = await screen.findByRole("dialog", { name: "Move item to collection" });
+      expect(within(dialog).getByRole("button", { name: "Move here" })).toBeDisabled();
+      fireEvent.click(await within(dialog).findByRole("button", { name: /^Archive/ }));
+
+      // The add lands and the removal does not: the file stays in both, and trying again finishes.
+      const answer = { success: true, changed: true, replayed: false, version: 1, membershipVersion: 4 };
+      mocks.setItems
+        .mockResolvedValueOnce({ ...answer, collectionId: id("4") })
+        .mockRejectedValueOnce(new Error("Connection lost"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move here" }));
+      expect(await within(dialog).findByText(/are in Archive and still in this collection/)).toBeVisible();
+      mocks.setItems
+        .mockResolvedValueOnce({ ...answer, changed: false, collectionId: id("4") })
+        .mockResolvedValueOnce({ ...answer, collectionId });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move here" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      expect(mocks.setItems.mock.calls.map(([, body]) => [body.collectionId, body.present])).toEqual([
+        [id("4"), true], [collectionId, false], [id("4"), true], [collectionId, false],
+      ]);
+      expect(screen.queryByText("Pier")).toBeNull();
+      expect(screen.getByText("Shore")).toBeVisible();
+      expect(screen.getAllByText("1 item moved to Archive.").length).toBeGreaterThan(0);
+      expect(mocks.listItems).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves the file where it is when the destination refuses it", async () => {
+      serveLevels({ null: [folder("4", "Archive")] });
+      mocks.listItems.mockResolvedValue({ ...detail(), items: [record("pier", "Pier")] });
+      mocks.setItems.mockRejectedValue(new HttpError(409, "Archived collections cannot change items"));
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select Pier" }));
+      fireEvent.click(within(screen.getByRole("group", { name: "Collection selection" }))
+        .getByRole("button", { name: "Move to collection" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move item to collection" });
+      fireEvent.click(await within(dialog).findByRole("button", { name: /^Archive/ }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move here" }));
+      expect(await within(dialog).findByText("Archived collections cannot change items")).toBeVisible();
+      expect(mocks.setItems).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Pier")).toBeInTheDocument();
+    });
+
+    it("explains why a collection with collections inside cannot be archived", async () => {
+      mocks.list.mockResolvedValue(listPage([folder("2", "Debates", collectionId)]));
+      mocks.mutate.mockRejectedValue(new HttpError(409, "Move or archive the collections inside this one first", {
+        code: "media_collection_not_empty",
+      }));
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "Archive collection" }));
+      fireEvent.click(screen.getByRole("button", { name: "Archive collection" }));
+      expect(await screen.findByText("Move or archive the collections inside this one first")).toBeVisible();
+    });
+
+    it("offers no new or move action to a colleague or at the last level", async () => {
+      mocks.list.mockResolvedValue(listPage([]));
+      mocks.listItems.mockResolvedValue({ ...detail(),
+        collection: { ...summary("private"), id: collectionId, access: "organize", shared: true, itemCount: undefined } });
+      const shared = renderLibrary(`/media/collections/${collectionId}`);
+      expect(await screen.findByRole("button", { name: "Archive collection" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Collections inside" })).toBeNull();
+      shared.unmount();
+
+      mocks.listItems.mockResolvedValue({ ...detail(),
+        path: ["1", "2", "3", "4"].map((digit) => ({ id: id(digit), name: `Level ${digit}` })) });
+      renderLibrary(`/media/collections/${collectionId}`);
+      expect(await screen.findByText(/nested up to 5 levels/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "New collection inside" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Move" })).toBeVisible();
+    });
+  });
 });

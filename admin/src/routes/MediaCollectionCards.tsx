@@ -1,0 +1,87 @@
+import { useControlPresentation } from "../context/ControlPresentationContext";
+import { Icon } from "../components/ui/Icon";
+import { Button, StatusBadge } from "../components/ui/Primitives";
+import { Tooltip } from "../components/ui/Tooltip";
+import type { MediaCollectionSummary } from "../lib/media-collections";
+import "./MediaCollectionsLibrary.css";
+
+function CollectionPin({
+  name,
+  pinned,
+  disabled,
+  onClick,
+}: {
+  name: string;
+  pinned: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const presentation = useControlPresentation();
+  const label = `${pinned ? "Unpin" : "Pin"} ${name}`;
+  const button = (
+    <Button
+      className="media-collection-card-pin"
+      data-presentation={presentation}
+      variant="ghost"
+      aria-pressed={pinned}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {presentation === "text" ? pinned ? "Unpin" : "Pin" : <Icon name="pin" />}
+    </Button>
+  );
+  return disabled || presentation === "text" ? button : <Tooltip content={label}>{button}</Tooltip>;
+}
+
+/** The folder cards for the top level and for the collections inside one. */
+export function MediaCollectionCards({
+  records,
+  pinIds,
+  pinsDisabled,
+  onOpen,
+  onTogglePin,
+}: {
+  records: readonly MediaCollectionSummary[];
+  pinIds: readonly string[];
+  pinsDisabled: boolean;
+  onOpen: (collection: MediaCollectionSummary) => void;
+  onTogglePin: (collection: MediaCollectionSummary) => void;
+}) {
+  return (
+    <ul className="media-collection-grid">
+      {records.map((item) => (
+        <li key={item.id}>
+          <button
+            type="button"
+            className="media-collection-card"
+            data-color={item.color ?? "slate"}
+            onClick={() => onOpen(item)}
+          >
+            <span className="media-collection-folder-mark" data-color={item.color ?? "slate"} aria-hidden="true">
+              <Icon name="folder" />
+            </span>
+            <span className="media-collection-card-heading">
+              <strong>{item.name}</strong>
+              <StatusBadge tone="neutral">
+                {item.shared ? "Shared" : item.scope === "private" ? "Private" : "All staff"}
+              </StatusBadge>
+            </span>
+            <span className="media-collection-card-description">{item.description || "No description"}</span>
+            {item.itemCount !== undefined ? (
+              <span>
+                {item.itemCount} {item.itemCount === 1 ? "item" : "items"}
+              </span>
+            ) : null}
+          </button>
+          <CollectionPin
+            name={item.name}
+            pinned={pinIds.includes(item.id)}
+            disabled={pinsDisabled}
+            onClick={() => onTogglePin(item)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

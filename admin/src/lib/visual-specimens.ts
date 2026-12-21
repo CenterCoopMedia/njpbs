@@ -75,6 +75,7 @@ export const VISUAL_SPECIMEN_IDS: readonly string[] = [
   "media-collections-filter", // Status and Scope properties
   "media-collections-list", // applied Status and loaded-page Scope filters on deterministic folder cards
   "media-collections-detail", // mixed image, private video, PDF and unavailable membership in the shared grid
+  "media-collections-nested", // path, collections inside, New collection inside and Move
   "media-collections-viewer-image", // image body in the mixed collection viewer
   "media-collections-viewer-video", // cross-backend step target with private-video tools and access
   "media-collections-viewer-document", // PDF fallback after another body change in the same viewer shell

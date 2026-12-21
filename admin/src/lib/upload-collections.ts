@@ -3,7 +3,7 @@
 // is placed by the server when its upload completes. The server checks that the account may
 // organize the collection and that it is not archived, so nothing here grants access.
 import { HttpError, type MediaAssetSummary } from "./functions";
-import { listMediaCollectionItems, setMediaCollectionItems } from "./media-collections";
+import { listMediaCollectionItems, setMediaCollectionItems, type MediaCollectionItemRef } from "./media-collections";
 import type { MediaAssetRef } from "./media-identity";
 import { uploadFailureMessage } from "./upload-failure";
 import { updateUploadRow, uploadSession, type UploadCollection, type UploadPlacement } from "./upload-batch-store";
@@ -39,7 +39,17 @@ function conflictVersion(error: unknown): number | null {
 
 async function addToCollection(getIdToken: GetIdToken, collectionId: string, ref: MediaAssetRef) {
   const { collection } = await listMediaCollectionItems(await getIdToken(), { collectionId, limit: 1 });
-  let baseMembershipVersion = collection.membershipVersion;
+  await addRefsToCollection(getIdToken, collectionId, [ref], collection.membershipVersion);
+}
+
+/** Adds up to 30 items. An item that is already in the collection stays, so a repeat is safe. */
+export async function addRefsToCollection(
+  getIdToken: GetIdToken,
+  collectionId: string,
+  refs: readonly MediaCollectionItemRef[],
+  membershipVersion: number,
+) {
+  let baseMembershipVersion = membershipVersion;
   for (;;) {
     try {
       await setMediaCollectionItems(await getIdToken(), {
@@ -47,7 +57,7 @@ async function addToCollection(getIdToken: GetIdToken, collectionId: string, ref
         requestId: crypto.randomUUID().replaceAll("-", ""),
         baseMembershipVersion,
         present: true,
-        refs: [ref],
+        refs: [...refs],
       });
       break;
     } catch (error) {

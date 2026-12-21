@@ -113,6 +113,36 @@ for (const width of [1280, 390]) {
     await expectNoPageOverflow(page);
   });
 
+  test(`Keyboard opens, creates in and moves a nested collection at ${width}px`, async ({ page }) => {
+    await openCollectionSpecimen(page, "media-collections-detail", width);
+    const inside = page.getByRole("region", { name: "Collections inside" });
+    await inside.getByRole("button", { name: /^Budget hearing/ }).press("Enter");
+    await expect(page.getByRole("heading", { name: "Budget hearing", exact: true })).toBeVisible();
+    const path = page.getByRole("navigation", { name: "Collection path" });
+    await expect(path.getByRole("button", { name: "Statehouse reporting package" })).toBeVisible();
+    await expect(inside.getByRole("button", { name: /^Witness interviews/ })).toBeVisible();
+    await inside.getByRole("button", { name: "New collection inside" }).press("Enter");
+    await expect(page.getByRole("heading", { name: "New collection inside Budget hearing" })).toBeVisible();
+    await expectNoPageOverflow(page);
+    await inside.getByRole("button", { name: "Close new collection" }).press("Enter");
+
+    const trigger = page.getByRole("button", { name: "Move", exact: true });
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Move Budget hearing" });
+    const move = dialog.getByRole("button", { name: "Move here" });
+    await expect(move).toBeEnabled();
+    await dialog.getByRole("button", { name: "New reporting package" }).press("Enter");
+    await expect(dialog.getByRole("heading", { name: "New reporting package" })).toBeFocused();
+    await expect(dialog.getByText("No collections inside.")).toBeVisible();
+    await expectNoPageOverflow(page);
+    await move.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(path.getByRole("button", { name: "New reporting package" })).toBeVisible();
+    await expect(path.getByRole("button", { name: "Statehouse reporting package" })).toHaveCount(0);
+    await expectNoPageOverflow(page);
+  });
+
   test(`Collections detail keeps mixed controls and viewer bodies at ${width}px`, async ({ page }) => {
     await openCollectionSpecimen(page, "media-collections-detail", width);
     const grid = page.getByRole("grid", { name: "Collection media" });

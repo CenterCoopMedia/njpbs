@@ -38,6 +38,7 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "media-collections-list": { role: "button", name: "Filter, 2 applied" },
   "media-collections-filter": { role: "button", name: "Status" },
   "media-collections-detail": { role: "button", name: "Pin Statehouse reporting package" },
+  "media-collections-nested": { role: "button", name: "Move" },
   "media-collection-picker": { role: "button", name: "Cancel" },
   "media-collection-shared-link": { role: "button", name: "Open range for Opening interview" },
   // Choosing another file swaps the details beside the list; the first control would close the dialog.

@@ -53,7 +53,7 @@ import {
 import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
 import { useUploadCollections } from "../../lib/use-upload-collections";
-import { listMediaCollectionItems } from "../../lib/media-collections";
+import { collectionPlaceLabel, listMediaCollectionItems } from "../../lib/media-collections";
 import { placeLibraryUpload } from "../../lib/upload-collections";
 import {
   draftFor,
@@ -1338,7 +1338,7 @@ function CollectionSelect({
               <optgroup key={scope} label={scope === "private" ? "Private collections" : "Shared with all staff"}>
                 {inScope.map((collection) => (
                   <option key={collection.id} value={collection.id}>
-                    {collection.name}
+                    {[collection.name, collectionPlaceLabel(collection, options)].filter(Boolean).join(" · ")}
                   </option>
                 ))}
               </optgroup>
