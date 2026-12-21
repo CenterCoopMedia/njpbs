@@ -41,6 +41,19 @@ async function addToCollection(getIdToken: GetIdToken, collectionId: string, ref
   await addRefsToCollection(getIdToken, collectionId, [ref], collection.membershipVersion);
 }
 
+/**
+ * Tokens for the account signed in now. `getIdToken` answers for whoever is signed in when it is
+ * called, so work with several requests must stop when that account changes.
+ */
+export function sessionTokenGetter(getIdToken: GetIdToken, message: string): GetIdToken {
+  const session = uploadSession();
+  return async () => {
+    const token = await getIdToken();
+    if (uploadSession() !== session) throw new Error(message);
+    return token;
+  };
+}
+
 /** Adds up to 30 items. An item that is already in the collection stays, so a repeat is safe. */
 export async function addRefsToCollection(
   getIdToken: GetIdToken,
@@ -79,13 +92,7 @@ export function placeUpload(
   ref: MediaAssetRef,
   report: (placement: UploadPlacement) => void,
 ) {
-  // The token always belongs to the account signed in now, so an add stops when that account changes.
-  const session = uploadSession();
-  const getSessionToken = async () => {
-    const token = await getIdToken();
-    if (uploadSession() !== session) throw new Error("Sign in again to add this file.");
-    return token;
-  };
+  const getSessionToken = sessionTokenGetter(getIdToken, "Sign in again to add this file.");
   report({ collection, state: "adding" });
   lastAdd = lastAdd.then(async () => {
     try {
