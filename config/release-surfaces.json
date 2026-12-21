@@ -605,6 +605,10 @@
           "module": "functions/staff-access.js"
         },
         {
+          "name": "onAlignmentAudioOwnerWrite",
+          "module": "functions/video-transcripts.js"
+        },
+        {
           "name": "onBugReportDelivery",
           "module": "functions/bug-report-delivery.js"
         },
@@ -711,6 +715,10 @@
         {
           "name": "onStaffAccessNotificationCreated",
           "module": "functions/staff-access-notification.js"
+        },
+        {
+          "name": "onTranscriptAudioOwnerWrite",
+          "module": "functions/video-transcripts.js"
         },
         {
           "name": "onVideoClipTick",

@@ -2,10 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
+import { isDeepStrictEqual } from "node:util";
 
 const require = createRequire(import.meta.url);
 const contract = require("../../functions/lib/video-transcript-audio-input");
-const { createTranscriptAudioRuntime, USES, finalUse } = require("../../functions/lib/video-transcript-audio-runtime");
+const { createTranscriptAudioRuntime, USES, MARKER, finalUse, markCleanup } = require("../../functions/lib/video-transcript-audio-runtime");
 const { createVideoTranscriptProcessor, inputKey } = require("../../functions/lib/video-transcript-processor");
 const ARTIFACT = "a".repeat(64);
 const config = { region: "us-east-2", bucket: "renditions", accountId: "123456789012", audioEnabled: true,
@@ -25,11 +26,13 @@ function database() {
   const snapshot = (path) => ({ ref: ref(path), id: path.split("/").at(-1), exists: rows.has(path),
     data: () => structuredClone(rows.get(path)) });
   const query = (name, filters = [], after = "", limit = 100, order = "__name__") => ({
-    doc: (id) => ref(`${name}/${id}`), where: (key, operator, value) => query(name, [...filters, [key, value]], after, limit, order),
+    doc: (id) => ref(`${name}/${id}`), where: (key, operator, value) => query(name, [...filters, [key, operator, value]], after, limit, order),
     orderBy: (key) => query(name, filters, after, limit, key), startAfter: (value) => query(name, filters, value, limit, order),
     limit: (value) => query(name, filters, after, value, order),
     get: async () => ({ docs: [...rows.keys()].filter((path) => path.startsWith(`${name}/`) &&
-      path.split("/").at(-1) > after && filters.every(([key, value]) => rows.get(path)[key] === value)).sort((left, right) => {
+      path.split("/").at(-1) > after && (order !== MARKER || rows.get(path)[order] !== undefined) &&
+      filters.every(([key, operator, value]) => operator === "array-contains"
+        ? (rows.get(path)[key] ?? []).some((item) => isDeepStrictEqual(item, value)) : rows.get(path)[key] === value)).sort((left, right) => {
       const a = order === "__name__" ? left : rows.get(left)[order];
       const b = order === "__name__" ? right : rows.get(right)[order];
       return a < b ? -1 : a > b ? 1 : left.localeCompare(right);
@@ -136,20 +139,50 @@ async function ready() {
   return { ...s, source, receipt, bound };
 }
 
-it("leaves empty cleanup cursors alone after clearing a stale position", async () => {
-  const { rows, runtime } = setup();
-  const activeCursor = "system/transcriptAudioCleanup-active";
-  const deletingCursor = "system/transcriptAudioCleanup-deleting";
-  rows.set(activeCursor, { after: "old-use" });
+// The owner-write trigger runs markCleanup after each job write.
+async function writeOwner(s, collection, id, patch) {
+  const path = `${collection}/${id}`;
+  const before = structuredClone(s.rows.get(path));
+  s.rows.set(path, { ...before, ...patch });
+  await markCleanup({ firestore: s.firestore, collection, id, before, after: s.rows.get(path), now: s.clock() });
+}
+const useRow = (s) => [...s.rows].find(([key]) => key.startsWith(`${USES}/`))[1];
 
-  await runtime.cleanup();
-  const cleared = rows.get(activeCursor);
-  expect(cleared).toEqual({ after: null });
-  expect(rows.has(deletingCursor)).toBe(false);
+describe("audio cleanup reads only uses an owner write marked", () => {
+  it("deletes a use on the first tick after its last owner becomes final", async () => {
+    const s = await ready();
+    s.rows.get(`${JOBS}/${s.source.id}`).phase = "ready";
+    s.rows.get(`${JOBS}/${s.source.id}`).active = false;
+    await s.runtime.cleanup();
+    expect(useRow(s).state).toBe("active");
+    await writeOwner(s, JOBS, s.source.id, { phase: "failed" });
+    await s.runtime.cleanup();
+    expect(useRow(s).state).toBe("deleted");
+    expect(useRow(s)[MARKER]).toBeUndefined();
+  });
 
-  await runtime.cleanup();
-  expect(rows.get(activeCursor)).toBe(cleared);
-  expect(rows.has(deletingCursor)).toBe(false);
+  it("stops reading a use that waits on an uncertain provider start until that owner settles", async () => {
+    const s = await ready();
+    await writeOwner(s, JOBS, s.source.id, { active: false, phase: "needs_reconciliation", submissionIntentAt: "paid start" });
+    expect(useRow(s)[MARKER]).toBe(now);
+    await s.runtime.cleanup();
+    expect(useRow(s)).toMatchObject({ state: "active" });
+    expect(useRow(s)[MARKER]).toBeUndefined();
+    await writeOwner(s, JOBS, s.source.id, { audioProviderTerminal: true });
+    await s.runtime.cleanup();
+    expect(useRow(s).state).toBe("deleted");
+  });
+
+  it("keeps checking a cancelled reader's lease, which ends without an owner write", async () => {
+    const s = await ready();
+    await writeOwner(s, JOBS, s.source.id, { active: false, phase: "cancelled", audioReadLeaseUntil: now + 60_000 });
+    await s.runtime.cleanup();
+    expect(useRow(s).state).toBe("active");
+    expect(useRow(s)[MARKER]).toBe(now);
+    s.advance(60_001);
+    await s.runtime.cleanup();
+    expect(useRow(s).state).toBe("deleted");
+  });
 });
 
 function localProcessor(s) {
@@ -537,7 +570,10 @@ describe("shared audio inputs and deletion fencing", () => {
       .toBe(`renditions/${s.receipt.output.objectKey}?versionId=audio-version-1`);
     provider = { TranscriptionJobName: paid[0].TranscriptionJobName, LanguageCode: source.languageCode,
       Settings: paid[0].Settings, Media: paid[0].Media, MediaFormat: "m4a", TranscriptionJobStatus: "FAILED" };
+    const before = structuredClone(s.rows.get(`${JOBS}/${source.id}`));
     await processor.process(source, save);
+    await markCleanup({ firestore: s.firestore, collection: JOBS, id: source.id, before,
+      after: s.rows.get(`${JOBS}/${source.id}`), now });
     await s.runtime.cleanup();
     expect(paid).toHaveLength(1);
     expect(s.calls.filter((call) => call.type === "DeleteObjectCommand").map((call) => call.VersionId))

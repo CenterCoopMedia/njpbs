@@ -941,6 +941,10 @@ describe("durable dataset correction refresh", () => {
       error: "The dataset public receipt does not match its owner." });
     expect((await firestore.doc(`cmsDatasetRefreshJobs/${jobId}`).get()).data()).toMatchObject({
       status: "partial", verifiedOwnerCount: 1, supersededOwnerCount: 1, failedOwnerCount: 1 });
+    // With no owner left to work on, the minute recovery skips the job until a staff retry.
+    const settled = await firestore.doc(`cmsDatasetRefreshJobs/${jobId}`).get();
+    await datasetRefresh.recoverDatasetRefreshJobs({ firestore });
+    expect((await firestore.doc(`cmsDatasetRefreshJobs/${jobId}`).get()).updateTime.isEqual(settled.updateTime)).toBe(true);
 
     const failedPage = tasks.get(`cmsPages/${ownerIds.page}`);
     await datasetRefresh.processDatasetRefreshJob({ firestore, jobId, maxOwners: 5 });
@@ -969,7 +973,8 @@ describe("durable dataset correction refresh", () => {
     await firestore.doc(`cmsPublishQueue/${pageTask.operationId}`).update({
       publicReceipt: detailReceipt(pageTask, pageOwnerState, currentContext),
     });
-    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId, maxOwners: 5 });
+    // The retry made the owner pending again, so the minute recovery resumes the job.
+    await datasetRefresh.recoverDatasetRefreshJobs({ firestore });
 
     tasks = await ownerTasks(jobId);
     expect([...tasks.values()].map(task => task.status).sort())

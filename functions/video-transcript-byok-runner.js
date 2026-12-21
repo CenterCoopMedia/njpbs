@@ -120,15 +120,8 @@ function createRunnerTick(dependencies = {}) {
       retrieveTranscript: (response, key, settings) =>
         retrieveTranscript(response, key, settings, { fetchFn: dependencies.fetchFn ?? fetch }),
     });
-    try {
-      return await run();
-    } finally {
-      try {
-        await audio?.cleanup();
-      } catch (error) {
-        logger.warn("Transcript audio cleanup failed", errorLogFields(error));
-      }
-    }
+    // onVideoTranscriptTick runs the shared audio cleanup for these jobs too.
+    return run();
   };
 }
 const tick = createRunnerTick();

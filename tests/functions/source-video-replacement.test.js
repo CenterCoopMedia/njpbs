@@ -949,6 +949,24 @@ describe("review regressions for cleanup activation and queue fairness", () => {
   });
 });
 
+it("reports each due purge row once in dry run and resumes all of them for real cleanup", async () => {
+  const current = (await assetRef().get()).data(), reported = [], deleted = [];
+  for (let i = 0; i < 11; i++) {
+    const id = `due-${String(i).padStart(2, "0")}`;
+    await db.doc(`mediaSourceReplacements/${id}/versions/old`).set({ assetId: id, state: "retained", expiresAt: clock - 100,
+      binary: { ...versions.binary(current), objectKey: `objects/${id}.mp4`, objectVersionId: id } });
+    await db.doc(`${versions.PURGE_QUEUE}/${id}`).set({ assetId: id, versionId: "old", expiresAt: clock - 100 });
+  }
+  const log = { warn() {}, info: (_message, row) => reported.push(row.assetId) };
+  const tick = (dryRun) => runtime.processReplacements({ firestore: db, source, now: clock, dryRun, log,
+    remove: async (version) => { deleted.push(version.assetId); } });
+  await tick(true); await tick(true); await tick(true);
+  expect(reported).toHaveLength(11);
+  expect(new Set(reported).size).toBe(11);
+  await tick(false); await tick(false);
+  expect(deleted.sort()).toEqual(reported.sort());
+});
+
 describe("deployment and cancellation boundaries", () => {
   it.each(["cmsStartSourceMediaUpload", "cmsSignSourceMediaUploadParts", "cmsResumeSourceMediaUpload", "cmsCompleteSourceMediaUpload"])("uploads need only the edge secret on %s", name => {
     const names = uploads[name].__endpoint.secretEnvironmentVariables.map(secret => secret.key);

@@ -561,7 +561,7 @@ export function DatasetLibraryDialog({
             )}
             {refresh ? (
               <InlineMessage
-                tone={refresh.status === "success" ? "success" : refresh.status === "partial" ? "warning" : "info"}
+                tone={refresh.status === "success" ? "success" : refresh.failedOwnerCount > 0 ? "warning" : "info"}
               >
                 <p>
                   {refresh.status === "success"
@@ -586,7 +586,7 @@ export function DatasetLibraryDialog({
                   >
                     Check public update
                   </Button>
-                  {refresh.status === "partial" && can(principal, "datasets.approve", {}) ? (
+                  {refresh.failedOwnerCount > 0 && can(principal, "datasets.approve", {}) ? (
                     <Button
                       disabled={busy}
                       onClick={() =>
