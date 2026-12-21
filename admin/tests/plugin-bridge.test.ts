@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../src/lib/functions";
 import { connectPluginFrame, pluginCalls, pluginNonce, type PluginStaffRights } from "../src/lib/plugin-bridge";
-import type { PluginPermission, PluginScreenHost } from "../src/lib/plugins";
+import type { PluginPermission } from "../../packages/content-core/src/plugins";
+import type { PluginScreenHost } from "../src/lib/plugins";
 
 const DIGEST = "a".repeat(64);
 const ALL_RIGHTS = { readDatasets: true, editDatasets: true, approveDatasets: true };

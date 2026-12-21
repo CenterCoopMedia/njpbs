@@ -110,6 +110,7 @@ describe("Admin route module keys", () => {
         costs: "/admin/settings/costs",
         "staff-access": "/staff-access",
         plugins: "/plugins",
+        "plugin-screen": "/plugins/prices/editor",
         "not-found": "/nowhere-in-the-cms",
       };
       const path = paths[category];
