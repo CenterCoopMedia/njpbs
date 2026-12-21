@@ -1,6 +1,7 @@
 import type { MediaTabCounts } from "./media-session-cache";
 import type { MediaMetadataBounds } from "./media-browse-metadata";
 import type { MediaApprovalVersions } from "./source-media";
+import type { MediaSearchMatch } from "./media-search-match";
 
 /** The kinds the Images tab lists and filters. */
 export type MediaKind = "image" | "document" | "audio";
@@ -77,6 +78,7 @@ export interface MediaAssetSummary {
   createdBy: string | null;
   updatedAt: string | null;
   updatedBy: string | null;
+  match?: MediaSearchMatch;
 }
 
 export interface ListMediaRequest extends MediaMetadataBounds {

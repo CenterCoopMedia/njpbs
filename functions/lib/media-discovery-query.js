@@ -8,6 +8,7 @@ const {
   isMediaAssetId,
   mediaAssetSummary,
   mediaSearchText,
+  withSearchMatch,
   matchesLibraryMetadata,
 } = require("./media-library");
 const { hasMetadataBounds } = require("./media-browse-metadata");
@@ -299,6 +300,7 @@ async function continuationPage(
 
 async function readRankedMedia(firestore, context) {
   const { cursor, query, binding, pageSize, stateRef, revision, countRevision, includeContinuation } = context;
+  const { searchTerms, categoryLabels } = context;
   let page;
   if (cursor) {
     page = await continuationPage(firestore, context);
@@ -319,7 +321,7 @@ async function readRankedMedia(firestore, context) {
       ? await writeCursor(firestore, binding, { offset: page.end, ids: page.ids }, page.ids.length, countRevision)
       : null;
   return {
-    records: page.records,
+    records: page.records.map((summary) => withSearchMatch(summary, searchTerms, categoryLabels)),
     paging: "cursor",
     nextCursor,
     // Every ranked id is known on the first page, so each page reports the final total until a

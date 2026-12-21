@@ -108,7 +108,7 @@ describe("cross-source media search", () => {
     expect(result.body).toEqual({
       success: true, nextCursor: null,
       records: [{ id: "valid", sourceId: videos.id, kind: "video", name: "county meeting", thumbnail: null }],
-      sources: [{ id: videos.id, label: videos.label, fields: ["name", "tags", "description"], status: "searched" }],
+      sources: [{ id: videos.id, label: videos.label, fields: ["name", "tags", "description"], status: "searched", total: 1 }],
     });
     expect(reads).toEqual([{ sourceId: videos.id, limit: undefined, after: undefined }]);
     actor.approvedActive = false;

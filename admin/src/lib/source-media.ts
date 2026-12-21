@@ -1,3 +1,4 @@
+import type { MediaSearchMatch } from "./media-search-match";
 import type { OriginalAvailability } from "./video-original";
 import type { MediaMetadataBounds } from "./media-browse-metadata";
 import { postFunction, type MediaAssetKind } from "./functions";
@@ -88,6 +89,7 @@ export interface SourceMediaAssetSummary {
   uploadedBy?: { uid?: string; name: string } | null;
   createdAt: string | null;
   updatedAt: string | null;
+  match?: MediaSearchMatch;
 }
 
 export interface SourceMediaPage {
@@ -260,6 +262,8 @@ export interface MediaSearchSource {
   label: string;
   fields: string[];
   status: "searched" | "unavailable";
+  /** Every match in the source, as its own tab lists them. Null when the source was not read. */
+  total: number | null;
   error?: string;
 }
 

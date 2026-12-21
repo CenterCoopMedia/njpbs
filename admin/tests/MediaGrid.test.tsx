@@ -422,3 +422,14 @@ describe("gridColumnCount", () => {
     expect(gridColumnCount("")).toBe(1);
   });
 });
+
+describe("MediaTile search match", () => {
+  it("quotes the words that matched outside the name, on the card and in its description", () => {
+    const match = { field: "altText", excerpt: [{ text: "…in the " }, { text: "studio", match: true as const }, { text: " today" }] };
+    render(<Harness items={[imageAsset({ id: "a0", name: "Item 0", match }), page[1]]} />);
+    expect(within(cell(0)).getByText("studio", { selector: "strong" }).closest("p")).toHaveTextContent(
+      "Alt text: “…in the studio today”");
+    expect(open(0)).toHaveAccessibleDescription(/^Matched in alt text: “…in the studio today”\. /);
+    expect(open(1)).not.toHaveAccessibleDescription(/Matched/);
+  });
+});

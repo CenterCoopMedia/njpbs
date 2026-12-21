@@ -240,7 +240,13 @@ function galleryMediaSearch(kinds: MediaSearchRecord["kind"][], archiveSearched:
         ? ["audio-library", "Audio"]
         : ["media-library", "Images and documents"];
   const sources: MediaSearchPage["sources"] = [
-    { id, label, fields: ["name", "tags", "description"], status: "searched" },
+    {
+      id,
+      label,
+      fields: ["name", "tags", "description"],
+      status: "searched",
+      total: kind === "video" ? 38 : kind === "audio" ? 1 : 76,
+    },
   ];
   if (kind === "video")
     sources.push({
@@ -248,6 +254,7 @@ function galleryMediaSearch(kinds: MediaSearchRecord["kind"][], archiveSearched:
       label: "Archive originals",
       fields: ["name", "tags", "description"],
       status: archiveSearched ? "searched" : "unavailable",
+      total: archiveSearched ? 3 : null,
     });
   return {
     success: true,
@@ -490,11 +497,31 @@ export function useGalleryMediaTransport(): () => Promise<string> {
               ),
             )
           : null;
-        const records = requestedIds
+        const listed = requestedIds
           ? availableRecords.filter((asset) => requestedIds.has(asset.id))
           : requestedKinds
             ? availableRecords.filter((asset) => requestedKinds.has(asset.kind))
             : availableRecords;
+        // A search for "quarry" finds nothing here. Any other search quotes its words on the first record.
+        const words = typeof request.q === "string" ? request.q : "";
+        const records =
+          words === "quarry"
+            ? []
+            : listed.map((asset, index) =>
+                words && index === 0
+                  ? {
+                      ...asset,
+                      match: {
+                        field: "description",
+                        excerpt: [
+                          { text: "…at the " },
+                          { text: words, match: true as const },
+                          { text: " ferry terminal before the first boat of the morning…" },
+                        ],
+                      },
+                    }
+                  : asset,
+              );
         return galleryJsonResponse({
           success: true,
           records,

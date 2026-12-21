@@ -95,6 +95,9 @@ describe("cmsSearchMedia word search in Firestore", () => {
       thumbnail: "https://media.example.org/new-photo" });
     expect(all.body.sources.map(({ id, status }) => [id, status])).toEqual(
       [["media-library", "searched"], ["audio-library", "searched"], ["video-library", "searched"]]);
+    // The totals count every match, not the records of this page.
+    const one = await search({ q: "harbor", kinds: ALL_KINDS, limit: 1 }, EDITOR);
+    expect(one.body.sources.map(({ total }) => total)).toEqual([3, 1, 3]);
     const paged = [];
     let cursor;
     do {
@@ -127,7 +130,8 @@ describe("cmsSearchMedia word search in Firestore", () => {
     expect(result.code).toBe(200);
     expect(result.body.records.map(record => record.id)).toEqual(["a"]);
     expect(result.body.nextCursor).toBeNull();
-    expect(result.body.sources.map(({ status }) => status)).toEqual(["unavailable", "unavailable", "searched"]);
+    expect(result.body.sources.map(({ status, total }) => [status, total])).toEqual(
+      [["unavailable", null], ["unavailable", null], ["searched", 2]]);
     await seedLibrary([["photo", { name: "Harbor" }]]);
     const retried = await search({ q: "harbor", kinds: ALL_KINDS, limit: 1 }, EDITOR);
     expect(retried.body.records.map(record => record.id)).toEqual(["photo"]);
