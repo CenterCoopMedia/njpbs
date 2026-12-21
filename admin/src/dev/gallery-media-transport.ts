@@ -187,9 +187,12 @@ const GALLERY_COLLECTIONS: readonly MediaCollectionSummary[] = [
   },
 ];
 
-function galleryCollectionPath(collection: MediaCollectionSummary): { id: string; name: string }[] {
-  const parent = GALLERY_COLLECTIONS.find((item) => item.id === collection.parentId);
-  return parent ? [...galleryCollectionPath(parent), { id: parent.id, name: parent.name }] : [];
+function galleryCollectionPath(
+  collections: readonly MediaCollectionSummary[],
+  collection: MediaCollectionSummary,
+): { id: string; name: string }[] {
+  const parent = collections.find((item) => item.id === collection.parentId);
+  return parent ? [...galleryCollectionPath(collections, parent), { id: parent.id, name: parent.name }] : [];
 }
 const GALLERY_COLLECTION_ITEMS_PAGE: MediaCollectionItemPage = {
   success: true,
@@ -330,6 +333,8 @@ export function useGalleryMediaTransport(): () => Promise<string> {
   const [transport] = useState(() => {
     const originalFetch = window.fetch;
     let installed = false;
+    // A move changes these for the rest of the visit, as it does on the server.
+    let collections = GALLERY_COLLECTIONS;
     const privateWav = galleryWavBytes();
     const favoriteIds = new Set<string>(["voiceover-soft-spoken-station-id-01"]);
     let voiceoverReview = {
@@ -715,7 +720,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       if (endpoint === "cmsListMediaCollections") {
         const page: MediaCollectionPage = {
           success: true,
-          collections: GALLERY_COLLECTIONS.filter(
+          collections: collections.filter(
             (collection) =>
               collection.lifecycle === request.lifecycle &&
               (request.scope === undefined || collection.scope === request.scope) &&
@@ -727,14 +732,15 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return galleryJsonResponse(page);
       }
       if (endpoint === "cmsMutateMediaCollection" && request.action === "move") {
-        const collection = GALLERY_COLLECTIONS.find((item) => item.id === request.collectionId);
+        const collection = collections.find((item) => item.id === request.collectionId);
         if (!collection) return galleryJsonResponse({ error: "Media collection not found" }, 404);
-        return galleryJsonResponse({
-          success: true,
-          changed: true,
-          replayed: false,
-          collection: { ...collection, parentId: request.parentId, version: collection.version + 1 },
-        });
+        const moved = {
+          ...collection,
+          parentId: request.parentId as string | null,
+          version: collection.version + 1,
+        };
+        collections = collections.map((item) => (item.id === moved.id ? moved : item));
+        return galleryJsonResponse({ success: true, changed: true, replayed: false, collection: moved });
       }
       if (endpoint === "cmsListMediaCollectionItems") {
         if (request.collectionId === GALLERY_SHARED_COLLECTION.collection.id) {
@@ -754,12 +760,12 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           );
         }
         if (request.collectionId === GALLERY_COLLECTION_ID) return galleryJsonResponse(GALLERY_COLLECTION_ITEMS_PAGE);
-        const collection = GALLERY_COLLECTIONS.find((item) => item.id === request.collectionId);
+        const collection = collections.find((item) => item.id === request.collectionId);
         return collection
           ? galleryJsonResponse({
               ...GALLERY_COLLECTION_ITEMS_PAGE,
               collection,
-              path: galleryCollectionPath(collection),
+              path: galleryCollectionPath(collections, collection),
               ...(collection.id === GALLERY_NESTED_COLLECTION_ID ? {} : { items: [] }),
             })
           : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
