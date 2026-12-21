@@ -30,6 +30,10 @@ const DATABASE = "boardwalk-uploads-v1";
 const FILES = "files";
 const DETAILS = "details";
 
+// Set before a sign-out deletes the files and removed after it did. While it is set, a delete is still
+// owed: the next session change tries it again, and nothing is kept or brought back before it succeeds.
+const DELETE_OWED = "njpbs-admin:uploads-delete-owed";
+
 const keys = new WeakMap<File, string>();
 const saved = new WeakSet<File>();
 let account: string | null = null;
@@ -49,6 +53,10 @@ export function uploadFileKept(file: File): boolean {
 
 function supported(): boolean {
   return typeof indexedDB !== "undefined" && typeof navigator !== "undefined" && Boolean(navigator.locks);
+}
+
+function deleteOwed(): boolean {
+  return localStorage.getItem(DELETE_OWED) !== null;
 }
 
 /** One step at a time, so a sign-out cannot pass a write that came before it. */
@@ -118,9 +126,12 @@ function thisTab() {
 export function keepUploadFile(file: File, kept: Omit<KeptUpload, "uid" | "tab">): Promise<void> {
   if (!supported()) return Promise.resolve();
   const uid = account;
+  if (uid === null) return Promise.resolve();
+  // Taken now, not when the write runs: a session that ends in between releases this tab's lock, and
+  // the write then belongs to a closed tab, where the next session finds it.
+  const { id, ready } = thisTab();
   return inOrder(async () => {
-    if (uid === null || uid !== account) return;
-    const { id, ready } = thisTab();
+    if (uid !== account || deleteOwed()) return;
     await ready;
     const key = keys.get(file) ?? crypto.randomUUID();
     await change((files, details) => {
@@ -171,22 +182,29 @@ export function dropUploadFile(file: File): Promise<void> {
 export function pruneKeptUploads(uid: string | null): Promise<void> {
   account = uid;
   if (!supported()) return Promise.resolve();
-  return inOrder(
-    () =>
-      change((files, details) => {
-        if (uid === null) {
-          files.clear();
-          details.clear();
-          return;
-        }
-        eachKept(details, (key, kept) => {
-          if (kept.uid === uid) return;
-          files.delete(key);
-          details.delete(key);
-        });
-      }),
-    undefined,
-  );
+  if (uid === null) {
+    try {
+      localStorage.setItem(DELETE_OWED, "1");
+    } catch {
+      // A browser that blocks this storage blocks the files' storage too.
+    }
+  }
+  return inOrder(async () => {
+    const all = uid === null || deleteOwed();
+    await change((files, details) => {
+      if (all) {
+        files.clear();
+        details.clear();
+        return;
+      }
+      eachKept(details, (key, kept) => {
+        if (kept.uid === uid) return;
+        files.delete(key);
+        details.delete(key);
+      });
+    });
+    if (all) localStorage.removeItem(DELETE_OWED);
+  }, undefined);
 }
 
 /** This tab shows none of its kept files any more, so the next page load or session can take them. */
@@ -199,7 +217,7 @@ export function releaseKeptUploads() {
 export function recoverUploads(uid: string): Promise<RecoveredUpload[]> {
   if (!supported()) return Promise.resolve([]);
   return inOrder(async () => {
-    if (uid !== account) return [];
+    if (uid !== account || deleteOwed()) return [];
     const tabs = new Set<string>();
     await change((_files, details) =>
       eachKept(details, (_key, kept) => {

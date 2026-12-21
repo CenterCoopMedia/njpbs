@@ -40,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.clear();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "locks");
 });
@@ -122,6 +123,33 @@ describe("files kept in the browser until they upload", () => {
     tab.releaseKeptUploads();
     await tab.pruneKeptUploads("ana");
     expect(await tab.recoverUploads("ana")).toHaveLength(1);
+  });
+
+  it("finds a file whose write was still waiting when the session ended", async () => {
+    const tab = await openTab("ana");
+    const writes = [photo("one.jpg"), photo("two.jpg")].map((file) => tab.keepUploadFile(file, kept));
+    tab.releaseKeptUploads();
+    await Promise.all(writes);
+    await tab.pruneKeptUploads("ana");
+    expect(await tab.recoverUploads("ana")).toHaveLength(2);
+  });
+
+  it("owes a delete that failed at sign-out, and brings nothing back before it succeeds", async () => {
+    const tab = await openTab("ana");
+    await tab.keepUploadFile(photo(), kept);
+    tab.releaseKeptUploads();
+    storage.failWith(new Error("Storage is unavailable."));
+    await tab.pruneKeptUploads(null);
+    expect(filesStored()).toBe(1);
+
+    const failing = await openTab("ana");
+    storage.failWith(null);
+    expect(await failing.recoverUploads("ana")).toEqual([]);
+    const after = await openTab("ana");
+    expect(filesStored()).toBe(0);
+    const file = photo();
+    await after.keepUploadFile(file, kept);
+    expect(after.uploadFileKept(file)).toBe(true);
   });
 
   it("reports a file as not kept when browser storage is full or blocked", async () => {
