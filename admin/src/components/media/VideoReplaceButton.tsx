@@ -578,7 +578,9 @@ export function VideoReplaceButton({
               : "The new viewing copy could not be made. The current viewing copy stays in use. Choose Make a new viewing copy to try again."}
         </p>
       ) : null}
-      {statusMessage ? <p role="status">{statusMessage}</p> : null}
+      <p role="status" className="video-replace-status">
+        {statusMessage || "Replace the original file, or make a new viewing copy from it."}
+      </p>
       <Button
         disabled={busy || historyLoading}
         aria-busy={historyLoading}
