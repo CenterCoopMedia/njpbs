@@ -64,6 +64,15 @@ describe("media keyword search", () => {
     }
   });
 
+  it("keeps the sign of a one-letter word and drops other edge punctuation", () => {
+    const terms = (q) => mediaSearchTerms(q).map(({ term }) => term);
+    expect(terms("(C++)/C#, A+ news+ #desk disney+ rock+roll 1+1")).toEqual(
+      ["c++", "c#", "a+", "news", "desk", "disney", "rock", "roll", "1"]);
+    const course = asset({ name: "Intro to C++ and C#" });
+    for (const q of ["C++", "c#", "C# intro"]) expect(score(q, course), q).toBeGreaterThan(0);
+    for (const q of ["C++", "C#"]) expect(score(q, asset({ name: "Camden council c" })), q).toBe(0);
+  });
+
   it("never turns a word that ends in s into a different word", () => {
     // Nearly every record says New Jersey; "news" must not match it as a plural of "new".
     expect(mediaSearchTerms("news gas bus yes").map(({ forms }) => forms)).toEqual([["news"], ["gas"], ["bus"], ["yes"]]);
