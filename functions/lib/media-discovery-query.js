@@ -20,7 +20,7 @@ const {
   discoveryTerm,
   isCurrentMediaDiscovery,
 } = require("./media-discovery");
-const { mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
+const { candidateGrams, matchesTerm, mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const {
   CURSOR_COLLECTION,
   CURSOR_LIFETIME_MS,
@@ -54,16 +54,15 @@ function authorizedOwners(principal, kind, audioReadAdmitted = false) {
 }
 
 // Live labels are deliberately excluded from stored grams. A term matches inside one value of
-// the search text through one of its forms, and every form starts with the term's root. When no
-// label contains the root, the value that holds it is stored, so any gram of the root selects
-// every match. Use the longest such root; otherwise read every candidate through the browse term.
-function searchCandidateTerm(q, categoryLabels) {
+// the search text, and every match holds one of the term's candidate grams. When no label matches
+// the term, the value that matches is stored, so those grams select every match. Use the longest
+// such term; otherwise read every candidate through the browse term.
+function searchCandidateTerms(q, categoryLabels) {
   const labels = Object.values(categoryLabels).map((label) => label.toLocaleLowerCase("en-US"));
-  const root = mediaSearchTerms(q)
-    .map((term) => term.root)
-    .filter((candidate) => candidate.length >= 3 && !labels.some((label) => label.includes(candidate)))
-    .sort((left, right) => right.length - left.length)[0];
-  return root ? discoveryTerm(root.slice(0, 3)) : null;
+  const selected = mediaSearchTerms(q)
+    .filter((term) => candidateGrams(term) && !labels.some((label) => matchesTerm(label, term)))
+    .sort((left, right) => right.term.length - left.term.length)[0];
+  return selected ? candidateGrams(selected).map(discoveryTerm) : null;
 }
 
 function ownerChunkSize(kinds) {
@@ -72,7 +71,7 @@ function ownerChunkSize(kinds) {
   return kinds?.length === 2 ? 4 : OWNER_CHUNK_SIZE;
 }
 
-function discoveryQueries(firestore, { owners, kinds, term, sort, direction, after = null, limit, fields }) {
+function discoveryQueries(firestore, { owners, kinds, terms, sort, direction, after = null, limit, fields }) {
   const chunks = owners === null ? [null] : [];
   if (owners !== null) {
     const chunkSize = ownerChunkSize(kinds);
@@ -85,8 +84,8 @@ function discoveryQueries(firestore, { owners, kinds, term, sort, direction, aft
       .where("mediaDiscovery.eligible", "==", true)
       .where(
         "mediaDiscovery.terms",
-        term === null ? "array-contains" : "array-contains-any",
-        term === null ? BROWSE_TERM : [term, OVERFLOW_TERM],
+        terms === null ? "array-contains" : "array-contains-any",
+        terms === null ? BROWSE_TERM : [...terms, OVERFLOW_TERM],
       );
     if (kinds?.length === 1) query = query.where("kind", "==", kinds[0]);
     else if (kinds?.length === 2) query = query.where("kind", "in", kinds);
@@ -124,12 +123,8 @@ function matchesFilters(summary, query) {
   );
 }
 
-function searchScore(summary, query, labels) {
-  return mediaSearchScore(summary, mediaSearchTerms(query.q), mediaSearchText(summary, labels));
-}
-
-function matches(summary, query, labels) {
-  return (!query.q || searchScore(summary, query, labels) > 0) && matchesFilters(summary, query);
+function matches(summary, query, terms, labels) {
+  return mediaSearchScore(summary, terms, mediaSearchText(summary, labels)) > 0 && matchesFilters(summary, query);
 }
 
 function emptyLibrary(query, records, nextCursor, matched) {
@@ -156,11 +151,11 @@ function emptyLibrary(query, records, nextCursor, matched) {
 
 // Every record a search returns must carry a current index entry, so the check runs on matches.
 // A match keeps its id, score and sort position, plus its summary until pruning drops it.
-function scoreCandidate(document, query, categoryLabels, usable) {
+function scoreCandidate(document, query, searchTerms, categoryLabels, usable) {
   const data = document.data();
   const summary = mediaAssetSummary(document.id, data);
   if (!usable(summary) || !matchesFilters(summary, query)) return null;
-  const score = searchScore(summary, query, categoryLabels);
+  const score = mediaSearchScore(summary, searchTerms, mediaSearchText(summary, categoryLabels));
   if (!score) return null;
   if (!isCurrentMediaDiscovery(document.id, data)) {
     throw new MediaDiscoveryError(503, "Media search index needs repair.");
@@ -199,7 +194,7 @@ function keepLeadingSummaries(ranked, order, keep) {
 // no longer matches.
 async function rankedMatches(
   firestore,
-  { query, categoryLabels, summaryFields, owners, indexedKinds, term, usable, pageSize },
+  { query, categoryLabels, summaryFields, owners, indexedKinds, searchTerms, usable, pageSize },
 ) {
   const exactRead = isMediaAssetId(query.q)
     ? firestore
@@ -213,7 +208,7 @@ async function rankedMatches(
   const candidateQueries = discoveryQueries(firestore, {
     owners,
     kinds: indexedKinds,
-    term,
+    terms: searchCandidateTerms(query.q, categoryLabels),
     sort: query.sort,
     direction: query.direction,
     limit: INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT,
@@ -222,14 +217,18 @@ async function rankedMatches(
   let scored = 0;
   for (const candidateQuery of candidateQueries) {
     for await (const document of candidateQuery.stream()) {
-      const match = scoreCandidate(document, query, categoryLabels, usable);
+      const match = scoreCandidate(document, query, searchTerms, categoryLabels, usable);
       if (match) ranked.push(match);
       if (++scored % SEARCH_PRUNE_INTERVAL === 0) keepLeadingSummaries(ranked, order, pageSize);
     }
   }
   const exactSnapshot = await exactRead;
   const exact = exactSnapshot?.exists ? mediaAssetSummary(exactSnapshot.id, exactSnapshot.data()) : null;
-  if (usable(exact) && matches(exact, query, categoryLabels) && !ranked.some(({ id }) => id === exact.id)) {
+  if (
+    usable(exact) &&
+    matches(exact, query, searchTerms, categoryLabels) &&
+    !ranked.some(({ id }) => id === exact.id)
+  ) {
     ranked.push({ id: exact.id, summary: exact, score: 0, position: null });
   }
   keepLeadingSummaries(ranked, order, pageSize);
@@ -238,7 +237,10 @@ async function rankedMatches(
 
 const LIBRARY_CHANGED = "The media library changed. Return to the first page.";
 
-async function continuationPage(firestore, { cursor, pageSize, summaryFields, query, categoryLabels, usable }) {
+async function continuationPage(
+  firestore,
+  { cursor, pageSize, summaryFields, query, searchTerms, categoryLabels, usable },
+) {
   const { offset, ids } = cursor.after ?? {};
   if (!Number.isSafeInteger(offset) || offset < 0 || !Array.isArray(ids) || !ids.every(isMediaAssetId)) {
     throw new MediaDiscoveryError(409, LIBRARY_CHANGED);
@@ -251,7 +253,7 @@ async function continuationPage(firestore, { cursor, pageSize, summaryFields, qu
     : [];
   const records = documents
     .map((document) => (document.exists ? mediaAssetSummary(document.id, document.data()) : null))
-    .filter((summary) => usable(summary) && matches(summary, query, categoryLabels));
+    .filter((summary) => usable(summary) && matches(summary, query, searchTerms, categoryLabels));
   const kept = records.map(({ id }) => id);
   return {
     ids: [...ids.slice(0, offset), ...kept, ...ids.slice(offset + pageIds.length)],
@@ -313,7 +315,6 @@ async function readIndexedMedia(
   const requestedKind = query.kinds.length === 1 ? query.kinds[0] : undefined;
   const audioReadAdmitted = isAudioReadAdmitted(user);
   const owners = authorizedOwners(user.principal, requestedKind, audioReadAdmitted);
-  const term = searchCandidateTerm(query.q, categoryLabels);
   const binding = discoveryDigest({
     uid: user.uid,
     principal: user.principal,
@@ -339,7 +340,7 @@ async function readIndexedMedia(
       summaryFields,
       owners,
       indexedKinds,
-      term,
+      searchTerms: mediaSearchTerms(query.q),
       cursor,
       binding,
       pageSize,
@@ -362,7 +363,7 @@ async function readIndexedMedia(
     discoveryQueries(firestore, {
       owners,
       kinds: indexedKinds,
-      term: null,
+      terms: null,
       sort: query.sort,
       direction: query.direction,
       after,
@@ -422,10 +423,10 @@ async function probeDiscoveryIndexes(firestore) {
   for (const owners of [null, ["general", "news", "programs", "education"]]) {
     for (const sort of Object.keys(SORT_KEYS)) {
       for (const direction of ["asc", "desc"]) {
-        for (const term of [null, discoveryTerm("xyz")]) {
+        for (const terms of [null, [discoveryTerm("xyz")]]) {
           for (const kinds of [undefined, ["audio"], DEFAULT_MEDIA_KINDS]) {
             queries.push(
-              discoveryQueries(firestore, { owners, kinds, sort, direction, term, limit: 1, fields: ["name"] })[0],
+              discoveryQueries(firestore, { owners, kinds, sort, direction, terms, limit: 1, fields: ["name"] })[0],
             );
           }
         }
@@ -447,7 +448,7 @@ module.exports = {
   CURSOR_LIFETIME_MS,
   SORT_KEYS,
   authorizedOwners,
-  searchCandidateTerm,
+  searchCandidateTerms,
   discoveryQueries,
   comparePositions,
   readIndexedMedia,

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import rank from "../../functions/lib/media-search-rank.js";
 import mediaLibrary from "../../functions/lib/media-library.js";
 
-const { mediaSearchScore, mediaSearchTerms } = rank;
-const { mediaSearchText } = mediaLibrary;
+const { candidateGrams, mediaSearchScore, mediaSearchTerms } = rank;
+const { mediaIndexText, mediaSearchText } = mediaLibrary;
 
 function asset(overrides) {
   return { id: "a1", name: "", originalName: "file.png", tags: [], description: "", altText: "", license: "",
@@ -17,7 +17,7 @@ describe("media keyword search", () => {
     const record = asset({ name: "Rob Nelson at the news desk", tags: ["studios"], altText: "A control room" });
     expect(score("desk news", record)).toBeGreaterThan(0);
     expect(score("studio", record)).toBeGreaterThan(0);
-    expect(score("newsdesk", record)).toBe(0);
+    expect(score("newsdesk", record)).toBeGreaterThan(0);
     expect(score("anchors desk", record)).toBe(0);
     expect(score("news room", asset({ tags: ["newsroom"] }))).toBeGreaterThan(0);
     const harbor = asset({ categories: ["c1"] });
@@ -25,10 +25,42 @@ describe("media keyword search", () => {
     expect(mediaSearchTerms("Stories churches glass ties boxes menus").map(({ forms }) => forms)).toEqual([
       ["stories", "story", "storie"], ["churches", "church", "churche"], ["glass"], ["ties", "tie"],
       ["boxes", "box", "boxe"], ["menus", "menu"]]);
-    expect(mediaSearchTerms("cities movies").map(({ root }) => root)).toEqual(["cit", "mov"]);
     for (const [q, record] of [["cities", { tags: ["city council"] }], ["movies", { name: "Movie night" }],
       ["ties", { tags: ["tie"] }], ["boxes", { name: "Box of tapes" }], ["menus", { description: "The menu" }]]) {
       expect(score(q, asset(record))).toBeGreaterThan(0);
+    }
+  });
+
+  it("matches two neighbouring words of one value that spell the term, below the word itself", () => {
+    for (const [q, record] of [["newsroom", { altText: "The news room" }], ["newsrooms", { tags: ["news room"] }],
+      ["newsroom", { description: "Two news rooms." }], ["hdtv", { name: "HD TV rack" }], ["broll", { name: "B-roll of boats" }],
+      ["townhall", { originalName: "town_hall_2.png" }]]) {
+      expect(score(q, asset(record)), q).toBeGreaterThan(0);
+    }
+    for (const [q, record] of [["cart", { name: "Music arts" }], ["along", { name: "A long road" }],
+      ["newsroom", { tags: ["news", "room"] }], ["newsroom", { name: "News", description: "Room" }],
+      ["newsroom", { name: "news/room news1room news.room newsXroom" }],
+      ["theme", { name: "The mental map" }], ["ant", { name: "An T" }]]) {
+      expect(score(q, asset(record)), q).toBe(0);
+    }
+    const inDescription = { description: "Our newsroom" };
+    expect(score("newsroom", asset({ ...inDescription, tags: ["news", "room"] }))).toBe(score("newsroom", asset(inDescription)));
+    expect(score("newsroom", asset({ tags: ["newsroom"] }))).toBeGreaterThan(score("newsroom", asset({ tags: ["news room"] })));
+    expect(score("newsroom", asset({ tags: ["news room"] }))).toBeGreaterThan(score("newsroom", asset({ altText: "newsroom" })));
+  });
+
+  it("holds a candidate gram in the index text of every match", () => {
+    for (const q of ["newsroom", "hdtv", "cities", "ties", "movies", "boxes", "cries", "studios", "along", "b-roll", "abc"]) {
+      const [term] = mediaSearchTerms(q);
+      const texts = term.forms.flatMap((form) => [form, ...[" ", "-", "_"].flatMap((separator) =>
+        Array.from({ length: form.length - 1 }, (_, i) => form.slice(0, i + 1) + separator + form.slice(i + 1)))]);
+      const matched = texts.map((text) => asset({ name: text })).filter((record) => score(q, record) > 0);
+      expect(matched.length).toBeGreaterThanOrEqual(term.forms.length);
+      for (const record of matched) {
+        expect(candidateGrams(term).some((gram) => mediaIndexText(record).includes(gram)), `${q}: ${record.name}`).toBe(true);
+      }
+      // Two kinds times these grams and the overflow term stay within Firestore's 30 disjunctions.
+      expect(candidateGrams(term).length).toBeLessThanOrEqual(14);
     }
   });
 

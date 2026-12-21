@@ -478,7 +478,7 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
   };
 }
 
-function mediaSearchText(asset, categoryLabels = {}) {
+function searchValues(asset, categoryLabels) {
   const categories = assignedCategories(asset);
   return [
     asset.id,
@@ -497,10 +497,17 @@ function mediaSearchText(asset, categoryLabels = {}) {
     ...categories,
     ...categories.map((category) => categoryLabels[category]),
     asset.mimeType,
-  ]
-    .filter((value) => typeof value === "string")
-    .join(" ")
-    .toLocaleLowerCase("en-US");
+  ].filter((value) => typeof value === "string");
+}
+
+/** The text the stored discovery index is drawn from. A change here makes every index entry stale. */
+function mediaIndexText(asset) {
+  return searchValues(asset, {}).join(" ").toLocaleLowerCase("en-US");
+}
+
+/** The text a keyword search matches, with each value on its own line. */
+function mediaSearchText(asset, categoryLabels = {}) {
+  return searchValues(asset, categoryLabels).join("\n").toLocaleLowerCase("en-US");
 }
 
 function compareMedia(left, right, query) {
@@ -609,6 +616,7 @@ module.exports = {
   admittedMediaThumbnails,
   isMediaAssetId,
   mediaAssetSummary,
+  mediaIndexText,
   mediaSearchText,
   matchesLibraryMetadata,
   mediaDisplayUrl,
