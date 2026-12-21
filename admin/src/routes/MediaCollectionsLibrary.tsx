@@ -282,6 +282,8 @@ export function MediaCollectionsLibrary({
   const exitRisk = ownExitRisk || extraExitRisk || videoTransferActive;
   const editDirtyRef = useRef(editDirty);
   editDirtyRef.current = editDirty;
+  const createDirtyRef = useRef(createDirty);
+  createDirtyRef.current = createDirty;
   const discardUpload = useRef(false);
   const discardVideo = useRef(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
@@ -583,6 +585,16 @@ export function MediaCollectionsLibrary({
     }
   }
 
+  // Finishes a navigation that waited for a change to save. Unsaved work in the other form
+  // keeps it waiting, and the leave dialog then asks about that work.
+  function releaseNavigation(saved?: "create" | "edit") {
+    if (blockerRef.current.state !== "blocked") return;
+    if (saved !== "create" && createDirtyRef.current) return;
+    if (saved !== "edit" && editDirtyRef.current) return;
+    if (extraExitRef.current || videoActiveRef.current) return;
+    blockerRef.current.proceed();
+  }
+
   function changeCreateIntent() {
     createOperation.current = undefined;
     setCreateError("");
@@ -625,16 +637,16 @@ export function MediaCollectionsLibrary({
       setCreateName("");
       setCreateDescription("");
       setCreateColor("slate");
-      if (blockerRef.current.state === "blocked") {
-        if (!extraExitRef.current && !videoActiveRef.current) blockerRef.current.proceed();
-      } else if (parent) {
+      const leaving = blockerRef.current.state === "blocked";
+      releaseNavigation("create");
+      if (parent) {
         setInside((previous) => ({
           ...previous,
           records: [...previous.records.filter((item) => item.id !== result.collection.id), result.collection],
         }));
         notice.show(`${result.collection.name} created in ${parent.name}.`);
-        requestAnimationFrame(() => insideHeadingRef.current?.focus());
-      } else {
+        if (!leaving) requestAnimationFrame(() => insideHeadingRef.current?.focus());
+      } else if (!leaving) {
         internalNavigation.current = true;
         navigate(mediaCollectionsPath(result.collection.id));
       }
@@ -690,8 +702,7 @@ export function MediaCollectionsLibrary({
       setEditName(result.collection.name);
       setEditDescription(result.collection.description);
       setEditColor(result.collection.color ?? "slate");
-      if (blockerRef.current.state === "blocked" && !extraExitRef.current && !videoActiveRef.current)
-        blockerRef.current.proceed();
+      releaseNavigation("edit");
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
@@ -731,14 +742,8 @@ export function MediaCollectionsLibrary({
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       archiveOperation.current = undefined;
       setArchiveDecision(false);
-      if (
-        blockerRef.current.state === "blocked" &&
-        !editDirtyRef.current &&
-        !extraExitRef.current &&
-        !videoActiveRef.current
-      )
-        blockerRef.current.proceed();
-      else if (blockerRef.current.state !== "blocked") {
+      if (blockerRef.current.state === "blocked") releaseNavigation();
+      else {
         internalNavigation.current = true;
         navigate(mediaCollectionsPath(detail?.path?.at(-1)?.id));
       }
@@ -795,13 +800,7 @@ export function MediaCollectionsLibrary({
       );
       setMoveOpen(false);
       notice.show(`${result.collection.name} moved to ${destination?.name ?? "the top level"}.`);
-      if (
-        blockerRef.current.state === "blocked" &&
-        !editDirtyRef.current &&
-        !extraExitRef.current &&
-        !videoActiveRef.current
-      )
-        blockerRef.current.proceed();
+      releaseNavigation();
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
@@ -1042,13 +1041,7 @@ export function MediaCollectionsLibrary({
             : `No items were removed from ${collection.name}.`,
         );
       requestAnimationFrame(() => itemsHeadingRef.current?.focus());
-      if (
-        blockerRef.current.state === "blocked" &&
-        !editDirtyRef.current &&
-        !extraExitRef.current &&
-        !videoActiveRef.current
-      )
-        blockerRef.current.proceed();
+      releaseNavigation();
       return true;
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return false;

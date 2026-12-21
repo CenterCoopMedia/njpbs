@@ -1052,6 +1052,35 @@ describe("uploads that finish while the collection is open", () => {
       await waitFor(() => expect(screen.getByRole("heading", { name: "Collections inside" })).toHaveFocus());
     });
 
+    it.each([
+      { saved: "Create collection", kept: "Save collection details" },
+      { saved: "Save collection details", kept: "Create collection" },
+    ])("asks before leaving when $saved finishes and the other form has unsaved work", async ({ saved, kept }) => {
+      mocks.list.mockResolvedValue(listPage([]));
+      let finish!: (value: unknown) => void;
+      mocks.mutate.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      const { router } = renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "New collection inside" }));
+      const nameIn = (submit: string) =>
+        within(screen.getByRole("button", { name: submit }).closest("form")!).getByLabelText("Name");
+      fireEvent.change(nameIn("Create collection"), { target: { value: "Debates" } });
+      fireEvent.change(nameIn("Save collection details"), { target: { value: "Renamed package" } });
+      const draft = kept === "Create collection" ? "Debates" : "Renamed package";
+      fireEvent.click(screen.getByRole("button", { name: saved }));
+      await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+      await act(async () => { await router.navigate("/media/collections"); });
+
+      await act(async () => {
+        finish({ success: true, changed: true, replayed: false, collection: saved === "Create collection"
+          ? folder("2", "Debates", collectionId)
+          : { ...detail(2).collection, name: "Renamed package" } });
+      });
+      expect(router.state.location.pathname).toBe(`/media/collections/${collectionId}`);
+      expect(screen.getByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+      expect(nameIn(kept)).toHaveValue(draft);
+    });
+
     it("moves the collection once and keeps unsaved details", async () => {
       mocks.listItems.mockResolvedValue(nestedDetail());
       serveLevels({
