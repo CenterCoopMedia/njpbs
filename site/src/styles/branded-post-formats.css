@@ -3,18 +3,6 @@
  * public block defaults must not pull generic card decoration into these
  * editorial presentations. Every selector is contained by the format article.
  */
-/* Share one reading measure with the bottom sharing divider. Let it grow with
- * the reader's text size, while media and authored columns keep their layouts. */
-:is(.post-content, .special-report__story, .multimedia-feature__story, .interactive-data__story) {
-  --post-prose-width: min(calc(60rem * var(--reader-text-scale, 1)), calc(100vw - 2 * var(--gutter)), var(--wrap));
-}
-
-:is(.post-body, .special-report__body, .multimedia-feature__body, .interactive-data__body)
-  .cms-block--prose
-  > :is(p, ul, ol, blockquote) {
-  max-inline-size: var(--post-prose-width);
-}
-
 :is(.special-report__topics, .multimedia-feature__topics, .interactive-data__topics) a {
   display: inline-flex;
   align-items: center;

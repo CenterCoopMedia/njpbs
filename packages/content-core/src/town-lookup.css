@@ -16,9 +16,6 @@
 .cms-block .town-lookup p {
   margin: 0.75rem 0;
 }
-.town-lookup header p {
-  max-width: 65ch;
-}
 .town-lookup__search {
   display: grid;
   gap: 0.4rem;
