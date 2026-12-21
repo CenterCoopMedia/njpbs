@@ -51,6 +51,8 @@ export interface MediaAssetSummary {
   metadataUpdateRequested?: boolean;
   license: string | null;
   credit: string | null;
+  /** The person or team that maintains the file. Absent means unassigned (#381). */
+  steward?: string;
   /** Where new crops of this image start, as 0..1 fractions. Absent means center (#1490). */
   focalPoint?: MediaFocalPoint;
   mimeType: string;

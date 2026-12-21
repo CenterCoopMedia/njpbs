@@ -401,7 +401,7 @@ describe("cmsReplaceMediaBinary", () => {
 
   it("keeps metadata and queues the exact prior keys for 30 days without a stale master", async () => {
     const before = stored({
-      categories: ["news"], focalPoint: { x: 0.3, y: 0.7 },
+      categories: ["news"], focalPoint: { x: 0.3, y: 0.7 }, steward: "Archive team",
       master: { key: "masters/aa/old.png", contentHash: OLD_HASH, retained: true },
       thumbnails: [{ storageKey: "cms-media/news/asset-one/thumbs/old.webp" }],
     });
@@ -409,7 +409,7 @@ describe("cmsReplaceMediaBinary", () => {
     await db.collection("cmsPages/home/mediaUsage").doc("working").set({ state: "working", assetIds: [before.id] });
     expect((await invoke(handler().run)).statusCode).toBe(200);
     const after = (await db.collection("media_assets").doc(before.id).get()).data();
-    for (const field of ["id", "name", "altText", "description", "credit", "license", "tags", "category", "categories"]) {
+    for (const field of ["id", "name", "altText", "description", "credit", "license", "tags", "category", "categories", "steward"]) {
       expect(after[field]).toEqual(before[field]);
     }
     // The library focal point marks a spot in the old picture, so the new file starts from center (#1490).

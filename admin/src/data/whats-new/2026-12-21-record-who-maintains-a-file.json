@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Record who maintains an image, document or audio file",
+  "body": "Open a file in the media library and use Maintained by to name the person or team responsible for it. Videos already had this field. Readers never see it.",
+  "prs": []
+}

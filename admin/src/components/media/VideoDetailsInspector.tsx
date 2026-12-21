@@ -405,7 +405,7 @@ export function VideoDetailsInspector({
               />
             </label>
             <label className="video-inspector-field">
-              Maintained by
+              {mediaLabels.steward}
               <TextInput
                 maxLength={120}
                 value={steward}
@@ -419,7 +419,7 @@ export function VideoDetailsInspector({
           <>
             <ReadOnlyField label="Title" value={name} />
             <ReadOnlyField label="Description" value={description} />
-            <ReadOnlyField label="Maintained by" value={asset.steward ?? "Unassigned"} />
+            <ReadOnlyField label={mediaLabels.steward} value={asset.steward ?? "Unassigned"} />
           </>
         )}
         {asset.metadataUpdateRequested ? (

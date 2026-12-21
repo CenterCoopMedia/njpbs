@@ -683,6 +683,43 @@ describe("cmsUpdateMediaMetadata", () => {
     expect(await docsIn("admin_logs")).toHaveLength(0);
   });
 
+  it("saves, keeps and clears who maintains a file without changing who uploaded it (#381)", async () => {
+    const patch = (steward) => validateMediaMetadataPatch({ assetId: "asset-one", metadata: { steward } });
+    expect(patch("x".repeat(120))).toBeNull();
+    expect(patch(null)).toBeNull();
+    expect(patch("x".repeat(121))).toMatch(/steward must be null or a string/);
+    expect(patch(42)).toMatch(/steward must be null or a string/);
+    expect(patch("Archive\nteam")).toMatch(/one line/);
+
+    const before = record({ createdBy: "uploader" });
+    await db.collection("media_assets").doc("asset-one").set(before);
+    const handler = createCmsUpdateMediaMetadataHandler({ firestore: db, requirePrincipalFn: async () => actor() });
+    const stored = async () => (await db.collection("media_assets").doc("asset-one").get()).data();
+    const send = async (version, metadata) => {
+      const res = makeRes();
+      await handler(makeReq({
+        headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", version) },
+        body: { assetId: "asset-one", metadata },
+      }), res);
+      expect(res.statusCode).toBe(200);
+      return res.body;
+    };
+
+    expect(await send(2, { steward: "  Archive team " })).toMatchObject({ changed: true, asset: { steward: "Archive team" } });
+    expect(await stored()).toMatchObject({ steward: "Archive team", createdBy: "uploader", version: 3 });
+    const publicRow = (await db.collection("media_assets_public").doc("asset-one").get()).data();
+    expect(publicRow).not.toHaveProperty("steward");
+    expect(await docsIn("admin_logs")).toEqual([expect.objectContaining({
+      before: expect.objectContaining({ steward: null }), after: expect.objectContaining({ steward: "Archive team" }),
+    })]);
+
+    // An edit of another field keeps it, and the same name again is not a change.
+    expect((await send(3, { name: "New name" })).asset.steward).toBe("Archive team");
+    expect(await send(4, { steward: "Archive team" })).toMatchObject({ changed: false });
+    expect((await send(4, { steward: null })).asset).not.toHaveProperty("steward");
+    expect(await stored()).not.toHaveProperty("steward");
+  });
+
   it("accepts a library focal point only as null or exactly {x, y} from 0 to 1 (#1490)", () => {
     const patch = (focalPoint) => validateMediaMetadataPatch({ assetId: "asset-one", metadata: { focalPoint } });
     expect(patch({ x: 0.2, y: 0.8 })).toBeNull();

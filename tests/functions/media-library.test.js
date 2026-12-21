@@ -109,6 +109,13 @@ describe("media library contract", () => {
     }
   });
 
+  it("projects who maintains a file, apart from who uploaded it (#381)", () => {
+    const summary = mediaAssetSummary(assets[0].id, { ...assets[0], createdBy: "uploader", steward: "Archive team" });
+    expect(summary).toMatchObject({ steward: "Archive team", createdBy: "uploader" });
+    expect(mediaAssetSummary(summary.id, summary, { fromSummary: true })).toEqual(summary);
+    expect(mediaAssetSummary(assets[0].id, assets[0])).not.toHaveProperty("steward");
+  });
+
   it("projects a valid image focal point and drops a malformed one (#1490)", () => {
     const summary = mediaAssetSummary(assets[0].id, { ...assets[0], focalPoint: { x: 0.25, y: 1 } });
     expect(summary.focalPoint).toEqual({ x: 0.25, y: 1 });
