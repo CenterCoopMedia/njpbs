@@ -33,7 +33,7 @@ column. Other sources show the player beside the details.
 | Staff want to | Where they do it | What happens |
 | --- | --- | --- |
 | Watch or check a video | The player, in the first view | The web copy plays when it is ready. The facts line says whether a transcript exists. |
-| Go through several videos | Previous and next in the header, or the left and right arrow keys outside a field or the player | The window stays open and shows the next video in the list's order. |
+| Go through several videos | Previous and next in the header, or the left and right arrow keys. A field, the player, the transcript and the clip tools keep those keys for themselves. | The window stays open and shows the next video in the list's order. |
 | Request a transcript | The Transcript column. With no transcript yet, it shows the settings and **Transcribe video**. | The request and its status stay in that column. **Transcribe** under the player moves focus there. |
 | Read or search a transcript | The Transcript column | The search field is in its toolbar. **Follow playback** keeps the spoken passage in view. |
 | Correct a transcript | **Edit** or **Speakers** in the transcript toolbar, or the menu on a passage | The player stays available while staff type. |
@@ -46,10 +46,10 @@ column. Other sources show the player beside the details.
 | Replace or delete a video | The end of the **Details** tab | Delete is last, after Save details, and asks for confirmation. |
 | Share a video with a colleague | **Copy link** in the header | The link opens this video at the current time, for signed-in staff only. |
 
-The window has no publish or embed action. Staff put a library video on a public
-page from the page or post editor: a video block, **Library video** as lead
-media, or a scroll story. Publishing that content makes the public copy of the
-video ([public-video.js](../../functions/lib/public-video.js)).
+The window has no publish or embed action. Staff add a library video to a page or
+a post with a video block. A post can also use it as lead media or in a scroll
+story. Publishing that content makes the public copy of the video
+([public-video.js](../../functions/lib/public-video.js)).
 
 ## Rules for changes
 
