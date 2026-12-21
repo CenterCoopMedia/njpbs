@@ -17,8 +17,9 @@ const VOWEL = /[aeiouy]/u;
 // so this follows the Snowball English stemmer's invariant forms (snowballstem.org).
 const INVARIANT = new Set(["news", "atlas", "cosmos", "bias", "andes", "howe"]);
 const MIN_FORM_LENGTH = 3;
-// Two words written with one of these between them match the term that joins them.
-const JOIN_SEPARATORS = [" ", "-", "_"];
+// Two words written with one of these between them match the term that joins them. The hyphen
+// stays last, where a regular expression class reads it as a character and not as a range.
+const JOIN_SEPARATORS = [" ", "_", "-"];
 const MIN_JOINED_LENGTH = 4;
 // "a" and "i" are words of their own: "along" must not match "a long".
 const LONE_WORDS = new Set(["a", "i"]);
@@ -131,7 +132,7 @@ function weightedFields(asset) {
     [5, strings(asset.tags ?? [])],
     [4, strings([asset.altText])],
     [3, strings([asset.description])],
-  ].map(([weight, values]) => [weight, lower(values.join(" "))]);
+  ].map(([weight, values]) => [weight, lower(values.join("\n"))]);
 }
 
 /**

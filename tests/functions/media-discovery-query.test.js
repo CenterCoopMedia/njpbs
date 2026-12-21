@@ -556,7 +556,7 @@ describe("private indexed discovery", () => {
     expect(discoveryTerms("abc" + Array.from({ length: 900 }, (_, i) => `word${i}`).join(" ")).length).toBeLessThanOrEqual(513);
     const grams = (...values) => values.map(discoveryTerm);
     expect(searchCandidateTerms("river crossings", { news: "River" })).toEqual(grams("cro", "ros", "oss"));
-    expect(searchCandidateTerms("news rooms", { news: "News" })).toEqual(grams("roo", "oom", "oms", "o o", "o-o", "o_o"));
+    expect(searchCandidateTerms("news rooms", { news: "News" })).toEqual(grams("roo", "oom", "oms", "o o", "o_o", "o-o"));
     expect(searchCandidateTerms("news", { news: "News" })).toBeNull();
     expect(searchCandidateTerms("newsroom", { news: "News Room" })).toBeNull();
     expect(searchCandidateTerms("é", {})).toBeNull();

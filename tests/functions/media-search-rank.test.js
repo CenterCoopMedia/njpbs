@@ -39,9 +39,12 @@ describe("media keyword search", () => {
     }
     for (const [q, record] of [["cart", { name: "Music arts" }], ["along", { name: "A long road" }],
       ["newsroom", { tags: ["news", "room"] }], ["newsroom", { name: "News", description: "Room" }],
+      ["newsroom", { name: "news/room news1room news.room newsXroom" }],
       ["theme", { name: "The mental map" }], ["ant", { name: "An T" }]]) {
       expect(score(q, asset(record)), q).toBe(0);
     }
+    const inDescription = { description: "Our newsroom" };
+    expect(score("newsroom", asset({ ...inDescription, tags: ["news", "room"] }))).toBe(score("newsroom", asset(inDescription)));
     expect(score("newsroom", asset({ tags: ["newsroom"] }))).toBeGreaterThan(score("newsroom", asset({ tags: ["news room"] })));
     expect(score("newsroom", asset({ tags: ["news room"] }))).toBeGreaterThan(score("newsroom", asset({ altText: "newsroom" })));
   });
