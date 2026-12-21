@@ -182,7 +182,7 @@ export function useVideoProductionTools({
   commentsIncomplete,
   onOpenComment,
   onCommentPassage,
-  onTranscriptSaved,
+  onTranscriptChanged,
   commentsAction,
   correctionReturnTarget,
   onWorkspacePaneChange,
@@ -212,8 +212,8 @@ export function useVideoProductionTools({
   commentsIncomplete?: boolean;
   onOpenComment?: (comment: MediaComment) => void;
   onCommentPassage?: (passage: PickedPassage) => void;
-  /** A correction or review was saved, so comments on passages may now be about an earlier version. */
-  onTranscriptSaved?: () => void;
+  /** A newer transcript version is on screen, after a save here or a reload of a colleague's correction. */
+  onTranscriptChanged?: () => void;
   commentsAction?: ReactNode;
   correctionReturnTarget?: HTMLElement | null;
   /** Shows a part of the viewer: the player, the transcript, or the clip and export tools. */
@@ -307,6 +307,19 @@ export function useVideoProductionTools({
   }
   const [settings, setSettings] = useState<TranscriptSettings>({ languageCode: "en-US", maxSpeakers: 10 });
   const [transcript, setTranscript] = useState<TranscriptResponse>();
+  const shownTranscript =
+    transcript?.transcript.state === "ready"
+      ? `${transcript.transcript.id ?? ""}:${transcript.transcript.editRevision ?? 0}`
+      : null;
+  const lastShownTranscript = useRef<string | null>(null);
+  useEffect(() => {
+    if (!shownTranscript) return;
+    const changed = lastShownTranscript.current !== null && lastShownTranscript.current !== shownTranscript;
+    lastShownTranscript.current = shownTranscript;
+    if (changed) onTranscriptChanged?.();
+    // Only another version calls back; the callback itself may change on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownTranscript]);
   const loadedTranscriptSettings = { ...settings, transcriptId: transcript?.transcript.id ?? settings.transcriptId };
   const captionDraftAvailable =
     transcript?.transcript.state === "ready" && transcript.transcript.processing?.provider === "local-whisper";
@@ -1178,11 +1191,12 @@ export function useVideoProductionTools({
               )
             ).alignment;
           }}
-          onSaved={(saved) => {
-            setTranscript(saved);
-            onTranscriptSaved?.();
+          onSaved={setTranscript}
+          onReload={() => {
+            // The read skips while corrections are open. The editor has closed them, so say so in this update.
+            setTranscriptEditing(false);
+            setTranscriptRefresh((value) => value + 1);
           }}
-          onReload={() => setTranscriptRefresh((value) => value + 1)}
         />
         {!workspace && transcript.nextCursor ? (
           <Button

@@ -542,7 +542,7 @@ export function VideoViewerBody({
       );
     },
     onCommentPassage: feedback.enabled && canTime && asset.fileVersion ? commentOnPassage : undefined,
-    onTranscriptSaved: () => {
+    onTranscriptChanged: () => {
       if (feedback.comments.comments.some((comment) => comment.passage)) feedback.reloadComments();
     },
     commentsAction: (
@@ -803,7 +803,8 @@ export function VideoViewerBody({
 
   function commentOnPassage(passage: PickedPassage) {
     const draft = passageTimeDraft(passage, commentRate, asset.viewingCopy?.durationSeconds ?? 0);
-    if (draft) setTimeDraft(draft);
+    // A passage that cannot be used also ends an earlier choice, so the comment never quotes the wrong one.
+    setTimeDraft(draft);
     setCommentTimeMessage(draft ? "" : "This passage starts after the end of the video, so it cannot take a comment.");
     selectContextView("comments");
     // At narrow widths the new comment field is in the Details sheet.

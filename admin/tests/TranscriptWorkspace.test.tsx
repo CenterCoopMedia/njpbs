@@ -497,6 +497,19 @@ describe("playback transcript sidebar", () => {
     expect(row("Passage 1")).toBeInTheDocument();
     expect(screen.queryByRole("listitem", { name: /^Passage 51:/ })).not.toBeInTheDocument();
   });
+  it("shows the earlier words of a comment when its passage was corrected", () => {
+    const comment = { id: "passage", authorUid: "a", authorName: "Editor Alex", text: "Check the name.", version: 1,
+      createdAt: "2026-10-26", updatedAt: "2026-10-26", canEdit: false,
+      passage: { transcriptId: "saved", index: 1, quote: "The words before the correction", current: false },
+      time: { startFrame: null, endFrame: null, rateNum: null, rateDen: null, startMs: 30000, endMs: 40000, currentVersion: true } };
+    const { rerender, props } = setup(fixture(4), { commentThreads: [{ comment, replies: [] }] });
+    const thread = () => screen.getByText("Check the name.", { selector: "summary span" }).closest("li")!;
+    expect(within(thread()).getByText(/Transcript changed/)).toBeInTheDocument();
+    expect(thread()).toHaveTextContent("The words before the correction");
+    rerender(<TranscriptEditor {...props} commentThreads={[
+      { comment: { ...comment, passage: { ...comment.passage, current: true } }, replies: [] }]} />);
+    expect(thread()).not.toHaveTextContent(/Transcript changed|before the correction/);
+  });
   it("clears current state during silence and keeps timed threads expandable", () => {
     const comment = { id: "point", authorUid: "a", authorName: "Editor Alex", text: "Check this cut and its full context.", version: 1,
       createdAt: "2026-10-26", updatedAt: "2026-10-26", canEdit: false,

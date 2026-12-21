@@ -14,16 +14,25 @@ export function TranscriptComment({
   incomplete?: boolean;
 }) {
   const { comment, replies } = thread;
+  // After a correction the words above this comment are not the words it is about.
+  const earlier = comment.passage?.current === false ? comment.passage : null;
   return (
     <li className="transcript-comment">
       <details>
         <summary>
           <span>
             {comment.time ? commentTimeLabel(comment.time) : null} · {comment.authorName}
+            {earlier ? " · Transcript changed" : null}
           </span>
           <span className="transcript-comment-preview">{comment.text}</span>
         </summary>
         <div className="transcript-comment-body">
+          {earlier ? (
+            <>
+              <p>The transcript changed after this comment. It is about these words:</p>
+              <blockquote aria-label="Transcript passage">{earlier.quote}</blockquote>
+            </>
+          ) : null}
           <p>{comment.text}</p>
           {comment.resolvedAt ? <p>Resolved</p> : null}
           {replies.length ? (

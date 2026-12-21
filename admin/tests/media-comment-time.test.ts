@@ -112,6 +112,8 @@ describe("comment on a transcript passage", () => {
   it("stays inside the video, and gives nothing for a passage after its end", () => {
     expect(passageTimeDraft(pick(58, 70), { num: 25, den: 1 }, 60)).toMatchObject({ start: 1450, end: 1499 });
     expect(passageTimeDraft(pick(60, 62), null, 60)).toBeNull();
+    // At 25 fps the last frame of a 10-second video starts at 9.96 s.
+    expect(passageTimeDraft(pick(9.99, 10), { num: 25, den: 1 }, 10)).toEqual({ start: 249, end: null, passage });
   });
   it("cuts a long quote at 500 characters without splitting a character", () => {
     expect(passageQuote("  Short  ")).toBe("Short");
