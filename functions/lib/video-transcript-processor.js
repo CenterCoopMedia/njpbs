@@ -624,15 +624,18 @@ function createVideoTranscriptProcessor(config, dependencies = {}) {
   }
 
   async function prepareLocalInput(snapshot, collection) {
-    const { sourceMatches } = require("./video-transcript-worker");
+    const { sourceMatches, transcriptOnCurrentCopy } = require("./video-transcript-worker");
     const row = snapshot.data();
-    const job =
-      collection === "mediaSourceTranscriptAlignmentJobs"
-        ? (await firestore.collection("mediaSourceTranscriptJobs").doc(row.transcriptId).get()).data()
-        : row;
+    const aligning = collection === "mediaSourceTranscriptAlignmentJobs";
+    const saved = aligning
+      ? (await firestore.collection("mediaSourceTranscriptJobs").doc(row.transcriptId).get()).data()
+      : row;
+    if (!saved) return;
+    const asset = (await firestore.collection("mediaSourceAssets").doc(saved.assetId).get()).data();
+    const job = aligning
+      ? transcriptOnCurrentCopy(asset, saved, config.source)
+      : sourceMatches(asset, saved, config.source) && saved;
     if (!job) return;
-    const asset = (await firestore.collection("mediaSourceAssets").doc(job.assetId).get()).data();
-    if (!sourceMatches(asset, job, config.source)) return;
     // Prepared audio waits for the GPU without a preparation timeout.
     // Alignment retry replaces its row, so its audio-wait clock starts again.
     const expired =
