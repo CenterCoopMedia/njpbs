@@ -85,7 +85,8 @@ export const VISUAL_SPECIMEN_IDS: readonly string[] = [
   "media-inspector-bulk", // bulk details: preview stack, Mixed field menus, mixed tags and the section menu
   "media-token-suggestions", // tag suggestion list on the floating layer, wrapping options and its source note
   "audio-library", // unified uploaded audio and private voiceovers with shared controls
-  "media-search-all", // the All media panel over an audio search, with one source that could not be searched
+  "media-search-all", // links to the other tabs' matches over an audio search, with one source that could not be searched
+  "media-search-all-empty", // the same panel when the tab itself finds nothing: the other kinds' best matches as lists
   "media-tabs", // media tab strip: current mark, counts, and the phone scroll without page overflow
   "media-filter-popover", // composed images toolbar and the Filter popover, anchored and as a phone sheet
   "media-saved-views", // personal saved views and local state controls, anchored and as a phone sheet

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "Media search shows why a result matched",
+  "body": "When a media search finds an item by its tags, alt text, description or other details, the card now quotes the words that matched under the name. The panel under the search box is now one row of links to the other media tabs, each with its number of matches, so your results sit higher on the page. If the tab you are on has no match, the panel lists the best matches from the other tabs.",
+  "prs": []
+}

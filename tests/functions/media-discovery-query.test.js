@@ -433,6 +433,8 @@ describe("private indexed discovery", () => {
     const ids = async (q, extra = {}) => (await exhaust(body({ q, sort: "updatedAt", direction: "desc", ...extra }))).rows.map(row => row.id);
     expect(await ids("studio")).toEqual(["name", "tag", "description"]);
     expect(await ids("studios")).toEqual(["name", "tag", "description"]);
+    const { rows } = await exhaust(body({ q: "studio", sort: "updatedAt", direction: "desc" }));
+    expect(rows.map(row => row.match?.field)).toEqual([undefined, "tags", "description"]);
     expect(await ids("studio", { sort: "sizeBytes", direction: "desc" })).toEqual(["description", "tag", "name"]);
     expect(await ids("portrait studio")).toEqual(["name"]);
     expect(await ids("newsroom")).toEqual(["joined", "spaced"]);

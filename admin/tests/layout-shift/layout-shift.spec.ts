@@ -42,6 +42,7 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "media-collection-shared-link": { role: "button", name: "Open range for Opening interview" },
   // Choosing another file swaps the details beside the list; the first control would close the dialog.
   "media-search-all": { role: "button", name: "Try again: Videos" },
+  "media-search-all-empty": { role: "button", name: "Try again: Videos" },
   "media-upload-dialog": { role: "button", name: /^storm-surge-long-branch\.mp4/ },
   // The tray's own control: Collapse at desktop widths, the summary pill on phones.
   "media-upload-progress": { role: "button", name: /^(?:Collapse upload tray|Open upload details,)/ },

@@ -351,6 +351,33 @@
   outline: none;
 }
 
+/* One line: a longer quote ends in an ellipsis, and the server puts the match near its start. */
+.media-tile-match {
+  margin: 0;
+  overflow: hidden;
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-xs);
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-tile-match strong {
+  color: var(--cms-ink);
+  font-weight: 700;
+}
+
+/* One line of a phone's card can end before the match, so narrow cards show two. */
+@container (max-width: 13rem) {
+  .media-tile-match {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
 .media-tile-meta {
   display: grid;
   min-width: 0;

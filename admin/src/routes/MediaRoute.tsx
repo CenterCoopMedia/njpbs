@@ -797,6 +797,7 @@ export function MediaLibrarySurface({
   const loadError = state.status === "error" ? state.message : state.status === "ready" ? state.error : undefined;
   const requestPending = updating || (state.status === "ready" && JSON.stringify(state.query) !== requestKey);
   const result = state.status === "ready" && (state.result.records.length > 0 || !loadError) ? state.result : null;
+  const [emptyResults, setEmptyResults] = useState<HTMLElement | null>(null);
   const uploadCards = useLibraryUploadCards(audioLibrary ? "audio" : "images", result);
   const selectedAsset =
     (relatedSelection?.context === selectionContext && relatedSelection.asset.id === location.selectedId
@@ -1558,7 +1559,13 @@ export function MediaLibrarySurface({
         state={location}
         uploadFocusRequest={uploadFocusRequest}
       />
-      <MediaSearchAll getIdToken={getIdToken} principal={principal} query={location.query.q} />
+      <MediaSearchAll
+        currentSource={audioLibrary ? "audio-library" : "media-library"}
+        emptyResults={emptyResults}
+        getIdToken={getIdToken}
+        principal={principal}
+        query={location.query.q}
+      />
 
       {deleteTarget ? (
         <DeleteMediaDialog
@@ -1708,6 +1715,7 @@ export function MediaLibrarySurface({
               onNextCursorPage={(next) => changeCursorPage(paging.nextPage(next))}
               onPage={(page) => setLocation({ ...location.query, page }, null, false)}
             />
+            {result?.records.length === 0 && !result.nextCursor ? <div ref={setEmptyResults} /> : null}
             {/* The selection bar floats at the bottom of the results while something is selected,
               so selecting never moves the grid under the pointer. */}
             <SelectionBar

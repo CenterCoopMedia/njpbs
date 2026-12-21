@@ -1,6 +1,6 @@
 "use strict";
 
-const { mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
+const { mediaSearchMatch, mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const { createHash } = require("node:crypto");
 const { MASTER_EXTENSIONS, retainedOriginal } = require("./media-master-contract");
 
@@ -510,6 +510,26 @@ function mediaSearchText(asset, categoryLabels = {}) {
   return searchValues(asset, categoryLabels).join("\n").toLocaleLowerCase("en-US");
 }
 
+/** The record of a keyword search with the words that matched outside its name, if any. */
+function withSearchMatch(asset, terms, categoryLabels = {}) {
+  const categories = assignedCategories(asset);
+  const { performer_name, style, family, text, flags = [] } = asset.voiceover ?? {};
+  const match = mediaSearchMatch(asset.name, terms, [
+    ["tags", asset.tags],
+    ["altText", [asset.altText]],
+    ["description", [asset.description]],
+    ["originalName", [asset.originalName]],
+    ["voiceover", [performer_name, style, family, text, ...flags]],
+    ["credit", [asset.credit]],
+    ["license", [asset.license]],
+    ["categories", categories.map((category) => categoryLabels[category])],
+    ["categories", categories],
+    ["id", [asset.id]],
+    ["type", [asset.mimeType]],
+  ]);
+  return match ? { ...asset, match } : asset;
+}
+
 function compareMedia(left, right, query) {
   const leftValue = left[query.sort];
   const rightValue = right[query.sort];
@@ -585,7 +605,7 @@ function selectMediaLibrary(records, query, pageSize = MEDIA_LIBRARY_PAGE_SIZE, 
   const start = (page - 1) * safePageSize;
 
   return {
-    records: filtered.slice(start, start + safePageSize),
+    records: filtered.slice(start, start + safePageSize).map((asset) => withSearchMatch(asset, terms, categoryLabels)),
     total: filtered.length,
     allCount: scoped.length,
     page,
@@ -618,6 +638,7 @@ module.exports = {
   mediaAssetSummary,
   mediaIndexText,
   mediaSearchText,
+  withSearchMatch,
   matchesLibraryMetadata,
   mediaDisplayUrl,
   parseMediaIfMatch,

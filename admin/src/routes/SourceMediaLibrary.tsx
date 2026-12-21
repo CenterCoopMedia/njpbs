@@ -1657,6 +1657,7 @@ export function SourceMediaLibrary({
   }
 
   const [page, setPage] = useState<SourceMediaPage>();
+  const [emptyResults, setEmptyResults] = useState<HTMLElement | null>(null);
   const uploadCards = useVideoUploadCards(source.id, page);
   const [sizeSortFallback, setSizeSortFallback] = useState(false);
   const [loadedPageKey, setLoadedPageKey] = useState<string>();
@@ -2695,7 +2696,16 @@ export function SourceMediaLibrary({
             onResetFilters: resetSavedViewDefaults,
           },
         }}
-        searchAll={<MediaSearchAll getIdToken={getIdToken} principal={principal ?? null} query={search} />}
+        searchAll={
+          <MediaSearchAll
+            currentSource={source.id}
+            emptyResults={emptyResults}
+            getIdToken={getIdToken}
+            principal={principal ?? null}
+            query={search}
+          />
+        }
+        emptyResultsRef={setEmptyResults}
         searchError={searchError}
         linkError={linkError}
         downloadNotice={downloads.notice}

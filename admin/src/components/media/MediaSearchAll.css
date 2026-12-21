@@ -1,5 +1,5 @@
-/* The "All media" results under a media tab's search box: a title, a kind filter and one
-   short list of links per kind. The groups stack at phone width. */
+/* The other media under a tab's search box: one row of links, then the coverage list when open,
+   then one short list per kind when the tab itself found nothing. */
 .media-search-all {
   display: grid;
   gap: var(--cms-space-2);
@@ -8,14 +8,59 @@
   border: var(--cms-border-width) solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
   background: var(--cms-surface);
+  container-type: inline-size;
 }
 
+/* One row as tall as the Try again control, so links that arrive move nothing. */
 .media-search-all-header {
   display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
+  min-height: var(--cms-control-compact-target);
+}
+
+/* A long search shortens here first, so the links keep one row. */
+.media-search-all-header .media-search-all-title {
+  flex: 0 1000 auto;
+  min-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-search-all-links {
+  display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--cms-space-2);
+  gap: 0 var(--cms-space-3);
+  min-width: 0;
+}
+
+.media-search-all-links:focus-visible {
+  outline: var(--cms-focus-outline);
+}
+
+.media-search-all-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cms-space-1);
+}
+
+.media-search-all-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cms-control-compact-target);
+  color: var(--cms-brand);
+  font-size: var(--cms-font-sm);
+}
+
+.media-search-all-link:focus-visible {
+  outline: var(--cms-focus-outline);
+}
+
+.media-search-all-coverage-toggle {
+  flex: none;
 }
 
 .media-search-all-title,
@@ -131,57 +176,46 @@
   font-size: var(--cms-font-xs);
 }
 
-.media-search-all-group:focus-visible {
-  outline: var(--cms-focus-outline);
-}
-
-/* Tall enough for the Try again control, so a source that fails moves nothing. */
-.media-search-all-group-header {
-  display: flex;
-  align-items: center;
-  gap: var(--cms-space-2);
-  min-height: var(--cms-control-compact-target);
-}
-
-.media-search-all-group-header .media-search-all-note {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .media-search-all-coverage {
-  color: var(--cms-ink-secondary);
-  font-size: var(--cms-font-sm);
-}
-
-.media-search-all-coverage summary {
-  width: fit-content;
-  min-height: var(--cms-control-standard-target);
-  align-content: center;
-  cursor: pointer;
-}
-
-.media-search-all-coverage summary:focus-visible {
-  outline: var(--cms-focus-outline);
-  outline-offset: calc(-1 * var(--cms-focus-width));
-}
-
-.media-search-all-coverage ul {
   display: grid;
   gap: var(--cms-space-1);
   margin: 0;
   padding-inline-start: var(--cms-space-4);
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
 }
 
-/* Phones put the kind filter on its own row at the full panel width. Wider screens keep it at
-   the right of the title. */
-@media (max-width: 47.99rem) {
-  .media-search-all-header .ui-segmented {
-    display: grid;
-    flex: 1 1 100%;
-    width: 100%;
+.media-search-all-coverage[hidden] {
+  display: none;
+}
+
+/* The panel follows its own width, because the sidebar changes it. Every other tab's link fits the
+   room kept here, archive sources included: one row beside the coverage control, then two rows. */
+@container (max-width: 64rem) {
+  .media-search-all-header {
+    flex-wrap: wrap;
+    gap: var(--cms-space-1) var(--cms-space-3);
+  }
+
+  .media-search-all-header .media-search-all-title {
+    flex: 1 0 100%;
+  }
+
+  .media-search-all-links {
+    flex-basis: 0;
+    min-height: var(--cms-control-compact-target);
+  }
+}
+
+@container (max-width: 48rem) {
+  .media-search-all-links {
+    flex-basis: 100%;
+    align-content: start;
+    min-height: calc(2 * var(--cms-control-compact-target));
+  }
+
+  /* The label lines up with the links above it. */
+  .media-search-all-header .media-search-all-coverage-toggle.button {
+    padding-inline-start: 0;
   }
 }

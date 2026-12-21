@@ -30,7 +30,13 @@ const { isApprovedActiveAccount } = require("./lib/active-account");
 const { computeMediaTabCounts } = require("./lib/media-tab-counts");
 const { MEDIA_TAG_SAMPLE_SIZE, savedMediaTagSample } = require("./lib/media-tag-sample");
 const { sourceMediaQuery } = require("./lib/source-media-query");
-const { rankedPage, rankedSourceAssets, storedMatch, videosById } = require("./lib/source-media-search");
+const {
+  rankedPage,
+  rankedSourceAssets,
+  storedMatch,
+  videoSearchMatch,
+  videosById,
+} = require("./lib/source-media-search");
 const { discoveryDigest } = require("./lib/media-discovery-cursor");
 const { METADATA_BOUND_FIELDS, hasMetadataBounds, matchesMediaMetadata } = require("./lib/media-browse-metadata");
 
@@ -236,7 +242,12 @@ async function readRankedSourceMediaPage(firestore, source, request, documentIdF
     // that no longer matches.
     read: (ids) => videosById(firestore, [source], ids, storedMatch(request, accept)),
   });
-  return { records: assets.map(sourceMediaAssetSummary), assets, hasMore: nextCursor !== null, nextCursor };
+  const matchOf = videoSearchMatch(request.q);
+  const records = assets.map((asset) => {
+    const match = matchOf(asset);
+    return { ...sourceMediaAssetSummary(asset), ...(match ? { match } : {}) };
+  });
+  return { records, assets, hasMore: nextCursor !== null, nextCursor };
 }
 
 async function readSourceMediaPage(firestore, source, request, documentIdField) {

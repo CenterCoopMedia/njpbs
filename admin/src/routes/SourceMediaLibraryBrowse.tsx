@@ -12,8 +12,10 @@ interface SourceMediaLibraryBrowseProps {
   label: string;
   description: string;
   toolbar: ComponentProps<typeof MediaToolbar>;
-  /** The "All media" results for an active search, shown under the search box. */
+  /** The links to the other tabs' matches for an active search, shown under the search box. */
   searchAll?: ReactNode;
+  /** Receives the element after the "No videos found" message, where `searchAll` lists other matches. */
+  emptyResultsRef?: Ref<HTMLDivElement>;
   searchError: string;
   linkError: string;
   /** The list's download note or failures (useMediaDownloads). */
@@ -48,6 +50,7 @@ export function SourceMediaLibraryBrowse({
   description,
   toolbar,
   searchAll,
+  emptyResultsRef,
   searchError,
   linkError,
   downloadNotice,
@@ -164,6 +167,7 @@ export function SourceMediaLibraryBrowse({
                 )
               )}
               {paging ? <MediaPaging {...paging} /> : null}
+              {!loading && !error && page?.records.length === 0 && !page.hasMore ? <div ref={emptyResultsRef} /> : null}
               {/* The bar floats at the bottom of the results while something is selected, as on the
                 images page, so selecting never moves the grid under the pointer. */}
               {bulkInspector}

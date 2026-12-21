@@ -110,18 +110,27 @@ function startsWord(text, index) {
   return index === 0 || !WORD_CHARACTER.test(text[index - 1]);
 }
 
+// Where the lowercase text holds the term, or null: the first match at the start of a word, else
+// a match inside a word, else two words that spell the term.
+function termMatch(text, { forms, joined }) {
+  let inside = null;
+  for (const needle of forms) {
+    for (let index = text.indexOf(needle); index !== -1; index = text.indexOf(needle, index + 1)) {
+      if (startsWord(text, index)) return { index, length: needle.length, wordStart: true };
+      inside ??= { index, length: needle.length, wordStart: false };
+    }
+  }
+  if (inside) return inside;
+  const pair = joined?.exec(text);
+  return pair ? { index: pair.index, length: pair[0].length, wordStart: false } : null;
+}
+
 // Score of one term in one field: 0 when absent, else four times the field weight, plus two
 // at a word start. The field decides the order; a word start only breaks ties inside it. Two
 // words that spell the term score like a match inside a word.
-function fieldScore(text, { forms, joined }, weight) {
-  let best = 0;
-  for (const needle of forms) {
-    for (let index = text.indexOf(needle); index !== -1; index = text.indexOf(needle, index + 1)) {
-      if (startsWord(text, index)) return weight * 4 + 2;
-      best = weight * 4;
-    }
-  }
-  return best || (joined?.test(text) ? weight * 4 : 0);
+function fieldScore(text, term, weight) {
+  const match = termMatch(text, term);
+  return match ? weight * 4 + (match.wordStart ? 2 : 0) : 0;
 }
 
 /** Whether the lowercase text holds a match of the term. */
@@ -162,4 +171,66 @@ function mediaSearchScore(asset, terms, all) {
   return score + (fields.some(([, text]) => text.includes(phrase) || text.includes(joined)) ? 1 : 0);
 }
 
-module.exports = { candidateGrams, matchesTerm, mediaSearchScore, mediaSearchTerms };
+const MAX_EXCERPT_LENGTH = 80;
+// A card shows one line, so only a word or two comes before the match.
+const EXCERPT_LEAD = 12;
+
+// The text around `match`, at most MAX_EXCERPT_LENGTH characters, cut between words where it can.
+function excerptAround(text, match) {
+  let start = Math.max(0, match.index - EXCERPT_LEAD);
+  if (start > 0) {
+    const gap = text.slice(start - 1, match.index).search(/[^\p{L}\p{M}\p{N}]/u);
+    if (gap !== -1) start += gap;
+  }
+  let end = Math.min(text.length, start + MAX_EXCERPT_LENGTH - 2);
+  if (end < text.length) {
+    const space = text.lastIndexOf(" ", end);
+    if (space >= match.index + match.length) end = space;
+  }
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).toWellFormed()}${end < text.length ? "…" : ""}`;
+}
+
+// The excerpt in pieces, in reading order, with `match: true` on each piece that matched a term.
+function markedParts(text, terms) {
+  const lowered = lower(text);
+  const matches = terms
+    .map((term) => termMatch(lowered, term))
+    .filter((match) => match !== null)
+    .sort((left, right) => left.index - right.index);
+  const parts = [];
+  let end = 0;
+  for (const { index, length } of matches) {
+    if (index < end) continue;
+    if (index > end) parts.push({ text: text.slice(end, index) });
+    end = index + length;
+    parts.push({ text: text.slice(index, end), match: true });
+  }
+  if (end < text.length) parts.push({ text: text.slice(end) });
+  return parts;
+}
+
+/**
+ * Where a search result matched, as `{ field, excerpt }`, or null when its name holds every term
+ * and so already shows the match. `fields` lists `[field, values]` pairs, best first. The first
+ * field that holds the most of the terms missing from the name gives the quote.
+ */
+function mediaSearchMatch(name, terms, fields) {
+  const nameText = lower(name);
+  const missing = terms.filter((term) => !matchesTerm(nameText, term));
+  let best = null;
+  for (const [field, values] of missing.length ? fields : []) {
+    const joined = values.filter((value) => typeof value === "string").join(", ");
+    const lowered = lower(joined);
+    // Lowercasing can lengthen a letter, and the positions below must fit the quoted text.
+    const text = lowered.length === joined.length ? joined : lowered;
+    const matches = missing.map((term) => termMatch(lowered, term)).filter((match) => match !== null);
+    if (matches.length > (best?.matches.length ?? 0)) best = { field, text, matches };
+  }
+  if (!best) return null;
+  // One space for each line break or tab keeps the match in its place. The match comes from the
+  // stored text, where a line break never joins two words.
+  const shown = best.text.replace(/\s/gu, " ");
+  return { field: best.field, excerpt: markedParts(excerptAround(shown, best.matches[0]), terms) };
+}
+
+module.exports = { candidateGrams, matchesTerm, mediaSearchMatch, mediaSearchScore, mediaSearchTerms };

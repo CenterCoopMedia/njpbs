@@ -673,6 +673,7 @@ describe("source media indexed reads", () => {
     expect(first.records[0]).not.toHaveProperty("objectKey");
     const second = await readSourceMediaPage(firestore, source(), parse({ cursor: first.nextCursor }), "__name__");
     expect(second.assets.map(asset => asset.id)).toEqual(["described"]);
+    expect([...first.records, ...second.records].map(record => record.match?.field)).toEqual([undefined, "tags", "description"]);
     expect(second.nextCursor).toBeNull();
     expect(calls).toHaveLength(4);
     const described = documents[0].data;

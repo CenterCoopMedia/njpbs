@@ -6,7 +6,7 @@
 // way: every term in any order and field, plural forms, name matches first.
 
 const { readCursor, writeCursor } = require("./media-discovery-cursor");
-const { mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
+const { mediaSearchMatch, mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const { objectKeyWithinSource } = require("./media-sources");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sourceMediaQuery } = require("./source-media-query");
@@ -31,6 +31,17 @@ function searchFields(asset) {
 function searchScore(asset, terms) {
   const { fields, text } = searchFields(asset);
   return mediaSearchScore(fields, terms, text);
+}
+
+/** For one search text: where a result matched outside its name, or null (`mediaSearchMatch`). */
+function videoSearchMatch(q) {
+  const terms = mediaSearchTerms(q);
+  const shown = (text) => (typeof text === "string" ? text.normalize("NFKC") : null);
+  return (asset) =>
+    mediaSearchMatch(shown(asset.name) ?? "", terms, [
+      ["tags", (asset.tags ?? []).map(shown)],
+      ["description", [shown(asset.description)]],
+    ]);
 }
 
 /** The test `rankedSourceAssets` applies through its query and scores, for a record read by its id. */
@@ -129,4 +140,4 @@ async function rankedPage(firestore, { token, binding, limit, rank, read, canCon
   return { records, nextCursor };
 }
 
-module.exports = { compareRanked, rankedPage, rankedSourceAssets, storedMatch, videosById };
+module.exports = { compareRanked, rankedPage, rankedSourceAssets, storedMatch, videoSearchMatch, videosById };

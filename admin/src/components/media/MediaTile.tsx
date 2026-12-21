@@ -26,6 +26,7 @@ import {
   type MediaTileAction,
   type MediaTileActionId,
 } from "../../lib/media-tile-actions";
+import { mediaSearchMatchLabel, mediaSearchMatchText } from "../../lib/media-search-match";
 import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { ActionControl } from "../ui/ActionControl";
 import { AssetImage } from "../ui/AssetImage";
@@ -212,6 +213,7 @@ export function MediaTile(props: MediaTileProps) {
       copyFileAddress: props.surface === "images" && props.asset.kind === "image" && Boolean(props.asset.url),
       uploader: surface === "video" && showUploaderFilter ? props.asset.uploadedBy : undefined,
     });
+  const matchText = asset.match ? mediaSearchMatchText(asset.match) : null;
   const cluster = mediaClusterActions(actions);
   // Strip the variant props so they never reach the root element.
   const rootProps = { ...rest } as Record<string, unknown>;
@@ -408,7 +410,7 @@ export function MediaTile(props: MediaTileProps) {
             label={`Details for ${name}`}
           >
             <button
-              aria-describedby={description || unavailableReason ? factsId : undefined}
+              aria-describedby={description || matchText || unavailableReason ? factsId : undefined}
               aria-label={mediaTileOpenLabel(props)}
               className="media-tile-open"
               data-media-open=""
@@ -420,6 +422,15 @@ export function MediaTile(props: MediaTileProps) {
             </button>
           </HoverCard>
         </h3>
+        {asset.match ? (
+          <p className="media-tile-match">
+            {mediaSearchMatchLabel(asset.match)}: “
+            {asset.match.excerpt.map(({ text, match }, index) =>
+              match ? <strong key={index}>{text}</strong> : <span key={index}>{text}</span>,
+            )}
+            ”
+          </p>
+        ) : null}
         {caption}
         {unavailableReason ? (
           <p className="media-tile-unavailable">
@@ -427,9 +438,9 @@ export function MediaTile(props: MediaTileProps) {
             <span>{unavailableReason}</span>
           </p>
         ) : null}
-        {description || unavailableReason ? (
+        {description || matchText || unavailableReason ? (
           <span className="sr-only" id={factsId}>
-            {[unavailableReason, description].filter(Boolean).join(". ")}
+            {[unavailableReason, matchText, description].filter(Boolean).join(". ")}
           </span>
         ) : null}
       </div>

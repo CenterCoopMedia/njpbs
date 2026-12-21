@@ -4,7 +4,8 @@
 // and the video sources. All of them share one matcher (lib/media-search-rank.js), so their
 // scores compare. The best score comes first; equal scores keep the source order of the response
 // and, inside a source, that source's own order. Each source is read and can fail on its own:
-// the response lists each source with the fields it searched and whether it answered.
+// the response lists each source with the fields it searched and whether it answered. The first
+// page also has each source's number of matches, the same number that source's own tab lists.
 
 const { FieldPath } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
@@ -158,12 +159,18 @@ async function searchSources({ firestore, actor, library, videos, request, docum
       run: () => rankedSourceAssets(firestore, source, { q }, documentIdField),
     })),
   ];
-  let coverage = searches.map(({ source: { id, label }, fields }) => ({ id, label, fields, status: "searched" }));
+  let coverage = searches.map(({ source: { id, label }, fields }) => ({
+    id,
+    label,
+    fields,
+    status: "searched",
+    total: null,
+  }));
   let complete = true;
   const rank = async () => {
     const results = await Promise.allSettled(searches.map(({ run }) => run()));
     coverage = results.map((result, index) => {
-      if (result.status === "fulfilled") return coverage[index];
+      if (result.status === "fulfilled") return { ...coverage[index], total: result.value.length };
       log.warn("Media search source unavailable", {
         sourceId: coverage[index].id,
         ...safeStorageDiagnostic(result.reason),

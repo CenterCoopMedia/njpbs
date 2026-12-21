@@ -4691,9 +4691,15 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-search-all",
-    title: "Media library — All media search results",
-    note: "One search across images, documents, videos and audio, above the audio list. One video source could not be searched and offers Try again, which succeeds. Add ?delay=<ms> to watch the results arrive. Fixture search only.",
+    title: "Media library — other media for a search",
+    note: "One row of links with the number of matches on the other tabs, above the audio list. One video source could not be searched and offers Try again, which succeeds. The first audio card quotes the words that matched in its description. Add ?delay=<ms> to watch the results arrive, or ?archives for a second archive source. Fixture search only.",
     render: () => <AudioLibraryGallery entry="/media/voiceovers?q=harbor" />,
+  },
+  {
+    id: "media-search-all-empty",
+    title: "Media library — a search with no match on its own tab",
+    note: "The audio tab finds nothing, so the panel also lists the best image and video matches. Fixture search only.",
+    render: () => <AudioLibraryGallery entry="/media/voiceovers?q=quarry" />,
   },
   {
     id: "media-tabs",
