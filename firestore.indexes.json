@@ -889,6 +889,16 @@
       "collectionGroup": "mediaCollections",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "parentId", "order": "ASCENDING" },
+        { "fieldPath": "lifecycle", "order": "ASCENDING" },
+        { "fieldPath": "updatedAt", "order": "DESCENDING" },
+        { "fieldPath": "__name__", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "mediaCollections",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "scope", "order": "ASCENDING" },
         { "fieldPath": "lifecycle", "order": "ASCENDING" },
         { "fieldPath": "updatedAt", "order": "DESCENDING" },

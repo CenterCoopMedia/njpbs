@@ -19,6 +19,7 @@ const {
 const { authorizeMediaSource } = require("./lib/media-sources");
 const {
   COLLECTION_SCHEMA_VERSION,
+  MAX_COLLECTION_DEPTH,
   MAX_COLLECTION_ITEM_BATCH,
   MAX_COLLECTION_ITEM_SCAN,
   MAX_COLLECTION_SHARES,
@@ -35,6 +36,7 @@ const {
   parseMutateCollectionRequest,
   parseSetCollectionItemsRequest,
   requestFingerprint,
+  sameCollectionName,
   storedCollection,
   storedCollectionItem,
   timestampIso,
@@ -164,6 +166,10 @@ function currentSummary(actor, collectionId, collection) {
     canEdit: access !== "view",
     access,
     ...(collection.sharing.length > 0 ? { shared: true } : {}),
+    // A grant covers one collection, so a delegate does not learn where it sits.
+    ...(collection.parentId && collection.ownerUid !== undefined && collection.ownerUid !== actor.uid
+      ? {}
+      : { parentId: collection.parentId }),
     createdAt: timestampIso(collection.createdAt),
     updatedAt: timestampIso(collection.updatedAt),
     ...(collection.ownerUid === actor.uid ? { itemCount: collection.itemCount } : {}),
@@ -192,6 +198,29 @@ function storedCollectionOrThrow(snapshot) {
 async function readAuthorizedCollection(firestore, actor, collectionId, required, read = (ref) => ref.get()) {
   const snapshot = await read(collectionReference(firestore, collectionId));
   return assertCollectionAccess(actor, storedCollectionOrThrow(snapshot), required);
+}
+
+/** Read a collection and each one above it, nearest first. An unknown first id returns an empty list. */
+async function readCollectionChain(firestore, collectionId, read = (ref) => ref.get()) {
+  const chain = [];
+  for (let id = collectionId; id; id = chain.at(-1).collection.parentId) {
+    const collection = storedCollectionOrThrow(await read(collectionReference(firestore, id)));
+    if (!collection && chain.length === 0) break;
+    if (!collection || chain.length === MAX_COLLECTION_DEPTH) {
+      throw new Error(`Media collection ${collectionId} has invalid parents`);
+    }
+    chain.push({ id, collection });
+  }
+  return chain;
+}
+
+/** The breadcrumb, top level first. It stops below the first collection the actor cannot open. */
+async function readCollectionPath(firestore, actor, collection) {
+  const chain = await readCollectionChain(firestore, collection.parentId);
+  const hidden = chain.findIndex((entry) => !collectionPermission(actor.uid, entry.collection));
+  return (hidden === -1 ? chain : chain.slice(0, hidden))
+    .map((entry) => ({ id: entry.id, name: entry.collection.name }))
+    .reverse();
 }
 
 function assertActiveCollection(collection) {
@@ -261,27 +290,45 @@ async function presentCollections({ firestore, actor, records, registryFn, autho
 }
 
 async function readCollectionPage(firestore, actor, request, documentIdField, timestampFn) {
-  let query = firestore
-    .collection(COLLECTIONS_COLLECTION)
-    .where("scope", "==", request.scope)
-    .where("lifecycle", "==", request.lifecycle);
-  if (request.scope === "private") query = query.where("ownerUid", "==", actor.uid);
-  query = query.orderBy("updatedAt", "desc").orderBy(documentIdField, "desc");
-  if (request.cursor) {
-    query = query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id);
+  const { parentId } = request;
+  let query = firestore.collection(COLLECTIONS_COLLECTION).where("lifecycle", "==", request.lifecycle);
+  if (parentId) {
+    // The caller checked the parent, which fixes the scope and owner of everything inside it.
+    query = query.where("parentId", "==", parentId);
+  } else {
+    query = query.where("scope", "==", request.scope);
+    if (request.scope === "private") query = query.where("ownerUid", "==", actor.uid);
   }
-  const snapshot = await query.limit(request.limit + 1).get();
-  const documents = snapshot.docs.slice(0, request.limit);
-  const hasMore = snapshot.docs.length > request.limit;
+  query = query.orderBy("updatedAt", "desc").orderBy(documentIdField, "desc");
+  // A query cannot match the missing parentId of an older record, and a delegate may
+  // not see every collection inside a parent. Both filter after the read, and the
+  // cursor names the last returned record so it never describes a hidden one.
+  const matches = (document) => {
+    if (parentId === undefined) return true;
+    const collection = storedCollectionOrThrow(document);
+    return parentId ? Boolean(collectionPermission(actor.uid, collection)) : !collection.parentId;
+  };
+  const batchSize = parentId === undefined ? request.limit + 1 : MAX_COLLECTION_ITEM_SCAN;
+  const found = [];
+  let next = request.cursor
+    ? query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id)
+    : query;
+  while (next && found.length <= request.limit) {
+    const { docs } = await next.limit(batchSize).get();
+    found.push(...docs.filter(matches));
+    next = docs.length === batchSize ? query.startAfter(docs.at(-1)) : null;
+  }
+  const documents = found.slice(0, request.limit);
   return {
     documents,
     nextCursor:
-      hasMore && documents.length > 0
+      found.length > request.limit
         ? encodeCursor(
             {
               uid: actor.uid,
               scope: request.scope,
               lifecycle: request.lifecycle,
+              ...(parentId === undefined ? {} : { parentId }),
               kind: "collections",
             },
             documents.at(-1),
@@ -492,6 +539,7 @@ function newCollection(actor, request, timestamp) {
     name: request.name,
     description: request.description,
     color: request.color === undefined ? "slate" : request.color,
+    ...(request.parentId ? { parentId: request.parentId } : {}),
     lifecycle: "active",
     version: 1,
     membershipVersion: 1,
@@ -529,6 +577,7 @@ function createCollectionMutation({
       version: 1,
       membershipVersion: 1,
       lifecycle: "active",
+      ...(request.parentId ? { parentId: request.parentId } : {}),
     });
   }
   return {
@@ -540,7 +589,115 @@ function createCollectionMutation({
   };
 }
 
-function metadataUpdates(request, collection) {
+function placementRejection(code, message) {
+  return new MediaCollectionRejection(409, message, `media_collection_${code}`);
+}
+
+/** True when the collection and everything inside it, archived included, fit in `levels`. */
+async function subtreeFits(transaction, firestore, collectionId, levels) {
+  let ids = [collectionId];
+  for (let used = 1; used <= levels; used += 1) {
+    const queries = [];
+    // Firestore accepts at most 30 values for one "in" filter.
+    for (let index = 0; index < ids.length; index += 30) {
+      queries.push(
+        firestore
+          .collection(COLLECTIONS_COLLECTION)
+          .where("parentId", "in", ids.slice(index, index + 30))
+          .select(),
+      );
+    }
+    const pages = await Promise.all(queries.map((query) => transaction.get(query)));
+    ids = pages.flatMap((page) => page.docs.map((document) => document.id));
+    if (ids.length === 0) return true;
+  }
+  return false;
+}
+
+async function assertParentAccepts({ transaction, firestore, actor, collectionId, scope, ownerUid, parentId }) {
+  const chain = await readCollectionChain(firestore, parentId, (ref) => transaction.get(ref));
+  const parent = assertCollectionAccess(actor, chain[0]?.collection ?? null, "organize");
+  if (parent.scope !== scope || parent.ownerUid !== ownerUid) {
+    throw placementRejection(
+      "parent_mismatch",
+      "Choose a parent collection with the same owner and the same private or all-staff setting",
+    );
+  }
+  if (parent.lifecycle !== "active") {
+    throw placementRejection("parent_archived", "Restore the parent collection first");
+  }
+  if (chain.some((entry) => entry.id === collectionId)) {
+    throw placementRejection("cycle", "A collection cannot go inside itself or a collection it contains");
+  }
+  if (!(await subtreeFits(transaction, firestore, collectionId, MAX_COLLECTION_DEPTH - chain.length))) {
+    throw placementRejection("too_deep", `Collections can be nested up to ${MAX_COLLECTION_DEPTH} levels`);
+  }
+}
+
+function activeCollectionsInside(firestore, parentId) {
+  return firestore
+    .collection(COLLECTIONS_COLLECTION)
+    .where("parentId", "==", parentId)
+    .where("lifecycle", "==", "active");
+}
+
+async function assertNameAvailable(transaction, firestore, collectionId, parentId, name) {
+  const siblings = await transaction.get(activeCollectionsInside(firestore, parentId).select("name"));
+  if (
+    siblings.docs.some((document) => document.id !== collectionId && sameCollectionName(document.data().name, name))
+  ) {
+    throw placementRejection("name_taken", "A collection with this name is already here. Choose another name");
+  }
+}
+
+/** Keep the tree valid. The transaction reads what it checks, so a concurrent change retries this. */
+async function assertTreeAccepts({ transaction, firestore, actor, collectionId, collection, updates }) {
+  const next = { ...collection, ...updates };
+  if (updates.parentId) {
+    await assertParentAccepts({
+      transaction,
+      firestore,
+      actor,
+      collectionId,
+      scope: collection.scope,
+      ownerUid: collection.ownerUid,
+      parentId: updates.parentId,
+    });
+  }
+  if (updates.lifecycle === "archived") {
+    const inside = await transaction.get(activeCollectionsInside(firestore, collectionId).limit(1));
+    if (!inside.empty) {
+      throw placementRejection("not_empty", "Move or archive the collections inside this one first");
+    }
+  }
+  if (updates.lifecycle === "active" && next.parentId) {
+    const parent = storedCollectionOrThrow(await transaction.get(collectionReference(firestore, next.parentId)));
+    if (parent?.lifecycle !== "active") {
+      throw placementRejection("parent_archived", "Restore the parent collection first");
+    }
+  }
+  if (next.parentId && next.lifecycle === "active" && (updates.name || updates.parentId || updates.lifecycle)) {
+    // The name check reads every sibling, and a grant on this collection does not cover them.
+    if (collection.scope === "private" && collection.ownerUid !== actor.uid) {
+      throw new MediaCollectionRejection(403, "Only the owner can rename or restore this collection");
+    }
+    await assertNameAvailable(transaction, firestore, collectionId, next.parentId, next.name);
+  }
+}
+
+function moveUpdates(actor, request, collection) {
+  // Moving a private collection changes its owner's tree, so a grant does not allow it.
+  if (collection.scope === "private" && collection.ownerUid !== actor.uid) {
+    throw new MediaCollectionRejection(403, ACCESS_DENIED_MESSAGE);
+  }
+  if (collection.lifecycle !== "active") {
+    throw new MediaCollectionRejection(409, "Restore this collection before you move it");
+  }
+  return request.parentId === collection.parentId ? {} : { parentId: request.parentId };
+}
+
+function metadataUpdates(actor, request, collection) {
+  if (request.action === "move") return moveUpdates(actor, request, collection);
   if (request.action !== "update") {
     const lifecycle = request.action === "archive" ? "archived" : "active";
     return collection.lifecycle === lifecycle ? {} : { lifecycle };
@@ -608,7 +765,8 @@ async function updateCollectionMutation({
   const updates =
     request.action === "set_sharing"
       ? await sharingUpdates(transaction, firestore, actor, request, collection)
-      : metadataUpdates(request, collection);
+      : metadataUpdates(actor, request, collection);
+  await assertTreeAccepts({ transaction, firestore, actor, collectionId, collection, updates });
   const changed = Object.keys(updates).length > 0;
   const resultingVersion = changed ? collection.version + 1 : collection.version;
   if (changed) {
@@ -647,10 +805,15 @@ async function updateCollectionMutation({
       actor,
       collectionId,
       `media_collection_${request.action}`,
-      { version: collection.version, lifecycle: collection.lifecycle },
+      {
+        version: collection.version,
+        lifecycle: collection.lifecycle,
+        ...("parentId" in updates ? { parentId: collection.parentId } : {}),
+      },
       {
         version: resultingVersion,
         lifecycle: ("lifecycle" in updates ? updates.lifecycle : undefined) ?? collection.lifecycle,
+        ...("parentId" in updates ? { parentId: updates.parentId } : {}),
       },
     );
   }
@@ -688,6 +851,12 @@ async function mutateCollection({ firestore, actor, request, serverTimestampFn =
     if (request.action === "create") {
       if (collectionSnapshot.exists) {
         throw new MediaCollectionRejection(409, "Collection create state is uncertain");
+      }
+      if (request.parentId) {
+        const { scope, parentId, name } = request;
+        const ownerUid = scope === "private" ? actor.uid : undefined;
+        await assertParentAccepts({ transaction, firestore, actor, collectionId, scope, ownerUid, parentId });
+        await assertNameAvailable(transaction, firestore, collectionId, parentId, name);
       }
       const timestamp = serverTimestampFn();
       return createCollectionMutation({
@@ -998,6 +1167,10 @@ function createCmsListMediaCollectionsHandler(deps = {}) {
         runtime.isActiveFn,
       );
       const request = parseListCollectionsRequest(req.body, actor.uid);
+      if (request.parentId) {
+        const parent = await readAuthorizedCollection(runtime.firestore, actor, request.parentId, "view");
+        if (parent.scope !== request.scope) throw new MediaCollectionRejection(404, COLLECTION_NOT_FOUND_MESSAGE);
+      }
       const page = await readCollectionPage(
         runtime.firestore,
         actor,
@@ -1077,6 +1250,7 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
       res.status(200).json({
         success: true,
         collection: presentedCollection,
+        ...(request.cursor ? {} : { path: await readCollectionPath(runtime.firestore, actor, collection) }),
         ...(presentedCollection.access === "manage_sharing" ? { sharing: presentSharing(collection) } : {}),
         items: page.items,
         ...(page.subclips.length ? { subclips: page.subclips } : {}),
