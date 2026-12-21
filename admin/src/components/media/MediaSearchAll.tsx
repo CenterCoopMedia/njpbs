@@ -28,6 +28,11 @@ const PRIMARY_SOURCES: Record<MediaSearchAllKind, string> = {
   videos: PRIMARY_VIDEO_SOURCE,
   audio: "audio-library",
 };
+// The archive sources' full names, which the coverage list shows, are too long for one row of links.
+const SHORT_LABELS: Record<string, string> = {
+  "archive-originals": "Archive originals",
+  "archive-working": "Archive working files",
+};
 const KIND_ORDER: readonly MediaSearchAllKind[] = ["images", "videos", "audio"];
 const SEARCHED_KINDS: Record<MediaSearchAllKind, MediaSearchRecord["kind"][]> = {
   images: ["image", "document"],
@@ -103,7 +108,11 @@ interface OtherSource {
 // source, so the kind stands in for them.
 function otherSources(kind: MediaSearchAllKind, state: KindState, currentSource: string): OtherSource[] {
   if (state.status === "error") return [{ id: PRIMARY_SOURCES[kind], label: KIND_LABELS[kind], total: null }];
-  return state.status === "ready" ? state.sources.filter(({ id }) => id !== currentSource) : [];
+  return state.status === "ready"
+    ? state.sources
+        .filter(({ id }) => id !== currentSource)
+        .map((source) => ({ ...source, label: SHORT_LABELS[source.id] ?? source.label }))
+    : [];
 }
 
 // The other media under a tab's search box: one row of links with the number of matches on each

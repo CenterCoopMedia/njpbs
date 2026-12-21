@@ -248,10 +248,18 @@ function galleryMediaSearch(kinds: MediaSearchRecord["kind"][], archiveSearched:
       total: kind === "video" ? 38 : kind === "audio" ? 1 : 76,
     },
   ];
+  if (kind === "video" && new URLSearchParams(window.location.search).has("archives"))
+    sources.push({
+      id: "archive-working",
+      label: "NJ Spotlight News archive working files",
+      fields: ["name", "tags", "description"],
+      status: "searched",
+      total: 12,
+    });
   if (kind === "video")
     sources.push({
       id: "archive-originals",
-      label: "Archive originals",
+      label: "NJ Spotlight News archive originals",
       fields: ["name", "tags", "description"],
       status: archiveSearched ? "searched" : "unavailable",
       total: archiveSearched ? 3 : null,

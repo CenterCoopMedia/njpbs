@@ -36,7 +36,7 @@ const HITS: Record<string, ReturnType<typeof response>> = {
     [source("media-library", "Images and documents", 76)]),
   audio: response([hit("take-1", "Harbor narration", "audio")], [source("audio-library", "Audio", 1)]),
   video: response([hit("vid-1", "Dusk harbor", "video"), hit("vid-2", "Harbor b-roll", "video", "archive-working")],
-    [VIDEOS, source("archive-working", "Archive working files", 3)]),
+    [VIDEOS, source("archive-working", "NJ Spotlight News archive working files", 3)]),
 };
 
 /** Answers each kind from HITS, or from `overrides` where it has the kind. */
@@ -91,7 +91,7 @@ describe("MediaSearchAll", () => {
   it("shows a source with no match as text and an unread source without a number", async () => {
     answer({
       image: async () => response([], [source("media-library", "Images and documents", 0)]),
-      video: async () => response([], [VIDEOS, source("archive-originals", "Archive originals", null)]),
+      video: async () => response([], [VIDEOS, source("archive-originals", "NJ Spotlight News archive originals", null)]),
     });
     render(panel());
     expect(await screen.findByText("Images and documents (0)")).toBeInTheDocument();
@@ -159,14 +159,14 @@ describe("MediaSearchAll", () => {
   });
 
   it("lists the fields each source searched, the current tab's too, and nothing without a search", async () => {
-    answer({ video: async () => response([], [source("archive-originals", "Archive originals", null)]) });
+    answer({ video: async () => response([], [source("archive-originals", "NJ Spotlight News archive originals", null)]) });
     const { unmount } = render(panel());
     await screen.findByRole("link", { name: "Archive originals" });
     fireEvent.click(screen.getByRole("button", { name: "What this search covers" }));
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       expect.stringMatching(/^Audio: name, tags, alt text, .* and voiceover details$/),
       "Images and documents: name, tags, and alt text",
-      "Archive originals: name, tags, and alt text (could not be searched)",
+      "NJ Spotlight News archive originals: name, tags, and alt text (could not be searched)",
     ]);
     unmount();
     expect(render(panel({ query: "  " })).container).toBeEmptyDOMElement();

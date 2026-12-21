@@ -8,6 +8,7 @@
   border: var(--cms-border-width) solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
   background: var(--cms-surface);
+  container-type: inline-size;
 }
 
 /* One row as tall as the Try again control, so links that arrive move nothing. */
@@ -18,9 +19,10 @@
   min-height: var(--cms-control-compact-target);
 }
 
+/* A long search shortens here first, so the links keep one row. */
 .media-search-all-header .media-search-all-title {
-  flex: none;
-  max-width: 24rem;
+  flex: 0 1000 auto;
+  min-width: 8rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -187,26 +189,33 @@
   display: none;
 }
 
-/* Phones stack the title, the links and the coverage control. The links keep room for two lines. */
-@media (max-width: 47.99rem) {
+/* The panel follows its own width, because the sidebar changes it. Every other tab's link fits the
+   room kept here, archive sources included: one row beside the coverage control, then two rows. */
+@container (max-width: 64rem) {
   .media-search-all-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--cms-space-1);
+    flex-wrap: wrap;
+    gap: var(--cms-space-1) var(--cms-space-3);
   }
 
   .media-search-all-header .media-search-all-title {
-    max-width: 100%;
+    flex: 1 0 100%;
   }
 
   .media-search-all-links {
+    flex-basis: 0;
+    min-height: var(--cms-control-compact-target);
+  }
+}
+
+@container (max-width: 48rem) {
+  .media-search-all-links {
+    flex-basis: 100%;
     align-content: start;
     min-height: calc(2 * var(--cms-control-compact-target));
   }
 
   /* The label lines up with the links above it. */
-  .media-search-all .media-search-all-coverage-toggle.button {
-    align-self: start;
+  .media-search-all-header .media-search-all-coverage-toggle.button {
     padding-inline-start: 0;
   }
 }
