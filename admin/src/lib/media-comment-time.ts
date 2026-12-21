@@ -154,8 +154,11 @@ export function passageTimeDraft(
 ): CommentTimeDraft | null {
   const perSecond = rate ? rate.num / rate.den : 1000;
   const firstInside = Math.ceil(startSeconds * perSecond - 1e-6);
-  // A passage inside the last frame has no frame start of its own, so it uses the frame it is in.
-  const start = firstInside / perSecond < durationSeconds ? firstInside : Math.floor(startSeconds * perSecond + 1e-6);
+  // A passage inside one frame has no frame start of its own, so it uses the frame it is in.
+  const start =
+    firstInside / perSecond < Math.min(endSeconds, durationSeconds)
+      ? firstInside
+      : Math.floor(startSeconds * perSecond + 1e-6);
   // A frame range names its last frame; a millisecond range names the moment it ends.
   const last = Math.ceil(Math.min(endSeconds, durationSeconds) * perSecond - 1e-6) - (rate ? 1 : 0);
   if (startSeconds >= durationSeconds) return null;

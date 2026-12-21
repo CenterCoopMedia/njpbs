@@ -1192,11 +1192,7 @@ export function useVideoProductionTools({
             ).alignment;
           }}
           onSaved={setTranscript}
-          onReload={() => {
-            // The read skips while corrections are open. The editor has closed them, so say so in this update.
-            setTranscriptEditing(false);
-            setTranscriptRefresh((value) => value + 1);
-          }}
+          onReload={() => setTranscriptRefresh((value) => value + 1)}
         />
         {!workspace && transcript.nextCursor ? (
           <Button

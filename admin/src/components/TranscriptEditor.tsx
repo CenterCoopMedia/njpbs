@@ -455,7 +455,11 @@ export function TranscriptEditor({
     setError("");
     setConflict(false);
     setNotice("");
-    if (reload) onReload();
+    if (reload) {
+      // The parent skips a read while corrections are open, so it must know in the same update that they closed.
+      onEditingChange(false);
+      onReload();
+    }
   }
   function addSpeaker() {
     const reserved = response.transcript.speakerIds ? 0 : (response.transcript.maxSpeakers ?? 10);
@@ -664,6 +668,7 @@ export function TranscriptEditor({
                 key={thread.comment.id}
                 thread={thread}
                 incomplete={commentsIncomplete}
+                transcriptId={response.transcript.id}
                 onOpen={onOpenComment}
               />
             ))
@@ -889,6 +894,7 @@ export function TranscriptEditor({
                       key={thread.comment.id}
                       thread={thread}
                       incomplete={commentsIncomplete}
+                      transcriptId={response.transcript.id}
                       onOpen={onOpenComment}
                     />
                   ))

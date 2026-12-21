@@ -201,6 +201,18 @@ describe("long transcript workspace", () => {
       transcriptId: "saved", revision: 3, index: 51, quote: "Passage text 52", startSeconds: 1530, endSeconds: 1540,
     });
   });
+  it("reports closed corrections before it asks for a reload", async () => {
+    const calls: string[] = [];
+    const { props } = setup(fixture(2), { onSave: vi.fn().mockRejectedValue(new HttpError(409, "Transcript changed")),
+      onEditingChange: vi.fn((editing: boolean) => calls.push(`editing ${editing}`)), onReload: vi.fn(() => calls.push("reload")) });
+    fireEvent.click(screen.getByRole("button", { name: "Edit transcript" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Passage 1" }), { target: { value: "Mine" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits and reload" }));
+    expect(calls.slice(0, 2)).toEqual(["editing false", "reload"]);
+    expect(props.onReload).toHaveBeenCalledTimes(1);
+  });
   it("offers no passage comment while corrections are unsaved", () => {
     setup(fixture(4), { onCommentPassage: vi.fn() });
     fireEvent.click(screen.getByRole("button", { name: "Edit transcript" }));
@@ -509,6 +521,11 @@ describe("playback transcript sidebar", () => {
     rerender(<TranscriptEditor {...props} commentThreads={[
       { comment: { ...comment, passage: { ...comment.passage, current: true } }, replies: [] }]} />);
     expect(thread()).not.toHaveTextContent(/Transcript changed|before the correction/);
+    // Another transcript of the same video can hold other words at this time.
+    rerender(<TranscriptEditor {...props} commentThreads={[
+      { comment: { ...comment, passage: { ...comment.passage, transcriptId: "first", current: true } }, replies: [] }]} />);
+    expect(thread()).toHaveTextContent("in another transcript of this video");
+    expect(thread()).toHaveTextContent("The words before the correction");
   });
   it("clears current state during silence and keeps timed threads expandable", () => {
     const comment = { id: "point", authorUid: "a", authorName: "Editor Alex", text: "Check this cut and its full context.", version: 1,
