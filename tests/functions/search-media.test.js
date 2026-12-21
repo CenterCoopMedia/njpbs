@@ -91,7 +91,7 @@ function fixture(input) {
     await handler({ method: "POST", body, headers: { "content-type": "application/json" } }, res);
     return res;
   }
-  return { request, actor, reads, gets, failedSources, documents };
+  return { request, actor, reads, gets, failedSources, documents, cursors };
 }
 
 describe("cross-source media search", () => {
@@ -148,6 +148,14 @@ describe("cross-source media search", () => {
     const second = await request({ q: "county", limit: 3, cursor: first.body.nextCursor });
     expect(second.body.records.map(record => record.id)).toEqual(["b", "d"]);
     expect(second.body.nextCursor).toBeNull();
+  });
+
+  it("stores at most 5,000 ranked ids in one continuation document", async () => {
+    const { request, cursors } = fixture(Array.from({ length: 5_002 }, (_, i) => asset(videos, String(i).padStart(5, "0"))));
+    const first = await request({ q: "county", limit: 1 });
+    expect(first.body.nextCursor).toEqual(expect.any(String));
+    const [{ after }] = cursors.values();
+    expect([after.ids.length, after.ids[0], after.ids.at(-1)]).toEqual([5_000, "00000", "04999"]);
   });
 
   it("rejects a continuation when the caller, query or authorized source set changes", async () => {

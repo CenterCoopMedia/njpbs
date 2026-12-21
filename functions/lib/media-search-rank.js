@@ -31,7 +31,12 @@ const LONE_WORDS = new Set(["a", "i"]);
 // typed: "b-roll" (184 production videos), "o'brien", "u.s.", "101526_news". Splitting them
 // would turn "b-roll" into a one-letter term that matches nearly every record. "dusk.harbor"
 // therefore does not find "Dusk harbor" (coordinator decision, Dec. 1, 2026, review round 3).
-const TERM_SEPARATOR = /[\s,;:/\\|+&()[\]{}<>"“”«»!?\u2013\u2014]+/u;
+//
+// A single letter or digit keeps a "+", "++" or "#" that ends it: "C++", "C#", "A+". Without
+// the sign it would be a term that matches nearly every record.
+const SIGNED_WORD = /(?<![\p{L}\p{M}\p{N}])[\p{L}\p{N}](?:\+{1,2}|#)(?![\p{L}\p{M}\p{N}+#])/u;
+const PLAIN_WORD = /[^\s,;:/\\|+&()[\]{}<>"“”«»!?\u2013\u2014]+/u;
+const TERM = new RegExp(`(?<signed>${SIGNED_WORD.source})|${PLAIN_WORD.source}`, "gu");
 const EDGE_PUNCTUATION = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 
 function lower(text) {
@@ -91,9 +96,8 @@ function candidateGrams({ forms }) {
  * is the pattern of two words that spell a form.
  */
 function mediaSearchTerms(q) {
-  const words = lower(q)
-    .split(TERM_SEPARATOR)
-    .map((term) => term.replace(EDGE_PUNCTUATION, ""))
+  const words = [...lower(q).matchAll(TERM)]
+    .map(({ 0: text, groups }) => groups.signed ?? text.replace(EDGE_PUNCTUATION, ""))
     .filter(Boolean);
   const terms = words.length ? words : lower(q).split(/\s+/u).filter(Boolean);
   return [...new Set(terms)].map((term) => {

@@ -11,6 +11,10 @@ const { objectKeyWithinSource } = require("./media-sources");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sourceMediaQuery } = require("./source-media-query");
 
+// A continuation is one Firestore document, which holds at most 1 MiB and 40,000 index entries.
+// The library held 483 active videos on Dec. 21, 2026.
+const MAX_CONTINUATION_IDS = 5_000;
+
 // Search text is NFKC-normalized and lowercased (normalizeSearchPrefix), so stored text is too.
 function normalized(text) {
   return typeof text === "string" ? text.normalize("NFKC").toLocaleLowerCase("en-US") : null;
@@ -82,7 +86,7 @@ async function rankedSourceAssets(firestore, source, request, documentIdField, a
 
 /**
  * One page of a ranked video search. The first page calls `rank` and stores the ranked ids in a
- * continuation, so a later page reads only its own records and keeps the order staff saw first,
+ * continuation, at most MAX_CONTINUATION_IDS of them, so a later page reads only its own records and keeps the order staff saw first,
  * whatever edits happen in between. A record deleted or moved out of the sources since then is
  * left out of its page. With `request`, so is a record edited so that it no longer matches: the
  * Videos tab reloads a later page after an edit on it. No continuation is written when
@@ -97,7 +101,7 @@ async function rankedVideoPage(
   let assets;
   if (token === undefined || token === null) {
     const ranked = await rank();
-    ids = ranked.map(({ asset }) => asset.id);
+    ids = ranked.slice(0, MAX_CONTINUATION_IDS).map(({ asset }) => asset.id);
     assets = ranked.slice(0, limit).map(({ asset }) => asset);
   } else {
     ({ ids, offset } = (await readCursor(firestore, token, binding)).after);
