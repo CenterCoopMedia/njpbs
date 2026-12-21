@@ -81,6 +81,7 @@ export const ROUTE_CATEGORIES = [
   "costs",
   "staff-access",
   "plugins",
+  "plugin-screen",
   "open",
   "not-found",
 ] as const;

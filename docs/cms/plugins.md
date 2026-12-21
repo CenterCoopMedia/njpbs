@@ -290,27 +290,30 @@ tightening.
   `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'; sandbox allow-scripts; frame-ancestors https://admin.njpbs.org`.
   A test pins that every kind of plugin frame runs only its own scripts and
   workers, reaches no network, submits no form and allows no `unsafe-eval`.
-- Boardwalk opens a `MessageChannel` (a private two-way pipe between two
-  windows) for the frame. It never hands over a port on window identity alone,
-  because a frame can navigate itself and another page would then sit in the
-  same window. For each frame load Boardwalk makes a random one-time nonce and
-  puts it in the frame address. The plugin Worker writes the nonce into the
-  plugin document it serves (`<meta name="boardwalk-nonce">`) and sends
-  `Referrer-Policy: no-referrer`. The `ready` message must come from the
-  frame's window, carry that nonce, and arrive before the frame's second `load`
-  event. A nonce works one time.
-- Open requirement for the screens PR, not yet a solved design: the port must
-  reach only the document that sent the verified nonce. A `ready` can be queued
-  just before the frame navigates, and Boardwalk could then transfer the port
-  after the navigation starts and before the second `load` event. A sandboxed
-  frame without `allow-same-origin` has an opaque origin, so the `targetOrigin`
-  argument of `postMessage` cannot bind delivery to the plugin document alone.
-  The screens PR must choose a mechanism that closes this race and prove it.
-  Staff screens do not ship until that test passes.
+- The screen and Boardwalk talk over a `MessageChannel` (a private two-way pipe
+  between two windows). Boardwalk never trusts window identity alone, because a
+  frame can navigate itself and another page then sits in the same window. For
+  each frame load Boardwalk makes a random one-time nonce and puts it in the
+  frame address. The CMS API Worker writes the nonce into the plugin document it
+  serves (`<meta name="boardwalk-nonce">`, ahead of the plugin's own markup) and
+  sends `Referrer-Policy: no-referrer`. The `ready` message must come from the
+  frame's window and carry that nonce. A nonce works one time.
+- The plugin document makes the channel and sends one port with `ready`. The
+  other port exists only in that document and ends with it. Boardwalk sends no
+  port and no data to a window, only to that channel. So a `ready` that is
+  queued just before the frame navigates gives the next page nothing: Boardwalk
+  answers a channel whose other end is gone. `admin/src/lib/plugin-bridge.ts` is
+  the host side, and `admin/tests/visual/plugin-screen.spec.ts` proves the race
+  in a real browser.
 - Boardwalk counts the frame's `load` events. A second one means the frame
   navigated or reloaded: Boardwalk closes the port, removes the frame and shows
-  "This screen closed. Open it again." A navigation before `ready` means no
-  port is issued.
+  "This screen closed" with an "Open it again" button. A page that replaces the
+  screen before its first `load` event, or that never finishes loading, can stay
+  on view, still sealed and with no port. A `frame-src` policy on Boardwalk would
+  stop that navigation. It must first name every embed provider the editor
+  previews, so it comes with embeds (build-order item 8).
+- Before a write, Boardwalk reads the plugin again. A screen that was open when
+  the plugin changed or was turned off cannot save.
 
 What the seal does and does not do: the screen cannot read a sign-in, token,
 cookie or any Boardwalk page, and it cannot act without Boardwalk's check. A
@@ -797,8 +800,8 @@ the plugin supplies data only, so no plugin code runs anywhere.
 - **Another page lands in a plugin frame.** Limits: the one-time nonce in the
   served plugin document, and the port closes on any navigation. A plugin that
   hands its own nonce away gains nothing beyond what its own code already
-  holds. A `ready` queued just before a navigation is still open; the screens
-  PR carries it as a stated requirement with a race test.
+  holds. A `ready` queued just before a navigation gives the next page nothing,
+  because the channel ended with the document that made it.
 - **A screen sends out data it was given.** The seal cannot stop
   self-navigation. Limits: the bridge returns only the plugin's own approved
   data; the admin sees that statement at approval; a read increase waits.

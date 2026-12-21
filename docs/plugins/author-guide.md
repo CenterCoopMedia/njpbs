@@ -136,11 +136,16 @@ Your screen talks to Boardwalk through a message channel: a private two-way pipe
 ### Start
 
 1. Boardwalk puts a one-time code, the nonce, into each page it serves to the frame: `<meta name="boardwalk-nonce" content="...">`. You do not write this tag. Boardwalk adds it to your `entry` file's `<head>`.
-2. When your screen loads, read the nonce and send one message to the parent window:
-   `window.parent.postMessage({ type: "boardwalk:ready", hostApi: "2026-12", nonce }, "*")`,
-   where `nonce` is `document.querySelector('meta[name="boardwalk-nonce"]').content`.
-3. Boardwalk answers with `{ type: "boardwalk:port" }` and one `MessagePort` in `event.ports[0]`. Accept this only when `event.source === window.parent`.
-4. Use that port for every later message. Ignore any other window message.
+2. When your screen loads, read the nonce, make a `MessageChannel`, and send one of its ports to the parent window:
+
+   ```js
+   const nonce = document.querySelector('meta[name="boardwalk-nonce"]').content;
+   const { port1, port2 } = new MessageChannel();
+   port1.onmessage = ({ data }) => { /* replies and events */ };
+   window.parent.postMessage({ type: "boardwalk:ready", hostApi: "2026-12", nonce }, "*", [port2]);
+   ```
+
+3. Use `port1` for every later message. You can send calls at once; the browser keeps them until Boardwalk takes the other port. Keep at most eight calls open; Boardwalk answers more with `rate-limited`. Ignore any window message.
 
 A nonce works one time. Do not send it anywhere else. If the frame reloads or goes to another address, Boardwalk closes the port and the screen, and the staff member must open it again. So build each screen as one page: change views with script, never with `location`, links or a reload. Use `ui.navigate` to open another screen of your plugin.
 
@@ -159,7 +164,7 @@ Error codes: `forbidden` (the staff member or the plugin lacks the right), `not-
 - `datasets.requestReview` with `{ key, baseVersion }`: sends the draft for review.
 - `connection.get` with `{ key }`: returns `{ paused, lastGoodAt, pendingApproval, holdReason }`.
 - `content.list` with `{ type?, category?, limit? }`: needs `content:read`. Returns `{ items }`, the newest published public items first. `type` is `post` or `program`; `category` matches one category name exactly; `limit` is 1 to 20 (default 10). Each item has `id`, `type`, `url`, `title`, `summary`, `publishedAt`, `modifiedAt`, `categories` and `tags`. The call searches the 100 newest public items, so a rare category can return fewer than `limit`. A plugin can make 30 calls a minute; more get `rate-limited`.
-- `ui.openDraft` with `{ key }`: opens Boardwalk's own view of the saved draft, where staff read and review it.
+- `ui.openDraft` with `{ key }`: opens Boardwalk's own view of the saved draft, where staff read and review it. While a dataset is open, a second `ui.openDraft` or `ui.openApproval` gets `conflict`.
 - `ui.openApproval` with `{ key }`: opens Boardwalk's own approval dialog. Your screen cannot approve.
 - `ui.openConnection` with `{ key }`: opens Boardwalk's own pause and resume dialog.
 - `ui.resize` with `{ height }`: sets the frame height in pixels.
@@ -511,13 +516,13 @@ A fake host kit will ship with the host as `@njpbs/boardwalk-plugin-kit`. Until 
 - A static server for your build on port 4001 that sends this header:
   `Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'`.
 - The static server adds `<meta name="boardwalk-nonce" content="<random>">` to each served screen, a new value for each load.
-- A port handler that waits for `boardwalk:ready`, checks the nonce, sends `boardwalk:port` one time for that nonce, closes the port on the frame's second `load` event, and answers each call in section 6 from fixture files.
+- A port handler that waits for `boardwalk:ready` with one port, checks the nonce, uses that port one time for that nonce, closes the port on the frame's second `load` event, and answers each call in section 6 from fixture files.
 - Fixtures for these cases: a staff member with all calls allowed; a staff member with read-only calls; a `conflict` on save; an `invalid` on save.
 
 Tests to write:
 
 - The screen sends `boardwalk:ready` one time with the nonce from the page, makes no network request and never navigates or reloads its frame.
-- With a wrong nonce the fake host sends no port, and the screen shows a plain message.
+- With a wrong nonce the fake host never answers, and the screen keeps a plain "Connecting to Boardwalk" message.
 - Each control is hidden when its call is absent from `allowed`.
 - A `conflict` reply reads the new `version`, keeps the staff member's unsaved input and tells them.
 - Each sample feed in `samples/` has exactly the five feed fields, and its `data` passes the dataset's schema. A feed with an extra field fails, in the feed or in `data`.

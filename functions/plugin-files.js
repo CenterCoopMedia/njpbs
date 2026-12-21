@@ -16,15 +16,19 @@ const KEPT_ARCHIVES = 3;
 
 function createPluginFileHandler({ firestore = db, store = defaultArchiveStore() } = {}) {
   const archives = new Map();
-  async function unpack(pluginId, digest) {
+  // A screen asks for its files at the same time, so they share one read of the archive.
+  function unpack(pluginId, digest) {
     const files =
       archives.get(digest) ??
-      readPluginTar(
-        gunzipSync(await readArchive(store, pluginId, digest), { maxOutputLength: 2 * MAX_PLUGIN_UNPACKED_BYTES }),
+      readArchive(store, pluginId, digest).then((bytes) =>
+        readPluginTar(gunzipSync(bytes, { maxOutputLength: 2 * MAX_PLUGIN_UNPACKED_BYTES })),
       );
     archives.delete(digest);
     archives.set(digest, files);
     if (archives.size > KEPT_ARCHIVES) archives.delete(archives.keys().next().value);
+    files.catch(() => {
+      if (archives.get(digest) === files) archives.delete(digest);
+    });
     return files;
   }
   return async (req, res) => {

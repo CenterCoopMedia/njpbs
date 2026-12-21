@@ -99,6 +99,8 @@ export function canOpenAdminPath(principal: Principal, pathname: string): boolea
   if (path === ROUTE_PATHS.staffAccess) return canViewUsers(principal);
   if (path === ROUTE_PATHS.authorProfiles) return canManageAuthorProfiles(principal);
   if (path === ROUTE_PATHS.plugins) return canApproveDatasets(principal);
+  // Which screens an account may open is the plugin's own setting, read when the screen opens.
+  if (/^\/plugins\/[a-z0-9-]+\/[a-z0-9-]+$/.test(path)) return canAccessAdmin(principal);
 
   if (path === ROUTE_PATHS.postTemplates || /^\/post-templates\/[^/]+$/.test(path))
     return canUseContentStudio(principal);

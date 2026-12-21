@@ -57,6 +57,14 @@ describe("canOpenAdminPath", () => {
       expect(canOpenAdminPath(noAdminAccess, path)).toBe(false);
     }
   });
+  it("restores a plugin screen for admitted staff, and leaves its access level to the screen", () => {
+    for (const principal of [superAdmin, sectionContributor, guideStaff]) {
+      expect(canOpenAdminPath(principal, "/plugins/prices/editor")).toBe(true);
+    }
+    expect(canOpenAdminPath(noAdminAccess, "/plugins/prices/editor")).toBe(false);
+    expect(canOpenAdminPath(superAdmin, "/plugins/prices")).toBe(false);
+    expect(canOpenAdminPath(superAdmin, "/plugins/prices/editor/extra")).toBe(false);
+  });
   it("restores the politics resource only for currently admitted staff", () => {
     for (const principal of [superAdmin, siteWideEditor, sectionContributor, guideStaff]) {
       expect(canOpenAdminPath(principal, "/resources/nj-politics")).toBe(true);

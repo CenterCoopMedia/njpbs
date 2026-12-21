@@ -79,6 +79,7 @@ export function routeCategoryForPath(pathname: string): RouteCategory {
   if (path === ROUTE_PATHS.adminSettings) return "admin-settings";
   if (path === ROUTE_PATHS.staffAccess) return "staff-access";
   if (path === ROUTE_PATHS.plugins) return "plugins";
+  if (path.startsWith(`${ROUTE_PATHS.plugins}/`)) return "plugin-screen";
   return "not-found";
 }
 
@@ -103,6 +104,11 @@ export function accountProfilePath(): string {
 // Boardwalk plugins: installs, data connections and their approvals (docs/cms/plugins.md).
 export function pluginsPath(): string {
   return ROUTE_PATHS.plugins;
+}
+
+/** One sealed staff screen of an installed plugin. */
+export function pluginScreenPath(pluginId: string, screenId: string): string {
+  return `${ROUTE_PATHS.plugins}/${encodeURIComponent(pluginId)}/${encodeURIComponent(screenId)}`;
 }
 
 // The admin roster of author profiles, gated by the staff-account capability.

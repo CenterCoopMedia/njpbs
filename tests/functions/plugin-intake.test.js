@@ -383,6 +383,16 @@ describe("plugin screens", () => {
     expect((await file(wanted)).status).toBe(404);
     await db.doc(`cmsPlugins/${id}`).update({ enabled: true });
   });
+  it("reads an archive once for files asked for together, and again after a failed read", async () => {
+    const read = vi.fn(store.read);
+    read.mockRejectedValueOnce(new Error("storage offline"));
+    const own = await serve(pluginFiles.createPluginFileHandler({ store: { ...store, read } }));
+    const ask = async () => (await fetch(own, { method: "POST", headers: { "Content-Type": "application/json", "x-njpbs-cms-edge": "synthetic-edge" },
+      body: JSON.stringify({ plugin: id, digest, path: "screens/editor.html" }) })).status;
+    expect(await ask()).toBe(503);
+    expect(await Promise.all([ask(), ask(), ask(), ask()])).toEqual([200, 200, 200, 200]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("plugin updates from releases", () => {
