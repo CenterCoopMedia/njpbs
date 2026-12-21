@@ -179,6 +179,7 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
   "cmsCancelSourceMediaUpload",
   "cmsGetSourceVideoReplacement",
   "cmsRollbackSourceVideoReplacement",
+  "cmsRequestVideoViewingCopy",
   "cmsDeleteSourceMedia",
   "cmsUpdateSourceMediaMetadata",
   "cmsSourceMediaMetadataBatch",

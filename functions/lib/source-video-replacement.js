@@ -12,6 +12,8 @@ const {
 } = require("./source-media-contract");
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
 const { REQUEST_COLLECTION } = require("./public-video-withdrawal");
+const { VIEWING_COPY, previewJobKey } = require("./video-preview-job");
+const { viewingCopyInUse } = require("./video-viewing-copy-use");
 
 const REPLACEMENTS = "mediaSourceReplacements";
 const PURGE_QUEUE = "mediaSourceVideoPurgeQueue";
@@ -83,12 +85,43 @@ async function requirePublicationPermission({ firestore, transaction, actor, ass
     refuse("You do not have permission to publish this video", 403);
   }
 }
+// A viewing-copy scope limits promotion, rollback and cleanup to one conversion
+// attempt. Records without a scope replace the original file.
+const scopeOf = (value) => (value?.scope === VIEWING_COPY ? { scope: VIEWING_COPY } : {});
 function replacementSummary(record) {
   return {
+    ...scopeOf(record),
     state: record.state,
     requestedAt: record.requestedAt,
     requestedBy: record.actor.name,
     ...(record.errorCode ? { errorCode: record.errorCode } : {}),
+  };
+}
+
+function requireNoPendingReplacement(existing, now) {
+  if (existing?.migrationPending && existing.migrationError) {
+    refuse(
+      "Published players could not all be updated. Restore the previous file, or ask an administrator to repair the published content before replacing again.",
+    );
+  }
+  if (existing?.migrationPending || replacementBusy(existing, now)) {
+    refuse("A replacement is already in progress for this video");
+  }
+}
+/** A new pending change keeps the last completed change's rollback version and transcript request. */
+function pendingRecord({ asset, existing, actor, sessionId, requestedAt }) {
+  return {
+    assetId: asset.id,
+    sourceId: asset.sourceId,
+    sessionId,
+    base: binary(asset),
+    actor: { uid: actor.uid, email: actor.email ?? null, name: actor.displayName || "Staff member" },
+    requestedAt,
+    previousId: existing?.previousId ?? null,
+    transcriptPending: Boolean(existing?.transcriptPending),
+    transcriptError: existing?.transcriptError ?? null,
+    promotedAt: existing?.promotedAt ?? null,
+    lastAction: existing?.lastAction ?? null,
   };
 }
 
@@ -105,28 +138,11 @@ async function reserveReplacement({ firestore, transaction, session, actor, sour
   const publicRecord = (await transaction.get(firestore.doc(`cmsPublicVideos/${asset.id}`))).data();
   await requirePublicationPermission({ firestore, transaction, actor, assetId: asset.id, publicRecord });
   const existing = pending.data();
-  if (existing?.migrationPending && existing.migrationError) {
-    refuse(
-      "Published players could not all be updated. Restore the previous file, or ask an administrator to repair the published content before replacing again.",
-    );
-  }
-  if (existing?.migrationPending || replacementBusy(existing, Date.parse(now))) {
-    refuse("A replacement is already in progress for this video");
-  }
+  requireNoPendingReplacement(existing, Date.parse(now));
   const record = {
-    assetId: asset.id,
-    sourceId: source.id,
-    sessionId: session.id,
+    ...pendingRecord({ asset, existing, actor, sessionId: session.id, requestedAt: now }),
     state: "uploading",
-    base: binary(asset),
-    actor: { uid: actor.uid, email: actor.email ?? null, name: actor.displayName || "Staff member" },
-    requestedAt: now,
     expiresAt: session.expiresAt,
-    previousId: existing?.previousId ?? null,
-    transcriptPending: Boolean(existing?.transcriptPending),
-    transcriptError: existing?.transcriptError ?? null,
-    promotedAt: existing?.promotedAt ?? null,
-    lastAction: existing?.lastAction ?? null,
   };
   transaction.set(ref, record);
   transaction.update(assetRef, { replacement: replacementSummary(record) });
@@ -266,10 +282,11 @@ async function previewReplacementTarget(tx, db, job, rendition, changes) {
         replacementUnavailable: true,
       };
     }
-    const versionId = `failed-${job.id}`,
+    const versionId = `failed-${previewJobKey(job)}`,
       expiresAt = Date.now();
     const ref = replacementRef(db, job.assetId);
     tx.set(ref.collection("versions").doc(versionId), {
+      ...scopeOf(job),
       assetId: job.assetId,
       sourceId: job.sourceId,
       binary: binary({ ...record.candidate, ...(rendition ? { rendition } : {}) }),
@@ -305,8 +322,9 @@ function saveReplacementPreview(tx, db, job, rendition, candidate) {
     ...(failed ? { "replacement.errorCode": rendition.errorCode || "processing_failed" } : {}),
   });
   if (failed) {
-    const versionId = `failed-${job.id}`;
+    const versionId = `failed-${previewJobKey(job)}`;
     tx.set(replacementRef(db, job.assetId).collection("versions").doc(versionId), {
+      ...scopeOf(job),
       assetId: job.assetId,
       sourceId: job.sourceId,
       binary: binary({ ...candidate, rendition }),
@@ -339,6 +357,16 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       refuse("The previous file is no longer available for rollback");
     if (record.sessionId !== sessionId || record.state !== "promoting" || !sameBinary(asset, record.base))
       refuse("Replacement changed before promotion");
+    const copyOnly = record.scope === VIEWING_COPY;
+    if (copyOnly && (await viewingCopyInUse(firestore, assetId, tx)))
+      throw Object.assign(Error("viewing_copy_in_use"), { code: "viewing_copy_in_use" });
+    // A new viewing copy must not end the 14 days in which staff can restore a
+    // replaced file. Its version remembers that file, and restoring the old copy
+    // makes the file the next one to restore again.
+    const replacedFile = copyOnly && !rollback && previous && previous.scope !== VIEWING_COPY;
+    const earlierFileId = copyOnly ? (replacedFile ? previousRef.id : previous?.earlierFileId) : null;
+    const earlierFile = earlierFileId ? (await tx.get(ref.collection("versions").doc(earlierFileId))).data() : null;
+    const keptFileId = earlierFile?.state === "retained" && earlierFile.expiresAt > now ? earlierFileId : null;
     const publicRef = firestore.doc(`cmsPublicVideos/${assetId}`);
     const publicRow = (await tx.get(publicRef)).data();
     const withdrawalRef = publicCopy?.record ? firestore.collection(REQUEST_COLLECTION).doc(assetId) : null;
@@ -372,12 +400,12 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       checksumSha256:
         asset.checksumSha256 ?? (previousChecksum?.algorithm === "SHA256" ? previousChecksum.value : null),
     };
-    const id = sourceMediaFileVersion(asset.objectVersionId),
+    const id = copyOnly ? `copy-${asset.rendition.attemptId}` : sourceMediaFileVersion(asset.objectVersionId),
       at = new Date(now).toISOString();
-    if (previous && previous.state !== "deleting" && (!rollback || previousRef.id !== id)) {
+    if (previous && !replacedFile && previous.state !== "deleting" && (!rollback || previousRef.id !== id)) {
       tx.update(previousRef, rollback ? { state: "restored" } : { state: "superseded", expiresAt: now });
     }
-    if (previous) {
+    if (previous && !replacedFile) {
       if (rollback) tx.delete(firestore.collection(PURGE_QUEUE).doc(`${assetId}-${previousRef.id}`));
       else if (previous.state !== "deleting")
         tx.set(firestore.collection(PURGE_QUEUE).doc(`${assetId}-${previousRef.id}`), {
@@ -392,6 +420,8 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       expiresAt: now + RETENTION_MS,
     });
     tx.set(ref.collection("versions").doc(id), {
+      ...scopeOf(record),
+      ...(keptFileId ? { earlierFileId: keptFileId } : {}),
       binary: retainedBinary,
       checksum: previousChecksum,
       assetId,
@@ -403,8 +433,8 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     });
     const updated = {
       ...asset,
-      ...binary(target),
-      replacement: { state: "complete", requestedAt: at, requestedBy: record.actor.name },
+      ...(copyOnly ? { rendition: target.rendition } : binary(target)),
+      replacement: { ...scopeOf(record), state: "complete", requestedAt: at, requestedBy: record.actor.name },
       version: asset.version + 1,
       updatedAt: at,
       updatedAtSort: at,
@@ -413,12 +443,13 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     tx.update(assetRef, updated);
     tx.update(ref, {
       state: "complete",
-      previousId: id,
+      previousId: rollback && keptFileId ? keptFileId : id,
       promotedAt: at,
       lastAction: rollback ? "rollback" : "replace",
       candidate: FieldValue.delete(),
       migrationPending: Boolean(publicCopy?.record),
-      transcriptPending: !rollback,
+      // Saved transcripts stay valid for the same original, so staff choose when to transcribe again.
+      transcriptPending: copyOnly ? Boolean(record.transcriptPending) : !rollback,
       errorCode: FieldValue.delete(),
       migrationError: FieldValue.delete(),
       migrationFailedOwners: FieldValue.delete(),
@@ -437,6 +468,7 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     enqueueVideoSearchShard(tx, firestore, assetId, asset.sourceId);
     const action = rollback ? "rollback" : "replace";
     tx.create(ref.collection("history").doc(), {
+      ...scopeOf(record),
       action,
       at,
       by: record.actor.name,
@@ -450,7 +482,7 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       adminLogEntry({
         actorUid: record.actor.uid,
         actorEmail: record.actor.email,
-        action: `media.video.${action}`,
+        action: copyOnly ? `media.video.viewing_copy.${action}` : `media.video.${action}`,
         target: assetRef.path,
         before: { ...retainedBinary, checksum: previousChecksum },
         after: { ...binary(target), previousExpiresAt: new Date(now + RETENTION_MS).toISOString() },
@@ -473,6 +505,7 @@ async function failReplacementPromotion({ firestore, ref, sessionId, now, errorC
     if (!current.rollbackPreviousId && current.candidate) {
       const versionId = `failed-${sessionId}`;
       tx.set(ref.collection("versions").doc(versionId), {
+        ...scopeOf(current),
         assetId: ref.id,
         sourceId: current.sourceId,
         binary: current.candidate,
@@ -536,6 +569,7 @@ async function requestVideoRollback({
     await requirePublicationPermission({ firestore, transaction: tx, actor, assetId, publicRecord });
     const next = {
       ...record,
+      scope: previous.scope ?? null,
       state: "ready",
       sessionId,
       candidate: previous.binary,
@@ -563,7 +597,10 @@ module.exports = {
   replacementRef,
   requireReplacePermission,
   requirePublicationPermission,
+  replacementBusy,
   replacementSummary,
+  requireNoPendingReplacement,
+  pendingRecord,
   reserveReplacement,
   cancelReplacement,
   storeReplacementCandidate,

@@ -28,6 +28,9 @@ const {
   failReplacementPromotion,
   sameBinary,
 } = require("./lib/source-video-replacement");
+const { requestViewingCopy } = require("./lib/video-viewing-copy");
+const { viewingCopyInUse } = require("./lib/video-viewing-copy-use");
+const { VIEWING_COPY } = require("./lib/video-preview-job");
 const { migrateVideoReferences } = require("./lib/source-video-replacement-publication");
 const { createVideoVersionStorage, cleanupVideoVersion } = require("./lib/source-video-replacement-cleanup");
 const { acquirePublicVideoCopy, publishSourceVideo, PublicVideoError } = require("./lib/public-video");
@@ -49,8 +52,8 @@ const CLEANUP_RETRY_CODES = new Set([
   "video_cleanup_lease_changed",
 ]);
 
-function parseReplacementRequest(value, rollback = false) {
-  const fields = rollback ? ["sourceId", "assetId", "expectedVersion", "confirmed"] : ["sourceId", "assetId"];
+function parseReplacementRequest(value, confirmedChange = false) {
+  const fields = confirmedChange ? ["sourceId", "assetId", "expectedVersion", "confirmed"] : ["sourceId", "assetId"];
   if (
     !value ||
     typeof value !== "object" ||
@@ -58,7 +61,7 @@ function parseReplacementRequest(value, rollback = false) {
     Object.keys(value).some((key) => !fields.includes(key)) ||
     value.sourceId !== "video-library" ||
     !ID_PATTERN.test(value.assetId ?? "") ||
-    (rollback &&
+    (confirmedChange &&
       (value.confirmed !== true || !Number.isSafeInteger(value.expectedVersion) || value.expectedVersion < 1))
   ) {
     throw new SourceMediaValidationError("A video asset and confirmed current version are required");
@@ -77,6 +80,7 @@ async function getReplacement({ firestore, request, now = Date.now() }) {
   const history = await ref.collection("history").orderBy("at", "desc").limit(20).get();
   return {
     asset: sourceMediaAssetDetail(asset),
+    scope: record?.scope ?? "file",
     state: record?.state ?? "none",
     errorCode: record?.errorCode ?? record?.migrationError ?? record?.transcriptError ?? null,
     lastAction: record?.lastAction ?? null,
@@ -86,6 +90,7 @@ async function getReplacement({ firestore, request, now = Date.now() }) {
       previous?.data()?.state === "retained" && previous.data().expiresAt > now
         ? {
             id: previous.id,
+            scope: previous.data().scope ?? "file",
             originalName: previous.data().binary.originalName,
             expiresAt: new Date(previous.data().expiresAt).toISOString(),
           }
@@ -123,6 +128,25 @@ const cmsRollbackSourceVideoReplacement = cmsOnRequest(
         sessionId: randomUUID(),
       }),
     }),
+  }),
+);
+const cmsRequestVideoViewingCopy = cmsOnRequest(
+  httpOptions,
+  makeHandler({
+    maxBytes: 4096,
+    parse: (value) => parseReplacementRequest(value, true),
+    operation: "metadata",
+    usesUploader: false,
+    run: async ({ firestore, actor, source, request }) => {
+      // Each new copy leaves an old one for the cleanup to delete, so it needs the same activation as a new file.
+      if (!videoReplacementRuntimeConfig().enabled) {
+        throw new SourceMediaValidationError(
+          "New viewing copies are waiting for storage cleanup activation. The current video is unchanged.",
+          503,
+        );
+      }
+      return { asset: await requestViewingCopy({ firestore, actor, source, ...request }) };
+    },
   }),
 );
 
@@ -214,6 +238,11 @@ async function processReplacement({
 }) {
   let record = (await ref.get()).data();
   if (!record) return;
+  if (record.scope === VIEWING_COPY && record.state === "ready" && (await viewingCopyInUse(firestore, ref.id))) {
+    // The next tick looks again. Record the reason once, so waiting writes nothing.
+    if (record.errorCode !== "viewing_copy_in_use") await ref.update({ errorCode: "viewing_copy_in_use" });
+    return;
+  }
   if (["ready", "promoting"].includes(record.state)) {
     const owned = await firestore.runTransaction(async (tx) => {
       const current = (await tx.get(ref)).data();
@@ -425,6 +454,7 @@ const onSourceVideoReplacementTick = onSchedule({ ...options, schedule: "every 1
 module.exports = {
   cmsGetSourceVideoReplacement,
   cmsRollbackSourceVideoReplacement,
+  cmsRequestVideoViewingCopy,
   onSourceVideoReplacementTick,
   getReplacement,
   parseReplacementRequest,

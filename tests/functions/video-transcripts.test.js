@@ -1,5 +1,5 @@
 // Functions test group: unit
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import contract from '../../functions/lib/video-transcript-contract.js';
@@ -825,6 +825,21 @@ describe('explicit transcript variant selection',()=>{
     const res=await call(handler,store.selected);expect(res.statusCode).toBe(200);
     expect(res.body.transcript).toMatchObject({id:store.job.id,languageCode:'en-US',maxSpeakers:10,processing:{provider:'elevenlabs',estimatedAwsChargeUsd:null}});
     expect(JSON.stringify(res.body)).not.toContain(store.job.identity.credentialId);
+  });
+  it.each([['another viewing copy of this original',true],['a viewing copy of a different original',false]])('after a new viewing copy, a variant made from %s stays readable: %s',async(_name,allowed)=>{
+    const {default:byok}=await import('../../functions/lib/video-transcript-byok-job.js');
+    const store=await variant();const row=store.rows.get('mediaSourceAssets/asset');
+    let {selected}=store;
+    if(!allowed){
+      const renditionKey=`outputs/${'a'.repeat(64)}/attempt/preview.mp4`,identity={...store.job.identity,renditionKey},id=byok.variantId(identity);
+      store.rows.set(`${jobs.TRANSCRIPT_JOBS}/${id}`,{...store.job,id,identity,input:{...store.job.input,objectKey:renditionKey}});selected={...selected,transcriptId:id};
+    }
+    // A repeat conversion writes under its own attempt, and its measured length can differ slightly.
+    const move=output=>({...output,objectKey:output.objectKey.replace('/attempt/','/attempt-2/'),objectVersionId:`${output.objectVersionId}-2`});
+    row.rendition={...row.rendition,attemptId:'attempt-2',web:{...move(row.rendition.web),durationSeconds:row.rendition.web.durationSeconds+0.04},poster:move(row.rendition.poster)};
+    const read=vi.fn(async()=>[{startSeconds:0,endSeconds:1,speaker:'spk_0',text:'Hello'}]);
+    const res=await call(handlers.createTranscriptHandler('get',handlerDependencies(store,{processor:{read}})),selected);
+    expect(res.statusCode).toBe(allowed?200:409);expect(read).toHaveBeenCalledTimes(allowed?1:0);
   });
   it.each(['asset','original','rendition','size','bucket'])('denies mismatched %s before reading private segments',async(change)=>{
     const store=await variant();let reads=0;

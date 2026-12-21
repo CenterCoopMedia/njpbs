@@ -4,7 +4,8 @@ const { randomUUID } = require("node:crypto");
 const { DeleteObjectCommand, HeadObjectCommand, ListObjectVersionsCommand, S3Client } = require("@aws-sdk/client-s3");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
 const { cloudClientConfig } = require("./cloud-client-limits");
-const { sourceMediaRenditionId } = require("./source-media-rendition");
+const { sourceMediaRenditionId, sourceMediaRenditionOutputPrefix } = require("./source-media-rendition");
+const { VIEWING_COPY } = require("./video-preview-job");
 const { REPLACEMENTS } = require("./source-video-replacement");
 const { contentRows } = require("./source-video-replacement-publication");
 const { publicCopies, scheduledVideoAssetIds } = require("./public-video-references");
@@ -20,8 +21,11 @@ const keyMatches = (job, binary) =>
   job.sourceObjectKey === binary.objectKey && job.sourceObjectVersionId === binary.objectVersionId;
 const identityMatches = (job, binary) =>
   job.identity?.originalKey === binary.objectKey && job.identity?.originalVersion === binary.objectVersionId;
-const pointsTo = (value, binary) =>
-  value?.objectKey === binary.objectKey && value?.objectVersionId === binary.objectVersionId;
+const isViewingCopy = (version) => version.scope === VIEWING_COPY;
+const pointsTo = (value, { binary, ...version }) =>
+  value?.objectKey === binary.objectKey &&
+  value?.objectVersionId === binary.objectVersionId &&
+  (!isViewingCopy(version) || value.rendition?.attemptId === binary.rendition.attemptId);
 const unresolvedWriter = (job) =>
   (job.phase ?? job.state) === "needs_reconciliation" ||
   (job.active === false && ["starting", "running"].includes(job.phase ?? job.state));
@@ -94,6 +98,25 @@ async function settleAmazonTranscript(firestore, row, readAmazonStatus) {
   });
 }
 
+/** The rows made from one conversion attempt. Its original, transcripts and other attempts are not among them. */
+function viewingCopyRows(related, { binary }) {
+  const key = binary.rendition.web?.objectKey;
+  const preparations = related.preparations.filter((row) => row.data().identity.renditionKey === key);
+  const ids = new Set(preparations.map((row) => row.id));
+  return {
+    previews: related.previews.filter((row) => row.data().attemptId === binary.rendition.attemptId),
+    transcripts: [],
+    preparations,
+    alignments: [],
+    uses: related.uses.filter((row) => ids.has(row.data().receipt.preparationId)),
+    privateCopies: related.privateCopies.filter((row) => {
+      const { web, receipt } = row.data().identity;
+      return web ? web.objectKey === key : ids.has(receipt?.preparationId);
+    }),
+    uploads: [],
+  };
+}
+
 async function relatedRows(tx, db, version) {
   const { assetId, binary } = version;
   const query = (collection, field) => tx.get(db.collection(collection).where(field, "==", assetId));
@@ -118,7 +141,7 @@ async function relatedRows(tx, db, version) {
       tx.get(db.collection("mediaTranscriptAudioUses").where("receipt.preparationId", "==", row.id)),
     ),
   );
-  return {
+  const related = {
     previews: previews.docs.filter((row) => keyMatches(row.data(), binary)),
     transcripts: selectedTranscripts,
     preparations: selectedPreparations,
@@ -130,6 +153,7 @@ async function relatedRows(tx, db, version) {
     ],
     uploads: uploads.docs.filter((row) => row.data().objectKey === binary.objectKey),
   };
+  return isViewingCopy(version) ? viewingCopyRows(related, version) : related;
 }
 
 /** Claim and freeze the rollback pointer before any destructive provider operation. */
@@ -167,9 +191,9 @@ async function claimVideoVersionCleanup({ firestore, queueRef, now = Date.now(),
       version.state === "restoring" ||
       replacement?.rollbackPreviousId === request.versionId ||
       version.leaseUntil > now ||
-      owners.docs.some((row) => row.data().lifecycle === "active" && pointsTo(row.data(), version.binary)) ||
+      owners.docs.some((row) => row.data().lifecycle === "active" && pointsTo(row.data(), version)) ||
       (["uploading", "processing", "ready", "promoting"].includes(replacement?.state) &&
-        pointsTo(replacement.candidate, version.binary))
+        pointsTo(replacement.candidate, version))
     ) {
       return defer(version.leaseUntil > now ? "cleanup_lease_active" : "current_file_or_rollback");
     }
@@ -238,7 +262,8 @@ async function claimVideoVersionCleanup({ firestore, queueRef, now = Date.now(),
       queueRef,
       leaseOwner,
       publicRef: urls.length ? publicRow.ref : null,
-      related,
+      // The preview backfill converts any original without a job, so a settled job outlives its copy.
+      related: isViewingCopy(version) ? { ...related, previews: [] } : related,
     };
   });
 }
@@ -286,10 +311,7 @@ function createVideoVersionStorage(config, { s3, replica, readSource, privateSto
       markers = { KeyMarker: page.NextKeyMarker, VersionIdMarker: page.NextVersionIdMarker };
     } while (page.IsTruncated);
   }
-  return async function remove(version) {
-    const asset = { id: version.assetId, sourceId: "video-library", ...version.binary };
-    if (!asset.objectKey || !asset.objectVersionId || !config.cleanupRoleArn || !config.replicaBucket)
-      throw Error("video_cleanup_configuration_missing");
+  async function requireSettledReplica(asset) {
     // A still-running replication could recreate the replica after its delete.
     // Read with the existing read role; the cleanup role remains delete-only.
     try {
@@ -306,7 +328,17 @@ function createVideoVersionStorage(config, { s3, replica, readSource, privateSto
       if (!["NoSuchKey", "NoSuchVersion", "NotFound"].includes(error.name) && error?.$metadata?.httpStatusCode !== 404)
         throw error;
     }
-    const prefixes = [`outputs/${sourceMediaRenditionId(asset)}/`, `staging/${sourceMediaRenditionId(asset)}/`];
+  }
+  return async function remove(version) {
+    const asset = { id: version.assetId, sourceId: "video-library", ...version.binary };
+    if (!asset.objectKey || !asset.objectVersionId || !config.cleanupRoleArn || !config.replicaBucket)
+      throw Error("video_cleanup_configuration_missing");
+    const copyOnly = isViewingCopy(version);
+    if (!copyOnly) await requireSettledReplica(asset);
+    const outputs = copyOnly
+      ? sourceMediaRenditionOutputPrefix(asset, asset.rendition?.attemptId)
+      : `outputs/${sourceMediaRenditionId(asset)}/`;
+    const prefixes = [outputs, outputs.replace("outputs/", "staging/")];
     for (const row of version.related.transcripts) {
       prefixes.push(
         `transcripts/results/${row.id}.`,
@@ -337,6 +369,7 @@ function createVideoVersionStorage(config, { s3, replica, readSource, privateSto
       }
       await purge(urls);
     }
+    if (copyOnly) return;
     // A version-specific source delete is permanent and does not propagate to
     // the replica. S3 replicas retain the original version ID; remove both.
     const exact = {
@@ -434,7 +467,7 @@ async function cleanupVideoVersion({
         firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
         adminLogEntry({
           actorUid: "system:video-replacement-cleanup",
-          action: "media.video.version.delete",
+          action: isViewingCopy(version) ? "media.video.viewing_copy.delete" : "media.video.version.delete",
           target: `mediaSourceAssets/${version.assetId}`,
           after: { versionId: version.versionId, deletedAt: new Date(now).toISOString() },
         }),

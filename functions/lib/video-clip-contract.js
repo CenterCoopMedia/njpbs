@@ -228,13 +228,17 @@ function clipIdentity(job) {
     .digest("hex");
 }
 
-function sameClipSource(asset, job) {
-  const originalMatches =
+function sameClipOriginal(asset, job) {
+  return (
     asset?.sourceId === job.sourceId &&
     asset.id === job.assetId &&
     asset.objectKey === job.sourceObjectKey &&
     asset.objectVersionId === job.sourceObjectVersionId &&
-    asset.sizeBytes === job.sourceSizeBytes;
+    asset.sizeBytes === job.sourceSizeBytes
+  );
+}
+function sameClipSource(asset, job) {
+  const originalMatches = sameClipOriginal(asset, job);
   if (!originalMatches || jobScope(job) === "source") return originalMatches;
   return (
     asset.rendition?.state === "ready" &&
@@ -763,6 +767,7 @@ module.exports = {
   validateClipResolution,
   validateClipRange,
   clipIdentity,
+  sameClipOriginal,
   sameClipSource,
   clipFileVersion,
   clipSummary,

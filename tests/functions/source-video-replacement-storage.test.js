@@ -74,4 +74,27 @@ describe("permanent version deletion through the actual S3 SDK", () => {
     expect(requests.some(row => row.bucket === "replica" && row.key === asset.objectKey && row.version === asset.objectVersionId)).toBe(true);
     expect(requests).toContainEqual(expect.objectContaining({ method: "GET", bucket: "derived", prefix: `outputs/${id}/`, keyMarker: `outputs/${id}/fixture`, versionMarker: "new" }));
   });
+  it("removes only the retired viewing copy: the original, its replica, the copy in use and saved transcripts stay", async () => {
+    put("originals", asset.objectKey, asset.objectVersionId); put("replica", asset.objectKey, asset.objectVersionId);
+    for (const attempt of ["retired", "in-use", "retired-2"]) for (const area of ["outputs", "staging"]) put("derived", `${area}/${id}/${attempt}/file`, "v1");
+    put("derived", "transcripts/results/transcript.json", "v1"); put("derived", "transcripts/inputs/audio/preparation/input.m4a", "v1");
+    put("private", "private-video/fixture/web.mp4", "r2");
+    const remove = cleanup.createVideoVersionStorage(config, { s3: client, replica: client, readSource: client,
+      privateStorage: () => ({ client, bucket: "private" }) });
+    await remove({ assetId: asset.id, scope: "viewing_copy", publicMedia: null, binary: { ...asset, rendition: { attemptId: "retired" } },
+      related: { transcripts: [], preparations: [row("preparation", {})],
+        privateCopies: [row("video-copy", { files: { web: { key: "private-video/fixture/web.mp4" } } })] } });
+    expect([...bytes.keys()].sort()).toEqual([
+      `originals/${asset.objectKey}?${asset.objectVersionId}`, `replica/${asset.objectKey}?${asset.objectVersionId}`,
+      ...["in-use", "retired-2"].flatMap(attempt => ["outputs", "staging"].map(area => `derived/${area}/${id}/${attempt}/file?v1`)),
+      "derived/transcripts/results/transcript.json?v1",
+    ].sort());
+  });
+  it.each([undefined, "", "../other"])("deletes nothing when a retired viewing copy names no valid attempt (%s)", async attemptId => {
+    put("derived", `outputs/${id}/in-use/file`, "v1");
+    const remove = cleanup.createVideoVersionStorage(config, { s3: client, replica: client, readSource: client });
+    await expect(remove({ assetId: asset.id, scope: "viewing_copy", binary: { ...asset, rendition: { attemptId } },
+      related: { transcripts: [], preparations: [], privateCopies: [] } })).rejects.toThrow("attempt id is invalid");
+    expect(bytes.size).toBe(1);
+  });
 });
