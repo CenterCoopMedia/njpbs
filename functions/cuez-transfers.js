@@ -19,7 +19,7 @@ const {
   SourceMediaValidationError,
 } = require("./lib/source-media-contract");
 const { getTranscriptJob } = require("./lib/video-transcript-job");
-const { clipSummary, sameClipSource, jobFormat, jobScope } = require("./lib/video-clip-contract");
+const { clipSummary, sameClipOriginal, jobFormat, jobScope } = require("./lib/video-clip-contract");
 const { documentRevision } = require("./lib/cuez-transfer-selection");
 const { createStorydeskClient } = require("./lib/cuez-transfer-storydesk");
 const { createExportFlow } = require("./lib/cuez-transfer-export");
@@ -226,7 +226,7 @@ async function exportRequest({ firestore, actor, resource, registry, config, now
     if (
       !job ||
       !asset ||
-      !sameClipSource(asset, job) ||
+      !sameClipOriginal(asset, job) ||
       jobFormat(job) !== "web_mp4" ||
       jobScope(job) !== "clip" ||
       clipSummary(job, now).state !== "ready"

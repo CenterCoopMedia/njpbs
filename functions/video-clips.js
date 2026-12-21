@@ -130,7 +130,7 @@ function actorClipSummary(job, actor, asset, now = Date.now()) {
   const summary = clipSummary(job, now);
   return {
     ...summary,
-    matchesCurrentFile: sameClipSource(asset, job),
+    matchesCurrentFile: sameClipOriginal(asset, job),
     canCancel: summary.canCancel && job.requestedBy === actor.uid,
   };
 }

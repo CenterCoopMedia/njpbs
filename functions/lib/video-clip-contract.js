@@ -228,6 +228,7 @@ function clipIdentity(job) {
     .digest("hex");
 }
 
+/** Enough for a finished export: its timing and bytes do not depend on the viewing copy in use now. */
 function sameClipOriginal(asset, job) {
   return (
     asset?.sourceId === job.sourceId &&
@@ -237,6 +238,7 @@ function sameClipOriginal(asset, job) {
     asset.sizeBytes === job.sourceSizeBytes
   );
 }
+/** Required for new or unfinished work, which reads the viewing copy. */
 function sameClipSource(asset, job) {
   const originalMatches = sameClipOriginal(asset, job);
   if (!originalMatches || jobScope(job) === "source") return originalMatches;

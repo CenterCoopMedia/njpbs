@@ -1,6 +1,6 @@
 "use strict";
 
-const { CLIP_JOBS, sameClipSource, problem } = require("./video-clip-contract");
+const { CLIP_JOBS, sameClipOriginal, problem } = require("./video-clip-contract");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
 const { alignedWords } = require("./video-transcript-nle");
@@ -18,7 +18,7 @@ async function readTranscriptClip(firestore, source, request, now = Date.now()) 
     asset.sourceId !== source.id ||
     !objectKeyWithinSource(source, asset.objectKey) ||
     !clip ||
-    !sameClipSource(asset, clip)
+    !sameClipOriginal(asset, clip)
   )
     throw problem(404, "Clip is no longer available");
   if (clip.phase !== "ready" || !Number.isFinite(Date.parse(clip.expiresAt)) || Date.parse(clip.expiresAt) <= now) {

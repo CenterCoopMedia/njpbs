@@ -25,6 +25,7 @@ import transcriptWorker from "../../functions/lib/video-transcript-worker.js";
 import transcriptContract from "../../functions/lib/video-transcript-contract.js";
 import byok from "../../functions/lib/video-transcript-byok-job.js";
 import paidBudget from "../../functions/lib/video-transcript-paid-budget.js";
+import clipTranscripts from "../../functions/lib/clip-transcript-export.js";
 import clipContract from "../../functions/lib/video-clip-contract.js";
 import { S3Client } from "@aws-sdk/client-s3";
 import { Readable } from "node:stream";
@@ -2099,8 +2100,11 @@ describe("a new viewing copy of the same original", () => {
     const ready = await make(0, { phase: "ready" }), failed = await make(100, { phase: "failed" });
     await renew();
     const history = await clips.recentClips(db, source, { sourceId: source.id, assetId, scope: "clip" }, actor, clock);
-    expect(history.clips.map(clip => [clip.id, clip.state, clip.matchesCurrentFile])).toEqual([[failed, "failed", false], [ready, "ready", false]]);
+    expect(history.clips.map(clip => [clip.id, clip.state, clip.matchesCurrentFile])).toEqual([[failed, "failed", true], [ready, "ready", true]]);
     expect((await clips.getClip(db, source, { assetId, clipId: ready }, clock)).job.id).toBe(ready);
+    expect((await clipTranscripts.readTranscriptClip(db, source, { assetId, clipId: ready }, clock)).clip.id).toBe(ready);
+    await replace();
+    await expect(clipTranscripts.readTranscriptClip(db, source, { assetId, clipId: ready }, clock)).rejects.toMatchObject({ status: 404 });
   });
 
   it("moves the public copy with the switch and back with the rollback", async () => {
