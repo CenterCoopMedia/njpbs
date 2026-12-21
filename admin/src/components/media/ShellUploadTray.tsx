@@ -9,7 +9,6 @@ import {
   clearUploadRow,
   placementRowState,
   uploadPlacementMessage,
-  hasUnsavedUploadWork,
   retryKeptUpload,
   sendKeptUploadAgain,
   stopUploadOwner,
@@ -18,6 +17,8 @@ import {
   hiddenVideoTransfers,
   loadVideoShellRows,
   uploadOwnerMounted,
+  uploadsKeptOnComputer,
+  uploadWorkLostByReload,
   videoTransfersConnected,
 } from "../../lib/upload-batch-store";
 import { routeChosenFiles } from "../../lib/upload-router";
@@ -36,6 +37,9 @@ const ShellUploadTrayView = lazy(() =>
 const ShellVideoTransfers = lazy(() =>
   loadPageFile(loadVideoShellRows).then((module) => ({ default: module.ShellVideoTransfers })),
 );
+
+const KEPT_NOTE =
+  "Files that did not upload stay on this computer until they upload, you remove them or you sign out. On a shared computer, sign out when you finish.";
 
 /** The video rows could not load twice. The transfers continue, and their Videos page shows them. */
 function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
@@ -81,6 +85,7 @@ function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
 /** Uploads whose upload form or video panel has closed, shown in every workspace until cleared. */
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
+  const kept = useSyncExternalStore(subscribeUploadBatches, uploadsKeptOnComputer);
   const videoLoaded = useSyncExternalStore(subscribeUploadBatches, videoTransfersConnected);
   const [videoRows, setVideoRows] = useState<readonly UploadTrayRow[]>([]);
   const navigate = useNavigate();
@@ -101,10 +106,11 @@ export function ShellUploadTray() {
       root.style.removeProperty("--shell-upload-dock-height");
     };
   }, []);
-  // Files live in memory, so a reload loses every held file, including those in an open form.
+  // A reload stops a running upload and loses the files of an open form. A file whose upload started
+  // is kept in the browser, so it alone needs no warning.
   useBeforeUnload(
     useCallback((event: BeforeUnloadEvent) => {
-      if (!hasUnsavedUploadWork()) return;
+      if (!uploadWorkLostByReload()) return;
       event.preventDefault();
       event.returnValue = "";
     }, []),
@@ -210,7 +216,7 @@ export function ShellUploadTray() {
             <div className="media-upload-tray-dock">
               <InlineMessage tone="warning" title="Upload list unavailable">
                 <div>
-                  <p>{summary}. Uploads continue in the background. Do not reload the page: a reload discards them.</p>
+                  <p>{summary}. Uploads continue in the background. Do not reload the page: a reload stops them.</p>
                   {failedRows.length > 0 ? (
                     <ul>
                       {failedRows.map((row) => (
@@ -229,6 +235,7 @@ export function ShellUploadTray() {
           <Suspense fallback={null}>
             <ShellUploadTrayView
               attention={failedRows.length + unplaced > 0}
+              note={kept ? KEPT_NOTE : undefined}
               onRetryAll={retryAll}
               rows={trayRows}
               summary={summary}

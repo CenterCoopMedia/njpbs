@@ -36,6 +36,7 @@ import { withRegisteredMediaSections } from "../../../packages/content-core/src/
 import { CONTENT_SECTIONS_COLLECTION } from "../../../packages/content-core/src/content-sections";
 import { clearConsoleLogs } from "../lib/console-capture";
 import { pruneBrowserRecoveredWork } from "../lib/editor-work-recovery";
+import { pruneKeptUploads } from "../lib/upload-file-store";
 import { pruneBrowserVideoMoments } from "../lib/video-moments";
 import {
   beginSessionScope,
@@ -145,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSessionEnded();
       markDeliberateSignOut();
       pruneBrowserRecoveredWork(null);
+      void pruneKeptUploads(null);
     }
     // Dropped here as well as in the auth listener, so the record is gone the moment the
     // session ends rather than whenever the auth listener next runs.
@@ -205,7 +207,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // one, so a page load stays a plain signed-out start.
       if (!user && consoleIdentity && !deliberateSignOut()) markSessionEnded();
       const keepRecoveredWork = !user && sessionEnded();
-      if (!keepRecoveredWork) pruneBrowserRecoveredWork(user?.uid ?? null);
+      if (!keepRecoveredWork) {
+        pruneBrowserRecoveredWork(user?.uid ?? null);
+        void pruneKeptUploads(user?.uid ?? null);
+      }
       pruneBrowserVideoMoments(user?.uid ?? null);
       if (user) clearSessionEnded();
       const signedOutStartup = !consoleIdentity;
@@ -250,6 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         deniedSession.current = { email };
         markDeliberateSignOut();
         pruneBrowserRecoveredWork(null);
+        void pruneKeptUploads(null);
         pruneBrowserVideoMoments(null);
         forgetDestination(adminDestinationStorage());
         dispatch({ type: "access-denied", email });

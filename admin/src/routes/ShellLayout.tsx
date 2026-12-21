@@ -1,4 +1,5 @@
 import { liveProductionEnabled } from "../lib/live-production-access";
+import { useUploadRecovery } from "../lib/use-upload-recovery";
 import { loadWorkspaceStylesheet } from "../lib/workspace-stylesheet";
 import { BoardwalkUsageAnalytics } from "../components/BoardwalkUsageAnalytics";
 import { useToolbarNavigation } from "../components/ui/useToolbarNavigation";
@@ -290,6 +291,7 @@ function ShellLayoutContents() {
     };
   }, []);
   const { principal, user, userDoc, signOut, getIdToken, navigationShares: injectedShares } = useShell();
+  useUploadRecovery(user.uid, getIdToken);
   const { shares } = useNavigationShares(
     injectedShares,
     Boolean(getIdToken),

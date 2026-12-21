@@ -1,4 +1,5 @@
 import type { MediaAssetSummary } from "./functions";
+import { dropUploadFile, onKeptUploadsChange, releaseKeptUploads, uploadFileKept } from "./upload-file-store";
 
 // Library uploads keep running after the upload form that started them closes, so staff can
 // move to another workspace during a batch (#282). Each form instance is one owner. While a
@@ -6,8 +7,9 @@ import type { MediaAssetSummary } from "./functions";
 // shows the rows of owners whose form has closed.
 //
 // Files routed to Media's upload form live here too, with the form's draft, so leaving Media
-// loses nothing and needs no route guard. Everything stays in memory, so a reload or sign-out
-// still ends it: hasUnsavedUploadWork drives those two warnings.
+// loses nothing and needs no route guard. This store is in memory. A file whose upload started is
+// also kept in the browser (upload-file-store), so a reload brings it back. Sign-out ends both:
+// hasUnsavedUploadWork drives that warning, and uploadWorkLostByReload drives the reload warning.
 
 export type UploadBatchRowStatus = "pending" | "uploading" | "succeeded" | "failed" | "cancelled";
 
@@ -123,6 +125,8 @@ function inFlight(row: UploadBatchRow): boolean {
     (row.status === "pending" && owners.get(row.owner)?.batchRunning === true)
   );
 }
+
+onKeptUploadsChange(emit);
 
 function forgetOwnerIfIdle(owner: string) {
   const state = owners.get(owner);
@@ -254,7 +258,11 @@ export function stopUploadOwner(owner: string) {
 export function clearUploadRow(owner: string, id: string) {
   const before = rows.length;
   rows = rows.filter((row) => row.owner !== owner || row.id !== id || inFlight(row));
-  if (!rows.some((row) => row.owner === owner && row.id === id)) keptUploads.delete(rowKey(owner, id));
+  const kept = keptUploads.get(rowKey(owner, id));
+  if (kept && !rows.some((row) => row.owner === owner && row.id === id)) {
+    keptUploads.delete(rowKey(owner, id));
+    void dropUploadFile(kept.file);
+  }
   forgetOwnerIfIdle(owner);
   if (rows.length !== before) emit();
 }
@@ -512,17 +520,32 @@ export function holdUploadWorkUntil(save: Promise<unknown>) {
   });
 }
 
-export function hasUnsavedUploadWork(): boolean {
+function hasUploadWork(kept: boolean): boolean {
   return (
     pendingSaves > 0 ||
     hasActiveUploads() ||
     videoTransfers.hasUnsavedWork() ||
     dirtyOwners.size > 0 ||
-    keptUploads.size > 0 ||
+    kept ||
     rows.some((row) => row.placement?.state === "failed") ||
     (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null)) ||
     uploadRouter.holdsFiles()
   );
+}
+
+/** Sign-out loses this work. */
+export function hasUnsavedUploadWork(): boolean {
+  return hasUploadWork(keptUploads.size > 0);
+}
+
+/** A reload loses this work. A file kept in the browser comes back after a reload. */
+export function uploadWorkLostByReload(): boolean {
+  return hasUploadWork([...keptUploads.values()].some(({ file }) => !uploadFileKept(file)));
+}
+
+/** A file in the Uploads list that did not upload stays on this computer. */
+export function uploadsKeptOnComputer(): boolean {
+  return [...keptUploads.values()].some(({ file }) => uploadFileKept(file));
 }
 
 let session = 0;
@@ -539,6 +562,7 @@ export function resetUploadBatches() {
   owners.clear();
   dirtyOwners.clear();
   keptUploads.clear();
+  releaseKeptUploads();
   rows = [];
   routedLibrary = null;
   routedFormOpen = false;
