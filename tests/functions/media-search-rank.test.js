@@ -114,6 +114,9 @@ describe("media keyword search", () => {
     expect(quote("rob desk lamp", { name: "Rob", tags: ["desk"], altText: "A lamp on a desk" })).toEqual(
       ["altText", "A [lamp] on a [desk]"]);
     expect(quote("newsroom", { altText: "The news room" })).toEqual(["altText", "The [news room]"]);
+    // A line break never joins two words, so the quote names the field that ranked.
+    expect(quote("newsroom", { altText: "The news\nroom", description: "Our\nnewsroom" })).toEqual(
+      ["description", "Our [newsroom]"]);
     expect(quote("harbor", { categories: ["c1"] }, { c1: "Harbor" })).toEqual(["categories", "[Harbor]"]);
     expect(quote("a1", {})).toEqual(["id", "[a1]"]);
     // A word with no space before the match is cut, and a letter that lowercasing lengthens keeps its place.

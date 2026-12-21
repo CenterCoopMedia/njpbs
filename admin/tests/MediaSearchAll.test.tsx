@@ -151,6 +151,13 @@ describe("MediaSearchAll", () => {
     expect(links().map(([text]) => text)).toEqual(["Ferry image (2)", "Ferry video (2)"]);
   });
 
+  it("sends the whole search text", async () => {
+    const long = `${"harbor ".repeat(26)}ferry`;
+    render(panel({ query: long }));
+    await screen.findByRole("link", { name: "Videos (38)" });
+    expect(mocks.search.mock.calls.map(([, { q }]) => q)).toEqual([long, long]);
+  });
+
   it("lists the fields each source searched, the current tab's too, and nothing without a search", async () => {
     answer({ video: async () => response([], [source("archive-originals", "Archive originals", null)]) });
     const { unmount } = render(panel());

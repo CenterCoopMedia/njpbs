@@ -219,11 +219,7 @@ function mediaSearchMatch(name, terms, fields) {
   const missing = terms.filter((term) => !matchesTerm(nameText, term));
   let best = null;
   for (const [field, values] of missing.length ? fields : []) {
-    const joined = values
-      .filter((value) => typeof value === "string")
-      .join(", ")
-      .replace(/\s+/gu, " ")
-      .trim();
+    const joined = values.filter((value) => typeof value === "string").join(", ");
     const lowered = lower(joined);
     // Lowercasing can lengthen a letter, and the positions below must fit the quoted text.
     const text = lowered.length === joined.length ? joined : lowered;
@@ -231,7 +227,10 @@ function mediaSearchMatch(name, terms, fields) {
     if (matches.length > (best?.matches.length ?? 0)) best = { field, text, matches };
   }
   if (!best) return null;
-  return { field: best.field, excerpt: markedParts(excerptAround(best.text, best.matches[0]), terms) };
+  // One space for each line break or tab keeps the match in its place. The match comes from the
+  // stored text, where a line break never joins two words.
+  const shown = best.text.replace(/\s/gu, " ");
+  return { field: best.field, excerpt: markedParts(excerptAround(shown, best.matches[0]), terms) };
 }
 
 module.exports = { candidateGrams, matchesTerm, mediaSearchMatch, mediaSearchScore, mediaSearchTerms };
