@@ -925,7 +925,8 @@ function MediaInspectorContent({
               />
             </InspectorSection>
           ) : null}
-          {loadDeleteUsage ? (
+          {/* The server refuses this read for accounts that only browse. */}
+          {canEdit && loadDeleteUsage ? (
             <MediaUsageSection
               // A replaced file changes what each row says, so the list is read again.
               key={`usage-${asset.id}-${approvalVersions?.original ?? ""}`}

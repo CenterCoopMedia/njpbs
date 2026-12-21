@@ -132,7 +132,9 @@ it("lists what uses the file and names the earlier file a draft was saved with",
       { title: "Budget story", published: true },
       { title: "Council draft", published: false, earlierFile: "council-old.jpg" },
     ], more: false });
-  render(<MediaInspector {...commonProps} docked loadDeleteUsage={loadDeleteUsage} />);
+  const view = render(<MediaInspector {...commonProps} canEdit={false} docked loadDeleteUsage={loadDeleteUsage} />);
+  expect(screen.queryByRole("button", { name: "Used in" })).toBeNull();
+  view.rerender(<MediaInspector {...commonProps} docked loadDeleteUsage={loadDeleteUsage} />);
   expect(loadDeleteUsage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Used in" }));
   const list = screen.getByRole("region", { name: "Content that uses this image" });
