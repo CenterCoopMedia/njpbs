@@ -363,12 +363,14 @@ message calls. They happen only in Boardwalk's own dialogs.
 
 One install covers all of Boardwalk. The install record holds
 `screenAudience`, the lowest access level that sees the screens (`rbac.ts:20`).
-A plugin page lists each installed plugin. Each staff member hides or orders
-plugin screens with the existing menu preferences
-(`admin/src/lib/navigation-preferences.ts:21-28`, saved by
-`functions/navigation-preferences.js:191-193`). A hidden screen stays reachable by
-address (`navigation-preferences.ts:12`). "Pin" uses the existing `order` list
-(inferred: no separate pin field exists). `install` requires `screenAudience`;
+A plugin page lists each installed plugin. The menu has one entry for each
+plugin whose screens the person can open, after Admin settings until they move
+it (`admin/src/lib/plugin-navigation.ts`). The list comes from the `screens`
+action, which applies the off switch and `screenAudience`; the screen asks again
+when it opens. A browser remembers the last list so the menu does not move on
+the next load. Each staff member hides or orders the entries with the existing
+menu preferences, under the id `plugin:<id>`, and a plugin that is off keeps its
+place. A hidden screen stays reachable by address. `install` requires `screenAudience`;
 the install dialog offers each access level and defaults to Admin, and the
 plugin's detail view shows it as "Screens seen by". `install` also requires
 `authorProvider`, who wrote the plugin's code: `claude`, `openai` or

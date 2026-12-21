@@ -767,6 +767,21 @@ describe("navigation share writes on the Firestore emulator", () => {
     expect((await readUser(ownerCaller.uid)).preferences.navigation).toEqual(cleaned);
   });
 
+  it("saves and keeps the place of plugin screens, and refuses other ids of that shape", async () => {
+    await seedUser(ownerCaller.uid, staffProfile("Profile Name", null));
+    const desk = link("desk");
+    const save = (order, hidden = []) => submitOwned({ action: "save", navigation: { version: 4, order, hidden, custom: [desk] } });
+    const saved = await save(["plugin:prices", "home", "custom:desk"], ["plugin:prices"]);
+    expect(saved.statusCode).toBe(200);
+    expect(saved.body.navigation).toMatchObject({ order: ["plugin:prices", "home", "custom:desk"], hidden: ["plugin:prices"] });
+    // A later share reads the stored record, plugin places included.
+    expect((await submitOwned({ action: "share", itemId: "custom:desk", shared: true })).statusCode).toBe(200);
+    const many = Array.from({ length: 51 }, (_, index) => `plugin:tool-${index}`);
+    for (const order of [["plugin:Prices"], ["plugin:a/b"], ["plugin:"], ["plugin:prices", "plugin:prices"], many])
+      expect((await save(order)).statusCode).toBe(400);
+    expect((await readUser(ownerCaller.uid)).preferences.navigation.order).toEqual(["plugin:prices", "home", "custom:desk"]);
+  });
+
   it("toggles one share from the stored record and does not write navigation", async () => {
     const desk = link("desk");
     desk.label = "Stored desk";

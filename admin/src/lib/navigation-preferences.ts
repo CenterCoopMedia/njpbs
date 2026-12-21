@@ -205,8 +205,8 @@ export function isDefaultArrangement<T extends OrganizableDestination>(
  * The record to store for these rows. The arrangement an account can see is authoritative for the
  * destinations it can see; a destination that is still in the catalog but outside this session's
  * eligible set (a grant this account does not hold right now) keeps its stored place and hidden
- * state, so a temporary role change does not quietly erase an arrangement. An id that has left the
- * catalog entirely is forgotten.
+ * state, so a temporary role change does not quietly erase an arrangement. A plugin that is off or not
+ * loaded keeps them too. An id that has left the catalog entirely is forgotten.
  */
 export function storedFromResolved<T extends OrganizableDestination>(
   rows: ReadonlyArray<ResolvedNavDestination<T>>,
@@ -219,7 +219,7 @@ export function storedFromResolved<T extends OrganizableDestination>(
 
   const storedOrder = stored?.order ?? [];
   for (const id of storedOrder) {
-    if (!known.has(id) || eligible.has(id) || order.includes(id)) continue;
+    if (!(known.has(id) || id.startsWith("plugin:")) || eligible.has(id) || order.includes(id)) continue;
     // Re-place it relative to the stored arrangement it came from, not the live default.
     insertAtDefaultPosition(order, id, storedOrder);
   }

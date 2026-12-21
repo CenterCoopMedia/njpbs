@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Plugin screens open from the menu",
+  "body": "When an admin turns on a plugin that has staff screens, everyone at the access level the admin chose sees it in the menu under Plugins. You can move or hide the entry in your account settings, like any other menu item.",
+  "prs": []
+}

@@ -2,13 +2,14 @@ import { cmsListContent, cmsListPages } from "../lib/functions";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery } from "../lib/content-query";
 import { canBrowseContentPages, canUseContentStudio } from "../lib/access";
 import type { SearchNavigationContent } from "../components/CustomNavigationEditor";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { Icon } from "../components/ui/Icon";
 import { AsyncActionButton, InlineMessage, Panel } from "../components/ui/Primitives";
 import { readControlPresentation, type ControlPresentation } from "../lib/control-presentation";
 import { saveControlPresentation } from "../lib/control-presentation-store";
 import { eligibleNavDestinations } from "../lib/nav-destinations";
+import { PluginMenuContext, pluginNavDestinations } from "../lib/plugin-navigation";
 import {
   readNavigationPreferences,
   type NavigationPreferences as StoredNavigationPreferences,
@@ -87,7 +88,11 @@ export function AccountSettingsRoute() {
   const stored = readControlPresentation(userDoc);
   // The rail arrangement comes from the same live profile document, so a save here reaches the
   // rail on the next listener event without this route holding its own copy of the truth.
-  const eligibleDestinations = useMemo(() => eligibleNavDestinations(principal), [principal]);
+  const pluginMenu = useContext(PluginMenuContext);
+  const eligibleDestinations = useMemo(
+    () => [...eligibleNavDestinations(principal), ...pluginNavDestinations(pluginMenu)],
+    [pluginMenu, principal],
+  );
   const storedNavigation = useMemo(() => readNavigationPreferences(userDoc), [userDoc]);
   const saveNavigation = useCallback(
     async (preferences: StoredNavigationPreferences) => {
