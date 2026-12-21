@@ -3,6 +3,7 @@ import type { CollectionEntry } from "astro:content";
 import NjDecidesPageHeading from "./NjDecidesPageHeading.astro";
 import type { PageTheme } from "../../../packages/content-core/src/content-model";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
+import FirstViewEnd from "./FirstViewEnd.astro";
 import "../styles/branded-masthead.css";
 import "../styles/reading-layout.css";
 
@@ -68,6 +69,7 @@ if (!title || description === undefined) {
       {!fadedHero && <span class="branded-masthead__art" aria-hidden="true"></span>}
     </header>
   )}
+  <FirstViewEnd />
 
   <div class="public-article__body" data-cms-runtime-body={runtimePageId}>
     <slot />

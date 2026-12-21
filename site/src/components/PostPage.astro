@@ -34,6 +34,7 @@ import PostByline from "./PostByline.astro";
 import PostShareControls from "./PostShareControls.astro";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
 import PostLeadPlayer from "./PostLeadPlayer.astro";
+import FirstViewEnd from "./FirstViewEnd.astro";
 import PostImageCaption from "./PostImageCaption.astro";
 import LinkCardDirectory from "./LinkCardDirectory.astro";
 import PostRelatedLinks from "./PostRelatedLinks.astro";
@@ -221,6 +222,7 @@ const sidebarGroups = groupLinkCardDirectories(
     </div>
     <span class="branded-masthead__art" aria-hidden="true"></span>
   </header>
+  <FirstViewEnd />
 
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 
