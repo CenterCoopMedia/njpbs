@@ -4,15 +4,12 @@ import { resolve } from "node:path";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaSearchAll } from "../src/components/media/MediaSearchAll";
-import { HttpError, type MediaAssetSummary } from "../src/lib/functions";
+import { HttpError } from "../src/lib/functions";
+import type { MediaSearchRecord, MediaSearchSource } from "../src/lib/source-media";
 import type { Principal } from "../../packages/content-core/src/rbac";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), search: vi.fn() }));
+const mocks = vi.hoisted(() => ({ search: vi.fn() }));
 
-vi.mock("../src/lib/functions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/lib/functions")>()),
-  cmsListMedia: mocks.list,
-}));
 vi.mock("../src/lib/source-media", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/source-media")>()),
   searchMedia: mocks.search,
@@ -21,18 +18,32 @@ vi.mock("../src/lib/source-media", async (importOriginal) => ({
 const editor: Principal = { id: "editor-1", grants: [{ role: "editor", sections: ["news"], registeredMediaSections: ["news"] }] };
 const staff: Principal = { id: "staff-1", grants: [{ role: "staff" }] };
 
-function asset(id: string, name: string, kind: MediaAssetSummary["kind"]): MediaAssetSummary {
-  return {
-    id, name, kind, originalName: `${id}.bin`, category: "general", categories: ["general"], tags: [],
-    description: null, altText: null, license: null, credit: null, mimeType: kind === "audio" ? "audio/wav" : "image/png",
-    sizeBytes: 10, width: null, height: null, url: `https://media.example.org/${id}.png`,
-    thumbnails: kind === "image" ? [{ url: `https://media.example.org/${id}-thumb.webp`, width: 64, height: 64 }] : undefined,
-    lifecycle: "active", version: 1, etag: "e", createdAt: null, createdBy: null, updatedAt: null, updatedBy: null,
-  };
+type Kind = MediaSearchRecord["kind"];
+
+function hit(id: string, name: string, kind: Kind, sourceId = kind === "video" ? "video-library" : "media-library"): MediaSearchRecord {
+  return { id, name, kind, sourceId, thumbnail: kind === "image" ? `https://media.example.org/${id}-thumb.webp` : null };
 }
 
-function libraryResponse(records: MediaAssetSummary[]) {
-  return { success: true, records, page: 1, paging: "cursor", nextCursor: null };
+function source(id: string, label: string, status: MediaSearchSource["status"] = "searched"): MediaSearchSource {
+  return { id, label, fields: ["name", "tags", "altText"], status };
+}
+
+function response(records: MediaSearchRecord[], sources: MediaSearchSource[] = []) {
+  return { success: true, records, sources, nextCursor: null };
+}
+
+const HITS: Record<string, ReturnType<typeof response>> = {
+  image: response([hit("img-1", "Harbor at dawn", "image"), hit("doc-1", "Harbor map", "document")],
+    [source("media-library", "Images and documents")]),
+  audio: response([hit("take-1", "Harbor narration", "audio")], [source("audio-library", "Audio")]),
+  video: response([hit("vid-1", "Dusk harbor", "video"), hit("vid-2", "Harbor b-roll", "video", "archive-working")],
+    [source("video-library", "Videos")]),
+};
+
+/** Answers each kind from HITS, or from `overrides` where it has the kind. */
+function answer(overrides: Record<string, () => Promise<unknown>> = {}) {
+  mocks.search.mockImplementation(async (_token: string, { kinds }: { kinds: Kind[] }) =>
+    overrides[kinds[0]] ? overrides[kinds[0]]() : HITS[kinds[0]]);
 }
 
 function renderStrip(principal: Principal = editor, query = "harbor") {
@@ -48,18 +59,8 @@ function group(name: string) {
 }
 
 beforeEach(() => {
-  mocks.list.mockReset();
   mocks.search.mockReset();
-  mocks.list.mockImplementation(async (_token: string, body: { kinds: string[] }) => libraryResponse(body.kinds.includes("audio")
-    ? [asset("take-1", "Harbor narration", "audio")]
-    : [asset("img-1", "Harbor at dawn", "image"), asset("doc-1", "Harbor map", "document")]));
-  mocks.search.mockResolvedValue({
-    success: true, nextCursor: null, sources: [],
-    records: [
-      { id: "vid-1", sourceId: "video-library", kind: "video", name: "Dusk harbor" },
-      { id: "vid-2", sourceId: "archive-working", kind: "video", name: "Harbor b-roll" },
-    ],
-  });
+  answer();
 });
 
 describe("MediaSearchAll", () => {
@@ -75,9 +76,11 @@ describe("MediaSearchAll", () => {
       .toHaveAttribute("src", "https://media.example.org/img-1-thumb.webp");
     expect(within(group("Videos")).getAllByRole("listitem")).toHaveLength(2);
 
-    expect(mocks.list).toHaveBeenCalledWith("token", expect.objectContaining({ q: "harbor", kinds: ["image", "document"], pageSize: 5 }), expect.any(AbortSignal));
-    expect(mocks.list).toHaveBeenCalledWith("token", expect.objectContaining({ q: "harbor", kinds: ["audio"], pageSize: 5 }), expect.any(AbortSignal));
-    expect(mocks.search).toHaveBeenCalledWith("token", { q: "harbor", limit: 5 }, expect.any(AbortSignal));
+    expect(mocks.search.mock.calls.map(([token, body]) => [token, body])).toEqual([
+      ["token", { q: "harbor", kinds: ["image", "document"], limit: 5 }],
+      ["token", { q: "harbor", kinds: ["video"], limit: 5 }],
+      ["token", { q: "harbor", kinds: ["audio"], limit: 5 }],
+    ]);
   });
 
   it("puts the kind filter at the full panel width only on phones", () => {
@@ -101,102 +104,89 @@ describe("MediaSearchAll", () => {
     expect(group("Images")).toBeInTheDocument();
   });
 
-  it("shows a plain message for a kind that fails and keeps the others", async () => {
-    mocks.list.mockImplementation(async (_token: string, body: { kinds: string[] }) => {
-      if (body.kinds.includes("audio")) throw new HttpError(500, "Server error");
-      return libraryResponse([asset("img-1", "Harbor at dawn", "image")]);
-    });
+  it("keeps the other kinds when one fails, and tries that kind again", async () => {
+    let fail = true;
+    answer({ audio: async () => { if (fail) throw new HttpError(500, "Server error"); return HITS.audio; } });
     renderStrip();
-    expect(await within(group("Audio")).findByRole("alert")).toHaveTextContent("Audio could not be searched. Try again later.");
+    expect(await within(group("Audio")).findByRole("alert")).toHaveTextContent("Not searched");
     expect(await screen.findByRole("link", { name: /Harbor at dawn/ })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Dusk harbor/ })).toBeInTheDocument();
+    fail = false;
+    mocks.search.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Try again: Audio" }));
+    expect(group("Audio")).toHaveFocus();
+    expect(await screen.findByRole("link", { name: /Harbor narration/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.search).toHaveBeenCalledTimes(1);
   });
 
-  it("hides Videos when no video source is visible and Images without media library access", async () => {
-    mocks.search.mockRejectedValue(new HttpError(403, "You do not have permission to search media."));
+  it("hides a kind the person may not search and Images without media library access", async () => {
+    answer({ video: async () => { throw new HttpError(403, "You do not have permission to search media."); } });
     renderStrip(staff);
     expect(await screen.findByRole("link", { name: /Harbor narration/ })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Videos" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Images" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
-    expect(mocks.list).toHaveBeenCalledTimes(1);
+    expect(mocks.search).toHaveBeenCalledTimes(2);
   });
 
-  it("follows sparse pages until it has hits", async () => {
-    mocks.search.mockImplementation(async (_token: string, body: { cursor?: string }) => body.cursor === "v2"
-      ? { success: true, nextCursor: null, sources: [], records: [{ id: "vid-9", sourceId: "video-library", kind: "video", name: "Harbor ferry" }] }
-      : { success: true, nextCursor: body.cursor ? "v2" : "v1", sources: [], records: [] });
-    mocks.list.mockImplementation(async (_token: string, body: { kinds: string[]; cursor?: string }) => body.cursor
-      ? libraryResponse([asset(`${body.kinds[0]}-late`, `Harbor ${body.kinds[0]}`, body.kinds[0] === "audio" ? "audio" : "image")])
-      : { ...libraryResponse([]), nextCursor: "l1" });
-    renderStrip(editor, "harbor ferry");
-    expect(await screen.findByRole("link", { name: /Harbor ferry/ })).toHaveAttribute("href", "/media/videos?q=harbor+ferry&asset=vid-9");
-    expect(await screen.findByRole("link", { name: /Harbor image/ })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /Harbor audio/ })).toBeInTheDocument();
-    expect(mocks.search.mock.calls.map(([, body]) => body.cursor)).toEqual([undefined, "v1", "v2"]);
-    expect(mocks.list).toHaveBeenCalledWith("token", expect.objectContaining({ kinds: ["audio"], cursor: "l1" }), expect.any(AbortSignal));
-  });
-
-  it("says the search is not complete when the page bound ends it without hits", async () => {
-    mocks.search.mockResolvedValue({ success: true, nextCursor: "more", sources: [], records: [] });
-    renderStrip();
-    expect(await within(group("Videos")).findByText("Not all videos were searched. Add words to narrow the search."))
-      .toBeInTheDocument();
-    expect(within(group("Videos")).queryByText("No videos match.")).not.toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledTimes(5);
-  });
-
-  it("says the search is not complete when the page bound ends it with some hits", async () => {
-    mocks.search.mockImplementation(async (_token: string, body: { cursor?: string }) => ({
-      success: true, nextCursor: "more", sources: [],
-      records: body.cursor ? [] : [{ id: "vid-1", sourceId: "video-library", kind: "video", name: "Harbor ferry" }],
-    }));
-    renderStrip();
-    expect(await within(group("Videos")).findByRole("link", { name: /Harbor ferry/ })).toBeInTheDocument();
-    expect(within(group("Videos")).getByText("Not all videos were searched. Add words to narrow the search.")).toBeInTheDocument();
-    expect(mocks.search).toHaveBeenCalledTimes(5);
-  });
-
-  it("stops following pages when the search changes", async () => {
-    let releaseFirst: (value: unknown) => void = () => {};
-    mocks.search.mockImplementation((_token: string, body: { q: string }) => body.q === "harbor"
-      ? new Promise((resolve) => { releaseFirst = resolve; })
-      : Promise.resolve({ success: true, nextCursor: null, sources: [], records: [] }));
+  it("drops every kind's results of an earlier search", async () => {
+    const release: Record<string, () => void> = {};
+    mocks.search.mockImplementation((_token: string, { q, kinds }: { q: string; kinds: Kind[] }) => q === "harbor"
+      ? new Promise((resolve) => { release[kinds[0]] = () => resolve(HITS[kinds[0]]); })
+      : Promise.resolve(response([])));
     const { rerender } = renderStrip();
-    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(Object.keys(release).sort()).toEqual(["audio", "image", "video"]));
     rerender(
       <MemoryRouter>
         <MediaSearchAll getIdToken={async () => "token"} principal={editor} query="ferry" />
       </MemoryRouter>,
     );
-    expect(await within(group("Videos")).findByText("No videos match.")).toBeInTheDocument();
-    releaseFirst({ success: true, nextCursor: "old", sources: [], records: [] });
+    await within(group("Videos")).findByText("No videos match.");
+    Object.values(release).forEach((resolve) => resolve());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mocks.search.mock.calls.map(([, body]) => body)).toEqual([{ q: "harbor", limit: 5 }, { q: "ferry", limit: 5 }]);
+    expect(screen.queryAllByRole("link")).toEqual([]);
+    for (const [kind, message] of [["Images", "No images or documents match."], ["Videos", "No videos match."], ["Audio", "No audio matches."]]) {
+      expect(within(group(kind)).getByText(message)).toBeInTheDocument();
+    }
   });
 
-  it("shows unavailable video sources next to the hits", async () => {
-    mocks.search.mockResolvedValue({
-      success: true, nextCursor: null,
-      sources: [{ id: "video-library", label: "Videos", fields: ["name"], status: "searched" },
-        { id: "archive-working", label: "Archive", fields: ["name"], status: "unavailable", error: "Could not search this source. Retry this page." }],
-      records: [{ id: "vid-1", sourceId: "video-library", kind: "video", name: "Dusk harbor" }],
-    });
+  it("sends the whole search text", async () => {
+    const long = `${"harbor ".repeat(26)}ferry`;
+    renderStrip(editor, long);
+    await screen.findByRole("link", { name: /Harbor narration/ });
+    expect(mocks.search.mock.calls.map(([, { q }]) => q)).toEqual([long, long, long]);
+  });
+
+  it("names the sources that could not be searched, next to the hits or in place of the empty message", async () => {
+    const failed = [source("video-library", "Videos"), source("archive-originals", "Archive originals", "unavailable"),
+      source("archive-working", "Archive working files", "unavailable")];
+    answer({ video: async () => response([hit("vid-1", "Dusk harbor", "video")], failed) });
     const { unmount } = renderStrip();
     expect(await screen.findByRole("link", { name: /Dusk harbor/ })).toBeInTheDocument();
-    expect(within(group("Videos")).getByText("Some video sources could not be searched. Try again.")).toBeInTheDocument();
+    expect(within(group("Videos")).getByRole("alert"))
+      .toHaveTextContent("2 sources not searched");
     unmount();
-    mocks.search.mockResolvedValue({
-      success: true, nextCursor: null, records: [],
-      sources: [{ id: "video-library", label: "Videos", fields: ["name"], status: "unavailable" }],
-    });
+    answer({ video: async () => response([], failed.slice(0, 2)) });
     renderStrip(editor, "ferry");
-    expect(await within(group("Videos")).findByText("Some video sources could not be searched. Try again.")).toBeInTheDocument();
+    expect(await within(group("Videos")).findByRole("alert")).toHaveTextContent("Archive originals not searched");
     expect(within(group("Videos")).queryByText("No videos match.")).not.toBeInTheDocument();
   });
 
+  it("lists each source and the fields it searched", async () => {
+    answer({ video: async () => response([], [source("archive-originals", "Archive originals", "unavailable")]) });
+    renderStrip();
+    await screen.findByRole("link", { name: /Harbor narration/ });
+    const coverage = screen.getByText("What this search covers").closest("details") as HTMLElement;
+    expect([...coverage.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "Images and documents: name, tags, and alt text",
+      "Archive originals: name, tags, and alt text (could not be searched)",
+      "Audio: name, tags, and alt text",
+    ]);
+  });
+
   it("shows an empty message per kind and renders nothing without a search", async () => {
-    mocks.search.mockResolvedValue({ success: true, records: [], sources: [], nextCursor: null });
+    mocks.search.mockResolvedValue(response([]));
     renderStrip();
     expect(await within(group("Videos")).findByText("No videos match.")).toBeInTheDocument();
     const { container } = renderStrip(editor, "  ");

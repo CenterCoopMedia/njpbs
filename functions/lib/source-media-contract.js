@@ -154,14 +154,14 @@ function parseSourceMediaParent(value, { stored = false } = {}) {
   return parent;
 }
 
-function normalizeSearchPrefix(value) {
+function normalizeSearchPrefix(value, maxLength = MAX_QUERY_LENGTH) {
   if (value === undefined) return "";
   if (typeof value !== "string") {
     throw new SourceMediaValidationError("Search text must be a string");
   }
   const normalized = value.toWellFormed().normalize("NFKC").trim().toLocaleLowerCase("en-US");
-  if (normalized.length > MAX_QUERY_LENGTH) {
-    throw new SourceMediaValidationError(`Search text must be ${MAX_QUERY_LENGTH} characters or fewer`);
+  if (normalized.length > maxLength) {
+    throw new SourceMediaValidationError(`Search text must be ${maxLength} characters or fewer`);
   }
   return normalized;
 }

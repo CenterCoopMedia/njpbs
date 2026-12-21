@@ -44,6 +44,16 @@
   min-width: 0;
 }
 
+/* Always five full rows (MEDIA_SEARCH_ALL_HITS), so results that arrive, however many, do not
+   move the kinds or the grid below. */
+.media-search-all-results {
+  --media-search-all-row: max(var(--cms-control-standard-target), 36px + 2 * var(--cms-space-1));
+  display: grid;
+  align-content: start;
+  gap: var(--cms-space-1);
+  min-height: calc(5 * var(--media-search-all-row) + 4 * 2px);
+}
+
 .media-search-all-note {
   margin: 0;
   color: var(--cms-ink-muted);
@@ -65,7 +75,8 @@
   display: flex;
   align-items: center;
   gap: var(--cms-space-2);
-  min-height: var(--cms-control-standard-target);
+  box-sizing: border-box;
+  min-height: var(--media-search-all-row);
   padding: var(--cms-space-1);
   border-radius: var(--cms-radius-control);
   color: var(--cms-ink);
@@ -118,6 +129,51 @@
   flex: none;
   color: var(--cms-ink-muted);
   font-size: var(--cms-font-xs);
+}
+
+.media-search-all-group:focus-visible {
+  outline: var(--cms-focus-outline);
+}
+
+/* Tall enough for the Try again control, so a source that fails moves nothing. */
+.media-search-all-group-header {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-2);
+  min-height: var(--cms-control-compact-target);
+}
+
+.media-search-all-group-header .media-search-all-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-search-all-coverage {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
+
+.media-search-all-coverage summary {
+  width: fit-content;
+  min-height: var(--cms-control-standard-target);
+  align-content: center;
+  cursor: pointer;
+}
+
+.media-search-all-coverage summary:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: calc(-1 * var(--cms-focus-width));
+}
+
+.media-search-all-coverage ul {
+  display: grid;
+  gap: var(--cms-space-1);
+  margin: 0;
+  padding-inline-start: var(--cms-space-4);
 }
 
 /* Phones put the kind filter on its own row at the full panel width. Wider screens keep it at

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "All media search says what it searched",
+  "body": "When you search the media library, the All media panel now names a source it could not search and offers Try again for that kind only. Open \"What this search covers\" to see each source and the fields it checked. The panel also holds its space while results load, so the list below no longer moves.",
+  "prs": []
+}

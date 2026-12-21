@@ -102,17 +102,17 @@ describe("cross-source media search", () => {
       asset(originals, "archive"), asset(working, "work"), asset(videos, "different-name", "news"),
     ]);
     actor.principal.grants = [{ tier: "viewer" }];
-    const result = await request({ q: "county" });
+    const result = await request({ kinds: ["video"], q: "county" });
     expect(result.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
     expect(result.code).toBe(200);
     expect(result.body).toEqual({
       success: true, nextCursor: null,
-      records: [{ id: "valid", sourceId: videos.id, kind: "video", name: "county meeting" }],
+      records: [{ id: "valid", sourceId: videos.id, kind: "video", name: "county meeting", thumbnail: null }],
       sources: [{ id: videos.id, label: videos.label, fields: ["name", "tags", "description"], status: "searched" }],
     });
     expect(reads).toEqual([{ sourceId: videos.id, limit: undefined, after: undefined }]);
     actor.approvedActive = false;
-    expect(await request({ q: "county" })).toMatchObject({ code: 403, body: { error: expect.any(String) } });
+    expect(await request({ kinds: ["video"], q: "county" })).toMatchObject({ code: 403, body: { error: expect.any(String) } });
     expect(reads).toHaveLength(1);
   });
 
@@ -124,7 +124,7 @@ describe("cross-source media search", () => {
       asset(videos, "new-name", "Harbor at dusk", { updatedAtSort: "2026-10-01T00:00:00.000Z" }),
       asset(videos, "inside", "Harborside"),
     ]);
-    const result = await request({ q: "harbors" });
+    const result = await request({ kinds: ["video"], q: "harbors" });
     expect(result.body.records.map(record => record.id)).toEqual(["inside", "new-name", "old-name", "tagged", "described"]);
   });
 
@@ -133,35 +133,51 @@ describe("cross-source media search", () => {
       asset(videos, "wide", "Ｃｏｕｎｔｙ meeting, harbor"), asset(videos, "other", "County roads"),
     ]);
     for (const q of ["county, harbor.", "county/harbor", "(county)harbor", "county—harbor"]) {
-      expect((await request({ q })).body.records.map(record => record.id)).toEqual(["wide"]);
+      expect((await request({ kinds: ["video"], q })).body.records.map(record => record.id)).toEqual(["wide"]);
     }
   });
 
   it("keeps the first page's order after edits and leaves out a record deleted since", async () => {
     const { request, documents } = fixture([asset(videos, "a"), asset(videos, "b"), asset(videos, "c"), asset(videos, "d")]);
-    const first = await request({ q: "county", limit: 1 });
+    const first = await request({ kinds: ["video"], q: "county", limit: 1 });
     expect(first.body.records.map(record => record.id)).toEqual(["a"]);
     const replace = (id, value) => { documents[documents.findIndex(document => document.id === id)] = value; };
     replace("d", asset(videos, "d", "County county", { updatedAtSort: "2026-12-01T00:00:00.000Z", tags: ["county"] }));
     replace("b", asset(videos, "b", "Harbor"));
     replace("c", asset(videos, "c", "county meeting", { lifecycle: "deleted" }));
-    const second = await request({ q: "county", limit: 3, cursor: first.body.nextCursor });
+    const second = await request({ kinds: ["video"], q: "county", limit: 3, cursor: first.body.nextCursor });
     expect(second.body.records.map(record => record.id)).toEqual(["b", "d"]);
     expect(second.body.nextCursor).toBeNull();
   });
 
   it("stores at most 5,000 ranked ids in one continuation document", async () => {
     const { request, cursors } = fixture(Array.from({ length: 5_002 }, (_, i) => asset(videos, String(i).padStart(5, "0"))));
-    const first = await request({ q: "county", limit: 1 });
+    const first = await request({ kinds: ["video"], q: "county", limit: 1 });
     expect(first.body.nextCursor).toEqual(expect.any(String));
     const [{ after }] = cursors.values();
-    expect([after.ids.length, after.ids[0], after.ids.at(-1)]).toEqual([5_000, "00000", "04999"]);
+    expect([after.ids.length, after.ids[0], after.ids.at(-1)]).toEqual([5_000, "video/00000", "video/04999"]);
+  });
+
+  it("matches every word of a search of up to 200 characters", async () => {
+    const { request } = fixture([asset(videos, "a", "county meeting")]);
+    const long = `${"county ".repeat(27)}`;
+    expect((await request({ kinds: ["video"], q: `${long}meeting` })).body.records).toHaveLength(1);
+    expect((await request({ kinds: ["video"], q: `${long}harbor` })).body.records).toHaveLength(0);
+    expect((await request({ kinds: ["video"], q: `${long}${"meeting ".repeat(3)}` })).code).toBe(400);
+  });
+
+  it("requires a list of known kinds", async () => {
+    const { request, reads } = fixture([asset(videos, "a")]);
+    for (const kinds of [undefined, [], ["video", "plugin"], "video"]) {
+      expect((await request({ q: "county", kinds })).code).toBe(400);
+    }
+    expect(reads).toHaveLength(0);
   });
 
   it("rejects a continuation when the caller, query or authorized source set changes", async () => {
     const { request, actor, reads } = fixture([asset(videos, "a"), asset(originals, "b")]);
-    const first = await request({ q: "county", limit: 1 });
-    const body = { q: "county", limit: 1, cursor: first.body.nextCursor };
+    const first = await request({ kinds: ["video"], q: "county", limit: 1 });
+    const body = { kinds: ["video"], q: "county", limit: 1, cursor: first.body.nextCursor };
     expect((await request({ ...body, q: "different" })).code).toBe(409);
     actor.uid = "editor-2";
     expect((await request(body)).code).toBe(409);
@@ -176,10 +192,10 @@ describe("cross-source media search", () => {
       asset(videos, "dusk", "Dusk harbor"), asset(videos, "tagged", "Ferry crossing", { tags: ["Harbor"] }),
       asset(videos, "described", "Night shot", { description: "Lights over the harbor." }),
     ]);
-    const multi = await request({ q: "fer harbor", limit: 5 });
+    const multi = await request({ kinds: ["video"], q: "fer harbor", limit: 5 });
     expect(multi.body.records.map(record => record.id)).toEqual(["tagged"]);
     expect(multi.body.nextCursor).toBeNull();
-    const none = await request({ q: "!!" });
+    const none = await request({ kinds: ["video"], q: "!!" });
     expect(none.body).toMatchObject({ success: true, records: [], nextCursor: null });
   });
 });

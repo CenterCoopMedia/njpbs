@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
 import type { MediaCollectionItemPage, MediaCollectionPage, MediaCollectionSummary } from "../lib/media-collections";
-import type { SourceMediaAssetSummary } from "../lib/source-media";
+import type { MediaSearchPage, MediaSearchRecord, SourceMediaAssetSummary } from "../lib/source-media";
 import { GALLERY_MEDIA } from "./gallery-media-fixtures";
 
 const GALLERY_MIXED_IMAGE: MediaAssetSummary = {
@@ -228,6 +228,41 @@ const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
 };
 
 const GALLERY_BIN_NOW = Date.parse("2026-12-15T15:00:00.000Z");
+const GALLERY_SEARCH_NAMES = ["at dawn", "ferry terminal", "pilots", "market", "storm wall repair, long view"];
+
+/** Five fixture hits for each kind, and one for audio. The archive source fails until a search is tried again. */
+function galleryMediaSearch(kinds: MediaSearchRecord["kind"][], archiveSearched: boolean): MediaSearchPage {
+  const kind = kinds[0];
+  const [id, label] =
+    kind === "video"
+      ? ["video-library", "Videos"]
+      : kind === "audio"
+        ? ["audio-library", "Audio"]
+        : ["media-library", "Images and documents"];
+  const sources: MediaSearchPage["sources"] = [
+    { id, label, fields: ["name", "tags", "description"], status: "searched" },
+  ];
+  if (kind === "video")
+    sources.push({
+      id: "archive-originals",
+      label: "Archive originals",
+      fields: ["name", "tags", "description"],
+      status: archiveSearched ? "searched" : "unavailable",
+    });
+  return {
+    success: true,
+    records: GALLERY_SEARCH_NAMES.slice(0, kind === "audio" ? 1 : undefined).map((name, index) => ({
+      id: `search-${kind}-${index}`,
+      sourceId: id,
+      kind: kind === "image" && index === 4 ? "document" : kind,
+      name: `Harbor ${name}`,
+      thumbnail: null,
+    })),
+    sources,
+    nextCursor: null,
+  };
+}
+
 function galleryBinDate(daysAgo: number, hour = 0) {
   return new Date(GALLERY_BIN_NOW - daysAgo * 86_400_000 - hour * 3_600_000).toISOString();
 }
@@ -423,6 +458,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
     const binnedMedia = binEmpty ? [] : galleryBinnedMedia();
     const binnedVideos = binEmpty ? [] : galleryBinnedVideos();
     const deletedAudio = new Map<string, { asset: MediaAssetSummary; index: number }>();
+    let archiveSearched = false;
     const fixtureFetch: typeof window.fetch = async (input, init) => {
       const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const url = new URL(rawUrl, window.location.href);
@@ -489,6 +525,13 @@ export function useGalleryMediaTransport(): () => Promise<string> {
               }
             : {}),
         });
+      }
+      if (endpoint === "cmsSearchMedia") {
+        const delay = Number(new URLSearchParams(window.location.search).get("delay"));
+        await new Promise((resolve) => window.setTimeout(resolve, delay));
+        const page = galleryMediaSearch(request.kinds as MediaSearchRecord["kind"][], archiveSearched);
+        if (page.records[0]?.kind === "video") archiveSearched = true;
+        return galleryJsonResponse(page);
       }
       if (endpoint === "cmsListSourceMedia")
         return galleryJsonResponse({
