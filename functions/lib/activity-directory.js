@@ -168,6 +168,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   media_comment_delete: "Staff comment deleted",
   media_comment_resolve: "Comment thread resolved",
   media_comment_reopen: "Comment thread reopened",
+  media_comment_assign: "Comment thread assigned",
   media_comment_export: "Staff comments exported",
   "media.clip.cancel": "Video export cancelled",
   "media.clip.register": "Video clip saved to library",

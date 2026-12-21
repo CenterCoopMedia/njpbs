@@ -10,6 +10,7 @@ const TAB_KINDS = new Set<MediaWorkspaceRoute["kind"]>([
   "voiceovers",
   "submissions",
   "favorites",
+  "comments",
   "collections",
 ]);
 

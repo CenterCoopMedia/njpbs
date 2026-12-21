@@ -658,6 +658,15 @@
       ]
     },
     {
+      "collectionGroup": "items",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "assigneeUid", "order": "ASCENDING" },
+        { "fieldPath": "resolvedAt", "order": "ASCENDING" },
+        { "fieldPath": "assignedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "mediaUsage",
       "queryScope": "COLLECTION_GROUP",
       "fields": [

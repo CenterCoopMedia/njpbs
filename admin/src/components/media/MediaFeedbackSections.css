@@ -85,6 +85,27 @@
   background: var(--cms-surface-soft);
 }
 
+.media-feedback-assign {
+  display: grid;
+  gap: var(--cms-space-2);
+  min-width: 0;
+  padding: var(--cms-space-3);
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-radius: var(--cms-radius-control);
+  font-size: var(--cms-font-sm);
+}
+
+.media-feedback-assign label {
+  font-weight: 700;
+}
+
+/* The line keeps its height, so the staff list arriving never moves the buttons. */
+.media-feedback-assign .media-feedback-status,
+.media-feedback-assign .media-feedback-status:empty {
+  display: block;
+  min-block-size: 1lh;
+}
+
 .media-feedback-time {
   display: grid;
   gap: var(--cms-space-2);

@@ -14,6 +14,7 @@ import {
 import { formatMediaDuration, formatMediaUpdated, formatVideoBytes } from "../lib/media-format";
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -165,6 +166,7 @@ import { subscribeVideoTransfers, videoTransferReceipts, type VideoTransferRecei
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useFavoriteUndo } from "../lib/use-favorite-undo";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
+import { LinkedCommentContext } from "../lib/linked-comment";
 import "./SourceMediaLibrary.css";
 import { canPlayInBrowser, SourceMediaFileChangedError } from "../lib/source-media-read";
 import {
@@ -332,7 +334,8 @@ export function VideoViewerBody({
   sheetEscape,
 }: VideoViewerBodyProps) {
   const [correctionReturnTarget, setCorrectionReturnTarget] = useState<HTMLDivElement | null>(null);
-  const [contextView, setContextView] = useState<VideoContextView>("details");
+  const linkedComment = useContext(LinkedCommentContext);
+  const [contextView, setContextView] = useState<VideoContextView>(linkedComment ? "comments" : "details");
   const workspaceId = useId();
   const contextId = `${workspaceId}-context`;
   const commentsBesidePlayer = useMediaQuery(VIDEO_SIDE_BY_SIDE_QUERY);
@@ -376,6 +379,13 @@ export function VideoViewerBody({
     const name = holder?.dataset.sheet;
     if (holder && workspaceRef.current?.contains(holder) && (name === "clip" || name === "details")) openSheet(name);
   }, [sheetsActive]);
+  // A link to one comment shows it at narrow widths too. The comment takes focus when it loads.
+  const linkedSheetOpened = useRef(false);
+  useEffect(() => {
+    if (!linkedComment || !sheetsActive || linkedSheetOpened.current) return;
+    linkedSheetOpened.current = true;
+    openSheet("details", { focus: false });
+  }, [linkedComment, sheetsActive]);
   // One history entry stands for the whole sheet stack, so Back always closes the top sheet, and
   // widening the window or reordering the stack never leaves an entry without a sheet. Back keeps
   // the entry while a sheet stays open under the one it closed.
@@ -484,6 +494,7 @@ export function VideoViewerBody({
     { backend: "s3", sourceId: asset.sourceId, id: asset.id },
     getIdToken,
     asset.fileVersion,
+    asset.approvalVersions?.original,
   );
   // Markers follow the comment filter, so resolved threads stay off the timeline until shown.
   // Times loaded for another file place nothing until the comments reload.
@@ -1647,6 +1658,7 @@ export function SourceMediaLibrary({
     next.delete("asset");
     next.delete("t");
     next.delete("file");
+    next.delete("comment");
     if (asset) {
       next.set("asset", asset.id);
       if (seconds > 0) next.set("t", String(seconds));

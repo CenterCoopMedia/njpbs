@@ -301,6 +301,7 @@ import {
   useGalleryMediaTransport,
 } from "./gallery-media-transport";
 import { parseMediaWorkspacePath } from "../lib/routes";
+import { AssignedCommentsLibrary } from "../routes/AssignedCommentsLibrary";
 import { SourceMediaLibrary } from "../routes/SourceMediaLibrary";
 import { cmsDeleteMedia, cmsListMedia } from "../lib/functions";
 import { invalidateMediaLists } from "../lib/media-session-cache";
@@ -2026,6 +2027,8 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
         loadFavorites={galleryFavorites}
         loadSources={galleryFavoriteSources}
       />
+    ) : tab === "comments" ? (
+      <AssignedCommentsLibrary getIdToken={getIdToken} />
     ) : tab === "collections" ? (
       <MediaCollectionsGalleryRoute getIdToken={getIdToken} />
     ) : (
@@ -2056,6 +2059,7 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
           tabs={mediaTabs({
             canUseImages: true,
             // Existing media specimens keep their tab strip; the bin specimens add the bin tab.
+            showAssignedComments: tab === "comments",
             canUseRecycleBin: tab === "recycle-bin" || new URLSearchParams(window.location.search).has("binTab"),
             sources: [source],
             counts: { images: 3, voiceovers: 2, favorites: galleryFavoritePage().records.length },

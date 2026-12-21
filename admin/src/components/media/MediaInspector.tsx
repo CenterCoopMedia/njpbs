@@ -227,8 +227,13 @@ function MediaInspectorContent({
   focalDraft,
 }: MediaInspectorProps) {
   const focalChanged = !!focalDraft && !sameStoredFocalPoint(focalDraft.value, asset.focalPoint);
-  const feedback = useMediaFeedback({ backend: "r2", id: asset.id }, getIdToken);
   const approvalVersions = asset.approvalVersions;
+  const feedback = useMediaFeedback(
+    { backend: "r2", id: asset.id },
+    getIdToken,
+    approvalVersions?.original,
+    approvalVersions?.original,
+  );
   const [commentDirty, setCommentDirty] = useState(false);
   const feedbackDirty = feedback.reviewDirty || commentDirty;
   const maySave = canEdit || feedback.enabled;

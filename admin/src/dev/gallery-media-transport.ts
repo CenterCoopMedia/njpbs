@@ -1,3 +1,4 @@
+import type { AssignedMediaComment } from "../lib/media-feedback";
 import { useEffect, useState } from "react";
 import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
@@ -350,6 +351,44 @@ function galleryWavBytes(): Uint8Array {
   return bytes;
 }
 
+const GALLERY_COMMENT_STAFF = [
+  { uid: "gallery-audio", name: "Alex Rivera" },
+  { uid: "producer", name: "Riley Chen" },
+];
+const GALLERY_ASSIGNED_COMMENT = {
+  id: "c".repeat(64),
+  authorUid: "producer",
+  authorName: "Riley Chen",
+  text: "The lower third covers the speaker's name. Use the clean version before this airs.",
+  version: 2,
+  createdAt: "2026-10-04T15:05:00.000Z",
+  updatedAt: "2026-10-04T15:05:00.000Z",
+  canEdit: false,
+  canResolve: true,
+  assignee: GALLERY_COMMENT_STAFF[0],
+  assignedBy: GALLERY_COMMENT_STAFF[1],
+  assignedAt: "2026-10-04T15:10:00.000Z",
+};
+const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
+  {
+    ref: { backend: "s3", sourceId: "archive", id: GALLERY_COLLECTION_VIDEO.id },
+    itemName: GALLERY_COLLECTION_VIDEO.name,
+    itemKind: "video",
+    comment: { ...GALLERY_ASSIGNED_COMMENT, file: { name: "archive-interview.mov", current: true } },
+  },
+  {
+    ref: { backend: "r2", id: GALLERY_COLLECTION_IMAGE.id },
+    itemName: GALLERY_COLLECTION_IMAGE.name,
+    itemKind: "image",
+    comment: {
+      ...GALLERY_ASSIGNED_COMMENT,
+      id: "d".repeat(64),
+      text: "Crop out the sign on the left.",
+      file: { name: "council-meeting-first-version.jpg", current: false },
+    },
+  },
+];
+
 export function useGalleryMediaTransport(): () => Promise<string> {
   const [transport] = useState(() => {
     const originalFetch = window.fetch;
@@ -665,6 +704,10 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return galleryJsonResponse({ success: true, review: current });
       }
       if (endpoint === "cmsListMediaComments") {
+        if (request.assigned === true) {
+          return galleryJsonResponse({ success: true, assigned: GALLERY_ASSIGNED_COMMENTS, nextCursor: null });
+        }
+        if (request.staff === true) return galleryJsonResponse({ success: true, staff: GALLERY_COMMENT_STAFF });
         if (typeof request.export === "string") {
           const comments = commentThreads(commentsFor(request.ref))
             .filter((thread) => threadMatches(thread, request.export as CommentFilter))

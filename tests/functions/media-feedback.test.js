@@ -1416,6 +1416,177 @@ describe("media feedback API", () => {
       expect((await storedComment(created.body.comment.id)).mentions).toEqual(["staff-1", "staff-3", "staff-2"]);
     });
 
+    describe("file versions and assignment", () => {
+      const listAssigned = (currentActor = staffOnly("staff-3"), body = {}, overrides) => invoke(
+        createCmsListMediaCommentsHandler, { schemaVersion: 1, assigned: true, ...body }, currentActor, overrides,
+      );
+      const assign = (comment, assignee, currentActor, overrides = {}, requestId = randomUUID()) => invoke(
+        createCmsMutateMediaCommentHandler,
+        { schemaVersion: 1, ref: SOURCE_REF, requestId, action: "assign", commentId: comment.id,
+          baseVersion: comment.version, assignee },
+        currentActor ?? staffOnly("staff-2"),
+        overrides,
+      );
+      const original = async () =>
+        sourceMedia.sourceMediaApprovalVersions((await db.doc("mediaSourceAssets/video-1").get()).data()).original;
+
+      beforeEach(async () => {
+        await Promise.all([
+          db.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true }),
+          db.doc("users/staff-3").set({ active: true, displayName: "Riley Staff", accessTier: "editor" }),
+          db.doc("users/no-access").set({ active: true, displayName: "Nat Access" }),
+        ]);
+      });
+
+      it("names the file a comment is about and marks it earlier after a replacement", async () => {
+        const originalVersion = await original();
+        const created = await onSource({ action: "create", text: "Fix the title", originalVersion });
+        expect(created.statusCode, JSON.stringify(created.body)).toBe(200);
+        expect(created.body.comment.file).toEqual({ name: "feedback.mp4", current: true });
+        const parentId = created.body.comment.id;
+
+        await db.doc("mediaSourceAssets/video-1").update({ objectVersionId: "version-2", originalName: "second.mp4" });
+        // This person still had the first file open, so the reply belongs to the earlier file.
+        const late = await onSource({ action: "create", text: "Agreed", parentId, originalVersion });
+        expect(late.body.comment.file).toEqual({ name: null, current: false });
+        const fresh = await onSource({ action: "create", text: "Fixed", parentId, originalVersion: await original() });
+        expect(fresh.body.comment.file).toEqual({ name: "second.mp4", current: true });
+        const unstated = await onSource({ action: "create", text: "No file stated" });
+        expect(unstated.body.comment.file).toBeNull();
+
+        const listed = await listSource();
+        expect(listed.body.comments.map((comment) => comment.file)).toEqual([
+          { name: "feedback.mp4", current: false }, { name: null, current: false },
+          { name: "second.mp4", current: true }, null,
+        ]);
+        expect(JSON.stringify(listed.body)).not.toContain(originalVersion);
+        const changed = await onSource({
+          action: "edit", commentId: parentId, baseVersion: 1, text: "Edit", originalVersion,
+        });
+        expect(changed.statusCode).toBe(400);
+      });
+
+      it("names the file of an image comment", async () => {
+        const hash = "b".repeat(64);
+        await db.doc("media_assets/asset-1").update({ contentHash: "a".repeat(64),
+          master: { contentHash: hash, key: `masters/bb/${hash}.jpg`, mimeType: "image/jpeg", retained: true,
+            sizeBytes: 1024, width: 100, height: 100 } });
+        const review = await invoke(createCmsGetMediaReviewHandler,
+          { schemaVersion: 1, ref: ASSET_REF, approvalHistory: {} });
+        const created = await mutateComment({
+          action: "create", text: "Crop it", originalVersion: review.body.versions.original,
+        });
+        expect(created.body.comment.file).toEqual({ name: "feedback.png", current: true });
+      });
+
+      it("puts an assigned thread in the colleague's own list until it is resolved or handed on", async () => {
+        const created = (await onSource({ action: "create", text: "Fix the title" })).body.comment;
+        expect((await listAssigned()).body).toMatchObject({ assigned: [], nextCursor: null });
+
+        const requestId = randomUUID();
+        const first = await assign(created, "staff-3", undefined, {}, requestId);
+        expect(first.statusCode, JSON.stringify(first.body)).toBe(200);
+        expect(first.body.comment).toMatchObject({
+          version: 2,
+          assignee: { uid: "staff-3", name: "Riley Staff" },
+          assignedBy: { uid: "staff-2", name: "Taylor Staff" },
+        });
+        // A repeated request changes nothing, and the same id with another person is refused.
+        expect((await assign(created, "staff-3", undefined, {}, requestId)).body).toEqual(first.body);
+        expect((await assign(created, "staff-1", undefined, {}, requestId)).statusCode).toBe(409);
+        expect((await assign(created, "staff-3")).statusCode).toBe(409);
+        expect((await auditActions()).filter((entry) => entry.action === "media_comment_assign")).toHaveLength(1);
+
+        const mine = await listAssigned();
+        expect(mine.statusCode, JSON.stringify(mine.body)).toBe(200);
+        expect(mine.body.assigned).toHaveLength(1);
+        expect(mine.body.assigned[0]).toMatchObject({
+          ref: SOURCE_REF, itemKind: "video", comment: { id: created.id, text: "Fix the title", canResolve: true },
+        });
+        expect((await listAssigned(staffOnly("staff-2"))).body.assigned).toEqual([]);
+
+        // The assignee can resolve it. Reopening returns it to the list.
+        const thread = { commentId: created.id };
+        const resolved = await onSource({ action: "resolve", ...thread, baseVersion: 2 }, staffOnly("staff-3"));
+        expect(resolved.statusCode, JSON.stringify(resolved.body)).toBe(200);
+        expect((await listAssigned()).body.assigned).toEqual([]);
+        expect((await assign(resolved.body.comment, null)).statusCode).toBe(409);
+        const reopened = await onSource({ action: "reopen", ...thread, baseVersion: 3 });
+        expect((await listAssigned()).body.assigned).toHaveLength(1);
+        const cleared = await assign(reopened.body.comment, null, staffOnly("staff-3"));
+        expect(cleared.body.comment).toMatchObject({ assignee: null, assignedBy: null, assignedAt: null });
+        expect((await listAssigned()).body.assigned).toEqual([]);
+        // Without the assignment, staff-3 has no say over the thread.
+        expect((await assign(cleared.body.comment, "staff-3", staffOnly("staff-3"))).statusCode).toBe(403);
+      });
+
+      it("keeps one assignment when two people assign at the same time", async () => {
+        const created = (await onSource({ action: "create", text: "Fix the title" })).body.comment;
+        await db.doc("users/staff-1").update({ accessTier: "editor" });
+        const results = await Promise.all([assign(created, "staff-3"), assign(created, "staff-1")]);
+        expect(results.map((result) => result.statusCode).sort()).toEqual([200, 409]);
+        expect((await storedComment(created.id)).version).toBe(2);
+      });
+
+      it("refuses an assignee who is not active staff or cannot open the file, and a reply", async () => {
+        const created = (await onSource({ action: "create", text: "Fix the title" })).body.comment;
+        for (const [uid, message] of [["ghost-1", /not active staff/], ["gone-1", /not active staff/]]) {
+          const refused = await assign(created, uid);
+          expect(refused.statusCode).toBe(400);
+          expect(refused.body).toMatchObject({ code: "media_comment_assignee_invalid" });
+          expect(refused.body.error).toMatch(message);
+        }
+        const closed = await assign(created, "no-access", undefined, { authorizeFn: async ({ actor: person }) => {
+          if (person.uid === "no-access") throw new mediaSources.MediaSourceAccessError(403, "Denied");
+        } });
+        expect(closed.body.error).toMatch(/cannot open this file/);
+        const image = (await mutateComment({ action: "create", text: "Crop it" })).body.comment;
+        const onImage = await mutateComment({
+          action: "assign", commentId: image.id, baseVersion: 1, assignee: "no-access",
+        });
+        expect(onImage.body.error).toMatch(/cannot open this file/);
+
+        const reply = await onSource({ action: "create", text: "Reply", parentId: created.id });
+        expect((await assign(reply.body.comment, "staff-3")).statusCode).toBe(400);
+        expect((await onSource({ action: "create", text: "New", assignee: "staff-3" })).statusCode).toBe(400);
+        expect((await auditActions()).filter((entry) => entry.action === "media_comment_assign")).toEqual([]);
+      });
+
+      it("pages the assigned list and leaves out items the reader can no longer open", async () => {
+        const seed = db.batch();
+        for (let index = 1; index <= 70; index++) {
+          // The newest 35 are on an image that no longer exists.
+          const ref = index > 35 ? { backend: "r2", id: "missing-1" } : SOURCE_REF;
+          const at = admin.firestore.Timestamp.fromMillis(1_800_000_000_000 + index);
+          seed.set(contract.mediaComments(db, ref).doc(index.toString(16).padStart(64, "0")), {
+            schemaVersion: 1, ref, canonicalRef: index > 35 ? "r2:missing-1" : "s3:video-library:video-1",
+            authorUid: "staff-2", authorName: "Taylor Staff", text: `Comment ${index}`, version: 1,
+            createFingerprint: "c".repeat(64), createdAt: at, updatedAt: at, parentId: null, mentions: [],
+            resolvedAt: null, resolvedBy: null, replyCount: 0,
+            assigneeUid: "staff-3", assignedBy: "staff-2", assignedAt: at,
+          });
+        }
+        await seed.commit();
+        const texts = [];
+        let cursor;
+        do {
+          const page = await listAssigned(undefined, cursor ? { cursor } : {});
+          expect(page.statusCode, JSON.stringify(page.body)).toBe(200);
+          expect(page.body.assigned.length).toBeGreaterThan(0);
+          texts.push(...page.body.assigned.map((row) => row.comment.text));
+          cursor = page.body.nextCursor;
+        } while (cursor);
+        expect(texts).toEqual(Array.from({ length: 35 }, (_, index) => `Comment ${35 - index}`));
+
+        const denied = { authorizeFn: async () => { throw new mediaSources.MediaSourceAccessError(403, "Denied"); } };
+        expect((await listAssigned(undefined, {}, denied)).body).toMatchObject({ assigned: [], nextCursor: null });
+        expect((await listAssigned(actor("staff-3", [], false))).statusCode).toBe(403);
+        for (const body of [{ assigned: false }, { cursor: "bad" }, { ref: SOURCE_REF }]) {
+          expect((await listAssigned(undefined, body)).statusCode).toBe(400);
+        }
+      });
+    });
+
     it("returns the fields the open, resolved, mine, and mentions-me filters use", async () => {
       const mine = await onSource({ action: "create", text: "Mine", mentions: ["staff-3"] });
       const theirs = await onSource({ action: "create", text: "Theirs" }, staffOnly("staff-3"));

@@ -1,5 +1,11 @@
 import { readLastMediaTab, writeLastMediaTab } from "../lib/media-last-tab";
-import { mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "../lib/media-permalink";
+import {
+  linkedMediaComment,
+  mediaPermalink,
+  parseMediaPermalink,
+  unavailableMediaMessage,
+} from "../lib/media-permalink";
+import { LinkedCommentContext } from "../lib/linked-comment";
 import { downloadMediaAsset, downloadMediaSet, imageDownloadVariant, mediaTileDownload } from "../lib/media-download";
 import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
@@ -1135,6 +1141,7 @@ export function MediaLibrarySurface({
       const next = new URLSearchParams(searchParams);
       next.delete("asset");
       next.delete("t");
+      next.delete("comment");
       viewerInternalNavigation.current = true;
       setSearchParams(next, { replace: true });
       viewerInternalNavigation.current = false;
@@ -1177,6 +1184,7 @@ export function MediaLibrarySurface({
       const next = new URLSearchParams(searchParams);
       next.delete("asset");
       next.delete("t");
+      next.delete("comment");
       viewerInternalNavigation.current = true;
       setSearchParams(next, { replace: true });
       viewerInternalNavigation.current = false;
@@ -2226,6 +2234,7 @@ export function MediaRoute({
     canUseImages: canUseMediaLibrary(principal),
     canReviewSubmissions: canReviewUgcSubmissions(principal),
     canUseRecycleBin: canUseRecycleBin(principal, sources),
+    showAssignedComments: true,
     sources,
     counts: {
       ...tabCounts.sources,
@@ -2244,6 +2253,7 @@ export function MediaRoute({
     mediaRoute.kind !== "images" &&
     mediaRoute.kind !== "voiceovers" &&
     mediaRoute.kind !== "submissions" &&
+    mediaRoute.kind !== "comments" &&
     !videoUploadOnPage &&
     !videoPagePending &&
     !(mediaRoute.kind === "videos" && Boolean(sourceError));
@@ -2299,6 +2309,8 @@ export function MediaRoute({
             />
           ) : mediaRoute.kind === "submissions" ? (
             <DeferredMediaSecondarySurface kind="submissions" />
+          ) : mediaRoute.kind === "comments" ? (
+            <DeferredMediaSecondarySurface key={user.uid} kind="comments" getIdToken={getIdToken} />
           ) : mediaRoute.kind === "favorites" ? (
             <DeferredMediaSecondarySurface
               kind="favorites"
@@ -2370,7 +2382,9 @@ export function MediaRoute({
           <MediaTabs tabs={tabs} currentId={currentMediaTabId(mediaRoute, sources)} />
           {showWorkspaceUpload ? <WorkspaceUploadButton secondary={mediaRoute.kind === "collections"} /> : null}
         </div>
-        {workspaceContent}
+        <LinkedCommentContext.Provider value={linkedMediaComment(new URLSearchParams(location.search))}>
+          {workspaceContent}
+        </LinkedCommentContext.Provider>
       </div>
     </RequireCapability>
   );

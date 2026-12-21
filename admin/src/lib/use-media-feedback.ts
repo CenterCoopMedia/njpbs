@@ -36,7 +36,7 @@ type ReviewState = {
   savedNotice: boolean;
 };
 
-export type CommentAction = "create" | "edit" | "delete" | "resolve" | "reopen";
+export type CommentAction = "create" | "edit" | "delete" | "resolve" | "reopen" | "assign";
 
 type StaffState = { list: MediaCommentPerson[] | null; loading: boolean; error: string };
 
@@ -88,6 +88,8 @@ export function useMediaFeedback(
   getIdToken?: () => Promise<string>,
   /** The open file. The server computes each comment's place for one file, so a new file reloads them. */
   fileVersion?: string | null,
+  /** The open file as its `approvalVersions.original` token, saved with each new comment. */
+  originalVersion?: string | null,
 ) {
   const key = refKey(ref);
   const currentKey = useRef(key);
@@ -121,13 +123,21 @@ export function useMediaFeedback(
     mutation: null,
     mutationError: null,
   });
-  const createOperation = useRef<{ key: string; text: string; time: string; thread: string; requestId: string }>();
-  // A retried resolve or reopen of the same version reuses its request id, so the server replays it.
+  const createOperation = useRef<{
+    key: string;
+    text: string;
+    time: string;
+    thread: string;
+    originalVersion?: string;
+    requestId: string;
+  }>();
+  // A retried resolve, reopen or assignment of the same version reuses its request id, so the server replays it.
   const stateOperation = useRef<{
     key: string;
     action: CommentAction;
     commentId: string;
     baseVersion: number;
+    assignee?: string | null;
     requestId: string;
   }>();
   // Resolved threads stay hidden until a reader picks another filter.
@@ -443,6 +453,7 @@ export function useMediaFeedback(
       time?: MediaCommentTimeInput;
       parentId?: string;
       mentions?: string[];
+      assignee?: string | null;
     },
   ): Promise<string | boolean> {
     if (!enabled || !getIdToken || visibleComments.mutation) return false;
@@ -462,17 +473,25 @@ export function useMediaFeedback(
           createOperation.current.time === time &&
           createOperation.current.thread === thread
           ? createOperation.current
-          : { key, text: text!, time, thread, requestId: requestId() }
+          : { key, text: text!, time, thread, originalVersion: originalVersion ?? undefined, requestId: requestId() }
         : undefined;
     if (create) createOperation.current = create;
     const stateChange =
-      action === "resolve" || action === "reopen"
+      action === "resolve" || action === "reopen" || action === "assign"
         ? stateOperation.current?.key === key &&
           stateOperation.current.action === action &&
           stateOperation.current.commentId === comment!.id &&
-          stateOperation.current.baseVersion === comment!.version
+          stateOperation.current.baseVersion === comment!.version &&
+          stateOperation.current.assignee === options.assignee
           ? stateOperation.current
-          : { key, action, commentId: comment!.id, baseVersion: comment!.version, requestId: requestId() }
+          : {
+              key,
+              action,
+              commentId: comment!.id,
+              baseVersion: comment!.version,
+              assignee: options.assignee,
+              requestId: requestId(),
+            }
         : undefined;
     if (stateChange) stateOperation.current = stateChange;
     const reloadIfOverlapped = watchCommentLoads();
@@ -501,6 +520,7 @@ export function useMediaFeedback(
               text: text!,
               ...(options.time ? { time: options.time } : {}),
               ...(options.parentId ? { parentId: options.parentId } : {}),
+              ...(create!.originalVersion ? { originalVersion: create!.originalVersion } : {}),
               ...mentions,
             } as const)
           : action === "edit"
@@ -513,13 +533,22 @@ export function useMediaFeedback(
                 text: text!,
                 ...(options.mentions ? { mentions: options.mentions } : {}),
               } as const)
-            : ({
-                ref,
-                action,
-                requestId: stateChange?.requestId ?? requestId(),
-                commentId: comment!.id,
-                baseVersion: comment!.version,
-              } as const);
+            : action === "assign"
+              ? ({
+                  ref,
+                  action,
+                  requestId: stateChange!.requestId,
+                  commentId: comment!.id,
+                  baseVersion: comment!.version,
+                  assignee: options.assignee ?? null,
+                } as const)
+              : ({
+                  ref,
+                  action,
+                  requestId: stateChange?.requestId ?? requestId(),
+                  commentId: comment!.id,
+                  baseVersion: comment!.version,
+                } as const);
       const result = await mutateMediaComment(token, input);
       if (currentKey.current !== key) return false;
       if (action === "create" && !result.comment) {
@@ -564,7 +593,7 @@ export function useMediaFeedback(
                     error,
                     action === "delete"
                       ? "The comment could not be deleted."
-                      : action === "resolve" || action === "reopen"
+                      : stateChange
                         ? "The thread could not be changed."
                         : "The comment could not be saved.",
                   ),
@@ -626,6 +655,9 @@ export function useMediaFeedback(
     deleteComment: (commentId: string) => runCommentMutation("delete", { commentId }),
     resolveComment: (commentId: string) => runCommentMutation("resolve", { commentId }),
     reopenComment: (commentId: string) => runCommentMutation("reopen", { commentId }),
+    /** Null leaves the thread with no assignee. */
+    assignComment: (commentId: string, assignee: string | null) =>
+      runCommentMutation("assign", { commentId, assignee }),
     commentFilter,
     setCommentFilter,
     staff,

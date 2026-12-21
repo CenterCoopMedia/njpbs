@@ -228,5 +228,6 @@ module.exports = {
   MEDIA_ASSET_UNAVAILABLE_MESSAGE,
   MediaAssetUnavailableError,
   assertMediaAssetAvailable,
+  isMediaSourceDenial,
   resolveMediaAssets,
 };

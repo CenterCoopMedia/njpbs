@@ -1,7 +1,18 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { InspectorSection } from "../ui/Inspector";
 import { AsyncActionButton, Button, InlineMessage, Select, Textarea } from "../ui/Primitives";
+import { LinkedCommentContext } from "../../lib/linked-comment";
 import type { MediaComment, MediaCommentPerson } from "../../lib/media-feedback";
 import {
   commentTimeLabel,
@@ -21,19 +32,10 @@ import {
   type CommentThread,
 } from "../../lib/media-comment-threads";
 import type { MediaFeedback } from "../../lib/use-media-feedback";
+import { CommentAssignee, CommentAssignmentForm } from "./CommentAssignment";
+import { commentFileLabel, commentTime } from "../../lib/media-comment-labels";
 import { MentionTextarea } from "./MentionTextarea";
 import "./MediaFeedbackSections.css";
-
-const COMMENT_TIME = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "America/New_York",
-});
-
-function commentTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Time unavailable" : `${COMMENT_TIME.format(date)} ET`;
-}
 
 function CommentMeta({ comment }: { comment: MediaComment }) {
   const edited = comment.updatedAt !== comment.createdAt;
@@ -62,6 +64,13 @@ function ResolvedState({ comment }: { comment: MediaComment }) {
       ) : null}
     </p>
   );
+}
+
+/** The file a comment is about. A reply names its file only when it differs from the thread's file. */
+function CommentFile({ comment, thread }: { comment: MediaComment; thread: MediaComment | null }) {
+  if (thread && (!comment.file || comment.file.current === thread.file?.current)) return null;
+  const label = commentFileLabel(comment);
+  return label ? <p className="media-feedback-comment-meta">{label}</p> : null;
 }
 
 function Mentions({ comment }: { comment: MediaComment }) {
@@ -158,6 +167,9 @@ function CommentTime({ comment, timing }: { comment: MediaComment; timing?: Comm
   if (!comment.time) return null;
   const label = commentTimeLabel(comment.time);
   if (timing?.timesPending) return <p className="media-feedback-comment-meta">{label}</p>;
+  if (!comment.time.currentVersion && comment.file) {
+    return <p className="media-feedback-comment-meta">{label}</p>;
+  }
   if (!comment.time.currentVersion) {
     return <p className="media-feedback-comment-meta">{label} · Made on an earlier version of this file.</p>;
   }
@@ -215,6 +227,7 @@ function addPick(list: MediaCommentPerson[], person: MediaCommentPerson): MediaC
 type FocusRequest =
   | { kind: "comment"; id: string }
   | { kind: "thread-state"; id: string; index: number }
+  | { kind: "assign"; id: string }
   | { kind: "created"; id: string; filterLabel: string };
 
 export function MediaFeedbackSections({
@@ -253,6 +266,9 @@ export function MediaFeedbackSections({
   const [replyingId, setReplyingId] = useState<string>();
   const [replyDraft, setReplyDraft] = useState("");
   const [replyMentions, setReplyMentions] = useState<MediaCommentPerson[]>([]);
+  const [assigningId, setAssigningId] = useState<string>();
+  const linkedComment = useContext(LinkedCommentContext);
+  const linkedCommentShown = useRef(false);
   const [threadNotice, setThreadNotice] = useState("");
   const [focusRequest, setFocusRequest] = useState<FocusRequest>();
   const deleteConfirmation = useRef<HTMLDivElement>(null);
@@ -366,6 +382,10 @@ export function MediaFeedbackSections({
       item?.focus();
       return;
     }
+    if (focusRequest.kind === "assign") {
+      item?.querySelector<HTMLButtonElement>("button[data-comment-assign]")?.focus();
+      return;
+    }
     const stateButton = item?.querySelector<HTMLButtonElement>(
       ":scope > .media-feedback-actions button[data-thread-state]",
     );
@@ -379,7 +399,39 @@ export function MediaFeedbackSections({
     else document.getElementById(filterId)?.focus();
   }, [filterId, focusRequest]);
 
+  // A link to one comment loads pages until it finds it, shows it past the filter, and focuses it.
+  const { nextCursor, loadingMore, moreError, ready: commentsReady } = feedback.comments;
+  const linkedLoaded = Boolean(linkedComment && threads.some((thread) => thread.comment.id === linkedComment));
+  const linkedListed = shownThreads.some((thread) => thread.comment.id === linkedComment);
+  useEffect(() => {
+    if (!linkedComment || linkedCommentShown.current || !commentsReady || loadingMore || moreError) return;
+    if (!linkedLoaded) {
+      if (nextCursor) {
+        void feedback.loadMoreComments();
+        return;
+      }
+      linkedCommentShown.current = true;
+      setThreadNotice("The comment in this link is no longer here.");
+      return;
+    }
+    if (!linkedListed) {
+      feedback.setCommentFilter("all");
+      return;
+    }
+    linkedCommentShown.current = true;
+    const item = document.getElementById(`media-comment-${linkedComment}`);
+    item?.scrollIntoView?.({ block: "nearest" });
+    item?.focus({ preventScroll: true });
+  }, [linkedComment, commentsReady, loadingMore, moreError, nextCursor, linkedLoaded, linkedListed]);
+
   if (!feedback.enabled) return null;
+
+  async function assign(thread: CommentThread, person: MediaCommentPerson | null) {
+    if (!(await feedback.assignComment(thread.comment.id, person?.uid ?? null))) return;
+    setAssigningId(undefined);
+    setThreadNotice(person ? `Thread assigned to ${person.name}.` : "The thread has no assignee now.");
+    setFocusRequest({ kind: "assign", id: thread.comment.id });
+  }
 
   async function addComment() {
     const time = timing?.draft ? draftCommentInput(timing.draft, timing.rate, timing.fileVersion) : undefined;
@@ -459,7 +511,12 @@ export function MediaFeedbackSections({
     </InlineMessage>
   ) : null;
 
-  function renderComment(comment: MediaComment, thread: CommentThread | null, index: number) {
+  function renderComment(
+    comment: MediaComment,
+    thread: CommentThread | null,
+    index: number,
+    parent: MediaComment | null = null,
+  ) {
     const editing = editingId === comment.id;
     const confirmingDelete = deletingId === comment.id;
     const mutationError =
@@ -475,6 +532,8 @@ export function MediaFeedbackSections({
       <>
         <CommentMeta comment={comment} />
         {thread ? <CommentTime comment={comment} timing={timing} /> : null}
+        <CommentFile comment={comment} thread={parent} />
+        {thread ? <CommentAssignee comment={comment} /> : null}
         {thread ? <ResolvedState comment={comment} /> : null}
         {editing ? (
           <>
@@ -562,6 +621,19 @@ export function MediaFeedbackSections({
                 onClick={() => void changeThreadState(thread, index)}
               />
             ) : null}
+            {thread && comment.canResolve && comment.assignee !== undefined && !isResolved(comment) ? (
+              <Button
+                data-comment-assign
+                aria-expanded={assigningId === comment.id}
+                disabled={pending || locked}
+                onClick={() => {
+                  setAssigningId(assigningId === comment.id ? undefined : comment.id);
+                  feedback.clearCommentError();
+                }}
+              >
+                {comment.assignee ? "Change assignee" : "Assign"}
+              </Button>
+            ) : null}
             {comment.canEdit ? (
               <>
                 <Button
@@ -596,6 +668,23 @@ export function MediaFeedbackSections({
               </>
             ) : null}
           </div>
+        ) : null}
+        {thread && assigningId === comment.id && !editing && !isResolved(comment) ? (
+          <CommentAssignmentForm
+            comment={comment}
+            staff={feedback.staff}
+            onNeedStaff={needStaff}
+            disabled={pending || locked}
+            pending={
+              feedback.comments.mutation?.action === "assign" && feedback.comments.mutation.commentId === comment.id
+            }
+            onSave={(person) => void assign(thread, person)}
+            onCancel={() => {
+              setAssigningId(undefined);
+              feedback.clearCommentError();
+              setFocusRequest({ kind: "assign", id: comment.id });
+            }}
+          />
         ) : null}
         {confirmingDelete ? (
           <div
@@ -643,9 +732,11 @@ export function MediaFeedbackSections({
             title={
               mutationError.action === "delete"
                 ? "Comment was not deleted"
-                : mutationError.action === "resolve" || mutationError.action === "reopen"
-                  ? "Thread was not changed"
-                  : "Comment was not saved"
+                : mutationError.action === "assign"
+                  ? "Thread was not assigned"
+                  : mutationError.action === "resolve" || mutationError.action === "reopen"
+                    ? "Thread was not changed"
+                    : "Comment was not saved"
             }
           >
             <span>{mutationError.message}</span>
@@ -750,8 +841,15 @@ export function MediaFeedbackSections({
       id="staff-comments"
       title="Staff comments"
       defaultOpen={openSection}
-      openRequest={(timing?.composerRequest ?? 0) + (timing?.navigationRequest ?? 0)}
-      onOpenRequestHandled={context ? honorContextRequest : () => document.getElementById(composerId)?.focus()}
+      openRequest={(timing?.composerRequest ?? 0) + (timing?.navigationRequest ?? 0) + (linkedComment ? 1 : 0)}
+      onOpenRequestHandled={
+        context
+          ? honorContextRequest
+          : () => {
+              // A linked comment takes focus itself once it loads.
+              if (timing?.composerRequest || timing?.navigationRequest) document.getElementById(composerId)?.focus();
+            }
+      }
     >
       <p className="media-feedback-help">Visible to staff with access.</p>
       {feedback.comments.loading ? (
@@ -841,7 +939,7 @@ export function MediaFeedbackSections({
                             id={`media-comment-${reply.id}`}
                             tabIndex={-1}
                           >
-                            {renderComment(reply, null, index)}
+                            {renderComment(reply, null, index, comment)}
                           </li>
                         ))}
                       </ol>

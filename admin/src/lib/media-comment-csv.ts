@@ -37,11 +37,14 @@ export function mediaCommentsCsv(comments: readonly MediaComment[]): string {
       "Drawing",
       "Comment ID",
       "Parent ID",
+      "File name",
+      "Assigned to",
     ],
   ];
   for (const thread of commentThreads(comments)) {
     for (const comment of [thread.comment, ...thread.replies]) {
       const time = thread.comment.time;
+      const file = comment.file;
       rows.push([
         ...point(time, false),
         ...point(time, true),
@@ -50,10 +53,12 @@ export function mediaCommentsCsv(comments: readonly MediaComment[]): string {
         isResolved(thread.comment) ? "Resolved" : "Open",
         comment === thread.comment ? thread.replies.length : 0,
         comment.version,
-        time ? (time.currentVersion ? "Current" : "Earlier") : "",
+        file ? (file.current ? "Current" : "Earlier") : time ? (time.currentVersion ? "Current" : "Earlier") : "",
         "No",
         comment.id,
         comment.parentId ?? "",
+        file?.name ?? "",
+        thread.comment.assignee?.name ?? "",
       ]);
     }
   }

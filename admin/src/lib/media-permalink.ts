@@ -21,6 +21,14 @@ export function parseMediaPermalink(search: URLSearchParams): { assetId?: string
   return { assetId, seconds: raw === null ? 0 : Number(raw) };
 }
 
+const commentIdPattern = /^[0-9a-f]{64}$/;
+
+/** The comment an item link points at, or null. */
+export function linkedMediaComment(search: URLSearchParams): string | null {
+  const id = search.get("comment");
+  return id && commentIdPattern.test(id) ? id : null;
+}
+
 export function mediaPermalink(pathname: string, assetId?: string, seconds = 0): string {
   const params = new URLSearchParams();
   if (assetId) {
@@ -29,6 +37,12 @@ export function mediaPermalink(pathname: string, assetId?: string, seconds = 0):
     if (Number.isFinite(seconds) && seconds > 0 && seconds <= Number.MAX_SAFE_INTEGER) params.set("t", String(seconds));
   }
   return pathname + (params.size ? `?${params}` : "");
+}
+
+/** Opens an item at one of its comments. */
+export function mediaCommentLink(pathname: string, assetId: string, commentId: string): string {
+  if (!commentIdPattern.test(commentId)) throw new Error("Invalid comment identifier");
+  return `${mediaPermalink(pathname, assetId)}&comment=${commentId}`;
 }
 
 export function boundedMediaTime(seconds: number, duration: number): { seconds: number; message?: string } {
