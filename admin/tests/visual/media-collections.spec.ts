@@ -28,7 +28,7 @@ async function servePickerCollections(page: Page) {
     const { scope } = route.request().postDataJSON();
     await route.fulfill({ json: {
       success: true, nextCursor: null, hasMore: false,
-      collections: [scope === "private" ? privateDestination : sharedDestination],
+      collections: scope === "shared" ? [] : [scope === "private" ? privateDestination : sharedDestination],
     } });
   });
   await page.route("**/cmsSetMediaCollectionItems", async route => {
@@ -141,6 +141,31 @@ for (const width of [1280, 390]) {
     await expect(path.getByRole("button", { name: "New reporting package" })).toBeVisible();
     await expect(path.getByRole("button", { name: "Statehouse reporting package" })).toHaveCount(0);
     await expectNoPageOverflow(page);
+  });
+
+  test(`Keyboard shares a collection, changes access and removes it at ${width}px`, async ({ page }) => {
+    await openCollectionSpecimen(page, "media-collection-share", width);
+    const trigger = page.getByRole("button", { name: "Share", exact: true });
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Share Statehouse reporting package" });
+    const people = dialog.getByRole("heading", { name: "People with access" });
+    await expect(people).toBeVisible();
+    await dialog.getByLabel("Staff member").selectOption({ label: "Riley Chen" });
+    const list = dialog.getByRole("list");
+    const top = async () => (await list.boundingBox())?.y;
+    const place = await top();
+    await dialog.getByRole("button", { name: "Share", exact: true }).press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText("Riley Chen can view.");
+    await dialog.getByLabel("Access for Riley Chen").selectOption({ label: "Can organize" });
+    await expect(dialog.getByRole("status")).toHaveText("Riley Chen can view and organize.");
+    expect(await top()).toBe(place);
+    await expectNoPageOverflow(page);
+    await dialog.getByRole("button", { name: "Remove Riley Chen" }).press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText("Riley Chen no longer has access.");
+    await expect(people).toBeFocused();
+    await dialog.getByRole("button", { name: "Done", exact: true }).press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 
   test(`Collections detail keeps mixed controls and viewer bodies at ${width}px`, async ({ page }) => {

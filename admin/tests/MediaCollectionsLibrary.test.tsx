@@ -11,13 +11,16 @@ import { resolveCollectionAssetOverrides } from "../src/routes/MediaCollectionIt
 import type { MediaAssetSummary } from "../src/lib/functions";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 import { listMediaSources } from "../src/lib/source-media";
-import type { MediaCollectionItemPage, MediaCollectionScope, MediaCollectionSummary } from "../src/lib/media-collections";
+import type {
+  MediaCollectionItemPage, MediaCollectionListScope, MediaCollectionScope, MediaCollectionSummary,
+} from "../src/lib/media-collections";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   listItems: vi.fn(),
   openSubclip: vi.fn(),
   mutate: vi.fn(),
+  readSharing: vi.fn(),
   setItems: vi.fn(),
   loadPins: vi.fn(),
   savePins: vi.fn(),
@@ -42,6 +45,7 @@ vi.mock("../src/lib/media-collections", async importOriginal => ({
   listMediaCollections: (...args: unknown[]) => mocks.list(...args),
   listMediaCollectionItems: (...args: unknown[]) => mocks.listItems(...args),
   openMediaCollectionSubclip: (...args: unknown[]) => mocks.openSubclip(...args),
+  readMediaCollectionSharing: (...args: unknown[]) => mocks.readSharing(...args),
   mutateMediaCollection: (...args: unknown[]) => mocks.mutate(...args),
   setMediaCollectionItems: (...args: unknown[]) => mocks.setItems(...args),
 }));
@@ -151,9 +155,9 @@ async function openArchive() {
 beforeEach(() => {
   vi.resetAllMocks();
   setViewport(1280);
-  mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionScope }) => ({
+  mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope }) => ({
     success: true,
-    collections: [summary(query.scope)],
+    collections: query.scope === "shared" ? [] : [summary(query.scope)],
     nextCursor: null,
     hasMore: false,
   }));
@@ -561,7 +565,8 @@ describe("MediaCollectionsLibrary", () => {
   it("opens a pinned collection ahead of its regular page and shows it only once when that page loads", async () => {
     const laterPin = { ...summary("all_staff"), id: "c".repeat(64), name: "Weekend package" };
     mocks.loadPins.mockResolvedValue({ version: 1, ids: [laterPin.id] });
-    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionScope; cursor?: string; pinnedIds?: string[] }) => {
+    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope; cursor?: string; pinnedIds?: string[] }) => {
+      if (query.scope === "shared") return { collections: [], nextCursor: null };
       if (query.cursor) return { collections: [laterPin], nextCursor: null };
       return {
         collections: [summary(query.scope)],
@@ -576,8 +581,8 @@ describe("MediaCollectionsLibrary", () => {
     fireEvent.click(openPin);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/media/collections/${laterPin.id}`));
     fireEvent.click(screen.getByRole("button", { name: "All collections" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Load more shared collections" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Load more shared collections" })).toBeNull());
+    fireEvent.click(await screen.findByRole("button", { name: "Load more all-staff collections" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Load more all-staff collections" })).toBeNull());
     expect(screen.getAllByRole("button", { name: /^Weekend package/ })).toHaveLength(1);
   });
 
@@ -611,7 +616,8 @@ describe("MediaCollectionsLibrary", () => {
   it("releases a stale load-more state when the list filter changes", async () => {
     let releaseStalePage!: (value: unknown) => void;
     const stalePage = new Promise(resolve => { releaseStalePage = resolve; });
-    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionScope; lifecycle: string; cursor?: string }) => {
+    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope; lifecycle: string; cursor?: string }) => {
+      if (query.scope === "shared") return { success: true, collections: [], nextCursor: null, hasMore: false };
       if (query.cursor === "active-private-page-2") return stalePage;
       return {
         success: true,
@@ -642,13 +648,13 @@ describe("MediaCollectionsLibrary", () => {
   it("filters the loaded scopes without a new list request", async () => {
     renderLibrary();
     expect(await screen.findAllByRole("button", { name: /Pin Election package/ })).toHaveLength(2);
-    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(mocks.list).toHaveBeenCalledTimes(3);
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Filter" })).getByRole("button", { name: "Scope" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Private" }));
     expect(screen.getAllByRole("button", { name: /Pin Election package/ })).toHaveLength(1);
     expect(screen.getByText("on this page")).toBeInTheDocument();
-    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(mocks.list).toHaveBeenCalledTimes(3);
   });
 
   it("loads a personal collection view into the canonical URL", async () => {
@@ -684,7 +690,7 @@ describe("MediaCollectionsLibrary", () => {
       mutation.type === "add" ? [savedView, mutation.view] : [savedView]);
     const { router } = renderLibrary("/media/collections", true, `collections-count-${width}`);
     await screen.findAllByRole("button", { name: /Pin Election package/ });
-    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(mocks.list).toHaveBeenCalledTimes(3);
     expect(mocks.loadViews).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
@@ -708,7 +714,7 @@ describe("MediaCollectionsLibrary", () => {
       .findByRole("button", { name: "Archived shared" }));
     await waitFor(() => expect(router.state.location.search)
       .toBe(`?show=archived&scope=all_staff&view=archived-shared-${width}`));
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(6));
 
     expect(mocks.loadViews).toHaveBeenCalledOnce();
     expect(mocks.mutateViews).toHaveBeenCalledOnce();
@@ -765,8 +771,8 @@ describe("MediaCollectionsLibrary", () => {
   });
 
   it("clears a scope filter when only that scope is empty", async () => {
-    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionScope }) => ({
-      success: true, collections: query.scope === "private" ? [] : [summary("all_staff")],
+    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope }) => ({
+      success: true, collections: query.scope === "all_staff" ? [summary("all_staff")] : [],
       nextCursor: null, hasMore: false,
     }));
     renderLibrary("/media/collections?scope=private");
@@ -775,7 +781,7 @@ describe("MediaCollectionsLibrary", () => {
     expect(screen.queryByText("Create a private collection or one shared with all active staff.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear scope" }));
     expect(await screen.findByRole("button", { name: /Election packageAll staff/ })).toBeVisible();
-    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(mocks.list).toHaveBeenCalledTimes(3);
   });
 
   it("returns from detail to the same list filters", async () => {
@@ -1032,16 +1038,18 @@ describe("uploads that finish while the collection is open", () => {
     /** Answers each level by parent id: null is the top level. */
     function serveLevels(levels: Record<string, MediaCollectionSummary[]>) {
       mocks.list.mockImplementation(async (_token: string, query: { scope?: string; parentId?: string | null }) =>
-        listPage(query.scope === "private" ? [] : (levels[String(query.parentId)] ?? [])));
+        listPage(query.scope === "private" || query.scope === "shared" ? [] : (levels[String(query.parentId)] ?? [])));
     }
 
     it("lists the top level when active and every level when archived", async () => {
       renderLibrary();
       await screen.findAllByRole("button", { name: /^Election package/ });
-      expect(mocks.list.mock.calls.map(([, query]) => query.parentId)).toEqual([null, null]);
+      // A shared collection can be at any level of its owner's tree, so that list has no level.
+      expect(mocks.list.mock.calls.map(([, query]) => [query.scope, query.parentId]))
+        .toEqual(expect.arrayContaining([["private", null], ["shared", undefined], ["all_staff", null]]));
       mocks.list.mockClear();
       renderLibrary("/media/collections?show=archived");
-      await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
       for (const [, query] of mocks.list.mock.calls) expect(query).not.toHaveProperty("parentId");
     });
 
@@ -1335,5 +1343,156 @@ describe("uploads that finish while the collection is open", () => {
       expect(screen.queryByRole("button", { name: "New collection inside" })).toBeNull();
       expect(screen.getByRole("button", { name: "Move" })).toBeVisible();
     });
+  });
+});
+
+describe("shared collections", () => {
+  const grant = (uid: string, name: string | null, permission: string, active = true) => ({ uid, name, permission, active });
+  const staff = [{ uid: "staff-b", name: "Jordan Avery" }, { uid: "staff-c", name: "Riley Chen" }];
+  const fromSam = (overrides: Partial<MediaCollectionSummary> = {}): MediaCollectionSummary => ({
+    ...summary("private"), id: "e".repeat(64), name: "Pinelands fire", access: "view", canEdit: false,
+    shared: true, ownerName: "Sam Ortiz", itemCount: undefined, ...overrides,
+  });
+  const listPage = (collections: MediaCollectionSummary[], nextCursor: string | null = null) =>
+    ({ success: true, collections, nextCursor, hasMore: nextCursor !== null });
+  const owned = (version = 1, shared?: true): MediaCollectionSummary =>
+    ({ ...summary("private", version), access: "manage_sharing", ...(shared ? { shared } : {}) });
+  const saved = (version: number, sharing: ReturnType<typeof grant>[]) =>
+    ({ success: true, changed: true, replayed: false, collection: owned(version, sharing.length ? true : undefined), sharing });
+
+  async function openShare(collection = owned(), sharing: ReturnType<typeof grant>[] = []) {
+    mocks.list.mockResolvedValue(listPage([]));
+    mocks.listItems.mockResolvedValue({ ...detail(), collection });
+    mocks.readSharing.mockResolvedValue({ success: true, version: collection.version, ownerName: "Sam Ortiz", sharing, staff });
+    const view = renderLibrary(`/media/collections/${collection.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+    const dialog = await screen.findByRole("dialog", { name: `Share ${collection.name}` });
+    await within(dialog).findByRole("heading", { name: "People with access" });
+    return { ...view, dialog };
+  }
+
+  it("lists what colleagues shared with the owner's name, and filters to it", async () => {
+    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope }) =>
+      listPage(query.scope === "shared" ? [fromSam()] : [summary(query.scope)]));
+    renderLibrary();
+    expect(await screen.findByRole("button", { name: /^Pinelands fire.*Shared by Sam Ortiz/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Filter" })).getByRole("button", { name: "Scope" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Private" }));
+    expect(screen.queryByRole("button", { name: /^Pinelands fire/ })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Shared with me" }));
+    expect(screen.getByRole("button", { name: /^Pinelands fire/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Election package/ })).toBeNull();
+  });
+
+  it("keeps the other collections when only the shared list fails, and tries that list again", async () => {
+    let failing = true;
+    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope }) => {
+      if (query.scope !== "shared") return listPage([summary(query.scope)]);
+      if (failing) throw new Error("The index is building");
+      return listPage([fromSam()]);
+    });
+    renderLibrary();
+    expect(await screen.findByText("Collections shared with you were not loaded")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: /^Election package/ })).toHaveLength(2);
+    failing = false;
+    mocks.list.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: /^Pinelands fire/ })).toBeVisible();
+    expect(screen.queryByText("Collections shared with you were not loaded")).toBeNull();
+    expect(mocks.list).toHaveBeenCalledOnce();
+  });
+
+  it("adds, changes, and removes a person, one version at a time, and keeps unsaved details", async () => {
+    const { dialog } = await openShare();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Draft name" } });
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    const open = within(await screen.findByRole("dialog", { name: "Share Election package" }));
+    const person = await open.findByLabelText("Staff member");
+    expect(open.getByRole("button", { name: "Share" })).toBeDisabled();
+
+    mocks.mutate.mockResolvedValueOnce(saved(2, [grant("staff-b", "Jordan Avery", "view")]));
+    fireEvent.change(person, { target: { value: "staff-b" } });
+    fireEvent.click(open.getByRole("button", { name: "Share" }));
+    expect(await open.findByText("Jordan Avery can view.")).toBeVisible();
+    expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({
+      action: "set_sharing", collectionId: privateCollectionId, baseVersion: 1, uid: "staff-b", permission: "view",
+    }));
+    expect(within(person).queryByRole("option", { name: "Jordan Avery" })).toBeNull();
+
+    mocks.mutate.mockResolvedValueOnce(saved(3, [grant("staff-b", "Jordan Avery", "organize")]));
+    fireEvent.change(open.getByLabelText("Access for Jordan Avery"), { target: { value: "organize" } });
+    expect(await open.findByText("Jordan Avery can view and organize.")).toBeVisible();
+    expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 2, permission: "organize" }));
+
+    mocks.mutate.mockResolvedValueOnce(saved(4, []));
+    fireEvent.click(open.getByRole("button", { name: "Remove Jordan Avery" }));
+    expect(await open.findByText("Jordan Avery no longer has access.")).toBeVisible();
+    expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 3, permission: null }));
+    expect(open.getByRole("heading", { name: "People with access" })).toHaveFocus();
+    expect(screen.getByLabelText("Name")).toHaveValue("Draft name");
+
+    fireEvent.click(open.getByRole("button", { name: "Done" }));
+    mocks.mutate.mockResolvedValueOnce({ success: true, collection: { ...owned(5), name: "Draft name" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({
+      action: "update", baseVersion: 4,
+    })));
+  });
+
+  it("repeats a failed change with the same request and reloads the list after a conflict", async () => {
+    const { dialog } = await openShare(owned(1, true), [grant("staff-b", "Jordan Avery", "view")]);
+    mocks.mutate.mockRejectedValueOnce(new Error("Connection lost"));
+    const remove = () => fireEvent.click(within(dialog).getByRole("button", { name: "Remove Jordan Avery" }));
+    remove();
+    expect(await within(dialog).findByText("Connection lost")).toBeVisible();
+    mocks.readSharing.mockResolvedValue({ success: true, version: 7, ownerName: "Sam Ortiz", staff,
+      sharing: [grant("staff-b", "Jordan Avery", "organize"), grant("staff-c", "Riley Chen", "view")] });
+    mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Changed", { code: "media_collection_conflict" }));
+    remove();
+    expect(await within(dialog).findByText(/current list was reloaded/)).toBeVisible();
+    expect(mocks.mutate.mock.calls[1][1]).toEqual(mocks.mutate.mock.calls[0][1]);
+    expect(within(dialog).getByLabelText("Access for Riley Chen")).toHaveValue("view");
+    mocks.mutate.mockResolvedValueOnce(saved(8, [grant("staff-c", "Riley Chen", "view")]));
+    remove();
+    await waitFor(() => expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 7 })));
+  });
+
+  it("lets a colleague who can share add viewers but not change who else can share", async () => {
+    const { dialog } = await openShare(fromSam({ access: "manage_sharing", canEdit: true }), [
+      grant("staff-a", "Casey Morgan", "manage_sharing"), grant("staff-c", null, "view", false),
+    ]);
+    const open = within(dialog);
+    expect(open.getByText("Sam Ortiz")).toBeVisible();
+    expect(open.getByText("Casey Morgan (you)")).toBeVisible();
+    expect(open.queryByRole("button", { name: "Remove Casey Morgan" })).toBeNull();
+    expect(within(open.getByLabelText("Access")).queryByRole("option", { name: "Can organize and share" })).toBeNull();
+    // An account that is no longer active can only be removed.
+    expect(open.getByLabelText("Access for Staff member without a name")).toBeDisabled();
+    expect(open.getByRole("button", { name: "Remove Staff member without a name" })).toBeEnabled();
+  });
+
+  it.each([
+    ["all-staff", { ...summary("all_staff"), access: "organize" as const }],
+    ["view-only", fromSam({ id: collectionId })],
+  ])("does not offer Share on a collection that is %s", async (_label, collection) => {
+    mocks.list.mockResolvedValue(listPage([]));
+    mocks.listItems.mockResolvedValue({ ...detail(), collection });
+    renderLibrary(`/media/collections/${collection.id}`);
+    await screen.findByRole("heading", { level: 2, name: collection.name });
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+  });
+
+  it("holds navigation while access is saved, then leaves", async () => {
+    const { dialog, router } = await openShare(owned(1, true), [grant("staff-b", "Jordan Avery", "view")]);
+    let finish!: (value: unknown) => void;
+    mocks.mutate.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Jordan Avery" }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledOnce());
+    await act(async () => { await router.navigate("/media/collections"); });
+    expect(router.state.location.pathname).toBe(`/media/collections/${privateCollectionId}`);
+    await act(async () => { finish(saved(2, [])); });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/media/collections"));
   });
 });

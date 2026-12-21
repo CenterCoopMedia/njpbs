@@ -1,5 +1,5 @@
 import type { MediaListQuery, MediaKind, MediaSortDirection, MediaSortField } from "./functions";
-import type { MediaCollectionLifecycle, MediaCollectionScope } from "./media-collections";
+import type { MediaCollectionLifecycle, MediaCollectionListScope } from "./media-collections";
 import type { MediaAssetRef } from "./media-identity";
 import type { SourceMediaQuery } from "./source-media";
 import {
@@ -46,7 +46,7 @@ const VIDEO_SORTS = new Set<NonNullable<SourceMediaQuery["sort"]>>([
 ]);
 const VIDEO_LIMITS = new Set<VideoPageSize>([24, 48, 96]);
 const FAVORITE_KINDS = new Set<FavoriteMediaKind>(["image", "document", "audio", "video"]);
-const COLLECTION_SCOPES = new Set<MediaCollectionScope>(["private", "all_staff"]);
+const COLLECTION_SCOPES = new Set<MediaCollectionListScope>(["private", "shared", "all_staff"]);
 
 function uniqueBounded(values: string[], max: number): string[] {
   return [...new Set(values)].slice(0, max);
@@ -158,7 +158,7 @@ export const DEFAULT_FAVORITES_MEDIA_LOCATION: FavoritesMediaLocationState = Obj
 
 export interface CollectionsMediaLocationState {
   show: MediaCollectionLifecycle;
-  scope: MediaCollectionScope | null;
+  scope: MediaCollectionListScope | null;
   selectedRef: MediaAssetRef | null;
   view?: string;
 }
@@ -309,7 +309,7 @@ export function encodeFavoritesMediaLocation(
 export function parseCollectionsMediaLocation(search: string): CollectionsMediaLocationState {
   const params = new URLSearchParams(search);
   const showCandidate = oneParam(params, "show");
-  const scopeCandidate = oneParam(params, "scope") as MediaCollectionScope | null;
+  const scopeCandidate = oneParam(params, "scope") as MediaCollectionListScope | null;
   return {
     show: showCandidate === "archived" ? "archived" : "active",
     scope: scopeCandidate && COLLECTION_SCOPES.has(scopeCandidate) ? scopeCandidate : null,
@@ -320,7 +320,7 @@ export function parseCollectionsMediaLocation(search: string): CollectionsMediaL
 
 export function encodeCollectionsMediaLocation(
   show: MediaCollectionLifecycle,
-  scope: MediaCollectionScope | null,
+  scope: MediaCollectionListScope | null,
   selectedRef: MediaAssetRef | null,
   view?: string | null,
 ): URLSearchParams {

@@ -4,11 +4,14 @@ import { AsyncActionButton, Button, EmptyState, InlineMessage, StatusBadge } fro
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { Icon } from "./ui/Icon";
 import {
+  COLLECTION_BADGE_LABELS,
+  COLLECTION_GROUP_LABELS,
   collectionPlaceLabel,
   confirmedCollectionChangedRefs,
   listMediaCollections,
   setMediaCollectionItems,
   type MediaCollectionItemRef,
+  type MediaCollectionListScope,
   type MediaCollectionSummary,
 } from "../lib/media-collections";
 import { HttpError } from "../lib/functions";
@@ -67,6 +70,7 @@ export function MediaCollectionPicker({
   const notice = useSuccessNotice();
   const [privateState, setPrivateState] = useState<ScopeState>(emptyScope);
   const [sharedState, setSharedState] = useState<ScopeState>(emptyScope);
+  const [allStaffState, setAllStaffState] = useState<ScopeState>(emptyScope);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -90,14 +94,16 @@ export function MediaCollectionPicker({
     const current = ++generation.current;
     setPrivateState(emptyScope());
     setSharedState(emptyScope());
+    setAllStaffState(emptyScope());
     void Promise.all([
       loadScope("private", undefined, current, setPrivateState),
-      loadScope("all_staff", undefined, current, setSharedState),
+      loadScope("shared", undefined, current, setSharedState),
+      loadScope("all_staff", undefined, current, setAllStaffState),
     ]);
   }
 
   async function loadScope(
-    scope: "private" | "all_staff",
+    scope: MediaCollectionListScope,
     cursor: string | undefined,
     current: number,
     setState: Dispatch<SetStateAction<ScopeState>>,
@@ -110,8 +116,10 @@ export function MediaCollectionPicker({
         limit: 30,
       });
       if (generation.current !== current) return;
+      // A colleague can share a collection to view only.
+      const usable = result.collections.filter((collection) => collection.canEdit);
       setState((previous) => ({
-        records: cursor ? [...previous.records, ...result.collections] : result.collections,
+        records: cursor ? [...previous.records, ...usable] : usable,
         cursor: result.nextCursor,
         loading: false,
         error: "",
@@ -127,13 +135,17 @@ export function MediaCollectionPicker({
     }
   }
 
-  function loadMore(scope: "private" | "all_staff", state: ScopeState, setState: Dispatch<SetStateAction<ScopeState>>) {
+  function loadMore(
+    scope: MediaCollectionListScope,
+    state: ScopeState,
+    setState: Dispatch<SetStateAction<ScopeState>>,
+  ) {
     if (!state.cursor || state.loading) return;
     setState((previous) => ({ ...previous, loading: true, error: "" }));
     void loadScope(scope, state.cursor, generation.current, setState);
   }
 
-  const collections = [...privateState.records, ...sharedState.records];
+  const collections = [...privateState.records, ...sharedState.records, ...allStaffState.records];
   const selected = collections.find((collection) => collection.id === selectedId);
 
   async function add() {
@@ -236,9 +248,11 @@ export function MediaCollectionPicker({
     }
   }
 
-  const loading = privateState.loading || sharedState.loading;
-  const hasLoadError = Boolean(privateState.error || sharedState.error);
-  const noCollections = !loading && !hasLoadError && collections.length === 0;
+  const states = [privateState, sharedState, allStaffState];
+  const loading = states.some((state) => state.loading);
+  const loadError = states.find((state) => state.error)?.error;
+  // A page of shared collections can hold only collections to view, with more after it.
+  const noCollections = !loading && !loadError && !collections.length && !states.some((state) => state.cursor);
   return (
     <ComponentEditorDialog
       open={open}
@@ -271,9 +285,9 @@ export function MediaCollectionPicker({
           {error}
         </InlineMessage>
       ) : null}
-      {privateState.error || sharedState.error ? (
+      {loadError ? (
         <InlineMessage tone="error" title="Some collections are unavailable">
-          <span>{privateState.error || sharedState.error}</span>
+          <span>{loadError}</span>
           <Button onClick={loadAllScopes}>Try again</Button>
         </InlineMessage>
       ) : null}
@@ -294,13 +308,14 @@ export function MediaCollectionPicker({
         ) : (
           (
             [
-              ["Private collections", privateState, "private", setPrivateState],
-              ["Shared with all staff", sharedState, "all_staff", setSharedState],
+              [privateState, "private", setPrivateState],
+              [sharedState, "shared", setSharedState],
+              [allStaffState, "all_staff", setAllStaffState],
             ] as const
-          ).map(([label, state, scope, setState]) =>
+          ).map(([state, scope, setState]) =>
             state.records.length > 0 || state.cursor ? (
               <section key={scope}>
-                <h3>{label}</h3>
+                <h3>{COLLECTION_GROUP_LABELS[scope]}</h3>
                 <ul>
                   {state.records.map((collection) => (
                     <li key={collection.id}>
@@ -329,8 +344,8 @@ export function MediaCollectionPicker({
                         >
                           {selectedId === collection.id ? <Icon name="check" /> : null}
                         </span>
-                        <StatusBadge tone="neutral" icon={collection.scope === "private" ? "lock" : "users"}>
-                          {collection.scope === "private" ? "Private" : "All staff"}
+                        <StatusBadge tone="neutral" icon={scope === "private" ? "lock" : "users"}>
+                          {COLLECTION_BADGE_LABELS[scope]}
                         </StatusBadge>
                       </label>
                     </li>

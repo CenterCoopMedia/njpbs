@@ -1,0 +1,103 @@
+/* A fixed height keeps the header and footer in place while the list loads and changes. */
+.share-collection-dialog.component-editor-dialog {
+  width: min(44rem, calc(100vw - var(--space-6)));
+  height: min(40rem, calc(100dvh - var(--space-6)));
+}
+
+.share-collection-dialog > .component-editor-dialog-body {
+  flex: 1;
+  scrollbar-gutter: stable;
+}
+
+.share-collection {
+  display: grid;
+  align-content: start;
+  gap: var(--cms-space-5);
+}
+
+.share-collection h3,
+.share-collection p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-collection-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--cms-space-3);
+}
+
+.share-collection-add > div {
+  min-width: 0;
+  display: grid;
+  gap: var(--cms-space-1);
+}
+
+.share-collection select {
+  width: 100%;
+  min-width: 0;
+}
+
+.share-collection-people {
+  display: grid;
+  gap: var(--cms-space-2);
+}
+
+/* Space is kept for the result of the last change, so the list stays in place. */
+.share-collection-status {
+  min-height: 1.5em;
+  color: var(--cms-ink-secondary);
+}
+
+.share-collection ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-collection li {
+  min-height: calc(var(--cms-control-height) + 2 * var(--cms-space-2));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 15rem) 6rem;
+  align-items: center;
+  gap: var(--cms-space-3);
+  border-top: var(--border-width) solid var(--cms-line);
+  padding: var(--cms-space-2) 0;
+}
+
+.share-collection li > :first-child {
+  min-width: 0;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.share-collection li small {
+  color: var(--cms-ink-secondary);
+}
+
+.share-collection li > .is-fixed {
+  grid-column: 2 / -1;
+}
+
+@media (max-width: 40rem) {
+  .share-collection-status {
+    min-height: 3em;
+  }
+
+  .share-collection-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .share-collection li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .share-collection li > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .share-collection li > .is-fixed {
+    grid-column: 1 / -1;
+  }
+}

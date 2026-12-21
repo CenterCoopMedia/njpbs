@@ -23,7 +23,9 @@ import { useRegisterExitGuard } from "./ExitGuard";
 import { HttpError, type MediaCategoryDefinition } from "../lib/functions";
 import {
   MAX_COLLECTION_DEPTH,
+  MEDIA_COLLECTION_LIST_SCOPES,
   canArrangeCollection,
+  collectionListScope,
   confirmedCollectionChangedRefs,
   isCollectionConflict,
   listMediaCollectionItems,
@@ -35,6 +37,7 @@ import {
   type MediaCollectionItemRef,
   type MediaCollectionLifecycle,
   type MediaCollectionColor,
+  type MediaCollectionListScope,
   type MediaCollectionScope,
   type MediaCollectionSummary,
 } from "../lib/media-collections";
@@ -42,6 +45,7 @@ import type { MediaCollectionPins } from "../lib/media-collection-pins";
 import { loadMediaCollectionPins, saveMediaCollectionPin } from "../lib/media-collection-pins-store";
 import type { CmsUserDoc } from "../lib/principal";
 import { mediaCollectionsPath, mediaImagesPath, mediaVideosPath } from "../lib/routes";
+import { COLLECTION_SCOPE_LABELS } from "../lib/media-filters";
 import { encodeCollectionsMediaLocation, parseCollectionsMediaLocation } from "../lib/media-query";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import type { Principal } from "../../../packages/content-core/src/rbac";
@@ -59,13 +63,20 @@ import { MediaCollectionItems } from "./MediaCollectionItems";
 import { CollectionAudienceBadge, MediaCollectionCards } from "./MediaCollectionCards";
 import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
 import { CollectionStatusDialog } from "../components/media/CollectionStatusDialog";
+import { ShareCollectionDialog } from "../components/media/ShareCollectionDialog";
 import { mediaFullViewerKey } from "../components/media/MediaFullViewer";
 import "./MediaCollectionsLibrary.css";
 
 type CollectionListState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; records: MediaCollectionSummary[]; cursors: Record<MediaCollectionScope, string | null> };
+  | {
+      status: "ready";
+      records: MediaCollectionSummary[];
+      cursors: Record<MediaCollectionListScope, string | null>;
+      /** The shared list has its own error, so it never hides the account's own collections. */
+      sharedError: string;
+    };
 
 /** The collections inside the open one. They load with its items, so the page appears once. */
 type InsideState = {
@@ -182,7 +193,7 @@ export function MediaCollectionsLibrary({
   const scopeFilter = mediaLocation.scope;
   function writeLocation(
     show: MediaCollectionLifecycle,
-    scope: MediaCollectionScope | null,
+    scope: MediaCollectionListScope | null,
     ref = mediaLocation.selectedRef,
   ) {
     const next = encodeCollectionsMediaLocation(show, scope, ref);
@@ -192,7 +203,7 @@ export function MediaCollectionsLibrary({
   }
   const [listAttempt, setListAttempt] = useState(0);
   const [listState, setListState] = useState<CollectionListState>({ status: "loading" });
-  const [listLoadingScope, setListLoadingScope] = useState<MediaCollectionScope | "">("");
+  const [listLoadingScope, setListLoadingScope] = useState<MediaCollectionListScope | "">("");
   const listMoreGeneration = useRef(0);
   const [listMoreError, setListMoreError] = useState("");
   const [detailAttempt, setDetailAttempt] = useState(0);
@@ -207,6 +218,8 @@ export function MediaCollectionsLibrary({
   const [moveError, setMoveError] = useState("");
   const moveOperation = useRef<{ key: string; requestId: string }>();
   const [itemsMoving, setItemsMoving] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sharePending, setSharePending] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createScope, setCreateScope] = useState<MediaCollectionScope>("private");
   const [createName, setCreateName] = useState("");
@@ -274,6 +287,7 @@ export function MediaCollectionsLibrary({
     editPending ||
     archivePending ||
     movePending ||
+    sharePending ||
     itemsMoving ||
     Boolean(removePending) ||
     viewerSaving;
@@ -375,6 +389,8 @@ export function MediaCollectionsLibrary({
     setMovePending(false);
     setMoveError("");
     setItemsMoving(false);
+    setShareOpen(false);
+    setSharePending(false);
     setCreateError("");
     setEditPending(false);
     setArchivePending(false);
@@ -395,6 +411,20 @@ export function MediaCollectionsLibrary({
   // Active collections open one level at a time. An archived one can sit inside an active
   // collection, so the archived list shows every level.
   const topLevelOnly = lifecycle === "active" ? { parentId: null } : {};
+  async function readSharedCollections(cursor?: string) {
+    try {
+      const result = await listMediaCollections(await getIdToken(), { scope: "shared", lifecycle, cursor, limit: 30 });
+      return { ...result, sharedError: "" };
+    } catch (error) {
+      return {
+        collections: [],
+        pinnedCollections: undefined,
+        nextCursor: cursor ?? null,
+        sharedError: collectionFailureMessage(error, "Collections shared with you could not be loaded."),
+      };
+    }
+  }
+
   useEffect(() => {
     if (collectionId || !pinsReady) return;
     const current = ++generation.current;
@@ -402,27 +432,30 @@ export function MediaCollectionsLibrary({
     setListState({ status: "loading" });
     const pinnedIds = currentPinIds.current;
     void Promise.all(
-      (["private", "all_staff"] as const).map(async (scope) => {
+      MEDIA_COLLECTION_LIST_SCOPES.map(async (scope) => {
+        if (scope === "shared") return readSharedCollections();
         const result = await listMediaCollections(await getIdToken(), {
           scope,
           lifecycle,
           ...topLevelOnly,
           limit: 30,
-          // One request can resolve personal pins across both scopes.
+          // One request can resolve personal pins across every scope.
           ...(scope === "private" && pinnedIds.length > 0 && { pinnedIds }),
         });
-        return [scope, result] as const;
+        return { ...result, sharedError: "" };
       }),
     )
       .then((results) => {
         if (generation.current !== current) return;
         setListState({
           status: "ready",
-          records: [...(results[0][1].pinnedCollections ?? []), ...results.flatMap(([, result]) => result.collections)],
-          cursors: Object.fromEntries(results.map(([scope, result]) => [scope, result.nextCursor])) as Record<
-            MediaCollectionScope,
-            string | null
-          >,
+          records: results.flatMap((result) => [...(result.pinnedCollections ?? []), ...result.collections]),
+          cursors: {
+            private: results[0].nextCursor,
+            shared: results[1].nextCursor,
+            all_staff: results[2].nextCursor,
+          },
+          sharedError: results[1].sharedError,
         });
       })
       .catch((error) => {
@@ -847,6 +880,21 @@ export function MediaCollectionsLibrary({
     }
   }
 
+  // Sharing changes only the record's version and its people, so unsaved details stay.
+  function settleSharing(saved: MediaCollectionSummary | null) {
+    setSharePending(false);
+    if (!saved) {
+      // A change that did not save keeps the person here to read why.
+      if (blockerRef.current.state === "blocked") blockerRef.current.reset();
+      return;
+    }
+    editBaseline.current = { collectionId: saved.id, version: saved.version };
+    setDetailState((previous) =>
+      previous.status === "ready" ? { ...previous, page: { ...previous.page, collection: saved } } : previous,
+    );
+    releaseNavigation();
+  }
+
   // The items join the destination before they leave this collection, so an interrupted move
   // leaves them in both and never in neither. A repeat finishes it.
   async function moveItems(
@@ -1126,22 +1174,28 @@ export function MediaCollectionsLibrary({
     void listMediaCollectionItemsFromSession(collectionId, undefined, current, false, pages);
   }
 
-  async function loadMoreCollections(scope: MediaCollectionScope) {
+  async function loadMoreCollections(scope: MediaCollectionListScope) {
     if (listState.status !== "ready" || listLoadingScope) return;
     const cursor = listState.cursors[scope];
-    if (!cursor) return;
+    if (!cursor && scope !== "shared") return;
     const current = generation.current;
     const paging = listMoreGeneration.current;
     setListLoadingScope(scope);
     setListMoreError("");
     try {
-      const result = await listMediaCollections(await getIdToken(), {
-        scope,
-        lifecycle,
-        ...topLevelOnly,
-        cursor,
-        limit: 30,
-      });
+      const result =
+        scope === "shared"
+          ? await readSharedCollections(cursor ?? undefined)
+          : {
+              ...(await listMediaCollections(await getIdToken(), {
+                scope,
+                lifecycle,
+                ...topLevelOnly,
+                cursor: cursor ?? undefined,
+                limit: 30,
+              })),
+              sharedError: listState.sharedError,
+            };
       if (generation.current !== current || listMoreGeneration.current !== paging) return;
       setListState((previous) =>
         previous.status !== "ready"
@@ -1150,6 +1204,7 @@ export function MediaCollectionsLibrary({
               status: "ready",
               records: [...previous.records, ...result.collections],
               cursors: { ...previous.cursors, [scope]: result.nextCursor },
+              sharedError: result.sharedError,
             },
       );
     } catch (error) {
@@ -1212,7 +1267,7 @@ export function MediaCollectionsLibrary({
           </label>
           <p>
             {createScope === "private"
-              ? "Only you can see this collection. Each file keeps its existing access."
+              ? "Only you can see this collection until you share it. Each file keeps its existing access."
               : "All active staff can see and organize this collection. Each file still requires its own access."}
           </p>
         </>
@@ -1285,6 +1340,7 @@ export function MediaCollectionsLibrary({
   if (collectionId) {
     const canArrange = Boolean(collection && canArrangeCollection(collection));
     // The path is complete for everyone who can arrange, so its length is the level above this one.
+    const canShare = collection?.scope === "private" && collection.access === "manage_sharing";
     const canCreateInside = canArrange && (detail?.path?.length ?? 0) + 1 < MAX_COLLECTION_DEPTH;
     const canOrganize = Boolean(collection?.canEdit && collection.lifecycle === "active");
     const ownerOnly = collection?.scope === "private" && !collection.shared;
@@ -1352,7 +1408,9 @@ export function MediaCollectionsLibrary({
                       ? "Only you can see this collection. Each file keeps its existing access."
                       : collection.scope === "all_staff"
                         ? "All active staff can organize this collection. Each file keeps its existing access."
-                        : `You can ${collection.access === "manage_sharing" ? "organize and share" : collection.canEdit ? "organize" : "view"} this collection. File access stays the same.`}
+                        : collection.ownerName === undefined
+                          ? "Only you and the people you chose can see this collection. Each file keeps its existing access."
+                          : `${collection.ownerName ?? "A colleague"} shared this collection with you. You can ${collection.access === "manage_sharing" ? "organize and share" : collection.canEdit ? "organize" : "view"} it. Each file keeps its existing access.`}
                   </p>
                 </div>
               </div>
@@ -1367,6 +1425,12 @@ export function MediaCollectionsLibrary({
                   >
                     <Icon name="pencil" />
                     <span className="button-compact-label">Edit</span>
+                  </Button>
+                ) : null}
+                {canShare ? (
+                  <Button aria-label="Share" onClick={() => setShareOpen(true)}>
+                    <Icon name="users" />
+                    <span className="button-compact-label">Share</span>
                   </Button>
                 ) : null}
                 {canArrange ? (
@@ -1557,6 +1621,16 @@ export function MediaCollectionsLibrary({
                 onClose={() => setMoveOpen(false)}
               />
             ) : null}
+            {shareOpen && canShare ? (
+              <ShareCollectionDialog
+                collection={collection}
+                userId={userId}
+                getIdToken={getIdToken}
+                onSaving={() => setSharePending(true)}
+                onSettled={settleSharing}
+                onClose={() => setShareOpen(false)}
+              />
+            ) : null}
             <section className="media-collection-items" aria-labelledby="media-collection-items-title">
               <div className="media-collection-section-heading">
                 <div>
@@ -1674,7 +1748,7 @@ export function MediaCollectionsLibrary({
   const loadedRecords =
     listState.status === "ready" ? [...new Map(listState.records.map((item) => [item.id, item])).values()] : [];
   const orderedRecords = inPinOrder(
-    loadedRecords.filter((item) => !scopeFilter || item.scope === scopeFilter),
+    loadedRecords.filter((item) => !scopeFilter || collectionListScope(item) === scopeFilter),
     pinIds,
   );
   function applySavedView(view: SavedMediaView) {
@@ -1722,8 +1796,11 @@ export function MediaCollectionsLibrary({
           picker: "options",
           appliedCount: scopeFilter ? 1 : 0,
           options: [
-            { value: "private", label: "Private", selected: scopeFilter === "private" },
-            { value: "all_staff", label: "All staff", selected: scopeFilter === "all_staff" },
+            ...MEDIA_COLLECTION_LIST_SCOPES.map((scope) => ({
+              value: scope,
+              label: COLLECTION_SCOPE_LABELS[scope],
+              selected: scopeFilter === scope,
+            })),
           ],
         },
       ],
@@ -1737,7 +1814,7 @@ export function MediaCollectionsLibrary({
                 key: "scope",
                 field: "scope",
                 value: scopeFilter,
-                label: `Scope: ${scopeFilter === "private" ? "Private" : "All staff"}`,
+                label: `Scope: ${COLLECTION_SCOPE_LABELS[scopeFilter]}`,
                 scopeLabel: "on this page",
               },
             ]
@@ -1747,7 +1824,7 @@ export function MediaCollectionsLibrary({
       onSelect: (property, value) => {
         if (property === "status") writeLocation(value === "archived" ? "archived" : "active", scopeFilter, null);
         if (property === "scope")
-          writeLocation(lifecycle, scopeFilter === value ? null : (value as MediaCollectionScope), null);
+          writeLocation(lifecycle, scopeFilter === value ? null : (value as MediaCollectionListScope), null);
       },
       onRemove: (chip) => {
         if (chip.key === "status") writeLocation("active", scopeFilter, null);
@@ -1777,8 +1854,8 @@ export function MediaCollectionsLibrary({
         <div>
           <h2 id="media-collections-title">Collections</h2>
           <p>
-            Organize media into collections without copying or moving files. Share a collection with staff or keep it
-            private.
+            Organize media into collections without copying or moving files. Keep a collection private, share it with
+            people you choose, or open it to all staff.
           </p>
         </div>
         <Button
@@ -1806,6 +1883,14 @@ export function MediaCollectionsLibrary({
       {listMoreError ? (
         <InlineMessage tone="error" title="More collections were not loaded">
           {listMoreError}
+        </InlineMessage>
+      ) : null}
+      {listState.status === "ready" && listState.sharedError ? (
+        <InlineMessage tone="error" title="Collections shared with you were not loaded">
+          <span>{listState.sharedError}</span>
+          <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("shared")}>
+            {listLoadingScope === "shared" ? "Loading" : "Try again"}
+          </Button>
         </InlineMessage>
       ) : null}
       {listState.status === "loading" ? (
@@ -1845,16 +1930,25 @@ export function MediaCollectionsLibrary({
             onOpen={openCollection}
             onTogglePin={(item) => void togglePin(item)}
           />
-          {listState.status === "ready" && (listState.cursors.private || listState.cursors.all_staff) ? (
+          {listState.status === "ready" && Object.values(listState.cursors).some(Boolean) ? (
             <div className="button-row">
               {listState.cursors.private && (!scopeFilter || scopeFilter === "private") ? (
                 <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("private")}>
                   {listLoadingScope === "private" ? "Loading private collections" : "Load more private collections"}
                 </Button>
               ) : null}
+              {listState.cursors.shared && !listState.sharedError && (!scopeFilter || scopeFilter === "shared") ? (
+                <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("shared")}>
+                  {listLoadingScope === "shared"
+                    ? "Loading collections shared with me"
+                    : "Load more collections shared with me"}
+                </Button>
+              ) : null}
               {listState.cursors.all_staff && (!scopeFilter || scopeFilter === "all_staff") ? (
                 <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("all_staff")}>
-                  {listLoadingScope === "all_staff" ? "Loading shared collections" : "Load more shared collections"}
+                  {listLoadingScope === "all_staff"
+                    ? "Loading all-staff collections"
+                    : "Load more all-staff collections"}
                 </Button>
               ) : null}
             </div>

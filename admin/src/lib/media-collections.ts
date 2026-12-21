@@ -5,6 +5,9 @@ import type { SourceMediaAssetSummary } from "./source-media";
 export const MEDIA_COLLECTION_COLORS = ["slate", "blue", "green", "gold", "red", "purple"] as const;
 export type MediaCollectionColor = (typeof MEDIA_COLLECTION_COLORS)[number];
 export type MediaCollectionScope = "private" | "all_staff";
+/** A list can also ask for the private collections that colleagues shared with the account. */
+export type MediaCollectionListScope = MediaCollectionScope | "shared";
+export const MEDIA_COLLECTION_LIST_SCOPES = ["private", "shared", "all_staff"] as const;
 export type MediaCollectionLifecycle = "active" | "archived";
 export type MediaCollectionPermission = "view" | "organize" | "manage_sharing";
 export type MediaCollectionAsset = MediaAssetSummary | SourceMediaAssetSummary;
@@ -58,6 +61,8 @@ export interface MediaCollectionSummary {
   canEdit: boolean;
   access?: MediaCollectionPermission;
   shared?: true;
+  /** Present only when a colleague owns the collection. Null when that account has no name. */
+  ownerName?: string | null;
   /** The collection this one is inside, or null at the top level. Absent when a colleague shared it with you. */
   parentId?: string | null;
   createdAt: string | null;
@@ -65,6 +70,34 @@ export interface MediaCollectionSummary {
   /** Only the owner of a private collection receives its count. */
   itemCount?: number;
 }
+
+export interface MediaCollectionGrant {
+  uid: string;
+  name: string | null;
+  active: boolean;
+  permission: MediaCollectionPermission;
+}
+
+export interface MediaCollectionSharing {
+  success: true;
+  version: number;
+  ownerName: string | null;
+  sharing: MediaCollectionGrant[];
+  /** The people who can be chosen, without the owner. */
+  staff: { uid: string; name: string }[];
+}
+
+/** The list that holds a collection. A collection from a colleague is private to its owner. */
+export function collectionListScope(collection: MediaCollectionSummary): MediaCollectionListScope {
+  return collection.ownerName === undefined ? collection.scope : "shared";
+}
+
+export const COLLECTION_BADGE_LABELS = { private: "Private", shared: "Shared", all_staff: "All staff" } as const;
+export const COLLECTION_GROUP_LABELS = {
+  private: "Private collections",
+  shared: "Shared with me",
+  all_staff: "Shared with all staff",
+} as const;
 
 /** The server refuses a deeper collection. The top level counts as one. */
 export const MAX_COLLECTION_DEPTH = 5;
@@ -174,6 +207,15 @@ export type MediaCollectionMutation =
       requestId: string;
       collectionId: string;
       baseVersion: number;
+    }
+  | {
+      action: "set_sharing";
+      requestId: string;
+      collectionId: string;
+      baseVersion: number;
+      uid: string;
+      /** Null removes the person. */
+      permission: MediaCollectionPermission | null;
     };
 
 export function listMediaCollections(
@@ -184,7 +226,11 @@ export function listMediaCollections(
     limit?: number;
     pinnedIds?: string[];
     /** Leave parentId out for every level, or send null for the top level. */
-  } & ({ scope: MediaCollectionScope; parentId?: null } | { scope?: undefined; parentId: string }),
+  } & (
+    | { scope: MediaCollectionScope; parentId?: null }
+    | { scope: "shared"; parentId?: undefined }
+    | { scope?: undefined; parentId: string }
+  ),
 ) {
   return postFunction<MediaCollectionPage>("cmsListMediaCollections", token, query);
 }
@@ -194,6 +240,11 @@ export function listMediaCollectionItems(
   query: { collectionId: string; cursor?: string; limit?: number },
 ) {
   return postFunction<MediaCollectionItemPage>("cmsListMediaCollectionItems", token, query);
+}
+
+/** Who can open the collection and who can be added. The server refuses an account that cannot share it. */
+export function readMediaCollectionSharing(token: string | null, collectionId: string) {
+  return postFunction<MediaCollectionSharing>("cmsListMediaCollectionItems", token, { collectionId, staff: true });
 }
 
 export function openMediaCollectionSubclip(
@@ -216,6 +267,8 @@ export function mutateMediaCollection(token: string | null, request: MediaCollec
     changed: boolean;
     replayed: boolean;
     collection: MediaCollectionSummary;
+    /** Present when the account can share the collection. */
+    sharing?: MediaCollectionGrant[];
   }>("cmsMutateMediaCollection", token, request, {}, { appCheck: true });
 }
 

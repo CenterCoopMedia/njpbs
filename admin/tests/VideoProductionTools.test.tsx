@@ -53,7 +53,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 it("saves, reopens, and collects a subclip without requesting a video export", async () => {
   const fileVersion = "a".repeat(32);
   const clip = { id: "b".repeat(64), name: "Interview", inMs: 1251, outMs: 2702, fileVersion, state: "current" };
-  const collection = { id: "c".repeat(64), name: "Team selects", scope: "all_staff", membershipVersion: 1 };
+  const collection = { id: "c".repeat(64), name: "Team selects", scope: "all_staff", canEdit: true, membershipVersion: 1 };
   let saved = false;
   vi.mocked(postFunction).mockImplementation(async (endpoint, _token, body) => {
     if (endpoint === "cmsListMediaCollections") return {

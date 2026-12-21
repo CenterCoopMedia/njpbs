@@ -24,6 +24,7 @@ import {
 } from "../lib/functions";
 import type { MediaAssetRef } from "../lib/media-identity";
 import {
+  MEDIA_COLLECTION_LIST_SCOPES,
   type MediaCollectionItem,
   type MediaCollectionItemRef,
   type MediaCollectionSubclip,
@@ -958,7 +959,7 @@ export function MediaCollectionItems({
         <CollectionDestinationDialog
           title={moving.length === 1 ? "Move item to collection" : `Move ${moving.length} items to collection`}
           description="The files keep their links and access. They leave this collection when they are in the new one."
-          scopes={["private", "all_staff"]}
+          scopes={MEDIA_COLLECTION_LIST_SCOPES}
           currentId={collection.id}
           pending={removalPending}
           error={moveError}

@@ -80,6 +80,8 @@ export function MediaCollectionCards({
               <span>
                 {item.itemCount === 0 ? "Empty" : `${item.itemCount} ${item.itemCount === 1 ? "item" : "items"}`}
               </span>
+            ) : item.ownerName !== undefined ? (
+              <span>Shared by {item.ownerName ?? "a colleague"}</span>
             ) : null}
           </button>
           <CollectionPin

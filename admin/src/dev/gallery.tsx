@@ -4639,6 +4639,13 @@ export const SHOTS: Shot[] = [
     render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_NESTED_COLLECTION_ID}`} />,
   },
   {
+    id: "media-collection-share",
+    title: "Media library — share a private collection",
+    note: "Share opens the people with access to the open collection. Each change saves at once. Local records and names only.",
+    isolateDocument: true,
+    render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}`} />,
+  },
+  {
     id: "media-collection-picker",
     title: "Add media to a collection",
     note: "The picker lists local private and all-staff destinations.",

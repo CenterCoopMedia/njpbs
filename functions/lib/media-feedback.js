@@ -9,6 +9,7 @@ const {
   storedMediaAssetRef,
 } = require("./media-asset-ref");
 const { sourceMediaApprovalVersions, sourceMediaFileVersion } = require("./source-media-contract");
+const { STAFF_UID_PATTERN } = require("./staff-directory");
 
 const MEDIA_FEEDBACK_SCHEMA_VERSION = 1;
 const MEDIA_REVIEWS_COLLECTION = "mediaReviews";
@@ -29,7 +30,6 @@ const COMMENT_HAS_REPLIES_CODE = "media_comment_has_replies";
 const MAX_COMMENT_MENTIONS = 10;
 const MAX_PASSAGE_QUOTE_CHARACTERS = 500;
 const MAX_TRANSCRIPT_PASSAGES = 200_000;
-const STAFF_UID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const COMMENT_ACTIONS = ["create", "edit", "delete", "resolve", "reopen", "assign"];
 const MEDIA_APPROVAL_PURPOSES = ["editorial", "technical"];
 const MEDIA_APPROVAL_RENDITIONS = ["original", "viewingCopy"];
@@ -894,7 +894,6 @@ module.exports = {
   COMMENT_TIME_CHANGED_CODE,
   FORMER_STAFF_NAME,
   MAX_COMMENT_MENTIONS,
-  STAFF_UID_PATTERN,
   DOCUMENT_ID_PATTERN,
   ITEMS_COLLECTION,
   MAX_COMMENT_PAGE_SIZE,

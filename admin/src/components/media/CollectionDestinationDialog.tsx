@@ -4,19 +4,25 @@ import { Icon } from "../ui/Icon";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { AsyncActionButton, Button, InlineMessage, StatusBadge } from "../ui/Primitives";
 import {
+  COLLECTION_BADGE_LABELS,
+  collectionListScope,
   listMediaCollections,
-  type MediaCollectionScope,
+  type MediaCollectionListScope,
   type MediaCollectionSummary,
 } from "../../lib/media-collections";
 import "./CollectionDestinationDialog.css";
 
 type Level = {
   records: MediaCollectionSummary[];
-  /** One cursor for each scope at the top level, or one for the open collection. */
-  cursors: { scope?: MediaCollectionScope; cursor: string }[];
+  /** The reads that remain: one for each scope at the top level, or one for the open collection. */
+  cursors: { scope?: MediaCollectionListScope; cursor?: string }[];
   loading: boolean;
   error: string;
 };
+
+function loadFailureMessage(failure: unknown): string {
+  return failure instanceof Error ? failure.message : "Collections could not be loaded.";
+}
 
 const emptyLevel = (): Level => ({ records: [], cursors: [], loading: true, error: "" });
 
@@ -37,7 +43,7 @@ export function CollectionDestinationDialog({
 }: {
   title: string;
   description: string;
-  scopes: readonly MediaCollectionScope[];
+  scopes: readonly MediaCollectionListScope[];
   /** Where the thing being moved is now: a collection id, or null for the top level. */
   currentId: string | null;
   /** A collection being moved, which cannot go inside itself. */
@@ -60,35 +66,36 @@ export function CollectionDestinationDialog({
   async function load(open: MediaCollectionSummary | null, more: Level["cursors"] | null) {
     const current = more ? generation.current : ++generation.current;
     setLevel((previous) => (more ? { ...previous, loading: true, error: "" } : emptyLevel()));
-    const reads: { scope?: MediaCollectionScope; cursor?: string }[] =
-      more ?? (open ? [{}] : scopes.map((scope) => ({ scope })));
+    const reads: Level["cursors"] = more ?? (open ? [{}] : scopes.map((scope) => ({ scope })));
     try {
       const token = await getIdToken();
       const pages = await Promise.all(
-        reads.map(async ({ scope, cursor }) => {
+        reads.map(async ({ scope = scopes[0], cursor }) => {
           const page = { lifecycle: "active" as const, cursor, limit: 30 };
-          const result = await listMediaCollections(
-            token,
-            open ? { ...page, parentId: open.id } : { ...page, scope: scope ?? scopes[0], parentId: null },
-          );
-          return { scope, result };
+          const place = open ? { parentId: open.id } : scope === "shared" ? { scope } : { scope, parentId: null };
+          try {
+            const result = await listMediaCollections(token, { ...page, ...place });
+            return { scope, records: result.collections, cursor: result.nextCursor ?? undefined };
+          } catch (failure) {
+            return { scope, records: [], cursor, failure };
+          }
         }),
       );
+      // One list that fails does not hide the others, and Try again reads only that list.
+      const failed = pages.find((page) => page.failure);
       if (generation.current !== current) return;
       setLevel((previous) => ({
-        records: [...previous.records, ...pages.flatMap(({ result }) => result.collections)],
-        cursors: pages.flatMap(({ scope, result }) =>
-          result.nextCursor ? [{ scope, cursor: result.nextCursor }] : [],
-        ),
+        records: [...previous.records, ...pages.flatMap((page) => page.records)],
+        cursors: pages.flatMap(({ scope, cursor, failure }) => (cursor || failure ? [{ scope, cursor }] : [])),
         loading: false,
-        error: "",
+        error: failed ? loadFailureMessage(failed.failure) : "",
       }));
     } catch (failure) {
       if (generation.current !== current) return;
       setLevel((previous) => ({
         ...previous,
         loading: false,
-        error: failure instanceof Error ? failure.message : "Collections could not be loaded.",
+        error: loadFailureMessage(failure),
       }));
     }
   }
@@ -109,7 +116,8 @@ export function CollectionDestinationDialog({
   }
 
   const records = level.records
-    .filter((record) => record.id !== movingId)
+    // A colleague can share a collection to view only, and nothing can move into that one.
+    .filter((record) => record.id !== movingId && record.canEdit)
     .sort((left, right) => left.name.localeCompare(right.name));
   const isCurrent = (here?.id ?? null) === currentId;
   const blocked = isCurrent
@@ -189,8 +197,8 @@ export function CollectionDestinationDialog({
                   </span>
                   <strong>{record.name}</strong>
                   {!here && scopes.length > 1 ? (
-                    <StatusBadge tone="neutral" icon={record.scope === "private" ? "lock" : "users"}>
-                      {record.scope === "private" ? "Private" : "All staff"}
+                    <StatusBadge tone="neutral" icon={collectionListScope(record) === "private" ? "lock" : "users"}>
+                      {COLLECTION_BADGE_LABELS[collectionListScope(record)]}
                     </StatusBadge>
                   ) : null}
                   <Icon name="chevron-right" />
