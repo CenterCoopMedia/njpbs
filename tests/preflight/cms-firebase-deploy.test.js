@@ -17,11 +17,13 @@ const retryAsked = "\u26a0  functions: The following functions will newly be ret
 const retrying = ["health", "onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"];
 const targets = { development: ["njpbs-site-dev", "firebase.dev.json", "dev"], production: ["njpbs-site", "firebase.json", "default"] };
 
-async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined, changed = async () => []) {
+async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined, changed = async () => [],
+  checkForced = async () => {}) {
   const [project, config, codebase] = targets[target], calls = [], waits = [], said = [];
   await deployFirebase({ project, config, codebase, exported, selected, rules, changed, dev: target === "development", say: text => said.push(text),
+    checkForced: async names => { calls.push(["checked", ...names]); await checkForced(names); },
     wait: async ms => { waits.push(ms); }, deploy: async args => { calls.push(args); return attempts.shift() ?? { ok: true }; } });
-  return { calls, waits, said, only: calls.map(args => args[7]) };
+  return { calls, waits, said, only: calls.filter(args => args[0] === "firebase").map(args => args[7]) };
 }
 
 describe("CMS Firebase deploy", () => {
@@ -178,6 +180,7 @@ describe("CMS Firebase deploy", () => {
     const deploy = (only, ...force) => ["firebase", "deploy", "--project", "njpbs-site-dev", "--config", "firebase.dev.json", "--only", only, ...force, "--non-interactive"];
     expect(calls.slice(1)).toEqual([
       deploy("functions"),
+      ["checked", "onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"],
       deploy("functions:dev:onAlignmentAudioOwnerWrite,functions:dev:onTranscriptAudioOwnerWrite", "--force"),
       deploy("functions"),
     ]);
@@ -187,6 +190,15 @@ describe("CMS Firebase deploy", () => {
     expect(selected.only.slice(1)).toEqual(["functions:onTranscriptAudioOwnerWrite", "functions:onAlignmentAudioOwnerWrite,functions:onTranscriptAudioOwnerWrite",
       "functions:onAlignmentAudioOwnerWrite,functions:onTranscriptAudioOwnerWrite", "functions:onTranscriptAudioOwnerWrite"]);
     expect(selected.calls.filter(args => args.includes("--force")).length).toBe(2);
+    // The inventory check runs before each forced attempt, the repeat included.
+    expect(selected.calls.filter(args => args[0] === "checked").length).toBe(2);
+  });
+
+  it("stops before a forced deploy when the live inventory shows an endpoint the source does not deploy", async () => {
+    const refused = { ok: false, log: retryAsked, error: new Error("exited 1") };
+    const deletes = new Error("Functions deployment would delete or rename a live function");
+    const run = release("development", [{ ok: true }, refused], retrying, null, undefined, async () => [], async () => { throw deletes; });
+    await expect(run).rejects.toBe(deletes);
   });
 
   it("never forces a name the source does not export, and stops when Firebase asks again after the forced deploy", async () => {

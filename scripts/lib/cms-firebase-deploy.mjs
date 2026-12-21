@@ -26,8 +26,9 @@ import { readBackWrite } from "./provider-call.mjs";
  * The release then deploys exactly the exports that Firebase names, by name with --force, and repeats the step.
  * Firebase narrows a named deploy's live Functions to those it names (firebase-tools 15.36.0
  * lib/deploy/functions/release/planner.js, createDeploymentPlan: haveBackend keeps only wanted or filtered
- * endpoints), so --force there can delete only a named Function that the source does not export; each name
- * must be an export.
+ * endpoints), so --force there can delete only a live endpoint of a named Function that the source does not
+ * deploy, for example in another region. Each name must be an export, and `checkForced(names)` (the inventory
+ * check, assertNoFunctionDeletions) must pass before each forced attempt.
  *
  * `deploy(args)` runs one `npx --no-install <args>` and returns { ok, log, error }.
  */
@@ -208,6 +209,7 @@ export async function deployFirebase({
   rules = rulesTargets(dev),
   changed,
   deploy,
+  checkForced,
   wait,
   say = console.log,
 }) {
@@ -238,6 +240,7 @@ export async function deployFirebase({
     // The provider's next answer decides progress. The release operator can
     // stop the run if the limit persists (#1211).
     for (let only = first; ;) {
+      if (force) await checkForced(only.split(",").map((target) => target.split(":").at(-1)));
       const { ok, log = "", error } = await deploy(firebaseDeployArgs({ project, config, only, force }));
       if (ok) return [];
       const kept = [

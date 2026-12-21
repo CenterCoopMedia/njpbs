@@ -305,6 +305,22 @@ const steps = {
       selected: selection.all ? null : selection.targets,
       rules,
       changed: (parts) => rulesChanged(client, parts),
+      // A forced deploy by name may delete a live endpoint of a named Function that the source does not deploy.
+      checkForced: async (names) => {
+        const {
+          assertNoFunctionDeletions,
+          functionDeployManifest,
+          readFunctionsDeployInventory,
+          requestDeploymentInventory,
+        } = await import("./lib/functions-deploy-inventory.mjs");
+        assertNoFunctionDeletions(
+          functionDeployManifest(exported, await functionSource()),
+          await readFunctionsDeployInventory(project, (url, pageToken) =>
+            requestDeploymentInventory(client, url, pageToken),
+          ),
+          { projectId: project, codebase, only: names },
+        );
+      },
       wait: (ms) => new Promise((done) => setTimeout(done, ms)),
       deploy: async (args) => {
         log = "";
