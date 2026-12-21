@@ -14,6 +14,7 @@
 // the files explicitly; PUBLIC_ONLY does not filter the public directory.
 import Base from "./Base.astro";
 import { deferYoutubeEmbeds } from "../lib/deferred-youtube-html";
+import { firstViewEndId, SITE_HEAD_END_ID } from "../lib/first-view";
 import PublicElectionBanner from "../components/PublicElectionBanner.astro";
 import BoardwalkEdit from "../components/BoardwalkEdit.astro";
 import ApEmbedControls from "../components/ApEmbedControls.astro";
@@ -152,6 +153,7 @@ Astro.locals.readerTextSizeDisabled = isKidsRoute;
 const underwritingNonce = crypto.randomUUID();
 Astro.locals.underwritingNonce = underwritingNonce;
 const pageContent = await Astro.slots.render("default");
+const firstViewEnd = firstViewEndId(pageContent);
 const deferredPageContent = isKidsRoute ? pageContent : deferYoutubeEmbeds(pageContent);
 const isLiveRoute = pathSegments.at(-1) === "live";
 const isVideoRoute = isLiveRoute || hasVideoPlayer(pageContent);
@@ -280,6 +282,8 @@ const legalLinks: LayoutLink[] = [
     <script id="analytics-consent-default" is:inline slot="head" set:html={ANALYTICS_DEFAULT_SNIPPET} />
   )}
   {metaRefreshTo && <meta slot="head" http-equiv="refresh" content={`0; url=${metaRefreshTo}`} />}
+  {/* Chrome paints only once the first view is parsed (src/lib/first-view.ts). */}
+  <link slot="head" rel="expect" href={`#${firstViewEnd}`} blocking="render" />
 
   <a class="skip" href="#main">
     Skip to content
@@ -377,6 +381,7 @@ const legalLinks: LayoutLink[] = [
       </div>
     </div>
   </header>
+  <span id={SITE_HEAD_END_ID} hidden></span>
 
   <script is:inline>
     (function () {

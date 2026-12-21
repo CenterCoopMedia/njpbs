@@ -13,6 +13,7 @@ import type { HomeHeroItem } from "../lib/home-hero-presentation";
 import { HOME_HERO_READ_ACTION, homeHeroHref, type HomeHeroConfig } from "../../../packages/content-core/src/home-hero";
 import { renderHomeEditorialHero } from "../../../packages/content-core/src/home-editorial-render";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
+import FirstViewEnd from "./FirstViewEnd.astro";
 
 interface Props {
   items?: readonly HomeHeroItem[];
@@ -242,6 +243,7 @@ const editorialMarkup =
     <span class="branded-masthead__art" aria-hidden="true"></span>
   </section>
 )}
+<FirstViewEnd />
 
 <script>
   import { mountHomeHeroes } from "../lib/home-hero-client";

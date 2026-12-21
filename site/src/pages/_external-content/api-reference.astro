@@ -22,11 +22,35 @@ const description = "Read NJ PBS stories, programs and feeds as JSON or RSS.";
     font-size: clamp(2rem, 5vw, 3.5rem);
   }
 
+  /* Fixed layout keeps each column's width while the rows stream in on a slow
+     connection. Auto layout widened the first column when a longer row arrived,
+     and the rows already painted moved (#1667). The shares are the widths auto
+     layout gave the three tables of docs/public-api.md, in order, at 1280 and
+     1440 px, padding included. */
   .api-reference :global(table) {
     inline-size: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     text-align: start;
     overflow-wrap: anywhere;
+  }
+
+  @media (width > 40rem) {
+    .api-reference :global(th:first-child) {
+      box-sizing: border-box;
+    }
+
+    .api-reference :global(table:nth-of-type(1) th:first-child) {
+      inline-size: 47.01%;
+    }
+
+    .api-reference :global(table:nth-of-type(2) th:first-child) {
+      inline-size: 15.5%;
+    }
+
+    .api-reference :global(table:nth-of-type(3) th:first-child) {
+      inline-size: 19.08%;
+    }
   }
 
   .api-reference :global(th),
@@ -38,10 +62,6 @@ const description = "Read NJ PBS stories, programs and feeds as JSON or RSS.";
   }
 
   @media (max-width: 40rem) {
-    .api-reference :global(table) {
-      table-layout: fixed;
-    }
-
     .api-reference :global(th:first-child) {
       inline-size: 50%;
     }
