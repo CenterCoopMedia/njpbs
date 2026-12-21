@@ -1181,7 +1181,7 @@ describe("cmsSaveContent", () => {
 
   it("falls back to the status code when the error body carries no message", async () => {
     // A valid-but-empty JSON error body has no `error` field, so the message stays the
-    // status-code default rather than inventing a reason.
+    // plain-words default rather than inventing a reason.
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, _init: RequestInit): Promise<Response> =>
@@ -1191,11 +1191,11 @@ describe("cmsSaveContent", () => {
 
     await expect(
       cmsSaveContent("id-token", { collection: "cmsPosts", document: {} }),
-    ).rejects.toThrow("Request failed with 503");
+    ).rejects.toThrow("The server could not finish this request (error 503). Try again.");
   });
 
-  it("falls back to the status text when the error body is not JSON", async () => {
-    // A non-JSON body makes response.json() throw, so the message uses the status text.
+  it("says the server could not finish when the error body is not JSON", async () => {
+    // A non-JSON body makes response.json() throw, and staff cannot act on the status text.
     const nonJson = {
       ok: false,
       status: 502,
@@ -1213,7 +1213,7 @@ describe("cmsSaveContent", () => {
 
     await expect(
       cmsSaveContent("id-token", { collection: "cmsPosts", document: {} }),
-    ).rejects.toThrow("Bad Gateway");
+    ).rejects.toThrow("The server could not finish this request (error 502). Try again.");
   });
 });
 

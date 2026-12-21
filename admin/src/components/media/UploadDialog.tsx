@@ -28,6 +28,7 @@ import {
   authorizedMediaUploadCategory,
   EMPTY_FILE_MESSAGE,
   uploadMediaReusingDuplicates,
+  uploadThroughOutages,
 } from "../../lib/media-upload";
 import { listMediaSources, uploadableSharedVideoSource } from "../../lib/source-media";
 import { universalUploadAccept, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
@@ -90,7 +91,7 @@ interface FileRow {
   /** Absent while a chosen video waits for the video queue; the row cannot be removed until then. */
   onRemove?: () => void;
   removeLabel?: string;
-  /** A saved video transfer whose file this tab lost (after a reload): staff choose the file again. */
+  /** The row's own next step: choose a lost video file again, or try a failed upload again. */
   resume?: { label: string; onResume?: () => void; text?: string };
 }
 
@@ -337,8 +338,15 @@ export function UploadDialogBody({
   const libraryScope = caller?.scope === "video" ? null : (caller?.scope ?? "library");
   const libraryAllowed = defaultCategory !== "" && libraryScope !== null;
   const uploadMedia = useCallback(
-    async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) =>
-      uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal),
+    (file: File, metadata: UploadMediaMetadata, signal: AbortSignal, onWait?: (message: string) => void) =>
+      uploadThroughOutages(
+        async () =>
+          uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal, (seconds) =>
+            onWait?.(`Waiting ${seconds} seconds for the upload limit.`),
+          ),
+        signal,
+        onWait,
+      ),
     [getIdToken],
   );
   // The open collection stays a choice: a private one that a colleague shared is not in the lists.
@@ -492,6 +500,7 @@ export function UploadDialogBody({
   const queueRefused = Boolean(videoSourceId && video.snapshot.ownershipUnavailable);
   const lookupVideos = videoLookup || queueRefused ? router.video : [];
 
+  const working = library.busy;
   const libraryItems = library.items.filter((item) => item.file && item.status !== "succeeded");
   // Uploads that finished while the dialog stays open, with the note their tray row carries.
   const batchRows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
@@ -644,6 +653,15 @@ export function UploadDialogBody({
         error: item.status === "failed" ? (item.error ?? undefined) : undefined,
         selection: { kind: "library" as const, id: item.id },
         onRemove: () => library.removeItem(item.id),
+        ...(item.status === "failed" && item.sendAgain
+          ? {
+              resume: {
+                label: `Try again for ${item.file!.name}`,
+                text: "Try again",
+                onResume: working ? undefined : () => tryAgain(item.id),
+              },
+            }
+          : {}),
       };
     }),
     ...finishedItems.map((item) => {
@@ -701,7 +719,6 @@ export function UploadDialogBody({
     waitingVideos.filter((file) => file.size > 0).length +
     lookupVideos.length;
   const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0;
-  const working = library.busy;
 
   function close() {
     if (working) return;
@@ -741,6 +758,13 @@ export function UploadDialogBody({
     starting.current = true;
     if (libraryItems.some((item) => item.status === "pending")) void library.uploadAllFiles();
     if (videoRows.length > 0) queue?.startPreparedBatch();
+    setStarted(true);
+  }
+  /** Sends one failed file again, and any file the stopped batch never reached. */
+  function tryAgain(id: string) {
+    if (starting.current || working) return;
+    starting.current = true;
+    void library.uploadAllFiles(id);
     setStarted(true);
   }
   // The dialog closes once, after the library batch is running, so its draft does not keep files

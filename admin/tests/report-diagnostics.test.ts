@@ -217,7 +217,7 @@ describe("problem report diagnostics", () => {
     const { cmsGetNewsroomBanner } = await import("../src/lib/functions");
     await cmsGetNewsroomBanner("id-token");
     await expect(cmsGetNewsroomBanner("id-token")).rejects.toMatchObject({ status: 503 });
-    await expect(cmsGetNewsroomBanner("id-token")).rejects.toThrow("Network unavailable");
+    await expect(cmsGetNewsroomBanner("id-token")).rejects.toThrow("The connection failed. Check your internet connection, then try again.");
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "https://api.example.org/cmsGetNewsroomBanner",

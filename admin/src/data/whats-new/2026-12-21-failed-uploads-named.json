@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "Failed uploads name the file and try again",
+  "body": "When a photo, PDF or audio file does not upload, the Uploads list shows it first, with its name and the reason in plain words. Choose Try again to send that file, or Try all again when several failed. Boardwalk also tries again by itself after a short interruption, and waits if your internet connection drops.",
+  "prs": []
+}

@@ -5,11 +5,13 @@ import { Button, InlineMessage } from "../ui/Primitives";
 import { useBeforeUnload, useNavigate } from "react-router";
 import { mediaImagesPath, mediaVideosPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
+  cancelQueuedUpload,
   clearUploadRow,
   placementRowState,
   uploadPlacementMessage,
   hasUnsavedUploadWork,
   retryKeptUpload,
+  sendKeptUploadAgain,
   stopUploadOwner,
   subscribeUploadBatches,
   uploadBatchRows,
@@ -137,8 +139,9 @@ export function ShellUploadTray() {
           : row.status === "failed" || row.status === "cancelled"
             ? "Not uploaded."
             : undefined)),
-    announceMessage: row.placement?.state === "failed",
+    announceMessage: row.placement?.state === "failed" || row.status === "failed" || row.status === "cancelled",
     ...(row.status === "uploading" ? { onStop: () => stopUploadOwner(row.owner) } : {}),
+    ...(row.queued ? { onStop: () => cancelQueuedUpload(row.owner, row.id) } : {}),
     ...(row.status !== "uploading" && row.status !== "pending"
       ? { onClear: () => clearUploadRow(row.owner, row.id) }
       : {}),
@@ -146,10 +149,16 @@ export function ShellUploadTray() {
     ...(row.status === "failed" || row.status === "cancelled"
       ? { clearText: "Remove", clearLabel: `Remove ${row.name}` }
       : {}),
-    // Retry opens the upload dialog with the file and the details staff entered for it.
+    // A file that failed on its way is sent again from here. A file the server refused opens the
+    // upload dialog with the details staff entered for it.
     ...(row.retryIn && (row.status === "failed" || row.status === "cancelled")
       ? {
+          retryDetails: !row.sendAgain,
           onRetry: () => {
+            if (row.sendAgain) {
+              sendKeptUploadAgain(row.owner, row.id);
+              return;
+            }
             const file = retryKeptUpload(row.owner, row.id);
             if (file) routeChosenFiles([file]);
           },
@@ -165,7 +174,10 @@ export function ShellUploadTray() {
       : {}),
     ...placementRowState(row.placement),
   }));
-  const trayRows = [...libraryRows, ...videoRows];
+  // Rows that need staff come first, so a failed file is not below the ones that uploaded.
+  const rank = (row: UploadTrayRow) =>
+    row.status === "failed" || row.status === "cancelled" ? 0 : row.status === "unplaced" ? 1 : 2;
+  const trayRows = [...libraryRows, ...videoRows].sort((left, right) => rank(left) - rank(right));
   const total = trayRows.length;
   const unplaced = trayRows.filter((row) => row.status === "unplaced").length;
   const uploaded = trayRows.filter((row) => row.status === "succeeded").length + unplaced;
@@ -174,10 +186,18 @@ export function ShellUploadTray() {
   const activeRow = activeIndex >= 0 ? trayRows[activeIndex] : undefined;
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
+  // One failed file is named here too, because a collapsed tray shows only this line.
+  const missing =
+    failedRows.length === 1 ? `${failedRows[0].name} not uploaded` : `${failedRows.length} files not uploaded`;
   const progress =
-    failedRows.length > 0 && uploaded + failedRows.length === total
-      ? `${failedRows.length} of ${total} not uploaded`
-      : `${uploaded} of ${total} done`;
+    failedRows.length === 0
+      ? `${uploaded} of ${total} done`
+      : uploaded + failedRows.length === total
+        ? missing
+        : `${missing}, ${uploaded} of ${total} done`;
+  const resendable = closed.filter((row) => row.sendAgain && (row.status === "failed" || row.status === "cancelled"));
+  const retryAll =
+    resendable.length > 1 ? () => resendable.forEach((row) => sendKeptUploadAgain(row.owner, row.id)) : undefined;
   const summary = unplaced > 0 ? `${progress}, ${unplaced} not added to the collection` : progress;
 
   return (
@@ -207,7 +227,12 @@ export function ShellUploadTray() {
           )}
         >
           <Suspense fallback={null}>
-            <ShellUploadTrayView rows={trayRows} summary={summary} />
+            <ShellUploadTrayView
+              attention={failedRows.length + unplaced > 0}
+              onRetryAll={retryAll}
+              rows={trayRows}
+              summary={summary}
+            />
           </Suspense>
         </PageFileBoundary>
       }

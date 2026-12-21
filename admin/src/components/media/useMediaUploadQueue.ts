@@ -17,6 +17,7 @@ import {
   reusedUploadMessage,
   validateMediaUploadFile,
 } from "../../lib/media-upload";
+import { uploadFailureMessage, uploadNeedsChanges } from "../../lib/upload-failure";
 import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import { routeChosenFiles } from "../../lib/upload-router";
 import {
@@ -38,6 +39,8 @@ export type MediaUploader = (
   file: File,
   metadata: UploadMediaMetadata,
   signal: AbortSignal,
+  /** Says why a file that is still uploading waits. */
+  onWait?: (message: string) => void,
 ) => Promise<UploadMediaResponse>;
 
 export interface MediaUploadInitialState {
@@ -109,6 +112,8 @@ interface MediaUploadQueueItem {
   collection?: UploadCollection;
   status: MediaUploadQueueStatus;
   error: string | null;
+  /** The file failed on its way to the server, so the same file and details can be sent again. */
+  sendAgain?: boolean;
   duplicateAssetId?: string | null;
   asset: MediaAssetSummary | null;
   /** The file was already in the library, and its existing asset was used. */
@@ -692,13 +697,19 @@ export function useMediaUploadQueue({
 
   // A closed form cannot show a failure, so the shell tray keeps the file and its details for a
   // retry. The batch title and description fill in what the file left blank, as the upload did.
-  function keepIfClosed(item: MediaUploadQueueItem) {
+  function keepIfClosed(item: MediaUploadQueueItem, sendAgain: boolean) {
     if (mounted.current || !item.file) return;
-    keepFailedUpload(owner, item.id, item.file, {
-      ...item,
-      name: item.name.trim() || batchTitle.trim(),
-      description: item.description.trim() || batchDescription.trim(),
-    });
+    keepFailedUpload(
+      owner,
+      item.id,
+      item.file,
+      {
+        ...item,
+        name: item.name.trim() || batchTitle.trim(),
+        description: item.description.trim() || batchDescription.trim(),
+      },
+      sendAgain ? () => uploadItem([{ ...item, status: "pending", error: null }], 0) : undefined,
+    );
   }
 
   async function uploadItem(
@@ -736,12 +747,18 @@ export function useMediaUploadQueue({
     if (validationError) {
       const failedQueue = queue.map((candidate, candidateIndex) =>
         candidateIndex === index
-          ? { ...candidate, status: "failed" as const, error: validationError, duplicateAssetId: null }
+          ? {
+              ...candidate,
+              status: "failed" as const,
+              error: validationError,
+              sendAgain: false,
+              duplicateAssetId: null,
+            }
           : candidate,
       );
       setItems(failedQueue);
       updateUploadRow(owner, item.id, { status: "failed", message: validationError });
-      keepIfClosed(item);
+      keepIfClosed(item, false);
       return { queue: failedQueue, stopped: false };
     }
 
@@ -774,16 +791,17 @@ export function useMediaUploadQueue({
               : undefined,
         },
         controller.signal,
+        (message) => updateUploadRow(owner, item.id, { message }),
       );
       if (controller.signal.aborted) {
         const stoppedQueue = uploadingQueue.map((candidate, candidateIndex) =>
           candidateIndex === index
-            ? { ...candidate, status: "failed" as const, error: "The upload was canceled." }
+            ? { ...candidate, status: "failed" as const, error: "The upload was canceled.", sendAgain: true }
             : candidate,
         );
         setItems(stoppedQueue);
         updateUploadRow(owner, item.id, { status: "failed", message: "The upload was canceled." });
-        keepIfClosed(item);
+        keepIfClosed(item, true);
         return { queue: stoppedQueue, stopped: true };
       }
       const next = uploadingQueue.map((candidate, candidateIndex) =>
@@ -813,20 +831,24 @@ export function useMediaUploadQueue({
       onSuccess?.(next);
       return { queue: next, stopped: false };
     } catch (uploadError) {
-      const message = uploadError instanceof Error ? uploadError.message : "The media file could not be uploaded.";
+      const message = controller.signal.aborted
+        ? "The upload was canceled."
+        : uploadFailureMessage(uploadError, "The upload did not finish. Try again.");
+      const sendAgain = !uploadNeedsChanges(uploadError);
       const failedQueue = uploadingQueue.map((candidate, candidateIndex) =>
         candidateIndex === index
           ? {
               ...candidate,
               status: "failed" as const,
               error: message,
+              sendAgain,
               duplicateAssetId: candidate.file?.type.startsWith("image/") ? duplicateUploadAssetId(uploadError) : null,
             }
           : candidate,
       );
       setItems(failedQueue);
       updateUploadRow(owner, item.id, { status: "failed", message });
-      keepIfClosed(item);
+      keepIfClosed(item, sendAgain);
       return { queue: failedQueue, stopped: controller.signal.aborted };
     } finally {
       if (activeController.current === controller) {
@@ -853,12 +875,15 @@ export function useMediaUploadQueue({
     });
   }
 
-  async function uploadAllFiles() {
-    if (busy || pending.length === 0) return;
+  /** Uploads every pending file, and one failed file when its id is given. */
+  async function uploadAllFiles(retryId?: string) {
+    let queue = items.map((item) =>
+      item.id === retryId && item.status === "failed" ? { ...item, status: "pending" as const, error: null } : item,
+    );
+    if (busy || !queue.some((item) => item.file && item.status === "pending")) return;
     stopBatchRequested.current = false;
     setUploadingBatch(true);
     setUploadBatchRunning(owner, true);
-    let queue = [...items];
     let stopped = false;
     try {
       while (!stopBatchRequested.current) {
@@ -874,7 +899,7 @@ export function useMediaUploadQueue({
       }
     } finally {
       // Files the batch never reached are kept too, before the store marks them not uploaded.
-      for (const item of queue) if (item.status === "pending") keepIfClosed(item);
+      for (const item of queue) if (item.status === "pending") keepIfClosed(item, true);
       setUploadBatchRunning(owner, false);
     }
     setUploadingBatch(false);

@@ -224,7 +224,7 @@ describe("placing an uploaded file", () => {
     expect(screen.getByText("1 of 1 done, 1 not added to the collection", { selector: "header span" })).toBeVisible();
     expect(hasUnsavedUploadWork()).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry shore.png" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again for shore.png" }));
     expect(await screen.findByText("Added to Election night.")).toBeVisible();
     expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce();
     expect(hasUnsavedUploadWork()).toBe(false);
@@ -238,7 +238,7 @@ describe("placing an uploaded file", () => {
     await waitFor(() => expect(start).toBeEnabled());
     fireEvent.click(start);
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
-    expect(await screen.findByRole("button", { name: "Retry shore.png" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Try again for shore.png" })).toBeVisible();
   });
 
   it("does not add a waiting file after its account signed out", async () => {
@@ -262,7 +262,7 @@ describe("placing an uploaded file", () => {
     render(<Shell />);
     fireEvent.click(await upload([video()]));
     expect(await screen.findByText(/Uploaded, but not added to Election night/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Retry clip.mp4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again for clip.mp4" }));
     expect(await screen.findByText(/Added to Election night\./)).toBeVisible();
     expect(placedRefs()).toEqual([{ backend: "s3", sourceId: "video-library", id: "v" }]);
   });
@@ -273,11 +273,7 @@ describe("placing an uploaded file", () => {
     fireEvent.click(await upload([photo()]));
     await screen.findByText("Connection lost.");
     setOpenUploadCollection(null);
-    fireEvent.click(screen.getByRole("button", { name: "Retry shore.png" }));
-    expect(await batchChoice()).toHaveDisplayValue("Election night");
-    const start = await screen.findByRole("button", { name: /Start upload \(1 file\)/ });
-    await waitFor(() => expect(start).toBeEnabled());
-    fireEvent.click(start);
+    fireEvent.click(screen.getByRole("button", { name: "Try again for shore.png" }));
     await waitFor(() => expect(placedRefs()).toEqual([{ backend: "r2", id: "asset-shore.png" }]));
   });
 });
