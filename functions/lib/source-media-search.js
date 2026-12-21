@@ -85,42 +85,48 @@ async function rankedSourceAssets(firestore, source, request, documentIdField, a
 }
 
 /**
- * One page of a ranked video search. The first page calls `rank` and stores the ranked ids in a
- * continuation, at most MAX_CONTINUATION_IDS of them, so a later page reads only its own records and keeps the order staff saw first,
- * whatever edits happen in between. A record deleted or moved out of the sources since then is
- * left out of its page. With `request`, so is a record edited so that it no longer matches: the
- * Videos tab reloads a later page after an edit on it. No continuation is written when
- * `canContinue()` is false after ranking.
+ * The active videos with these ids that are still in one of the sources, by id.
+ * @param {(asset: NonNullable<ReturnType<typeof parseSourceMediaAsset>>, data: any) => boolean} [matches]
  */
-async function rankedVideoPage(
-  firestore,
-  { token, binding, limit, sources, rank, request = null, accept = () => true, canContinue = () => true },
-) {
-  let ids;
-  let offset = 0;
-  let assets;
-  if (token === undefined || token === null) {
-    const ranked = await rank();
-    ids = ranked.slice(0, MAX_CONTINUATION_IDS).map(({ asset }) => asset.id);
-    assets = ranked.slice(0, limit).map(({ asset }) => asset);
-  } else {
-    ({ ids, offset } = (await readCursor(firestore, token, binding)).after);
-    const sourcesById = new Map(sources.map((source) => [source.id, source]));
-    const matches = request && storedMatch(request, accept);
-    const pageIds = ids.slice(offset, offset + limit);
-    const documents = pageIds.length
-      ? await firestore.getAll(...pageIds.map((id) => firestore.collection("mediaSourceAssets").doc(id)))
-      : [];
-    assets = documents.flatMap((document) => {
+async function videosById(firestore, sources, ids, matches = () => true) {
+  const sourcesById = new Map(sources.map((source) => [source.id, source]));
+  const documents = ids.length
+    ? await firestore.getAll(...ids.map((id) => firestore.collection("mediaSourceAssets").doc(id)))
+    : [];
+  return new Map(
+    documents.flatMap((document) => {
       const data = document.exists ? document.data() : null;
       const asset = data && sourceAsset(sourcesById, document.id, data);
-      return asset && (!matches || matches(asset, data)) ? [asset] : [];
-    });
+      return asset && matches(asset, data) ? [[asset.id, asset]] : [];
+    }),
+  );
+}
+
+/**
+ * One page of a ranked search. The first page calls `rank` for every match as `{ id, record }`,
+ * best first, and stores the ranked ids in a continuation, at most MAX_CONTINUATION_IDS of them.
+ * A later page calls `read` with its own ids only, for a map of the records that remain, and
+ * keeps the order staff saw first, whatever edits happen in between. No continuation is written
+ * when `canContinue()` is false after ranking.
+ */
+async function rankedPage(firestore, { token, binding, limit, rank, read, canContinue = () => true }) {
+  let ids;
+  let offset = 0;
+  let records;
+  if (token === undefined || token === null) {
+    const ranked = await rank();
+    ids = ranked.slice(0, MAX_CONTINUATION_IDS).map(({ id }) => id);
+    records = ranked.slice(0, limit).map(({ record }) => record);
+  } else {
+    ({ ids, offset } = (await readCursor(firestore, token, binding)).after);
+    const pageIds = ids.slice(offset, offset + limit);
+    const remaining = await read(pageIds);
+    records = pageIds.flatMap((id) => remaining.get(id) ?? []);
   }
   const end = offset + limit;
   const nextCursor =
     canContinue() && ids.length > end ? await writeCursor(firestore, binding, { ids, offset: end }, ids.length) : null;
-  return { assets, nextCursor };
+  return { records, nextCursor };
 }
 
-module.exports = { compareRanked, rankedSourceAssets, rankedVideoPage };
+module.exports = { compareRanked, rankedPage, rankedSourceAssets, storedMatch, videosById };

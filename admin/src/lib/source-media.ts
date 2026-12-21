@@ -1,6 +1,6 @@
 import type { OriginalAvailability } from "./video-original";
 import type { MediaMetadataBounds } from "./media-browse-metadata";
-import { postFunction } from "./functions";
+import { postFunction, type MediaAssetKind } from "./functions";
 import type { MediaTabCounts } from "./media-session-cache";
 import { invalidateVideoSearchCorpus, videoSearchCacheRevision } from "./video-search-session-cache";
 
@@ -252,21 +252,30 @@ export function listSourceMedia(
 export interface MediaSearchRecord {
   id: string;
   sourceId: string;
-  kind: "video";
+  kind: MediaAssetKind | "video";
   name: string;
+  thumbnail: string | null;
+}
+
+export interface MediaSearchSource {
+  id: string;
+  label: string;
+  fields: string[];
+  status: "searched" | "unavailable";
+  error?: string;
 }
 
 export interface MediaSearchPage {
   success: true;
   records: MediaSearchRecord[];
-  sources: { id: string; label: string; fields: string[]; status: "searched" | "unavailable"; error?: string }[];
+  sources: MediaSearchSource[];
   nextCursor: string | null;
 }
 
-/** Word search across every video source the person may see. It answers 403 when they see none. */
+/** Keyword search across every media source of these kinds. It answers 403 when the person may use none. */
 export function searchMedia(
   token: string | null,
-  query: { q: string; limit?: number; cursor?: string },
+  query: { q: string; kinds: MediaSearchRecord["kind"][]; limit?: number; cursor?: string },
   signal?: AbortSignal,
 ) {
   return postFunction<MediaSearchPage>("cmsSearchMedia", token, query, {}, { signal });

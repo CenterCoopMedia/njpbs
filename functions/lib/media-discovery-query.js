@@ -235,6 +235,41 @@ async function rankedMatches(
   return ranked;
 }
 
+async function readyDiscoveryState(firestore) {
+  const state = (await firestore.doc(MEDIA_DISCOVERY_STATE).get()).data();
+  if (state?.schema !== MEDIA_DISCOVERY_SCHEMA || state?.state !== "ready") {
+    throw new MediaDiscoveryError(503, "Media search index is not ready. Try again after migration.");
+  }
+  return state;
+}
+
+// What a keyword search needs to read and score the records of `query.kinds` this user may use.
+function searchContext(user, query, categoryLabels, summaryFields, pageSize) {
+  const audioReadAdmitted = isAudioReadAdmitted(user);
+  const requestedKinds = query.kinds.length ? query.kinds : DEFAULT_MEDIA_KINDS;
+  return {
+    query,
+    categoryLabels,
+    summaryFields,
+    pageSize,
+    owners: authorizedOwners(user.principal, query.kinds.length === 1 ? query.kinds[0] : undefined, audioReadAdmitted),
+    indexedKinds: requestedKinds.length <= 2 ? requestedKinds : undefined,
+    searchTerms: mediaSearchTerms(query.q),
+    usable: (summary) => summary && mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted),
+  };
+}
+
+/**
+ * Every library record that matches a keyword search, as `{ id, score, summary }` in the order
+ * the media library lists them. An exact asset id always comes first, so its score is infinite.
+ * Only the first `limit` keep their summary.
+ */
+async function rankedLibrary(firestore, user, query, categoryLabels, summaryFields, limit) {
+  await readyDiscoveryState(firestore);
+  const ranked = await rankedMatches(firestore, searchContext(user, query, categoryLabels, summaryFields, limit));
+  return ranked.map((match) => (match.id === query.q ? { ...match, score: Infinity } : match));
+}
+
 const LIBRARY_CHANGED = "The media library changed. Return to the first page.";
 
 async function continuationPage(
@@ -308,13 +343,10 @@ async function readIndexedMedia(
 ) {
   if (user.approvedActive !== true) throw new MediaDiscoveryError(403, "You do not have permission to list media.");
   const stateRef = firestore.doc(MEDIA_DISCOVERY_STATE);
-  const state = (await stateRef.get()).data();
-  if (state?.schema !== MEDIA_DISCOVERY_SCHEMA || state?.state !== "ready") {
-    throw new MediaDiscoveryError(503, "Media search index is not ready. Try again after migration.");
-  }
-  const requestedKind = query.kinds.length === 1 ? query.kinds[0] : undefined;
-  const audioReadAdmitted = isAudioReadAdmitted(user);
-  const owners = authorizedOwners(user.principal, requestedKind, audioReadAdmitted);
+  const state = await readyDiscoveryState(firestore);
+  const pageSize = Math.min(query.pageSize ?? MAX_DISCOVERY_PAGE_SIZE, MAX_DISCOVERY_PAGE_SIZE);
+  const context = searchContext(user, query, categoryLabels, summaryFields, pageSize);
+  const { owners, indexedKinds, usable } = context;
   const binding = discoveryDigest({
     uid: user.uid,
     principal: user.principal,
@@ -330,21 +362,11 @@ async function readIndexedMedia(
   const records = [];
   let matched = cursor?.matched ?? 0;
   let after = cursor?.after ?? null;
-  const pageSize = Math.min(query.pageSize ?? MAX_DISCOVERY_PAGE_SIZE, MAX_DISCOVERY_PAGE_SIZE);
-  const requestedKinds = query.kinds.length ? query.kinds : DEFAULT_MEDIA_KINDS;
-  const indexedKinds = requestedKinds.length <= 2 ? requestedKinds : undefined;
   if (query.q) {
     return readRankedMedia(firestore, {
-      query,
-      categoryLabels,
-      summaryFields,
-      owners,
-      indexedKinds,
-      searchTerms: mediaSearchTerms(query.q),
+      ...context,
       cursor,
       binding,
-      pageSize,
-      usable: (summary) => summary && mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted),
       stateRef,
       revision: state.revision,
       countRevision,
@@ -401,7 +423,7 @@ async function readIndexedMedia(
     if (!summary || !isCurrentMediaDiscovery(document.id, data)) {
       throw new MediaDiscoveryError(503, "Media search index needs repair.");
     }
-    if (!mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted)) continue;
+    if (!usable(summary)) continue;
     if (!matchesFilters(summary, query)) continue;
     records.push(summary);
     matched++;
@@ -451,6 +473,7 @@ module.exports = {
   searchCandidateTerms,
   discoveryQueries,
   comparePositions,
+  rankedLibrary,
   readIndexedMedia,
   probeDiscoveryIndexes,
 };

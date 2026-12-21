@@ -30,7 +30,7 @@ const { isApprovedActiveAccount } = require("./lib/active-account");
 const { computeMediaTabCounts } = require("./lib/media-tab-counts");
 const { MEDIA_TAG_SAMPLE_SIZE, savedMediaTagSample } = require("./lib/media-tag-sample");
 const { sourceMediaQuery } = require("./lib/source-media-query");
-const { rankedSourceAssets, rankedVideoPage } = require("./lib/source-media-search");
+const { rankedPage, rankedSourceAssets, storedMatch, videosById } = require("./lib/source-media-search");
 const { discoveryDigest } = require("./lib/media-discovery-cursor");
 const { METADATA_BOUND_FIELDS, hasMetadataBounds, matchesMediaMetadata } = require("./lib/media-browse-metadata");
 
@@ -223,14 +223,18 @@ async function readRankedSourceMediaPage(firestore, source, request, documentIdF
     ],
   });
   const accept = (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset);
-  const { assets, nextCursor } = await rankedVideoPage(firestore, {
+  const { records: assets, nextCursor } = await rankedPage(firestore, {
     token: request.cursor,
     binding,
     limit: request.limit,
-    sources: [source],
-    request,
-    accept,
-    rank: () => rankedSourceAssets(firestore, source, request, documentIdField, accept),
+    rank: async () =>
+      (await rankedSourceAssets(firestore, source, request, documentIdField, accept)).map(({ asset }) => ({
+        id: asset.id,
+        record: asset,
+      })),
+    // The Videos tab reloads a later page after an edit on it, so a page leaves out a record
+    // that no longer matches.
+    read: (ids) => videosById(firestore, [source], ids, storedMatch(request, accept)),
   });
   return { records: assets.map(sourceMediaAssetSummary), assets, hasMore: nextCursor !== null, nextCursor };
 }

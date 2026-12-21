@@ -2905,7 +2905,7 @@ function MediaFavoritesGallery({ entry = "/media/favorites" }: { entry?: string 
   return <RouterProvider router={router} />;
 }
 
-function AudioLibraryGallery() {
+function AudioLibraryGallery({ entry = "/media/voiceovers" }: { entry?: string }) {
   const getIdToken = useGalleryMediaTransport();
   useState(clearMediaSessionCache);
   const [router] = useState(() =>
@@ -2936,7 +2936,7 @@ function AudioLibraryGallery() {
           ),
         },
       ],
-      { initialEntries: ["/media/voiceovers"] },
+      { initialEntries: [entry] },
     ),
   );
   return (
@@ -4688,6 +4688,12 @@ export const SHOTS: Shot[] = [
     title: "Media library — toolbar with More overflow",
     note: "The shared media toolbar. At narrow widths its center controls move into the More menu instead of wrapping, and arrow keys move between controls. Local state only.",
     render: () => <MediaToolbarSpecimen />,
+  },
+  {
+    id: "media-search-all",
+    title: "Media library — All media search results",
+    note: "One search across images, documents, videos and audio, above the audio list. One video source could not be searched and offers Try again, which succeeds. Add ?delay=<ms> to watch the results arrive. Fixture search only.",
+    render: () => <AudioLibraryGallery entry="/media/voiceovers?q=harbor" />,
   },
   {
     id: "media-tabs",
