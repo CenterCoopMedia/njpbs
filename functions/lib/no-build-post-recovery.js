@@ -490,6 +490,7 @@ async function recoverNoBuildPostDetail({
       queues.where("nextAttemptAt", "<=", startedAt).limit(DUE_QUEUE_LIMIT).get(),
       queues.where("postProof.nextAttemptAt", "<=", startedAt).limit(DUE_QUEUE_LIMIT).get(),
       // Only removals with work carry the marker, so no limit can starve one.
+      // Older rows need no marker: on Dec. 21, 2026, every withdrawn owner had its receipt.
       queues.orderBy("withdrawalOutputsPendingAt").get(),
     ]);
     // An idle minute reads only due rows and their own owners, never every

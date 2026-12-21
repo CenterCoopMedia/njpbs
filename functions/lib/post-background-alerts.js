@@ -352,6 +352,7 @@ async function checkPostProofAlerts({ firestore, send, now = Date.now, log = log
   // A failed check with a retry due usually passes on its own. Discover only
   // terminal failures, then recheck the operation and ownership before alerting.
   // Exhaustion sets the marker; a sent or unneeded alert deletes it.
+  // Older rows need no marker: on Dec. 21, 2026, every exhausted proof was already alerted.
   const candidates = await firestore.collection("cmsPublishQueue").orderBy("postProofAlertPendingAt").get();
   for (const candidate of candidates.docs) {
     const queueRef = candidate.ref;
