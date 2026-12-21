@@ -266,7 +266,7 @@ describe("cmsReplaceMediaBinary", () => {
       { key: "CMS_EDGE_ORIGIN_SECRET" },
     ]);
     expect(cmsReplaceMediaBinary.__endpoint).toMatchObject({
-      availableMemoryMb: 1024,
+      availableMemoryMb: 2048,
       concurrency: 1,
       maxInstances: 5,
       timeoutSeconds: 120,

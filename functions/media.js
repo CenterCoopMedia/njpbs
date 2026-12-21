@@ -48,6 +48,7 @@ const {
   publicMediaUrl,
   stagingObjectKey,
   thumbnailObjectKey,
+  IMAGE_FUNCTION_MEMORY,
 } = require("./lib/media-contract");
 const {
   AUTHOR_PHOTO_CATEGORY,
@@ -1670,7 +1671,7 @@ function createCmsUploadMediaHandler(deps = {}) {
 const cmsUploadMedia = cmsOnRequest(
   {
     cors: MEDIA_ALLOWED_ORIGINS,
-    memory: "1GiB",
+    memory: IMAGE_FUNCTION_MEMORY,
     concurrency: 1,
     maxInstances: 5,
     timeoutSeconds: 120,
