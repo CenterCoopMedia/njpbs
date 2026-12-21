@@ -12,6 +12,7 @@ const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
 const { budgetRefs } = require("./video-transcript-paid-budget");
 const { transcriptId } = require("./video-transcript-contract");
 const byok = require("./video-transcript-byok-job");
+const { MARKER: AUDIO_CLEANUP_MARKER } = require("./video-transcript-audio-runtime");
 
 const LEASE_MS = 15 * 60_000;
 const DEFERRAL_MS = 15 * 60_000;
@@ -218,7 +219,8 @@ async function claimVideoVersionCleanup({ firestore, queueRef, now = Date.now(),
     const leaseOwner = randomUUID();
     tx.update(versionRef, { state: "deleting", leaseOwner, leaseUntil: now + LEASE_MS });
     for (const row of related.preparations) tx.update(row.ref, { state: "deleting" });
-    for (const row of related.uses) tx.update(row.ref, { state: "deleting" });
+    // The marker lets the audio cleanup tick repair this delete if it stops part way.
+    for (const row of related.uses) tx.update(row.ref, { state: "deleting", [AUDIO_CLEANUP_MARKER]: now });
     const operation = { id: leaseOwner, kind: "withdraw", urls, expiresAt: now + LEASE_MS };
     if (urls.length)
       tx.set(publicRow.ref, {

@@ -3,9 +3,11 @@
 const { randomUUID } = require("node:crypto");
 const { errorLogFields } = require("./lib/error-log-fields");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
+const { markCleanup } = require("./lib/video-transcript-audio-runtime");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
@@ -508,12 +510,34 @@ const onVideoTranscriptTick = onSchedule(
   },
 );
 
+// An owner job that may have become final marks its audio uses, so the tick
+// cleanup reads only marked uses. It does not need the audio configuration.
+const markAudioOwner = (collection, event) =>
+  markCleanup({
+    firestore: db,
+    collection,
+    id: event.params.jobId,
+    before: event.data?.before?.data(),
+    after: event.data?.after?.data(),
+    now: Date.now(),
+  });
+const onTranscriptAudioOwnerWrite = onDocumentWritten(
+  { document: "mediaSourceTranscriptJobs/{jobId}", region: "us-central1", retry: true },
+  (event) => markAudioOwner("mediaSourceTranscriptJobs", event),
+);
+const onAlignmentAudioOwnerWrite = onDocumentWritten(
+  { document: "mediaSourceTranscriptAlignmentJobs/{jobId}", region: "us-central1", retry: true },
+  (event) => markAudioOwner("mediaSourceTranscriptAlignmentJobs", event),
+);
+
 module.exports = {
   cmsRequestVideoTranscript,
   cmsGetVideoTranscript,
   cmsCreateVideoTranscriptRead,
   cmsSaveVideoTranscript,
   onVideoTranscriptTick,
+  onTranscriptAudioOwnerWrite,
+  onAlignmentAudioOwnerWrite,
   createTranscriptHandler,
   processTranscriptTick,
   transcriptConfig,

@@ -13,6 +13,14 @@ const ALIGNMENTS = "mediaSourceTranscriptAlignmentJobs";
 const problem = (code) => Object.assign(new Error(code), { code });
 const waiting = () => problem("audio_preparation_waiting");
 const useId = (receipt) => `${receipt.preparationId}-${receipt.invocationId}`;
+// Set when an owner job may have become final and while a deletion is in
+// flight; cleanup reads only marked uses. Unmarked uses wait for an owner write.
+const MARKER = "cleanupPendingAt";
+const without = (use) => {
+  const rest = { ...use };
+  delete rest[MARKER];
+  return rest;
+};
 
 function configured(config) {
   return (
@@ -26,16 +34,38 @@ function configured(config) {
   );
 }
 
+// A cancelled/stale local reader can still be stopping after lease loss.
+// An uncertain paid start can still be running at the provider.
+const settledStop = (job) =>
+  job?.active === false &&
+  ["cancelled", "stale", "needs_reconciliation"].includes(job.phase) &&
+  (job.audioProviderTerminal === true || (!job.startIntentAt && !job.submissionIntentAt));
+
 function finalUse(job, now) {
   if (!job || job.active !== false) return false;
   if (["ready", "failed", "rejected", "complete", "unavailable"].includes(job.phase)) return true;
-  // A cancelled/stale local reader can still be stopping after lease loss.
-  // An uncertain paid start can still be running at the provider.
-  return (
-    ["cancelled", "stale", "needs_reconciliation"].includes(job.phase) &&
-    (job.audioProviderTerminal === true || (!job.startIntentAt && !job.submissionIntentAt)) &&
-    !(job.audioReadLeaseUntil > now)
-  );
+  return settledStop(job) && !(job.audioReadLeaseUntil > now);
+}
+
+/** Mark every active use that names this owner, after any owner write that can make it final. */
+async function markCleanup({ firestore, collection, id, before, after, now }) {
+  if (after?.active !== false) return;
+  const fields = [
+    "active",
+    "phase",
+    "audioProviderTerminal",
+    "startIntentAt",
+    "submissionIntentAt",
+    "audioReadLeaseUntil",
+  ];
+  if (before && fields.every((field) => same(before[field], after[field]))) return;
+  const uses = await firestore.collection(USES).where("owners", "array-contains", { collection, id }).get();
+  for (const use of uses.docs) {
+    await firestore.runTransaction(async (tx) => {
+      const current = (await tx.get(use.ref)).data();
+      if (current?.state === "active" && current[MARKER] === undefined) tx.update(use.ref, { [MARKER]: now });
+    });
+  }
 }
 
 /** All readers register against one version before a URL, stream or copy escapes.
@@ -257,7 +287,10 @@ function createTranscriptAudioRuntime(
     const ref = firestore.collection(USES).doc(useId(receipt));
     const deleting = await firestore.runTransaction(async (tx) => {
       const uses = (await tx.get(ref)).data();
-      if (!uses || uses.state === "deleted" || !same(uses.receipt, receipt)) return false;
+      if (!uses || uses.state === "deleted" || !same(uses.receipt, receipt)) {
+        if (uses && uses[MARKER] !== undefined) tx.set(ref, without(uses));
+        return false;
+      }
       const preparation = (await tx.get(firestore.collection(audio.COLLECTION).doc(receipt.preparationId))).data();
       if (
         !preparation ||
@@ -273,12 +306,19 @@ function createTranscriptAudioRuntime(
       const jobs = await Promise.all(
         uses.owners.map((owner) => tx.get(firestore.collection(owner.collection).doc(owner.id))),
       );
-      if (!jobs.every((snapshot) => finalUse(snapshot.data(), clock()))) return false;
+      if (!jobs.every((snapshot) => finalUse(snapshot.data(), clock()))) {
+        // Only a reader lease ends without an owner write; keep checking that one
+        // at the back of the order. Any other wait ends with a write that marks again.
+        const leased = jobs.every((snapshot) => finalUse(snapshot.data(), clock()) || settledStop(snapshot.data()));
+        if (leased) tx.update(ref, { [MARKER]: clock() });
+        else if (uses[MARKER] !== undefined) tx.set(ref, without(uses));
+        return false;
+      }
       const providerCopies = jobs
         .map((snapshot) => snapshot.data())
         .filter((job) => job.amazonAudioInput && !job.amazonAudioDeleted)
         .map((job) => ({ jobId: job.id, ...job.amazonAudioInput }));
-      tx.update(ref, { state: "deleting", providerCopies });
+      tx.update(ref, { state: "deleting", providerCopies, [MARKER]: uses[MARKER] ?? clock() });
       return { providerCopies };
     });
     if (!deleting) return false;
@@ -308,30 +348,30 @@ function createTranscriptAudioRuntime(
     });
     await firestore.runTransaction(async (tx) => {
       const current = (await tx.get(ref)).data();
-      if (current?.state === "deleting" && same(current.receipt, receipt)) tx.update(ref, { state: "deleted" });
+      if (current?.state === "deleting" && same(current.receipt, receipt))
+        tx.set(ref, { ...without(current), state: "deleted" });
     });
     return true;
   }
 
   async function cleanup() {
-    // The bounded sweep repairs a failed immediate delete and handles jobs that
-    // became terminal through expiry, source retirement or cancellation.
+    // Repairs a failed delete and handles owners that became final through
+    // expiry, source retirement or cancellation. An idle minute is one empty query.
     let failed = false;
-    for (const state of ["deleting", "active"]) {
-      const cursorRef = firestore.collection("system").doc(`transcriptAudioCleanup-${state}`);
-      const after = (await cursorRef.get()).data()?.after;
-      const query = firestore.collection(USES).where("state", "==", state).orderBy("__name__");
-      let page = await (after ? query.startAfter(after) : query).limit(20).get();
-      if (after && !page.docs.length) page = await query.limit(20).get();
-      for (const snapshot of page.docs) {
-        try {
-          await cleanupReceipt(snapshot.data().receipt);
-        } catch {
-          failed = true;
-        }
+    const page = await firestore.collection(USES).orderBy(MARKER).limit(20).get();
+    for (const snapshot of page.docs) {
+      try {
+        await cleanupReceipt(snapshot.data().receipt);
+      } catch {
+        failed = true;
+        // Move a failing use behind the others so it cannot hold the page.
+        await firestore
+          .runTransaction(async (tx) => {
+            const current = (await tx.get(snapshot.ref)).data();
+            if (current?.[MARKER] !== undefined) tx.update(snapshot.ref, { [MARKER]: clock() });
+          })
+          .catch(() => {});
       }
-      const next = page.docs.at(-1)?.id ?? null;
-      if (next !== (after ?? null)) await cursorRef.set({ after: next });
     }
     if (failed) throw problem("audio_cleanup_failed");
   }
@@ -339,4 +379,4 @@ function createTranscriptAudioRuntime(
   return { ensure, verify, cleanup, cleanupReceipt };
 }
 
-module.exports = { createTranscriptAudioRuntime, configured, finalUse, USES };
+module.exports = { createTranscriptAudioRuntime, configured, finalUse, markCleanup, USES, MARKER };

@@ -334,6 +334,22 @@ function createRetiredTranscriptStatusReader() {
   };
 }
 const cleanupIsDryRun = () => videoReplacementRuntimeConfig().dryRun;
+// A dry run writes nothing to the purge queue, so it keeps the position of the
+// last row it reported. Real cleanup ignores that position and reads every due row.
+async function duePurgeRows({ firestore, scan, cursors, now, dryRun }) {
+  const purge = firestore
+    .collection(PURGE_QUEUE)
+    .where("expiresAt", "<=", now)
+    .orderBy("expiresAt")
+    .orderBy(require("firebase-admin/firestore").FieldPath.documentId());
+  const reported = dryRun ? cursors.purgeDryRun : null;
+  const rows = await (reported ? purge.startAfter(reported.expiresAt, reported.id) : purge).limit(10).get();
+  const last = rows.docs.at(-1);
+  if (dryRun && last)
+    await scan.set({ purgeDryRun: { expiresAt: last.data().expiresAt, id: last.id } }, { merge: true });
+  return rows;
+}
+
 async function processReplacements({
   firestore = db,
   source = runtimeRegistry().get("video-library"),
@@ -366,7 +382,7 @@ async function processReplacements({
   // later IDs, including across scheduler cold starts. Each kind wraps separately.
   // An idle minute finds the cursors it would write and writes nothing.
   const next = Object.fromEntries(batches.map((batch, index) => [kinds[index], batch.docs.at(-1)?.id ?? null]));
-  if (kinds.some((kind) => (cursors[kind] ?? null) !== next[kind])) await scan.set(next);
+  if (kinds.some((kind) => (cursors[kind] ?? null) !== next[kind])) await scan.set(next, { merge: true });
   const rows = batches.flatMap((batch) => batch.docs);
   for (const row of new Map(rows.map((row) => [row.id, row])).values()) {
     try {
@@ -375,7 +391,7 @@ async function processReplacements({
       log.warn("Video replacement waiting for recovery", { assetId: row.id });
     }
   }
-  const cleanup = await firestore.collection(PURGE_QUEUE).where("expiresAt", "<=", now).limit(10).get();
+  const cleanup = await duePurgeRows({ firestore, scan, cursors, now, dryRun });
   for (const row of cleanup.docs) {
     try {
       await cleanupVideoVersion({
