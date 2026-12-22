@@ -139,4 +139,84 @@ describe("broadcast transcript review", () => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry word alignment" })); });
   expect(props.onAlign).toHaveBeenCalledWith(true);
  });
+ describe("caption changes", () => {
+  const caption = { index: 0, cue: 0, number: 4, text: "Example passage", startSeconds: 1, endSeconds: 3, transcriptStartSeconds: 1, transcriptEndSeconds: 3 };
+  const withCaption = (changes = {}, transcript = {}): TranscriptResponse => ({ ...response,
+   transcript: { ...response.transcript, durationSeconds: 60, ...transcript },
+   segments: [{ ...response.segments![0], captions: [{ ...caption, ...changes }] }] });
+  const open = () => {
+   fireEvent.click(screen.getByRole("button", { name: "Passage 1 actions" }));
+   fireEvent.click(screen.getByRole("menuitem", { name: "Edit captions in passage 1" }));
+  };
+  const save = () => screen.getByRole("button", { name: "Save captions" });
+  it("saves the time, place and sound mark of one caption alone", async () => {
+   const approval = { contentHash: "c".repeat(64), approvedBy: "uid", approvedByName: "Alex", approvedAt: "2026-12-18T16:00:00Z" };
+   const { props } = setup(withCaption({}, { captionVersion: approval.contentHash, captionApproval: approval }));
+   open();
+   expect(screen.getByRole("textbox", { name: "Start" })).toHaveFocus();
+   expect(save()).toBeDisabled();
+   fireEvent.change(screen.getByRole("textbox", { name: "Start" }), { target: { value: "0:01.250" } });
+   fireEvent.change(screen.getByRole("combobox", { name: "Height" }), { target: { value: "top" } });
+   fireEvent.change(screen.getByRole("combobox", { name: "Side" }), { target: { value: "left" } });
+   fireEvent.click(screen.getByRole("checkbox", { name: "This caption describes a sound" }));
+   expect(screen.getByText("Unsaved changes · 1 changed caption.")).toBeInTheDocument();
+   expect(props.onDirtyChange).toHaveBeenLastCalledWith(true);
+   await act(async () => { fireEvent.click(save()); });
+   expect(props.onSave).toHaveBeenCalledExactlyOnceWith({ revision: 3, captions: [
+    { index: 0, cue: 0, startMs: 1250, endMs: 3000, position: "top-left", sound: true } ] });
+   expect(screen.getByText(/The earlier approval ended, so approve the captions again/)).toBeInTheDocument();
+   expect(screen.getByRole("button", { name: "Passage 1 actions" })).toHaveFocus();
+  });
+  it.each([
+   ["soon", /Enter times as seconds/], ["0:03", /must end after it starts/], ["0:59", /must end after it starts/],
+  ])("does not save a start of %s", (value, message) => {
+   const { props } = setup(withCaption());
+   open();
+   fireEvent.change(screen.getByRole("textbox", { name: "Start" }), { target: { value } });
+   expect(screen.getByRole("alert")).toHaveTextContent(message);
+   expect(screen.getByRole("textbox", { name: "Start" })).toHaveAccessibleDescription(message);
+   expect(save()).toBeDisabled();
+   expect(props.onSave).not.toHaveBeenCalled();
+  });
+  it("does not save an end after the video", () => {
+   setup(withCaption());
+   open();
+   fireEvent.change(screen.getByRole("textbox", { name: "End" }), { target: { value: "1:01" } });
+   expect(screen.getByRole("alert")).toHaveTextContent("The caption must end before the video ends, at 00:01:00.000.");
+  });
+  it("shows saved changes in the passage and resets them to the transcript", async () => {
+   const { props } = setup(withCaption({ position: "middle-right", sound: true, startSeconds: 1.5, text: "[Example passage]" }));
+   expect(screen.getByText("Caption 4: middle right, 00:00:01.500 to 00:00:03.000, sound")).toBeInTheDocument();
+   open();
+   fireEvent.click(screen.getByRole("button", { name: "Reset caption 4" }));
+   await act(async () => { fireEvent.click(save()); });
+   expect(props.onSave).toHaveBeenCalledWith({ revision: 3, captions: [
+    { index: 0, cue: 0, startMs: 1000, endMs: 3000, position: "bottom-center", sound: false } ] });
+  });
+  it("keeps words and captions apart, and keeps the changes when a save fails", async () => {
+   const onSave = vi.fn().mockRejectedValue(new HttpError(503, "offline"));
+   setup(withCaption(), onSave);
+   fireEvent.click(screen.getByRole("button", { name: "Edit transcript" }));
+   fireEvent.click(screen.getByRole("button", { name: "Passage 1 actions" }));
+   expect(screen.queryByRole("menuitem", { name: /Edit captions/ })).not.toBeInTheDocument();
+   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+   fireEvent.click(screen.getByRole("button", { name: "Cancel edits" }));
+   open();
+   expect(screen.getByRole("button", { name: "Edit transcript" })).toBeDisabled();
+   expect(screen.getByRole("button", { name: "Rename speakers" })).toBeDisabled();
+   fireEvent.change(screen.getByRole("combobox", { name: "Height" }), { target: { value: "top" } });
+   await act(async () => { fireEvent.click(save()); });
+   expect(screen.getByText(/Your edits are still here/)).toBeInTheDocument();
+   expect(screen.getByRole("combobox", { name: "Height" })).toHaveValue("top");
+  });
+  it("offers no caption changes without permission or without timed text", () => {
+   const view = setup(response);
+   fireEvent.click(screen.getByRole("button", { name: "Passage 1 actions" }));
+   expect(screen.queryByRole("menuitem", { name: /Edit captions/ })).not.toBeInTheDocument();
+   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+   view.rerender(<TranscriptEditor {...view.props} canEdit={false} response={withCaption()} />);
+   fireEvent.click(screen.getByRole("button", { name: "Passage 1 actions" }));
+   expect(screen.queryByRole("menuitem", { name: /Edit captions/ })).not.toBeInTheDocument();
+  });
+ });
 });

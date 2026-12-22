@@ -134,6 +134,26 @@ class SccFixtureTest(unittest.TestCase):
         self.assertGreaterEqual(on_time, len(cues) - 4)
 
 
+class SccEditedCaptionTest(unittest.TestCase):
+    def test_pycaption_reads_moved_retimed_and_sound_captions(self):
+        scc = (FIXTURES / "edited-captions.scc").read_text("ascii")
+        shown = {}
+        for caption in SCCReader().read(scc).get_captions("en-US"):
+            origin = caption.layout_info.origin
+            shown.setdefault(caption.get_text().split("\n")[0], (caption.start / 1e6, origin.x.value, origin.y.value))
+
+        top = shown[">> Good evening, and welcome to"]
+        self.assertLess(top[2], 20)
+        middle = shown[">> Thank you. The governor's"]
+        self.assertAlmostEqual(middle[0], 5.7, delta=FRAME + 0.001)
+        self.assertEqual(middle[1], 10)  # the first column in the safe area
+        self.assertTrue(35 < middle[2] < 60)
+        # Both show at once: the sound has no speaker marker and stays at the bottom.
+        self.assertGreater(shown["♪ Theme music ♪"][2], 75)
+        self.assertGreater(shown["Yes."][1], 70)
+        self.assertLess(shown["Yes."][2], 20)
+
+
 class SccOverlapPropertyTest(unittest.TestCase):
     def test_every_approved_word_is_read_back_in_cue_order(self):
         cases = overlapping_cases(60)

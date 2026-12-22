@@ -1,9 +1,11 @@
 "use strict";
 
 const { SourceMediaValidationError } = require("./source-media-contract");
+const { DEFAULT_POSITION, captionPlace } = require("./caption-edits");
 
 // SCC carries CEA-608 pop-on captions on channel 1 with 29.97 fps drop-frame timecode.
-// A row holds 32 columns, and a pop-on caption uses at most four rows at the bottom.
+// A row holds 32 columns, and a pop-on caption uses at most four rows. They are at the bottom unless
+// an editor moved the caption.
 const COLUMNS = 32;
 const MAX_ROWS = 4;
 const LAST_ROW = 15;
@@ -100,8 +102,9 @@ function rows(text) {
 }
 
 // Units are code words that must be sent together, one word per frame.
-function rowUnits(line, row) {
-  const column = Math.floor((COLUMNS - line.length) / 2);
+function rowUnits(line, row, side) {
+  const free = COLUMNS - line.length;
+  const column = side === "left" ? 0 : side === "right" ? free : Math.floor(free / 2);
   const [first, base] = PAC_BYTES[row];
   const units = [twice(first, base + 0x10 + 2 * Math.floor(column / 4))];
   if (column % 4) units.push(twice(0x17, 0x20 + (column % 4)));
@@ -163,11 +166,19 @@ function spans(cues) {
   return result;
 }
 
-const loadUnits = (lines) => [
+// A block is the rows of the cues that share one place on the picture.
+function firstRow({ height, lines }) {
+  if (height === "top") return 1;
+  return height === "middle" ? Math.floor((LAST_ROW - lines.length) / 2) + 1 : LAST_ROW - lines.length + 1;
+}
+const loadUnits = (blocks) => [
   RCL,
   ENM,
-  ...lines.flatMap((line, row) => rowUnits(line, LAST_ROW - lines.length + 1 + row)),
+  ...blocks
+    .toSorted((first, second) => firstRow(first) - firstRow(second))
+    .flatMap((block) => block.lines.flatMap((line, row) => rowUnits(line, firstRow(block) + row, block.side))),
 ];
+const rowCount = (blocks) => blocks.reduce((sum, block) => sum + block.lines.length, 0);
 const frameCount = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
 
 // SCC shows one pop-on caption at a time. Where approved cues overlap, the cues on
@@ -176,34 +187,49 @@ const frameCount = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
 // cue that started last shows when all have shown. No approved word is dropped: a turn that
 // cannot show before its share ends is refused with the cue numbers and times.
 function onScreen(cues) {
+  // A sound has no speaker, so it gets no marker and the speaker before it goes on after it.
+  const speakerAfter = (number, previous) => (cues[number - 1].sound ? previous : cues[number - 1].speaker);
   const marked = (number, previous) => {
     const cue = cues[number - 1];
-    return broadcastText(`${cue.speaker !== previous ? ">> " : ""}${cue.text}`, number);
+    return broadcastText(`${speakerAfter(number, previous) !== previous ? ">> " : ""}${cue.text}`, number);
   };
-  const together = (numbers, previous) =>
-    rows(
-      numbers.map((number, index) => marked(number, index ? cues[numbers[index - 1] - 1].speaker : previous)).join(" "),
-    );
+  // Cues in one place join there. Null when two places are at the same height, where they could cover each other.
+  const together = (numbers, previous) => {
+    const texts = new Map();
+    let before = previous;
+    for (const number of numbers) {
+      const position = cues[number - 1].position ?? DEFAULT_POSITION;
+      texts.set(position, [...(texts.get(position) ?? []), marked(number, before)]);
+      before = speakerAfter(number, before);
+    }
+    const blocks = [...texts].map(([position, parts]) => ({
+      ...captionPlace({ position }),
+      lines: rows(parts.join(" ")),
+    }));
+    return new Set(blocks.map(({ height }) => height)).size === blocks.length ? blocks : null;
+  };
   const alone = (number, previous) => {
-    const lines = rows(marked(number, previous));
-    if (lines.length > MAX_ROWS) {
+    const blocks = [{ ...captionPlace(cues[number - 1]), lines: rows(marked(number, previous)) }];
+    if (rowCount(blocks) > MAX_ROWS) {
       throw new SourceMediaValidationError(
         `Cue ${number} is too long for a broadcast caption. Split it and approve again.`,
         409,
       );
     }
-    return lines;
+    return blocks;
   };
   /** @type {{ units: string[][], startSeconds: number, endSeconds: number, turn?: { numbers: number[], startSeconds: number, endSeconds: number, deadlineSeconds: number } }[]} */
   const shown = [];
   const emitted = new Set();
   let speaker;
   for (const { numbers, startSeconds, endSeconds } of spans(cues)) {
-    const lines = together(numbers, speaker);
-    if (lines.length <= MAX_ROWS) {
-      shown.push({ units: loadUnits(lines), startSeconds, endSeconds });
-      numbers.forEach((number) => emitted.add(number));
-      speaker = cues[numbers.at(-1) - 1].speaker;
+    const blocks = together(numbers, speaker);
+    if (blocks && rowCount(blocks) <= MAX_ROWS) {
+      shown.push({ units: loadUnits(blocks), startSeconds, endSeconds });
+      numbers.forEach((number) => {
+        emitted.add(number);
+        speaker = speakerAfter(number, speaker);
+      });
       continue;
     }
     const waiting = numbers.filter((number) => !emitted.has(number));
@@ -224,7 +250,7 @@ function onScreen(cues) {
           deadlineSeconds: turns.length > 1 ? endSeconds : cues[number - 1].endSeconds,
         },
       });
-      speaker = cues[number - 1].speaker;
+      speaker = speakerAfter(number, speaker);
     });
   }
   return shown;
@@ -283,10 +309,28 @@ function clock(seconds) {
   return `${pad(Math.floor(milliseconds / 3600000))}:${pad(Math.floor(milliseconds / 60000) % 60)}:${pad(Math.floor(milliseconds / 1000) % 60)}.${pad(milliseconds % 1000, 3)}`;
 }
 
-// IMSC 1.1 Text profile TTML. Speakers are TTML agents, so their names travel as data.
+const TTML_REGIONS = { top: "before", middle: "center", bottom: "after" };
+const TTML_SIDES = { left: "start", right: "end" };
+
+// IMSC 1.1 Text profile TTML. Speakers are TTML agents, so their names travel as data. A sound has no
+// agent and carries the role "sound".
 function captionTtml(cues, { label, languageCode = "en-US" }) {
-  const speakers = [...new Set(cues.map((cue) => cue.speaker))];
+  const speakers = [...new Set(cues.filter((cue) => !cue.sound).map((cue) => cue.speaker))];
   const agent = (speaker) => `speaker-${speakers.indexOf(speaker) + 1}`;
+  // A region on the body covers every caption in it, so with moved captions each one names its own.
+  const moved = cues.some((cue) => cue.position);
+  const heights = ["top", "middle", "bottom"].filter(
+    (height) => height === "bottom" || cues.some((cue) => captionPlace(cue).height === height),
+  );
+  const attributes = (cue) => {
+    const { height, side } = captionPlace(cue);
+    return (
+      (cue.sound ? ' ttm:role="sound"' : ` ttm:agent="${agent(cue.speaker)}"`) +
+      (moved ? ` region="${height}"` : "") +
+      ' style="caption"' +
+      (side === "center" ? "" : ` tts:textAlign="${TTML_SIDES[side]}"`)
+    );
+  };
   return `<?xml version="1.0" encoding="UTF-8"?>
 <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:tts="http://www.w3.org/ns/ttml#styling" ttp:contentProfiles="http://www.w3.org/ns/ttml/profile/imsc1.1/text" xml:lang="${xml(languageCode)}">
   <head>
@@ -297,12 +341,12 @@ ${speakers.map((speaker) => `      <ttm:agent xml:id="${agent(speaker)}" type="p
       <style xml:id="caption" tts:color="white" tts:fontFamily="proportionalSansSerif" tts:textAlign="center"/>
     </styling>
     <layout>
-      <region xml:id="bottom" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="after"/>
+${heights.map((height) => `      <region xml:id="${height}" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="${TTML_REGIONS[height]}"/>`).join("\n")}
     </layout>
   </head>
-  <body region="bottom">
+  <body${moved ? "" : ' region="bottom"'}>
     <div>
-${cues.map((cue) => `      <p begin="${clock(cue.startSeconds)}" end="${clock(cue.endSeconds)}" ttm:agent="${agent(cue.speaker)}" style="caption"><span tts:backgroundColor="black">${cue.text.split("\n").map(xml).join("<br/>")}</span></p>`).join("\n")}
+${cues.map((cue) => `      <p begin="${clock(cue.startSeconds)}" end="${clock(cue.endSeconds)}"${attributes(cue)}><span tts:backgroundColor="black">${cue.text.split("\n").map(xml).join("<br/>")}</span></p>`).join("\n")}
     </div>
   </body>
 </tt>

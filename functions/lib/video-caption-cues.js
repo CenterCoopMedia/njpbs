@@ -2,6 +2,7 @@
 
 const { alignedWords } = require("./video-transcript-nle");
 const { SourceMediaValidationError } = require("./source-media-contract");
+const { currentEdits, editedCues, replaceEdits, withCaptionEdits } = require("./caption-edits");
 
 const LINE_LENGTH = 42;
 const MAX_DURATION_MS = 7000;
@@ -125,11 +126,46 @@ function passageCues(segment, draft) {
   return cues;
 }
 
+// Overlapping speaker passages, and captions that an editor retimed, must still serialize in
+// chronological order.
+const inOrder = (cues) => cues.sort((first, second) => first.startSeconds - second.startSeconds);
+
 function captionCues(segments, { draft = false } = {}) {
-  // Overlapping speaker passages must still serialize in chronological order.
-  return segments
-    .flatMap((segment) => passageCues(segment, draft))
-    .sort((first, second) => first.startSeconds - second.startSeconds);
+  return inOrder(segments.flatMap((segment) => editedCues(segment, passageCues(segment, draft))));
 }
 
-module.exports = { captionCues };
+/** Every caption with its number in the files, the passage it comes from, and the time that the transcript gives it. */
+function numberedCaptions(segments) {
+  const captions = segments.flatMap((segment, index) => {
+    const cues = passageCues(segment, false);
+    return editedCues(segment, cues).map(({ speaker: _speaker, ...shown }, cue) => ({
+      ...shown,
+      index,
+      cue,
+      transcriptStartSeconds: cues[cue].startSeconds,
+      transcriptEndSeconds: cues[cue].endSeconds,
+    }));
+  });
+  return inOrder(captions).map((caption, position) => ({ ...caption, number: position + 1 }));
+}
+
+/** Changes the captions of the passages that the patches name. */
+function editCaptions(segments, patches, durationSeconds) {
+  const byPassage = new Map();
+  for (const patch of patches) {
+    if (patch.index >= segments.length) throw new SourceMediaValidationError("Transcript segment index is invalid");
+    byPassage.set(patch.index, [...(byPassage.get(patch.index) ?? []), patch]);
+  }
+  return segments.map((segment, index) =>
+    byPassage.has(index)
+      ? withCaptionEdits(segment, passageCues(segment, false), byPassage.get(index), durationSeconds)
+      : segment,
+  );
+}
+
+/** Drops caption edits whose caption has other words now, as after new word timing. */
+function keepCurrentCaptionEdits(segment) {
+  return segment.captionEdits ? replaceEdits(segment, currentEdits(segment, passageCues(segment, false))) : segment;
+}
+
+module.exports = { captionCues, editCaptions, keepCurrentCaptionEdits, numberedCaptions };

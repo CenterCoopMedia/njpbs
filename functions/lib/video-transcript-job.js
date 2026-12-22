@@ -680,10 +680,10 @@ async function commitTranscriptEdit({
             editRevision: request.revision + 1,
             editedAt: at,
             editedBy: actor.uid,
-            reviewedRevision: null,
-            reviewedAt: null,
-            reviewedBy: null,
-            reviewedByName: null,
+            // Moving or retiming a caption changes no transcript word, so a review of the words stays.
+            ...(request.captions
+              ? { reviewedRevision: current.reviewedRevision === request.revision ? request.revision + 1 : null }
+              : { reviewedRevision: null, reviewedAt: null, reviewedBy: null, reviewedByName: null }),
             reviewedAlignmentRequestId: null,
             captionApproval: null,
           };
@@ -734,6 +734,7 @@ async function commitTranscriptEdit({
           segmentEdits: request.segments.length,
           speakerNameEdits: Object.keys(request.speakerNames).length,
           speakerRoleEdits: Object.keys(request.speakerRoles ?? {}).length,
+          captionEdits: request.captions?.length ?? 0,
           reviewed: request.reviewed === true,
           alignedTimingReview: Boolean(alignmentReview),
         },

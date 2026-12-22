@@ -31,6 +31,33 @@ export interface TranscriptSegment {
   words?: { startSeconds: number; endSeconds: number; text: string }[];
   speakerUncertain?: boolean;
   overlappingSpeech?: boolean;
+  /** The captions that the server makes from this passage. */
+  captions?: TranscriptCaption[];
+}
+export type CaptionPosition = `${"top" | "middle" | "bottom"}-${"left" | "center" | "right"}`;
+export interface TranscriptCaption {
+  /** The passage, and the caption's place in it. */
+  index: number;
+  cue: number;
+  /** The caption's number in the caption files. */
+  number: number;
+  text: string;
+  startSeconds: number;
+  endSeconds: number;
+  /** Absent at the bottom center, where captions show unless an editor moves them. */
+  position?: CaptionPosition;
+  sound?: boolean;
+  /** The time that the transcript gives this caption. */
+  transcriptStartSeconds: number;
+  transcriptEndSeconds: number;
+}
+export interface CaptionEdit {
+  index: number;
+  cue: number;
+  startMs: number;
+  endMs: number;
+  position: CaptionPosition;
+  sound: boolean;
 }
 export interface VideoProcessingStatus {
   stage: "queued" | "preparing" | "processing" | "finalizing" | "ready" | "failed" | "needs_attention" | "expired";
@@ -154,25 +181,47 @@ function transcriptSelection(settings: TranscriptSettings) {
     ? { transcriptId: settings.transcriptId }
     : { languageCode: settings.languageCode, maxSpeakers: settings.maxSpeakers };
 }
+type TranscriptPage = {
+  success: true;
+  transcript: VideoTranscript & {
+    segments?: TranscriptSegment[];
+    captions?: TranscriptCaption[];
+    nextCursor?: string | null;
+  };
+  cached: boolean;
+  requestPolicy?: TranscriptRequestPolicy;
+};
+/** Each passage holds its own captions, so loaded pages join without another list. */
+function transcriptResponse({ transcript, ...response }: TranscriptPage): TranscriptResponse {
+  const { segments, captions, nextCursor, ...saved } = transcript;
+  const byPassage = new Map<number, TranscriptCaption[]>();
+  for (const caption of captions ?? []) {
+    byPassage.set(caption.index, [...(byPassage.get(caption.index) ?? []), caption]);
+  }
+  return {
+    ...response,
+    transcript: saved,
+    segments: segments?.map((segment) => {
+      const own = byPassage.get(segment.index ?? -1);
+      return own ? { ...segment, captions: own } : segment;
+    }),
+    nextCursor,
+  };
+}
 export async function getVideoTranscript(
   token: string,
   identity: VideoIdentity,
   settings: TranscriptSettings,
   cursor?: string,
 ) {
-  const response = await postFunction<{
-    success: true;
-    transcript: VideoTranscript & { segments?: TranscriptSegment[]; nextCursor?: string | null };
-    cached: boolean;
-    requestPolicy?: TranscriptRequestPolicy;
-  }>(
+  const response = await postFunction<TranscriptPage>(
     "cmsGetVideoTranscript",
     token,
     { ...identity, ...transcriptSelection(settings), cursor },
     {},
     { appCheck: "unless-automation" },
   );
-  return { ...response, segments: response.transcript.segments, nextCursor: response.transcript.nextCursor };
+  return transcriptResponse(response);
 }
 export type TranscriptEdits =
   | {
@@ -182,11 +231,13 @@ export type TranscriptEdits =
       speakerRoles?: Record<string, string>;
       reviewed?: never;
       approveCaptions?: never;
+      captions?: never;
     }
   | {
       revision: number;
       reviewed: true;
       approveCaptions?: never;
+      captions?: never;
       segments?: never;
       speakerNames?: never;
       speakerRoles?: never;
@@ -194,6 +245,16 @@ export type TranscriptEdits =
   | {
       revision: number;
       approveCaptions: string;
+      captions?: never;
+      reviewed?: never;
+      segments?: never;
+      speakerNames?: never;
+      speakerRoles?: never;
+    }
+  | {
+      revision: number;
+      captions: CaptionEdit[];
+      approveCaptions?: never;
       reviewed?: never;
       segments?: never;
       speakerNames?: never;
@@ -205,11 +266,7 @@ export async function saveVideoTranscript(
   settings: TranscriptSettings,
   edits: TranscriptEdits,
 ): Promise<TranscriptResponse> {
-  const response = await postFunction<{
-    success: true;
-    transcript: VideoTranscript & { segments?: TranscriptSegment[]; nextCursor?: string | null };
-    cached: boolean;
-  }>(
+  const response = await postFunction<TranscriptPage>(
     "cmsSaveVideoTranscript",
     token,
     { ...identity, ...transcriptSelection(settings), ...edits },
@@ -217,7 +274,7 @@ export async function saveVideoTranscript(
     { appCheck: true },
   );
   invalidateVideoSearchCorpus(identity.sourceId);
-  return { ...response, segments: response.transcript.segments, nextCursor: response.transcript.nextCursor };
+  return transcriptResponse(response);
 }
 export function requestVideoTranscript(
   token: string,

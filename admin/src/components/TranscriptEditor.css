@@ -274,6 +274,44 @@
   gap: var(--cms-space-2);
   min-width: 0;
 }
+/* The fields take the whole row, below the passage and its menu. */
+.transcript-workspace .transcript-passage-captions {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: grid;
+  gap: var(--cms-space-3);
+  min-width: 0;
+  margin-block-start: var(--cms-space-2);
+}
+.transcript-workspace .transcript-caption-fields {
+  display: grid;
+  gap: var(--cms-space-3);
+}
+.transcript-workspace :is(.transcript-passage-captions, .transcript-caption-fields) p {
+  margin: 0;
+}
+.transcript-workspace .transcript-caption-text {
+  white-space: pre-line;
+}
+.transcript-workspace .transcript-caption-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cms-space-3);
+}
+.transcript-workspace .transcript-caption-grid label {
+  display: grid;
+  gap: var(--cms-space-2);
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+}
+.transcript-workspace .transcript-caption-error {
+  color: var(--cms-danger);
+}
+.transcript-workspace .transcript-caption-changes {
+  font-size: 0.75rem;
+  color: var(--cms-ink-secondary);
+}
 .transcript-workspace .transcript-edit-actions,
 .transcript-workspace .transcript-selection-bar {
   display: grid;

@@ -5,6 +5,7 @@ const { parseSourceMediaAsset } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
 const { alignedWords } = require("./video-transcript-nle");
 const { transcriptExports, transcriptLog, transcriptSrt } = require("./video-transcript-contract");
+const { numberedCaptions } = require("./video-caption-cues");
 
 async function readTranscriptClip(firestore, source, request, now = Date.now()) {
   const [assetSnapshot, clipSnapshot] = await Promise.all([
@@ -47,6 +48,41 @@ function clipStartSeconds(clip) {
   }
   // Existing MP4 exports retain the input frame rate and round the start outward.
   return Math.floor(clip.inMs / 1000 / frame + 1e-7) * frame;
+}
+
+/**
+ * Moves the caption changes of the passages in a clip to the clip's own time. A changed caption that the
+ * clip cuts, or that shows on the other side of a clip boundary than its passage, is refused.
+ */
+function clipCaptionSegments(segments, clip) {
+  if (!segments.some((segment) => segment.captionEdits)) return segments;
+  const start = clip.inMs / 1000;
+  const end = clip.outMs / 1000;
+  const originMs = Math.round(clipStartSeconds(clip) * 1000);
+  const where = (from, to) => (from >= start && to <= end ? "in" : to <= start || from >= end ? "out" : "cut");
+  for (const caption of numberedCaptions(segments)) {
+    const segment = segments[caption.index];
+    if (!segment.captionEdits?.some(({ cue }) => cue === caption.cue)) continue;
+    const place = where(segment.startSeconds, segment.endSeconds);
+    if (place === "cut" || where(caption.startSeconds, caption.endSeconds) !== place) {
+      throw problem(
+        409,
+        `Caption ${caption.number} was changed, and this clip cuts it or its passage. Move the clip boundary before you download captions.`,
+      );
+    }
+  }
+  return segments.map((segment) =>
+    segment.captionEdits
+      ? {
+          ...segment,
+          captionEdits: segment.captionEdits.map((edit) =>
+            edit.startMs === undefined
+              ? edit
+              : { ...edit, startMs: Math.max(0, edit.startMs - originMs), endMs: edit.endMs - originMs },
+          ),
+        }
+      : segment,
+  );
 }
 
 function clipTranscriptSegments(segments, clip) {
@@ -114,7 +150,8 @@ function clipTranscriptExport(segments, job, clip, asset, format) {
     clip.outMs > Math.ceil(job.durationSeconds * 1000)
   )
     throw problem(409, "Clip exceeds transcript audio duration");
-  const selected = clipTranscriptSegments(segments, clip);
+  const captions = format === "vtt" || format === "srt";
+  const selected = clipTranscriptSegments(captions ? clipCaptionSegments(segments, clip) : segments, clip);
   const body =
     format === "tsv"
       ? transcriptLog(selected, job, {
