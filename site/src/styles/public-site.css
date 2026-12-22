@@ -189,6 +189,11 @@
   color: var(--color-text-on-surface);
 }
 
+/* A long web address in the text would make the whole page wider than a phone. */
+.cms-block--prose {
+  overflow-wrap: break-word;
+}
+
 /* ---- CMS image galleries ----
    Page and post bodies both use the shared static block renderer. Keep gallery
    presentation global so the same markup has the same layout in both hosts. */
