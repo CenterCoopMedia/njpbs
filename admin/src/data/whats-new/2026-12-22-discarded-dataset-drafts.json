@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Discarded dataset drafts stay readable",
+  "body": "When you discard a dataset draft, Boardwalk keeps a copy that you can read under Discarded drafts. You can also discard a dataset that you created and nobody approved. A publisher or an admin can bring it back.",
+  "prs": []
+}

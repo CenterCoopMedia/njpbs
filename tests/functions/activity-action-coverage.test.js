@@ -223,9 +223,9 @@ it("names a publication recheck and keeps its queue target as a publish request"
 });
 
   it("registers every dataset mutation and renders its Activity target", async () => {
-    expect(DATASET_MUTATION_ACTIONS).toEqual(["assign", "save", "discard", "review", "approve", "archive"]);
+    expect(DATASET_MUTATION_ACTIONS).toEqual(["assign", "save", "discard", "restore", "review", "approve", "archive"]);
     expect(DATASET_MUTATION_ACTIONS.map(action => describeActivityAction(`dataset.${action}`).known))
-      .toEqual([true, true, true, true, true, true]);
+      .toEqual([true, true, true, true, true, true, true]);
     expect(parseActivityTarget({ action: "dataset.save", target: "cmsDatasets/example-rate" }))
       .toEqual({ kind: "content", collection: "cmsDatasets", documentId: "example-rate",
         raw: "cmsDatasets/example-rate" });

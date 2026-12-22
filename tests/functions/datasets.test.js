@@ -7,7 +7,7 @@ import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 
 const { db, admin } = firebase;
-let server, origin, owner, contributor, stranger, staff, viewer;
+let server, origin, owner, contributor, stranger, staff, viewer, editor;
 async function account(profile) {
   const uid = `datasets-${randomUUID()}`;
   await admin.auth().createUser({ uid, email: `${uid}@example.test`, emailVerified: true });
@@ -35,10 +35,10 @@ async function transition(record, action, actor = owner, extra = {}) {
 }
 beforeAll(async () => {
   if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Use Auth and Firestore emulators.");
-  [owner, contributor, stranger, staff, viewer] = await Promise.all([
+  [owner, contributor, stranger, staff, viewer, editor] = await Promise.all([
     account({ accessTier: "admin" }), account({ accessTier: "contributor" }),
     account({ accessTier: "contributor" }), account({ grants: [{ role: "staff" }] }),
-    account({ accessTier: "viewer" }),
+    account({ accessTier: "viewer" }), account({ accessTier: "editor" }),
   ]);
   const handler = withCmsEdge(datasets.createDatasetsHandler(), { readSecret: () => "synthetic-edge" });
   server = createServer(async (req, res) => {
@@ -96,8 +96,6 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
   });
   it("discards a draft and returns the dataset to its approved release", async () => {
     let record = await save(datasetRelease(), contributor);
-    // A dataset that was never approved has nothing to return to.
-    expect((await transition(record, "discard", contributor)).status).toBe(409);
     record = (await transition(record, "review", contributor)).body.dataset;
     record = (await transition(record, "approve", owner, { expectedUseCount: 0 })).body.dataset;
     const { approvedReleaseId, workingRelease } = record;
@@ -112,6 +110,71 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect((await db.collection(`cmsDatasets/${record.id}/releases`).get()).size).toBe(1);
     const log = await db.collection("admin_logs").where("target", "==", `cmsDatasets/${record.id}`).where("action", "==", "dataset.discard").get();
     expect(log.size).toBe(1);
+    // The discarded draft stays in the dataset's private history.
+    expect(discarded.body.dataset.discardedDraftCount).toBe(1);
+    const history = await call({ action: "discardedDrafts", id: record.id }, contributor);
+    expect(history.body.drafts).toEqual([{ version: record.version, label: "Started by mistake", period: datasetRelease().period.label, discardedAt: expect.any(String), discardedByName: expect.any(String) }]);
+    const kept = await call({ action: "discardedDraft", id: record.id, draftVersion: record.version }, contributor);
+    expect(kept.body).toMatchObject({ title: record.title, release: record.workingRelease });
+    expect((await call({ action: "discardedDraft", id: record.id, draftVersion: 999 }, contributor)).status).toBe(404);
+    expect((await call({ action: "discardedDraft", id: record.id, draftVersion: "1" }, contributor)).status).toBe(400);
+    expect((await call({ action: "discardedDrafts", id: record.id }, staff)).status).toBe(403);
+    // Another discard adds to the history and keeps the first draft.
+    let next = await save({ ...datasetRelease(), label: "Second mistake" }, contributor, discarded.body.dataset);
+    next = (await transition(next, "discard", contributor)).body.dataset;
+    expect(next.discardedDraftCount).toBe(2);
+    expect((await call({ action: "discardedDrafts", id: record.id }, contributor)).body.drafts.map(draft => draft.label)).toEqual(["Second mistake", "Started by mistake"]);
+    // Older drafts are on the next page.
+    const drafts = db.collection(`cmsDatasets/${record.id}/discardedDrafts`), stored = (await drafts.doc(String(record.version)).get()).data();
+    await Promise.all(Array.from({ length: 20 }, (_, index) => drafts.doc(String(100 + index)).set({ ...stored, version: 100 + index })));
+    const first = (await call({ action: "discardedDrafts", id: record.id }, contributor)).body;
+    expect(first.drafts.map(draft => draft.version)).toEqual(Array.from({ length: 20 }, (_, index) => 119 - index));
+    const older = (await call({ action: "discardedDrafts", id: record.id, before: first.nextBefore }, contributor)).body;
+    expect(older).toMatchObject({ drafts: [{ label: "Second mistake" }, { label: "Started by mistake" }], nextBefore: null });
+    expect((await call({ action: "discardedDrafts", id: record.id, before: "x" }, contributor)).status).toBe(400);
+  });
+  it("lets only the creator discard a dataset that was never approved, and an approver bring it back", async () => {
+    let record = await save(datasetRelease(), contributor);
+    expect(record).toMatchObject({ createdBy: contributor.uid, canDiscard: true, canRestore: false });
+    // Another person's edit does not make that person the creator.
+    record = await save({ ...datasetRelease(), label: "Edited by another person" }, editor, record);
+    expect(record).toMatchObject({ createdBy: contributor.uid, canEdit: true, canDiscard: false });
+    const refused = await transition(record, "discard", editor);
+    expect(refused).toMatchObject({ status: 403, body: { error: expect.stringContaining("Only the person who created this dataset") } });
+    expect((await transition(record, "discard", stranger)).status).toBe(403);
+    expect((await transition(record, "discard", owner)).status).toBe(403);
+    expect((await transition(record, "restore", owner)).status).toBe(409);
+
+    const discarded = await transition(record, "discard", contributor);
+    expect(discarded.status, discarded.body.error).toBe(200);
+    expect(discarded.body.dataset).toMatchObject({ archived: true, workingRelease: record.workingRelease, canEdit: false, canDiscard: false, canRestore: false });
+    expect((await call({ action: "get", id: record.id }, owner)).body.dataset).toMatchObject({ archived: true, canRestore: true });
+    expect((await transition(discarded.body.dataset, "discard", contributor)).status).toBe(409);
+    expect((await transition(discarded.body.dataset, "restore", contributor)).status).toBe(403);
+    expect((await transition(discarded.body.dataset, "restore", editor)).status).toBe(403);
+
+    const restored = await transition(discarded.body.dataset, "restore", owner);
+    expect(restored.status, restored.body.error).toBe(200);
+    expect(restored.body.dataset).toMatchObject({ archived: false, state: "draft", createdBy: contributor.uid, workingRelease: record.workingRelease });
+    const actions = (await db.collection("admin_logs").where("target", "==", `cmsDatasets/${record.id}`).get()).docs.map(row => row.data().action);
+    expect(actions.filter(action => ["dataset.discard", "dataset.restore"].includes(action)).sort()).toEqual(["dataset.discard", "dataset.restore"]);
+  });
+  it("does not bring back an archived dataset that has an approved release", async () => {
+    let record = await save();
+    record = (await transition(record, "review")).body.dataset;
+    record = (await transition(record, "approve", owner, { expectedUseCount: 0 })).body.dataset;
+    await db.doc(`cmsDatasets/${record.id}`).update({ archived: true });
+    expect((await call({ action: "get", id: record.id })).body.dataset.canRestore).toBe(false);
+    expect((await transition(record, "restore")).status).toBe(409);
+  });
+  it("names the creator of an older draft only while its first save is its last one", async () => {
+    const record = await save(datasetRelease(), contributor);
+    const ref = db.doc(`cmsDatasets/${record.id}`);
+    await ref.update({ createdBy: admin.firestore.FieldValue.delete() });
+    expect((await call({ action: "get", id: record.id }, contributor)).body.dataset.canDiscard).toBe(true);
+    await ref.update({ version: 2 });
+    expect((await call({ action: "get", id: record.id }, contributor)).body.dataset.canDiscard).toBe(false);
+    expect((await transition({ ...record, version: 2 }, "discard", contributor)).status).toBe(403);
   });
   it("admits one concurrent save, replays exact requests, and reads current authority", async () => {
     const record = await save(datasetRelease(), contributor);
