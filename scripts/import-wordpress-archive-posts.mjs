@@ -20,8 +20,11 @@ import {
   assertDevArchiveProject,
   bylineNames,
   importExclusion,
+  linkIndex,
+  mediaIndex,
   parseBylineMap,
   preferredSlug,
+  storyLookup,
 } from "./lib/wordpress-archive-posts.mjs";
 import postSlugContract from "../functions/lib/post-slug-contract.js";
 
@@ -33,7 +36,6 @@ const {
 } = require("../functions/lib/media-usage.js");
 
 const RECORDS = "wordpressArchivePosts";
-const MEDIA_LOOKUP_BATCH = 200;
 const MAX_BYLINE_MAP_BYTES = 1024 * 1024;
 const { postSlugCandidate } = postSlugContract;
 
@@ -65,72 +67,97 @@ export async function loadBylineMap(file) {
   return parseBylineMap(Buffer.concat(chunks).toString("utf8"));
 }
 
-function normalizeMediaUrl(raw) {
-  if (typeof raw !== "string" || !raw.trim()) return null;
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
-  } catch {
-    return null;
+/** Active registered archive files in `media_assets` that match the interchange's revisions. */
+export async function loadRegisteredArchiveMedia(firestore, source, lookup) {
+  const snapshot = await firestore.collection("media_assets").where("archiveImport.source", "==", source).get();
+  const assets = [];
+  for (const doc of snapshot.docs) {
+    const data = doc.data();
+    const row = lookup.attachment(data.archiveImport.postId);
+    if (
+      !row ||
+      doc.id !== archiveMediaAssetId(source, row.postId) ||
+      data.lifecycle !== "active" ||
+      data.archiveImport.revisionSha256 !== row.revision.sha256
+    )
+      continue;
+    const isImage = data.kind === "image" && data.mimeType?.startsWith("image/");
+    assets.push({
+      assetId: doc.id,
+      kind: isImage ? "image" : data.kind,
+      sourceUrl: row.attachmentUrl,
+      publicUrl: data.url,
+      altText: data.altText ?? "",
+      description: data.description ?? "",
+    });
   }
+  return { ...mediaIndex(assets), size: assets.length };
 }
 
 /**
- * Look up active registered archive media in `media_assets` for the interchange's
- * attachment rows. Ambiguous URLs that resolve to multiple distinct asset IDs are
- * omitted so body conversion flags them for manual review instead of guessing.
+ * Each story's slug: the one its Post holds, else the first free one. Slugs are settled
+ * before any Post is written, so links between stories in one run point to final addresses.
  */
-export async function loadRegisteredArchiveMedia(firestore, source, attachments) {
-  const mediaByUrl = new Map();
-  const ambiguousUrls = new Set();
-  const featuredMediaByPostId = new Map();
-  if (!attachments.length) return { mediaByUrl, featuredMediaByPostId };
-
-  const byPostId = new Map();
-  for (const row of attachments) {
-    if (!byPostId.has(row.postId)) byPostId.set(row.postId, row);
+async function planSlugs(firestore, source, stories) {
+  const owners = new Map();
+  const current = new Map();
+  const posts = await firestore.collection("cmsPosts").select("slug", "previousSlugs").get();
+  for (const doc of posts.docs) {
+    const { slug, previousSlugs = [] } = doc.data();
+    current.set(doc.id, slug);
+    for (const held of [slug, ...previousSlugs]) owners.set(held, doc.id);
   }
-  const entries = [...byPostId.values()];
-  for (let offset = 0; offset < entries.length; offset += MEDIA_LOOKUP_BATCH) {
-    const chunk = entries.slice(offset, offset + MEDIA_LOOKUP_BATCH);
-    const refs = chunk.map((row) => firestore.collection("media_assets").doc(archiveMediaAssetId(source, row.postId)));
-    const snapshots = await firestore.getAll(...refs);
-    for (let index = 0; index < chunk.length; index++) {
-      const row = chunk[index];
-      const snapshot = snapshots[index];
-      if (!snapshot.exists) continue;
-      const data = snapshot.data();
-      if (
-        data?.lifecycle !== "active" ||
-        data.archiveImport?.source !== source ||
-        data.archiveImport?.postId !== row.postId ||
-        data.archiveImport?.revisionSha256 !== row.revision?.sha256
-      ) {
-        continue;
-      }
-      const assetId = snapshot.id;
-      const isImage = data.kind === "image" && typeof data.mimeType === "string" && data.mimeType.startsWith("image/");
-      featuredMediaByPostId.set(row.postId, {
-        assetId,
-        kind: isImage ? "image" : data.kind,
-        altText: typeof data.altText === "string" ? data.altText : "",
-        description: typeof data.description === "string" ? data.description : "",
-      });
-      if (isImage) {
-        const url = normalizeMediaUrl(row.attachmentUrl);
-        if (url && !ambiguousUrls.has(url)) {
-          const existing = mediaByUrl.get(url);
-          if (existing !== undefined && existing !== assetId) {
-            mediaByUrl.delete(url);
-            ambiguousUrls.add(url);
-          } else {
-            mediaByUrl.set(url, assetId);
-          }
-        }
-      }
+  const slugs = new Map();
+  for (const story of stories) {
+    if (slugs.has(story.postId)) continue;
+    const id = archivePostId(source, story.postId);
+    let slug = current.get(id);
+    for (let attempt = 1; !slug; attempt++) {
+      const candidate = postSlugCandidate(preferredSlug(story), attempt);
+      if (!owners.has(candidate)) slug = candidate;
     }
+    owners.set(slug, id);
+    slugs.set(story.postId, slug);
   }
-  return { mediaByUrl, featuredMediaByPostId };
+  return slugs;
+}
+
+/** Everything a story's conversion needs, read once for the import and the verifier. */
+export async function archiveContext({ firestore, file, extraBylines = null, only = null }) {
+  const { source, rows } = await readArchiveRows(file);
+  const stories = rows.filter((row) => row.kind === "story");
+  const eligible = stories.filter((story) => !importExclusion(story, only));
+  const missing = [...(only ?? [])].filter((id) => !stories.some((story) => story.postId === id));
+  if (missing.length) throw new ArchiveInputError(`The interchange file has no story ${missing.join(", ")}.`);
+  const lookup = storyLookup(rows);
+  const media = await loadRegisteredArchiveMedia(firestore, source, lookup);
+  const slugs = await planSlugs(firestore, source, eligible);
+  const context = {
+    source,
+    stories,
+    lookup,
+    media,
+    slugs,
+    links: linkIndex({ stories: eligible, slugs, media }),
+    terms: storyTermMapper(mapArchiveTaxonomy(stories)),
+    names: bylineNames(rows, extraBylines),
+  };
+  // A link to a story whose draft needs review stays on its WordPress address.
+  const now = new Date(0).toISOString();
+  const publicMedia = new Set(
+    media.size ? (await firestore.collection("media_assets_public").select().get()).docs.map(({ id }) => id) : [],
+  );
+  const importable = eligible.filter((story) => {
+    const { error, post } = archiveDraft(story, { ...context, slug: slugs.get(story.postId), now });
+    if (error) return false;
+    try {
+      const { assetIds } = collectWorkingMediaUsage({ collection: "cmsPosts", document: post });
+      return assetIds.every((id) => publicMedia.has(id));
+    } catch {
+      return false;
+    }
+  });
+  return { ...context, links: linkIndex({ stories: importable, slugs, media }) };
 }
 
 async function slugTaken(tx, firestore, slug, id) {
@@ -164,12 +191,8 @@ async function commitDraft(firestore, story, context) {
     const [post, record] = await Promise.all([tx.get(postRef), tx.get(recordRef)]);
     const decided = existing(story, post, record);
     if (decided) return decided;
-    const root = preferredSlug(story);
-    let slug;
-    for (let attempt = 1; !slug; attempt++) {
-      const candidate = postSlugCandidate(root, attempt);
-      if (!(await slugTaken(tx, firestore, candidate, id))) slug = candidate;
-    }
+    const slug = context.slugs.get(story.postId);
+    if (await slugTaken(tx, firestore, slug, id)) return { action: "review", reason: "slug-taken-during-run" };
     const draft = archiveDraft(story, { ...context, slug, now: new Date().toISOString() });
     if (draft.error) return { action: "review", reason: draft.error };
     let workingMediaUsageWrite;
@@ -225,8 +248,7 @@ async function commitDraft(firestore, story, context) {
 }
 
 // The preview reads current state but writes nothing. It remembers its planned creates,
-// so a repeated source id reports what the apply would. Its slugs ignore collisions,
-// which only the transaction can settle.
+// so a repeated source id reports what the apply would.
 async function previewDraft(firestore, story, context) {
   const { id, postRef, recordRef } = refs(firestore, context.source, story);
   const planned = context.planned.get(id);
@@ -234,7 +256,7 @@ async function previewDraft(firestore, story, context) {
     ? existing(story, { exists: true }, { exists: true, data: () => planned })
     : existing(story, ...(await firestore.getAll(postRef, recordRef)));
   if (decided) return decided;
-  const slug = preferredSlug(story);
+  const slug = context.slugs.get(story.postId);
   const draft = archiveDraft(story, { ...context, slug, now: new Date(0).toISOString() });
   if (draft.error) return { action: "review", reason: draft.error };
   try {
@@ -257,26 +279,20 @@ const increment = (counts, key) => {
   counts[key] = (counts[key] ?? 0) + 1;
 };
 
-/** Import every published article and special report; count everything else. */
+/** Import every published story, or only the selected ones; count everything else. */
 export async function importArchivePosts({
   firestore,
   file,
   apply = false,
   extraBylines = null,
+  only = null,
   report = async () => {},
 }) {
-  const { source, rows } = await readArchiveRows(file);
-  const stories = rows.filter((row) => row.kind === "story");
-  const attachments = rows.filter((row) => row.kind === "attachment");
-  const { mediaByUrl, featuredMediaByPostId } = await loadRegisteredArchiveMedia(firestore, source, attachments);
   const context = {
-    source,
-    terms: storyTermMapper(mapArchiveTaxonomy(stories)),
-    names: bylineNames(rows, extraBylines),
-    mediaByUrl,
-    featuredMediaByPostId,
+    ...(await archiveContext({ firestore, file, extraBylines, only })),
     planned: new Map(),
   };
+  const { source, stories } = context;
   const counts = {
     stories: {},
     excluded: {},
@@ -288,7 +304,7 @@ export async function importArchivePosts({
   };
   for (const story of stories) {
     increment(counts.stories, `${story.postType}|${story.sourceStatus}`);
-    const exclusion = importExclusion(story);
+    const exclusion = importExclusion(story, only);
     if (exclusion) {
       increment(counts.excluded, exclusion);
       continue;
@@ -312,7 +328,7 @@ export async function importArchivePosts({
     phase: apply ? "apply-complete" : "plan-complete",
     source,
     ...counts,
-    registeredMedia: { byUrl: mediaByUrl.size, byAttachmentId: featuredMediaByPostId.size },
+    registeredMedia: context.media.size,
     totals: { stories: stories.length, imported, excluded, balanced: imported + excluded === stories.length },
   };
   await report(summary);
@@ -327,12 +343,13 @@ async function main() {
       options: {
         project: { type: "string" },
         "byline-map": { type: "string" },
+        post: { type: "string", multiple: true },
         apply: { type: "boolean", default: false },
       },
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-wordpress-archive-posts.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--apply]",
+        "Usage: node scripts/import-wordpress-archive-posts.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--post <id>]... [--apply]",
       );
     }
     assertDevArchiveProject(values.project);
@@ -343,6 +360,7 @@ async function main() {
       file: positionals[0],
       apply: values.apply,
       extraBylines,
+      only: values.post ? new Set(values.post) : null,
       report: writeArchiveReportRow,
     });
     if (!summary.totals.balanced) process.exitCode = 1;

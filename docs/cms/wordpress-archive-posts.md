@@ -1,20 +1,25 @@
 # Import a WordPress archive as Boardwalk draft Posts
 
-`scripts/import-wordpress-archive-posts.mjs` reads a version 1 interchange file
+`scripts/import-wordpress-archive-posts.mjs` reads a version 2 interchange file
 from the [extractor](wordpress-archive-interchange.md) and creates one draft
-Post for each published article (`post`) and special report
-(`special-report`). It publishes nothing.
+Post for each published article, special report, video and podcast episode. It
+publishes nothing.
 
-Video entries wait for their own import (#1400). WordPress drafts, private
-items and other statuses are counted and left out; staff decide them when the
-site moves (#1414).
+The run counts and leaves out these stories:
+
+- WordPress drafts, private items and other statuses (`status:<status>`). Staff
+  decide them when the site moves (#1414).
+- Stories whose WordPress address sends readers to another page (`redirect`).
+- Videos with no player (`no-playable-video`).
+- Stories outside a `--post` selection (`not-selected`).
 
 ```sh
 node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev 3<&0
 node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev --apply 3<&0
 ```
 
-Pass `--byline-map bylines.json` when the export has Co-Authors Plus byline
+Add `--post <WordPress post id>` once for each story to import only those
+stories. Pass `--byline-map bylines.json` when the export has Co-Authors Plus byline
 slugs whose accounts are absent from the WXR author list.
 
 The first command previews and writes nothing. Both import and verification
@@ -27,19 +32,26 @@ For an emulator run, set `FIRESTORE_EMULATOR_HOST` to a loopback address, use a
 ## What each draft holds
 
 - The id is `wp-<source>-<WordPress post id>`, so a rerun finds the same Post.
-- The title and summary are the WordPress title and excerpt as plain text. The
-  blocks come from the archive converter (`convertWordPressStory`). When archive
-  attachments are registered as active images in `media_assets`, their URLs map
-  to Boardwalk asset ids during body conversion, and a story's registered
-  featured image is attached as draft `leadMedia`.
+- The title is the WordPress title as plain text. The summary is the line that
+  NJ Spotlight shows under the headline, or the excerpt when a story has none.
+- `scripts/lib/wordpress-archive-shortcodes.mjs` expands the NJ Spotlight
+  shortcodes and theme fields (related stories, sidebars, charts, audio
+  players, author notes), then `convertWordPressStory` makes the blocks.
+- A photo or file resolves to its registered `media_assets` record by its upload
+  path, so resized copies and addresses from the older site also match.
+- The lead of a video is its player: the public YouTube copy, or the PBS
+  player, with the featured photo as the poster. The lead of another story is
+  its featured photo. A photo that also opens the body shows only as the lead.
+- A link to another imported story goes to that story's new address.
 - Categories and tags come from the [category and tag map](wordpress-archive-interchange.md#category-and-tag-map).
 - Bylines are custom credits named from the story's Co-Authors Plus terms:
-  guest author profiles first, then WordPress users, then `--byline-map` entries
+  guest author profiles first, then WordPress users (with the name of the
+  guest profile linked to the account), then `--byline-map` entries
   (a JSON object mapping WordPress logins or `cap-<login>` slugs to display
   names for accounts omitted from the WXR export). A story with no byline term
   uses its WordPress author.
 - `spotlightNews` is on and the draft is unassigned, so staff choose its
-  section. `date` is empty: a draft carries no backdate.
+  section. `date` is the original station-local day.
 - The slug is the WordPress slug when Boardwalk accepts it, otherwise one made
   from the title. When another Post holds it, the draft takes the next free
   `-2`, `-3` slug.
@@ -65,7 +77,7 @@ Each Post commits in one transaction with its first version history row, an
 
 The last row (`plan-complete` or `apply-complete`) counts stories by type and
 status, exclusions by reason, actions, review reasons, converter statuses and
-changed slugs. `totals.balanced` is true when imported and excluded stories
+changed slugs. `leadMediaAttached` counts drafts with a lead. `totals.balanced` is true when imported and excluded stories
 add up to every story in the file; the command exits with status 1 when it is
 false. If a run stops, repeat it with the same file.
 
@@ -77,8 +89,8 @@ every imported Post, and a random sample field comparison (default 100 posts):
 node scripts/verify-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev 3<&0
 ```
 
-Optional verifier flags: `--byline-map bylines.json` (same map used for
-import), `--sample 100` (sample size, default 100), and `--seed 42`
+Optional verifier flags: `--byline-map bylines.json` and `--post` (the same
+values used for the import), `--sample 100` (sample size, default 100), and `--seed 42`
 (deterministic sample seed).
 
 The verifier prints one `sample` row per sampled Post with field match status

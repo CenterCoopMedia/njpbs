@@ -4,6 +4,7 @@
 import { createRequire } from "node:module";
 import { DEV_TARGETS } from "../assert-dev-cms-targets.mjs";
 import { ArchiveInputError, sha256 } from "./wordpress-archive-interchange.mjs";
+import { plainHtml, storyBodyHtml, storyVideoUrl } from "./wordpress-archive-shortcodes.mjs";
 import { termLabel } from "./wordpress-archive-taxonomy.mjs";
 
 const require = createRequire(import.meta.url);
@@ -16,7 +17,11 @@ const { parseBlocks } = require("../../functions/lib/content-blocks.js");
 const { validateSection } = require("../../functions/lib/editor-section-contract.js");
 const { blockContentError } = require("../../functions/lib/block-content-validation.js");
 const { STORY_CREDITS_MAX, normalizeStoryCredits } = require("../../functions/lib/story-credits.js");
-const { isMintablePostSlug, mintablePostSlugRoot } = require("../../functions/lib/post-slug-contract.js");
+const {
+  isMintablePostSlug,
+  mintablePostSlugRoot,
+  postRoutePath,
+} = require("../../functions/lib/post-slug-contract.js");
 const { isPostLeadMedia } = require("../../functions/lib/post-lead-media.js");
 const { DOCUMENT_SIZE_BUDGET_BYTES, firestoreDocumentBytes } = require("../../functions/lib/document-size.js");
 import { fitsFirestoreDepth } from "../stage-wordpress-archive.mjs";
@@ -24,16 +29,21 @@ import { fitsFirestoreDepth } from "../stage-wordpress-archive.mjs";
 export const IMPORT_ACTOR = "system:wordpress-archive-import";
 export const PROJECT_ID_PATTERN = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const LOOPBACK_EMULATOR_PATTERN = /^(127\.0\.0\.1|localhost):\d+$/;
-// Articles and special reports become Posts here. Videos wait for #1400. Unpublished
-// WordPress items stay listed until staff decide them at the switch (#1414).
-const POST_TYPES = new Set(["post", "special-report"]);
 const LEAD_ALT_MAX = 2000;
 const LEAD_CAPTION_MAX = 600;
+const LEAD_TITLE_MAX = 200;
 
-/** Why a story is outside this import, or null when it imports. */
-export function importExclusion(story) {
-  if (!POST_TYPES.has(story.postType)) return `post-type:${story.postType}`;
+/**
+ * Why a story is outside this import, or null when it imports. Unpublished WordPress items
+ * stay listed until staff decide them at the switch (#1414). `only` limits a run to a set
+ * of WordPress post ids.
+ */
+export function importExclusion(story, only = null) {
+  if (only && !only.has(story.postId)) return "not-selected";
   if (story.sourceStatus !== "publish") return `status:${story.sourceStatus}`;
+  // WordPress sends readers of these stories to another page.
+  if (story.meta._redirect) return "redirect";
+  if (story.postType === "njt_video" && !storyVideoUrl(story)) return "no-playable-video";
   return null;
 }
 
@@ -101,13 +111,21 @@ export function parseBylineMap(raw) {
   return normalizeBylineEntries(Object.entries(parsed));
 }
 
-/** Display names for byline terms ("cap-<login>"): guest authors, then users, then extra map. */
+/**
+ * Display names for byline terms ("cap-<login>"): guest authors, then users, then extra map.
+ * A user account linked to a guest author shows that profile's name, as Co-Authors Plus does.
+ */
 export function bylineNames(rows, extraBylines = null) {
   const users = new Map(),
     guests = new Map();
   for (const row of rows) {
     if (row.kind === "author" && row.displayName.trim()) users.set(row.login, termLabel(row.displayName));
     if (row.kind === "guestAuthor" && row.displayName.trim()) guests.set(row.login, termLabel(row.displayName));
+  }
+  for (const row of rows) {
+    if (row.kind === "guestAuthor" && row.linkedLogin && guests.has(row.login) && users.has(row.linkedLogin)) {
+      users.set(row.linkedLogin, guests.get(row.login));
+    }
   }
   let extra;
   if (extraBylines instanceof Map) {
@@ -156,22 +174,149 @@ export function preferredSlug(story) {
   return isMintablePostSlug(story.slug) ? story.slug : mintablePostSlugRoot(termLabel(story.title) || story.slug);
 }
 
-/** Build draft leadMedia when the story's featured attachment is registered as an active image. */
-export function featuredLeadMedia(story, featuredMediaByPostId) {
-  if (!story.featuredAttachmentId || !featuredMediaByPostId) return null;
-  const asset = featuredMediaByPostId.get(story.featuredAttachmentId);
-  if (!asset || asset.kind !== "image") return null;
-  const alt = termLabel(asset.altText ?? "").slice(0, LEAD_ALT_MAX);
-  const caption = termLabel(asset.description ?? "").slice(0, LEAD_CAPTION_MAX);
-  const lead = {
-    kind: "image",
-    data: {
-      assetId: asset.assetId,
-      alt,
-      ...(caption ? { caption } : {}),
+/** The path that identifies an upload, without the host, the site folder or a size suffix. */
+function uploadKeys(url) {
+  const path = /\/uploads\/(?:sites\/\d+\/)?([^?#]+)/.exec(url)?.[1];
+  if (!path) return [url];
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // A stray percent sign is part of the file name.
+  }
+  const original = decoded.trim().replace(/-\d+x\d+(?=\.\w+$)/, "");
+  return [...new Set([decoded.trim(), original, original.replace(/(?=\.\w+$)/, "-scaled")])];
+}
+
+/**
+ * Finds a registered asset by any address WordPress gave its file: resized copies, the
+ * older site's upload folder, or the name before an edit in the media library. The
+ * `wp-image-<id>` class is not used: stories from the older site carry its ids, which
+ * name other photos here. An address that fits two assets finds none.
+ */
+export function mediaIndex(assets) {
+  const byKey = new Map();
+  const add = (key, asset) => {
+    const held = byKey.get(key);
+    byKey.set(key, held === undefined || held?.assetId === asset.assetId ? asset : null);
+  };
+  for (const asset of assets) add(uploadKeys(asset.sourceUrl)[0], asset);
+  const uploaded = new Set(byKey.keys());
+  for (const asset of assets) {
+    const [key] = uploadKeys(asset.sourceUrl);
+    const unedited = key.replace(/-e\d{10,13}(?=\.\w+$)/, "");
+    if (unedited !== key && !uploaded.has(unedited)) add(unedited, asset);
+  }
+  return {
+    find(url) {
+      for (const key of uploadKeys(url)) if (byKey.has(key)) return byKey.get(key);
+      return null;
     },
   };
-  return isPostLeadMedia(lead, false) ? lead : null;
+}
+
+/** The rows a story's shortcodes and links name. */
+export function storyLookup(rows) {
+  const stories = new Map();
+  const attachments = new Map();
+  const guids = new Map();
+  const children = new Map();
+  for (const row of rows) {
+    if (row.kind !== "story" && row.kind !== "attachment") continue;
+    (row.kind === "story" ? stories : attachments).set(row.postId, row);
+    if (row.guid) guids.set(row.guid, row);
+    if (row.kind === "attachment" && row.parentPostId) {
+      children.set(row.parentPostId, [...(children.get(row.parentPostId) ?? []), row]);
+    }
+  }
+  return {
+    story: (id) => stories.get(id),
+    attachment: (id) => attachments.get(id),
+    byGuid: (guid) => guids.get(guid),
+    children: (id) =>
+      (children.get(id) ?? []).filter(({ attachmentUrl }) => /\.(?:jpe?g|png|gif|webp)$/i.test(attachmentUrl)),
+  };
+}
+
+const pageKey = (url) => {
+  const match = /^https?:\/\/(?:www\.)?([^/?#]+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/.exec(url);
+  return match && !match[3]
+    ? { key: `${match[1]}${(match[2] ?? "/").replace(/\/*$/, "/")}`, hash: match[4] ?? "" }
+    : null;
+};
+
+/**
+ * New addresses for links in imported bodies. A link to an imported story goes to its Post
+ * and a link to a registered file goes to the media store. Every other link stays as it was.
+ */
+export function linkIndex({ stories, slugs, media }) {
+  const pages = new Map();
+  for (const story of stories) {
+    const slug = slugs.get(story.postId);
+    if (slug) pages.set(pageKey(story.permalink)?.key, postRoutePath(slug, true));
+  }
+  return {
+    get(href) {
+      if (typeof href !== "string") return undefined;
+      const page = pageKey(href);
+      const path = page && pages.get(page.key);
+      if (path) return `${path}${page.hash}`;
+      return /\/wp-content\/uploads\//.test(href) ? media.find(href)?.publicUrl : undefined;
+    },
+  };
+}
+
+/** The summary under the headline: the WordPress dek, or the excerpt when it has none. */
+export function storySummary(story) {
+  return plainHtml(story.meta.njspotlight_subhead) || plainHtml(story.excerpt);
+}
+
+/** A story's Boardwalk blocks and lead media, with the converter's report. */
+export function convertStory(story, { source, lookup, media, links }) {
+  const { html, inserts } = storyBodyHtml(story, lookup);
+  const { blocks, report } = converter.convertWordPressStory({
+    html,
+    permalink: story.permalink,
+    sourceRef: { source, postId: story.postId },
+    mediaByUrl: {
+      get(url) {
+        const asset = media.find(url);
+        return asset?.kind === "image" ? asset.assetId : undefined;
+      },
+    },
+    linkByUrl: links,
+    inserts: inserts.map(({ type, data }) =>
+      type === "link_card" ? { type, data: { ...data, url: links.get(data.url) ?? data.url } } : { type, data },
+    ),
+  });
+  const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
+  const featured = attachment ? media.find(attachment.attachmentUrl) : null;
+  const image = featured?.kind === "image" ? featured : null;
+  const video = storyVideoUrl(story);
+  if (video) {
+    const title = termLabel(story.title).slice(0, LEAD_TITLE_MAX);
+    const lead = { kind: "embed", data: { url: video, title }, ...(image ? { posterAssetId: image.assetId } : {}) };
+    return { blocks, report, leadMedia: isPostLeadMedia(lead, false) ? lead : null };
+  }
+  if (!image) return { blocks, report, leadMedia: null };
+  // WordPress stories often repeat the featured photo at the top of the body, with its
+  // caption. The Post shows that photo once, as the lead.
+  const [first, ...rest] = blocks;
+  // A lead has no link, so a linked photo also stays in the body.
+  const repeated = first?.type === "image" && first.data.assetId === image.assetId && !first.data.href;
+  const shown = repeated ? first.data : { caption: termLabel(image.description) };
+  const alt = (shown.alt || termLabel(image.altText)).slice(0, LEAD_ALT_MAX);
+  const caption = (shown.caption ?? "").slice(0, LEAD_CAPTION_MAX);
+  const lead = {
+    kind: "image",
+    data: { assetId: image.assetId, alt, ...(alt ? {} : { altDecorative: true }), ...(caption ? { caption } : {}) },
+  };
+  if (!isPostLeadMedia(lead, false)) return { blocks, report, leadMedia: null };
+  return {
+    blocks: repeated ? rest.map((block, order) => ({ ...block, order })) : blocks,
+    report,
+    leadMedia: lead,
+  };
 }
 
 function issueCounts(report) {
@@ -183,19 +328,13 @@ function issueCounts(report) {
 /**
  * @returns {{ post: object, record: object } | { error: string }}
  */
-export function archiveDraft(story, { source, terms, names, slug, now, mediaByUrl, featuredMediaByPostId }) {
+export function archiveDraft(story, context) {
+  const { source, terms, names, slug, now } = context;
   const id = archivePostId(source, story.postId);
-  const sourceRef = { source, postId: story.postId };
-  const { blocks, report } = converter.convertWordPressStory({
-    html: story.html,
-    permalink: story.permalink,
-    sourceRef,
-    ...(mediaByUrl ? { mediaByUrl } : {}),
-  });
   const credits = storyCredits(story, names);
   if (!credits) return { error: "unresolved-byline" };
   if (!credits.ok) return { error: "invalid-credits" };
-  const leadMedia = featuredLeadMedia(story, featuredMediaByPostId);
+  const { blocks, report, leadMedia } = convertStory(story, context);
   const post = {
     id,
     type: "post",
@@ -213,11 +352,12 @@ export function archiveDraft(story, { source, terms, names, slug, now, mediaByUr
     updatedBy: IMPORT_ACTOR,
     // Staff choose the section when they review the draft (#1403 serves Spotlight posts).
     unassignedDraft: true,
-    summary: termLabel(story.excerpt),
+    summary: storySummary(story),
     ...terms(story),
     credits: credits.credits,
     spotlightNews: true,
-    date: "",
+    // The original station-local day, which the public page shows and sorts by.
+    date: story.postDate?.slice(0, 10) ?? "",
     ...(leadMedia ? { leadMedia } : {}),
     blocks,
   };
@@ -232,12 +372,11 @@ export function archiveDraft(story, { source, terms, names, slug, now, mediaByUr
   if (!parsed.ok || validateSection("post", parsed.blocks) || blockContentError(parsed.blocks, { complete: false })) {
     return { error: "invalid-blocks" };
   }
-  // The original dates, address and source revision stay with the import record. The
-  // archive publication step uses them; a draft carries no backdate.
+  // What the Post has no field for stays with the import record.
   const record = {
     formatVersion: 1,
     postId: id,
-    sourceRef,
+    sourceRef: { source, postId: story.postId },
     postType: story.postType,
     sourceStatus: story.sourceStatus,
     permalink: story.permalink,
@@ -246,7 +385,8 @@ export function archiveDraft(story, { source, terms, names, slug, now, mediaByUr
     postDate: story.postDate,
     postDateUtc: story.postDateUtc,
     featuredAttachmentId: story.featuredAttachmentId,
-    ...(leadMedia ? { leadMediaAssetId: leadMedia.data.assetId } : {}),
+    legacyPath: story.guid.startsWith("/") ? story.guid : null,
+    originalByline: story.meta.spotlight_original_byline ?? null,
     sourceRevision: story.revision,
     conversion: { status: report.status, issues: issueCounts(report) },
     importedAt: now,

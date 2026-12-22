@@ -5,7 +5,7 @@ const { parseFragment } = require("parse5");
 const { isDataTableData } = require("./lib/data-table");
 const { validateSection } = require("./lib/editor-section-contract");
 const { embedPlayer, xVideoLink } = require("./lib/embed-player");
-const { safeHref } = require("./lib/safe-href");
+const { escapeHtml, safeHref } = require("./lib/safe-href");
 
 const MAX_HTML = 512_000;
 const GROUPS = new Set(["article", "div", "section", "main", "aside", "header", "footer"]);
@@ -134,7 +134,14 @@ function enforceTreeLimit(fragment) {
 }
 
 /** Convert one WXR story body. Report fields are identifiers, fixed codes and offsets. */
-function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Map() }) {
+function convertWordPressStory({
+  html,
+  sourceRef,
+  permalink,
+  mediaByUrl = new Map(),
+  linkByUrl = new Map(),
+  inserts = [],
+}) {
   const { source, postId } = sourceRef ?? {};
   if (
     typeof source !== "string" ||
@@ -201,7 +208,7 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
     const raw = attr(node, "href");
     const href = resolveHref(raw);
     if (raw !== undefined && !href) flag("unsafe_link", node.sourceCodeLocation);
-    return href;
+    return linkByUrl.get(href) ?? href;
   }
   function block(blockType, data, node) {
     return { blockType, data, location: node.sourceCodeLocation };
@@ -269,16 +276,31 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
       flag("missing_media", node.sourceCodeLocation);
       return [];
     }
-    const alt = attr(node, "alt") ?? "";
+    const alt = (attr(node, "alt") ?? "").trim();
+    // WordPress shows an image with no alt text as decorative. It cannot carry a link then.
+    if (!alt) {
+      flag("missing_alt", node.sourceCodeLocation);
+      return [block("image", { assetId, alt, altDecorative: true }, node)];
+    }
+    // A link from a photo to its own full-size file has no use beside the photo.
     const href = marks.find((mark) => mark.type === "link")?.attrs.href;
-    if (!alt.trim()) flag("missing_alt", node.sourceCodeLocation);
-    return [block("image", { assetId, alt, ...(href ? { href } : {}) }, node)];
+    const own = href && mediaByUrl.get(href) === assetId;
+    return [block("image", { assetId, alt, ...(href && !own ? { href } : {}) }, node)];
   }
   function embed(node, raw, linkFallback = false) {
     const url = resolveHref(raw);
     const canUseUrl = url && attr(node, "srcdoc") === undefined;
     const player = canUseUrl && embedPlayer(url, false);
     if (player) return [block("embed", { url: player.src }, node)];
+    // Another provider's frame keeps working inside the sandboxed custom HTML block. A frame
+    // of the source site repeats the link beside it.
+    if (canUseUrl && node.tagName === "iframe" && new URL(url).host !== new URL(permalink).host) {
+      const src = escapeHtml(url.replace(/^http:/, "https:"));
+      const title = attr(node, "title")?.trim().slice(0, 200) || "Embedded content";
+      const height = /^\d{2,4}$/.test(attr(node, "height") ?? "") ? attr(node, "height") : "450";
+      const html = `<iframe src="${src}" width="100%" height="${height}" style="border:0" title="${escapeHtml(title)}"></iframe>`;
+      return [block("html", { html, title }, node)];
+    }
     flag("unsupported_embed", node.sourceCodeLocation);
     const post = canUseUrl && xVideoLink(url);
     const href = post || (linkFallback && canUseUrl ? url : null);
@@ -362,6 +384,20 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
     // Retain rich captions as editable prose, including the credit's links.
     return paragraphs(parts.flatMap((part) => part.pieces));
   }
+  /** One gallery block for a WordPress gallery; its own caption stays as text. */
+  function gallery(pieces) {
+    const images = pieces.filter((piece) => piece.blockType === "image");
+    if (images.length < 2) return pieces;
+    for (const { data, location } of images) {
+      if (data.href) flag("gallery_link", location);
+      delete data.href;
+    }
+    const items = images.map(({ data }) => data);
+    return [
+      { blockType: "image_gallery", data: { images: items }, location: images[0].location },
+      ...pieces.filter((piece) => piece.blockType !== "image"),
+    ];
+  }
   function comment(node) {
     const marker = /^\s*wp:([a-z][a-z\d-]*(?:\/[a-z][a-z\d-]*)?)(?=\s|\/|$)/i.exec(node.data);
     if (!marker) return;
@@ -389,6 +425,8 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
       return textWithShortcodes(node, marks);
     }
     if (node.nodeName === "#comment") {
+      const insert = inserts[/^archive-block:(\d+)$/.exec(node.data)?.[1]];
+      if (insert) return [block(insert.type, { ...insert.data }, node)];
       comment(node);
       return [];
     }
@@ -409,6 +447,7 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
       return [];
     }
     if (tag === "table") return table(node);
+    if (tag === "figure" && hasClass(node, "wp-block-gallery")) return paragraphs(gallery(figure(node, marks)));
     if (tag === "figure" || hasClass(node, "wp-caption")) return figure(node, marks);
     if (hasClass(node, "wp-block-embed__wrapper") && children(node).every((child) => child.nodeName === "#text")) {
       return embed(
@@ -430,7 +469,7 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
       (tag === "ul" && (hasClass(node, "blocks-gallery-grid") || hasClass(node, "wp-block-gallery"))) ||
       (tag === "li" && hasClass(node, "blocks-gallery-item"))
     )
-      return paragraphs(pieces);
+      return paragraphs(tag === "ul" ? gallery(pieces) : pieces);
     if (GROUPS.has(tag) || tag === "p" || tag === "figcaption") return paragraphs(pieces);
     if (/^h[1-6]$/.test(tag)) {
       const level = tag === "h1" || tag === "h2" ? 2 : 3;

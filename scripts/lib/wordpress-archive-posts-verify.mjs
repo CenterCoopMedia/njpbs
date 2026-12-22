@@ -4,10 +4,9 @@
 import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import { termLabel } from "./wordpress-archive-taxonomy.mjs";
-import { preferredSlug, storyCredits } from "./wordpress-archive-posts.mjs";
+import { convertStory, preferredSlug, storyCredits } from "./wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
-const converter = require("../../functions/wordpress-archive-content.js");
 const { parseFragment } = createRequire(new URL("../../functions/wordpress-archive-content.js", import.meta.url))(
   "parse5",
 );
@@ -107,8 +106,14 @@ export function blocksPlainText(blocks) {
     } else if (block.type === "data_table" || block.type === "table") {
       if (block.data.title) parts.push(block.data.title);
       if (block.data.csv) parts.push(block.data.csv);
+    } else if (block.type === "image_gallery") {
+      for (const { alt, caption } of block.data.images) parts.push(alt ?? "", " ", caption ?? "", " ");
     } else if (block.type === "embed") {
       if (block.data.url) parts.push(block.data.url);
+    } else if (block.type === "link_card") {
+      parts.push(block.data.title);
+    } else if (block.type === "html") {
+      parts.push(block.data.html);
     }
     parts.push(" ");
   }
@@ -190,7 +195,7 @@ export function checkCorpusPost(story, post, record, terms) {
  * Compare all required fields of a sampled imported Post against its interchange source:
  * title, slug, publication date, bylines, categories, tags, permalink, and body text.
  */
-export function compareSampledPost(story, post, record, { source, terms, names, mediaByUrl }) {
+export function compareSampledPost(story, post, record, context) {
   const mismatches = [];
   if (!post || !record) {
     return {
@@ -203,17 +208,18 @@ export function compareSampledPost(story, post, record, { source, terms, names, 
     };
   }
 
+  const { terms, names } = context;
   if (post.title !== termLabel(story.title)) mismatches.push("title");
 
   const slugCheck = checkImportedSlug(story, post.slug, record.slug);
   if (!slugCheck.ok) mismatches.push("slug");
 
   const recordDateOk = record.postDateUtc === story.postDateUtc && record.postDate === story.postDate;
-  const publishedDateOk =
-    post.status !== "published" ||
-    !story.postDateUtc ||
-    (post.archivePublishedAt ?? post.published?.metadata?.archivePublishedAt) === story.postDateUtc;
-  if (!recordDateOk || !publishedDateOk) mismatches.push("publication-date");
+  const shownDate = post.published?.metadata?.date ?? post.date;
+  const instant = post.archivePublishedAt ?? post.published?.metadata?.archivePublishedAt;
+  const instantOk = instant === undefined ? post.spotlightArchive !== true : instant === story.postDateUtc;
+  if (!recordDateOk || !instantOk || shownDate !== (story.postDate ?? "").slice(0, 10))
+    mismatches.push("publication-date");
 
   const expectedCredits = storyCredits(story, names);
   if (!expectedCredits || !expectedCredits.ok) {
@@ -228,12 +234,7 @@ export function compareSampledPost(story, post, record, { source, terms, names, 
 
   if (record.permalink !== story.permalink) mismatches.push("permalink");
 
-  const expectedConversion = converter.convertWordPressStory({
-    html: story.html,
-    permalink: story.permalink,
-    sourceRef: { source, postId: story.postId },
-    ...(mediaByUrl ? { mediaByUrl } : {}),
-  });
+  const expectedConversion = convertStory(story, context);
   const storedBodyText = blocksPlainText(post.blocks);
   const expectedBodyText = blocksPlainText(expectedConversion.blocks);
   if (storedBodyText !== expectedBodyText) mismatches.push("body");

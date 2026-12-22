@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 // bytes per source byte, with additional space needed for the envelope.
 const MAX_LINE_BYTES = 13 * 1024 * 1024;
 const COUNTS = { story: 0, attachment: 0, author: 0, guestAuthor: 0, unmappable: 0 };
-const STORY_TYPES = ["post", "njt_video", "special-report"];
+const STORY_TYPES = ["post", "njt_video", "special-report", "podcast"];
 const STATUSES = {
   story: ["publish", "future", "draft", "pending", "private"],
   attachment: ["inherit", "private", "publish"],
@@ -113,13 +113,17 @@ function validRecord(row) {
         "parentPostId",
         "html",
         "excerpt",
+        "guid",
+        "meta",
         ...(attachment ? ["attachmentUrl"] : ["featuredAttachmentId", "postType"]),
       ) ||
       !(attachment || STORY_TYPES.includes(source.postType)) ||
       !id(source.postId) ||
       !STATUSES[kind].includes(source.sourceStatus) ||
       source.lifecycle !== "staged" ||
-      ![source.title, source.slug, source.html, source.excerpt].every(string) ||
+      ![source.title, source.slug, source.html, source.excerpt, source.guid].every(string) ||
+      !object(source.meta) ||
+      !Object.entries(source.meta).every(([key, value]) => matching(key, /^\w{1,64}$/) && string(value)) ||
       !webUrl(source.permalink) ||
       !optional(source.postDate, (value) => date(value, false)) ||
       !optional(source.postDateUtc, (value) => date(value, true)) ||
@@ -185,10 +189,10 @@ export async function* readWordPressArchive(input) {
         !keys(row, "kind", "format", "version", "source") ||
         row.kind !== "header" ||
         row.format !== "wordpress-archive" ||
-        row.version !== 1 ||
+        row.version !== 2 ||
         !matching(row.source, /^[a-z0-9][a-z0-9-]{0,62}$/)
       ) {
-        throw new ArchiveInputError("Expected a WordPress archive version 1 header.");
+        throw new ArchiveInputError("Expected a WordPress archive version 2 header.");
       }
       source = row.source;
     } else if (row.kind === "summary") {

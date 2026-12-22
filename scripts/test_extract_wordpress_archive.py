@@ -42,7 +42,7 @@ class WordPressArchiveTest(unittest.TestCase):
                 json.loads(line) for line in text.splitlines()
             ]
             self.assertEqual(header, {
-                "kind": "header", "format": "wordpress-archive", "version": 1,
+                "kind": "header", "format": "wordpress-archive", "version": 2,
                 "source": "example-news",
             })
             self.assertEqual(summary, json.loads(result.stdout))
@@ -61,6 +61,11 @@ class WordPressArchiveTest(unittest.TestCase):
             ])
             self.assertEqual(story["featuredAttachmentId"], attachment["postId"])
             self.assertEqual(attachment["parentPostId"], story["postId"])
+            # WordPress returns the first value of a repeated key; an empty one holds nothing.
+            self.assertEqual(story["meta"], {"njspotlight_subhead": "Riders get a <em>new</em> line"})
+            self.assertEqual((attachment["guid"], attachment["meta"]),
+                             ("/assets/20/0501/1200", {"image_credit": "Archive Photographer"}))
+            self.assertEqual(video["meta"], {"_coveam_cove_player_id": "3000000001"})
             self.assertEqual(attachment["attachmentUrl"], "https://example.org/uploads/train.jpg")
             self.assertEqual([row["lifecycle"] for row in (story, attachment, future)], ["staged"] * 3)
             self.assertEqual((story["sourceStatus"], future["sourceStatus"]), ("publish", "future"))
@@ -82,6 +87,7 @@ class WordPressArchiveTest(unittest.TestCase):
             })
             self.assertEqual(guest["revision"]["modifiedAt"], "2021-03-04T05:06:07Z")
             for omitted in ("reporter@example.org", "anchor@example.org", "Unrelated comment", "example-only",
+                            "private-value",
                             "Restricted body"):
                 self.assertNotIn(omitted, text)
 

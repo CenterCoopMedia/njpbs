@@ -1,0 +1,193 @@
+// The NJ Spotlight theme builds part of a story page from shortcodes and post metadata.
+// This module writes those parts into the body HTML, so the block converter sees what a
+// reader of the WordPress page saw. A shortcode with no source here stays in the body and
+// the converter reports it.
+
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parseFragment } = require("parse5");
+const { embedPlayer } = require("../../functions/lib/embed-player.js");
+
+const HTML_BLOCK_MAX = 50_000;
+// Advertising, sharing, search and tracking slots of the WordPress page, and names that
+// no plugin registers. They hold no story content.
+const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey";
+const ACTIVE_MARKUP = /<(?:script|iframe|style|object|embed|form|svg|canvas|audio|video)\b/i;
+
+const escape = (value) =>
+  value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+export function plainHtml(html) {
+  const text = (node) => (node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(text).join(""));
+  return text(parseFragment(html ?? ""))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function attributes(source) {
+  const result = {};
+  for (const [, name, double, single, bare] of source.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g)) {
+    result[name.toLowerCase()] = plainHtml(double ?? single ?? bare);
+  }
+  return result;
+}
+
+// `[[name]]` is literal text in WordPress.
+const opening = (name) => `(?<!\\[)\\[(?:${name})((?:\\s(?:"[^"]*"|'[^']*'|[^\\]"'])*)?)\\]`;
+
+/** Replace `[name ...]body[/name]` when `paired`, else each `[name ...]`. */
+function replaceShortcode(html, name, paired, render) {
+  const pattern = new RegExp(paired ? `${opening(name)}([\\s\\S]*?)\\[/(?:${name})\\]` : opening(name), "gi");
+  return html.replace(pattern, (match, args = "", body) => render(attributes(args), body, args) ?? match);
+}
+
+function figure(attachment, caption = plainHtml(attachment.excerpt)) {
+  const alt = attachment.meta._wp_attachment_image_alt ?? "";
+  return `<figure><img src="${escape(attachment.attachmentUrl)}" alt="${escape(alt)}">${
+    caption ? `<figcaption>${escape(caption)}</figcaption>` : ""
+  }</figure>`;
+}
+
+/** The player a WordPress video entry shows: the public YouTube copy first, then PBS. */
+export function storyVideoUrl({ meta }) {
+  const youtube = meta._coveam_youtube_id;
+  if (/^[\w-]{11}$/.test(youtube ?? "") && ["public", "unlisted", undefined].includes(meta._coveam_youtubestatus)) {
+    return `https://www.youtube.com/watch?v=${youtube}`;
+  }
+  const pbs = meta._coveam_cove_player_id;
+  return /^\d+$/.test(pbs ?? "") ? `https://player.pbs.org/widget/partnerplayer/${pbs}/` : null;
+}
+
+/**
+ * @param story An interchange story row.
+ * @param lookup Finds other rows: `story(postId)`, `attachment(postId)`, `byGuid(guid)`
+ *   and `children(postId)`, the image attachments of a story.
+ * @returns {{ html: string, inserts: { type: string, data: object }[] }} `inserts` are the
+ *   blocks that `<!--archive-block:n-->` comments stand for.
+ */
+export function storyBodyHtml(story, lookup) {
+  const { meta } = story;
+  const inserts = [];
+  const insert = (type, data) => `<!--archive-block:${inserts.push({ type, data }) - 1}-->`;
+  const frame = (src, height, title) =>
+    insert("html", {
+      html: `<iframe src="${escape(src)}" width="100%" height="${height}" style="border:0" title="${escape(title)}"></iframe>`,
+      title,
+    });
+
+  function customHtml(source) {
+    const html = source.trim();
+    if (!html) return "";
+    if (!ACTIVE_MARKUP.test(html)) return html;
+    const lone = /^<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/iframe>$/i.exec(html);
+    if (lone && embedPlayer(lone[1], false)) return html;
+    return html.length <= HTML_BLOCK_MAX ? insert("html", { html, title: "Embedded content" }) : null;
+  }
+  const sidebar = (id, title) => {
+    const links = meta[`njspotlight_sidebar_${id}`];
+    return links ? `\n\n<h3>${escape(title || "Related links")}</h3>\n\n${links}\n\n` : null;
+  };
+  // An asset address can have spaces around it and a download name after it.
+  const legacyAsset = (asset) => lookup.byGuid((asset ?? "").trim().replace(/\?.*$/, ""));
+  const legacyImage = ({ asset }) => {
+    const attachment = legacyAsset(asset);
+    return attachment?.attachmentUrl ? figure(attachment) : null;
+  };
+  const storyLink = (target) =>
+    target?.kind === "story" && target.sourceStatus === "publish"
+      ? `<a href="${escape(target.permalink)}">${target.title}</a>`
+      : null;
+
+  let html = story.html
+    .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
+      /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
+    )
+    .replace(/<!--\s*\/?wp:shortcode\b[^>]*-->/gi, "")
+    .replaceAll("[sidebar:1]", '[spotlight-sidebar id="1"]');
+
+  const sidebarPlaced = /\[spotlight-sidebar\s[^\]]*id=["']1["']/i.test(html);
+  html = replaceShortcode(html, "caption|wp_caption", true, (args, body) => {
+    const image = /(?:<a\b[^>]*>\s*)?<img\b[^>]*>(?:\s*<\/a>)?/i.exec(body);
+    if (!image) return null;
+    const rest = body.slice(image.index + image[0].length).trim();
+    const caption = /<a\s/i.test(rest) ? rest : escape(plainHtml(rest) || args.caption || "");
+    return `<figure>${image[0]}${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>`;
+  });
+  html = replaceShortcode(html, "article-box", true, (args, body) =>
+    [args.title ? `<h3>${escape(args.title)}</h3>` : "", body, ""].join("\n\n"),
+  );
+  html = replaceShortcode(
+    html,
+    "pullquote",
+    true,
+    (args, body) => `<blockquote>${body.trim()}${args.credit ? `<p>— ${escape(args.credit)}</p>` : ""}</blockquote>`,
+  );
+  html = replaceShortcode(html, "embed", true, (args, body) => `<iframe src="${escape(plainHtml(body))}"></iframe>`);
+  html = replaceShortcode(html, "spotlight-img|spotlight-thumb", false, legacyImage);
+  html = replaceShortcode(html, "spotlight-asset", false, ({ asset, title }) => {
+    const url = legacyAsset(asset)?.attachmentUrl;
+    return url ? `<a href="${escape(url)}">${escape(title || url)}</a>` : null;
+  });
+  html = replaceShortcode(html, "spotlight-story", false, ({ path }) => storyLink(lookup.byGuid(path)));
+  html = replaceShortcode(html, "spotlight-sidebar", false, ({ id, title }) => sidebar(id, title));
+  html = replaceShortcode(html, "link", false, (args, body, raw) => {
+    const [, url, label] = /^\s*["']?(https?:\/\/[^|"']+)\|([^"']+)["']?\s*$/.exec(raw) ?? [];
+    return url ? `<a href="${escape(url)}">${escape(plainHtml(label))}</a>` : null;
+  });
+  html = replaceShortcode(html, "story", false, ({ id, title }) => {
+    const target = lookup.story(id);
+    if (!target) return null;
+    // WordPress shows nothing for a story that is not published.
+    if (target.sourceStatus !== "publish") return "";
+    return insert("link_card", { title: title || plainHtml(target.title), url: target.permalink });
+  });
+  html = replaceShortcode(html, "custom_html", false, ({ id }) =>
+    customHtml(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? ""),
+  );
+  html = replaceShortcode(html, "wnet-cove|cove", false, ({ id, episodemediaid = id }) => {
+    if (!/^\d+$/.test(episodemediaid ?? "")) return null;
+    // The page's own player already shows this video.
+    if (episodemediaid === meta._coveam_cove_player_id) return "";
+    return `<iframe src="https://player.pbs.org/widget/partnerplayer/${episodemediaid}/"></iframe>`;
+  });
+  html = replaceShortcode(html, "infogram", false, ({ id, title }) =>
+    /^[\w-]+$/.test(id ?? "") ? frame(`https://e.infogram.com/${id}?src=embed`, 550, title || "Infogram chart") : null,
+  );
+  html = replaceShortcode(html, "pdf", false, ({ src }) =>
+    /^https?:\/\//.test(src ?? "") ? `<p><a href="${escape(src)}">View the PDF</a></p>` : null,
+  );
+  const gallery = (images) => {
+    return images.length && images.every((image) => image?.attachmentUrl)
+      ? `<figure class="wp-block-gallery">${images.map((image) => figure(image)).join("")}</figure>`
+      : null;
+  };
+  html = html.replace(
+    /(?<!\[)\[gallery:([^\]]+)\]/g,
+    (match, assets) => gallery(assets.split("|").map(legacyAsset)) ?? match,
+  );
+  html = replaceShortcode(html, "gallery", false, ({ ids }) =>
+    gallery(ids ? ids.split(",").map((id) => lookup.attachment(id.trim())) : lookup.children(story.postId)),
+  );
+  html = replaceShortcode(html, DROPPED, false, () => "");
+
+  // The theme adds these parts around the body.
+  const before = [];
+  const after = [];
+  if (/^\d+$/.test(meta.soundcloud_track_id ?? "")) {
+    const track = encodeURIComponent(`https://api.soundcloud.com/tracks/${meta.soundcloud_track_id}`);
+    before.push(frame(`https://w.soundcloud.com/player/?url=${track}`, 166, "SoundCloud audio player"));
+  }
+  if (/^https:\/\//.test(meta.podcast_iframe_url ?? "")) {
+    before.push(frame(meta.podcast_iframe_url, 175, "Podcast player"));
+  }
+  if (story.postType === "post" && !sidebarPlaced) after.push(sidebar("1") ?? "");
+  if (/^https?:\/\//.test(meta.njspotlight_audio ?? "")) {
+    const src = escape(meta.njspotlight_audio.replace(/^http:/, "https:"));
+    after.push(insert("html", { html: `<audio controls src="${src}"></audio>`, title: "Story audio" }));
+  }
+  if (meta.podcast_credits) after.push(`<h2>Credits</h2>\n\n${meta.podcast_credits}`);
+  if (meta.podcast_transcript) after.push(`<h2>Transcript</h2>\n\n${meta.podcast_transcript}`);
+  if (meta.njspotlight_author_bio) after.push(`<p><em>${meta.njspotlight_author_bio}</em></p>`);
+  return { html: [...before, html, ...after].filter(Boolean).join("\n\n"), inserts };
+}
