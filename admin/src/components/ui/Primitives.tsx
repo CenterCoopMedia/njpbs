@@ -322,8 +322,8 @@ export type StatusTone =
 
 interface StatusBadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: StatusTone;
-  /** Replaces the tone's icon when the tone's color fits but its icon does not. */
-  icon?: IconName;
+  /** Replaces the tone's icon when the tone's color fits but its icon does not. Null shows no icon. */
+  icon?: IconName | null;
   presentation?: "badge" | "inline" | "tag";
 }
 
@@ -353,7 +353,7 @@ export function StatusBadge({
       className={classes("status-badge", `status-badge-${tone}`, `status-presentation-${presentation}`, className)}
       {...props}
     >
-      <Icon name={icon ?? STATUS_ICONS[tone]} />
+      {icon === null ? null : <Icon name={icon ?? STATUS_ICONS[tone]} />}
       {children}
     </span>
   );
