@@ -94,7 +94,9 @@ export function storyBodyHtml(story, lookup) {
     return attachment?.attachmentUrl ? figure(attachment) : null;
   };
   const storyLink = (target) =>
-    target?.kind === "story" ? `<a href="${escape(target.permalink)}">${target.title}</a>` : null;
+    target?.kind === "story" && target.sourceStatus === "publish"
+      ? `<a href="${escape(target.permalink)}">${target.title}</a>`
+      : null;
 
   let html = story.html
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
@@ -134,8 +136,9 @@ export function storyBodyHtml(story, lookup) {
   });
   html = replaceShortcode(html, "story", false, ({ id, title }) => {
     const target = lookup.story(id);
+    if (!target) return null;
     // WordPress shows nothing for a story that is not published.
-    if (target?.sourceStatus !== "publish") return "";
+    if (target.sourceStatus !== "publish") return "";
     return insert("link_card", { title: title || plainHtml(target.title), url: target.permalink });
   });
   html = replaceShortcode(html, "custom_html", false, ({ id }) =>

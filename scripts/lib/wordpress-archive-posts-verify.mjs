@@ -106,8 +106,14 @@ export function blocksPlainText(blocks) {
     } else if (block.type === "data_table" || block.type === "table") {
       if (block.data.title) parts.push(block.data.title);
       if (block.data.csv) parts.push(block.data.csv);
+    } else if (block.type === "image_gallery") {
+      for (const { alt, caption } of block.data.images) parts.push(alt ?? "", " ", caption ?? "", " ");
     } else if (block.type === "embed") {
       if (block.data.url) parts.push(block.data.url);
+    } else if (block.type === "link_card") {
+      parts.push(block.data.title);
+    } else if (block.type === "html") {
+      parts.push(block.data.html);
     }
     parts.push(" ");
   }
@@ -210,7 +216,9 @@ export function compareSampledPost(story, post, record, context) {
 
   const recordDateOk = record.postDateUtc === story.postDateUtc && record.postDate === story.postDate;
   const shownDate = post.published?.metadata?.date ?? post.date;
-  if (!recordDateOk || shownDate !== (story.postDate ?? "").slice(0, 10)) mismatches.push("publication-date");
+  const instant = post.archivePublishedAt ?? post.published?.metadata?.archivePublishedAt ?? story.postDateUtc;
+  if (!recordDateOk || instant !== story.postDateUtc || shownDate !== (story.postDate ?? "").slice(0, 10))
+    mismatches.push("publication-date");
 
   const expectedCredits = storyCredits(story, names);
   if (!expectedCredits || !expectedCredits.ok) {

@@ -122,7 +122,7 @@ it("converts legacy gallery and provider markup with scheme-relative URLs", () =
 <!-- wp:core-embed/youtube -->
 <figure><iframe src="//www.youtube.com/embed/AbC123xYz_0"></iframe></figure>
 <!-- /wp:core-embed/youtube -->`);
-  expect(report.status).toBe("complete");
+  expect(report.issues.map(issue => issue.code)).toEqual(["gallery_link"]);
   expect(checkEditableBlocks(blocks)).toMatchObject([
     { type: "image_gallery", data: { images: [
       { assetId: "harbor_asset", alt: "Harbor", caption: "Harbor credit" }, { assetId: "pier_asset", alt: "Pier" },

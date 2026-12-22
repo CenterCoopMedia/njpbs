@@ -388,7 +388,10 @@ function convertWordPressStory({
   function gallery(pieces) {
     const images = pieces.filter((piece) => piece.blockType === "image");
     if (images.length < 2) return pieces;
-    for (const { data } of images) delete data.href;
+    for (const { data, location } of images) {
+      if (data.href) flag("gallery_link", location);
+      delete data.href;
+    }
     const items = images.map(({ data }) => data);
     return [
       { blockType: "image_gallery", data: { images: items }, location: images[0].location },

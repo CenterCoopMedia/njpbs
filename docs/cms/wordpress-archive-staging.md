@@ -1,6 +1,6 @@
 # Stage a WordPress archive in Boardwalk
 
-Use the version 1 NDJSON file from the [WordPress archive extractor](https://github.com/CenterCoopMedia/njpbs/pull/435).
+Use the version 2 NDJSON file from the [WordPress archive extractor](https://github.com/CenterCoopMedia/njpbs/pull/435).
 Keep the input and any saved reconciliation report in a private working directory.
 Use Node.js 22, the root workspace dependency install, and
 `npm run functions:build` to build the converter's shared contracts.

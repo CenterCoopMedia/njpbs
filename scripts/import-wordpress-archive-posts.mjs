@@ -132,7 +132,7 @@ export async function archiveContext({ firestore, file, extraBylines = null, onl
   const lookup = storyLookup(rows);
   const media = await loadRegisteredArchiveMedia(firestore, source, lookup);
   const slugs = await planSlugs(firestore, source, eligible);
-  return {
+  const context = {
     source,
     stories,
     lookup,
@@ -142,6 +142,12 @@ export async function archiveContext({ firestore, file, extraBylines = null, onl
     terms: storyTermMapper(mapArchiveTaxonomy(stories)),
     names: bylineNames(rows, extraBylines),
   };
+  // A link to a story whose draft needs review stays on its WordPress address.
+  const now = new Date(0).toISOString();
+  const importable = eligible.filter(
+    (story) => !archiveDraft(story, { ...context, slug: slugs.get(story.postId), now }).error,
+  );
+  return { ...context, links: linkIndex({ stories: importable, slugs, media }) };
 }
 
 async function slugTaken(tx, firestore, slug, id) {

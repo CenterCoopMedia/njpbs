@@ -39,6 +39,14 @@ it("turns NJ Spotlight shortcodes into the blocks their page shows", () => {
   expect(blocks[2].data).toMatchObject({ url: "/njspotlight/story-2/", title: "Story 2" });
 });
 
+it("never takes the title of an unpublished story, and keeps a story it cannot find for review", () => {
+  const { blocks, report } = convert(story("1", {
+    html: '<p>Read [spotlight-story path="/stories/12/1/"] too.</p>\n[story id="2"]\n[story id="404"]',
+  }), [story("2", { sourceStatus: "draft", guid: "/stories/12/1/", title: "Secret draft" })]);
+  expect(JSON.stringify(blocks)).not.toContain("Secret draft");
+  expect(report.issues.filter(issue => issue.code === "shortcode")).toHaveLength(2);
+});
+
 it("finds a photo by a resized, older or unedited address, and none when two fit", () => {
   const asset = (id, path) => ({ assetId: id, sourceUrl: `${site}/wp-content/uploads/sites/12/${path}` });
   const media = mediaIndex([
