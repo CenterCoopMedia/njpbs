@@ -206,6 +206,12 @@ it("shows a cover's photo once, without the headline it repeats", () => {
   expect(blocks[0].data.content.content.map(node => node.type)).toEqual(["paragraph", "heading"]);
   expect(JSON.stringify(blocks)).not.toMatch(/The summary/);
   expect(report.issues.map(issue => issue.code)).toEqual(["missing_alt"]);
+  const logo = photo("8", "2022/04/logo.jpg");
+  const kept = convert(story("1", {
+    excerpt: "The summary",
+    html: `<!-- wp:cover --><div class="wp-block-cover"><p>The summary<img src="${logo.attachmentUrl}"></p></div><!-- /wp:cover -->`,
+  }), [logo]);
+  expect(kept.blocks.map(block => block.type)).toContain("image");
 });
 
 it("keeps the text of a link to a closed service and shows no byline on a number of the day", () => {

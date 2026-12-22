@@ -180,7 +180,10 @@ export function storyBodyHtml(story, lookup) {
           (div, url) => `<figure><img src="${url}"></figure>`,
         )
         .replace(/<(h[12]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi, (line, tag, text) =>
-          shown.includes(plainHtml(wordpressTypography(text))) ? "" : line,
+          !/<(?:img|iframe|audio|video|object|embed)\b/i.test(text) &&
+          shown.includes(plainHtml(wordpressTypography(text)))
+            ? ""
+            : line,
         );
     });
 
