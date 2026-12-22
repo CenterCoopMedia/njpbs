@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "File history shows every file of a replaced image",
+  "body": "In the details of a replaced image, File history takes the place of Earlier files. Each row names a file, its size, the dates it was in use and the person who added it. Boardwalk keeps an earlier file for 30 days. Until then you can open it or choose Use again.",
+  "prs": []
+}

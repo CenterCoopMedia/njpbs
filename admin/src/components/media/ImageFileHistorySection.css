@@ -1,0 +1,26 @@
+/* Starts at the height of one row, and scrolls after about three. */
+.image-file-history {
+  --image-file-row: calc(2 * (var(--box-padding) + var(--cms-border-width)) + 3rem);
+  display: grid;
+  align-content: start;
+  min-block-size: var(--image-file-row);
+  max-block-size: calc(5 * var(--image-file-row));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
+
+.image-file-history:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: var(--cms-focus-ring-offset);
+}
+
+.image-file-history > p {
+  margin: 0;
+}
+
+/* The image panel is narrower than a page, so the facts stay beside the picture at a smaller width. */
+.image-file-history .layout-record-facts {
+  flex-basis: 9rem;
+}

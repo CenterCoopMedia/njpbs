@@ -623,6 +623,7 @@ function selectMediaLibrary(records, query, pageSize = MEDIA_LIBRARY_PAGE_SIZE, 
 }
 
 module.exports = {
+  dateString,
   isMediaFocalPoint,
   mediaFocalPoint,
   DEFAULT_MEDIA_KINDS,

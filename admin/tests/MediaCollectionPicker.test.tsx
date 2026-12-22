@@ -91,6 +91,26 @@ describe("MediaCollectionPicker", () => {
     expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ id: ids.shared, membershipVersion: 8 }));
   });
 
+  it("shows the groups together, so a slow group does not push the others down", async () => {
+    const shared = deferred<ReturnType<typeof page>>();
+    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope }) =>
+      query.scope === "shared" ? shared.promise : page(query.scope));
+    render(
+      <SuccessNoticeProvider routeKey="/media">
+        <MediaCollectionPicker open userId="user-1" refs={refs} getIdToken={async () => "token"} onClose={vi.fn()} onAdded={vi.fn()} />
+      </SuccessNoticeProvider>,
+    );
+
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(screen.getByText("Loading collections")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+
+    await act(async () => shared.resolve(page("shared")));
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByText("Loading collections")).not.toBeInTheDocument();
+  });
+
   it("offers a colleague's collection only when the person can add to it", async () => {
     const shared = (id: string, name: string, canEdit: boolean) => ({ ...collection("private"), id: id.repeat(64), name,
       canEdit, access: canEdit ? "organize" as const : "view" as const, shared: true as const, ownerName: "Sam Ortiz" });

@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { listEarlierMediaFiles, type EarlierMediaFile, type MediaAssetSummary } from "../../lib/functions";
-import { formatMediaBytes } from "../../lib/media-display";
+import {
+  listImageFileHistory,
+  type EarlierMediaFile,
+  type ImageFileUse,
+  type MediaAssetSummary,
+} from "../../lib/functions";
 import { InspectorSection } from "../ui/Inspector";
 import { Button, InlineMessage } from "../ui/Primitives";
 import type { AudioToken } from "./AudioMedia";
+import { FileHistoryList } from "./FileHistoryList";
 import { UseEarlierFileDialog } from "./UseEarlierFileDialog";
-import "./MediaUsageSection.css";
+import "./ImageFileHistorySection.css";
 
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
 
-interface EarlierFilesProps {
+interface ImageFileHistoryProps {
   asset: MediaAssetSummary;
   getIdToken: AudioToken;
   /** Puts a file back into use. Omitted, the list only opens files. */
@@ -19,10 +24,10 @@ interface EarlierFilesProps {
   disabled: boolean;
 }
 
-function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierFilesProps) {
+function ImageFileHistory({ asset, getIdToken, onUse, onReload, disabled }: ImageFileHistoryProps) {
   const region = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
-  const [files, setFiles] = useState<EarlierMediaFile[] | "loading" | "failed">("loading");
+  const [files, setFiles] = useState<ImageFileUse[] | "loading" | "failed">("loading");
   // The replacement the shown list belongs to. A file can come back, so its address is not enough.
   // After a change the old list stays until the new one arrives.
   const [listedFor, setListedFor] = useState<string | null>(null);
@@ -42,7 +47,7 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
     setFiles((previous) => (Array.isArray(previous) ? previous : "loading"));
     void (async () => {
       try {
-        const result = await listEarlierMediaFiles(await getIdToken(), asset.id, controller.signal);
+        const result = await listImageFileHistory(await getIdToken(), asset.id, controller.signal);
         if (controller.signal.aborted) return;
         setFiles(result.files);
         setListedFor(replacement);
@@ -58,52 +63,54 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
   return (
     <div
       ref={region}
-      className="media-usage-list media-earlier-files"
+      className="image-file-history"
       role="region"
-      aria-label="Earlier files of this image"
+      aria-label="Files of this image"
       aria-busy={files === "loading" || (Array.isArray(files) && !current)}
       tabIndex={0}
     >
       {files === "loading" ? (
-        <p>Loading earlier files…</p>
+        <p>Loading the file history…</p>
       ) : files === "failed" ? (
         <InlineMessage tone="error">
-          <span>The earlier files could not be loaded.</span>
+          <span>The file history could not be loaded.</span>
           <Button size="compact" onClick={() => setAttempt((value) => value + 1)}>
             Try again
           </Button>
         </InlineMessage>
-      ) : files.length === 0 ? (
-        <p>No earlier file is left. Boardwalk keeps a replaced file for 30 days.</p>
       ) : (
-        <ul>
-          {files.map((file) => (
-            <li key={file.url}>
-              <a href={file.url} target="_blank" rel="noreferrer">
-                {file.name ?? "Earlier file"}
-                <span className="sr-only">, opens in a new tab</span>
-              </a>
-              <small>
-                Replaced {day.format(new Date(file.replacedAt))}
-                {file.sizeBytes ? ` · ${formatMediaBytes(file.sizeBytes)}` : ""}
-              </small>
-              <small>Kept until {day.format(new Date(file.keptUntil))}</small>
-              {onUse && file.name ? (
-                <Button
-                  size="compact"
-                  aria-label={`Use ${file.name} again`}
-                  disabled={disabled || !current}
-                  onClick={(event) => {
-                    opener.current = event.currentTarget;
-                    setChosen(file);
-                  }}
-                >
-                  Use again
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <FileHistoryList
+          periods={files.map((file, index) => ({
+            ...file,
+            name: file.name ?? "Unnamed file",
+            key: `${file.from}-${index}`,
+            kind: "file",
+          }))}
+          icon="image"
+          extra={(_, index) => {
+            const { name, url, to, usedAgain, keptUntil, reusable } = files[index];
+            if (!to) return null;
+            if (usedAgain) return { note: "Used again later" };
+            if (!url || !keptUntil) return { note: "No longer kept" };
+            return {
+              note: `Kept until ${day.format(new Date(keptUntil))}`,
+              action:
+                onUse && name && reusable ? (
+                  <Button
+                    size="compact"
+                    aria-label={`Use ${name} again`}
+                    disabled={disabled || !current}
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setChosen({ name, url });
+                    }}
+                  >
+                    Use again
+                  </Button>
+                ) : null,
+            };
+          }}
+        />
       )}
       {chosen && onUse ? (
         <UseEarlierFileDialog
@@ -112,7 +119,7 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
           onUse={onUse}
           onReload={onReload}
           onClose={(used) => {
-            // The row of a file in use again leaves the list, so focus goes to the list itself.
+            // The row loses its button when its file is in use again, so focus goes to the list itself.
             focusNext.current = used ? region.current : opener.current;
             setChosen(null);
           }}
@@ -122,12 +129,12 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
   );
 }
 
-/** Lists the files an image had before its current one, while they are still stored (#396). */
-export function EarlierFilesSection(props: EarlierFilesProps) {
+/** Lists every file an image has shown. A file that is still stored can go back into use (#396). */
+export function ImageFileHistorySection(props: ImageFileHistoryProps) {
   return (
     // The list loads with the panel, so it has its final height when a person opens the section.
-    <InspectorSection id="media-earlier-files" title="Earlier files" defaultOpen={false}>
-      <EarlierFiles {...props} />
+    <InspectorSection id="media-earlier-files" title="File history" defaultOpen={false}>
+      <ImageFileHistory {...props} />
     </InspectorSection>
   );
 }

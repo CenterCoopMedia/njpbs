@@ -21,7 +21,7 @@ import { InfoTooltip } from "../ui/InfoTooltip";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import { DangerZone } from "../ui/ActionGroup";
 import { DeleteMediaDialog, type MediaUsageSummary } from "./DeleteMediaDialog";
-import { EarlierFilesSection } from "./EarlierFilesSection";
+import { ImageFileHistorySection } from "./ImageFileHistorySection";
 import { MediaUsageSection } from "./MediaUsageSection";
 import { deleteFailureMessage, deleteKindFor, logDeleteUsageError } from "../../lib/media-delete";
 import { mediaLabels } from "../../lib/media-labels";
@@ -964,7 +964,7 @@ function MediaInspectorContent({
             />
           ) : null}
           {canEdit && getIdToken && asset.kind === "image" && asset.fileReplacedAt ? (
-            <EarlierFilesSection
+            <ImageFileHistorySection
               key={`earlier-${asset.id}`}
               asset={asset}
               getIdToken={getIdToken}

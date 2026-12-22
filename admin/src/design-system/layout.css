@@ -54,12 +54,17 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--cms-space-3) var(--cms-space-6);
+  gap: var(--cms-space-3) var(--cms-space-4);
 }
 
 .layout-heading > :first-child {
   flex: 1 1 20rem;
   min-width: 0;
+}
+
+/* A title alone leaves room for its actions on the same line. */
+.layout-heading > :first-child:not(:has(p)) {
+  flex-basis: auto;
 }
 
 .layout-heading p {

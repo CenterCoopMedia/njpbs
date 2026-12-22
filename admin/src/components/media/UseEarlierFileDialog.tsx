@@ -72,7 +72,7 @@ export function UseEarlierFileDialog({
       <h2 id={titleId}>Use this file again?</h2>
       <div id={bodyId} className="media-replace-dialog-body">
         <p>
-          "{assetName}" will show {file.name} again. The current file moves to Earlier files, and Boardwalk keeps it for
+          "{assetName}" will show {file.name} again. The current file stays in File history, and Boardwalk keeps it for
           30 days.
         </p>
         <p>The name, alt text, credit and tags stay the same. The focal point goes back to the center.</p>

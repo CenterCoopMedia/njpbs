@@ -1527,7 +1527,7 @@ export function MediaCollectionsLibrary({
     const empty = ownerOnly || (detail?.withheld === false && !detail.hasMore);
     const hasItems = Boolean(detail?.items.length || detail?.subclips?.length);
     const page = (
-      <section className="media-collections-library" aria-labelledby="media-collection-title">
+      <section className="layout-page media-collections-library" aria-labelledby="media-collection-title">
         {blocker.state === "blocked" && !mutationPending && !viewerOpen ? (
           <LeaveGuardDialog
             onCancel={() => blocker.reset()}
@@ -1545,7 +1545,7 @@ export function MediaCollectionsLibrary({
         ) : null}
         <nav className="media-collection-path" aria-label="Collection path">
           <Button
-            className="media-collection-back"
+            className="layout-flush"
             variant="ghost"
             onClick={() => navigate({ pathname: mediaCollectionsPath(), search: listSearch })}
           >
@@ -1569,7 +1569,7 @@ export function MediaCollectionsLibrary({
           </InlineMessage>
         ) : collection ? (
           <>
-            <header className="surface-intro media-collection-detail-heading">
+            <header className="layout-heading">
               <div className="media-collection-detail-title">
                 <span
                   className="media-collection-folder-mark"
@@ -1740,8 +1740,8 @@ export function MediaCollectionsLibrary({
               </form>
             ) : null}
             {canArrange || inside.records.length || inside.error ? (
-              <section className="media-collection-inside" aria-labelledby="media-collection-inside-title">
-                <div className="media-collection-section-heading">
+              <section className="layout-section" aria-labelledby="media-collection-inside-title">
+                <div className="layout-heading">
                   <div>
                     <h3 id="media-collection-inside-title" ref={insideHeadingRef} tabIndex={-1}>
                       {lifecycle === "archived" ? "Archived collections inside" : "Collections inside"}
@@ -1819,8 +1819,8 @@ export function MediaCollectionsLibrary({
                 onClose={() => setShareOpen(false)}
               />
             ) : null}
-            <section className="media-collection-items" aria-labelledby="media-collection-items-title">
-              <div className="media-collection-section-heading">
+            <section className="layout-section media-collection-items" aria-labelledby="media-collection-items-title">
+              <div className="layout-heading">
                 <div>
                   <div className="media-collection-items-heading">
                     <h3 id="media-collection-items-title" ref={itemsHeadingRef} tabIndex={-1}>
@@ -2046,7 +2046,7 @@ export function MediaCollectionsLibrary({
     },
   };
   return (
-    <section className="media-collections-library" aria-labelledby="media-collections-title">
+    <section className="layout-page media-collections-library" aria-labelledby="media-collections-title">
       {blocker.state === "blocked" && !mutationPending ? (
         <LeaveGuardDialog
           onCancel={() => blocker.reset()}
@@ -2062,7 +2062,7 @@ export function MediaCollectionsLibrary({
           Wait for this change to finish before leaving the collection.
         </InlineMessage>
       ) : null}
-      <header className="surface-intro">
+      <header className="layout-heading">
         <div>
           <h2 id="media-collections-title">Collections</h2>
           <p>

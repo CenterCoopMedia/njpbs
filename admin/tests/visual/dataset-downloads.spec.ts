@@ -27,6 +27,17 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
       await page.goto("/gallery.html?embed=shell-plugins-datasets");
       await page.getByRole("button", { name: "Edit dataset" }).click();
       const section = page.getByText("Public downloads", { exact: true });
+      // One read, so a list that is still loading cannot move the page between two measurements.
+      const layout = () => page.evaluate(() => {
+        const box = (name: string) => [...document.querySelectorAll("dialog :is(button, label > span)")]
+          .find((item) => item.textContent?.trim() === name)!.getBoundingClientRect();
+        return { rows: Math.round(box("Change owner").top - box("Back to datasets").top),
+          gap: Math.round(box("Dataset title").top - box("Correct a reporting release").bottom) };
+      });
+      await expect(section).toBeVisible();
+      const { rows, gap } = await layout();
+      if (width > 600) expect(rows, "Back to datasets and Change owner share a row").toBe(0);
+      expect(gap, "Gap above Dataset title").toBeGreaterThanOrEqual(16);
       await section.scrollIntoViewIfNeeded();
       await measureShift(page);
 
