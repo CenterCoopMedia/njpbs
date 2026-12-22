@@ -49,7 +49,7 @@
 
 /* Room for "not searched" stays after a new try, so the link keeps its row. */
 .media-search-all-source[data-source="archive-originals"] {
-  min-width: 11rem;
+  min-width: min(100%, 11rem);
 }
 
 .media-search-all-link {
