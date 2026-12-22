@@ -1594,7 +1594,7 @@ describe("media feedback API", () => {
         expect(mine.statusCode, JSON.stringify(mine.body)).toBe(200);
         expect(mine.body.assigned).toHaveLength(1);
         expect(mine.body.assigned[0]).toMatchObject({
-          ref: SOURCE_REF, itemKind: "video", comment: { id: created.id, text: "Fix the title", canResolve: true },
+          ref: SOURCE_REF, itemKind: "video", itemThumbnail: null, comment: { id: created.id, text: "Fix the title", canResolve: true },
         });
         expect((await listAssigned(staffOnly("staff-2"))).body.assigned).toEqual([]);
 
@@ -1673,7 +1673,7 @@ describe("media feedback API", () => {
           const { alerts, more } = (await listAlerts("staff-3")).body;
           expect(more).toBe(false);
           expect(alerts).toMatchObject([
-            { kind: "assignment", ref: SOURCE_REF, itemKind: "video", commentId: first.id, text: "Check this",
+            { kind: "assignment", ref: SOURCE_REF, itemKind: "video", itemThumbnail: null, commentId: first.id, text: "Check this",
               by: { uid: "staff-2", name: "Taylor Staff" } },
             { kind: "mention" },
           ]);

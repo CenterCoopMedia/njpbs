@@ -224,10 +224,21 @@ async function assertMediaAssetAvailable({
   }
 }
 
+/** What a list row shows about an item. Only images have a stored thumbnail to show. */
+function mediaItemFacts(ref, summary) {
+  const smallest = [...(summary.thumbnails ?? [])].sort((a, b) => a.width - b.width)[0];
+  return {
+    itemName: summary.name,
+    itemKind: ref.backend === "s3" ? "video" : summary.kind,
+    itemThumbnail: smallest?.url ?? null,
+  };
+}
+
 module.exports = {
   MEDIA_ASSET_UNAVAILABLE_MESSAGE,
   MediaAssetUnavailableError,
   assertMediaAssetAvailable,
   isMediaSourceDenial,
+  mediaItemFacts,
   resolveMediaAssets,
 };

@@ -3,25 +3,26 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error -- CommonJS server helper has no declaration file
 import serverLink from "../../functions/lib/media-alert-link.js";
-import type { MediaAlert } from "../src/lib/media-feedback";
+import type { AssignedMediaComment, MediaAlert } from "../src/lib/media-feedback";
 import { mediaAlertLink } from "../src/routes/MediaAlerts";
 import { AssignedCommentsLibrary } from "../src/routes/AssignedCommentsLibrary";
 
 const id = (n: number) => n.toString(16).padStart(64, "0");
 const alert = (n: number, fields: object = {}): MediaAlert => ({
   id: id(n), kind: "mention", ref: { backend: "r2", id: `item-${n}` }, itemName: `Item ${n}`, itemKind: "image",
+  itemThumbnail: null,
   commentId: id(n + 100), text: `Words ${n}`, by: { uid: "jody-e", name: "Jody Example" },
   createdAt: "2026-10-05T14:00:00.000Z", ...fields,
 } as MediaAlert);
 
-function show(alerts: MediaAlert[], more = false) {
+function show(alerts: MediaAlert[], more = false, assigned: AssignedMediaComment[] = []) {
   const loadAlerts = vi.fn().mockResolvedValue({ success: true, alerts, more });
   const clearAlerts = vi.fn().mockResolvedValue({ success: true });
   render(
     <MemoryRouter>
       <AssignedCommentsLibrary
         getIdToken={async () => "staff-token"}
-        loadAssigned={vi.fn().mockResolvedValue({ success: true, assigned: [], nextCursor: null })}
+        loadAssigned={vi.fn().mockResolvedValue({ success: true, assigned, nextCursor: null })}
         loadAlerts={loadAlerts}
         clearAlerts={clearAlerts}
       />
@@ -52,7 +53,7 @@ describe("media alerts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "New for you" })).toBeNull());
     expect(clearAlerts).toHaveBeenLastCalledWith("staff-token", [id(2), id(3)]);
-    expect(screen.getByRole("region", { name: "Assigned comments" })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Assigned to you" })).toHaveFocus();
   });
 
   it("keeps an alert that could not be cleared", async () => {
@@ -93,6 +94,31 @@ describe("media alerts", () => {
     const link = await screen.findByRole("link", { name: "Sam Ortiz shared a collection with you" });
     expect(link).toHaveAttribute("href", "/media/collections/pinelands");
     expect(link.closest("li")).toHaveTextContent("Pinelands fire");
+  });
+
+  it("shows a new comment that is also assigned once, as a row marked New", async () => {
+    const assigned: AssignedMediaComment = {
+      ref: { backend: "r2", id: "item-1" }, itemName: "Item 1", itemKind: "image", itemThumbnail: "https://example.org/small.jpg",
+      comment: { id: id(101), authorUid: "jody-e", authorName: "Jody Example", text: "Words 1", version: 1,
+        createdAt: "2026-10-05T14:00:00.000Z", updatedAt: "2026-10-05T14:00:00.000Z", canEdit: false, canResolve: true,
+        parentId: null, resolvedAt: null, assignee: null, file: null },
+    };
+    const { clearAlerts } = show([alert(1, { kind: "reopened" }), alert(2), alert(3, { kind: "assignment", commentId: id(101) })], false, [assigned]);
+    const list = await screen.findByRole("region", { name: "Assigned to you" });
+    const row = within(list).getByRole("listitem");
+    expect(row).toHaveTextContent("New");
+    expect(row).toHaveTextContent("Jody Example reopened your thread");
+    expect(row.querySelector("img")).toHaveAttribute("src", "https://example.org/small.jpg");
+    expect(screen.getAllByText("Words 1")).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "New for you" })).getAllByRole("listitem")).toHaveLength(1);
+    const button = within(row).getByRole("button", { name: "Clear the New mark: Jody Example reopened your thread. Jody Example assigned you a comment, Item 1" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(within(row).queryByRole("button")).toBeNull());
+    expect(clearAlerts).toHaveBeenCalledTimes(1);
+    expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1), id(3)]);
+    expect(row).not.toHaveTextContent("New");
+    expect(within(row).getByRole("link")).toHaveFocus();
   });
 
   it("gives email the same address as the admin link", () => {

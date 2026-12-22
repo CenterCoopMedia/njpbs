@@ -1,73 +1,25 @@
-.assigned-comments,
-.assigned-comments-list,
-.assigned-comment {
+.media-comments-page,
+.media-comments-columns,
+.media-comments-section {
   display: grid;
   min-width: 0;
+  align-content: start;
 }
 
-.assigned-comments {
+.media-comments-page {
   gap: var(--cms-space-4);
 }
 
-.assigned-comments-list {
-  gap: var(--cms-space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.assigned-comment {
-  gap: var(--cms-space-1);
-  padding-block-end: var(--cms-space-4);
-  border-block-end: var(--cms-border-width) solid var(--cms-line);
-  overflow-wrap: anywhere;
-}
-
-.assigned-comment h3,
-.assigned-comment p,
-.assigned-comments-help {
-  margin: 0;
-}
-
-.assigned-comment h3 {
-  font-size: var(--cms-font-md);
-}
-
-.assigned-comment h3 a {
-  display: inline-block;
-  min-block-size: 24px;
-}
-
-.assigned-comment-quote {
-  margin: 0;
-  padding-inline-start: var(--cms-space-2);
-  border-inline-start: 2px solid var(--cms-line);
-  color: var(--cms-ink-secondary);
-  white-space: pre-line;
-}
-
-.assigned-comment-text {
-  white-space: pre-wrap;
-}
-
-.assigned-comment-meta,
-.assigned-comments-help {
-  color: var(--cms-ink-secondary);
-  font-size: var(--cms-font-sm);
-}
-
-.media-alerts-page {
-  display: grid;
-  min-width: 0;
+.media-comments-columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
   gap: var(--cms-space-6);
 }
 
-.media-alerts-page h2 {
-  margin: 0;
-  font-size: var(--cms-font-lg);
+.media-comments-section {
+  gap: var(--cms-space-3);
 }
 
-.media-alerts-heading {
+.media-comments-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -75,21 +27,35 @@
   gap: var(--cms-space-2);
 }
 
-.media-alert {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--cms-space-3);
+.media-comments-heading h2,
+.media-comments-help {
+  margin: 0;
 }
 
-.media-alert > div {
-  display: grid;
-  min-width: 0;
-  gap: var(--cms-space-1);
+.media-comments-heading h2 {
+  font-size: var(--cms-font-lg);
 }
 
-.media-alert-text {
+.media-comments-help {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
+
+.media-comments-page .layout-record-facts {
+  overflow-wrap: anywhere;
+}
+
+.media-comment-quote {
+  margin: 0;
+  padding-inline-start: var(--cms-space-2);
+  border-inline-start: 2px solid var(--cms-line);
+  white-space: pre-line;
+}
+
+.media-comment-text {
   display: -webkit-box;
   overflow: hidden;
+  white-space: pre-wrap;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }

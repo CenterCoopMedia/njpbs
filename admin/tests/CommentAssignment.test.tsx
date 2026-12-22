@@ -188,7 +188,7 @@ describe("assigned comments list", () => {
   const assigned = (n: number, itemKind: "audio" | "image" | "video") => ({
     ref: itemKind === "video" ? { backend: "s3" as const, sourceId: "video-library", id: `item-${n}` }
       : { backend: "r2" as const, id: `item-${n}` },
-    itemName: `Item ${n}`, itemKind,
+    itemName: `Item ${n}`, itemKind, itemThumbnail: null,
     comment: comment(n, { assignee: WALTER, assignedBy: JODY, file: { name: "old.jpg", current: false, key: "file-101" } }),
   });
   const show = (loadAssigned: never) => render(

@@ -1,6 +1,7 @@
-import { useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import { Link } from "react-router";
-import { AsyncActionButton, Button, InlineMessage } from "../components/ui/Primitives";
+import { CommentRecord, ITEM_ICONS } from "../components/media/CommentRecord";
+import { AsyncActionButton } from "../components/ui/Primitives";
 import { itemCommentLink } from "../lib/comment-link";
 import { mediaCollectionsPath } from "../lib/routes";
 import { commentTime } from "../lib/media-comment-labels";
@@ -15,6 +16,10 @@ const ALERT_TEXT: Record<MediaAlert["kind"], string> = {
   collection_shared: "shared a collection with you",
 };
 
+export function mediaAlertText(alert: MediaAlert): string {
+  return `${alert.by.name} ${ALERT_TEXT[alert.kind]}`;
+}
+
 export function mediaAlertLink(alert: MediaAlert): string {
   return alert.kind === "collection_shared"
     ? mediaCollectionsPath(alert.collectionId)
@@ -26,75 +31,56 @@ export function MediaAlerts({
   alerts,
   more,
   heading,
+  clearing,
   onClear,
   onOpen,
 }: {
   alerts: MediaAlert[];
   more: boolean;
   heading: RefObject<HTMLHeadingElement>;
-  /** Clears alerts on the server, then takes them off the list. */
-  onClear: (ids: string[]) => Promise<void>;
-  onOpen: (id: string) => void;
+  clearing: boolean;
+  onClear: (ids: string[]) => void;
+  onOpen: (ids: string[]) => void;
 }) {
-  const [clearing, setClearing] = useState<string[]>([]);
-  const [failed, setFailed] = useState(false);
-
-  async function clear(ids: string[]) {
-    if (clearing.length) return;
-    setFailed(false);
-    setClearing(ids);
-    try {
-      await onClear(ids);
-    } catch {
-      setFailed(true);
-    } finally {
-      setClearing([]);
-    }
-  }
-
   return (
-    <section className="assigned-comments" aria-labelledby="media-alerts-heading">
-      <div className="media-alerts-heading">
+    <section className="media-comments-section" aria-labelledby="media-alerts-heading">
+      <div className="media-comments-heading">
         <h2 id="media-alerts-heading" ref={heading} tabIndex={-1}>
           New for you
         </h2>
         <AsyncActionButton
           label="Clear all"
-          pending={clearing.length > 0}
+          pending={clearing}
           pendingAnnouncement="Clearing media alerts."
           pendingLabel="Clearing…"
-          onClick={() => void clear(alerts.map(({ id }) => id))}
+          onClick={() => onClear(alerts.map(({ id }) => id))}
         />
       </div>
-      {failed ? <InlineMessage tone="error">The alerts could not be cleared. Try again.</InlineMessage> : null}
-      <ul className="assigned-comments-list">
+      <ul className="layout-records">
         {alerts.map((alert) => (
-          <li className="assigned-comment media-alert" key={alert.id}>
-            <div>
-              <h3>
-                <Link to={mediaAlertLink(alert)} onClick={() => onOpen(alert.id)}>
-                  {alert.by.name} {ALERT_TEXT[alert.kind]}
-                </Link>
-              </h3>
-              <p className="assigned-comment-meta">
-                {alert.itemName} · {commentTime(alert.createdAt)}
-              </p>
-              {alert.kind === "collection_shared" ? null : (
-                <p className="assigned-comment-text media-alert-text">{alert.text}</p>
-              )}
-            </div>
-            <Button
-              variant="ghost"
-              aria-disabled={clearing.length > 0}
-              aria-label={`Clear: ${alert.by.name} ${ALERT_TEXT[alert.kind]}, ${alert.itemName}`}
-              onClick={() => void clear([alert.id])}
-            >
-              Clear
-            </Button>
-          </li>
+          <CommentRecord
+            key={alert.id}
+            icon={alert.kind === "collection_shared" ? "folder" : ITEM_ICONS[alert.itemKind]}
+            thumbnail={alert.kind === "collection_shared" ? null : alert.itemThumbnail}
+            title={
+              <Link to={mediaAlertLink(alert)} onClick={() => onOpen([alert.id])}>
+                {mediaAlertText(alert)}
+              </Link>
+            }
+            clear={{
+              label: `Clear: ${mediaAlertText(alert)}, ${alert.itemName}`,
+              pending: clearing,
+              onClear: () => onClear([alert.id]),
+            }}
+          >
+            {alert.kind === "collection_shared" ? null : <p className="media-comment-text">{alert.text}</p>}
+            <p>
+              {alert.itemName} · {commentTime(alert.createdAt)}
+            </p>
+          </CommentRecord>
         ))}
       </ul>
-      {more ? <p className="assigned-comments-help">Older alerts appear here after you clear these.</p> : null}
+      {more ? <p className="media-comments-help">Older alerts appear here after you clear these.</p> : null}
     </section>
   );
 }

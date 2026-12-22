@@ -11,7 +11,7 @@ const watchShifts = () => {
 };
 const shifts = () => (window as unknown as { shifts: number }).shifts;
 
-for (const width of [1280, 390]) {
+for (const width of [1920, 1280, 390]) {
   test(`Home counts media alerts at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(watchShifts);
@@ -28,17 +28,27 @@ for (const width of [1280, 390]) {
     await page.addInitScript(watchShifts);
     await page.goto("/gallery.html?embed=browsing-family-shell&family=media&tab=comments&mediaAlerts=1");
     const alerts = page.getByRole("region", { name: "New for you" });
-    await expect(alerts.getByRole("listitem")).toHaveCount(2);
-    await expect(page.getByRole("region", { name: "Assigned comments" }).getByRole("listitem")).toHaveCount(2);
+    const assigned = page.getByRole("region", { name: "Assigned to you" });
+    await expect(alerts.getByRole("listitem")).toHaveCount(4);
+    await expect(assigned.getByRole("listitem")).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.evaluate(shifts)).toBeLessThan(0.01);
-    const clear = alerts.getByRole("button", { name: /^Clear: Riley Chen assigned you a comment/ });
-    expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(24);
-    await clear.press("Enter");
-    await expect(alerts.getByRole("listitem")).toHaveCount(1);
+    const [alertsBox, assignedBox] = [(await alerts.boundingBox())!, (await assigned.boundingBox())!];
+    if (width >= 1280) expect(assignedBox.y).toBe(alertsBox.y);
+    else expect(assignedBox.y).toBeGreaterThan(alertsBox.y + alertsBox.height);
+
+    const clearMark = assigned.getByRole("button", { name: /^Clear the New mark: Riley Chen assigned you a comment/ });
+    expect((await clearMark.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    await clearMark.press("Enter");
+    await expect(assigned.getByRole("button")).toHaveCount(0);
+    await expect(assigned.getByRole("link").first()).toBeFocused();
+    await expect(assigned.getByRole("listitem")).toHaveCount(2);
+
+    await alerts.getByRole("button", { name: /^Clear: Riley Chen replied/ }).press("Enter");
+    await expect(alerts.getByRole("listitem")).toHaveCount(3);
     await expect(alerts.getByRole("heading", { name: "New for you" })).toBeFocused();
     await alerts.getByRole("button", { name: "Clear all" }).press("Enter");
     await expect(alerts).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Assigned comments" })).toBeFocused();
+    await expect(assigned).toBeFocused();
   });
 }
