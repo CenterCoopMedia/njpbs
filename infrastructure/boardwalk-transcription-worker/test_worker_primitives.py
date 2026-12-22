@@ -62,7 +62,7 @@ class ResultPrimitiveTest(unittest.TestCase):
 
         context = RealChildContext(numpy_result_child)
         with patch.object(worker.multiprocessing, 'get_context', return_value=context), \
-             patch.object(worker, 'available_gpu_memory', return_value=worker.JOB_MEMORY_BYTES), \
+             patch.object(worker, 'job_fits', return_value=True), \
              patch('builtins.__import__', side_effect=guarded_import):
             result = worker.transcribe_in_process('unused', fixture(), Mock(), None, None)
         assert_primitives(self, result)
