@@ -147,7 +147,8 @@ function createWorkerHandler(operation, dependencies = {}) {
         ...args,
         now: clock(),
         request: { jobId: job.id, leaseToken: job.localLeaseToken },
-        mutate: () => null,
+        // signInput falls back from private R2 to S3 without an error, so keep which one it gave.
+        mutate: ({ tx, ref }) => tx.update(ref, { localInputStorage: input.storage ?? "s3" }),
       });
       return res.status(200).json({
         success: true,
