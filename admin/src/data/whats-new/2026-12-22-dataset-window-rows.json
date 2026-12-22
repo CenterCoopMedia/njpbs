@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Tidier dataset window",
+  "body": "In an open dataset, Back to datasets, the owner and Change owner now share one row when they fit. The release buttons no longer touch the Dataset title field.",
+  "prs": []
+}
