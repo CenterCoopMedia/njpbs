@@ -67,7 +67,7 @@ import {
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { Button, InlineMessage, Panel, StatusLabel } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
-import { EditorFormSkeleton } from "./EditorSkeleton";
+import { EditorFormSkeleton, holdsVersionBand, VersionBandHold } from "./EditorSkeleton";
 import {
   WorkspaceActions,
   WorkspaceFeedback,
@@ -1376,8 +1376,10 @@ function EditorWorkspaceContent({
       : surface.kind === "record" && surface.id !== null && recordLoad.status === "ready");
   // A normal lease claim takes one round trip, so its status line overlays the editor's top row
   // instead of pushing the editor. A claim still pending after this returns to the layout flow,
-  // where it covers nothing a person needs.
-  const editorLockClaimSlow = useDelayedFlag(editorLockCanGateActiveEditor && editorLock.claiming, 2000);
+  // where it covers nothing a person needs. An expired session is claimed in the same way, so its
+  // notice also waits: shown at once, it was gone before anybody could read it.
+  const editorLockClaiming = editorLockCanGateActiveEditor && (editorLock.claiming || editorLock.staleLock !== null);
+  const editorLockClaimSlow = useDelayedFlag(editorLockClaiming, 2000);
 
   // The half-written record held for a surface, if this session has edited one. Seeds the form on
   // mount through `initial`, which already fills any field a partial record omits, so a draft
@@ -2645,6 +2647,9 @@ function EditorWorkspaceContent({
           canRestore={can(principal, "content.delete", recordLifecycleResourceValue)}
           canUnpublish={can(principal, "content.unpublish", recordLifecycleResourceValue)}
           collection="cmsPosts"
+          briefDisabledReason={
+            lifecycleDisabledReason === editorLockLifecycleDisabledReason && editorLockClaiming && !editorLockClaimSlow
+          }
           disabledReason={lifecycleDisabledReason}
           documentId={persistedRecordId}
           headless={recordSurface.record === "post" || recordSurface.record === "program"}
@@ -3740,6 +3745,10 @@ function EditorWorkspaceContent({
     return renderUnavailableRecord(recordSurface, title, description, allowCreate && canSave);
   }
 
+  const recordAwaited =
+    Boolean(loadRecord) &&
+    holdsVersionBand(surface) &&
+    (recordLoad.status === "idle" || recordLoad.status === "loading");
   const loadedRecordTitle =
     surface.kind === "record" && recordLoad.status === "ready"
       ? ["title", "headline", "name"]
@@ -3767,6 +3776,7 @@ function EditorWorkspaceContent({
       }
     >
       <section className="content-studio" aria-label="Content studio">
+        {recordAwaited ? <VersionBandHold surface={surface} /> : null}
         {autoSaveEnabled && autosave !== "idle" && !(autosave === "saved" && activeSurfaceDirty) ? (
           <WorkspaceFeedback>
             <p role="status">
@@ -3833,12 +3843,12 @@ function EditorWorkspaceContent({
                     </InlineMessage>
                   ) : editorLockCanGateActiveEditor && editorLock.yielded ? (
                     yieldedMessage(editorLock)
-                  ) : editorLockCanGateActiveEditor && editorLock.staleLock ? (
+                  ) : editorLockClaimSlow && editorLock.staleLock ? (
                     <InlineMessage tone="info" title="The previous editing session expired">
                       Nobody has renewed that session, so this tab is reserving the record now. The existing version
                       check still protects content saved from another session.
                     </InlineMessage>
-                  ) : editorLockCanGateActiveEditor && editorLock.claiming ? (
+                  ) : editorLockClaiming ? (
                     <div
                       className={
                         editorLockClaimSlow ? "editor-lock-status editor-lock-status-slow" : "editor-lock-status"

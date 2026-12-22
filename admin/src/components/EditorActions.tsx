@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useState, type ReactNode } 
 import { createPortal, flushSync } from "react-dom";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { PostTemplateActions } from "./PostTemplateActions";
+import { useMediaQuery } from "./ui/floating";
 import { WorkspaceActions, WorkspaceSecondaryActions } from "./WorkspaceActions";
 import "./EditorActions.css";
 
@@ -11,6 +12,10 @@ const EditorActionTargets = createContext<Partial<Record<ActionGroup, HTMLElemen
 /** Keep action ownership in each editor; only their placement is shared. */
 export function EditorActionsProvider({ label, children }: { label: string | null; children: ReactNode }) {
   const view = useEditorWorkspaceView();
+  // Posts and pages keep these actions in the More menu. On a phone every editor does, because
+  // one more button would give the header a second row after the record loads.
+  const phone = useMediaQuery("(max-width: 720px)");
+  const actionsInMore = Boolean(view?.kind) || phone;
   const [save, setSave] = useState<HTMLDivElement | null>(null);
   const [preview, setPreview] = useState<HTMLDivElement | null>(null);
   const [workflow, setWorkflow] = useState<HTMLDivElement | null>(null);
@@ -59,7 +64,7 @@ export function EditorActionsProvider({ label, children }: { label: string | nul
             >
               <div className="editor-action-menu-group" ref={setPublishing} />
             </PostTemplateActions>
-            {view?.kind ? (
+            {actionsInMore ? (
               <WorkspaceSecondaryActions>
                 <div className="editor-document-routine-actions" role="group" aria-label={`${label} actions`}>
                   <div className="editor-action-menu-group" ref={setRoutine} />

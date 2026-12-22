@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { browseSurfaceDescription, browseSurfaceLabel, type BrowseSurface } from "../lib/browse-surface-copy";
 import type { EditorSurface } from "../lib/routes";
-import { Panel, TableFrame } from "./ui/Primitives";
+import { InlineMessage, Panel, TableFrame } from "./ui/Primitives";
 import {
   type SkeletonCell,
   SkeletonBlock,
@@ -10,7 +10,7 @@ import {
   SkeletonText,
   SkeletonThumb,
 } from "./ui/Skeleton";
-import { WorkspaceActions, WorkspaceBrowseToolbar } from "./WorkspaceActions";
+import { WorkspaceActions, WorkspaceBrowseToolbar, WorkspaceFeedback } from "./WorkspaceActions";
 
 // Editor-shaped skeletons. This file stays small and free of editor code, so the content
 // route can show it while the editor workspace chunk downloads.
@@ -46,6 +46,49 @@ export function EditorFormSkeleton({ label }: { label: string }) {
     <SkeletonRegion label={label}>
       <EditorFieldsShapes />
     </SkeletonRegion>
+  );
+}
+
+/** Saved records other than posts show a version band above the editor. Posts name it in the header. */
+export function holdsVersionBand(surface: EditorSurface | null): boolean {
+  return surface?.kind === "record" && surface.id !== null && surface.record !== "post";
+}
+
+/** What a sponsor or newsletter card shows as its public state before any action. */
+export const CARD_PUBLICATION_NOTE = {
+  title: "Public cards",
+  text: "Approve publishes this card. Unpublish or Archive removes it. Draft edits stay private.",
+};
+
+/** The version band while a saved record loads, so the editor below it opens in its place. */
+export function VersionBandHold({ surface }: { surface: EditorSurface | null }) {
+  if (surface?.kind !== "record" || !holdsVersionBand(surface)) return null;
+  const card = surface.record === "sponsor" || surface.record === "newsletter";
+  return (
+    <WorkspaceFeedback>
+      <div className="lifecycle-feedback" aria-hidden="true">
+        <dl className="lifecycle-version-state">
+          <div>
+            <dt>Working version</dt>
+            <dd>
+              <SkeletonText width="9rem" />
+            </dd>
+          </div>
+          <div>
+            <dt>Public site</dt>
+            <dd>
+              {card ? (
+                <InlineMessage tone="info" title={CARD_PUBLICATION_NOTE.title}>
+                  {CARD_PUBLICATION_NOTE.text}
+                </InlineMessage>
+              ) : (
+                <SkeletonBlock width={109} height={25} radius="round" />
+              )}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </WorkspaceFeedback>
   );
 }
 
@@ -464,6 +507,7 @@ export function ContentStudioSkeleton({
   );
   return (
     <SkeletonRegion label={label} className="content-studio">
+      <VersionBandHold surface={surface} />
       {browse ? (
         // The loaded browse workspace's frame: its heading sits above the panel.
         <div className="content-studio-layout">
