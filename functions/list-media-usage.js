@@ -14,11 +14,12 @@ const { authorizeContentRead, contentResource } = require("./lib/content-authori
 const { assertPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
 const { mayUseMedia, setPrivateNoStore } = require("./list-media");
 const { mayReadTemplate } = require("./lib/post-templates");
+const { STORIES, maySearchArchive } = require("./lib/spotlight-archive");
 
 const MAX_USAGE_SCAN = 500;
 const MAX_USAGE_JSON_BYTES = 4 * 1024;
 const STATES = new Set(["working", "published", "deployed"]);
-const CONTENT_COLLECTIONS = new Set(["cmsPages", "cmsPosts", "cmsSettings", "cmsPostTemplates"]);
+const CONTENT_COLLECTIONS = new Set(["cmsPages", "cmsPosts", "cmsSettings", "cmsPostTemplates", STORIES]);
 const FORBIDDEN_MESSAGE = "You do not have permission to read this media usage.";
 
 class MediaUsageReadError extends Error {
@@ -114,6 +115,7 @@ function mayReadOwner(user, owner, stored) {
   if (!stored || stored.deleted === true) return false;
   if (owner.collection === "cmsPostTemplates") return mayReadTemplate(user.principal, stored);
   if (owner.collection === "cmsSettings") return can(user.principal, "settings.manage");
+  if (owner.collection === STORIES) return maySearchArchive(user.principal);
   if (owner.ownerPath.startsWith("cmsAuthorProfiles/")) {
     return can(user.principal, "profiles.manage") || stored.uid === user.uid;
   }
@@ -202,7 +204,9 @@ async function readMediaUsage(firestore, user, query) {
       const records = await transaction.getAll(...batch.map((owner) => firestore.doc(owner.ownerPath)));
       records.forEach((record, index) => {
         const owner = batch[index];
-        const stored = record.data();
+        const data = record.data();
+        // An archive story holds only its published copy, so its title is there.
+        const stored = owner.collection === STORIES ? { ...data, title: data?.published.metadata.title } : data;
         if (record.exists && mayReadOwner(user, owner, stored)) {
           rows.push(usageRow(owner, stored, query, deployment, currentOriginal));
         }

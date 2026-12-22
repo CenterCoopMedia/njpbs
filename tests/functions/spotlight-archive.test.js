@@ -7,6 +7,7 @@ import { projectPublishedPostRead } from "../../site/src/lib/published-post-shad
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
 const require = createRequire(import.meta.url);
+const { readMediaUsage } = require("../../functions/list-media-usage.js");
 const { createSpotlightArchiveHandler } = require("../../functions/spotlight-archive.js");
 const { archiveHoldsSlug, indexDocuments, readArchiveStory } = require("../../functions/lib/spotlight-archive.js");
 
@@ -85,6 +86,16 @@ it("refuses an address that a Post holds, a caller without edit rights, and ever
   expect((await call({ action: "edit", id }, { role: "contributor" })).code).toBe(403);
   expect((await call({ action: "edit", id: "../x" })).code).toBe(400);
   expect((await call({ action: "search" }, { enabled: () => false })).code).toBe(503);
+});
+
+it("names an archive story as a user of its photo", async () => {
+  await firestore.doc("media_assets/photo-1").set({ assetId: "photo-1", lifecycle: "active", kind: "image", source: "upload", category: "content" });
+  await firestore.doc(`spotlightArchiveStories/${id}/mediaUsage/published`).update({ assetIds: ["photo-1"] });
+  const user = { uid: "editor-1", principal: { id: "editor-1", grants: [{ role: "admin" }] } };
+  const query = { assetId: "photo-1", scope: "active", state: "published", page: 1, pageSize: 25 };
+  const { items } = await readMediaUsage(firestore, user, query);
+  const { title } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data().published.metadata;
+  expect(items).toEqual([expect.objectContaining({ collection: "spotlightArchiveStories", documentId: id, title })]);
 });
 
 it("keeps an archive address from a new Post on development only", async () => {

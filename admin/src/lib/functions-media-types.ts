@@ -112,7 +112,13 @@ export type MediaUsageState = "working" | "published" | "deployed";
 
 export interface MediaUsageItem {
   collection:
-    "cmsPages" | "cmsPosts" | "cmsSettings" | "cmsPostTemplates" | "cmsAuthorProfiles" | "cmsAuthorProfilesPublic";
+    | "cmsPages"
+    | "cmsPosts"
+    | "cmsSettings"
+    | "cmsPostTemplates"
+    | "cmsAuthorProfiles"
+    | "cmsAuthorProfilesPublic"
+    | "spotlightArchiveStories";
   documentId: string;
   /** The type of a cmsPosts record, which chooses its editor. */
   recordType?: string;

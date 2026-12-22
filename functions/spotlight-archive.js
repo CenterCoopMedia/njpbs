@@ -9,8 +9,14 @@ const { requirePrincipal } = require("./lib/auth");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { isCalendarDay } = require("./lib/editorial-dates");
 const { db } = require("./lib/firebase");
-const { can, hasCapability } = require("./lib/rbac");
-const { ArchiveError, moveToPosts, searchArchive, spotlightArchiveEnabled } = require("./lib/spotlight-archive");
+const { can } = require("./lib/rbac");
+const {
+  ArchiveError,
+  maySearchArchive,
+  moveToPosts,
+  searchArchive,
+  spotlightArchiveEnabled,
+} = require("./lib/spotlight-archive");
 
 function searchRequest({ query = "", from = "", to = "", page = 1 }) {
   if (
@@ -35,9 +41,7 @@ function createSpotlightArchiveHandler(deps = {}) {
       const editing = body.action === "edit";
       if (!editing && body.action !== "search") throw new ArchiveError(400, "Choose search or edit.");
       // The new draft has no section, so an editor of one section could not open it.
-      const allowed = editing
-        ? can(user.principal, "content.edit.any")
-        : hasCapability(user.principal, "content.view") || hasCapability(user.principal, "content.create");
+      const allowed = editing ? can(user.principal, "content.edit.any") : maySearchArchive(user.principal);
       if (!allowed) throw new ArchiveError(403, "You do not have permission to do this in the archive.");
       if (!editing) return res.status(200).json(await searchArchive(firestore, searchRequest(body)));
       const entry = () => ({ actorUid: user.uid, actorEmail: user.email ?? null, source: "spotlight-archive" });
