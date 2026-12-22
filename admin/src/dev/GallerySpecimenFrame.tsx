@@ -15,6 +15,8 @@ export interface Shot {
   note: string;
   width?: number;
   isolateDocument?: boolean;
+  /** The Boardwalk address of a whole page. The gallery shows the page inside the real app frame. */
+  page?: string;
   render: () => ReactNode;
 }
 
@@ -67,8 +69,9 @@ export function ShadowScope({ children }: { children: ReactNode }) {
   );
 }
 
-function embeddedShotUrl(id: string): string {
-  const search = new URLSearchParams({ embed: id });
+/** `?embed=<id>&frame=shell` draws a page inside the header, rail and margins that staff see. */
+function embeddedShotUrl({ id, page }: Shot): string {
+  const search = new URLSearchParams({ embed: id, ...(page ? { frame: "shell" } : {}) });
   return `${window.location.pathname}?${search.toString()}`;
 }
 
@@ -82,7 +85,7 @@ export function EmbeddedSpecimen({ shot }: { shot: Shot }) {
       data-gallery-viewport-width={width}
       height="720"
       loading="eager"
-      src={embeddedShotUrl(shot.id)}
+      src={embeddedShotUrl(shot)}
       style={{ width: width ? `${width}px` : "100%" }}
       title={title}
       width={width}
