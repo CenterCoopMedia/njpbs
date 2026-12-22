@@ -327,6 +327,11 @@ describe("plugin host intake", () => {
     // The plugin page names each step of the update, newest first.
     expect((await activity()).slice(0, 3)).toEqual(
       ["Returned to version 1.0.1", "Updated to version 1.0.1", "Code review passed for version 1.0.1"]);
+    // After a removal and a new install under the same id, the old install's versions and reviews stay out.
+    const { installedAt } = await plugin();
+    await db.doc(`cmsPlugins/${PLUGIN}`).update({ installedAt: now() });
+    expect((await activity()).filter(label => label.includes("version"))).toEqual([]);
+    await db.doc(`cmsPlugins/${PLUGIN}`).update({ installedAt });
 
     // Install is the first approval only: a new commit comes through intake, its checks and its review.
     const pinned = commit();

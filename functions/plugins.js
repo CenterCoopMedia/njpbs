@@ -490,7 +490,7 @@ async function readPluginActivity({ firestore, transaction, status }) {
     firestore.collection(PLUGIN_VERSIONS).where("pluginId", "==", plugin.id).select("review.at"),
   );
   const reviewed = versions.docs
-    .filter((row) => row.data().review?.at)
+    .filter((row) => row.data().review?.at >= plugin.installedAt)
     .sort((a, b) => b.data().review.at.localeCompare(a.data().review.at))
     .slice(0, PLUGIN_ACTIVITY_LIMIT);
   const targets = [
@@ -502,6 +502,8 @@ async function readPluginActivity({ firestore, transaction, status }) {
     docs.flatMap((doc) => {
       const { action, at, target, after } = doc.data();
       if (!Object.hasOwn(PLUGIN_ACTIVITY, action) || typeof at !== "string") return [];
+      // An id can be installed again from another repository. The old install's versions are not this plugin's.
+      if (action.startsWith("plugin.version.") && at < plugin.installedAt) return [];
       const versionPath =
         action === "plugin.version.review"
           ? target

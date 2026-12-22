@@ -609,8 +609,9 @@ connections record `authorizedBy` (`election-source-connections.js:137`).
 **Recent activity** on a plugin's page reads the six newest of these entries that staff can use, in plain
 words (`readPluginActivity` in `functions/plugins.js`): installs, on and off, the first approved feed,
 published feeds, version updates and returns, and code review results. Reviews are logged on the version
-they read, so the list also finds the plugin's six versions with the newest reviews. Builds, connects and
-pauses stay in the audit log only.
+they read, so the list also finds the plugin's six versions with the newest reviews. Version and review rows
+start at the current install, because the same id can come back from another repository. Builds, connects
+and pauses stay in the audit log only.
 
 ## Limits
 
