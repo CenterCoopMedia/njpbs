@@ -2062,7 +2062,7 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
   const source = {
     id: "video-library",
     label: "Videos",
-    description: "Private staff video fixture.",
+    description: "Browse private staff videos.",
     mediaKind: "video" as const,
     canBrowse: true as const,
     canUpload: true,
@@ -3884,6 +3884,12 @@ export const SHOTS: Shot[] = [
     title: "Admin shell — newsroom home",
     note: "The real signed-in shell with official branding, first-class Pages, Posts, and All content destinations, and the work-oriented landing page. At a 390px browser viewport, use the one Menu disclosure and choose a content destination to see it close.",
     render: () => <ShellSpecimen />,
+  },
+  {
+    id: "shell-home-editor",
+    title: "Admin shell — newsroom home for an editor",
+    note: "The same Home and rail for an editor, as the framed media screens show them. The guide videos use it.",
+    render: () => <ShellSpecimen principal={editor} profileRole={null} />,
   },
   {
     id: "shell-home-required-nav",

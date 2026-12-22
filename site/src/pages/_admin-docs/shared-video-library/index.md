@@ -287,10 +287,9 @@ video no longer matches the current view.
 
 ## Upload videos
 
-Select **Upload** in **Videos**, press Command/Ctrl+U outside a text
-field, or drag a video over the results. Boardwalk opens the upload sheet beside
-the results. Closing the sheet does not stop an active transfer; its progress
-stays in the upload tray.
+Select **Upload** on any Media library tab, press Command/Ctrl+U outside a text
+field, or drag a file over the results. Boardwalk opens one **Upload media**
+dialog for videos, images, PDFs and WAV audio. Each file goes to its own tab.
 
 <figure class="admin-docs-screenshot">
   <p class="admin-docs-image-note">Screenshot omitted from this source distribution.</p>
@@ -299,16 +298,15 @@ stays in the upload tray.
 
 Upload a file only when the shared library does not already contain the video.
 
-1. Drop files over the video results, or open the sheet and select **Upload media**.
-   If you choose an image, PDF or WAV, the Video sheet closes while the media
-   upload form is open.
-2. Review the title, description, rights status, credit, license and tags for
-   each video. Separate tags with commas. Use up to 30 tags of up to 80
-   characters each. Boardwalk uses the filename as the first title.
-3. Select **Start upload** for one video, or **Start all uploads** after you
-   review a batch. The sheet closes so you can use the video library while the
-   transfer continues in the upload tray. Approved files wait when both
-   transfer slots are in use and start as slots open.
+1. To put every file in one collection, choose it under **Collection for every
+   file**. You can change the collection for a single file in its details.
+2. Drop your files in the dialog, or select **Choose files**. Each row says
+   where the file will go, such as "goes to Videos and Budget week".
+3. Select a row to review its title, description, rights review, credit,
+   license and tags. Every video needs a title. Boardwalk uses the filename as
+   the first title. Then select **Start upload**. The dialog closes, and the
+   upload tray shows the progress. Up to two videos transfer at once; the
+   others wait.
 4. Keep the Boardwalk tab open while each active transfer runs.
 5. Read the status for **Checking file**, upload percentage, **Verifying
    upload**, or a state that needs attention.
@@ -317,26 +315,18 @@ Upload a file only when the shared library does not already contain the video.
 8. When the card says **Preview ready**, check its playback and complete its
    details. You can download an available original before this step is complete.
 
-Use the upload tray to Pause, Resume, Retry, or Cancel a transfer. Select its
-summary pill on a phone to reopen the sheet. **Clear queue** stays in the sheet.
-Only the tab that owns the video queue can use these controls. If Boardwalk was
+Use the upload tray to Pause, Resume, try again, or Cancel a transfer. Only the
+tab that owns the video queue can use these controls. If Boardwalk was
 reopened, Resume asks for the same original file.
 
 The accepted video file types are MP4, M4V, MOV, WebM, MPEG, MPG, MKV, AVI, WMV, and
 MXF. Each file can be up to 250 GiB. The transfer list holds up to 20 files and
-can run up to two transfers at once. A prepared file starts only after you
-select its **Start upload** control or approve its batch with **Start all
-uploads**.
+can run up to two transfers at once.
 
-The same control also accepts JPEG, PNG, WebP, GIF, AVIF, and PDF files. Those
-files open the image upload form on this page. Boardwalk stays on this video
-library. After an image or PDF upload finishes, a notice names **Images** and
-offers to open that tab. A file that is not an image, PDF, or
-video is listed on its own. The other files continue. Favorites, Collections,
-and Audio use this same control.
+The dialog also accepts JPEG, PNG, WebP, GIF, AVIF, PDF and WAV files. It lists
+a file that it cannot accept, and the other files continue.
 
-Boardwalk derives the first title from the filename and sets **Rights review**
-to **Needs review**. The upload creates a private library asset. It does not add
+Boardwalk sets **Rights review** to **Needs review**. The upload creates a private library asset. It does not add
 the video to a public page or post.
 
 Only one Boardwalk tab in the same browser profile can manage transfers in the
@@ -953,6 +943,23 @@ and do not provide source SMPTE timecode or approved broadcast captions.
    clip**. Boardwalk shows actual pixel dimensions when they are recorded.
    Clips stay available for seven days. Each download creates a short-lived
    private link.
+
+### Save a range without making a file
+
+A subclip is a named range of a video. It makes no new file.
+
+1. Open the video, expand **Create a clip**, and set the in and out times.
+2. Under **Saved subclips**, enter a **Subclip name**, then select **Save
+   subclip**.
+3. To use the range again, open the same video and choose it from **Saved
+   subclips**.
+
+Subclips are saved to your account. Other people do not see them in the video.
+To share one, add it to a collection that they can open. Boardwalk keeps up to
+50 subclips for each video. If someone replaces the video file, an earlier
+subclip stays in the list, but its range no longer opens.
+
+### Keep a clip in the library
 
 If your role can add videos, select **Save clip to video library** to keep a
 clip for longer than seven days. The clip becomes its own video. In the details

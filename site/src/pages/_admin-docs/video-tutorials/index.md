@@ -7,13 +7,7 @@ The recorded videos use older role and scope labels. In Boardwalk today, Staff i
 
 These videos show the same tasks as the written guide. Nothing plays until you start it. Open a transcript under the video, or open the written section for the full steps.
 
-The shared video recording shows the earlier Search button and Filter list. For
-the shared toolbar, use the current [Videos steps](/guide/shared-video-library#find-and-open-a-video).
-
-The recordings show the earlier media tab names. **Images and documents** is now
-**Images**, **Shared video library** is now **Videos**, **Submissions** is now
-**UGC**, and **Voiceovers** is now **Audio**. The tab order is now Images,
-Videos, UGC and Audio.
+Three videos show the Media library as it is now: "Find, upload, and organize shared videos", "Find and check images and documents", and "Build a collection for a production". Other recordings can still show earlier tab names. **Shared video library** is now **Videos**, **Submissions** is now **UGC**, and **Voiceovers** is now **Audio**.
 
 ## Find, upload, and organize shared videos
 
@@ -28,68 +22,73 @@ Videos, UGC and Audio.
 <p>Descriptive guide. The video has interface sounds, optional instrumental music, and no spoken narration.</p>
 <p><strong>Title</strong></p>
 <p>The NJ PBS logo and &quot;Find, upload, and organize shared videos&quot;. The opening includes a screen preview, duration and step count.</p>
-<p>Outcome: &quot;You find a private station video and check it.&quot;</p>
+<p>Outcome: &quot;You find a station video, save the part you need, and upload a new one to the right collection.&quot;</p>
 <p><strong>Overview: Start from Home and the rail</strong></p>
-<p>Private station video lives inside Media library, which every approved staff account can open.</p>
+<p>Every approved staff account can open the Media library.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Media library&quot; and &quot;Images, documents and video all live there.&quot; The pointer clicks it, and the next page opens.</li>
+<li>A callout says &quot;Select Media library&quot; and &quot;Images, videos, audio and collections all live there.&quot; The pointer clicks it, and the next page opens.</li>
 </ul>
-<p><strong>Step 1 of 5: Choose Shared video library</strong></p>
-<p>Video has its own source, separate from images and documents.</p>
+<p><strong>Step 1 of 6: Open the Videos tab</strong></p>
+<p>Images, videos, audio, favorites and collections each have a tab.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Shared video library&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Select Videos&quot;. The pointer clicks it, and the next page opens.</li>
 </ul>
-<p><strong>Step 2 of 5: Search before you do anything else</strong></p>
-<p>Searching first shows whether the video is already here, so nobody uploads a second copy.</p>
+<p><strong>Step 2 of 6: Search before you upload</strong></p>
+<p>Search checks names, tags, descriptions and the words people say in each video.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Type a name or subject&quot; and &quot;Start with the first words of its name.&quot; The pointer clicks it and types &quot;housing&quot;.</li>
-<li>A callout says &quot;Select Search videos&quot;. The pointer clicks it. The result callout says &quot;Matches appear here&quot; and &quot;No need to upload it again.&quot;</li>
+<li>A callout says &quot;Type a name, subject or quote&quot;. The pointer clicks it and types &quot;housing&quot;. The result callout says &quot;The video and the words that match&quot; and &quot;Select the passage to open the video there.&quot;</li>
 </ul>
-<p><strong>Step 3 of 5: Add a filter to narrow results</strong></p>
-<p>Filters answer one question at a time: whose upload, which tag, or rights status.</p>
+<p><strong>Step 3 of 6: Save a favorite with the heart</strong></p>
+<p>Your favorites are your own list. Saving one does not move, copy or publish the video.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Filter videos&quot; and &quot;Choose Rights need review.&quot; The pointer opens the list and chooses &quot;Rights need review&quot;. The result callout says &quot;Newark housing forum still matches&quot; and &quot;It needs rights review.&quot;</li>
+<li>A callout says &quot;Point to the card&quot; and &quot;Its tools appear. Preview ready means it can play.&quot; The pointer rests on it.</li>
+<li>A callout says &quot;Select the heart&quot;. The pointer clicks it. The result callout says &quot;Filled heart: saved to Favorites&quot;.</li>
 </ul>
-<p>Remember:</p>
-<ul>
-<li>Use one filter at a time</li>
-</ul>
-<p><strong>Step 4 of 5: Read the card before opening</strong></p>
-<p>The card tells you whether the video can play and who uploaded it.</p>
+<p><strong>Step 4 of 6: Choose a range in the video</strong></p>
+<p>Open the video, then set where the part you need starts and ends.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Preview ready means it can play&quot; and &quot;Other states mean the web copy is not ready.&quot;</li>
-<li>A callout says &quot;Who uploaded it&quot; and &quot;Select the name to list their uploads. Tags work the same way.&quot;</li>
+<li>A callout says &quot;Open the video&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Open Create a clip&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;In time: the start, in seconds&quot;. The pointer clicks it and types &quot;15&quot;.</li>
+<li>A callout says &quot;Out time: the end&quot;. The pointer clicks it and types &quot;41&quot;.</li>
 </ul>
-<p><strong>Step 5 of 5: Upload only when search finds nothing</strong></p>
-<p>The upload panel sits above search and creates a private library copy, never a public post.</p>
+<p><strong>Step 5 of 6: Name and save the range</strong></p>
+<p>A saved range is called a subclip. It points to the original video and makes no new file.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Drop files here, or select Add videos&quot; and &quot;Up to 250 GiB each.&quot; The pointer rests on it.</li>
+<li>A callout says &quot;Give it a clear name&quot;. The pointer clicks it and types &quot;Resident on staying&quot;.</li>
+<li>A callout says &quot;Select Save subclip&quot;. The pointer clicks it. The result callout says &quot;Saved to your account&quot; and &quot;To share it, add it to a shared collection.&quot;</li>
 </ul>
-<p>Remember:</p>
+<p><strong>Step 6 of 6: Upload into a collection</strong></p>
+<p>Choose the collection first, and every file in the upload goes there too.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>Keep the tab open during transfer</li>
+<li>A callout says &quot;Close the video&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Select Upload&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Pick the collection&quot;. The pointer opens the list and chooses &quot;Budget week&quot;.</li>
+<li>A callout says &quot;Choose your files&quot;. Select the upload control and choose the local practice file &quot;housing-forum.mp4&quot; in the file picker. The operating-system picker is omitted from the video. The result callout says &quot;Shows where the file will go&quot;.</li>
 </ul>
 <p><strong>Tip: A new upload needs rights review</strong></p>
-<p>Boardwalk sets every upload to Needs review until someone records its rights.</p>
+<p>Rights review says Needs review until someone records the rights. Nothing here publishes a video.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <p>Remember:</p>
 <ul>
-<li>Previews and downloads never publish</li>
+<li>Keep the tab open during an upload</li>
 </ul>
 <p><strong>Recap</strong></p>
 <p>&quot;Recap&quot;. Result pictures and confirmation marks accompany these points:</p>
 <ol>
-<li>Open Shared video library</li>
-<li>Search before uploading</li>
-<li>Filter one way at a time</li>
-<li>Check the preview state</li>
-<li>Upload only new videos</li>
+<li>Open the Videos tab</li>
+<li>Search before you upload</li>
+<li>Heart to save a favorite</li>
+<li>Set in and out times</li>
+<li>Name and save the subclip</li>
+<li>Pick a collection, then upload</li>
 </ol>
 <p><strong>End</strong></p>
 <p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
@@ -112,62 +111,57 @@ Written steps: [Videos](/guide/shared-video-library#open-videos).
 <p>The NJ PBS logo and &quot;Find and check images and documents&quot;. The opening includes a screen preview, duration and step count.</p>
 <p>Outcome: &quot;You find a station image, check its rights and credit, and save it for later.&quot;</p>
 <p><strong>Overview: Start from Home and the rail</strong></p>
-<p>Station images and documents live in Media library, under Content in the rail.</p>
+<p>The Media library opens on Images, which holds station images and documents.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Media library&quot; and &quot;Images, documents and video all live there.&quot; The pointer clicks it, and the next page opens.</li>
+<li>A callout says &quot;Select Media library&quot; and &quot;Images, videos, audio and collections all live there.&quot; The pointer clicks it, and the next page opens.</li>
 </ul>
-<p>Remember:</p>
-<ul>
-<li>Then choose the Images and documents tab</li>
-</ul>
-<p><strong>Step 1 of 5: Search for the asset you need</strong></p>
-<p>Search names, descriptions, alt text and tags before you think about uploading.</p>
+<p><strong>Step 1 of 6: Search for the item you need</strong></p>
+<p>Search checks names, descriptions, alt text and tags.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Type a subject, program or filename&quot; and &quot;Results update as you type.&quot; The pointer clicks it and types &quot;spotlight&quot;. The result callout says &quot;The count confirms a match&quot;.</li>
+<li>A callout says &quot;Type a subject, program or file name&quot; and &quot;Results update as you type.&quot; The pointer clicks it and types &quot;spotlight&quot;. The result callout says &quot;The count confirms a match&quot;.</li>
 </ul>
-<p><strong>Step 2 of 5: Filter by type or category</strong></p>
-<p>Filters narrow a long list. Each one you add appears as a chip under the toolbar.</p>
+<p><strong>Step 2 of 6: Filter by type</strong></p>
+<p>Filters shorten a long list. Each one shows as a chip under the toolbar.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
 <li>A callout says &quot;Open Filter&quot;. The pointer clicks it.</li>
 <li>A callout says &quot;Choose Type&quot;. The pointer clicks it.</li>
-<li>A callout says &quot;Check Images&quot; and &quot;A chip for it appears under the toolbar.&quot; The pointer clicks it.</li>
+<li>A callout says &quot;Check Images&quot;. The pointer clicks it. The result callout says &quot;Filter counts what you chose&quot; and &quot;To remove one, select the x on its chip.&quot;</li>
 </ul>
-<p>Remember:</p>
-<ul>
-<li>Select a chip's x to undo it</li>
-</ul>
-<p><strong>Step 3 of 5: Open the asset</strong></p>
-<p>Open the asset to see its preview, file facts and details before you use it.</p>
+<p><strong>Step 3 of 6: Open the image</strong></p>
+<p>Opening it shows a large preview and every detail. Your search and filter stay.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select the card&quot; and &quot;Details open beside the results. Search and filters stay.&quot; The pointer clicks it. The result callout says &quot;Asset details open here&quot;.</li>
+<li>A callout says &quot;Select the card&quot;. The pointer clicks it. The result callout says &quot;The details open beside the preview&quot;.</li>
 </ul>
-<p><strong>Step 4 of 5: Check the license and credit</strong></p>
+<p><strong>Step 4 of 6: Check the license and credit</strong></p>
 <p>An image that looks right is not cleared until its license and credit say so.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;License: may NJ PBS use it?&quot; and &quot;If empty or unclear, ask first.&quot;</li>
+<li>A callout says &quot;License: may NJ PBS use it?&quot; and &quot;If it is empty or unclear, ask first.&quot;</li>
 <li>A callout says &quot;Credit names the source&quot;.</li>
 </ul>
 <p>Remember:</p>
 <ul>
 <li>Fix weak details, then Save details</li>
 </ul>
-<p><strong>Step 5 of 5: Upload only new files</strong></p>
+<p><strong>Step 5 of 6: Save it to your favorites</strong></p>
+<p>Your favorites are your own list. Saving one does not copy or publish the file.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select the heart&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Close the image&quot;. The pointer clicks it. The result callout says &quot;Find it again under Favorites&quot;.</li>
+</ul>
+<p><strong>Step 6 of 6: Upload only new files</strong></p>
 <p>When search finds nothing, add the file with its rights and details ready.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Drop files or use the file picker&quot; and &quot;Then add name, license, credit and tags.&quot;</li>
-</ul>
-<p>Remember:</p>
-<ul>
-<li>Up to 20 files, 25 MB each</li>
+<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Choose files, or drop them here&quot; and &quot;Then add a title, credit, license and tags.&quot;</li>
 </ul>
 <p><strong>Tip: Search before you upload</strong></p>
-<p>A duplicate upload reuses the existing file, and the details you entered are not saved.</p>
+<p>A second copy reuses the file already here, and the details you entered are not saved.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <p>Remember:</p>
 <ul>
@@ -177,9 +171,10 @@ Written steps: [Videos](/guide/shared-video-library#open-videos).
 <p>&quot;Recap&quot;. Result pictures and confirmation marks accompany these points:</p>
 <ol>
 <li>Search before anything else</li>
-<li>Filter with chips</li>
-<li>Open the asset</li>
+<li>Filter by type</li>
+<li>Open the image</li>
 <li>Check license and credit</li>
+<li>Heart to save it</li>
 <li>Upload only new files</li>
 </ol>
 <p><strong>End</strong></p>
@@ -187,6 +182,105 @@ Written steps: [Videos](/guide/shared-video-library#open-videos).
 </details>
 
 Written steps: [Metadata and media](/guide/metadata-and-media#open-the-media-library).
+
+## Build a collection for a production
+
+<figure class="admin-docs-video">
+<video controls preload="none" playsinline width="1280" height="720" poster="/guide-content/videos/media-collection.jpg" aria-label="Build a collection for a production" src="/guide-content/videos/media-collection.mp4">
+<track kind="chapters" src="/guide-content/videos/media-collection.vtt" srclang="en" label="Chapters" default></track>
+</video>
+<figcaption>Build a collection for a production. <a href="/guide/video-tutorials#build-a-collection-for-a-production">Open this video in the tutorial list</a>.</figcaption>
+</figure>
+
+<details><summary>Transcript: Build a collection for a production</summary>
+<p>Descriptive guide. The video has interface sounds, optional instrumental music, and no spoken narration.</p>
+<p><strong>Title</strong></p>
+<p>The NJ PBS logo and &quot;Build a collection for a production&quot;. The opening includes a screen preview, duration and step count.</p>
+<p>Outcome: &quot;You group videos for one production, share the group with a coworker, and keep it one click away.&quot;</p>
+<p><strong>Overview: Start from Home and the rail</strong></p>
+<p>A collection groups media for one production. The files stay where they are.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select Media library&quot; and &quot;Images, videos, audio and collections all live there.&quot; The pointer clicks it, and the next page opens.</li>
+</ul>
+<p><strong>Step 1 of 7: Open the Collections tab</strong></p>
+<p>It lists your private collections and the ones for all staff.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select Collections&quot;. The pointer clicks it, and the next page opens.</li>
+</ul>
+<p><strong>Step 2 of 7: Create the collection</strong></p>
+<p>A new collection starts private, so only you can see it.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select New collection&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Name the production&quot;. The pointer clicks it and types &quot;Housing special&quot;.</li>
+<li>A callout says &quot;Select Create collection&quot;. The pointer clicks it. The result callout says &quot;Your new, empty collection&quot;.</li>
+<li>A callout says &quot;Then select Browse videos&quot;. The pointer clicks it, and the next page opens.</li>
+</ul>
+<p><strong>Step 3 of 7: Select the videos</strong></p>
+<p>On the Videos tab, check the box on each one you want.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Point to a card&quot; and &quot;Its checkbox appears.&quot; The pointer rests on it.</li>
+<li>A callout says &quot;Check the first video&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Check the next one&quot;. The pointer clicks it. The result callout says &quot;Then use Add to collection&quot;.</li>
+</ul>
+<p><strong>Step 4 of 7: Add them to the collection</strong></p>
+<p>Adding saves a link to each video. It makes no copies.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select Add to collection&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Choose the collection&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Confirm&quot;. The pointer clicks it.</li>
+</ul>
+<p><strong>Step 5 of 7: Share it with a coworker</strong></p>
+<p>Sharing opens the collection to the people you name, and to no one else.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Open Housing special&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Select Share&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Type a name&quot;. The pointer clicks it and types &quot;Sam&quot;.</li>
+<li>A callout says &quot;Choose the person&quot;. The pointer clicks it.</li>
+</ul>
+<p><strong>Step 6 of 7: Choose what they can do</strong></p>
+<p>Can view lets a person look. Can organize lets them add and remove media too.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Choose Can organize&quot;. The pointer opens the list and chooses &quot;Can organize&quot;.</li>
+<li>A callout says &quot;Select Share&quot;. The pointer clicks it. The result callout says &quot;Sam now has the collection&quot;.</li>
+<li>A callout says &quot;Select Done&quot;. The pointer clicks it.</li>
+</ul>
+<p><strong>Step 7 of 7: Copy the link and pin it</strong></p>
+<p>The link opens for people who already have access. A pin keeps the collection close for you.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Copy a link to send&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Pin it&quot;. The pointer clicks it. The result callout says &quot;Pinned for you only&quot;.</li>
+</ul>
+<p><strong>Tip: A link does not share a collection</strong></p>
+<p>A coworker without access cannot open a private collection from its link. Share it first.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<p>Remember:</p>
+<ul>
+<li>Removing media keeps the original file</li>
+</ul>
+<p><strong>Recap</strong></p>
+<p>&quot;Recap&quot;. Result pictures and confirmation marks accompany these points:</p>
+<ol>
+<li>Open the Collections tab</li>
+<li>Create a private collection</li>
+<li>Select your videos</li>
+<li>Add them to it</li>
+<li>Share it by name</li>
+<li>Choose view or organize</li>
+<li>Copy its link and pin it</li>
+</ol>
+<p><strong>End</strong></p>
+<p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
+</details>
+
+Written steps: [Media collections](/guide/metadata-and-media#organize-a-media-collection).
 
 ## Write, save, and publish a post
 

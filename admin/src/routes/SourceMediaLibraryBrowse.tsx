@@ -80,7 +80,7 @@ export function SourceMediaLibraryBrowse({
 }: SourceMediaLibraryBrowseProps) {
   const resultSummary =
     page && !loading && !error
-      ? `${page.total === null ? `${page.records.length} videos on this page` : `${page.total} videos`}${resultQualifier}`
+      ? `${page.total === null ? `${page.records.length} ${page.records.length === 1 ? "video" : "videos"} on this page` : `${page.total} ${page.total === 1 ? "video" : "videos"}`}${resultQualifier}`
       : undefined;
   return (
     <>
