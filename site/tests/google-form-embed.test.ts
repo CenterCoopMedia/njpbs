@@ -84,7 +84,13 @@ describe("Google Form embeds", () => {
       "Site analytics on a Kids or video page",
     ]);
     const refused = ["Unreviewed iframe resource host: docs.google.com"];
-    expect(publishedResourceIssues(renderHtmlBlock({ html: CODE }), "/posts/")).toEqual(refused);
+    const marked = CODE.replace("<iframe", "<iframe data-google-form");
+    for (const code of [CODE, marked]) {
+      expect(publishedResourceIssues(renderHtmlBlock({ html: code }), "/posts/")).toEqual(refused);
+      expect(
+        publishedBlockResourceError([{ id: "html", type: "html", order: 0, visible: true, data: { html: code } }]),
+      ).toContain(refused[0]);
+    }
     expect(
       publishedResourceIssues('<iframe data-google-form src="https://docs.google.com/document/d/a/pub"></iframe>', "/"),
     ).toEqual(refused);

@@ -2812,6 +2812,22 @@ describe("BlockEditor component fields", () => {
     expect(saved).not.toHaveProperty("height");
   });
 
+  it("keeps a form's height when undo restores it after a video link", () => {
+    const onSave = vi.fn();
+    const url = "https://docs.google.com/forms/d/e/1FAIpQLSexample_form-id0000000000000000000000000000000000/viewform";
+    render(<BlockEditor section="genericPage" initialBlocks={[
+      { ...createBlock("embed", "undo-form"), data: { url, height: 1900, mobileHeight: 2400 } },
+    ]} onSave={onSave} />);
+    editBlock(/^Edit video or embed \d+$/);
+    const link = () => screen.getByRole("textbox", { name: "Video or embed link" });
+    fireEvent.change(link(), { target: { value: "https://youtu.be/od8NMua_mEw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Undo", hidden: true }));
+    expect(link()).toHaveValue(url);
+    fireEvent.blur(link());
+    savePage();
+    expect(onSave.mock.calls[0][0][0].data).toEqual({ url, height: 1900, mobileHeight: 2400 });
+  });
+
   it.each(["blank", "truncated"])("keeps AP settings across blur while its URL is %s", state => {
     const onSave = vi.fn();
     const url = "https://interactives.apelections.org/election-results/customers/layouts/organization-layouts/published/111593/29191.html";

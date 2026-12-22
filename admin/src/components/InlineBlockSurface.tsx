@@ -2621,8 +2621,11 @@ function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) 
     kind === "map" ? apResultsEditorFields() : kind === "form" ? googleFormEditorFields() : dimensionFields;
   const layoutFields = layoutFieldsFor(kind);
   // A form and a player both use height, so a change of kind clears it. The ref
-  // remembers the last kind while a partial link is typed.
+  // remembers the last kind while a partial link is typed, and follows an undo.
   const lastKind = useRef(kind);
+  useEffect(() => {
+    if (kind) lastKind.current = kind;
+  }, [kind]);
   const linkError = googleFormLinkError(url);
   function changeUrl(url: string, committed = false) {
     const nextKind = embedKind(url);
@@ -2641,7 +2644,6 @@ function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) 
       const kept = new Set(kindChanged ? [] : layoutFieldsFor(nextKind).map((field) => field.key));
       for (const field of [...dimensionFields, ...apResultsEditorFields()])
         if (!kept.has(field.key)) delete data[field.key];
-      if (nextKind) lastKind.current = nextKind;
     } else if (committed) {
       const mapFields = apResultsEditorFields();
       for (const field of mapFields) {
