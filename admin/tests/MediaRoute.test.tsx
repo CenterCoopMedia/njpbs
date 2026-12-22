@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   listSources: vi.fn(),
   upload: vi.fn(),
   replace: vi.fn(),
+  earlierFiles: vi.fn(),
+  useEarlierFile: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
   usage: vi.fn(),
@@ -116,6 +118,8 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   cmsListMediaCategories: mocks.listCategories,
   cmsUploadMedia: mocks.upload,
   cmsReplaceMediaBinary: mocks.replace,
+  listEarlierMediaFiles: mocks.earlierFiles,
+  cmsUseEarlierMediaFile: mocks.useEarlierFile,
   cmsUpdateMediaMetadata: mocks.update,
   cmsDeleteMedia: mocks.remove,
   cmsListMediaUsage: mocks.usage,
@@ -4977,6 +4981,29 @@ describe("replace file wiring", () => {
     expect(inspector.querySelector('img[src="https://media.njpbs.org/replaced.webp"]')).toBeInTheDocument();
     fireEvent.click(within(inspector).getByRole("button", { name: "File information" }));
     expect(within(inspector).getByText("Version").nextElementSibling).toHaveTextContent("3");
+  });
+
+  it("puts an earlier file back into use, says so and refreshes the list", async () => {
+    const replaced = { ...asset, fileReplacedAt: "2026-12-14T15:00:00.000Z" };
+    const back = { ...replaced, version: 3, etag: '"media.YXNzZXQtb25l.3"', url: "https://media.njpbs.org/first.webp", thumbnails: [] };
+    const file = { name: "first.webp", sizeBytes: 2048, url: back.url,
+      replacedAt: "2026-12-14T15:00:00.000Z", keptUntil: "2027-01-13T15:00:00.000Z" };
+    mocks.list.mockResolvedValue(selection([replaced]));
+    mocks.earlierFiles.mockResolvedValue({ success: true, files: [file] });
+    mocks.useEarlierFile.mockImplementation(async () => {
+      mocks.list.mockResolvedValue(selection([back]));
+      return { success: true, changed: true, asset: back };
+    });
+    renderRouteWithNotices("/media/images?selected=asset-one");
+    fireEvent.click(await screen.findByRole("button", { name: "Earlier files" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use first.webp again" }));
+    const requests = mocks.list.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Use this file" }));
+    const notice = await screen.findByRole("region", { name: "Notifications" });
+    await waitFor(() => expect(notice).toHaveTextContent(`${asset.name} shows first.webp again.`));
+    expect(mocks.useEarlierFile).toHaveBeenCalledWith("id-token", replaced, file);
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(requests));
+    expect(screen.getByRole("complementary", { name: "Asset details" }).querySelector(`img[src="${back.url}"]`)).toBeInTheDocument();
   });
 
   it.each([

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Put an earlier image file back into use",
+  "body": "The Earlier files section of a replaced image has a new button, Use again. The image shows that file again and keeps its name, alt text, credit and tags. The file it showed before moves to Earlier files, where Boardwalk keeps it for 30 days.",
+  "prs": []
+}
