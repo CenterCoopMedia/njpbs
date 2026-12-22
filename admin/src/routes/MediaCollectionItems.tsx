@@ -789,19 +789,21 @@ export function MediaCollectionItems({
       onReset: resetDisplay,
     },
     upload: null,
-    moreItems: [
-      {
-        key: "select-page",
-        label: "Select this page",
-        icon: "check-square",
-        onSelect: () =>
-          setSelection((previous) =>
-            setPageSelection(previous, gridItems, true, {
-              cap: { max: 30, message: "Select no more than 30 collection items." },
-            }),
-          ),
-      },
-    ],
+    moreItems: gridItems.length
+      ? [
+          {
+            key: "select-page",
+            label: "Select this page",
+            icon: "check-square",
+            onSelect: () =>
+              setSelection((previous) =>
+                setPageSelection(previous, gridItems, true, {
+                  cap: { max: 30, message: "Select no more than 30 collection items." },
+                }),
+              ),
+          },
+        ]
+      : [],
     shortcuts: null,
   };
 
@@ -857,9 +859,10 @@ export function MediaCollectionItems({
           <Button onClick={() => setSourceAttempt((value) => value + 1)}>Try again</Button>
         </InlineMessage>
       ) : null}
+      {/* Saved subclips sort with the files, so the toolbar also shows when a page has only subclips. */}
+      <MediaToolbar configuration={toolbar} />
       {gridItems.length || !subclips.length ? (
         <>
-          <MediaToolbar configuration={toolbar} />
           <p className="sr-only media-selection-status" role="status">
             {selectionStatus}
           </p>

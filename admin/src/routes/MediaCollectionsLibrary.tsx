@@ -570,6 +570,8 @@ export function MediaCollectionsLibrary({
         }
       } catch (error) {
         if (generation.current !== current) return;
+        // A newer choice reads next. It must not be undone by the one before it.
+        if (orderChanged && !sameCollectionItemOrder(itemOrderRef.current, order)) return;
         if (orderChanged) {
           setOrderChoice({ userId, order: shownOrder });
           setOrderError(collectionFailureMessage(error, "The items could not be sorted. Try again."));
@@ -662,7 +664,13 @@ export function MediaCollectionsLibrary({
       const order = append && shown.status === "ready" ? shown.order : itemOrderRef.current;
       const read = await readItemPages(id, after, order, () => generation.current === current, pages);
       if (generation.current !== current) return;
-      const { page } = read;
+      const latest = detailStateRef.current;
+      const held = append && latest.status === "ready" ? latest.page.collection : undefined;
+      // Load more keeps unsaved details, and details that were saved during this read.
+      const page =
+        held && (editDirtyRef.current || read.page.collection.version < held.version)
+          ? withHeldDetails(read.page, held)
+          : read.page;
       const fellBack = !sameCollectionItemOrder(read.order, order);
       if (fellBack) setOrderTooLarge(id);
       setDetailState((previous) =>
@@ -672,7 +680,7 @@ export function MediaCollectionsLibrary({
               page: joinItemPages(previous.page, page),
               pages: previous.pages + 1,
             }
-          : { status: "ready", ...read, load: current },
+          : { status: "ready", ...read, page, load: current },
       );
       if (
         !append &&
@@ -681,7 +689,7 @@ export function MediaCollectionsLibrary({
         !page.items.some((item) => item.available && mediaFullViewerKey(item.ref) === mediaFullViewerKey(selectedRef))
       )
         clearOpened();
-      if (!append) syncEditForm(page.collection);
+      syncEditForm(page.collection);
       setDetailMoreError("");
     } catch (error) {
       if (generation.current === current) {

@@ -1025,6 +1025,53 @@ describe("item order", () => {
     expect(mocks.listItems).toHaveBeenCalledTimes(2);
   });
 
+  it("reads the newer order when an earlier one fails", async () => {
+    mocks.listItems.mockResolvedValueOnce(page(["Shore", "Pier"]));
+    renderLibrary(`/media/collections/${collectionId}`);
+    await screen.findByText("Shore");
+    let fail!: (error: Error) => void;
+    mocks.listItems.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await chooseSort("Name");
+    await waitFor(() => expect(queries()).toHaveLength(2));
+    await chooseSort("Type");
+    mocks.listItems.mockResolvedValueOnce(page(["Pier", "Shore"]));
+    await act(async () => fail(new Error("No connection")));
+    await waitFor(() => expect(shownNames()).toEqual(["Pier", "Shore"]));
+    expect(queries().at(-1)).toMatchObject({ sort: "type", direction: "asc" });
+    expect(screen.queryByText("No connection")).toBeNull();
+    expect(saved()).toEqual({ sort: "type", direction: "asc" });
+  });
+
+  it("keeps Sort on a page that has only subclips", async () => {
+    const subclips = [{
+      ref: { backend: "subclip" as const, id: "one" }, addedAt: "2026-12-19T12:00:00Z", available: false as const,
+    }];
+    mocks.listItems.mockResolvedValue(page([], { subclips }));
+    renderLibrary(`/media/collections/${collectionId}`);
+    expect(await screen.findByRole("button", { name: /^Sort/ })).toBeVisible();
+    expect(screen.queryByRole("grid", { name: "Collection media" })).toBeNull();
+  });
+
+  it("keeps unsaved details through Load more and a new order", async () => {
+    mocks.listItems
+      .mockResolvedValueOnce(page(["Shore"], { nextCursor: "page-2", hasMore: true }))
+      .mockResolvedValue({ ...page(["Pier"]), collection: detail(2).collection });
+    renderLibrary(`/media/collections/${collectionId}`);
+    await openDetails();
+    const name = screen.getByRole("textbox", { name: /Name/ });
+    fireEvent.change(name, { target: { value: "My draft" } });
+    fireEvent.click(screen.getByRole("button", { name: /Load more/ }));
+    await screen.findByText("Pier");
+    expect(name).toHaveValue("My draft");
+    await chooseSort("Type");
+    await waitFor(() => expect(shownNames()).toEqual(["Pier"]));
+    expect(name).toHaveValue("My draft");
+    mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Changed", {}));
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalled());
+    expect(mocks.mutate.mock.calls[0][1]).toMatchObject({ baseVersion: 1, name: "My draft" });
+  });
+
   it("lists a collection that is too large by date added and keeps the saved choice", async () => {
     localStorage.setItem(savedKey, JSON.stringify({ sort: "name", direction: "asc" }));
     mocks.listItems.mockRejectedValueOnce(tooLarge()).mockResolvedValue(page(["Shore", "Pier"]));
