@@ -410,6 +410,7 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
   const items = [];
   const subclips = [];
   let consumed = 0;
+  let withheld = false;
   for (const [index, candidate] of candidates.entries()) {
     consumed = index + 1;
     const asset = assetsByRef.get(canonicalMediaAssetRef(refs[index]));
@@ -420,6 +421,7 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
           ...item,
           available: true,
           subclip: presentCollectionSubclip(candidate.subclip, asset.summary),
+          asset: asset.summary,
         });
       } else if (
         collection.ownerUid === actor.uid ||
@@ -427,6 +429,8 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
           (browseSubclips ??= await canAccessSubclipSource({ firestore, actor, registryFn, authorizeFn })))
       ) {
         subclips.push({ ...item, available: false });
+      } else {
+        withheld = true;
       }
     } else if (asset?.available) {
       items.push({
@@ -441,10 +445,12 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
         addedAt: candidate.addedAt,
         available: false,
       });
+    } else {
+      withheld = true;
     }
     if (items.length + subclips.length === limit) break;
   }
-  return { items, subclips, consumed };
+  return { items, subclips, consumed, withheld };
 }
 
 async function openCollectionSubclip(runtime, actor, collectionRef, ref) {
@@ -1297,6 +1303,8 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
           : {}),
         items: page.items,
         ...(page.subclips.length ? { subclips: page.subclips } : {}),
+        // Without a count or a name: a file that this account cannot open, or that no longer exists.
+        withheld: page.withheld,
         nextCursor,
         hasMore: nextCursor !== null,
       });

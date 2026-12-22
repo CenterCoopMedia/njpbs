@@ -11,6 +11,7 @@ import {
   type MediaCollectionSharing,
   type MediaCollectionSummary,
 } from "../../lib/media-collections";
+import { NO_STAFF_CHOICE, StaffPicker } from "./StaffPicker";
 import "./ShareCollectionDialog.css";
 
 const PERMISSIONS: { value: MediaCollectionPermission; label: string; result: string }[] = [
@@ -43,7 +44,7 @@ export function ShareCollectionDialog({
 }) {
   const [sharing, setSharing] = useState<MediaCollectionSharing | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [person, setPerson] = useState("");
+  const [person, setPerson] = useState(NO_STAFF_CHOICE);
   const [permission, setPermission] = useState<MediaCollectionPermission>("view");
   /** The account whose access is being saved. */
   const [saving, setSaving] = useState("");
@@ -103,11 +104,13 @@ export function ShareCollectionDialog({
       operation.current = undefined;
       setSharing({ ...sharing, version: result.collection.version, sharing: result.sharing ?? [] });
       setStatus(
-        next ? `${name} ${PERMISSIONS.find(({ value }) => value === next)?.result}.` : `${name} no longer has access.`,
+        next
+          ? `Saved. ${name} ${PERMISSIONS.find(({ value }) => value === next)?.result}.`
+          : `Saved. ${name} no longer has access.`,
       );
       // The next person starts at the least access, whatever the last one was given.
-      if (person === uid) {
-        setPerson("");
+      if (person.uid === uid) {
+        setPerson(NO_STAFF_CHOICE);
         setPermission("view");
       }
       saved = result.collection;
@@ -134,7 +137,7 @@ export function ShareCollectionDialog({
   const available = sharing?.staff.filter(({ uid }) => !shared.has(uid)) ?? [];
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const chosen = available.find(({ uid }) => uid === person);
+    const chosen = available.find(({ uid }) => uid === person.uid);
     if (chosen) void save(chosen.uid, chosen.name, permission);
   }
 
@@ -187,7 +190,7 @@ export function ShareCollectionDialog({
       closeLabel="Done"
       title={`Share ${collection.name}`}
       description="Sharing a collection does not change who can open its files. People see only the files that their account can open."
-      footerNote={null}
+      footerNote={<span role="status">{saving ? "Saving" : status}</span>}
     >
       {loadError ? (
         <InlineMessage tone="error" title="People with access were not loaded">
@@ -200,19 +203,14 @@ export function ShareCollectionDialog({
           <form className="share-collection-add" onSubmit={add}>
             <div>
               <label htmlFor={`${formId}-person`}>Staff member</label>
-              <Select
+              <StaffPicker
                 id={`${formId}-person`}
-                value={person}
+                people={available}
+                choice={person}
                 disabled={Boolean(saving) || available.length === 0}
-                onChange={(event) => setPerson(event.target.value)}
-              >
-                <option value="">{available.length ? "Choose a person" : "Everyone has access"}</option>
-                {available.map(({ uid, name }) => (
-                  <option key={uid} value={uid}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
+                placeholder={available.length ? "Type a name" : "Everyone has access"}
+                onChange={setPerson}
+              />
             </div>
             <div>
               <label htmlFor={`${formId}-permission`}>Access</label>
@@ -233,9 +231,9 @@ export function ShareCollectionDialog({
               type="submit"
               variant="primary"
               label="Share"
-              pending={Boolean(saving) && saving === person}
+              pending={Boolean(saving) && saving === person.uid}
               pendingLabel="Sharing"
-              disabled={!person || Boolean(saving)}
+              disabled={!person.uid || Boolean(saving)}
             />
           </form>
           {saveError ? (
@@ -247,9 +245,6 @@ export function ShareCollectionDialog({
             <h3 ref={peopleRef} tabIndex={-1}>
               People with access
             </h3>
-            <p className="share-collection-status" role="status">
-              {saving ? "Saving" : status}
-            </p>
             <ul>
               <li>
                 <strong>{isOwner ? "You" : (sharing.ownerName ?? UNNAMED)}</strong>

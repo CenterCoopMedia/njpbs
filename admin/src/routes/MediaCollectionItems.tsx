@@ -56,9 +56,10 @@ import { invalidatePoster } from "../lib/media-session-cache";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import { listMediaSources, type MediaSourceSummary, type SourceMediaAssetSummary } from "../lib/source-media";
 import { useMediaDisplay } from "../lib/use-media-display";
-import { VideoViewerBody, sharePosterRead } from "./SourceMediaLibrary";
+import { VideoPoster, VideoViewerBody, sharePosterRead } from "./SourceMediaLibrary";
 import { useSourceMediaAssetRefresh } from "../lib/use-source-media-asset-refresh";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
+
 import { MediaCollectionSubclips } from "./MediaCollectionSubclips";
 
 type AvailableCollectionItem = Extract<MediaCollectionItem, { available: true }>;
@@ -96,6 +97,7 @@ export interface MediaCollectionItemsProps {
   collection: MediaCollectionSummary;
   items: readonly MediaCollectionItem[];
   subclips?: readonly MediaCollectionSubclip[];
+  withheld?: boolean;
   principal: Principal;
   categories: readonly MediaCategoryDefinition[];
   getIdToken: () => Promise<string>;
@@ -149,6 +151,7 @@ export function MediaCollectionItems({
   getIdToken,
   items,
   subclips = [],
+  withheld = false,
   loadingMore,
   nextCursor,
   onLoadMore,
@@ -660,11 +663,7 @@ export function MediaCollectionItems({
       tabbable: context.tabbable,
     };
     if (isS3Item(item)) {
-      const thumbnail = (
-        <span className="media-collection-video-preview" aria-hidden="true">
-          <Icon name="video" />
-        </span>
-      );
+      const thumbnail = <VideoPoster asset={item.asset} getIdToken={getIdToken} />;
       const fields = {
         type: display.fields.type,
         size: display.fields.size,
@@ -900,6 +899,9 @@ export function MediaCollectionItems({
             onEscape={() => setSelection(emptySelection())}
           />
         </>
+      ) : null}
+      {gridItems.length + subclips.length > 0 && (withheld || (!gridItems.length && !nextCursor)) ? (
+        <p>{withheld ? "Some files here may need access that you do not have." : "Empty"}</p>
       ) : null}
 
       {subclips.length ? (

@@ -335,7 +335,7 @@ describe("MediaCollectionsLibrary", () => {
   it("shows the details in the header and puts the files before any form", async () => {
     renderLibrary(`/media/collections/${collectionId}`);
     expect(await screen.findByText("Current campaign files", { selector: "p" })).toBeVisible();
-    expect(screen.getByText("1 item", { selector: ".media-collection-items-heading span" })).toBeVisible();
+    expect(screen.getByText("1", { selector: ".media-collection-items-heading span" })).toBeVisible();
     expect(screen.queryByRole("form")).toBeNull();
     const name = await openDetails();
     expect(name).toHaveFocus();
@@ -397,7 +397,7 @@ describe("MediaCollectionsLibrary", () => {
     expect(screen.getByText(/does not delete or change the file/)).toBeInTheDocument();
     expect(screen.queryByText("Unavailable item")).toBeNull();
     expect(mocks.listItems).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Items" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Files" })).toHaveFocus());
   });
 
   it("removes selected full references in one bounded membership request", async () => {
@@ -599,6 +599,25 @@ describe("MediaCollectionsLibrary", () => {
     renderLibrary(`/media/collections/${collectionId}`);
     expect(await screen.findByText("No accessible items to show")).toBeInTheDocument();
     expect(screen.queryByText("This collection is empty")).toBeNull();
+  });
+
+  it("tells a colleague whether a shared collection is empty or holds files that they cannot open", async () => {
+    const shared = { ...detail(), collection: { ...summary("all_staff"), itemCount: undefined }, items: [] };
+    const subclips = [{ ref: { backend: "subclip", id: "range" }, available: true, addedAt: "2026-09-29T00:00:00Z",
+      subclip: { name: "Opening", fileVersion: "1", inMs: 1000, outMs: 4000, state: "current" } }];
+    const hidden = "Some files here may need access that you do not have.";
+    for (const [page, text] of [
+      [{ ...shared, withheld: false }, "This collection is empty"],
+      [{ ...shared, withheld: true }, hidden],
+      [{ ...shared, subclips, withheld: false }, "Empty"],
+      [{ ...shared, subclips, withheld: true }, hidden],
+    ] as const) {
+      mocks.listItems.mockResolvedValue(page);
+      const { unmount } = renderLibrary(`/media/collections/${collectionId}`);
+      expect(await screen.findByText((content) => content.startsWith(text))).toBeInTheDocument();
+      if ("subclips" in page) expect(screen.getByText(/0:01 to 0:04/)).toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("can load another shared page when the first has no accessible items", async () => {
@@ -852,7 +871,7 @@ describe("MediaCollectionsLibrary", () => {
     }] });
     mocks.openSubclip.mockResolvedValue({ success: true, subclip, asset: { name: "Interview source" }, canRequestProduction: true });
     const { router } = renderLibrary(`/media/collections/${collectionId}`);
-    fireEvent.click(await screen.findByRole("button", { name: "Open range for Interview opening" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open clip Interview opening" }));
     await screen.findByRole("dialog", { name: "Interview source" });
     await waitFor(() => {
       const unload = new Event("beforeunload", { cancelable: true });
@@ -892,7 +911,7 @@ describe("MediaCollectionsLibrary", () => {
     await waitFor(() => expect(router.state.location.search).toBe(""));
     expect(screen.queryByRole("dialog", { name: "Second image" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Collection selection" })).toBeNull();
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Items" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Files" })).toHaveFocus());
     // The reload reads both loaded pages again, so the later item stays.
     expect(await screen.findByRole("button", { name: /^Second image, image/ })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Second image" })).toBeNull();
@@ -903,9 +922,9 @@ describe("MediaCollectionsLibrary", () => {
       asset: imageAsset("first-image", "First image"), addedAt: "2026-09-29T00:00:00Z" };
     mocks.listItems.mockResolvedValue({ ...detail(), items: [first], nextCursor: "page-2", hasMore: true });
     const { router } = renderLibrary(`/media/collections/${collectionId}?asset=r2%3Asecond-image`);
-    expect(await screen.findByRole("heading", { name: "Items" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Files" })).toBeVisible();
     await waitFor(() => expect(router.state.location.search).toBe(""));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Items" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Files" })).toHaveFocus());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocks.listItems).toHaveBeenCalledOnce();
   });
@@ -987,7 +1006,7 @@ describe("uploads that finish while the collection is open", () => {
     act(() => noteCollectionAddition(collectionId));
     expect(await screen.findByText("Debate")).toBeVisible();
     expect(screen.getByText("Shore")).toBeVisible();
-    expect(screen.getByText("2 items")).toBeVisible();
+    expect(screen.getByText("2", { selector: ".media-collection-items-heading span" })).toBeVisible();
   });
 
   it("does not bring back an item that staff removed while the new items were read", async () => {
@@ -1186,10 +1205,10 @@ describe("uploads that finish while the collection is open", () => {
       mocks.listItems.mockResolvedValueOnce({ ...nestedDetail(),
         collection: { ...detail(2).collection, parentId: id("4"), membershipVersion: 8, itemCount: 2 } });
       act(() => noteCollectionAddition(collectionId));
-      expect(await screen.findByText("2 items")).toBeVisible();
+      expect(await screen.findByText("2", { selector: ".media-collection-items-heading span" })).toBeVisible();
       await act(async () => finishPath({ ...nestedDetail(),
         path: [{ id: id("6"), name: "Past years" }, { id: id("4"), name: "Archive" }] }));
-      expect(screen.getByText("2 items")).toBeVisible();
+      expect(screen.getByText("2", { selector: ".media-collection-items-heading span" })).toBeVisible();
       expect(mocks.mutate).toHaveBeenCalledTimes(1);
       expect(mocks.mutate.mock.calls[0][1]).toMatchObject({ action: "move", collectionId, baseVersion: 1, parentId: id("4") });
       const path = screen.getByRole("navigation", { name: "Collection path" });
@@ -1414,22 +1433,38 @@ describe("shared collections", () => {
     expect(open.getByRole("button", { name: "Share" })).toBeDisabled();
 
     mocks.mutate.mockResolvedValueOnce(saved(2, [grant("staff-b", "Jordan Avery", "view")]));
-    fireEvent.change(person, { target: { value: "staff-b" } });
+    // The list opens with everyone, a last name finds a person, and the first Enter only chooses.
+    fireEvent.click(person);
+    expect(within(open.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Jordan Avery", "Riley Chen"]);
+    fireEvent.change(person, { target: { value: "ave" } });
+    expect(within(open.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Jordan Avery"]);
+    expect(open.getByRole("button", { name: "Share" })).toBeDisabled();
+    expect(fireEvent.keyDown(person, { key: "Enter" })).toBe(false);
+    expect(person).toHaveValue("Jordan Avery");
+    expect(mocks.mutate).not.toHaveBeenCalled();
     fireEvent.click(open.getByRole("button", { name: "Share" }));
-    expect(await open.findByText("Jordan Avery can view.")).toBeVisible();
+    expect(await open.findByText("Saved. Jordan Avery can view.")).toBeVisible();
     expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({
       action: "set_sharing", collectionId: privateCollectionId, baseVersion: 1, uid: "staff-b", permission: "view",
     }));
-    expect(within(person).queryByRole("option", { name: "Jordan Avery" })).toBeNull();
+    expect(person).toHaveValue("");
+    fireEvent.click(person);
+    expect(within(open.getByRole("listbox")).getAllByRole("option")).toHaveLength(1);
+    fireEvent.change(person, { target: { value: "Nobody" } });
+    expect(open.getAllByText("No staff member has this name.")).toHaveLength(2);
+    fireEvent.change(person, { target: { value: "" } });
+    fireEvent.keyDown(person, { key: "Escape" });
+    expect(person).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("dialog", { name: "Share Election package" })).toBeVisible();
 
     mocks.mutate.mockResolvedValueOnce(saved(3, [grant("staff-b", "Jordan Avery", "organize")]));
     fireEvent.change(open.getByLabelText("Access for Jordan Avery"), { target: { value: "organize" } });
-    expect(await open.findByText("Jordan Avery can view and organize.")).toBeVisible();
+    expect(await open.findByText("Saved. Jordan Avery can view and organize.")).toBeVisible();
     expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 2, permission: "organize" }));
 
     mocks.mutate.mockResolvedValueOnce(saved(4, []));
     fireEvent.click(open.getByRole("button", { name: "Remove Jordan Avery" }));
-    expect(await open.findByText("Jordan Avery no longer has access.")).toBeVisible();
+    expect(await open.findByText("Saved. Jordan Avery no longer has access.")).toBeVisible();
     expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 3, permission: null }));
     expect(open.getByRole("heading", { name: "People with access" })).toHaveFocus();
     expect(screen.getByLabelText("Name")).toHaveValue("Draft name");
@@ -1454,7 +1489,7 @@ describe("shared collections", () => {
         sharing: [grant("staff-b", "Jordan Avery", "view"), ...(uid === "staff-c" ? [grant("staff-c", "Riley Chen", "view")] : [])] });
       fireEvent.click(screen.getByRole("button", { name: "Share" }));
       const open = within(await screen.findByRole("dialog", { name: /^Share / }));
-      fireEvent.change(await open.findByLabelText("Staff member"), { target: { value: uid } });
+      fireEvent.change(await open.findByLabelText("Staff member"), { target: { value: staff.find((one) => one.uid === uid)!.name } });
       fireEvent.click(open.getByRole("button", { name: "Share" }));
       await open.findByText(/can view\.$/);
       fireEvent.click(open.getByRole("button", { name: "Done" }));

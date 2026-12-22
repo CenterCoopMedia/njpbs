@@ -9,6 +9,16 @@
   scrollbar-gutter: stable;
 }
 
+/* The result of the last change stays beside Done at every width, in space that is always there. */
+.share-collection-dialog > .component-editor-dialog-footer {
+  flex-wrap: nowrap;
+}
+
+.share-collection-dialog > .component-editor-dialog-footer > p {
+  flex: 1 1 0;
+  color: var(--cms-ink);
+}
+
 .share-collection {
   display: grid;
   align-content: start;
@@ -34,7 +44,8 @@
   gap: var(--cms-space-1);
 }
 
-.share-collection select {
+.share-collection select,
+.share-collection input {
   width: 100%;
   min-width: 0;
 }
@@ -44,19 +55,13 @@
   gap: var(--cms-space-2);
 }
 
-/* Space is kept for the result of the last change, so the list stays in place. */
-.share-collection-status {
-  min-height: 1.5em;
-  color: var(--cms-ink-secondary);
-}
-
-.share-collection ul {
+.share-collection-people ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.share-collection li {
+.share-collection-people li {
   min-height: calc(var(--cms-control-height) + 2 * var(--cms-space-2));
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 15rem) 6rem;
@@ -66,38 +71,34 @@
   padding: var(--cms-space-2) 0;
 }
 
-.share-collection li > :first-child {
+.share-collection-people li > :first-child {
   min-width: 0;
   display: grid;
   overflow-wrap: anywhere;
 }
 
-.share-collection li small {
+.share-collection-people li small {
   color: var(--cms-ink-secondary);
 }
 
-.share-collection li > .is-fixed {
+.share-collection-people li > .is-fixed {
   grid-column: 2 / -1;
 }
 
 @media (max-width: 40rem) {
-  .share-collection-status {
-    min-height: 3em;
-  }
-
   .share-collection-add {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .share-collection li {
+  .share-collection-people li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .share-collection li > :first-child {
+  .share-collection-people li > :first-child {
     grid-column: 1 / -1;
   }
 
-  .share-collection li > .is-fixed {
+  .share-collection-people li > .is-fixed {
     grid-column: 1 / -1;
   }
 }

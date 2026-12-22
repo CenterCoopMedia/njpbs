@@ -927,6 +927,8 @@ describe("media collection service", () => {
     expect(hidden.statusCode).toBe(200);
     expect(hidden.body.items).toEqual([]);
     expect(hidden.body.subclips).toBeUndefined();
+    expect(hidden.body.withheld).toBe(true);
+    expect((await listItems(query, other, deps)).body.withheld).toBe(false);
     expect((await listItems(open, other, noVideo)).statusCode).toBe(404);
     expect((await listItems(open, other, deps)).body).toMatchObject({ subclip: { ...range, state: "current" } });
     expect((await assetRef.get()).data()).toEqual(asset);

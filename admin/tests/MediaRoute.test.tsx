@@ -986,7 +986,7 @@ describe("MediaRoute", () => {
       items: [], nextCursor: null, hasMore: false,
     });
     renderRoute(`/media/collections/${id}`, staffShell);
-    expect(await screen.findByRole("heading", { name: "Items" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Files" })).toBeVisible();
     expect(mocks.listCategories).not.toHaveBeenCalled();
   });
 

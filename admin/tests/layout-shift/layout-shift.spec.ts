@@ -41,7 +41,7 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "media-collections-nested": { role: "button", name: "Move" },
   "media-collection-share": { role: "button", name: "Share" },
   "media-collection-picker": { role: "button", name: "Cancel" },
-  "media-collection-shared-link": { role: "button", name: "Open range for Opening interview" },
+  "media-collection-shared-link": { role: "button", name: "Open clip Opening interview" },
   // Choosing another file swaps the details beside the list; the first control would close the dialog.
   "media-search-all": { role: "button", name: "Try again: Videos" },
   "media-search-all-empty": { role: "button", name: "Try again: Videos" },

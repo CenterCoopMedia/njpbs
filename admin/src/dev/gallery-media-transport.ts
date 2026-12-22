@@ -260,6 +260,38 @@ const GALLERY_SHARED_RANGE = {
   outMs: 4_000,
   state: "current" as const,
 };
+const GALLERY_PHOTOS = Object.values(
+  import.meta.glob<string>("../../../site/public/brand/spotlight/*.jpg", {
+    eager: true,
+    query: "?url",
+    import: "default",
+  }),
+);
+const GALLERY_SHARED_VIDEO: SourceMediaAssetSummary = {
+  ...GALLERY_COLLECTION_VIDEO,
+  fileVersion: GALLERY_SHARED_RANGE.fileVersion,
+  viewingCopy: { state: "ready", durationSeconds: 754 },
+};
+// A working amount of content, so a spacing fault shows.
+const GALLERY_SHARED_PHOTO_NAMES = [
+  "Statehouse steps before the vote",
+  "Budget hearing, front row",
+  "Governor at the podium",
+  "Committee chair with witnesses",
+  "Protesters on State Street",
+  "Treasurer answers reporters after the long hearing on school aid",
+  "Teachers in the gallery",
+  "Senate chamber from the balcony",
+  "Transit riders in Newark",
+  "Shore flooding, Belmar",
+  "Hospital workers rally",
+];
+const GALLERY_SHARED_CLIPS = [
+  { name: "Opening interview", inMs: 1_000, outMs: 4_000 },
+  { name: "Witness on school aid", inMs: 62_000, outMs: 95_000 },
+  { name: "Treasurer answers the deficit question", inMs: 241_000, outMs: 305_000 },
+  { name: "Closing statement", inMs: 690_000, outMs: 741_000 },
+];
 const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
   ...GALLERY_COLLECTION_ITEMS_PAGE,
   collection: {
@@ -273,15 +305,40 @@ const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
     parentId: undefined,
     itemCount: undefined,
   },
-  items: [],
-  subclips: [
+  items: [
+    ...GALLERY_SHARED_PHOTO_NAMES.map((name, index) => ({
+      ref: { backend: "r2" as const, id: `gallery-shared-photo-${index}` },
+      addedAt: "2026-08-20T12:00:00.000Z",
+      available: true as const,
+      asset: {
+        ...GALLERY_COLLECTION_IMAGE,
+        id: `gallery-shared-photo-${index}`,
+        name,
+        mimeType: "image/jpeg",
+        url: GALLERY_PHOTOS[index % GALLERY_PHOTOS.length],
+      },
+    })),
     {
-      ref: { backend: "subclip", id: "archive-range" },
+      ref: { backend: "s3", sourceId: GALLERY_SHARED_VIDEO.sourceId, id: GALLERY_SHARED_VIDEO.id },
+      addedAt: "2026-08-20T11:00:00.000Z",
       available: true,
-      addedAt: "2026-08-20T09:00:00.000Z",
-      subclip: GALLERY_SHARED_RANGE,
+      asset: GALLERY_SHARED_VIDEO,
+    },
+    {
+      ref: { backend: "r2", id: GALLERY_COLLECTION_DOCUMENT.id },
+      addedAt: "2026-08-20T10:00:00.000Z",
+      available: true,
+      asset: GALLERY_COLLECTION_DOCUMENT,
     },
   ],
+  withheld: true,
+  subclips: GALLERY_SHARED_CLIPS.map((clip, index) => ({
+    ref: { backend: "subclip", id: `archive-range-${index}` },
+    available: true,
+    addedAt: "2026-08-20T09:00:00.000Z",
+    subclip: { ...GALLERY_SHARED_RANGE, ...clip },
+    asset: GALLERY_SHARED_VIDEO,
+  })),
 };
 
 const GALLERY_BIN_NOW = Date.parse("2026-12-15T15:00:00.000Z");
@@ -835,6 +892,24 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           headers: {
             "Content-Type": "audio/wav",
             "Content-Length": String(privateWav.byteLength),
+          },
+        });
+      }
+      if (
+        endpoint === "cmsCreateSourceMediaRead" &&
+        request.assetId === GALLERY_COLLECTION_VIDEO.id &&
+        request.action === "poster"
+      ) {
+        return galleryJsonResponse({
+          success: true,
+          access: {
+            action: "poster",
+            url: new URL(GALLERY_PHOTOS[0], window.location.href).href,
+            expiresAt: "2036-08-20T14:00:00.000Z",
+            mimeType: "image/jpeg",
+            disposition: "inline",
+            supportsRange: false,
+            fileVersion: GALLERY_SHARED_RANGE.fileVersion,
           },
         });
       }

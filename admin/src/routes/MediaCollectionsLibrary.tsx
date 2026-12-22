@@ -100,6 +100,7 @@ function joinItemPages(page: MediaCollectionItemPage, next: MediaCollectionItemP
     path: page.path,
     items: [...page.items, ...next.items],
     subclips: [...(page.subclips ?? []), ...(next.subclips ?? [])],
+    withheld: page.withheld || next.withheld,
   };
 }
 
@@ -1365,6 +1366,7 @@ export function MediaCollectionsLibrary({
     const canCreateInside = canArrange && (detail?.path?.length ?? 0) + 1 < MAX_COLLECTION_DEPTH;
     const canOrganize = Boolean(collection?.canEdit && collection.lifecycle === "active");
     const ownerOnly = collection?.scope === "private" && !collection.shared;
+    const empty = ownerOnly || (detail?.withheld === false && !detail.nextCursor);
     const hasItems = Boolean(detail?.items.length || detail?.subclips?.length);
     const page = (
       <section className="media-collections-library" aria-labelledby="media-collection-title">
@@ -1658,9 +1660,14 @@ export function MediaCollectionsLibrary({
                 <div>
                   <div className="media-collection-items-heading">
                     <h3 id="media-collection-items-title" ref={itemsHeadingRef} tabIndex={-1}>
-                      Items
+                      Files
                     </h3>
-                    {collection.itemCount !== undefined ? <span>{itemCountLabel(collection.itemCount)}</span> : null}
+                    {hasItems ? (
+                      <span>
+                        {detail.items.length}
+                        {detail.nextCursor ? " loaded" : ""}
+                      </span>
+                    ) : null}
                   </div>
                   {collection.canEdit ? (
                     <p>Removing an item from this collection does not delete or change the file.</p>
@@ -1669,13 +1676,13 @@ export function MediaCollectionsLibrary({
               </div>
               {!hasItems ? (
                 <EmptyState
-                  title={ownerOnly ? "This collection is empty" : "No accessible items to show"}
+                  title={empty ? "This collection is empty" : "No accessible items to show"}
                   description={
-                    ownerOnly
+                    empty
                       ? canOrganize
                         ? "Browse a media source, select items, then choose Add to collection."
                         : undefined
-                      : `This shared collection may contain files your account cannot open.${canOrganize ? " Browse a media source to add files you can access." : ""}`
+                      : `Some files here may need access that you do not have.${canOrganize ? " Browse a media source to add files you can access." : ""}`
                   }
                   action={
                     canOrganize ? (
@@ -1701,6 +1708,7 @@ export function MediaCollectionsLibrary({
                   collection={collection}
                   items={detail.items}
                   subclips={detail.subclips}
+                  withheld={detail.withheld}
                   principal={principal}
                   categories={categories}
                   getIdToken={getIdToken}

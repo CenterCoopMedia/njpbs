@@ -206,7 +206,7 @@ function ComponentEditorDialogContent({
   /** The opener when opening can disable or remove the focused control before showModal. */
   focusOpener?: Element | null;
   onFocusFallback?: () => void;
-  footerNote?: string | null;
+  footerNote?: ReactNode;
   closeLabel?: string;
   closeActionLabel?: string;
   className?: string;

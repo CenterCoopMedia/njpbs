@@ -154,7 +154,15 @@ type SavedRange = {
 export type MediaCollectionSubclip = {
   ref: MediaCollectionSubclipRef;
   addedAt: string;
-} & ({ available: true; subclip: SavedRange } | { available: false });
+} & (
+  | {
+      available: true;
+      subclip: SavedRange;
+      /** The clip's source video, for its poster. */
+      asset?: SourceMediaAssetSummary;
+    }
+  | { available: false }
+);
 
 export interface MediaCollectionPage {
   success: true;
@@ -171,6 +179,8 @@ export interface MediaCollectionItemPage {
   path?: { id: string; name: string }[];
   items: MediaCollectionItem[];
   subclips?: MediaCollectionSubclip[];
+  /** Whether this page left out files that a colleague's collection holds and this account cannot open. */
+  withheld?: boolean;
   nextCursor: string | null;
   hasMore: boolean;
 }
