@@ -1836,7 +1836,7 @@ describe("private video library", () => {
     };
 
     expect(within(inspector).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
-      "Title and description", "RightsNeeds review", "Tags1", "Used in", "File information", "Save changes", "Delete from library",
+      "Title and description", "RightsNeeds review", "Tags1", "Saved clips", "Used in", "File information", "Save changes", "Delete from library",
     ]);
     fireEvent.click(within(inspector).getByRole("tab", { name: "Comments" }));
     expect(within(inspector).getByRole("heading", { name: "Staff comments" })).toBeInTheDocument();
