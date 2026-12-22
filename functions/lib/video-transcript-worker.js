@@ -213,7 +213,7 @@ async function claimLocalJob({
   firestore,
   source,
   worker = PRIMARY_WORKER,
-  request = {},
+  request = { busy: false },
   audioRequired = false,
   now = Date.now(),
 }) {
