@@ -1049,7 +1049,12 @@ export function VideoViewerBody({
             {previewReady || previewLoading ? (
               <div
                 className="source-video-surface"
-                style={{ "--video-aspect-ratio": playerAspectRatio } as CSSProperties}
+                style={
+                  {
+                    "--video-aspect-ratio": playerAspectRatio,
+                    ...(viewingCopy?.width ? { "--video-copy-width": `${viewingCopy.width}px` } : {}),
+                  } as CSSProperties
+                }
               >
                 {previewReady ? (
                   <video
