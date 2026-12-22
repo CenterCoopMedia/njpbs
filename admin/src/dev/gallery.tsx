@@ -647,6 +647,21 @@ const HOME_RECORDS: NewsroomRecord[] = [
 ];
 
 const HOME_SELECTION = selectLibraryRecords(HOME_RECORDS, DEFAULT_CONTENT_QUERY, "sa");
+// Recent work shows eight records and reserves eight rows while it loads, so the loading specimens fill them.
+const fillHomeRecords = (records: NewsroomRecord[]): NewsroomRecord[] => [
+  ...records,
+  ...["School budgets", "Shore towns", "Rail service", "Water tests", "Library hours", "Farm markets"].map(
+    (title, index) => ({
+      id: `post-sample-${index}`,
+      kind: "post" as const,
+      title,
+      status: "draft" as const,
+      version: 1,
+      updatedAt: `2026-07-1${8 - index}T12:00:00.000Z`,
+    }),
+  ),
+];
+const FULL_HOME_SELECTION = selectLibraryRecords(fillHomeRecords(HOME_RECORDS), DEFAULT_CONTENT_QUERY, "sa");
 
 const LIBRARY_RECORDS: ContentRecordSummary[] = [
   {
@@ -3330,7 +3345,7 @@ export const SHOTS: Shot[] = [
           })}
           loadRecords={async () =>
             selectLibraryRecords(
-              [
+              fillHomeRecords([
                 {
                   id: "scheduled-story",
                   kind: "post",
@@ -3348,7 +3363,7 @@ export const SHOTS: Shot[] = [
                   version: 1,
                   updatedAt: "2026-10-13T14:00:00.000Z",
                 },
-              ],
+              ]),
               DEFAULT_CONTENT_QUERY,
               "sa",
             )
@@ -3630,7 +3645,7 @@ export const SHOTS: Shot[] = [
           canCreate
           canViewPublishActivity={false}
           currentUserId="sa"
-          loadRecords={galleryDelayed(async () => HOME_SELECTION)}
+          loadRecords={galleryDelayed(async () => FULL_HOME_SELECTION)}
         />
       </MemoryRouter>
     ),

@@ -1,6 +1,6 @@
 .newsroom-home {
   display: grid;
-  gap: min(var(--cms-workspace-section-gap), 28px);
+  gap: var(--group-gap);
 }
 
 .newsroom-work-heading {
