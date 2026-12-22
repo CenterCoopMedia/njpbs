@@ -44,7 +44,7 @@ describe("UploadTray", () => {
     const clearButton = within(region).getByRole("button", { name: "Clear report.pdf" });
     const viewButton = within(region).getByRole("button", { name: "Open bumper.png" });
     expect([stopButton, retryButton, clearButton, viewButton].map(button => button.textContent))
-      .toEqual(["Stop", "Try again", "Clear", "Open"]);
+      .toEqual(["Stop", "Try again", "", ""]);
 
     fireEvent.click(stopButton);
     fireEvent.click(retryButton);
@@ -54,6 +54,24 @@ describe("UploadTray", () => {
     expect(retry).toHaveBeenCalledOnce();
     expect(clear).toHaveBeenCalledOnce();
     expect(view).toHaveBeenCalledOnce();
+  });
+
+  it("puts the actions of every row in one order, and keeps an action that deletes a file as text", async () => {
+    const every = { onRetry: vi.fn(), onViewAsset: vi.fn(), onRecycle: vi.fn(), onClear: vi.fn() };
+    const rows: UploadTrayRow[] = [
+      { id: "a", name: "dock.jpg", status: "succeeded", ...every },
+      { id: "b", name: "pier.jpg", status: "failed", onRetry: vi.fn(), onClear: vi.fn(), clearText: "Remove", clearLabel: "Remove pier.jpg" },
+    ];
+    render(<UploadTray collapsed={false} onOpen={vi.fn()} rows={rows} summary="Done" />);
+    const names = screen.getAllByRole("listitem").map((item) =>
+      within(item).getAllByRole("button").map((button) => button.getAttribute("aria-label")));
+    expect(names).toEqual([
+      ["Try again for dock.jpg", "Open dock.jpg", "Move dock.jpg to the recycle bin", "Clear dock.jpg"],
+      ["Try again for pier.jpg", "Remove pier.jpg"],
+    ]);
+    expect(screen.getByRole("button", { name: "Remove pier.jpg" })).toHaveTextContent("Remove");
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Clear dock.jpg" }), { pointerType: "mouse" });
+    expect(await screen.findByRole("tooltip", { hidden: true })).toHaveTextContent("Clear dock.jpg");
   });
 
   it("announces each row result once while the rows are collapsed, including results that arrive together or change later", () => {

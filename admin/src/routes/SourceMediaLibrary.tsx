@@ -41,6 +41,7 @@ import { MiniPlayerBar, VideoViewerLayoutControls } from "../components/media/Vi
 import { usePinnedPreview } from "../lib/use-pinned-preview";
 import { ComponentEditorDialog } from "../components/ComponentEditorDialog";
 import { Icon } from "../components/ui/Icon";
+import { InfoTooltip } from "../components/ui/InfoTooltip";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
 import { useBaseLocationKey, useHistoryLayer } from "../lib/history-layers";
@@ -543,7 +544,9 @@ export function VideoViewerBody({
     },
     onCommentPassage: feedback.enabled && canTime && asset.fileVersion ? commentOnPassage : undefined,
     onTranscriptChanged: () => {
-      if (feedback.comments.comments.some((comment) => comment.passage)) feedback.reloadComments();
+      // A load that is still running may have read the transcript before the change.
+      const { comments, loading, loadingMore } = feedback.comments;
+      if (loading || loadingMore || comments.some((comment) => comment.passage)) feedback.reloadComments();
     },
     commentsAction: (
       <>
@@ -624,7 +627,7 @@ export function VideoViewerBody({
       const contextPixels = context.getBoundingClientRect().width;
       const next = clampVideoContextWidth((contextPixels / workspaceWidth) * 100);
       setMeasuredContextWidth((current) => (Math.abs(current - next) >= 0.25 ? next : current));
-      // The wider pane, measured, so the 44px separator cannot make the control disagree with the screen.
+      // The wider pane, measured, so the separator cannot make the control disagree with the screen.
       if (reading) setWideColumn(contextPixels > reading.getBoundingClientRect().width ? "video" : "transcript");
     };
     measure();
@@ -1046,7 +1049,7 @@ export function VideoViewerBody({
             {previewReady || previewLoading ? (
               <div
                 className="source-video-surface"
-                style={{ width: hasTranscriptPane ? undefined : `min(100%, ${60 * playerAspectRatio}dvh)` }}
+                style={{ "--video-aspect-ratio": playerAspectRatio } as CSSProperties}
               >
                 {previewReady ? (
                   <video
@@ -1097,36 +1100,36 @@ export function VideoViewerBody({
                   </div>
                 )}
                 {commentTiming ? (
-                  <VideoReviewSeek
-                    currentSeconds={production.playbackSeconds}
-                    durationMs={durationMs}
-                    disabled={!previewReady}
-                    onSeek={production.seekPlayback}
-                  >
-                    <MediaCommentTimeline
-                      comments={timelineComments}
+                  <div className="source-video-seek">
+                    <VideoReviewSeek
+                      currentSeconds={production.playbackSeconds}
                       durationMs={durationMs}
-                      activeId={activeCommentId}
-                      onOpen={openComment}
+                      disabled={!previewReady}
+                      onSeek={production.seekPlayback}
+                    >
+                      <MediaCommentTimeline
+                        comments={timelineComments}
+                        durationMs={durationMs}
+                        activeId={activeCommentId}
+                        onOpen={openComment}
+                      />
+                    </VideoReviewSeek>
+                    <InfoTooltip
+                      label="the player and its keys"
+                      content={`With the player or comment markers focused: C comments at this ${
+                        commentRate ? "frame" : "time"
+                      }, I and O set a range, [ and ] go to the previous or next comment.${
+                        viewingCopy?.state === "ready" ? " The preview is ready to watch in your browser." : ""
+                      }`}
                     />
-                  </VideoReviewSeek>
+                  </div>
                 ) : null}
               </div>
             ) : null}
-            {commentTiming ? (
-              <>
-                <p className="source-video-shortcuts">
-                  With the player or comment markers focused: C comments at this {commentRate ? "frame" : "time"}, I and
-                  O set a range, [ and ] go to the previous or next comment.
-                </p>
-              </>
-            ) : null}
           </div>
-          {viewingCopy && (previewReady || previewLoading) ? (
+          {viewingCopy && viewingCopy.state !== "ready" && (previewReady || previewLoading) ? (
             <p className="source-video-ready" data-pending={previewLoading || undefined}>
-              {viewingCopy.state === "ready"
-                ? "Preview ready to watch in your browser."
-                : "Playing the browser-compatible original while the web copy is not ready."}
+              Playing the browser-compatible original while the web copy is not ready.
             </p>
           ) : null}
         </>

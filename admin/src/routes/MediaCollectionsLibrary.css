@@ -311,6 +311,12 @@
   text-align: left;
 }
 
+/* The arrow lines up with the heading and cards below. The button keeps its full touch size and
+   reaches into the page margin. */
+.media-collection-path .media-collection-back {
+  margin-inline-start: calc(-1 * var(--cms-space-3));
+}
+
 .media-collection-inside,
 .media-collection-items {
   display: grid;

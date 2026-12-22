@@ -1,0 +1,108 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+// @ts-expect-error -- CommonJS server helper has no declaration file
+import serverLink from "../../functions/lib/media-alert-link.js";
+import type { MediaAlert } from "../src/lib/media-feedback";
+import { mediaAlertLink } from "../src/routes/MediaAlerts";
+import { AssignedCommentsLibrary } from "../src/routes/AssignedCommentsLibrary";
+
+const id = (n: number) => n.toString(16).padStart(64, "0");
+const alert = (n: number, fields: object = {}): MediaAlert => ({
+  id: id(n), kind: "mention", ref: { backend: "r2", id: `item-${n}` }, itemName: `Item ${n}`, itemKind: "image",
+  commentId: id(n + 100), text: `Words ${n}`, by: { uid: "jody-e", name: "Jody Example" },
+  createdAt: "2026-10-05T14:00:00.000Z", ...fields,
+} as MediaAlert);
+
+function show(alerts: MediaAlert[], more = false) {
+  const loadAlerts = vi.fn().mockResolvedValue({ success: true, alerts, more });
+  const clearAlerts = vi.fn().mockResolvedValue({ success: true });
+  render(
+    <MemoryRouter>
+      <AssignedCommentsLibrary
+        getIdToken={async () => "staff-token"}
+        loadAssigned={vi.fn().mockResolvedValue({ success: true, assigned: [], nextCursor: null })}
+        loadAlerts={loadAlerts}
+        clearAlerts={clearAlerts}
+      />
+    </MemoryRouter>,
+  );
+  return { loadAlerts, clearAlerts };
+}
+
+describe("media alerts", () => {
+  it("says what happened, opens the comment and clears the alert it opens", async () => {
+    const { clearAlerts } = show([
+      alert(1, { kind: "assignment" }), alert(2, { kind: "reply" }), alert(3, { kind: "resolved" }), alert(4, { kind: "reopened" }),
+    ]);
+    const link = await screen.findByRole("link", { name: "Jody Example assigned you a comment" });
+    expect(link).toHaveAttribute("href", `/media/images?asset=item-1&comment=${id(101)}`);
+    expect(screen.getByRole("link", { name: "Jody Example replied in a thread you are part of" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Jody Example marked your thread resolved" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Jody Example reopened your thread" })).toBeVisible();
+    fireEvent.click(link);
+    await waitFor(() => expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1)]));
+  });
+
+  it("clears one alert, then the rest, and keeps focus on the page", async () => {
+    const { clearAlerts } = show([alert(1), alert(2), alert(3)]);
+    fireEvent.click(await screen.findByRole("button", { name: "Clear: Jody Example mentioned you, Item 1" }));
+    await waitFor(() => expect(screen.queryByText("Words 1")).toBeNull());
+    expect(screen.getByRole("heading", { name: "New for you" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "New for you" })).toBeNull());
+    expect(clearAlerts).toHaveBeenLastCalledWith("staff-token", [id(2), id(3)]);
+    expect(screen.getByRole("region", { name: "Assigned comments" })).toHaveFocus();
+  });
+
+  it("keeps an alert that could not be cleared", async () => {
+    const { clearAlerts } = show([alert(1)]);
+    clearAlerts.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
+    expect(await screen.findByText("The alerts could not be cleared. Try again.")).toBeVisible();
+    expect(screen.getByText("Words 1")).toBeVisible();
+  });
+
+  it("reads older alerts after the newest are cleared", async () => {
+    const { loadAlerts } = show([alert(1)], true);
+    await screen.findByText("Older alerts appear here after you clear these.");
+    loadAlerts.mockResolvedValueOnce({ success: true, alerts: [alert(2)], more: false });
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(await screen.findByText("Words 2")).toBeVisible();
+    expect(loadAlerts).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers another try after a failed load", async () => {
+    const loadAlerts = vi.fn().mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ success: true, alerts: [alert(1)], more: false });
+    render(
+      <MemoryRouter>
+        <AssignedCommentsLibrary getIdToken={async () => "staff-token"} loadAlerts={loadAlerts}
+          loadAssigned={vi.fn().mockResolvedValue({ success: true, assigned: [], nextCursor: null })} />
+      </MemoryRouter>,
+    );
+    const again = await screen.findByRole("button", { name: "Load alerts again" });
+    expect(await screen.findByText("No comments are assigned to you")).toBeVisible();
+    await act(async () => fireEvent.click(again));
+    expect(within(await screen.findByRole("region", { name: "New for you" })).getByText("Words 1")).toBeVisible();
+  });
+
+  it("names a shared collection and opens it", async () => {
+    show([{ id: id(1), kind: "collection_shared", collectionId: "pinelands", itemName: "Pinelands fire",
+      by: { uid: "sam-o", name: "Sam Ortiz" }, createdAt: "2026-10-05T14:00:00.000Z" }]);
+    const link = await screen.findByRole("link", { name: "Sam Ortiz shared a collection with you" });
+    expect(link).toHaveAttribute("href", "/media/collections/pinelands");
+    expect(link.closest("li")).toHaveTextContent("Pinelands fire");
+  });
+
+  it("gives email the same address as the admin link", () => {
+    const alerts = [
+      alert(1, { ref: { backend: "s3", sourceId: "video-library", id: "video-1" }, itemKind: "video" }),
+      alert(2, { itemKind: "audio" }),
+      alert(3),
+      alert(4, { itemKind: "document" }),
+      { id: id(5), kind: "collection_shared", collectionId: "pinelands" } as MediaAlert,
+    ];
+    for (const row of alerts) expect(serverLink.mediaAlertPath(row)).toBe(mediaAlertLink(row));
+  });
+});

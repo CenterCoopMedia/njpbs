@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { useSyncExternalStore } from "react";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadDialog";
-import { cmsUpdateMediaMetadata, type MediaCategoryDefinition } from "../src/lib/functions";
+import { cmsStopUpload, cmsUpdateMediaMetadata, type MediaCategoryDefinition } from "../src/lib/functions";
 import { pruneKeptUploads } from "../src/lib/upload-file-store";
 import { installTestIndexedDb } from "./helpers/indexed-db";
 import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
@@ -47,6 +47,7 @@ vi.mock("../src/lib/access", () => ({ canUploadMedia: () => true }));
 vi.mock("../src/lib/functions", async (original) => ({
   ...(await original<typeof import("../src/lib/functions")>()),
   cmsUpdateMediaMetadata: vi.fn(),
+  cmsStopUpload: vi.fn(async () => ({ success: true, asset: null, canDelete: false })),
 }));
 vi.mock("../src/lib/source-media", async (original) => ({
   ...(await original<typeof import("../src/lib/source-media")>()),
@@ -567,6 +568,39 @@ describe("upload dialog", () => {
     await waitFor(() => expect(start).toBeEnabled());
     fireEvent.click(start);
     await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(2));
+  });
+
+  it("does not use a caller's file that staff stopped after it was saved, and says so", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+      (_token, _file, _metadata, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")), { once: true }),
+        ),
+    );
+    vi.mocked(cmsStopUpload).mockResolvedValueOnce({
+      success: true,
+      asset: { id: "asset-shore", name: "Shore", kind: "image" } as never,
+      canDelete: true,
+    });
+    const onUploaded = vi.fn();
+    renderDialog({ caller: { scope: "image", onUploaded } });
+    act(() => routeChosenFiles([image()]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Stop upload" }));
+
+    expect(await screen.findByText(/^Already saved\..*Close this window to open it or move it to the recycle bin\.$/)).toBeVisible();
+    expect(uploadDialogRequest()).not.toBeNull();
+    expect(screen.queryByText("Uploading. This closes when the upload finishes.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    // The upload list that stays after the dialog offers both.
+    expect(uploadBatchRows().find((row) => row.name === "shore.png")).toMatchObject({
+      status: "succeeded",
+      asset: { id: "asset-shore" },
+      savedBeforeStop: { recycle: expect.any(Function) },
+    });
+    expect(onUploaded).not.toHaveBeenCalled();
   });
 
   describe("when the video library lookup fails", () => {

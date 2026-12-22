@@ -29,11 +29,13 @@ import {
   confirmedCollectionChangedRefs,
   isCollectionConflict,
   moveAccessChange,
+  isCollectionSortTooLarge,
   listMediaCollectionItems,
   listMediaCollections,
   mutateMediaCollection,
   mediaCollectionRefKey,
   setMediaCollectionItems,
+  type MediaCollectionItemOrder,
   type MediaCollectionItemPage,
   type MediaCollectionItemRef,
   type MediaCollectionLifecycle,
@@ -42,6 +44,15 @@ import {
   type MediaCollectionScope,
   type MediaCollectionSummary,
 } from "../lib/media-collections";
+import {
+  collectionItemOrder,
+  collectionItemSortModel,
+  DEFAULT_COLLECTION_ITEM_ORDER,
+  isDefaultCollectionItemOrder,
+  readCollectionItemOrder,
+  sameCollectionItemOrder,
+  writeCollectionItemOrder,
+} from "../lib/collection-item-sort";
 import type { MediaCollectionPins } from "../lib/media-collection-pins";
 import { loadMediaCollectionPins, saveMediaCollectionPin } from "../lib/media-collection-pins-store";
 import type { CmsUserDoc } from "../lib/principal";
@@ -91,18 +102,28 @@ type InsideState = {
 const emptyInside: InsideState = { loaded: false, pending: true, records: [], cursor: null, error: "" };
 
 type DetailState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; page: MediaCollectionItemPage; pages: number; load: number };
+  { status: "loading" } | { status: "error"; message: string } | ({ status: "ready"; load: number } & ItemPages);
+
+/** The loaded pages of a collection and the order they were read in. */
+type ItemPages = { page: MediaCollectionItemPage; pages: number; order: MediaCollectionItemOrder };
 
 function joinItemPages(page: MediaCollectionItemPage, next: MediaCollectionItemPage): MediaCollectionItemPage {
+  // A file that changed between two reads can move to the later page and arrive twice.
+  const shown = new Set([...page.items, ...(page.subclips ?? [])].map((item) => mediaCollectionRefKey(item.ref)));
+  const isNew = (item: { ref: MediaCollectionItemRef }) => !shown.has(mediaCollectionRefKey(item.ref));
   return {
     ...next,
     path: page.path,
-    items: [...page.items, ...next.items],
-    subclips: [...(page.subclips ?? []), ...(next.subclips ?? [])],
+    items: [...page.items, ...next.items.filter(isNew)],
+    subclips: [...(page.subclips ?? []), ...(next.subclips ?? []).filter(isNew)],
     withheld: page.withheld || next.withheld,
   };
+}
+
+/** Unsaved details keep the version they were written for, so saving them cannot replace a colleague's edit unseen. */
+function withHeldDetails(page: MediaCollectionItemPage, held: MediaCollectionSummary): MediaCollectionItemPage {
+  const { version, name, description, color } = held;
+  return { ...page, collection: { ...page.collection, version, name, description, color } };
 }
 
 /** Puts items that uploads added in front of the loaded pages, which keep their place. */
@@ -212,6 +233,14 @@ export function MediaCollectionsLibrary({
   const [detailState, setDetailState] = useState<DetailState>({ status: "loading" });
   const [detailLoadingMore, setDetailLoadingMore] = useState(false);
   const [detailMoreError, setDetailMoreError] = useState("");
+  const [orderChoice, setOrderChoice] = useState(() => ({ userId, order: readCollectionItemOrder(userId) }));
+  const chosenOrder = orderChoice.userId === userId ? orderChoice.order : readCollectionItemOrder(userId);
+  const [orderError, setOrderError] = useState("");
+  // The open collection has too many items for the chosen order, so it lists them by date added.
+  const [orderTooLarge, setOrderTooLarge] = useState<string | null>(null);
+  const itemOrder = orderTooLarge && orderTooLarge === collectionId ? DEFAULT_COLLECTION_ITEM_ORDER : chosenOrder;
+  const itemOrderRef = useRef(itemOrder);
+  itemOrderRef.current = itemOrder;
   const [inside, setInside] = useState<InsideState>(emptyInside);
   const insideGeneration = useRef(0);
   const insideHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -411,6 +440,8 @@ export function MediaCollectionsLibrary({
     setPinError("");
     setDetailMoreError("");
     setDetailLoadingMore(false);
+    setOrderError("");
+    setOrderTooLarge(null);
   }, [collectionId, userId]);
 
   // Active collections open one level at a time. An archived one can sit inside an active
@@ -526,41 +557,146 @@ export function MediaCollectionsLibrary({
     };
   }, [collectionId, detailAttempt, getIdToken, lifecycle, userId]);
 
-  // Uploads that finish while this page is open show here without a reload.
+  // Uploads that finish while this page is open show here without a reload. A new order also reads
+  // here, so the items on screen stay until the sorted ones arrive.
   const additions = useSyncExternalStore(subscribeCollectionAdditions, () =>
     collectionId ? collectionAdditions(collectionId) : 0,
   );
   const shownAdditions = useRef(additions);
-  const [addingItems, setAddingItems] = useState(false);
-  const detailReady = detailState.status === "ready";
+  const [rereading, setRereading] = useState<"" | "added" | "all">("");
+  const shownOrder = detailState.status === "ready" ? detailState.order : undefined;
+  const orderChanged = Boolean(shownOrder && !sameCollectionItemOrder(shownOrder, itemOrder));
+  const viewerOpenRef = useRef(viewerOpen);
+  viewerOpenRef.current = viewerOpen;
   const removing = useRef(false);
   removing.current = Boolean(removePending);
   useEffect(() => {
-    if (!collectionId || !detailReady || addingItems || removePending || shownAdditions.current === additions) return;
+    if (!collectionId || !shownOrder || rereading || removePending) return;
+    if (!orderChanged && shownAdditions.current === additions) return;
+    // Only the newest-first order has a known place for new items. Any other one reads every loaded page
+    // again, which waits for an open viewer and for Load more.
+    const readsAll = orderChanged || !isDefaultCollectionItemOrder(shownOrder);
+    if (readsAll && (viewerOpen || detailLoadingMore)) return;
     shownAdditions.current = additions;
+    const order = itemOrder;
     const current = generation.current;
-    setAddingItems(true);
+    setRereading(readsAll ? "all" : "added");
     void (async () => {
       try {
-        const page = await listMediaCollectionItems(await getIdToken(), { collectionId, limit: 30 });
-        if (generation.current !== current) return;
+        const before = detailStateRef.current;
+        const pages = !orderChanged && readsAll && before.status === "ready" ? before.pages : 1;
+        const read = await readItemPages(collectionId, undefined, order, () => generation.current === current, pages);
         const shown = detailStateRef.current;
-        const shownVersion = shown.status === "ready" ? shown.page.collection.membershipVersion : 0;
-        // A removal that ran during this read makes the answer old: it can still list the removed item. Read again.
-        if (removing.current || page.collection.membershipVersion < shownVersion) shownAdditions.current = -1;
-        else setDetailState((previous) => withAddedItems(previous, page));
-      } catch {
-        if (generation.current === current)
-          setDetailMoreError("New uploads are in this collection, but they could not be shown. Reload the page.");
+        if (generation.current !== current || shown.status !== "ready") return;
+        if (orderChanged && !sameCollectionItemOrder(itemOrderRef.current, order)) return;
+        const held = shown.page.collection;
+        const { version, membershipVersion } = read.page.collection;
+        // A change that ran during this read makes the answer old: it can still list a removed item. Read again.
+        // Replacing the pages can also drop the file of a viewer that opened meanwhile, with its unsaved work.
+        if (
+          removing.current ||
+          (readsAll && viewerOpenRef.current) ||
+          membershipVersion < held.membershipVersion ||
+          version < held.version
+        ) {
+          shownAdditions.current = -1;
+          return;
+        }
+        const page = editDirtyRef.current ? withHeldDetails(read.page, held) : read.page;
+        syncEditForm(page.collection);
+        if (orderChanged) {
+          writeCollectionItemOrder(userId, order);
+          setOrderTooLarge(sameCollectionItemOrder(read.order, order) ? null : collectionId);
+          setOrderError("");
+          setDetailMoreError("");
+          setDetailState({ status: "ready", ...read, page, load: ++generation.current });
+        } else {
+          if (!sameCollectionItemOrder(read.order, order)) setOrderTooLarge(collectionId);
+          setDetailState((previous) =>
+            previous.status !== "ready"
+              ? previous
+              : readsAll
+                ? { ...previous, ...read, page }
+                : withAddedItems(previous, page),
+          );
+        }
+      } catch (error) {
+        if (generation.current !== current) return;
+        // A newer choice reads next. It must not be undone by the one before it.
+        if (orderChanged && !sameCollectionItemOrder(itemOrderRef.current, order)) return;
+        if (orderChanged) {
+          setOrderChoice({ userId, order: shownOrder });
+          setOrderError(collectionFailureMessage(error, "The items could not be sorted. Try again."));
+        } else setDetailMoreError("New uploads are in this collection, but they could not be shown. Reload the page.");
       } finally {
-        setAddingItems(false);
+        setRereading("");
       }
     })();
-  }, [additions, addingItems, collectionId, detailReady, getIdToken, removePending]);
+  }, [
+    additions,
+    collectionId,
+    detailLoadingMore,
+    getIdToken,
+    itemOrder,
+    orderChanged,
+    removePending,
+    rereading,
+    shownOrder,
+    userId,
+    viewerOpen,
+  ]);
+
+  /**
+   * Reads one or more pages in an order, or by date added when the collection is too large for that order.
+   * `after` is the page to continue from.
+   */
+  async function readItemPages(
+    id: string,
+    after: MediaCollectionItemPage | undefined,
+    order: MediaCollectionItemOrder,
+    isCurrent: () => boolean,
+    pages = 1,
+  ): Promise<ItemPages> {
+    const read = async (from: MediaCollectionItemPage | undefined): Promise<MediaCollectionItemPage> => {
+      const token = await getIdToken();
+      if (!from?.remainingIds) {
+        return listMediaCollectionItems(token, {
+          collectionId: id,
+          cursor: from?.nextCursor ?? undefined,
+          limit: 30,
+          ...(isDefaultCollectionItemOrder(order) ? {} : order),
+        });
+      }
+      const next = await listMediaCollectionItems(token, { collectionId: id, itemIds: from.remainingIds.slice(0, 30) });
+      const remainingIds = from.remainingIds.slice(30);
+      return { ...next, remainingIds, hasMore: remainingIds.length > 0 };
+    };
+    try {
+      let page = await read(after);
+      let count = 1;
+      while (count < pages && page.hasMore && isCurrent()) {
+        page = joinItemPages(page, await read(page));
+        count += 1;
+      }
+      return { page, pages: count, order };
+    } catch (error) {
+      if (!isCollectionSortTooLarge(error) || isDefaultCollectionItemOrder(order)) throw error;
+      return readItemPages(id, undefined, DEFAULT_COLLECTION_ITEM_ORDER, isCurrent);
+    }
+  }
+
+  function syncEditForm(next: MediaCollectionSummary) {
+    if (editBaseline.current?.collectionId !== next.id || editBaseline.current.version !== next.version) {
+      setEditName(next.name);
+      setEditDescription(next.description);
+      setEditColor(next.color ?? "slate");
+    }
+    editBaseline.current = { collectionId: next.id, version: next.version };
+  }
 
   async function listMediaCollectionItemsFromSession(
     id: string,
-    cursor: string | undefined,
+    after: MediaCollectionItemPage | undefined,
     current: number,
     append: boolean,
     pages = 1,
@@ -575,26 +711,28 @@ export function MediaCollectionsLibrary({
     };
     if (closesViewer) clearOpened();
     try {
-      let page = await listMediaCollectionItems(await getIdToken(), { collectionId: id, cursor, limit: 30 });
-      let read = 1;
-      while (read < pages && page.nextCursor && generation.current === current) {
-        const next = await listMediaCollectionItems(await getIdToken(), {
-          collectionId: id,
-          cursor: page.nextCursor,
-          limit: 30,
-        });
-        page = joinItemPages(page, next);
-        read += 1;
-      }
+      // The next page continues the order on screen, also when a new order is waiting.
+      const shown = detailStateRef.current;
+      const order = append && shown.status === "ready" ? shown.order : itemOrderRef.current;
+      const read = await readItemPages(id, after, order, () => generation.current === current, pages);
       if (generation.current !== current) return;
+      const latest = detailStateRef.current;
+      const held = append && latest.status === "ready" ? latest.page.collection : undefined;
+      // Load more keeps unsaved details, and details that were saved during this read.
+      const page =
+        held && (editDirtyRef.current || read.page.collection.version < held.version)
+          ? withHeldDetails(read.page, held)
+          : read.page;
+      const fellBack = !sameCollectionItemOrder(read.order, order);
+      if (fellBack) setOrderTooLarge(id);
       setDetailState((previous) =>
-        append && previous.status === "ready"
+        append && !fellBack && previous.status === "ready"
           ? {
               ...previous,
               page: joinItemPages(previous.page, page),
               pages: previous.pages + 1,
             }
-          : { status: "ready", page, pages: read, load: current },
+          : { status: "ready", ...read, page, load: current },
       );
       if (
         !append &&
@@ -603,16 +741,7 @@ export function MediaCollectionsLibrary({
         !page.items.some((item) => item.available && mediaFullViewerKey(item.ref) === mediaFullViewerKey(selectedRef))
       )
         clearOpened();
-      if (
-        !append &&
-        (editBaseline.current?.collectionId !== page.collection.id ||
-          editBaseline.current?.version !== page.collection.version)
-      ) {
-        setEditName(page.collection.name);
-        setEditDescription(page.collection.description);
-        setEditColor(page.collection.color ?? "slate");
-      }
-      if (!append) editBaseline.current = { collectionId: page.collection.id, version: page.collection.version };
+      syncEditForm(page.collection);
       setDetailMoreError("");
     } catch (error) {
       if (generation.current === current) {
@@ -627,12 +756,12 @@ export function MediaCollectionsLibrary({
   }
 
   async function loadMoreItems() {
-    if (!collection || !detail?.nextCursor || detailLoadingMore) return;
+    if (!collection || !detail?.hasMore || detailLoadingMore || rereading === "all") return;
     const current = generation.current;
     setDetailLoadingMore(true);
     setDetailMoreError("");
     try {
-      await listMediaCollectionItemsFromSession(collection.id, detail.nextCursor, current, true);
+      await listMediaCollectionItemsFromSession(collection.id, detail, current, true);
     } finally {
       if (generation.current === current) setDetailLoadingMore(false);
     }
@@ -1034,6 +1163,7 @@ export function MediaCollectionsLibrary({
             refs: changedRefs,
             removedItems,
             view,
+            load: detailStateRef.current.status === "ready" ? detailStateRef.current.load : 0,
           };
           let used = false;
           const message =
@@ -1094,6 +1224,14 @@ export function MediaCollectionsLibrary({
                       });
                       return;
                     }
+                    const restoredNotice = `${itemCountLabel(owner.refs.length)} restored to ${owner.collectionName}.`;
+                    const shown = detailStateRef.current;
+                    if (shown.status === "ready" && shown.load !== owner.load) {
+                      // The items were read again since the removal, so their earlier places are out of date.
+                      refreshDetail();
+                      notice.show(restoredNotice);
+                      return;
+                    }
                     const removedByKey = new Map(
                       owner.removedItems.map((item) => [mediaCollectionRefKey(item.ref), item]),
                     );
@@ -1132,7 +1270,7 @@ export function MediaCollectionsLibrary({
                         },
                       };
                     });
-                    notice.show(`${itemCountLabel(owner.refs.length)} restored to ${owner.collectionName}.`);
+                    notice.show(restoredNotice);
                   })
                   .catch((failure) => {
                     if (
@@ -1386,7 +1524,7 @@ export function MediaCollectionsLibrary({
     const canCreateInside = canArrange && (detail?.path?.length ?? 0) + 1 < MAX_COLLECTION_DEPTH;
     const canOrganize = Boolean(collection?.canEdit && collection.lifecycle === "active");
     const ownerOnly = collection?.scope === "private" && !collection.shared;
-    const empty = ownerOnly || (detail?.withheld === false && !detail.nextCursor);
+    const empty = ownerOnly || (detail?.withheld === false && !detail.hasMore);
     const hasItems = Boolean(detail?.items.length || detail?.subclips?.length);
     const page = (
       <section className="media-collections-library" aria-labelledby="media-collection-title">
@@ -1691,7 +1829,7 @@ export function MediaCollectionsLibrary({
                     {hasItems ? (
                       <span>
                         {detail.items.length}
-                        {detail.nextCursor ? " loaded" : ""}
+                        {detail.hasMore ? " loaded" : ""}
                       </span>
                     ) : null}
                   </div>
@@ -1729,7 +1867,17 @@ export function MediaCollectionsLibrary({
                   }
                 />
               ) : null}
-              {hasItems || detail.nextCursor ? (
+              {orderTooLarge === collection.id ? (
+                <InlineMessage role="status" title="Sorted by date added">
+                  Collections with more than 1,000 items can only be sorted by date added.
+                </InlineMessage>
+              ) : null}
+              {orderError ? (
+                <InlineMessage tone="error" title="The order did not change">
+                  {orderError}
+                </InlineMessage>
+              ) : null}
+              {hasItems || detail.hasMore ? (
                 <MediaCollectionItems
                   collection={collection}
                   items={detail.items}
@@ -1744,10 +1892,18 @@ export function MediaCollectionsLibrary({
                   onRemoveMany={(refs) => removeItems(refs)}
                   onMoveMany={moveItems}
                   onLoadMore={() => void loadMoreItems()}
-                  loadingMore={detailLoadingMore}
-                  nextCursor={detail.nextCursor}
+                  loadingMore={detailLoadingMore || rereading === "all"}
+                  hasMore={detail.hasMore}
                   pages={detailState.status === "ready" ? detailState.pages : 1}
                   load={detailState.status === "ready" ? detailState.load : 0}
+                  sort={{
+                    model: collectionItemSortModel(itemOrder),
+                    onChange: (next) => {
+                      setOrderError("");
+                      setOrderTooLarge(null);
+                      setOrderChoice({ userId, order: collectionItemOrder(next, itemOrder) });
+                    },
+                  }}
                   onReload={refreshDetail}
                   onViewerRiskChange={setViewerExitRisk}
                   onViewerSavingChange={setViewerSaving}
@@ -1764,7 +1920,7 @@ export function MediaCollectionsLibrary({
                   }}
                 />
               ) : null}
-              {!hasItems && !detail.nextCursor && removeError ? (
+              {!hasItems && !detail.hasMore && removeError ? (
                 <InlineMessage tone="error" title="Collection items were not removed">
                   {removeError}
                 </InlineMessage>

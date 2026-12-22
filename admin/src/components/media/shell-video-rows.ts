@@ -116,7 +116,6 @@ export function shellVideoRows(
     const clear = {
       onClear: () => clearVideoTransferReceipt(receipt.id),
       clearLabel: `Dismiss ${receipt.fileName}`,
-      clearText: "Dismiss",
     };
     if (!receipt.asset) {
       return {

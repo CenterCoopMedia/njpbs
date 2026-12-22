@@ -323,23 +323,34 @@ export function EditorVideoExports({
           : "Interpolation; no FrameFormer surcharge";
   return (
     <>
-      <section aria-label="Source frame rate">
-        <p>Source frame rate: {sourceFrameRateLabel(sourceRate)}.</p>
-        {sourceFps !== null && !isBroadcastFrameRate(sourceRate) ? (
-          <p role="status">
-            Not the 29.97 fps broadcast standard. CentralCast needs 29.97 fps (30000/1001); this source cannot air. You
-            can still select and publish this video.
-          </p>
-        ) : null}
+      <details className="video-broadcast-copy">
+        <summary>
+          29.97 fps copy{" "}
+          <span className="video-broadcast-copy-source">
+            {sourceFps === null
+              ? "Source frame rate not measured"
+              : `Source: ${sourceFrameRateLabel(sourceRate)}${isBroadcastFrameRate(sourceRate) ? "" : ". Not the broadcast standard"}`}
+          </span>
+        </summary>
         {isBroadcastFrameRate(sourceRate) ? (
-          <>
-            <p>The original already uses 29.97 fps. A separate frame rate copy is not needed.</p>
-            {onDownloadOriginal ? (
-              <Button disabled={locked} onClick={onDownloadOriginal}>
-                Download 29.97 fps original
-              </Button>
-            ) : null}
-          </>
+          <p>The original already uses 29.97 fps. A separate frame rate copy is not needed.</p>
+        ) : sourceFps !== null ? (
+          <p>
+            CentralCast needs 29.97 fps (30000/1001); this source cannot air. You can still select and publish this
+            video.
+          </p>
+        ) : (
+          <p>
+            The original frame rate has not been measured. An administrator can prepare its metadata. Editor exports
+            measure the original before conversion.
+          </p>
+        )}
+        {isBroadcastFrameRate(sourceRate) ? (
+          onDownloadOriginal ? (
+            <Button disabled={locked} onClick={onDownloadOriginal}>
+              Download 29.97 fps original
+            </Button>
+          ) : null
         ) : canRequest ? (
           <Button
             disabled={locked || !exportEligible || sourceFps === null}
@@ -357,14 +368,9 @@ export function EditorVideoExports({
             Prepare 29.97 fps copy
           </Button>
         ) : null}
-        {sourceFps === null ? (
-          <p>
-            The original frame rate has not been measured. An administrator can prepare its metadata. Editor exports
-            measure the original before conversion.
-          </p>
-        ) : null}
-      </section>
+      </details>
       <details
+        data-editor-exports
         open={open}
         aria-busy={busy !== null || loading || undefined}
         onToggle={(event) => setOpen(event.currentTarget.open)}

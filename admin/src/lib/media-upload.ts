@@ -135,8 +135,11 @@ export function uploadMediaReusingDuplicates(
   metadata: UploadMediaMetadata,
   signal: AbortSignal,
   onRateLimitWait?: (seconds: number) => void,
+  uploadId?: string,
 ): Promise<UploadMediaResponse> {
-  return measureUsage(IMAGE_UPLOAD_ACTIONS, signal, () => uploadOnce(idToken, file, metadata, signal, onRateLimitWait));
+  return measureUsage(IMAGE_UPLOAD_ACTIONS, signal, () =>
+    uploadOnce(idToken, file, metadata, signal, onRateLimitWait, uploadId),
+  );
 }
 
 // Files whose upload got no answer, also because staff stopped it. The server may have saved such a file, so its next attempt can find
@@ -161,9 +164,14 @@ async function uploadOnce(
   metadata: UploadMediaMetadata,
   signal: AbortSignal,
   onRateLimitWait?: (seconds: number) => void,
+  uploadId?: string,
 ): Promise<UploadMediaResponse> {
   try {
-    return await uploadPacedByRateLimit(() => cmsUploadMedia(idToken, file, metadata, signal), signal, onRateLimitWait);
+    return await uploadPacedByRateLimit(
+      () => cmsUploadMedia(idToken, file, metadata, signal, uploadId),
+      signal,
+      onRateLimitWait,
+    );
   } catch (error) {
     if (isHiddenDuplicate(error)) throw new HttpError(409, HIDDEN_DUPLICATE_MESSAGE);
     if (signal.aborted || uploadUnanswered(error)) unanswered.add(file);

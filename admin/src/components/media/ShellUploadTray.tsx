@@ -8,6 +8,7 @@ import {
   cancelQueuedUpload,
   clearUploadRow,
   placementRowState,
+  recycleSavedUpload,
   uploadPlacementMessage,
   retryKeptUpload,
   sendKeptUploadAgain,
@@ -145,7 +146,11 @@ export function ShellUploadTray() {
           : row.status === "failed" || row.status === "cancelled"
             ? "Not uploaded."
             : undefined)),
-    announceMessage: row.placement?.state === "failed" || row.status === "failed" || row.status === "cancelled",
+    announceMessage:
+      row.placement?.state === "failed" ||
+      row.status === "failed" ||
+      row.status === "cancelled" ||
+      row.savedBeforeStop !== undefined,
     ...(row.status === "uploading" ? { onStop: () => stopUploadOwner(row.owner) } : {}),
     ...(row.queued ? { onStop: () => cancelQueuedUpload(row.owner, row.id) } : {}),
     ...(row.status !== "uploading" && row.status !== "pending"
@@ -176,6 +181,12 @@ export function ShellUploadTray() {
             navigate(
               `${row.asset!.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath()}?asset=${encodeURIComponent(row.asset!.id)}`,
             ),
+        }
+      : {}),
+    ...(row.savedBeforeStop?.recycle
+      ? {
+          onRecycle: () => void recycleSavedUpload(row.owner, row.id),
+          recycleDisabled: row.savedBeforeStop.recycling,
         }
       : {}),
     ...placementRowState(row.placement),

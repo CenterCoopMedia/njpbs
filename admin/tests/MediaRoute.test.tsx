@@ -1008,7 +1008,7 @@ describe("MediaRoute", () => {
 
   it("opens the assigned comments list from its own tab", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(
-      JSON.stringify({ success: true, assigned: [], nextCursor: null }),
+      JSON.stringify({ success: true, assigned: [], nextCursor: null, alerts: [], more: false }),
       { headers: { "Content-Type": "application/json" } },
     )));
     renderRoute("/media/comments");

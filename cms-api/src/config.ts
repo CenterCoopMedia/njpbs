@@ -24,7 +24,7 @@ export type RateClass =
   | "desktopPairingPoll";
 
 export interface EndpointPolicy {
-  contentType: "json" | "multipart";
+  contentType: "json" | "multipart" | "multipart-or-json";
   maxBytes: number;
   rateClass: RateClass;
   auth?: "anonymous" | "worker" | "desktop-pairing" | "github-oidc";
@@ -163,8 +163,9 @@ export const ENDPOINTS = Object.freeze({
     maxBytes: 25 * MIB + 128 * KIB,
     rateClass: "imageUpload",
   },
+  // The file is multipart. The request that stops an upload is JSON.
   cmsUploadMedia: {
-    contentType: "multipart",
+    contentType: "multipart-or-json",
     maxBytes: 25 * MIB + 128 * KIB,
     rateClass: "imageUpload",
   },

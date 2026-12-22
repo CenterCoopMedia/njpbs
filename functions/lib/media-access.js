@@ -20,4 +20,11 @@ function mayUseMedia(principal, _category, kind, audioReadAdmitted = false) {
   );
 }
 
-module.exports = { isAudioReadAdmitted, mayUseMedia };
+/** Collections open to the same people in the collections API and in alerts about them. */
+function canUseCollections(principal) {
+  return ["media.upload", "media.manage", "media.audio.read"].some((capability) =>
+    hasCapability(principal, capability),
+  );
+}
+
+module.exports = { canUseCollections, isAudioReadAdmitted, mayUseMedia };

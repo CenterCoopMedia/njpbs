@@ -33,6 +33,9 @@ const DETAILS = "details";
 // Set before a sign-out deletes the files and removed after it did. While it is set, a delete is still
 // owed: the next session change tries it again, and nothing is kept or brought back before it succeeds.
 const DELETE_OWED = "njpbs-admin:uploads-delete-owed";
+// Set before this browser keeps a file and removed once a sign-out deleted every file, so a delete that
+// fails warns only on a computer that can hold files.
+const MAY_HOLD_FILES = "njpbs-admin:uploads-kept";
 
 const keys = new WeakMap<File, string>();
 const saved = new WeakSet<File>();
@@ -40,10 +43,28 @@ let account: string | null = null;
 let tab: { id: string; ready: Promise<unknown>; release: () => void } | null = null;
 let changed = () => {};
 let work: Promise<unknown> = Promise.resolve();
+let leftBehind = false;
+const leftBehindListeners = new Set<() => void>();
 
 /** The upload list connects here, so it can say which files stay on this computer. */
 export function onKeptUploadsChange(listener: () => void) {
   changed = listener;
+}
+
+export function subscribeUploadsLeftBehind(listener: () => void): () => void {
+  leftBehindListeners.add(listener);
+  return () => leftBehindListeners.delete(listener);
+}
+
+/** The last sign-out could not delete the files that stay on this computer. */
+export function uploadsLeftBehind(): boolean {
+  return leftBehind;
+}
+
+function setLeftBehind(next: boolean) {
+  if (leftBehind === next) return;
+  leftBehind = next;
+  for (const listener of leftBehindListeners) listener();
 }
 
 /** Whether a reload keeps this file. */
@@ -135,6 +156,7 @@ export function keepUploadFile(file: File, kept: Omit<KeptUpload, "uid" | "tab">
   return inOrder(async () => {
     if (uid !== account || deleteOwed()) return;
     await ready;
+    localStorage.setItem(MAY_HOLD_FILES, "1");
     const key = keys.get(file) ?? crypto.randomUUID();
     await change((files, details) => {
       if (!saved.has(file)) files.put(file, key);
@@ -193,19 +215,27 @@ export function pruneKeptUploads(uid: string | null): Promise<void> {
   }
   return inOrder(async () => {
     const all = uid === null || deleteOwed();
-    await change((files, details) => {
-      if (all) {
-        files.clear();
-        details.clear();
-        return;
-      }
-      eachKept(details, (key, kept) => {
-        if (kept.uid === uid) return;
-        files.delete(key);
-        details.delete(key);
+    try {
+      await change((files, details) => {
+        if (all) {
+          files.clear();
+          details.clear();
+          return;
+        }
+        eachKept(details, (key, kept) => {
+          if (kept.uid === uid) return;
+          files.delete(key);
+          details.delete(key);
+        });
       });
-    });
-    if (all) localStorage.removeItem(DELETE_OWED);
+    } catch (error) {
+      if (all) setLeftBehind(localStorage.getItem(MAY_HOLD_FILES) !== null);
+      throw error;
+    }
+    if (!all) return;
+    localStorage.removeItem(DELETE_OWED);
+    localStorage.removeItem(MAY_HOLD_FILES);
+    setLeftBehind(false);
   }, undefined);
 }
 
@@ -230,6 +260,7 @@ export function recoverUploads(uid: string): Promise<RecoveredUpload[]> {
       }),
     );
     if (tabs.size === 0) return [];
+    localStorage.setItem(MAY_HOLD_FILES, "1");
     await ready;
     const recovered: RecoveredUpload[] = [];
     for (const closedTab of tabs) {

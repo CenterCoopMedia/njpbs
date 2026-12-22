@@ -41,7 +41,8 @@
 }
 
 .dataset-figure-summary {
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.7fr);
+  /* The editor also shows this in the narrow Details panel, so the columns follow the space, not the window. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   align-items: start;
 }
 
@@ -81,7 +82,7 @@
 }
 
 .dataset-figure-options {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
 
 .dataset-figure-options fieldset {
@@ -218,8 +219,6 @@
     padding: var(--space-4);
   }
 
-  .dataset-figure-summary,
-  .dataset-figure-options,
   .dataset-picker-dialog__results li {
     grid-template-columns: minmax(0, 1fr);
   }

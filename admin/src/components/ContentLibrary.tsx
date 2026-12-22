@@ -32,7 +32,7 @@ import { RECORD_DESTINATIONS, contentKindLabel, recordDestination } from "../lib
 import type { ContentRecordSummary } from "../lib/content-records";
 import { isRetiredRecordKind } from "../../../packages/content-core/src/editor-admin";
 import { listOriginState } from "../lib/editor-back";
-import { createRecordPath, editRecordPath } from "../lib/routes";
+import { DATASET_DIALOG_PARAMS, createRecordPath, editRecordPath } from "../lib/routes";
 import { contentStatusTone, displayContentStatus, listRowNeedsPublicationWatch } from "../lib/content-status";
 import { useContentQuickEditGuard } from "../context/ContentQuickActionsContext";
 import { HttpError, type BulkArchiveItem, type BulkArchiveOutcome, type BulkArchiveResponse } from "../lib/functions";
@@ -230,8 +230,7 @@ function ContentLibraryContent({
   const savingViewRef = useRef(false);
   // Dataset modal state does not change the underlying content result set.
   const contentParams = new URLSearchParams(searchParams);
-  contentParams.delete("panel");
-  contentParams.delete("dataset");
+  for (const name of DATASET_DIALOG_PARAMS) contentParams.delete(name);
   const addressKey = contentParams.toString();
   const query = useMemo(() => {
     const parsed = parseContentQuery(addressKey);
@@ -467,7 +466,7 @@ function ContentLibraryContent({
     setSelectedIds(new Set());
     setArchiveConfirmationOpen(false);
     const nextParams = new URLSearchParams(nextKey);
-    for (const name of ["panel", "dataset"]) {
+    for (const name of DATASET_DIALOG_PARAMS) {
       const value = searchParams.get(name);
       if (value !== null) nextParams.set(name, value);
     }

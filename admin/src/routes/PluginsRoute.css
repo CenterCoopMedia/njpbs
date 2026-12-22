@@ -229,6 +229,21 @@
   min-width: 0;
 }
 
+.plugins-detail-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--cms-space-4);
+}
+
+.plugins-guide-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 2.75rem;
+}
+
 .plugins-back {
   display: inline-flex;
   align-items: center;
@@ -261,8 +276,14 @@
 
 @media (max-width: 599px) {
   .plugins-detail-head {
-    gap: var(--cms-space-2);
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--cms-space-3);
   }
+
+  .plugins-detail-switch {
+    grid-column: 1 / -1;
+  }
+
   .plugins-tile-detail {
     width: 3rem;
     height: 3rem;
@@ -418,11 +439,25 @@
   align-content: start;
 }
 
+.plugins-activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-3);
+}
+
+/* Two columns have room for every row, so the button shows in one column only. */
+.plugins-activity-head .button {
+  display: none;
+}
+
+.plugins-refresh {
+  justify-self: start;
+  padding-inline-start: 0;
+}
+
 .plugins-activity {
   display: grid;
-  align-content: start;
-  block-size: 11rem;
-  overflow-y: auto;
   gap: var(--cms-space-2);
   margin: 0;
   padding: 0;
@@ -610,6 +645,29 @@
   background: var(--cms-surface);
 }
 
+.plugins-feed {
+  display: grid;
+  gap: var(--cms-space-3);
+}
+
+.plugins-feed-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.plugins-feed-table th,
+.plugins-feed-table td {
+  padding: var(--cms-space-2);
+  border-bottom: 1px solid var(--cms-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.plugins-feed-table tbody th {
+  font-weight: 400;
+}
+
 .plugins-dialog h3 {
   margin: 0 0 var(--cms-space-2);
   font-size: 1rem;
@@ -701,11 +759,53 @@
   .plugins-detail-body {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .plugins-activity-head {
+    min-block-size: 2.75rem;
+  }
+
+  .plugins-activity-head .button {
+    display: inline-flex;
+  }
+
+  /* The rows arrive after the page and must not move the panels below, so each closed row is one line. */
+  .plugins-activity-panel:not(.plugins-activity-all) li:nth-child(n + 2) {
+    display: none;
+  }
+
+  .plugins-activity-panel:not(.plugins-activity-all) li {
+    flex-wrap: nowrap;
+  }
+
+  .plugins-activity-panel:not(.plugins-activity-all) li span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .plugins-activity-panel time {
+    flex: none;
+  }
 }
 
 @media (max-width: 47.99rem) {
   .plugins-page {
     padding: var(--cms-space-4);
+  }
+
+  /* The time sits under the label, so a closed row keeps one height and its label has the full width. */
+  .plugins-activity-panel li {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .plugins-activity-panel:not(.plugins-activity-all) li span {
+    max-inline-size: 100%;
+  }
+
+  /* The dataset sits under its source here, so the arrow between them is dropped. */
+  .plugins-connection-route svg {
+    display: none;
   }
 
   /* A phone stacks each label over its value. */

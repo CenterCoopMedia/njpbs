@@ -110,6 +110,10 @@ const ICON_NAMES = Object.freeze([
   "columns",
   "sort",
   "maximize",
+  "follow-text",
+  "player-large",
+  "player-compact",
+  "player-mini",
   "resize",
 ]);
 

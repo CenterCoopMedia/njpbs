@@ -60,6 +60,7 @@ const { R2MediaStorage } = require("./lib/r2-media");
 const { MASTER_EXTENSIONS, R2MediaMasterStorage, masterObjectKey } = require("./lib/r2-media-masters");
 const { cleanupUploadMaster, queueUploadMasterCleanup } = require("./lib/media-master-cleanup");
 const { addMediaThumbnails, thumbnailWidths } = require("./lib/media-thumbnails");
+const { readUploadStopped, saveUploadReceipt, stopUpload, uploadRequestRef } = require("./lib/media-upload-request");
 const { jobRef, isRetryableThumbnailAsset, enqueueThumbnailJob } = require("./lib/media-thumbnail-queue");
 const { readImageCredits, webCopyExif } = require("./lib/image-credits");
 
@@ -103,6 +104,7 @@ const ALLOWED_FIELDS = new Set([
   "tags",
   "imageProcessing",
   "metadataUpdateRequested",
+  "uploadId",
 ]);
 const WEBP_PROCESSING_MODE = "webp";
 const WEBP_SOURCE_MIME_TYPES = new Set(["image/jpeg", "image/png"]);
@@ -138,6 +140,15 @@ class ProfilePhotoCapacityError extends MediaCapacityError {
     this.name = "ProfilePhotoCapacityError";
     this.message = `A staff member can keep at most ${MAX_SCOPED_PROFILE_PHOTOS} active profile photos`;
     this.status = 409;
+  }
+}
+
+// Staff stopped this upload before it was saved. Like a capacity refusal, it is decided inside the
+// commit transaction, and the handler then removes the stored file.
+class UploadStoppedError extends MediaRequestError {
+  constructor() {
+    super("The upload was stopped before it was saved", 409);
+    this.name = "UploadStoppedError";
   }
 }
 
@@ -783,8 +794,10 @@ async function commitUpload({
   profilePhotoOwnerUid = null,
   adminLogEntryFn = adminLogEntry,
   authorizeInTransaction,
+  // The browser's name for this upload, so a later Stop learns whether it was saved.
+  requestRef = null,
 }) {
-  const capacityError = await firestore
+  const refusal = await firestore
     .runTransaction(async (transaction) => {
       if (authorizeInTransaction) await authorizeInTransaction(transaction);
       const current = await transaction.get(ref);
@@ -800,6 +813,7 @@ async function commitUpload({
           retryable: true,
         });
       }
+      if (requestRef && (await readUploadStopped(transaction, requestRef))) return new UploadStoppedError();
       // A deletion fence also serializes a delayed commit against master cleanup.
       await requireMasterAvailable(transaction, firestore, owner.recordSeed?.master);
       // The reservation check cannot cover an archive that lands after the R2
@@ -834,6 +848,7 @@ async function commitUpload({
         enqueueThumbnailJob(transaction, jobRef(firestore, record.id), record, Date.parse(nowIso));
       }
       transaction.create(publicRef, projection);
+      if (requestRef) saveUploadReceipt(transaction, requestRef, record.id, nowIso);
       bumpMediaDiscoveryRevision(transaction, firestore, {
         admissionCount: admission.activeCount + 1,
         admissionRevision: admission.revision + 1,
@@ -877,9 +892,9 @@ async function commitUpload({
       }
       throw error;
     });
-  // Complete the capacity refusal before cleanup takes the claim's write lock.
+  // Complete the refusal before cleanup takes the claim's write lock.
   // Throwing inside the callback starts an asynchronous SDK rollback instead.
-  if (capacityError) throw capacityError;
+  if (refusal) throw refusal;
 }
 
 async function discardUploadAfterCommitRejection({
@@ -1006,6 +1021,14 @@ async function discardCategoryRejectedUpload(args) {
     ...args,
     discardReason: DISCARD_REASONS.category,
     rejectionLabel: "category-rejected",
+  });
+}
+
+async function discardStoppedUpload(args) {
+  return discardUploadAfterCommitRejection({
+    ...args,
+    discardReason: DISCARD_REASONS.stopped,
+    rejectionLabel: "stopped",
   });
 }
 
@@ -1281,6 +1304,18 @@ function createCmsUploadMediaHandler(deps = {}) {
         }
       }
 
+      // A stop is a small JSON request to the same function, so it needs no separate access rule.
+      if (/^application\/json\b/i.test(requestHeader(req, "content-type") ?? "")) {
+        const stopped = await stopUpload(firestore, actor.uid, req.body, now().toISOString());
+        const asset = stopped && mediaAssetSummary(stopped.id, stopped);
+        res.status(200).json({
+          success: true,
+          asset: asset ?? null,
+          canDelete: Boolean(asset) && can(actor.principal, "media.manage"),
+        });
+        return;
+      }
+
       try {
         await assertBillingEnabledFn(firestore);
       } catch (error) {
@@ -1294,6 +1329,8 @@ function createCmsUploadMediaHandler(deps = {}) {
       const limit = generalUpload ? configuredLimit : Math.min(configuredLimit, AUTHOR_PHOTO_MAX_BYTES);
       validateUploadRequest(req, limit);
       const upload = await parseUploadFn(req, limit);
+      const requestRef =
+        upload.fields.uploadId === undefined ? null : uploadRequestRef(firestore, actor.uid, upload.fields.uploadId);
       const metadata = normalizeUploadMetadata(upload.fields, upload.originalName);
       const profilePhoto = metadata.category === AUTHOR_PHOTO_CATEGORY;
       // Held past the authorization check because a duplicate-bytes retry has to
@@ -1510,14 +1547,19 @@ function createCmsUploadMediaHandler(deps = {}) {
           profilePhotoOwnerUid,
           expectedLeaseExpiresAt: activeClaim.leaseExpiresAt,
           adminLogEntryFn,
+          requestRef,
         });
       } catch (error) {
-        if (error instanceof MediaCapacityError || error instanceof MediaCategoryValidationError) {
-          const categoryRejected = error instanceof MediaCategoryValidationError;
+        const [rejection, discardRejectedUpload] =
+          error instanceof UploadStoppedError
+            ? ["stopped", discardStoppedUpload]
+            : error instanceof MediaCategoryValidationError
+              ? ["category-rejected", discardCategoryRejectedUpload]
+              : error instanceof MediaCapacityError
+                ? ["capacity-rejected", discardCapacityRejectedUpload]
+                : [];
+        if (discardRejectedUpload) {
           try {
-            const discardRejectedUpload = categoryRejected
-              ? discardCategoryRejectedUpload
-              : discardCapacityRejectedUpload;
             await discardRejectedUpload({
               firestore,
               storage,
@@ -1543,7 +1585,6 @@ function createCmsUploadMediaHandler(deps = {}) {
             claimedStagingKey = null;
             unclaimedStagingKey = null;
           } catch (cleanupError) {
-            const rejection = categoryRejected ? "category" : "capacity";
             log.error(`cmsUploadMedia ${rejection} cleanup needs recovery`, {
               error: cleanupError?.message || String(cleanupError),
               attemptId,
@@ -1551,11 +1592,10 @@ function createCmsUploadMediaHandler(deps = {}) {
               contentHash,
               finalKey,
             });
-            throw new MediaRequestError(
-              `The ${rejection}-rejected upload needs recovery before it can be retried`,
-              503,
-              { retryable: true, attemptId },
-            );
+            throw new MediaRequestError(`The ${rejection} upload needs recovery before it can be retried`, 503, {
+              retryable: true,
+              attemptId,
+            });
           }
           throw error;
         }

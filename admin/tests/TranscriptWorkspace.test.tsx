@@ -397,9 +397,12 @@ describe("playback transcript sidebar", () => {
       { key: "transcript-vtt", label: "Web captions (VTT)", onSelect: captions },
     ] });
     const actions = within(screen.getByRole("group", { name: "Transcript actions" }));
-    expect(actions.getByRole("button", { name: "Edit transcript" })).toHaveTextContent("Edit");
-    expect(actions.getByRole("button", { name: "Rename speakers" })).toHaveTextContent("Speakers");
-    expect(actions.getByRole("button", { name: "Select passages" })).toHaveTextContent("Select");
+    // Icons by default, each with its full name for screen readers.
+    for (const name of ["Following playback", "Edit transcript", "Rename speakers", "Select passages", "Captions"]) {
+      const button = actions.getByRole("button", { name });
+      expect(button.textContent).toBe("");
+      expect(button.querySelector("svg")).not.toBeNull();
+    }
     fireEvent.click(actions.getByRole("button", { name: "Captions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Web captions \(VTT\)/ }));
     expect(captions).toHaveBeenCalledOnce();

@@ -111,7 +111,7 @@ export function VideoOriginalStatus({ controls }: { controls: ReturnType<typeof 
   const availableUntil = originalAvailableUntil(original);
   if (!archived && !restoring)
     return (
-      <div className="button-row">
+      <div className="button-row video-original-status">
         <StatusBadge>{originalStatusLabel(original)}</StatusBadge>
         {availableUntil ? <time dateTime={original?.availableUntil}>Available until {availableUntil}</time> : null}
         <Button ref={checkButton} disabled={busy} onClick={() => void request("status")}>

@@ -36,6 +36,13 @@ export function placementRowState(placement: UploadPlacement | undefined) {
   return {};
 }
 
+/** Staff stopped an upload that the server had already saved. */
+export interface SavedBeforeStop {
+  /** Moves the file to the recycle bin. Unset when the account may not delete it, and once it moved. */
+  recycle?: () => Promise<void>;
+  recycling?: boolean;
+}
+
 export interface UploadBatchRow {
   owner: string;
   id: string;
@@ -53,6 +60,7 @@ export interface UploadBatchRow {
   queued?: boolean;
   /** Set once the file uploaded, when staff chose a collection for it. */
   placement?: UploadPlacement;
+  savedBeforeStop?: SavedBeforeStop;
 }
 
 export interface UploadBatchQueueRow {
@@ -62,6 +70,7 @@ export interface UploadBatchQueueRow {
   message?: string;
   asset: MediaAssetSummary | null;
   kind?: "image" | "document" | "audio";
+  savedBeforeStop?: SavedBeforeStop;
 }
 
 interface OwnerState {
@@ -252,6 +261,31 @@ export function setUploadBatchRunning(owner: string, running: boolean) {
 /** Stops the owner's current upload. A running batch stops after it. */
 export function stopUploadOwner(owner: string) {
   owners.get(owner)?.controller?.abort();
+}
+
+/** Moves a file that was saved before its upload stopped to the recycle bin. */
+export async function recycleSavedUpload(owner: string, id: string) {
+  const saved = rows.find((row) => row.owner === owner && row.id === id)?.savedBeforeStop;
+  if (!saved?.recycle || saved.recycling) return;
+  const { recycle } = saved;
+  updateUploadRow(owner, id, { message: "Moving to the recycle bin.", savedBeforeStop: { recycle, recycling: true } });
+  try {
+    await recycle();
+  } catch (error) {
+    const reason = error instanceof Error && error.message ? error.message : "Try again.";
+    updateUploadRow(owner, id, {
+      message: `Already saved, and not moved to the recycle bin. ${reason}`,
+      savedBeforeStop: { recycle },
+    });
+    return;
+  }
+  updateUploadRow(owner, id, {
+    message: "Moved to the recycle bin.",
+    asset: null,
+    placement: undefined,
+    savedBeforeStop: {},
+  });
+  reloadLibraryForUpload(owner);
 }
 
 /** Clears a finished row. Rows still in flight stay. */

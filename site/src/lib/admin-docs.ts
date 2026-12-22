@@ -70,40 +70,40 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
         title: "Pages, posts, and All content",
         description:
           "Choose the right content type, search and filter the library, create records, and return to saved views.",
-        audience: "Writers and editors",
+        audience: "Contributors and Editors",
       },
       {
         slug: "nj-decides",
         title: "NJ Decides election night",
         description: "Set the election brand and banner, prepare the hub Page, and review manual or automatic results.",
-        audience: "Election producers, editors and Managers",
+        audience: "Election producers, Editors and Admins",
       },
       {
         slug: "block-editor",
         title: "Block editor",
         description:
           "Work with the content outline, editable blocks, locked regions, block settings, order, and visibility.",
-        audience: "Writers and editors",
+        audience: "Contributors and Editors",
       },
       {
         slug: "create-live-blog",
         title: "Create a live blog",
         description:
           "Start a Post, prepare the first updates, choose election branding, and preview and publish the opening coverage.",
-        audience: "Writers and editors",
+        audience: "Contributors and Editors",
       },
       {
         slug: "run-live-blog",
         title: "Run a live blog",
         description: "Add updates, correct or withdraw reporting, manage reader updates, and pause or end coverage.",
-        audience: "Writers and editors",
+        audience: "Contributors and Editors",
       },
       {
         slug: "metadata-and-media",
         title: "Metadata and media",
         description:
           "Maintain search and social metadata, choose reusable assets, and write useful alternative text and credits.",
-        audience: "Writers and editors",
+        audience: "Contributors and Editors",
       },
       {
         slug: "shared-video-library",
@@ -137,13 +137,13 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
         title: "Drafts, revisions, and recovery",
         description:
           "Save without publishing, inspect revision history, handle unsaved work, and resolve locks or version conflicts.",
-        audience: "Writers, editors, and Managers",
+        audience: "Contributors, Editors and Admins",
       },
       {
         slug: "review-preview-and-publish",
         title: "Review, preview, and publish",
         description: "Save, review, preview, publish, and verify CMS content.",
-        audience: "Editors and Managers",
+        audience: "Editors, Publishers and Admins",
       },
       {
         slug: "voiceover-library",
@@ -156,20 +156,26 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
         title: "Profiles, access, and administration",
         description:
           "Manage bylines, review staff profiles, inspect activity, maintain settings, and apply least-privilege access.",
-        audience: "Staff and Managers",
+        audience: "All staff, Admins and Owners",
+      },
+      {
+        slug: "plugins",
+        title: "Plugins",
+        description: "Open a plugin, read its status, update and approve its data, and place its figure on a page.",
+        audience: "All staff",
       },
       {
         slug: "analytics",
         title: "Analytics",
         description: "Assess story reach, reader attention, referrals, and website delivery.",
-        audience: "Managers and Site owners",
+        audience: "Admins and Owners",
       },
       {
         slug: "api-access-and-integrations",
         title: "API access and integrations",
         description:
           "Understand the CMS API connection boundary, supported work, authentication, and current integration limits.",
-        audience: "Developers and Managers",
+        audience: "Developers and Admins",
       },
     ],
   },

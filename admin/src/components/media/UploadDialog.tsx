@@ -384,7 +384,10 @@ export function UploadDialogBody({
    */
   function deliverToCaller() {
     if (!caller || caller.scope === "video" || delivered.current) return;
-    const done = libraryRef.current.items.filter((item) => item.status === "succeeded" && item.asset);
+    // A file that staff stopped is not used, also when it was already saved.
+    const done = libraryRef.current.items.filter(
+      (item) => item.status === "succeeded" && item.asset && !item.savedBeforeStop,
+    );
     if (done.length === 0) return;
     delivered.current = true;
     const owner = libraryOwner.current;
@@ -663,7 +666,9 @@ export function UploadDialogBody({
         key: `finished-${item.id}`,
         name: item.file!.name,
         icon: "check" as const,
-        meta: note ?? `${kind.label} · uploaded to ${kind.destination}`,
+        meta: item.savedBeforeStop
+          ? `${note} Close this window to open it${item.savedBeforeStop.recycle ? " or move it to the recycle bin" : ""}.`
+          : (note ?? `${kind.label} · uploaded to ${kind.destination}`),
         selection: null,
       };
     }),
@@ -763,6 +768,7 @@ export function UploadDialogBody({
   // a closed dialog would lose. The dialog stays open with the error on its row; editing the file's
   // details makes it ready again.
   const libraryFailed = libraryItems.some((item) => item.status === "failed");
+  const libraryStopped = finishedItems.some((item) => item.savedBeforeStop);
   useEffect(() => {
     if (!started) return;
     const reset = () => {
@@ -772,7 +778,7 @@ export function UploadDialogBody({
     // A caller's dialog stays open while its batch runs. Once the batch has stopped with a failure,
     // Start works again, also when a stopped batch left files it never reached.
     if (caller) {
-      if (libraryFailed && !working) reset();
+      if ((libraryFailed || libraryStopped) && !working) reset();
       return;
     }
     if (libraryWaiting) return;
@@ -784,7 +790,7 @@ export function UploadDialogBody({
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, caller, libraryWaiting, libraryFailed, working, lookupVideos.length]);
+  }, [started, caller, libraryWaiting, libraryFailed, libraryStopped, working, lookupVideos.length]);
 
   const accept = !caller
     ? universalUploadAccept()
@@ -950,27 +956,31 @@ export function UploadDialogBody({
       </div>
       <footer className="upload-dialog-foot">
         <span className="upload-dialog-hint" role="status">
-          {started && caller
-            ? "Uploading. This closes when the upload finishes."
-            : library.busy
-              ? "Starting the upload…"
-              : preparing > 0
-                ? `Preparing ${plural(preparing, "file")}…`
-                : [
-                    `${plural(readyCount, "file")} ready`,
-                    // A video without a title holds the whole start, so the footer says why.
-                    videoTitleMissing.length
-                      ? `${plural(videoTitleMissing.length, "video")} ${videoTitleMissing.length === 1 ? "needs" : "need"} a title`
-                      : "",
-                    otherAttention ? `${otherAttention} needs attention` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+          {library.stopping
+            ? "Checking whether the file was saved."
+            : started && caller
+              ? "Uploading. This closes when the upload finishes."
+              : library.busy
+                ? "Starting the upload…"
+                : preparing > 0
+                  ? `Preparing ${plural(preparing, "file")}…`
+                  : [
+                      `${plural(readyCount, "file")} ready`,
+                      // A video without a title holds the whole start, so the footer says why.
+                      videoTitleMissing.length
+                        ? `${plural(videoTitleMissing.length, "video")} ${videoTitleMissing.length === 1 ? "needs" : "need"} a title`
+                        : "",
+                      otherAttention ? `${otherAttention} needs attention` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
         </span>
         {working ? (
           // A batch that runs while the dialog is open (a file failed its check, or a caller waits)
           // can be stopped here. Files that did not finish, and their details, stay in the dialog.
-          <Button onClick={library.stop}>Stop upload</Button>
+          <Button disabled={library.stopping} onClick={library.stop}>
+            Stop upload
+          </Button>
         ) : (
           <Button onClick={close}>Cancel</Button>
         )}

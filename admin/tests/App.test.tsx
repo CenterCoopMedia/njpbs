@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { keepUploadFile, pruneKeptUploads } from "../src/lib/upload-file-store";
 import { spoken } from "./helpers/announcement";
+import { installTestIndexedDb } from "./helpers/indexed-db";
+import { installTestLockManager } from "./helpers/web-locks";
 
 // App owns the pre-admission auth-state gating (loading, signed-out, email verification,
 // request status, and errors). Past admission it mounts the router, so the signed-in shell — sidebar nav,
@@ -215,6 +218,33 @@ describe("App auth-state routing", () => {
       expect(screen.getByRole("button", { name: "Create account" })).toBeInTheDocument();
     } finally {
       authMocks.state = previous;
+    }
+  });
+
+  it("says on the sign-in page when a sign-out could not delete upload files, until a new try deletes them", async () => {
+    const previous = authMocks.state;
+    authMocks.state = { status: "signed-out" } as unknown as typeof authMocks.state;
+    const storage = installTestIndexedDb();
+    installTestLockManager();
+    try {
+      await pruneKeptUploads("person");
+      await keepUploadFile(new File(["x"], "dock.jpg", { type: "image/jpeg" }), { metadata: null, details: {} });
+      storage.failWith(new Error("Storage is unavailable."));
+      await pruneKeptUploads(null);
+      render(<App />);
+      expect(screen.getByText("Upload files are still on this computer")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await pruneKeptUploads(null);
+      expect(screen.getByText("Upload files are still on this computer")).toBeVisible();
+      storage.failWith(null);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.queryByText("Upload files are still on this computer")).not.toBeInTheDocument());
+      expect(storage.count("boardwalk-uploads-v1", "files")).toBe(0);
+    } finally {
+      authMocks.state = previous;
+      vi.unstubAllGlobals();
+      localStorage.clear();
+      Reflect.deleteProperty(navigator, "locks");
     }
   });
 

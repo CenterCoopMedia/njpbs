@@ -366,6 +366,30 @@ const paths: Record<IconProps["name"], JSX.Element> = {
     </>
   ),
   sort: <path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4" />,
+  "follow-text": (
+    <>
+      <path d="M12 6h9M12 12h9M12 18h9" />
+      <path d="m3 8 5 4-5 4Z" />
+    </>
+  ),
+  "player-large": (
+    <>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <rect x="5" y="7" width="14" height="10" rx="1" />
+    </>
+  ),
+  "player-compact": (
+    <>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <rect x="8" y="7" width="8" height="5" rx="1" />
+    </>
+  ),
+  "player-mini": (
+    <>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <rect x="13" y="12" width="6" height="5" rx="1" />
+    </>
+  ),
   maximize: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   resize: (
     <>

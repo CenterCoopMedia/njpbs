@@ -5,6 +5,7 @@ import { InlineDataFigure } from "../src/components/InlineDataFigure";
 import { EditorReadOnlyBoundary } from "../src/components/EditorReadOnlyBoundary";
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
 import { outlineSummary } from "../src/lib/content-outline";
+import type { DatasetApi } from "../src/lib/datasets";
 import type { AdminBlock } from "../src/lib/block-factory";
 import type { DatasetPublicProjection } from "../../packages/content-core/src/data-figure";
 
@@ -109,4 +110,29 @@ it("keeps keyboard focus on a read-only figure's retry while the dataset reloads
   // The load succeeds: focus lands on the figure.
   await waitFor(() => expect(screen.getByRole("region", { name: "Data figure" })).toHaveFocus());
   expect(figure).toHaveBeenCalledTimes(3);
+});
+
+const latest = { mode: "latestApproved" };
+it.each([
+  ["a new figure starts with the latest approved release", { datasetId: "", version: latest }, latest],
+  ["an empty figure saved with the old default does too", { datasetId: "", version: { mode: "pinned", releaseId: "" } }, latest],
+  ["a figure that follows the latest release still does", { datasetId: "other-dataset", version: latest }, latest],
+  ["a figure that keeps one release still does", { datasetId: "other-dataset", version: { mode: "pinned", releaseId: "other-1" } }, { mode: "pinned", releaseId: "wage-2026" }],
+])("%s after a dataset is chosen", async (_name, saved, expected) => {
+  const other = { ...structuredClone(projection), datasetId: "other-dataset", releaseId: "other-1" };
+  figure.mockImplementation(async ({ id: wanted }: { id: string }) => structuredClone(wanted === id ? projection : other));
+  const list = vi.fn().mockResolvedValue({ datasets: [{ id, title, state: "approved", ownerName: "Example", approvedReleaseId: "wage-2026" }], nextCursor: null });
+  const api = { figure, list } as unknown as DatasetApi;
+  const onChange = vi.fn();
+  const view = (data: AdminBlock["data"]) => <InlineDataFigure api={api} block={{ ...block, data }} onChange={onChange} />;
+  const rendered = render(view({ ...saved, display: "compact" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^(Choose|Change|Replace).*dataset$/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Review values" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Use this approved dataset" }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ datasetId: id, version: expected, display: "compact" }, true);
+  // The values just reviewed are shown at once, without a second request.
+  const requests = figure.mock.calls.length;
+  rendered.rerender(view(onChange.mock.lastCall?.[0]));
+  expect(screen.getByRole("radio", { name: expected.mode === "pinned" ? "Keep this reporting release" : "Use the latest approved release" })).toBeChecked();
+  expect(figure).toHaveBeenCalledTimes(requests);
 });

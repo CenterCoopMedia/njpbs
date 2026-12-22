@@ -75,10 +75,12 @@ export async function servePluginFile(
   const nonce = url.searchParams.get("nonce") ?? "";
   // A screen without a nonce can never connect, so it is not served as a page.
   if (html && !/^[A-Za-z0-9_-]{22,64}$/.test(nonce)) return refuse(404, "This plugin file is not available.");
+  // Workers' fetch refuses to run as a method of another object ("Illegal invocation").
+  const { fetchOrigin } = options;
   let upstream: Response;
   let page: string | null = null;
   try {
-    upstream = await options.fetchOrigin(`${options.functionsOrigin}/${PLUGIN_FILE_FUNCTION}`, {
+    upstream = await fetchOrigin(`${options.functionsOrigin}/${PLUGIN_FILE_FUNCTION}`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-njpbs-cms-edge": options.edgeSecret },
       body: JSON.stringify(file),

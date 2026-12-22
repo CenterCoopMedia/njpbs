@@ -80,6 +80,10 @@ export const ICON_NAMES = [
   "columns",
   "sort",
   "maximize",
+  "follow-text",
+  "player-large",
+  "player-compact",
+  "player-mini",
   "resize",
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];

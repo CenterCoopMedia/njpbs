@@ -3,6 +3,7 @@
 // the arrow keys; Home puts it back in the corner. Layout rules are in lib/video-viewer-layout.ts.
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useRef } from "react";
+import { useControlPresentation } from "../../context/ControlPresentationContext";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { Button } from "../ui/Primitives";
 import {
@@ -24,6 +25,7 @@ export function VideoViewerLayoutControls({
   onPlayerChange: (size: VideoPlayerSize) => void;
   onWideColumnChange: (column: VideoWideColumn) => void;
 }) {
+  const iconOnly = useControlPresentation() === "icons";
   return (
     <div className="video-viewer-layout-controls" role="group" aria-label="Viewer layout">
       <span className="video-viewer-layout-label" aria-hidden="true">
@@ -31,12 +33,13 @@ export function VideoViewerLayoutControls({
       </span>
       <SegmentedControl<VideoPlayerSize>
         label="Player size"
+        iconOnly={iconOnly}
         value={player}
         onChange={onPlayerChange}
         options={[
-          { value: "large", label: "Large" },
-          { value: "compact", label: "Compact" },
-          { value: "mini", label: "Mini" },
+          { value: "large", label: "Large", icon: "player-large" },
+          { value: "compact", label: "Compact", icon: "player-compact" },
+          { value: "mini", label: "Mini", icon: "player-mini" },
         ]}
       />
       <span className="video-viewer-layout-label" aria-hidden="true">
@@ -44,11 +47,12 @@ export function VideoViewerLayoutControls({
       </span>
       <SegmentedControl<VideoWideColumn>
         label="Wide column"
+        iconOnly={iconOnly}
         value={wideColumn}
         onChange={onWideColumnChange}
         options={[
-          { value: "video", label: "Video & details" },
-          { value: "transcript", label: "Transcript" },
+          { value: "video", label: "Video & details", icon: "panel-right" },
+          { value: "transcript", label: "Transcript", icon: "panel-left" },
         ]}
       />
     </div>

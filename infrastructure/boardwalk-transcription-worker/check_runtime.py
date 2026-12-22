@@ -33,11 +33,12 @@ class EmptyInput(io.StringIO):
 
 
 def check_startup(args):
-    original = worker.BROKER, sys.argv, sys.stdin
+    original = worker.BROKER, worker.INPUT_HOST, sys.argv, sys.stdin
     try:
         # Exercise the actual startup before its credential boundary. This
         # reserved origin and empty stdin cannot authenticate or claim work.
         worker.BROKER = 'https://broker.invalid/'
+        worker.INPUT_HOST = 'input.invalid'
         for digest, expected in [('0' * 64, 'cache-refused'), (args.alignment_cache_sha256, 'credential-boundary')]:
             with tempfile.TemporaryDirectory(prefix='transcription-runtime-') as directory:
                 sys.argv = ['worker.py', '--token-stdin', '--work-dir', directory,
@@ -55,7 +56,7 @@ def check_startup(args):
                 else:
                     raise AssertionError('Startup crossed the empty credential boundary')
     finally:
-        worker.BROKER, sys.argv, sys.stdin = original
+        worker.BROKER, worker.INPUT_HOST, sys.argv, sys.stdin = original
 
 
 class LocalLease:
