@@ -177,7 +177,7 @@ describe("caption edits", () => {
     const file = (captions, format) =>
       clips.clipTranscriptExport(edit(captions, [passage]), job, clip, { id: "asset-1", name: "Clip" }, format).body;
     const vtt = file([{ index: 0, cue: 0, position: "top-left" }], "vtt");
-    expect(vtt.match(/-->/g)).toHaveLength(2);
+    expect(vtt.split(" --> ")).toHaveLength(3);
     expect(vtt).toContain("line:10% position:10% align:start\n<v Pat Host>First</v>");
     expect(() => file([{ index: 0, cue: 0, position: "top-left" }], "srt")).toThrow("SRT cannot keep a position");
     expect(file([{ index: 0, cue: 1, sound: true }], "srt")).toContain("[second]");
