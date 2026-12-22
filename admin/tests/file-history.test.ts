@@ -42,4 +42,12 @@ describe("video file history", () => {
     expect(older).toBe(true);
     expect(periods).toHaveLength(20);
   });
+
+  it("keeps the file in use when a full list has only copies and requests", () => {
+    const history = Array.from({ length: 20 }, (_, index) =>
+      entry(index % 2 ? "replace.request" : "replace", "2026-12-03T12:00:00Z", "now.mp4", { scope: "viewing_copy" }));
+    const { periods } = read(history);
+    expect(periods).toHaveLength(11);
+    expect(periods.at(-1)).toMatchObject({ kind: "file", name: "now.mp4", sizeBytes: 3000, from: null, to: null, by: null });
+  });
 });

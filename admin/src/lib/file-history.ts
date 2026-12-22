@@ -50,15 +50,17 @@ export function videoFilePeriods(
     nextCopy = change;
     if (!copy) next = change;
   }
-  if (!older) {
+  // The oldest listed file has no row when its own start is not in the list. A video whose listed
+  // changes never touched the file still shows the file in use.
+  if (!older || !next) {
     periods.push({
       key: "first",
       kind: "file",
       name: next ? null : status.asset.originalName,
       sizeBytes: next ? (next.previousSizeBytes ?? null) : status.asset.sizeBytes,
-      from: asset.createdAt,
+      from: older ? null : asset.createdAt,
       to: next?.at ?? null,
-      by: asset.uploadedBy?.name ?? null,
+      by: older ? null : (asset.uploadedBy?.name ?? null),
       restored: false,
     });
   }
