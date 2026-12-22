@@ -406,25 +406,29 @@
   }
 }
 
-/* Publishing controls get their own row so a long saved-state message cannot erase the title. */
+/* Publishing controls get their own row so a long saved-state message cannot erase the title.
+   The rows are there while the document loads, so its title, status and actions move nothing. */
 @media (min-width: 721px) {
-  .workspace-header-studio:has(.lifecycle-actions-buttons-header) {
+  .workspace-header-studio {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     padding-block: var(--space-3);
   }
-  .workspace-header-studio:has(.lifecycle-actions-buttons-header) .workspace-tools {
+  .workspace-header-studio .workspace-heading {
+    min-height: 1.75rem;
+  }
+  .workspace-header-studio .workspace-tools {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     width: 100%;
     align-items: start;
   }
-  .workspace-header-studio:has(.lifecycle-actions-buttons-header) .workspace-actions {
+  .workspace-header-studio .workspace-actions {
     flex-wrap: wrap;
     gap: var(--space-3);
   }
-  .workspace-header-studio:has(.lifecycle-actions-buttons-header) .workspace-actions > * + * {
+  .workspace-header-studio .workspace-actions > * + * {
     margin-inline-start: 0;
   }
   .workspace-header-studio .record-form-actions {
@@ -457,11 +461,16 @@
 }
 
 .workspace-feedback {
+  position: sticky;
+  z-index: 2;
+  /* The page scrolls under the chrome here. In an editor the document pane scrolls instead. */
+  top: var(--editor-chrome-height, 0px);
   display: grid;
   min-width: 0;
   gap: var(--space-2);
+  /* The band spans the page. Its text keeps the page margin. */
+  margin: calc(-1 * var(--page-margin)) calc(-1 * var(--page-margin)) var(--group-gap);
   padding: var(--space-3) var(--page-margin);
-  border-bottom: 1px solid var(--color-border);
 }
 
 .workspace-feedback .lifecycle-version-state {
@@ -1499,7 +1508,17 @@
   display: none;
 }
 .app-shell[data-editor-kind] .workspace-feedback {
-  padding: 0 20px;
+  top: 0;
+  margin: 0 0 var(--group-gap);
+  padding: 0;
+}
+/* The pane's own padding holds the stuck notice below the toolbar. This covers that strip. */
+.app-shell[data-editor-kind] .workspace-feedback::before {
+  position: absolute;
+  inset: auto 0 100%;
+  height: var(--cms-space-12);
+  background: var(--color-canvas);
+  content: "";
 }
 .app-shell[data-editor-kind] .workspace-body {
   display: grid;

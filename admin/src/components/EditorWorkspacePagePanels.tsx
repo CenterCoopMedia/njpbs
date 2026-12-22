@@ -466,7 +466,6 @@ export function EditorWorkspacePagePanels({
             onChanged={reloadPage}
             onReload={reloadPage}
             scheduledPublishFailure={content.scheduledPublishFailure}
-            scheduledAt={content.publishAt}
             status={content.pageStatus}
             workspaceActions={workspaceActionsAvailable}
             onReveal={() => revealBentoPanel("lifecycle")}

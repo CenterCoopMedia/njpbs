@@ -2698,7 +2698,6 @@ function EditorWorkspaceContent({
               : undefined
           }
           scheduledPublishFailure={recordScheduledPublishFailure}
-          scheduledAt={typeof initial?.publishAt === "string" ? initial.publishAt : undefined}
           status={typeof recordStatus === "string" ? recordStatus : undefined}
           workspaceActions={workspaceActionsAvailable}
         />
@@ -3101,6 +3100,7 @@ function EditorWorkspaceContent({
                   changingLifecycle,
                   noun: recordSurface.record === "post" ? "post" : "record",
                   viewOnly: recordViewOnly,
+                  publishAt: initial?.publishAt,
                 }) ?? undefined)
           }
           saveLabel="Save draft"
@@ -3461,6 +3461,7 @@ function EditorWorkspaceContent({
             changingLifecycle,
             noun: "page",
             viewOnly: pageViewOnly,
+            publishAt: content.publishAt,
           }) ?? undefined),
     };
     const metadataEditor: PageMetadataEditorControls = {
@@ -3542,6 +3543,7 @@ function EditorWorkspaceContent({
           changingLifecycle,
           noun: "page",
           viewOnly: pageViewOnly,
+          publishAt: content.publishAt,
         }) ?? undefined,
     };
 

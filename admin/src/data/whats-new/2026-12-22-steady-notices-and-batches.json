@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Notices and your latest batch no longer move the page",
+  "body": "The media library loads without a late jump: Latest batch and Latest video batch are now in the More actions menu above the results. In the editors, notices open inside the page area, so the toolbar keeps its size. A scheduled post shows one notice, with its publication time in New York time.",
+  "prs": []
+}

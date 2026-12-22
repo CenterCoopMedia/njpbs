@@ -95,7 +95,9 @@ function HarnessContent({ records = [first, second], mediaSource = source, userI
     source: mediaSource, userId, records, favorites: { retryDisabled: false, reconcile: () => undefined }, getIdToken, disabled: false, onRefresh, onTagsSaved,
     returnFocus: () => restoreMediaFocus(grid.current, () => document.getElementById("video-search")?.focus()),
   });
+  const latest = bulk.latestBatchItem;
   return <><input id="video-search" aria-label="Search" />{bulk.notice}
+    {latest ? <button type="button" disabled={Boolean(latest.disabledReason)} onClick={latest.onSelect}>{latest.label}</button> : null}
     <MediaGrid handleRef={grid} items={records} label="Videos" onOpen={() => undefined} onSelectionChange={bulk.changeSelection} rules={bulk.rules} selection={bulk.selection}
       renderItem={(asset, context) => <MediaTile asset={asset} canDelete={false} favorite={false} onAction={() => undefined} onOpen={() => undefined}
         onSelectChange={context.onSelectChange} selected={context.selected} selectionMode={context.selectionMode} surface="video" tabbable={context.tabbable} thumbnail={null} />} />
