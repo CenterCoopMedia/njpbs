@@ -3,6 +3,9 @@ import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { AsyncActionButton, Button, InlineMessage, Select } from "../ui/Primitives";
 import {
+  COLLECTION_PERMISSIONS as PERMISSIONS,
+  UNNAMED_STAFF as UNNAMED,
+  collectionPermissionLabel,
   isCollectionConflict,
   mutateMediaCollection,
   readMediaCollectionSharing,
@@ -13,13 +16,6 @@ import {
 } from "../../lib/media-collections";
 import { NO_STAFF_CHOICE, StaffPicker } from "./StaffPicker";
 import "./ShareCollectionDialog.css";
-
-const PERMISSIONS: { value: MediaCollectionPermission; label: string; result: string }[] = [
-  { value: "view", label: "Can view", result: "can view" },
-  { value: "organize", label: "Can organize", result: "can view and organize" },
-  { value: "manage_sharing", label: "Can organize and share", result: "can organize and share" },
-];
-const UNNAMED = "Staff member without a name";
 
 function failureMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -79,6 +75,16 @@ export function ShareCollectionDialog({
     // The page shows a new dialog for each collection and account.
   }, []);
 
+  /** The most access counts, so access from above can be more than the access given here. */
+  function savedMessage(uid: string, name: string, next: MediaCollectionPermission | null) {
+    const above = sharing?.inherited.find((grant) => grant.uid === uid);
+    const rank = (value?: MediaCollectionPermission | null) => PERMISSIONS.findIndex((item) => item.value === value);
+    if (above && rank(above.permission) > rank(next)) {
+      return `Saved. ${name} still ${PERMISSIONS[rank(above.permission)].result}, from ${above.from?.name ?? "a collection above this one"}.`;
+    }
+    return next ? `Saved. ${name} ${PERMISSIONS[rank(next)].result}.` : `Saved. ${name} no longer has access.`;
+  }
+
   async function save(uid: string, name: string, next: MediaCollectionPermission | null) {
     if (!sharing || saving) return;
     const key = JSON.stringify([sharing.version, uid, next]);
@@ -105,11 +111,7 @@ export function ShareCollectionDialog({
       if (!mounted.current) return;
       operation.current = undefined;
       setSharing({ ...sharing, version: result.collection.version, sharing: result.sharing ?? [] });
-      setStatus(
-        next
-          ? `Saved. ${name} ${PERMISSIONS.find(({ value }) => value === next)?.result}.`
-          : `Saved. ${name} no longer has access.`,
-      );
+      setStatus(savedMessage(uid, name, next));
       // The next person starts at the least access, whatever the last one was given.
       if (person.uid === uid) {
         setPerson(NO_STAFF_CHOICE);
@@ -154,7 +156,6 @@ export function ShareCollectionDialog({
 
   function grantRow(grant: MediaCollectionGrant) {
     const name = grant.name ?? UNNAMED;
-    const label = PERMISSIONS.find(({ value }) => value === grant.permission)?.label;
     const fixed = !isOwner && grant.permission === "manage_sharing";
     return (
       <li key={grant.uid}>
@@ -163,7 +164,7 @@ export function ShareCollectionDialog({
           {grant.active ? null : <small>This account is not active.</small>}
         </span>
         {fixed ? (
-          <span className="is-fixed">{label}</span>
+          <span className="is-fixed">{collectionPermissionLabel(grant.permission)}</span>
         ) : (
           <>
             <Select
@@ -200,7 +201,7 @@ export function ShareCollectionDialog({
       closeDisabled={Boolean(saving)}
       closeLabel="Done"
       title={`Share ${collection.name}`}
-      description="Sharing a collection does not change who can open its files. People see only the files that their account can open."
+      description="The people here can also open every collection inside this one. Sharing does not change who can open the files: people see only the files that their account can open."
       footerNote={<span role="status">{saving ? "Saving" : status}</span>}
     >
       {loadError ? (
@@ -264,6 +265,29 @@ export function ShareCollectionDialog({
               {sharing.sharing.map(grantRow)}
             </ul>
           </div>
+          {sharing.inherited.length ? (
+            <div className="share-collection-people">
+              <h3>Access from collections above</h3>
+              <p>To change this access, open Share on the collection that gives it.</p>
+              <ul>
+                {sharing.inherited.map((grant) => (
+                  <li key={grant.uid}>
+                    <span>
+                      <strong>
+                        {grant.name ?? UNNAMED}
+                        {grant.uid === userId ? " (you)" : ""}
+                      </strong>
+                      {grant.active ? null : <small>This account is not active.</small>}
+                    </span>
+                    <span className="is-fixed">
+                      {collectionPermissionLabel(grant.permission)}, from{" "}
+                      {grant.from?.name ?? "a collection that you cannot open"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       ) : loadError ? null : (
         <LoadingIndicator label="Loading people with access" />

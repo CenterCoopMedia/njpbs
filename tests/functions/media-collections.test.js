@@ -1436,6 +1436,7 @@ describe("media collection service", () => {
             { uid: "staff-2", permission: "manage_sharing", name: "Jordan Avery", active: true },
             { uid: "voiceover-collector", permission: "view", name: "Riley Chen", active: false },
           ],
+          inherited: [],
           staff: [{ uid: "staff-2", name: "Jordan Avery" }],
         });
       }
@@ -1567,11 +1568,11 @@ describe("media collection service", () => {
       expect((await change("restore", child.id)).statusCode).toBe(200);
     });
 
-    it("keeps each tree with one owner and hides the parents a delegate cannot open", async () => {
+    it("keeps each tree with one owner and hides the parents until a grant opens them", async () => {
       const mine = { scope: "private" };
       const parent = await made("Private parent", undefined, mine);
       const child = await made("Private child", parent.id, mine);
-      const hidden = await made("Hidden child", parent.id, mine);
+      const sibling = await made("Sibling", parent.id, mine);
       const shared = await made("Shared");
       const delegate = actor("staff-2");
       expect((await make("Intruder", parent.id, { ...mine, by: delegate })).statusCode).toBe(404);
@@ -1591,37 +1592,146 @@ describe("media collection service", () => {
       expect((await make("Intruder", parent.id, { ...mine, by: delegate })).body.code)
         .toBe("media_collection_parent_mismatch");
       const visible = await page(parent.id, mine, delegate);
-      expect(visible.collections.map(({ id }) => id)).toEqual([child.id]);
-      expect(JSON.stringify(visible)).not.toContain(hidden.id);
+      expect(visible.collections.map(({ id }) => id).sort()).toEqual([child.id, sibling.id].sort());
+      const inside = await listItems({ collectionId: child.id }, delegate);
+      expect(inside.body.path).toEqual([{ id: parent.id, name: "Private parent" }]);
+      expect(inside.body.collection.parentId).toBe(parent.id);
 
-      for (const name of ["Hidden child", "Unused name"]) {
+      for (const name of ["Sibling", "Unused name"]) {
         const refused = await change("update", child.id, { name }, delegate);
         expect([refused.statusCode, refused.body.code]).toEqual([403, "media_collection_owner_only"]);
       }
       expect((await change("update", child.id, { description: "Shared notes" }, delegate)).statusCode).toBe(200);
     });
 
-    it("reads past hidden collections without naming one in a cursor", async () => {
+    describe("access from the collections above", () => {
       const mine = { scope: "private" };
-      const parent = await made("Private parent", undefined, mine);
-      const visible = [];
-      for (const name of ["Shared 1", "Shared 2"]) visible.push(await made(name, parent.id, mine));
-      for (const collection of [parent, ...visible]) {
-        expect((await setSharing(collection, "staff-2", "view")).statusCode).toBe(200);
-      }
-      const template = await stored((await made("Template", parent.id, mine)).id);
-      const batch = db.batch();
-      for (let index = 0; index < 101; index += 1) {
-        batch.set(db.doc(`mediaCollections/${collectionDocumentId("staff-1", `hidden-${index}`)}`),
-          { ...template, name: `Hidden ${index}` });
-      }
-      await batch.commit();
-      const first = await page(parent.id, { ...mine, limit: 1 }, actor("staff-2"));
-      expect(first.collections.map(({ id }) => id)).toEqual([visible[1].id]);
-      expect(JSON.parse(Buffer.from(first.nextCursor, "base64url").toString("utf8")).id).toBe(visible[1].id);
-      const second = await page(parent.id, { ...mine, limit: 1, cursor: first.nextCursor }, actor("staff-2"));
-      expect(second.collections.map(({ id }) => id)).toEqual([visible[0].id]);
-      expect(second.nextCursor).toBeNull();
+      const reader = actor("staff-2");
+      const other = actor("voiceover-collector");
+      const ref = { backend: "r2", id: "asset-1" };
+      const share = async (id, uid, permission, by) => {
+        const result = await change("set_sharing", id, { uid, permission }, by);
+        expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
+        return result.body;
+      };
+      const access = async (id, by) => {
+        const result = await listItems({ collectionId: id }, by);
+        return result.statusCode === 200 ? result.body.collection.access : result.statusCode;
+      };
+      const staff = async (id, by) => (await listItems({ collectionId: id, staff: true }, by)).body;
+
+      it("gives a right on a collection to everything inside, and takes it back at every level", async () => {
+        const top = await made("Top", undefined, mine);
+        const middle = await made("Middle", top.id, mine);
+        const leaf = await made("Leaf", middle.id, mine);
+        const all = [top, middle, leaf];
+        const levels = (by) => Promise.all(all.map(({ id }) => access(id, by)));
+        const add = (by) => setItems({ collectionId: leaf.id, requestId: randomUUID(), baseMembershipVersion: 1,
+          present: true, refs: [ref] }, by);
+        expect(await levels(reader)).toEqual([404, 404, 404]);
+        expect((await add(reader)).statusCode).toBe(404);
+
+        await share(top.id, "staff-2", "view");
+        expect(await levels(reader)).toEqual(["view", "view", "view"]);
+        expect((await add(reader)).statusCode).toBe(403);
+        expect((await change("update", leaf.id, { description: "No" }, reader)).statusCode).toBe(403);
+        expect((await listItems({ collectionId: leaf.id, staff: true }, reader)).statusCode).toBe(403);
+
+        // The most access counts, wherever it was given.
+        await share(middle.id, "staff-2", "organize");
+        expect(await levels(reader)).toEqual(["view", "organize", "organize"]);
+        await share(leaf.id, "staff-2", "view");
+        expect(await access(leaf.id, reader)).toBe("organize");
+        expect((await add(reader)).statusCode).toBe(200);
+
+        const pins = { scope: "private", lifecycle: "active", pinnedIds: [middle.id] };
+        expect((await list(pins, reader)).body.pinnedCollections)
+          .toEqual([expect.objectContaining({ id: middle.id, access: "organize", shared: true })]);
+        const listed = await list({ scope: "shared", lifecycle: "active" }, reader);
+        expect(Object.fromEntries(listed.body.collections.map((item) => [item.id, item.access])))
+          .toEqual({ [top.id]: "view", [middle.id]: "organize", [leaf.id]: "organize" });
+
+        await share(middle.id, "staff-2", null);
+        await share(leaf.id, "staff-2", null);
+        expect(await levels(reader)).toEqual(["view", "view", "view"]);
+        await share(top.id, "staff-2", null);
+        expect(await levels(reader)).toEqual([404, 404, 404]);
+        expect((await list(pins, reader)).body.pinnedCollections).toEqual([]);
+      });
+
+      it("keeps each file's own access rules below a shared collection", async () => {
+        const top = await made("Top", undefined, mine);
+        const leaf = await made("Leaf", top.id, mine);
+        expect((await setItems({ collectionId: leaf.id, requestId: randomUUID(), baseMembershipVersion: 1,
+          present: true, refs: [ref] })).statusCode).toBe(200);
+        await share(top.id, "staff-2", "view");
+        expect((await listItems({ collectionId: leaf.id }, reader)).body.items).toHaveLength(1);
+        const restricted = await listItems({ collectionId: leaf.id }, actor("staff-2", true, [{ role: "staff" }]));
+        expect(restricted.body).toMatchObject({ items: [], withheld: true });
+        expect(JSON.stringify(restricted.body)).not.toContain(ref.id);
+      });
+
+      it("says where access comes from, and hides a place that the person cannot open", async () => {
+        const top = await made("Top secret", undefined, mine);
+        const leaf = await made("Leaf", top.id, mine);
+        await share(top.id, "staff-2", "organize");
+        await share(leaf.id, "voiceover-collector", "manage_sharing");
+        const entry = { uid: "staff-2", permission: "organize", active: true };
+        expect((await staff(leaf.id)).inherited)
+          .toEqual([expect.objectContaining({ ...entry, from: { id: top.id, name: "Top secret" } })]);
+        const hidden = await staff(leaf.id, other);
+        expect(hidden.inherited).toEqual([expect.objectContaining({ ...entry, from: null })]);
+        expect(JSON.stringify(hidden)).not.toContain("Top secret");
+
+        await share(top.id, "voiceover-collector", "view");
+        expect((await staff(leaf.id, other)).inherited).toEqual(expect.arrayContaining([
+          expect.objectContaining({ uid: "staff-2", from: { id: top.id, name: "Top secret" } }),
+        ]));
+      });
+
+      it("refuses a move that changes access until the request names the exact change", async () => {
+        const [from, to] = [await made("From", undefined, mine), await made("To", undefined, mine)];
+        const leaf = await made("Leaf", from.id, mine);
+        const deep = await made("Deep", leaf.id, mine);
+        await share(from.id, "staff-2", "organize");
+        await share(from.id, "voiceover-collector-2", "view");
+        await share(to.id, "voiceover-collector-2", "view");
+        await share(to.id, "voiceover-collector", "view");
+
+        const refused = await move(leaf.id, to.id);
+        expect([refused.statusCode, refused.body.code]).toEqual([409, "media_collection_access_change"]);
+        expect(refused.body.access.changes.map(({ uid, before, after }) => [uid, before, after])).toEqual([
+          ["staff-2", "organize", null], ["voiceover-collector", null, "view"],
+        ]);
+        expect((await stored(leaf.id)).parentId).toBe(from.id);
+
+        // A colleague changes the access after the person read the list.
+        const { key: accessKey } = refused.body.access;
+        await share(to.id, "voiceover-collector", "organize");
+        const stale = await change("move", leaf.id, { parentId: to.id, accessKey });
+        expect([stale.statusCode, stale.body.code]).toEqual([409, "media_collection_access_change"]);
+        expect(await access(leaf.id, other)).toBe(404);
+
+        const moved = await change("move", leaf.id, { parentId: to.id, accessKey: stale.body.access.key });
+        expect(moved.statusCode, JSON.stringify(moved.body)).toBe(200);
+        for (const { id } of [leaf, deep]) {
+          expect([await access(id, reader), await access(id, other)]).toEqual([404, "organize"]);
+        }
+        const audits = (await db.collection("admin_logs").where("action", "==", "media_collection_move").get()).docs;
+        expect(audits.map((doc) => doc.data().after.access)).toContainEqual([
+          { uid: "staff-2", before: "organize", after: null },
+          { uid: "voiceover-collector", before: null, after: "organize" },
+        ]);
+      });
+
+      it("moves without a question when nobody's access changes", async () => {
+        const [from, to] = [await made("From", undefined, mine), await made("To", undefined, mine)];
+        const leaf = await made("Leaf", from.id, mine);
+        await share(from.id, "staff-2", "view");
+        await share(leaf.id, "staff-2", "organize");
+        expect((await move(leaf.id, to.id)).statusCode).toBe(200);
+        expect(await access(leaf.id, reader)).toBe("organize");
+      });
     });
 
     it("pages the top level and one parent without repeats and lists all without a parent filter", async () => {

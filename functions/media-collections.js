@@ -25,12 +25,15 @@ const {
   MAX_COLLECTION_ITEM_SCAN,
   MAX_COLLECTION_SHARES,
   MediaCollectionValidationError,
+  accessChangeKey,
+  accessChanges,
   canonicalCollectionItemRef,
   collectionDocumentId,
   collectionItemDocumentId,
   collectionPermission,
   collectionRequestDocumentId,
   encodeCursor,
+  grantedPermission,
   parseCollectionItemRef,
   parseListCollectionItemsRequest,
   parseListCollectionsRequest,
@@ -167,9 +170,12 @@ function currentSummary(actor, collectionId, collection) {
     cover: null,
     canEdit: access !== "view",
     access,
-    ...(collection.sharing.length > 0 ? { shared: true } : {}),
-    // A grant covers one collection, so a delegate does not learn where it sits.
-    ...(collection.parentId && collection.ownerUid !== undefined && collection.ownerUid !== actor.uid
+    ...(collection.sharing.length + collection.inherited.length > 0 ? { shared: true } : {}),
+    // A delegate learns where the collection sits only when a grant above it opens that place.
+    ...(collection.parentId &&
+    collection.ownerUid !== undefined &&
+    collection.ownerUid !== actor.uid &&
+    !grantedPermission(collection.inherited, actor.uid)
       ? {}
       : { parentId: collection.parentId }),
     createdAt: timestampIso(collection.createdAt),
@@ -185,6 +191,29 @@ async function presentSharing(firestore, collection) {
     collection.sharing.map((grant) => grant.uid),
   );
   return collection.sharing.map(({ uid, permission }) => ({ uid, permission, ...accounts.get(uid) }));
+}
+
+/** The access that comes from collections above. A person who cannot open that place does not get its name. */
+async function presentInherited(firestore, actor, collection) {
+  const { inherited } = collection;
+  const accounts = await readStaffAccounts(
+    firestore,
+    inherited.map((grant) => grant.uid),
+  );
+  const isOwner = collection.ownerUid === actor.uid;
+  return [...accounts].map(([uid, account]) => {
+    const permission = grantedPermission(inherited, uid);
+    const index = inherited.findIndex((grant) => grant.uid === uid && grant.permission === permission);
+    const { from } = inherited[index];
+    // Grants are nearest first, so one from this place or above it opens this place.
+    const above = inherited.slice(inherited.findIndex((grant) => grant.from.id === from.id));
+    return {
+      uid,
+      permission,
+      ...account,
+      from: isOwner || grantedPermission(above, actor.uid) ? from : null,
+    };
+  });
 }
 
 function conflict(actor, collectionId, collection, revision) {
@@ -204,7 +233,29 @@ function storedCollectionOrThrow(snapshot) {
 
 async function readAuthorizedCollection(firestore, actor, collectionId, required, read = (ref) => ref.get()) {
   const snapshot = await read(collectionReference(firestore, collectionId));
-  return assertCollectionAccess(actor, storedCollectionOrThrow(snapshot), required);
+  return assertCollectionAccess(actor, await withInheritedAccess(firestore, snapshot, read), required);
+}
+
+function chainGrants(chain) {
+  return chain.flatMap(({ id, collection }) =>
+    collection.sharing.map((grant) => ({ ...grant, from: { id, name: collection.name } })),
+  );
+}
+
+/** The stored collection with the grants on every collection above it, which apply to it too. */
+async function withInheritedAccess(firestore, snapshot, read = (ref) => ref.get()) {
+  const collection = storedCollectionOrThrow(snapshot);
+  if (!collection?.parentId || collection.scope === "all_staff") return collection;
+  return { ...collection, inherited: chainGrants(await readCollectionChain(firestore, collection.parentId, read)) };
+}
+
+/** Collections on one page share parents, so each parent is read once. */
+function readOnce() {
+  const reads = new Map();
+  return (ref) => {
+    if (!reads.has(ref.id)) reads.set(ref.id, ref.get());
+    return reads.get(ref.id);
+  };
 }
 
 /** Read a collection and each one above it, nearest first. An unknown first id returns an empty list. */
@@ -218,7 +269,10 @@ async function readCollectionChain(firestore, collectionId, read = (ref) => ref.
     }
     chain.push({ id, collection });
   }
-  return chain;
+  return chain.map(({ id, collection }, index) => ({
+    id,
+    collection: { ...collection, inherited: chainGrants(chain.slice(index + 1)) },
+  }));
 }
 
 /** The breadcrumb, top level first. It stops below the first collection the actor cannot open. */
@@ -320,15 +374,9 @@ async function readCollectionPage(firestore, actor, request, documentIdField, ti
     if (request.scope === "private") query = query.where("ownerUid", "==", actor.uid);
   }
   query = query.orderBy("updatedAt", "desc").orderBy(documentIdField, "desc");
-  // A query cannot match the missing parentId of an older record, and a delegate may
-  // not see every collection inside a parent. Both filter after the read, and the
-  // cursor names the last returned record so it never describes a hidden one.
-  const matches = (document) => {
-    if (parentId === undefined) return true;
-    const collection = storedCollectionOrThrow(document);
-    return parentId ? Boolean(collectionPermission(actor.uid, collection)) : !collection.parentId;
-  };
-  const batchSize = parentId === undefined ? request.limit + 1 : MAX_COLLECTION_ITEM_SCAN;
+  // A query cannot match the missing parentId of an older record, so the top level filters after the read.
+  const matches = (document) => parentId !== null || !storedCollectionOrThrow(document).parentId;
+  const batchSize = parentId === null ? MAX_COLLECTION_ITEM_SCAN : request.limit + 1;
   const found = [];
   let next = request.cursor
     ? query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id)
@@ -358,18 +406,20 @@ async function readCollectionPage(firestore, actor, request, documentIdField, ti
   };
 }
 
-async function readPinnedCollections(firestore, actor, request, documents) {
+async function readPinnedCollections(firestore, actor, request, documents, read) {
   const listed = new Set(documents.map((document) => document.id));
   const snapshots = await readSnapshots(
     firestore,
     request.pinnedIds.filter((id) => !listed.has(id)).map((id) => collectionReference(firestore, id)),
   );
-  return snapshots.flatMap((document) => {
-    const collection = document.exists ? storedCollection(document.data()) : null;
-    return collectionPermission(actor.uid, collection) && collection.lifecycle === request.lifecycle
-      ? [{ document, collection }]
-      : [];
-  });
+  const pinned = await Promise.all(
+    snapshots
+      .filter((document) => document.exists && storedCollection(document.data()))
+      .map(async (document) => ({ document, collection: await withInheritedAccess(firestore, document, read) })),
+  );
+  return pinned.filter(
+    ({ collection }) => collectionPermission(actor.uid, collection) && collection.lifecycle === request.lifecycle,
+  );
 }
 
 async function readCollectionItemCandidates(firestore, actor, collectionRef, request, documentIdField, timestampFn) {
@@ -767,6 +817,33 @@ async function sharingUpdates(transaction, firestore, actor, request, collection
   return { sharing };
 }
 
+/** What a move does to the access of each person, from the grants above the old place and the new one. */
+async function moveAccessChanges(transaction, firestore, collection, updates) {
+  if (collection.scope !== "private" || !("parentId" in updates)) return [];
+  const above = await readCollectionChain(firestore, updates.parentId, (ref) => transaction.get(ref));
+  return accessChanges(
+    [...collection.sharing, ...collection.inherited],
+    [...collection.sharing, ...chainGrants(above)],
+  );
+}
+
+/** Refuse a move that gives or takes access until the request names exactly those changes. */
+async function assertAccessChangeAccepted(firestore, request, changes) {
+  if (changes.length === 0) return;
+  const key = accessChangeKey(changes);
+  if (request.accessKey === key) return;
+  const accounts = await readStaffAccounts(
+    firestore,
+    changes.map(({ uid }) => uid),
+  );
+  throw new MediaCollectionRejection(
+    409,
+    "This move changes who can open the collection. Reload the page, then move it again to see the changes",
+    "media_collection_access_change",
+    { access: { key, changes: changes.map((change) => ({ ...change, ...accounts.get(change.uid) })) } },
+  );
+}
+
 async function assertCoverMembership(transaction, collectionRef, request) {
   if (request.action !== "update" || !request.coverRef) return;
   const snapshot = await transaction.get(itemReference(collectionRef, request.coverRef));
@@ -797,6 +874,8 @@ async function updateCollectionMutation({
       ? await sharingUpdates(transaction, firestore, actor, request, collection)
       : metadataUpdates(actor, request, collection);
   await assertTreeAccepts({ transaction, firestore, actor, collectionId, collection, updates });
+  const access = await moveAccessChanges(transaction, firestore, collection, updates);
+  await assertAccessChangeAccepted(firestore, request, access);
   const changed = Object.keys(updates).length > 0;
   const resultingVersion = changed ? collection.version + 1 : collection.version;
   if (changed) {
@@ -828,7 +907,7 @@ async function updateCollectionMutation({
       },
       { uid: request.uid, permission: request.permission },
     );
-  } else if (changed && collection.ownerUid !== actor.uid) {
+  } else if (changed && (collection.ownerUid !== actor.uid || access.length > 0)) {
     createAudit(
       transaction,
       firestore,
@@ -844,6 +923,7 @@ async function updateCollectionMutation({
         version: resultingVersion,
         lifecycle: ("lifecycle" in updates ? updates.lifecycle : undefined) ?? collection.lifecycle,
         ...("parentId" in updates ? { parentId: updates.parentId } : {}),
+        ...(access.length > 0 ? { access } : {}),
       },
     );
   }
@@ -866,7 +946,7 @@ async function mutateCollection({ firestore, actor, request, serverTimestampFn =
     await assertActiveCollectionActor(transaction, firestore, actor);
     const collectionSnapshot = await transaction.get(collectionRef);
     const receiptSnapshot = await transaction.get(receiptRef);
-    const collection = storedCollectionOrThrow(collectionSnapshot);
+    const collection = await withInheritedAccess(firestore, collectionSnapshot, (ref) => transaction.get(ref));
     if (request.action !== "create" || receiptSnapshot.exists) {
       assertCollectionAccess(actor, collection, request.action === "set_sharing" ? "manage_sharing" : "organize");
     }
@@ -1027,7 +1107,11 @@ async function placeUploadedVideo(transaction, firestore, actor, collectionId, r
     transaction.get(itemRef),
   ]);
   const collection = assertActiveCollection(
-    assertCollectionAccess(actor, storedCollectionOrThrow(collectionSnapshot), "organize"),
+    assertCollectionAccess(
+      actor,
+      await withInheritedAccess(firestore, collectionSnapshot, (ref) => transaction.get(ref)),
+      "organize",
+    ),
   );
   const changes = membershipChanges({ refs: [ref], present: true }, [itemRef], [itemSnapshot]);
   applyCollectionMembership({
@@ -1057,7 +1141,11 @@ async function mutateCollectionItems({
     const principal = await assertActiveCollectionActor(transaction, firestore, actor);
     const collectionSnapshot = await transaction.get(collectionRef);
     const receiptSnapshot = await transaction.get(receiptRef);
-    const collection = assertCollectionAccess(actor, storedCollectionOrThrow(collectionSnapshot), "organize");
+    const collection = assertCollectionAccess(
+      actor,
+      await withInheritedAccess(firestore, collectionSnapshot, (ref) => transaction.get(ref)),
+      "organize",
+    );
     if (receiptSnapshot.exists) {
       const receipt = receiptSnapshot.data();
       assertReceipt(receipt, fingerprint, request.present ? "add" : "remove");
@@ -1209,11 +1297,14 @@ function createCmsListMediaCollectionsHandler(deps = {}) {
         runtime.documentIdField,
         runtime.timestampFn,
       );
-      const records = page.documents.map((document) => ({
-        document,
-        collection: assertCollectionAccess(actor, storedCollectionOrThrow(document)),
-      }));
-      const pinned = await readPinnedCollections(runtime.firestore, actor, request, page.documents);
+      const read = readOnce();
+      const records = await Promise.all(
+        page.documents.map(async (document) => ({
+          document,
+          collection: assertCollectionAccess(actor, await withInheritedAccess(runtime.firestore, document, read)),
+        })),
+      );
+      const pinned = await readPinnedCollections(runtime.firestore, actor, request, page.documents, read);
       const collections = await presentCollections({
         ...runtime,
         actor,
@@ -1246,11 +1337,12 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
       const request = parseListCollectionItemsRequest(req.body, actor.uid);
       const collectionRef = collectionReference(runtime.firestore, request.collectionId);
       const snapshot = await collectionRef.get();
-      const collection = assertCollectionAccess(actor, storedCollectionOrThrow(snapshot));
+      const collection = assertCollectionAccess(actor, await withInheritedAccess(runtime.firestore, snapshot));
       if (request.staff) {
         assertCollectionAccess(actor, collection, "manage_sharing");
-        const [sharing, staff, accounts] = await Promise.all([
+        const [sharing, inherited, staff, accounts] = await Promise.all([
           presentSharing(runtime.firestore, collection),
+          presentInherited(runtime.firestore, actor, collection),
           listNamedStaff(runtime.firestore),
           readStaffAccounts(runtime.firestore, [collection.ownerUid]),
         ]);
@@ -1258,6 +1350,7 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
           success: true,
           version: collection.version,
           sharing,
+          inherited,
           ownerName: accounts.get(collection.ownerUid).name,
           staff: staff.filter(({ uid }) => uid !== collection.ownerUid),
         });
@@ -1343,7 +1436,7 @@ function createCmsMutateMediaCollectionHandler(deps = {}) {
         serverTimestampFn: deps.serverTimestampFn,
       });
       const snapshot = await collectionReference(runtime.firestore, result.collectionId).get();
-      const collection = assertCollectionAccess(actor, storedCollectionOrThrow(snapshot));
+      const collection = assertCollectionAccess(actor, await withInheritedAccess(runtime.firestore, snapshot));
       const [presented] = await presentCollections({
         ...runtime,
         actor,

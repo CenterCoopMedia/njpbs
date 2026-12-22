@@ -63,7 +63,7 @@ export interface MediaCollectionSummary {
   shared?: true;
   /** Present only when a colleague owns the collection. Null when that account has no name. */
   ownerName?: string | null;
-  /** The collection this one is inside, or null at the top level. Absent when a colleague shared it with you. */
+  /** The collection this one is inside, or null at the top level. Absent when the account cannot open that one. */
   parentId?: string | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -78,11 +78,43 @@ export interface MediaCollectionGrant {
   permission: MediaCollectionPermission;
 }
 
+export const COLLECTION_PERMISSIONS: { value: MediaCollectionPermission; label: string; result: string }[] = [
+  { value: "view", label: "Can view", result: "can view" },
+  { value: "organize", label: "Can organize", result: "can view and organize" },
+  { value: "manage_sharing", label: "Can organize and share", result: "can organize and share" },
+];
+export const UNNAMED_STAFF = "Staff member without a name";
+
+export function collectionPermissionLabel(permission: MediaCollectionPermission): string {
+  return COLLECTION_PERMISSIONS.find(({ value }) => value === permission)?.label ?? permission;
+}
+
+/** Access from a collection above this one. `from` is null when the account cannot open that collection. */
+export interface MediaCollectionInheritedGrant extends MediaCollectionGrant {
+  from: { id: string; name: string } | null;
+}
+
+/** What a move does to one person's access. Null means no access. */
+export interface MediaCollectionAccessChange {
+  uid: string;
+  name: string | null;
+  before: MediaCollectionPermission | null;
+  after: MediaCollectionPermission | null;
+}
+
+/** The server refuses a move that gives or takes access until the request returns this key. */
+export function moveAccessChange(error: unknown): { key: string; changes: MediaCollectionAccessChange[] } | null {
+  return error instanceof HttpError && error.data.code === "media_collection_access_change"
+    ? (error.data.access as { key: string; changes: MediaCollectionAccessChange[] })
+    : null;
+}
+
 export interface MediaCollectionSharing {
   success: true;
   version: number;
   ownerName: string | null;
   sharing: MediaCollectionGrant[];
+  inherited: MediaCollectionInheritedGrant[];
   /** The people who can be chosen, without the owner. */
   staff: { uid: string; name: string }[];
 }
@@ -201,6 +233,8 @@ export type MediaCollectionMutation =
       collectionId: string;
       baseVersion: number;
       parentId: string | null;
+      /** Accepts the access changes that the server listed. */
+      accessKey?: string;
     }
   | {
       action: "update";

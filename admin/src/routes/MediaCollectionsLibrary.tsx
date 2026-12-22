@@ -28,6 +28,7 @@ import {
   collectionListScope,
   confirmedCollectionChangedRefs,
   isCollectionConflict,
+  moveAccessChange,
   listMediaCollectionItems,
   listMediaCollections,
   mutateMediaCollection,
@@ -217,6 +218,8 @@ export function MediaCollectionsLibrary({
   const [moveOpen, setMoveOpen] = useState(false);
   const [movePending, setMovePending] = useState(false);
   const [moveError, setMoveError] = useState("");
+  /** The access changes that the server asks the person to accept, and the key that accepts them. */
+  const [moveAccess, setMoveAccess] = useState<ReturnType<typeof moveAccessChange>>(null);
   const moveOperation = useRef<{ key: string; requestId: string }>();
   const [itemsMoving, setItemsMoving] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -388,6 +391,7 @@ export function MediaCollectionsLibrary({
     moveOperation.current = undefined;
     setMoveOpen(false);
     setMovePending(false);
+    setMoveAccess(null);
     setMoveError("");
     setItemsMoving(false);
     setShareOpen(false);
@@ -825,7 +829,8 @@ export function MediaCollectionsLibrary({
   async function moveCollection(destination: MediaCollectionSummary | null, path: MediaCollectionSummary[]) {
     if (!collection || movePending) return;
     const parentId = destination?.id ?? null;
-    const key = JSON.stringify([collection.id, collection.version, parentId]);
+    const accessKey = moveAccess?.key;
+    const key = JSON.stringify([collection.id, collection.version, parentId, accessKey]);
     const operation = moveOperation.current?.key === key ? moveOperation.current : { key, requestId: newRequestId() };
     moveOperation.current = operation;
     const account = accountGeneration.current;
@@ -841,6 +846,7 @@ export function MediaCollectionsLibrary({
         collectionId: collection.id,
         baseVersion: collection.version,
         parentId,
+        ...(accessKey ? { accessKey } : {}),
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       moveOperation.current = undefined;
@@ -869,8 +875,14 @@ export function MediaCollectionsLibrary({
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
-      if (isCollectionConflict(error)) {
+      const access = moveAccessChange(error);
+      if (access) {
+        // The server moved nothing. A second, different list replaces the one that was accepted.
+        if (moveAccess) setMoveError("Access changed while you were reading. Check the new list.");
+        setMoveAccess(access);
+      } else if (isCollectionConflict(error)) {
         moveOperation.current = undefined;
+        setMoveAccess(null);
         setMoveError("This collection changed. Current details were reloaded; try the move again.");
         refreshDetail();
       } else {
@@ -1269,7 +1281,9 @@ export function MediaCollectionsLibrary({
         <p>
           {collection?.scope === "all_staff"
             ? "All active staff can see and organize it, like this collection."
-            : "Only you can see it until you share it."}
+            : collection?.shared
+              ? "The people who can open this collection can open it too."
+              : "Only you can see it until you share it."}
         </p>
       ) : (
         <>
@@ -1461,6 +1475,7 @@ export function MediaCollectionsLibrary({
                     aria-label="Move"
                     onClick={() => {
                       setMoveError("");
+                      setMoveAccess(null);
                       setMoveOpen(true);
                     }}
                   >
@@ -1640,8 +1655,13 @@ export function MediaCollectionsLibrary({
                 allowTopLevel
                 pending={movePending}
                 error={moveError}
+                accessChanges={moveAccess?.changes ?? null}
                 getIdToken={getIdToken}
                 onChoose={(destination, path) => void moveCollection(destination, path)}
+                onChooseAgain={() => {
+                  setMoveAccess(null);
+                  setMoveError("");
+                }}
                 onClose={() => setMoveOpen(false)}
               />
             ) : null}

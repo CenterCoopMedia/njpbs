@@ -5,8 +5,11 @@ import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { AsyncActionButton, Button, InlineMessage, StatusBadge } from "../ui/Primitives";
 import {
   COLLECTION_BADGE_LABELS,
+  UNNAMED_STAFF,
   collectionListScope,
+  collectionPermissionLabel,
   listMediaCollections,
+  type MediaCollectionAccessChange,
   type MediaCollectionListScope,
   type MediaCollectionSummary,
 } from "../../lib/media-collections";
@@ -26,6 +29,14 @@ function loadFailureMessage(failure: unknown): string {
 
 const emptyLevel = (): Level => ({ records: [], cursors: [], loading: true, error: "" });
 
+function accessChangeText({ before, after }: MediaCollectionAccessChange): string {
+  if (!after) return "Loses access";
+  const label = collectionPermissionLabel(after);
+  return before
+    ? `Changes from ${collectionPermissionLabel(before).toLowerCase()} to ${label.toLowerCase()}`
+    : `Gets access: ${label.toLowerCase()}`;
+}
+
 /** Browses the collection tree one level at a time. The open level is the destination. */
 export function CollectionDestinationDialog({
   title,
@@ -36,8 +47,10 @@ export function CollectionDestinationDialog({
   allowTopLevel = false,
   pending,
   error,
+  accessChanges = null,
   getIdToken,
   onChoose,
+  onChooseAgain,
   onClose,
   onFocusFallback,
 }: {
@@ -51,9 +64,13 @@ export function CollectionDestinationDialog({
   allowTopLevel?: boolean;
   pending: boolean;
   error: string;
+  /** Set when the server asks the person to accept these changes. Choosing the same place again accepts them. */
+  accessChanges?: MediaCollectionAccessChange[] | null;
   getIdToken: () => Promise<string>;
   /** Null is the top level. `path` holds the destination and the collections above it, top level first. */
   onChoose: (destination: MediaCollectionSummary | null, path: MediaCollectionSummary[]) => void;
+  /** Goes back from the access changes to the choice of a place. */
+  onChooseAgain?: () => void;
   onClose: () => void;
   onFocusFallback?: () => void;
 }) {
@@ -108,6 +125,14 @@ export function CollectionDestinationDialog({
     // The dialog mounts for one move and starts at the top level.
   }, []);
 
+  const reviewing = accessChanges !== null;
+  const wasReviewing = useRef(false);
+  useEffect(() => {
+    // The step that held focus was replaced, so the heading of the new step takes it.
+    if (reviewing !== wasReviewing.current) placeRef.current?.focus();
+    wasReviewing.current = reviewing;
+  }, [reviewing]);
+
   function open(next: MediaCollectionSummary[]) {
     setPath(next);
     void load(next.at(-1) ?? null, null);
@@ -139,84 +164,119 @@ export function CollectionDestinationDialog({
       description={description}
       footerNote={null}
       footerActions={
-        <AsyncActionButton
-          variant="primary"
-          label="Move here"
-          pending={pending}
-          pendingLabel="Moving"
-          disabled={blocked !== null}
-          onClick={() => onChoose(here, path)}
-        />
+        <>
+          {reviewing ? (
+            <Button disabled={pending} onClick={onChooseAgain}>
+              Choose another place
+            </Button>
+          ) : null}
+          <AsyncActionButton
+            variant="primary"
+            label={reviewing ? "Move and change access" : "Move here"}
+            pending={pending}
+            pendingLabel="Moving"
+            disabled={blocked !== null}
+            onClick={() => onChoose(here, path)}
+          />
+        </>
       }
     >
-      <div className="collection-destination">
-        <nav className="collection-destination-path" aria-label="Destination path">
-          <Button variant="ghost" disabled={pending || !here} onClick={() => open([])}>
-            All collections
-          </Button>
-          {path.slice(0, -1).map((step, index) => (
-            <span key={step.id}>
-              <Icon name="chevron-right" />
-              <Button variant="ghost" disabled={pending} onClick={() => open(path.slice(0, index + 1))}>
-                {step.name}
-              </Button>
-            </span>
-          ))}
-        </nav>
-        <div>
-          <h3 ref={placeRef} tabIndex={-1}>
-            {here?.name ?? "Top level"}
-          </h3>
-          <p className="collection-destination-status" role="status">
-            {blocked ??
-              `Move here puts ${movingId ? "the collection" : "the files"} ${here ? `in ${here.name}` : "at the top level"}.`}
-          </p>
-        </div>
-        {error ? (
-          <InlineMessage tone="error" title="The move did not finish">
-            {error}
-          </InlineMessage>
-        ) : null}
-        {level.error ? (
-          <InlineMessage tone="error" title="Collections were not loaded">
-            <span>{level.error}</span>
-            <Button onClick={() => void load(here, level.cursors.length ? level.cursors : null)}>Try again</Button>
-          </InlineMessage>
-        ) : null}
-        {records.length ? (
-          <ul aria-label={here ? `Collections in ${here.name}` : "Top-level collections"}>
-            {records.map((record) => (
-              <li key={record.id}>
-                <button type="button" disabled={pending} onClick={() => open([...path, record])}>
-                  <span
-                    className="media-collection-folder-mark"
-                    data-color={record.color ?? "slate"}
-                    aria-hidden="true"
-                  >
-                    <Icon name="folder" />
-                  </span>
-                  <strong>{record.name}</strong>
-                  {!here && scopes.length > 1 ? (
-                    <StatusBadge tone="neutral" icon={collectionListScope(record) === "private" ? "lock" : "users"}>
-                      {COLLECTION_BADGE_LABELS[collectionListScope(record)]}
-                    </StatusBadge>
-                  ) : null}
-                  <Icon name="chevron-right" />
-                </button>
+      {accessChanges ? (
+        <div className="collection-destination">
+          <div>
+            <h3 ref={placeRef} tabIndex={-1}>
+              This move changes who has access
+            </h3>
+            <p className="collection-destination-status">
+              {here ? `People who can open ${here.name} can open what is inside it. ` : ""}
+              The change also applies to the collections inside. Access that a person was given on this collection, or
+              on one inside it, stays.
+            </p>
+          </div>
+          {error ? (
+            <InlineMessage tone="error" title="The move did not finish">
+              {error}
+            </InlineMessage>
+          ) : null}
+          <ul aria-label="Access changes">
+            {accessChanges.map((change) => (
+              <li key={change.uid} className="collection-destination-access">
+                <strong>{change.name ?? UNNAMED_STAFF}</strong>
+                <span>{accessChangeText(change)}</span>
               </li>
             ))}
           </ul>
-        ) : level.loading ? (
-          <LoadingIndicator label="Loading collections" />
-        ) : level.error ? null : (
-          <p>No collections inside.</p>
-        )}
-        {level.cursors.length && !level.error ? (
-          <Button disabled={level.loading || pending} onClick={() => void load(here, level.cursors)}>
-            {level.loading ? "Loading" : "Load more collections"}
-          </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : (
+        <div className="collection-destination">
+          <nav className="collection-destination-path" aria-label="Destination path">
+            <Button variant="ghost" disabled={pending || !here} onClick={() => open([])}>
+              All collections
+            </Button>
+            {path.slice(0, -1).map((step, index) => (
+              <span key={step.id}>
+                <Icon name="chevron-right" />
+                <Button variant="ghost" disabled={pending} onClick={() => open(path.slice(0, index + 1))}>
+                  {step.name}
+                </Button>
+              </span>
+            ))}
+          </nav>
+          <div>
+            <h3 ref={placeRef} tabIndex={-1}>
+              {here?.name ?? "Top level"}
+            </h3>
+            <p className="collection-destination-status" role="status">
+              {blocked ??
+                `Move here puts ${movingId ? "the collection" : "the files"} ${here ? `in ${here.name}` : "at the top level"}.`}
+            </p>
+          </div>
+          {error ? (
+            <InlineMessage tone="error" title="The move did not finish">
+              {error}
+            </InlineMessage>
+          ) : null}
+          {level.error ? (
+            <InlineMessage tone="error" title="Collections were not loaded">
+              <span>{level.error}</span>
+              <Button onClick={() => void load(here, level.cursors.length ? level.cursors : null)}>Try again</Button>
+            </InlineMessage>
+          ) : null}
+          {records.length ? (
+            <ul aria-label={here ? `Collections in ${here.name}` : "Top-level collections"}>
+              {records.map((record) => (
+                <li key={record.id}>
+                  <button type="button" disabled={pending} onClick={() => open([...path, record])}>
+                    <span
+                      className="media-collection-folder-mark"
+                      data-color={record.color ?? "slate"}
+                      aria-hidden="true"
+                    >
+                      <Icon name="folder" />
+                    </span>
+                    <strong>{record.name}</strong>
+                    {!here && scopes.length > 1 ? (
+                      <StatusBadge tone="neutral" icon={collectionListScope(record) === "private" ? "lock" : "users"}>
+                        {COLLECTION_BADGE_LABELS[collectionListScope(record)]}
+                      </StatusBadge>
+                    ) : null}
+                    <Icon name="chevron-right" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : level.loading ? (
+            <LoadingIndicator label="Loading collections" />
+          ) : level.error ? null : (
+            <p>No collections inside.</p>
+          )}
+          {level.cursors.length && !level.error ? (
+            <Button disabled={level.loading || pending} onClick={() => void load(here, level.cursors)}>
+              {level.loading ? "Loading" : "Load more collections"}
+            </Button>
+          ) : null}
+        </div>
+      )}
     </ComponentEditorDialog>
   );
 }
