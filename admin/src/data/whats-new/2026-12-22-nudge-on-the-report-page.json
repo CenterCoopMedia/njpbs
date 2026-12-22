@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Nudge is on the report page",
+  "body": "To ask for a follow-up on a problem report with no progress for more than three days, open the report. The Nudge button is no longer in the list of reports, so more reports fit on the screen.",
+  "prs": []
+}

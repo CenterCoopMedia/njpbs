@@ -37,6 +37,7 @@ import {
 } from "../components/ui/Primitives";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { ReportProgressSteps } from "../components/ReportProgressSteps";
+import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { ReportNudge, type ReportNudgeActionState } from "../components/ReportNudge";
 import { ReportStatusChip, ReportStatusSummary } from "../components/ReportStatus";
 import { REPORT_STATUS_LABELS } from "../lib/report-progress";
@@ -130,17 +131,7 @@ function safeReturnPath(report: BugReportRecord): string | null {
   return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") ? path : null;
 }
 
-function ReportRows({
-  reports,
-  selectedId,
-  onNudge,
-  nudgeActions,
-}: {
-  reports: BugReportSummary[];
-  selectedId: string | null;
-  onNudge?: (reportId: string) => Promise<void>;
-  nudgeActions: Record<string, ReportNudgeActionState>;
-}) {
+function ReportRows({ reports, selectedId }: { reports: BugReportSummary[]; selectedId: string | null }) {
   if (reports.length === 0) {
     return <EmptyState title="No reports" description="No reports match this view." />;
   }
@@ -175,14 +166,6 @@ function ReportRows({
               </td>
               <td data-label="Status">
                 <ReportStatusSummary report={report} />
-                {onNudge && report.nudge ? (
-                  <ReportNudge
-                    state={report.nudge}
-                    label={report.tryingToDo || report.id}
-                    action={nudgeActions[report.id]}
-                    onNudge={() => onNudge(report.id)}
-                  />
-                ) : null}
               </td>
               <td data-label="Created">{dateLabel(report.createdAt)}</td>
             </tr>
@@ -818,6 +801,8 @@ function ConnectedReports() {
   const [listLoading, setListLoading] = useState(true);
   // Only the first list can push the open report down. A refresh keeps the report in place.
   const [listArrived, setListArrived] = useState(false);
+  // A list that stalls does not hide a report that is ready.
+  const listSlow = useDelayedFlag(!listArrived, 3000);
   const [detailLoading, setDetailLoading] = useState(false);
   const loading = listLoading || detailLoading;
   const [listError, setListError] = useState<string | null>(null);
@@ -1253,7 +1238,7 @@ function ConnectedReports() {
       {screenshotError && !report && !issue ? <InlineMessage tone="error">{screenshotError}</InlineMessage> : null}
       <div
         className={selectedId ? "reports-layout reports-layout-detail" : "reports-layout"}
-        data-first-list={listArrived ? undefined : "waiting"}
+        data-first-list={listArrived || listSlow ? undefined : "waiting"}
       >
         <section className="reports-list" aria-labelledby="reports-list-title">
           <div className="reports-list-heading">
@@ -1288,12 +1273,7 @@ function ConnectedReports() {
           ) : githubView ? (
             <IssueRows issues={issues} selectedNumber={selectedIssueNumber} />
           ) : (
-            <ReportRows
-              reports={reports}
-              selectedId={selectedReportId}
-              nudgeActions={nudgeActions}
-              onNudge={sharedReportsActive ? nudgeReport : undefined}
-            />
+            <ReportRows reports={reports} selectedId={selectedReportId} />
           )}
         </section>
         {detailLoading && selectedId && !issue && report?.id !== selectedReportId ? (
