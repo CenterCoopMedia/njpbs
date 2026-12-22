@@ -158,7 +158,7 @@ describe("Post withdrawal retained outage behavior", () => {
       cache: { async match(key) { return entries.get((key as Request).url)?.clone(); },
         async put(key, value) { entries.set((key as Request).url, value.clone()); } }, waitUntil() {},
       async getDecision() { if (outage) throw new Error("Unknown ownership"); return { kind: "pass" }; },
-      async fetchAsset() { assetReads++; return new Response("Verified unowned code surface"); },
+      async fetchAsset(request) { if (request.url.includes("/posts/")) assetReads++; return new Response("Verified unowned code surface"); },
       async render() { throw new Error("Unexpected render"); },
     });
     const request = () => worker.fetch(new Request("https://njpbs.org/posts/prior-story/"));
@@ -186,7 +186,7 @@ describe("Post withdrawal retained outage behavior", () => {
         return { kind: "receipts", catalog: { schemaVersion: 1, rendererSha, generation: 1,
           contextDigest: receipt.contextDigest, admissionRevision: 1, posts: [receipt] } };
       },
-      async fetchAsset() { assets++; return new Response("Old unlisted Post"); },
+      async fetchAsset(request) { if (request.url.includes("/posts/")) assets++; return new Response("Old unlisted Post"); },
       async render() { throw new Error("Unexpected render"); },
     });
     const request = () => worker.fetch(new Request("https://njpbs.org/posts/new-withdrawal/"));
