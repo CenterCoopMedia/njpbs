@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type { LibrarySelection } from "../lib/content-library";
 import { DEFAULT_CONTENT_QUERY, type ContentQuery } from "../lib/content-query";
@@ -6,6 +6,7 @@ import type { ContentRecordSummary } from "../lib/content-records";
 import { listOriginState } from "../lib/editor-back";
 import type { BulkArchiveOutcome } from "../lib/functions";
 import { contentLibraryPath, editRecordPath } from "../lib/routes";
+import { useStoredState } from "../lib/use-stored-state";
 import { AsyncActionButton, Button, InlineMessage, Panel } from "./ui/Primitives";
 
 // The person's own post drafts, oldest edit first, so drafts left behind surface on Home
@@ -24,6 +25,9 @@ export const MY_DRAFTS_QUERY: Readonly<ContentQuery> = Object.freeze(myDraftsQue
 const SHOWN_DRAFTS = 5;
 const STALE_DRAFT_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// The height of the last list on this device. The wait keeps it, so the panels below stay still.
+const LIST_HEIGHT_KEY = "njpbs-admin-home-drafts-height";
+const parseHeight = (raw: string | null) => Math.min(Math.max(Number(raw) || 0, 0), 800);
 
 type DraftsState =
   { status: "loading" } | { status: "ready"; selection: LibrarySelection } | { status: "error"; message: string };
@@ -91,6 +95,16 @@ function archiveNotice(outcome: BulkArchiveOutcome | undefined): ArchiveNotice |
   }
 }
 
+// On phones the link has its own line, so the wait keeps that line for a list seen before.
+function AllDraftsLink({ total, hold }: { total: number | undefined; hold: boolean }) {
+  if (!total && !hold) return null;
+  return (
+    <Link to={contentLibraryPath(MY_DRAFTS_QUERY)} style={hold ? { visibility: "hidden" } : undefined}>
+      {hold ? "View all" : `View all ${total}`}
+    </Link>
+  );
+}
+
 interface HomeDraftsProps {
   loadDrafts: () => Promise<LibrarySelection>;
   /** Present only for people who may archive posts. */
@@ -108,6 +122,8 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
   const [archiveResult, setArchiveResult] = useState<(ArchiveNotice & { title: string }) | null>(null);
   // The archived row and its button leave the list, so focus moves to the stable panel heading.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const [listHeight, setListHeight] = useStoredState(LIST_HEIGHT_KEY, parseHeight, String);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,6 +144,10 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
       cancelled = true;
     };
   }, [attempt, loadDrafts]);
+
+  useLayoutEffect(() => {
+    if (state.status === "ready") setListHeight(list.current?.offsetHeight ?? 0);
+  }, [setListHeight, state]);
 
   async function archive(draft: ContentRecordSummary & { version: number }) {
     if (!archiveDraft) return;
@@ -169,7 +189,6 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
   const nowMs = now();
   const selection = state.status === "ready" ? state.selection : null;
   const drafts = selection?.records.slice(0, SHOWN_DRAFTS) ?? [];
-  const allDraftsPath = contentLibraryPath(MY_DRAFTS_QUERY);
 
   return (
     <Panel className="home-drafts-panel" tone="soft" aria-label="My drafts">
@@ -180,9 +199,13 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
           </h3>
           <p>Posts you last edited, oldest first</p>
         </div>
-        {selection && selection.total > 0 ? <Link to={allDraftsPath}>{`View all ${selection.total}`}</Link> : null}
+        <AllDraftsLink total={selection?.total} hold={state.status === "loading" && listHeight > 0} />
       </div>
-      {state.status === "loading" ? <p className="home-drafts-note">Loading your drafts…</p> : null}
+      {state.status === "loading" ? (
+        <p className="home-drafts-note" style={{ minHeight: listHeight || undefined }}>
+          Loading your drafts…
+        </p>
+      ) : null}
       {state.status === "error" ? (
         <InlineMessage tone="error" title="Your drafts could not be loaded">
           <span>{state.message}</span>
@@ -205,7 +228,7 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
       ) : null}
       {selection && drafts.length === 0 ? <p className="home-drafts-note">You have no open post drafts.</p> : null}
       {drafts.length > 0 ? (
-        <ul className="home-drafts-list">
+        <ul className="home-drafts-list" ref={list}>
           {drafts.map((draft) => {
             const days = draftAgeDays(draft.updatedAt, nowMs);
             const version = draft.version;

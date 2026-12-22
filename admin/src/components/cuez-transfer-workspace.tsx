@@ -7,6 +7,7 @@ import { editRecordPath, guidePath } from "../lib/routes";
 import { ActionControl } from "./ui/ActionControl";
 import { Button, TextInput, Select, StatusBadge, Tabs } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
+import { SkeletonBlock, SkeletonText } from "./ui/Skeleton";
 import "./cuez-transfers.css";
 
 type View = "send" | "import" | "transfers";
@@ -414,7 +415,9 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
     <section className="cuez-workspace" aria-label="StoryDesk transfers" aria-busy={!!busy}>
       <div className="cuez-intro">
         <p>Choose what to send to StoryDesk, or bring a story into Boardwalk as a private draft.</p>
-        <div className="cuez-actions">
+        <div className="cuez-actions cuez-intro-actions">
+          {/* The wait has a place beside the actions, so nothing below moves when it starts or ends. */}
+          <div className="cuez-progress">{busy ? <LoadingIndicator label={busy} layout="inline" /> : null}</div>
           <Link className="cuez-draft-link" to={guidePath("storydesk-transfers")}>
             Transfer guide
           </Link>
@@ -429,11 +432,6 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
       {error || paging.error ? (
         <div role="alert" className="cuez-alert">
           {error || paging.error}
-        </div>
-      ) : null}
-      {busy ? (
-        <div className="cuez-progress">
-          <LoadingIndicator label={busy} />
         </div>
       ) : null}
       {enabled === false ? (
@@ -520,7 +518,18 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
                   </ul>
                 ) : !busy ? (
                   <p className="cuez-empty">No accessible items on this page.</p>
-                ) : null}
+                ) : (
+                  <ul className="cuez-choices" aria-hidden="true" data-skeleton="">
+                    {Array.from({ length: 10 }, (_, index) => (
+                      <li key={index}>
+                        <span className="cuez-item-choice">
+                          <SkeletonBlock width="1.2rem" height="1.2rem" radius="round" />
+                          <SkeletonText lines={2} width="16rem" lastLineWidth="8rem" />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="cuez-paging">
                   <ActionControl
                     action="refresh"

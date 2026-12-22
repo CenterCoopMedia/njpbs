@@ -136,14 +136,18 @@ export function BoardwalkUsageSurface({ load }: { load: UsageLoader }) {
           <ContentAndProblemSections report={visible} />
         </>
       )}
-      <p>
-        Start with the destinations with the most visible time and the busiest actions when deciding where to focus
-        improvements. Review low-use features only after checking access, availability and enough collection time; these
-        counts alone do not justify removing a feature.
-      </p>
-      <p>
-        <Link to={`${ROUTE_PATHS.guide}/boardwalk-usage`}>What Boardwalk records and why</Link>
-      </p>
+      {pending ? null : (
+        <>
+          <p>
+            Start with the destinations with the most visible time and the busiest actions when deciding where to focus
+            improvements. Review low-use features only after checking access, availability and enough collection time;
+            these counts alone do not justify removing a feature.
+          </p>
+          <p>
+            <Link to={`${ROUTE_PATHS.guide}/boardwalk-usage`}>What Boardwalk records and why</Link>
+          </p>
+        </>
+      )}
     </div>
   );
 }

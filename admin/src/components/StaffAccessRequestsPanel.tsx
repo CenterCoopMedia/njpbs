@@ -106,10 +106,12 @@ export function StaffAccessRequestsPanel() {
       </div>
 
       {loading ? (
-        <LoadingIndicator
-          label="Loading account requests"
-          stages={["Asking the CMS for open access requests", "Reading each request's reason and decision state"]}
-        />
+        // The same box as "No account requests", so the staff directory below does not move.
+        <Panel tone="soft">
+          <p>
+            <LoadingIndicator label="Loading account requests" layout="inline" />
+          </p>
+        </Panel>
       ) : null}
       {error ? (
         <InlineMessage tone="error" title="Account request action failed">

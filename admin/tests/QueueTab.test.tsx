@@ -483,7 +483,7 @@ it("shows live requests while the additional proof summary never resolves", asyn
   expect(siteUpdate.closest("tr")).toHaveTextContent("The accepted site update did not complete.");
   expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Refresh publish activity" })).toBeEnabled();
-  expect(screen.getByText("Checking public confirmations and site updates…")).toBeVisible();
+  expect(screen.getByText("Checking recovery requests")).toBeVisible();
   expect(screen.queryByRole("status", { name: "Loading publish activity" })).not.toBeInTheDocument();
   expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
 });

@@ -31,6 +31,12 @@
   .recycle-bin-toolbar .ui-segmented .ui-segmented-face {
     padding-inline: var(--cms-space-1);
   }
+
+  /* Search always takes the second row. The number of types changes while the video sources load. */
+  .recycle-bin-toolbar .media-search-field {
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
 }
 
 .recycle-bin-result {
