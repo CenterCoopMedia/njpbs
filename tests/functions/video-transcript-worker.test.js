@@ -209,6 +209,15 @@ describe('local transcript worker leases and fallback',()=>{
     expect(JSON.stringify(res.body)).not.toContain('private billing reason');
   });
 
+  it.each([[{storage:'private-r2'},'private-r2'],[{},'s3']])('keeps the storage that the worker reads from: %j',async(delivery,expected)=>{
+    const s=store();const token='a'.repeat(48);const input={url:'https://input.example.test/private',...delivery};
+    const handler=handlers.createWorkerHandler('claim',{firestore:s.firestore,readAuth:async()=>({enabled:true,workerId:'node-gpu-b',tokenSha256:createHash('sha256').update(token).digest('hex')}),
+      configFn:()=>({enabled:true,localEnabled:true,source}),processor:{signInput:async()=>input},assertBillingEnabledFn:async()=>{},clock:()=>now});
+    const res={set(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+    await handler({method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:{}},res);
+    expect(res.code).toBe(200);expect(res.body.job.input).toEqual(input);
+    expect(s.get().localInputStorage).toBe(expected);expect(JSON.stringify(s.get())).not.toContain(input.url);
+  });
   it('routes an alignment heartbeat through the existing authenticated worker endpoint',async()=>{
     const token='a'.repeat(48);const heartbeat=vi.fn(async()=>({leaseUntil:now+120000}));
     const alignmentJobs={...alignment,heartbeatAlignmentJob:heartbeat};
