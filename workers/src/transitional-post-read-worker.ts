@@ -1046,15 +1046,14 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
 
   /** The build's own list of its routes, or null when it is absent or damaged. */
   async function builtRoutes(): Promise<Record<string, unknown>[] | null> {
-    const inventory = await dependencies.fetchAsset(new Request(`${target.origin}/_content-status.json`));
-    if (inventory.status !== 200) return null;
-    let value: unknown;
     try {
-      value = await boundedJson(inventory, DTO_BYTES_MAX);
+      const inventory = await dependencies.fetchAsset(new Request(`${target.origin}/_content-status.json`));
+      if (inventory.status !== 200) return null;
+      const value: unknown = await boundedJson(inventory, DTO_BYTES_MAX);
+      return object(value) && Array.isArray(value.routes) && value.routes.every(object) ? value.routes : null;
     } catch {
       return null;
     }
-    return object(value) && Array.isArray(value.routes) && value.routes.every(object) ? value.routes : null;
   }
 
   // A build-only Post has one address. Its previous slugs and its address in the

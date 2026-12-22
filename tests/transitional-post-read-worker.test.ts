@@ -229,10 +229,14 @@ it.each([
   }
 });
 
-it("serves the build's redirect page when the route list cannot be read", async () => {
+it.each(["damaged", "failed"])("serves the build's redirect page after a %s read of the route list", async state => {
   const h = harness();
   h.catalog(catalog);
   h.withdrawals(async () => null);
+  if (state === "failed") h.assetsAt(assetPath => {
+    if (assetPath === "/_content-status.json") throw new Error("Assets unavailable");
+    return undefined;
+  });
   const response = await h.request(h.worker(), "/posts/old-name/");
   expect([response!.status, await response!.text()]).toEqual([200, "Full-build Assets"]);
 });
