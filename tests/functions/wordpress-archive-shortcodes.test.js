@@ -199,7 +199,7 @@ it("shows a cover's photo once, without the headline it repeats", () => {
   const cover = photo("9", "2022/04/bags.jpg");
   const { blocks, leadMedia, report } = convert(story("1", {
     featuredAttachmentId: "9", excerpt: "The summary",
-    html: `<!-- wp:cover {"id":9} --><div class="wp-block-cover"><div role="img" class="wp-block-cover__image-background" style="background-image:url(${cover.attachmentUrl})"></div><div class="wp-block-cover__inner-container"><!-- wp:heading --><h1>Story 1</h1><!-- /wp:heading --><h2>The summary</h2></div></div><!-- /wp:cover --><p>Text.</p><h2>Story 1</h2>`,
+    html: `<!-- wp:cover {"id":9} --><div class="wp-block-cover"><div role="img" class="wp-block-cover__image-background" style="background-image:url(${cover.attachmentUrl})"></div><div class="wp-block-cover__inner-container"><!-- wp:heading --><h1>Story 1</h1><!-- /wp:heading --><p><strong>The summary</strong></p></div></div><!-- /wp:cover --><p>Text.</p><h2>Story 1</h2>`,
   }), [cover]);
   expect(leadMedia.data.assetId).toBe("asset-9");
   expect(blocks.map(block => block.type)).toEqual(["prose"]);
