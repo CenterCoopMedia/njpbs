@@ -105,7 +105,7 @@ const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; d
     Held: {
       tone: "failed",
       icon: "info",
-      // The plugin's page names each held connection instead (StatusText).
+      // The plugin's page names each held or waiting connection instead (StatusText).
       detail: "Boardwalk is holding a feed.",
     },
     "Needs approval": { tone: "pending", icon: "eye", detail: "Select Approve on the waiting feed to publish it." },
@@ -164,9 +164,16 @@ function ConnectionLinks({ status, connections }: { status: PluginStatus; connec
 
 /** The sentence beside the plugin's state. A hold and a waiting approval link to their connections. */
 function StatusText({ status, state, admin }: { status: PluginStatus; state: OverviewState; admin: boolean }) {
+  const waiting = status.connections.filter(awaitsApproval);
+  if (state === "Needs approval")
+    return (
+      <>
+        Select Approve to publish the waiting {waiting.length === 1 ? "feed" : "feeds"} for{" "}
+        <ConnectionLinks status={status} connections={waiting} />.
+      </>
+    );
   if (state !== "Held") return (!admin && PLUGIN_STATES[state].staffDetail) || PLUGIN_STATES[state].detail;
   const held = status.connections.filter((connection) => connectionState(connection) === "Held");
-  const waiting = status.connections.filter(awaitsApproval);
   return (
     <>
       Boardwalk is holding {held.length === 1 ? "a feed" : "feeds"} for{" "}

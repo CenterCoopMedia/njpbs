@@ -314,7 +314,10 @@ describe("plugin library", () => {
     expect(await within(gas).findByText("Paused")).toBeInTheDocument();
     expect(within(gas).queryByText(/Pause the connection to free its place/)).toBeNull();
     expect(within(gas).queryByText(/The source is not answering/)).toBeNull();
-    expect(within(detail).getByText("Needs approval.")).toBeInTheDocument();
+    const waiting = within(detail).getByText("Needs approval.").closest("p")!;
+    expect(waiting).toHaveTextContent("Needs approval. Select Approve to publish the waiting feed for Electricity rates.");
+    fireEvent.click(within(waiting).getByRole("link", { name: "Electricity rates" }));
+    expect(document.activeElement).toBe(rates);
   });
 
   it("tells an unconnected plugin from a working one, and shows an approval that waits beside a held connection", async () => {
