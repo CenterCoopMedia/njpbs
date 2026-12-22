@@ -7,7 +7,7 @@
 const logger = require("firebase-functions/logger");
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { db } = require("./lib/firebase");
-const { ALERTS_SUBCOLLECTION, MEDIA_ALERTS_COLLECTION, wantsAlertEmail } = require("./lib/media-alerts");
+const { ALERTS_SUBCOLLECTION, MEDIA_ALERTS_COLLECTION, VIDEO_VERSION, wantsAlertEmail } = require("./lib/media-alerts");
 const {
   MEDIA_ALERT_EVENT,
   STAFF_EMAIL_API_TOKEN,
@@ -17,7 +17,9 @@ const {
 
 const ALREADY_EXISTS = 6;
 
-async function emailMediaAlert({ uid, alertId }, deps = {}) {
+async function emailMediaAlert({ uid, alertId, kind }, deps = {}) {
+  // Email is for what a colleague did. The end of a person's own video work shows on Home only.
+  if (kind === VIDEO_VERSION) return { state: "not_wanted" };
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const profile = (await firestore.collection("users").doc(uid).get()).data();
@@ -59,7 +61,7 @@ const onMediaAlertCreated = onDocumentCreated(
       logger.info("Media alert event skipped in the emulator");
       return;
     }
-    const { state } = await emailMediaAlert(event.params);
+    const { state } = await emailMediaAlert({ ...event.params, kind: event.data?.get("kind") });
     if (["failed", "unknown"].includes(state)) logger.warn("Media alert email was not delivered", { state });
     else logger.info("Media alert event processed", { state });
   },

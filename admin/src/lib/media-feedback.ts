@@ -213,6 +213,17 @@ export type MediaAlert = { id: string; itemName: string; by: MediaCommentPerson;
       text: string;
     }
   | { kind: "collection_shared"; collectionId: string }
+  /** The reader's own request for a new file or viewing copy, or to restore the one before it. */
+  | {
+      kind: "video_version";
+      ref: MediaAssetRef & { backend: "s3" };
+      itemKind: "video";
+      itemThumbnail: null;
+      outcome: "in_use" | "failed";
+      scope: "file" | "viewing_copy";
+      restores: boolean;
+      errorCode: string | null;
+    }
 );
 
 /** The reader's own alerts, newest first. `more` says that older alerts are not in the list. */

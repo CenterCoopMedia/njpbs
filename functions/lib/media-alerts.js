@@ -1,9 +1,11 @@
 "use strict";
 
-// Alerts about media comments and shared collections. A change writes one alert for each person it
+// Alerts about media comments, shared collections and a video's new file or viewing copy. A change writes one alert for each person it
 // concerns, in the same transaction as the change. The person reads their own list and clears it, and
 // a cleared alert is deleted. An alert keeps IDs only: names, text and access are read when it is shown.
 
+const { createHash } = require("node:crypto");
+const { FieldValue } = require("firebase-admin/firestore");
 const { canUseCollections } = require("./media-access");
 const { canonicalMediaAssetRef, storedMediaAssetRef } = require("./media-asset-ref");
 const { mediaItemFacts, resolveMediaAssets } = require("./media-asset-resolver");
@@ -18,6 +20,7 @@ const ALERTS_SUBCOLLECTION = "alerts";
 const ALERT_SCHEMA_VERSION = 1;
 const COMMENT_ALERT_KINDS = ["assignment", "mention", "reply", "resolved", "reopened"];
 const COLLECTION_SHARED = "collection_shared";
+const VIDEO_VERSION = "video_version";
 const ALERT_PAGE_SIZE = 50;
 
 function mediaAlerts(firestore, uid) {
@@ -67,14 +70,51 @@ function writeCollectionSharedAlert({ uid, actorUid, collectionId, ...event }) {
   if (uid !== actorUid) writeAlert({ ...event, actorUid }, uid, COLLECTION_SHARED, { collectionId });
 }
 
+/**
+ * Tells the person who asked that the video's new file or viewing copy is in use, or that it failed.
+ * `record` is their request, before this change. One request writes one alert, however often its work runs again.
+ */
+function writeVideoVersionAlert({ firestore, transaction, assetId, record, outcome, errorCode = null }) {
+  const ref = { backend: "s3", sourceId: record.sourceId, id: assetId };
+  const canonicalRef = canonicalMediaAssetRef(ref);
+  const event = {
+    firestore,
+    transaction,
+    eventId: createHash("sha256").update(`${canonicalRef}:${record.sessionId}`, "utf8").digest("hex"),
+    actorUid: record.actor.uid,
+    timestamp: FieldValue.serverTimestamp(),
+  };
+  writeAlert(event, record.actor.uid, VIDEO_VERSION, {
+    ref,
+    canonicalRef,
+    outcome,
+    scope: record.scope ?? "file",
+    restores: Boolean(record.rollbackPreviousId),
+    errorCode,
+  });
+}
+
+/** What a stored alert says beside its kind, or null when it does not have the fields of that kind. */
+function storedAlertFields(value) {
+  if (value?.kind === COLLECTION_SHARED)
+    return typeof value.collectionId === "string" ? { collectionId: value.collectionId } : null;
+  const ref = storedMediaAssetRef(value);
+  if (!ref) return null;
+  if (value.kind === VIDEO_VERSION) {
+    const { outcome, scope, restores, errorCode } = value;
+    const valid = ["in_use", "failed"].includes(outcome) && ["file", "viewing_copy"].includes(scope);
+    return valid ? { ref, outcome, scope, restores: restores === true, errorCode: errorCode ?? null } : null;
+  }
+  return COMMENT_ALERT_KINDS.includes(value.kind) && typeof value.commentId === "string"
+    ? { ref, commentId: value.commentId }
+    : null;
+}
+
 function storedAlert(id, value) {
-  const shared = value?.kind === COLLECTION_SHARED;
-  const ref = shared ? null : storedMediaAssetRef(value);
+  const fields = storedAlertFields(value);
   if (
     value?.schemaVersion !== ALERT_SCHEMA_VERSION ||
-    (shared
-      ? typeof value.collectionId !== "string"
-      : !COMMENT_ALERT_KINDS.includes(value.kind) || !ref || typeof value.commentId !== "string") ||
+    !fields ||
     typeof value.actorUid !== "string" ||
     !timestampIso(value.createdAt)
   ) {
@@ -83,7 +123,7 @@ function storedAlert(id, value) {
   return {
     id,
     kind: value.kind,
-    ...(shared ? { collectionId: value.collectionId } : { ref, commentId: value.commentId }),
+    ...fields,
     actorUid: value.actorUid,
     createdAt: value.createdAt,
   };
@@ -100,29 +140,35 @@ function openCollection(actor, snapshot) {
 async function openAlerts({ firestore, actor, alerts, registryFn, authorizeFn }) {
   if (alerts.length === 0) return [];
   const refs = [...new Map(alerts.flatMap(({ ref }) => (ref ? [[canonicalMediaAssetRef(ref), ref]] : []))).values()];
-  const [resolved, targets] = await Promise.all([
+  // A video alert is about the item itself, so it has no comment or collection to read.
+  const targetRefs = alerts.flatMap(({ ref, commentId, collectionId }) =>
+    collectionId
+      ? [firestore.collection("mediaCollections").doc(collectionId)]
+      : commentId
+        ? [mediaComments(firestore, ref).doc(commentId)]
+        : [],
+  );
+  const [resolved, read] = await Promise.all([
     refs.length ? resolveMediaAssets({ firestore, actor, refs, registryFn, authorizeFn }) : [],
-    firestore.getAll(
-      ...alerts.map(({ ref, commentId, collectionId }) =>
-        ref ? mediaComments(firestore, ref).doc(commentId) : firestore.collection("mediaCollections").doc(collectionId),
-      ),
-    ),
+    targetRefs.length ? firestore.getAll(...targetRefs) : [],
   ]);
+  const targets = new Map(read.map((snapshot) => [snapshot.ref.path, snapshot]));
   const items = new Map(
     resolved.flatMap((item) => (item.available ? [[canonicalMediaAssetRef(item.ref), item.summary]] : [])),
   );
-  return alerts.map((alert, index) => {
+  return alerts.map((alert) => {
     if (!alert.ref) {
-      const collection = openCollection(actor, targets[index]);
+      const collection = openCollection(actor, targets.get(`mediaCollections/${alert.collectionId}`));
       return collection && { ...alert, ...collection };
     }
     const item = items.get(canonicalMediaAssetRef(alert.ref));
-    if (!item || !targets[index].exists) return null;
-    return {
-      ...alert,
-      ...mediaItemFacts(alert.ref, item),
-      text: storedMediaComment(alert.commentId, alert.ref, targets[index].data()).text,
-    };
+    if (!item) return null;
+    const facts = { ...alert, ...mediaItemFacts(alert.ref, item) };
+    if (alert.kind === VIDEO_VERSION) return facts;
+    const comment = targets.get(mediaComments(firestore, alert.ref).doc(alert.commentId).path);
+    return comment.exists
+      ? { ...facts, text: storedMediaComment(alert.commentId, alert.ref, comment.data()).text }
+      : null;
   });
 }
 
@@ -211,6 +257,7 @@ async function saveAlertEmailChoice({ firestore, actor, email }) {
 module.exports = {
   ALERTS_SUBCOLLECTION,
   MEDIA_ALERTS_COLLECTION,
+  VIDEO_VERSION,
   clearMediaAlerts,
   commentAlertRecipients,
   mediaAlerts,
@@ -220,4 +267,5 @@ module.exports = {
   wantsAlertEmail,
   writeCollectionSharedAlert,
   writeCommentAlerts,
+  writeVideoVersionAlert,
 };

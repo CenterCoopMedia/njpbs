@@ -17,6 +17,7 @@ import {
 } from "../../lib/source-video-replacement";
 import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
+import { videoVersionFailure } from "../../lib/video-version-text";
 import { videoFilePeriods } from "../../lib/file-history";
 import { FileHistoryList } from "./FileHistoryList";
 import "./MediaReplaceButton.css";
@@ -389,8 +390,6 @@ export function VideoReplaceButton({
   if (!canReplace || asset.sourceId !== "video-library") return null;
   const pending = processing;
   const migrationFailed = (status ? status.errorCode : asset.replacement?.errorCode) === "publication_refresh_failed";
-  const permissionChanged = (status?.errorCode ?? asset.replacement?.errorCode) === "replacement_permission_changed";
-  const videoChanged = (status?.errorCode ?? asset.replacement?.errorCode) === "replacement_video_changed";
   const errorCode = status ? status.errorCode : asset.replacement?.errorCode;
   const copyOnly = (status?.scope ?? asset.replacement?.scope) === "viewing_copy";
   const previousIsCopy = status?.previous?.scope === "viewing_copy";
@@ -568,23 +567,7 @@ export function VideoReplaceButton({
       {status?.errorCode === "transcription_waiting" ? (
         <p role="status">The video is ready. Its transcript is waiting to be processed.</p>
       ) : null}
-      {failed && (permissionChanged || videoChanged) ? (
-        <p role="alert">
-          {copyOnly ? "The new viewing copy" : "The replacement"} stopped because{" "}
-          {permissionChanged ? "publish or video-management permission changed" : "the video changed"}. The current{" "}
-          {copyOnly ? "viewing copy" : "file"} is unchanged. Reload its details; an authorized staff member can{" "}
-          {copyOnly ? "try again" : "replace or restore it again"}.
-        </p>
-      ) : null}
-      {failed && !permissionChanged && !videoChanged ? (
-        <p role="alert">
-          {!copyOnly
-            ? "The replacement could not be processed. The previous file is still live. Choose Replace file to try again."
-            : errorCode === "original_archived"
-              ? "A new viewing copy needs the original file, which is archived. Restore the original, then try again. The current viewing copy stays in use."
-              : "The new viewing copy could not be made. The current viewing copy stays in use. Choose Make a new viewing copy to try again."}
-        </p>
-      ) : null}
+      {failed ? <p role="alert">{videoVersionFailure(copyOnly, errorCode)}</p> : null}
       <div className="video-replace-status">
         <p role="status">
           {statusMessage ||

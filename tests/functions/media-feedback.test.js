@@ -1743,6 +1743,39 @@ describe("media feedback API", () => {
           });
         });
 
+        describe("a video's new file or viewing copy", () => {
+          const record = { sourceId: "video-library", sessionId: "session-1", actor: { uid: "staff-3" }, scope: "viewing_copy" };
+          const tell = (fields = {}, assetId = "video-1") => db.runTransaction(async (transaction) =>
+            alertStore.writeVideoVersionAlert({ firestore: db, transaction, assetId, record, outcome: "failed",
+              errorCode: "original_archived", ...fields }));
+
+          it("lists one alert for one request beside a comment alert, and drops it with the video", async () => {
+            await create("staff-2", { mentions: ["staff-3"] });
+            await tell();
+            await tell();
+            const { alerts } = (await listAlerts("staff-3")).body;
+            expect(alerts).toHaveLength(2);
+            expect(alerts[0]).toEqual({
+              id: expect.stringMatching(/^[a-f0-9]{64}$/), kind: "video_version",
+              ref: { backend: "s3", sourceId: "video-library", id: "video-1" }, itemName: "Feedback video", itemKind: "video",
+              itemThumbnail: null, outcome: "failed", scope: "viewing_copy", restores: false, errorCode: "original_archived",
+              by: { uid: "staff-3", name: "Riley Staff" }, createdAt: expect.any(String),
+            });
+            expect(alerts[1].kind).toBe("mention");
+            await db.doc("mediaSourceAssets/video-1").delete();
+            expect((await listAlerts("staff-3")).body.alerts).toEqual([]);
+          });
+
+          it("sends no email, also to a person who turned alert email on", async () => {
+            await db.doc("users/staff-3").update({ email: "riley@example.org", "preferences.mediaAlerts.email": true });
+            await tell();
+            const [alert] = await alertsOf("staff-3");
+            expect(await mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: alert.id, kind: alert.kind }, { firestore: db }))
+              .toEqual({ state: "not_wanted" });
+            expect((await db.collection("staffAccessEmailOutbox").get()).empty).toBe(true);
+          });
+        });
+
         describe("email", () => {
           const sendEmail = vi.fn(async () => ({ provider: "test", delivered: true }));
           const send = async (overrides = {}) => {

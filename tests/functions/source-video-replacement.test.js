@@ -2101,6 +2101,61 @@ describe("a new viewing copy of the same original", () => {
     await request();
   });
 
+  describe("the alert to the person who asked", () => {
+    const alerts = async (uid = actor.uid) => (await db.collection(`mediaAlerts/${uid}/alerts`).orderBy("createdAt").get()).docs.map(row => row.data());
+    const alert = fields => ({ schemaVersion: 1, kind: "video_version", ref: { backend: "s3", sourceId: source.id, id: assetId },
+      canonicalRef: `s3:${source.id}:${assetId}`, scope: "viewing_copy", restores: false, errorCode: null, actorUid: actor.uid,
+      createdAt: expect.anything(), ...fields });
+
+    it("comes once, when the new viewing copy is in use after other work ends", async () => {
+      const { job } = await transcriptJobs.requestTranscript({ firestore: db, source, actor, now: clock,
+        request: transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId }) });
+      await request(); await processPreview(); await promote(); await promote();
+      expect((await record()).errorCode).toBe("viewing_copy_in_use");
+      expect(await alerts()).toEqual([]);
+      await db.doc(`${transcriptJobs.TRANSCRIPT_JOBS}/${job.id}`).update({ active: false, phase: "ready" });
+      await promote(); await promote();
+      expect(await alerts()).toEqual([alert({ outcome: "in_use" })]);
+    });
+
+    it("does not come back after the person clears it and the background work runs again", async () => {
+      const { sessionId } = await replace();
+      expect(await alerts()).toEqual([alert({ outcome: "in_use", scope: "file" })]);
+      const [row] = (await db.collection(`mediaAlerts/${actor.uid}/alerts`).get()).docs;
+      await row.ref.delete();
+      await promote(); await processPreview();
+      await versions.promoteReplacement({ firestore: db, assetId, sessionId, now: clock });
+      expect(await alerts()).toEqual([]);
+    });
+
+    it("comes once with the reason when the conversion fails", async () => {
+      await request(); await processPreview("FAILED"); await processPreview("FAILED"); await promote();
+      expect(await alerts()).toEqual([alert({ outcome: "failed", errorCode: "conversion_failed" })]);
+    });
+
+    it("waits through a retry, then says that the video changed or permission changed", async () => {
+      await upload(); await processPreview();
+      await expect(promote(async () => { throw new Error("offline"); })).rejects.toThrow("offline");
+      expect(await alerts()).toEqual([]);
+      await db.doc(`users/${actor.uid}`).update({ active: false });
+      await expect(promote()).rejects.toMatchObject({ status: 403 });
+      expect(await alerts()).toEqual([alert({ outcome: "failed", scope: "file", errorCode: "replacement_permission_changed" })]);
+      await db.doc(`users/${actor.uid}`).update({ active: true });
+      await request(); await assetRef().update({ objectVersionId: "changed-elsewhere" }); await processPreview();
+      expect((await alerts()).at(-1)).toEqual(alert({ outcome: "failed", errorCode: "replacement_video_changed" }));
+    });
+
+    it("says when the version before it is in use again, and tells only the person who asked for that", async () => {
+      await renew(); await rollback();
+      expect(await alerts()).toEqual([alert({ outcome: "in_use" }), alert({ outcome: "in_use", restores: true })]);
+    });
+
+    it("says nothing about a video that was deleted meanwhile", async () => {
+      await request(); await assetRef().update({ lifecycle: "deleted" }); await processPreview("FAILED");
+      expect(await alerts()).toEqual([]);
+    });
+  });
+
   it("joins repeated and concurrent requests, and refuses a stale repeat after the switch", async () => {
     await Promise.all(Array.from({ length: 3 }, () => request({ expectedVersion: 1 })));
     await request({ expectedVersion: 1 });

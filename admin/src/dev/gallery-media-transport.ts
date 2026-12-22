@@ -570,6 +570,23 @@ const galleryAlert = (row: AssignedMediaComment, kind: "assignment" | "mention" 
   by: GALLERY_COMMENT_STAFF[1],
   createdAt: row.comment.assignedAt ?? row.comment.createdAt,
 });
+function galleryVideoVersionAlert(
+  digit: string,
+  version: Pick<Extract<MediaAlert, { kind: "video_version" }>, "outcome" | "scope" | "errorCode">,
+): MediaAlert {
+  return {
+    id: digit.repeat(64),
+    kind: "video_version",
+    ref: { backend: "s3", sourceId: "video-library", id: "gallery-video" },
+    itemName: "Shore erosion b-roll, Sea Bright",
+    itemKind: "video",
+    itemThumbnail: null,
+    restores: false,
+    by: { uid: "gallery", name: "Alex Rivera" },
+    createdAt: "2026-10-04T13:30:00.000Z",
+    ...version,
+  };
+}
 // The first alert is about a comment in the assigned list, so that list marks it as new.
 const GALLERY_MEDIA_ALERTS: MediaAlert[] = [
   galleryAlert(GALLERY_ASSIGNED_VIDEO, "assignment", 1),
@@ -589,6 +606,8 @@ const GALLERY_MEDIA_ALERTS: MediaAlert[] = [
     by: GALLERY_COMMENT_STAFF[1],
     createdAt: "2026-10-04T14:00:00.000Z",
   },
+  galleryVideoVersionAlert("6", { outcome: "failed", scope: "viewing_copy", errorCode: "original_archived" }),
+  galleryVideoVersionAlert("7", { outcome: "in_use", scope: "file", errorCode: null }),
   { ...galleryAlert(GALLERY_ASSIGNED_IMAGE, "resolved", 5), text: "Use the wide version on the homepage." },
 ];
 

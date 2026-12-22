@@ -37,7 +37,9 @@ export function MediaAlertPreference({ profile, getIdToken }: { profile: unknown
       <div className="panel-heading">
         <div>
           <h2 id="media-alert-email-heading">Media alerts</h2>
-          <p>Home shows how many media alerts you have. You can also get each one by email.</p>
+          <p>
+            Home shows how many media alerts you have. You can also get an email about comments and shared collections.
+          </p>
         </div>
       </div>
       <label className="control-presentation-option" data-selected={(requested ?? stored) ? "true" : "false"}>

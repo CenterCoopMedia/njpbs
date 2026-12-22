@@ -3,11 +3,13 @@ import { Link } from "react-router";
 import { CommentRecord, ITEM_ICONS } from "../components/media/CommentRecord";
 import { AsyncActionButton } from "../components/ui/Primitives";
 import { itemCommentLink } from "../lib/comment-link";
-import { mediaCollectionsPath } from "../lib/routes";
+import { mediaPermalink } from "../lib/media-permalink";
+import { mediaCollectionsPath, mediaVideosPath } from "../lib/routes";
+import { videoVersionFailure } from "../lib/video-version-text";
 import { commentTime } from "../lib/media-comment-labels";
 import type { MediaAlert } from "../lib/media-feedback";
 
-const ALERT_TEXT: Record<MediaAlert["kind"], string> = {
+const ALERT_TEXT: Record<Exclude<MediaAlert["kind"], "video_version">, string> = {
   assignment: "assigned you this",
   mention: "mentioned you",
   reply: "replied",
@@ -16,14 +18,32 @@ const ALERT_TEXT: Record<MediaAlert["kind"], string> = {
   collection_shared: "shared a collection",
 };
 
+type VideoVersionAlert = Extract<MediaAlert, { kind: "video_version" }>;
+
+function videoVersionText({ outcome, scope, restores }: VideoVersionAlert): string {
+  const version = scope === "viewing_copy" ? "viewing copy" : "file";
+  if (restores) return `The previous ${version} ${outcome === "in_use" ? "is in use again" : "was not restored"}`;
+  return `The new ${version} ${outcome === "in_use" ? "is in use" : "did not go into use"}`;
+}
+
 export function mediaAlertText(alert: MediaAlert): string {
+  if (alert.kind === "video_version") return videoVersionText(alert);
   return `${alert.by.name} ${ALERT_TEXT[alert.kind]}`;
 }
 
 export function mediaAlertLink(alert: MediaAlert): string {
+  if (alert.kind === "video_version") return mediaPermalink(mediaVideosPath(alert.ref.sourceId), alert.ref.id);
   return alert.kind === "collection_shared"
     ? mediaCollectionsPath(alert.collectionId)
     : itemCommentLink(alert.ref, alert.itemKind, alert.commentId);
+}
+
+/** A failed video version shows its whole reason, because that says what to do next. A comment opens in full. */
+function MediaAlertDetail({ alert }: { alert: MediaAlert }) {
+  if (alert.kind === "collection_shared") return null;
+  if (alert.kind !== "video_version") return <p className="media-comment-text">{alert.text}</p>;
+  if (alert.outcome !== "failed") return null;
+  return <p>{videoVersionFailure(alert.scope === "viewing_copy", alert.errorCode)}</p>;
 }
 
 /** Clears every alert read so far, with the New marks in the assigned list. */
@@ -86,7 +106,7 @@ export function MediaAlerts({
                 onClear: () => onClear([alert.id]),
               }}
             >
-              {alert.kind === "collection_shared" ? null : <p className="media-comment-text">{alert.text}</p>}
+              <MediaAlertDetail alert={alert} />
               <p>
                 {alert.itemName} · <span className="media-comment-time">{commentTime(alert.createdAt)}</span>
               </p>
