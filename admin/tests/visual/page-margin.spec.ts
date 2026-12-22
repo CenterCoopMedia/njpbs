@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 // Page text and controls once touched the edge of the work area on some pages, because each page
 // set its own margin (#1731). The standard is in src/design-system/layout.css. Remove this check
 // when a lint rule or the build refuses a page margin outside that file.
-const PAGES = ["shell-home", "content-library", "queue", "media-browsing", "media-favorites", "audio-library", "media-collections", "media-collections-detail"];
+const PAGES = ["shell-home", "content-library", "queue", "media-browsing", "media-favorites", "audio-library", "media-collections", "media-collections-detail", "shell-plugins"];
 
 for (const [width, margin] of [[390, 16], [1920, 24]]) {
   for (const id of PAGES) {

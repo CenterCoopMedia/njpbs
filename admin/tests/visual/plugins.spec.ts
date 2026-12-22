@@ -123,8 +123,16 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await card.click();
     const detail = page.getByRole("article", { name: "NJ electricity" });
     await expect(detail.getByRole("link", { name: "New Jersey electricity" }).first()).toBeVisible();
-    await expect(detail.getByText("Update available", { exact: true })).toBeVisible();
+    // One column shows the update on the button that opens the panels.
+    await expect(detail.getByText(width < 992 ? "1 update available" : "Update available", { exact: true })).toBeVisible();
     shifts.openPlugin = await measureShift(page);
+    const about = detail.getByRole("button", { name: /^About this plugin/ });
+    if (width < 992) {
+      await expect(detail.getByRole("button", { name: "Check for updates" })).toBeHidden();
+      await about.click();
+      await expect(detail.getByText("Update available", { exact: true })).toBeVisible();
+      shifts.openAbout = await measureShift(page);
+    } else await expect(about).toBeHidden();
     const technical = detail.getByText("Technical details", { exact: true });
     await technical.click();
     await expect(detail.getByRole("link", { name: new RegExp(COMMIT.slice(0, 8)) })).toBeVisible();
@@ -296,8 +304,12 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await page.goto("/gallery.html?embed=shell-plugins-publisher");
     await page.getByRole("link", { name: /NJ electricity/ }).click();
     const connected = page.getByRole("article", { name: "NJ electricity" });
-    await expect(connected.getByText(/Check the connection below for the reason/)).toBeVisible();
+    const held = connected.locator(".plugins-status-strip").getByRole("link").first();
+    await expect(connected.locator(".plugins-status-strip")).toContainText("Boardwalk is holding a feed for");
     const approval = await measureShift(page);
+    const heldTitle = await held.innerText();
+    await held.click();
+    await expect(connected.getByRole("listitem").filter({ hasText: heldTitle }).filter({ hasText: "Pause" })).toBeFocused();
     await connected.getByRole("link", { name: "All plugins" }).click();
     await page.getByRole("link", { name: /Tide gauges/ }).click();
 

@@ -63,7 +63,7 @@ under **Held** when one dataset is held and new numbers wait for another.
 | Needs approval | New numbers have arrived and are not public yet. | A publisher checks them and selects **Approve**. |
 | Not connected | The plugin is on, but no dataset takes its numbers. | A publisher opens the plugin and connects a dataset. |
 | On | The plugin is on, and nothing needs your attention. | Nothing. |
-| Held | Boardwalk cannot publish an update now. The last approved numbers stay on the site. | Open the plugin and read the reason under **Data connections**. |
+| Held | Boardwalk cannot publish an update now. The last approved numbers stay on the site. | Open the plugin and select the dataset named beside **Held**. Its connection gives the reason. |
 | Paused | A publisher stopped the updates. The last approved numbers stay on the site. | A publisher selects **Resume** when updates can start again. |
 
 Two messages can appear beside a dataset under **Data connections**:
@@ -209,11 +209,13 @@ An admin installs a plugin, and a publisher connects it.
 7. The plugin's owner sends the first feed, and a publisher approves it.
 
 The first version you install does not open its own screens, and the plugin's page says
-so under **Access**. They open after the
-plugin's owner publishes a newer version, Boardwalk builds and reviews it, and an
-admin installs the update. When a newer version is ready, the plugin's page shows **Update
+so under **Access**. They open after the plugin's owner publishes a newer version,
+Boardwalk builds and reviews it, and an admin installs the update. When a newer version is ready, the plugin's page shows **Update
 available** to admins. The admin selects **Review update** and follows the
 steps on the screen.
+
+On a narrow window, select **About this plugin** to see the publishing, access and
+software details.
 
 An admin can also select **Remove plugin**. Its published numbers stay on the site.
 
