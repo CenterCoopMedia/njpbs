@@ -47,6 +47,11 @@
   gap: var(--cms-space-1);
 }
 
+/* Room for "not searched" stays after a new try, so the link keeps its row. */
+.media-search-all-source[data-source="archive-originals"] {
+  min-width: 11rem;
+}
+
 .media-search-all-link {
   display: inline-flex;
   align-items: center;

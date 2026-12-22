@@ -217,7 +217,7 @@ export function MediaSearchAll({ emptyResults, currentSource, getIdToken, princi
                         {label} (0)
                       </span>
                     ) : (
-                      <span className="media-search-all-source" key={id}>
+                      <span className="media-search-all-source" data-source={id} key={id}>
                         <Link
                           className="media-search-all-link"
                           to={`${tabPath(kind, id)}?${new URLSearchParams({ q })}`}
