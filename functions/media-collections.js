@@ -440,7 +440,7 @@ function splitCollectionItems(records) {
  * The first page in an order that the membership records do not hold. This reads, checks and sorts every
  * item once. The ids of the later items go back with it, so the later pages read only their own items.
  */
-async function readSortedCollectionItems({ actor, collection, collectionRef, request, ...runtime }) {
+async function readSortedCollectionItems({ actor, collection, collectionRef, request, runtime }) {
   const snapshot = await collectionRef
     .collection(COLLECTION_ITEMS_COLLECTION)
     .orderBy("addedAt", "desc")
@@ -473,7 +473,7 @@ async function readSortedCollectionItems({ actor, collection, collectionRef, req
 }
 
 /** The items with these ids, in this order. Ones that left the collection are left out. */
-async function readCollectionItemsById({ actor, collection, collectionRef, request, ...runtime }) {
+async function readCollectionItemsById({ actor, collection, collectionRef, request, runtime }) {
   const items = collectionRef.collection(COLLECTION_ITEMS_COLLECTION);
   const snapshots = await readSnapshots(
     runtime.firestore,
@@ -481,11 +481,11 @@ async function readCollectionItemsById({ actor, collection, collectionRef, reque
   );
   const candidates = snapshots.filter((snapshot) => snapshot.exists).map(collectionItemCandidate);
   const page = await resolveCollectionItems({ ...runtime, actor, collection, candidates, limit: Infinity });
-  return { items: page.items, subclips: page.subclips, nextCursor: null };
+  return { items: page.items, subclips: page.subclips, nextCursor: null, remainingIds: null };
 }
 
 /** One page by date added, which is the order the membership records are stored in. */
-async function readAddedCollectionItems({ actor, collection, collectionRef, request, ...runtime }) {
+async function readAddedCollectionItems({ actor, collection, collectionRef, request, runtime }) {
   const candidatePage = await readCollectionItemCandidates(
     runtime.firestore,
     actor,
@@ -507,6 +507,7 @@ async function readAddedCollectionItems({ actor, collection, collectionRef, requ
     items: page.items,
     subclips: page.subclips,
     nextCursor: hasMore && last ? encodeCursor(itemCursorBinding(actor.uid, request), last, "addedAt") : null,
+    remainingIds: null,
   };
 }
 
@@ -1315,7 +1316,7 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
           ? readAddedCollectionItems
           : readSortedCollectionItems;
       const { items, subclips, nextCursor, remainingIds } = await readItems({
-        ...runtime,
+        runtime,
         actor,
         collection,
         collectionRef,
