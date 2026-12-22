@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "New data figures stay current",
+  "body": "A new data figure now starts with Use the latest approved release, whether you add it from a plugin or in the editor. Figures already on a page keep their choice. Select Keep this reporting release when a story reports on one period.",
+  "prs": []
+}
