@@ -672,11 +672,13 @@ function createVideoTranscriptProcessor(config, dependencies = {}) {
 
   async function prepareLocalInputs() {
     if (!audio) return;
+    const { triedOut } = require("./video-transcript-worker");
     for (const collection of ["mediaSourceTranscriptJobs", "mediaSourceTranscriptAlignmentJobs"]) {
       let query = firestore.collection(collection).where("active", "==", true);
       if (collection === "mediaSourceTranscriptJobs") query = query.where("provider", "==", "local");
-      const candidates = await query.orderBy("createdAt", "asc").limit(5).get();
-      for (const snapshot of candidates.docs) {
+      const candidates = await query.orderBy("createdAt", "asc").limit(100).get();
+      // No free worker takes a job after its last free try, so it must not hold a place here.
+      for (const snapshot of candidates.docs.filter((doc) => !triedOut(doc.data())).slice(0, 5)) {
         try {
           await prepareLocalInput(snapshot, collection);
         } catch {

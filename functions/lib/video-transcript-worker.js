@@ -521,6 +521,7 @@ module.exports = {
   WORKER_AWAY_MS,
   slotRef,
   setSlot,
+  triedOut,
   sourceMatches,
   savedSourceMatches,
   transcriptOnCurrentCopy,
