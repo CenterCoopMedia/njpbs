@@ -33,7 +33,8 @@ function attributes(source) {
   return result;
 }
 
-const opening = (name) => `\\[(?:${name})((?:\\s(?:"[^"]*"|'[^']*'|[^\\]"'])*)?)\\]`;
+// `[[name]]` is literal text in WordPress.
+const opening = (name) => `(?<!\\[)\\[(?:${name})((?:\\s(?:"[^"]*"|'[^']*'|[^\\]"'])*)?)\\]`;
 
 /** Replace `[name ...]body[/name]` when `paired`, else each `[name ...]`. */
 function replaceShortcode(html, name, paired, render) {
@@ -156,13 +157,15 @@ export function storyBodyHtml(story, lookup) {
   html = replaceShortcode(html, "pdf", false, ({ src }) =>
     /^https?:\/\//.test(src ?? "") ? `<p><a href="${escape(src)}">View the PDF</a></p>` : null,
   );
-  const gallery = (found) => {
-    const images = found.filter((image) => image?.attachmentUrl);
-    return images.length
+  const gallery = (images) => {
+    return images.length && images.every((image) => image?.attachmentUrl)
       ? `<figure class="wp-block-gallery">${images.map((image) => figure(image)).join("")}</figure>`
       : null;
   };
-  html = html.replace(/\[gallery:([^\]]+)\]/g, (match, assets) => gallery(assets.split("|").map(legacyAsset)) ?? match);
+  html = html.replace(
+    /(?<!\[)\[gallery:([^\]]+)\]/g,
+    (match, assets) => gallery(assets.split("|").map(legacyAsset)) ?? match,
+  );
   html = replaceShortcode(html, "gallery", false, ({ ids }) =>
     gallery(ids ? ids.split(",").map((id) => lookup.attachment(id.trim())) : lookup.children(story.postId)),
   );

@@ -144,9 +144,19 @@ export async function archiveContext({ firestore, file, extraBylines = null, onl
   };
   // A link to a story whose draft needs review stays on its WordPress address.
   const now = new Date(0).toISOString();
-  const importable = eligible.filter(
-    (story) => !archiveDraft(story, { ...context, slug: slugs.get(story.postId), now }).error,
+  const publicMedia = new Set(
+    media.size ? (await firestore.collection("media_assets_public").select().get()).docs.map(({ id }) => id) : [],
   );
+  const importable = eligible.filter((story) => {
+    const { error, post } = archiveDraft(story, { ...context, slug: slugs.get(story.postId), now });
+    if (error) return false;
+    try {
+      const { assetIds } = collectWorkingMediaUsage({ collection: "cmsPosts", document: post });
+      return assetIds.every((id) => publicMedia.has(id));
+    } catch {
+      return false;
+    }
+  });
   return { ...context, links: linkIndex({ stories: importable, slugs, media }) };
 }
 

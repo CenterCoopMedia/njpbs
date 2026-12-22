@@ -47,6 +47,21 @@ it("never takes the title of an unpublished story, and keeps a story it cannot f
   expect(report.issues.filter(issue => issue.code === "shortcode")).toHaveLength(2);
 });
 
+it("keeps a gallery with a missing photo, an escaped shortcode and a linked opening photo as they are", () => {
+  const lead = photo("9", "2024/01/dock.jpg");
+  const { blocks, report, leadMedia } = convert(story("1", {
+    featuredAttachmentId: "9",
+    html: `<a href="https://example.org/report/"><img src="${lead.attachmentUrl}" alt="A dock"></a>
+<p>Write [[story id="2"]] here.</p>
+[gallery ids="9,404"]`,
+  }), [lead, story("2")]);
+  expect(leadMedia.data.assetId).toBe("asset-9");
+  expect(blocks.map(block => block.type)).toEqual(["image", "prose"]);
+  expect(blocks[0].data.href).toBe("https://example.org/report/");
+  expect(JSON.stringify(blocks[1])).toContain('[story id=');
+  expect(report.issues.map(issue => issue.code)).toEqual(["shortcode"]);
+});
+
 it("finds a photo by a resized, older or unedited address, and none when two fit", () => {
   const asset = (id, path) => ({ assetId: id, sourceUrl: `${site}/wp-content/uploads/sites/12/${path}` });
   const media = mediaIndex([

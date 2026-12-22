@@ -302,7 +302,8 @@ export function convertStory(story, { source, lookup, media, links }) {
   // WordPress stories often repeat the featured photo at the top of the body, with its
   // caption. The Post shows that photo once, as the lead.
   const [first, ...rest] = blocks;
-  const repeated = first?.type === "image" && first.data.assetId === image.assetId;
+  // A lead has no link, so a linked photo also stays in the body.
+  const repeated = first?.type === "image" && first.data.assetId === image.assetId && !first.data.href;
   const shown = repeated ? first.data : { caption: termLabel(image.description) };
   const alt = (shown.alt || termLabel(image.altText)).slice(0, LEAD_ALT_MAX);
   const caption = (shown.caption ?? "").slice(0, LEAD_CAPTION_MAX);

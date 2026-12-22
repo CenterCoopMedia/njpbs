@@ -216,8 +216,9 @@ export function compareSampledPost(story, post, record, context) {
 
   const recordDateOk = record.postDateUtc === story.postDateUtc && record.postDate === story.postDate;
   const shownDate = post.published?.metadata?.date ?? post.date;
-  const instant = post.archivePublishedAt ?? post.published?.metadata?.archivePublishedAt ?? story.postDateUtc;
-  if (!recordDateOk || instant !== story.postDateUtc || shownDate !== (story.postDate ?? "").slice(0, 10))
+  const instant = post.archivePublishedAt ?? post.published?.metadata?.archivePublishedAt;
+  const instantOk = instant === undefined ? post.spotlightArchive !== true : instant === story.postDateUtc;
+  if (!recordDateOk || !instantOk || shownDate !== (story.postDate ?? "").slice(0, 10))
     mismatches.push("publication-date");
 
   const expectedCredits = storyCredits(story, names);
