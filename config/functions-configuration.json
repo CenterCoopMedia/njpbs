@@ -43,7 +43,7 @@
     "CMS_MEDIA_TRANSCRIPT_BYOK_DATA_ROLE_ARN": {"variable": "CMS_MEDIA_TRANSCRIPT_BYOK_DATA_ROLE_ARN", "development": "off", "default": "", "type": "string", "requiredWhen": ["CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED"]},
     "CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED": {"variable": "CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED", "development": "off", "default": "false", "type": "boolean"},
     "CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION": {"variable": "CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION", "development": "off", "default": "", "type": "string", "requiredWhen": ["CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED"]},
-    "CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED": {"variable": "CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED", "development": "off", "default": "false", "type": "boolean"},
+    "CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED": {"variable": "CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED", "development": "CMS_DEV_MEDIA_TRANSCRIPT_LOCAL_ENABLED", "default": "false", "type": "boolean"},
     "CMS_MEDIA_TRANSCRIPT_FALLBACK_ENABLED": {"variable": "CMS_MEDIA_TRANSCRIPT_FALLBACK_ENABLED", "development": "off", "default": "false", "type": "boolean"},
     "CMS_MEDIA_TRANSCRIPT_AUDIO_ENABLED": {"variable": "CMS_MEDIA_TRANSCRIPT_AUDIO_ENABLED", "development": "off", "default": "false", "type": "boolean"},
     "CMS_MEDIA_TRANSCRIPT_AUDIO_FUNCTION_ARN": {"variable": "CMS_MEDIA_TRANSCRIPT_AUDIO_FUNCTION_ARN", "development": "off", "default": "", "type": "string", "requiredWhen": ["CMS_MEDIA_TRANSCRIPT_AUDIO_ENABLED"]},

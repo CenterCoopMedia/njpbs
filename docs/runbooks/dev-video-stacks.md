@@ -10,9 +10,9 @@ values, so a production stack update that omits them changes nothing.
 
 Dev runs these parts of the pipeline: upload to S3, MediaConvert previews,
 private R2 copies, Amazon Transcribe, clips and editor exports. Archive reads,
-original-quality copies (Fargate), transcript audio staging, the local GPU
-transcription worker, BYOK transcription, video replacement cleanup and the
-video backup timer stay off in development.
+original-quality copies (Fargate), transcript audio staging, BYOK transcription,
+video replacement cleanup and the video backup timer stay off in development.
+The local GPU transcription worker runs only for a test (see "Local worker test").
 
 Run every AWS command from landofjawn with the `njpbs-admin` profile in Bash.
 Dev Functions run as the dev project's default compute service account
@@ -136,6 +136,23 @@ from the stack outputs:
 Dev Amazon Transcribe jobs are named `njpbs-boardwalk-transcript-dev-<job id>`
 (`functions/lib/video-transcript-processor.js`), which matches the dev
 transcript roles' job-name scope.
+
+## Local worker test
+
+Set `CMS_DEV_MEDIA_TRANSCRIPT_LOCAL_ENABLED` to `true` in the GitHub `development`
+environment and deploy to turn on local transcription. The paid fallback stays
+off in development, so a local request never becomes a paid one. After the test,
+remove the variable and deploy development again: the deployed Functions keep the
+old value until then, and ordinary requests would wait for a worker that is gone.
+
+The worker needs its own development credential. The Firestore document
+`system/videoTranscriptionWorkerAuth` in the development project holds
+`enabled`, `workerId` and `tokenSha256`; the 48-character token stays in the
+credential store. Render the worker with the development CMS API gateway origin as
+`CMS_PRODUCTION_API_ORIGIN`; the Functions refuse a call that does not come through
+the gateway. Start the worker by hand with
+`infrastructure/boardwalk-transcription-worker/relay.py`, request a local-only
+transcript, wait for `Worker job completed`, and stop the worker.
 
 ## Production update check
 
