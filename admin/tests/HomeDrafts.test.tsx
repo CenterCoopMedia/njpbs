@@ -47,6 +47,22 @@ describe("My drafts on Home", () => {
     expect(screen.queryByRole("button", { name: /Archive/ })).not.toBeInTheDocument();
   });
 
+  it("keeps the height of the last list while the drafts load", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(152);
+    try {
+      const first = renderDrafts();
+      expect(screen.getByText("Loading your drafts…").style.minHeight).toBe("");
+      await screen.findAllByRole("listitem");
+      first.unmount();
+      renderDrafts();
+      expect(screen.getByText("Loading your drafts…")).toHaveStyle({ minHeight: "152px" });
+      await screen.findAllByRole("listitem");
+    } finally {
+      height.mockRestore();
+      localStorage.clear();
+    }
+  });
+
   it("offers Archive for drafts edited 30 or more days ago and reloads after archiving", async () => {
     const archiveDraft = vi.fn(async () => ({ id: "old", status: "archived" as const, version: 5 }));
     const loadDrafts = vi.fn()

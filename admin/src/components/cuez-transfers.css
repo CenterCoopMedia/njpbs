@@ -200,8 +200,19 @@
 .cuez-notice {
   background: var(--cms-positive-soft);
 }
+.cuez-intro > p {
+  flex: 1 1 24rem;
+}
+.cuez-intro-actions {
+  flex: 1 1 22rem;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
 .cuez-progress {
-  padding-block: 0.75rem;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
 }
 .cuez-preview-doc {
   margin-block: 1.5rem;

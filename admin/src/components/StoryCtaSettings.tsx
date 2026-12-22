@@ -289,7 +289,19 @@ function SampleStoryPreview({ rules }: { rules: readonly StoryCtaRule[] }) {
   return (
     <>
       <SettingsPreviewWidthControls mode={mode} onChange={setMode} />
-      {loading ? <LoadingIndicator label="Loading newsletters for the sample story" /> : null}
+      {/* One line for each selected newsletter while they load, so the preview below stays still. */}
+      {loading && resolutions.length === 0 ? (
+        <div className="story-cta-settings__preview-status">
+          <p>
+            <LoadingIndicator label="Loading newsletters for the sample story" layout="inline" />
+          </p>
+          {ids.slice(1).map((id) => (
+            <p key={id} aria-hidden="true">
+              &nbsp;
+            </p>
+          ))}
+        </div>
+      ) : null}
       {resolutions.length ? (
         <div className="story-cta-settings__preview-status" aria-label="Newsletter preview sources">
           {resolutions.map((item) =>

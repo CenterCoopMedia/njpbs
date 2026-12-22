@@ -387,6 +387,11 @@
   align-items: center;
 }
 
+.queue-section-heading > .queue-summary-badges {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .queue-section-heading .status-badge,
 .queue-summary-badges .status-badge,
 .queue-table .status-badge {

@@ -253,6 +253,8 @@ describe("RecordList paging", () => {
     renderList(loadRecords);
 
     expect(await screen.findByText("No sponsors yet")).toBeTruthy();
+    // The create control stays in the toolbar, so the page does not move when an empty list arrives.
+    expect(screen.getAllByRole("link", { name: "New sponsor" })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 

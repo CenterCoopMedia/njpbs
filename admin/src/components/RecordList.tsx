@@ -265,19 +265,26 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
     );
   }
 
+  const createToolbar = canCreate ? (
+    <WorkspaceBrowseToolbar>
+      <div className="record-list-actions">
+        <Link className={buttonClassName("primary", "standard")} to={createRecordPath(kind)} state={origin}>
+          New {label.toLowerCase()}
+        </Link>
+      </div>
+    </WorkspaceBrowseToolbar>
+  ) : null;
+
   if (selection.records.length === 0) {
+    // The toolbar stays for an empty list, so the page does not move up when the list arrives.
     return (
-      <EmptyState
-        title={`No ${lowerPlural} yet`}
-        description={`Create the first ${label.toLowerCase()} when you are ready.`}
-        action={
-          canCreate ? (
-            <Link className={buttonClassName("primary", "standard")} to={createRecordPath(kind)} state={origin}>
-              Create {label.toLowerCase()}
-            </Link>
-          ) : undefined
-        }
-      />
+      <>
+        {createToolbar}
+        <EmptyState
+          title={`No ${lowerPlural} yet`}
+          description={`Create the first ${label.toLowerCase()} when you are ready.`}
+        />
+      </>
     );
   }
 
@@ -286,15 +293,7 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
       className={kind === "post" ? "record-list record-list-post content-index" : "record-list content-index"}
       aria-busy={updating}
     >
-      {canCreate ? (
-        <WorkspaceBrowseToolbar>
-          <div className="record-list-actions">
-            <Link className={buttonClassName("primary", "standard")} to={createRecordPath(kind)} state={origin}>
-              New {label.toLowerCase()}
-            </Link>
-          </div>
-        </WorkspaceBrowseToolbar>
-      ) : null}
+      {createToolbar}
       <TableFrame>
         <table
           className={kind === "post" ? "data-table browse-table record-list-post-table" : "data-table browse-table"}

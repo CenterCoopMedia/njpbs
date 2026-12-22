@@ -332,6 +332,7 @@ import "../styles.css";
 import "../content-scan-flow.css";
 import "../cms-workspace.css";
 import { EmbeddedSpecimen, ShadowScope, type Shot } from "./GallerySpecimenFrame";
+import { FirstLoadSpecimen, type FirstLoadPage } from "./FirstLoadSpecimen";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -2649,6 +2650,13 @@ function galleryDelayed<A extends unknown[], T>(load: (...args: A) => Promise<T>
     new Promise<void>((resolve) => window.setTimeout(resolve, Number(delay))).then(() => load(...args));
 }
 
+// Pages whose content moved when their data arrived on the released site (December 2026).
+const FIRST_LOAD_NOTE =
+  "The page while it reads its data. Add ?delay=<ms> to watch the loaded page arrive; content that is already on the screen may not move.";
+const renderFirstLoad = (page: FirstLoadPage) => (
+  <FirstLoadSpecimen page={page} delayed={galleryDelayed} jobs={QUEUE_ITEMS} />
+);
+
 const GALLERY_RECORD_PAGE: RecordListPage = {
   records: LIBRARY_RECORDS.map(({ id, status, title, updatedAt }) => ({ id, status, title, updatedAt })),
   page: 1,
@@ -3495,6 +3503,36 @@ export const SHOTS: Shot[] = [
     title: "Bootstrap — confirming staff access",
     note: "The screen everyone sees between opening admin.njpbs.org and the workspace. The checklist tracks the real admission phase from the auth state and the indicator shows approved Boardwalk tips outside the real status announcement; the broadcast-rings glyph is the one waiting mark used across the CMS.",
     render: () => <BootstrapView stage="admission" />,
+  },
+  {
+    id: "first-load-empty-list",
+    title: "First load — Sponsors, an empty list",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderFirstLoad("empty-list"),
+  },
+  {
+    id: "first-load-pages",
+    title: "First load — Site pages",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderFirstLoad("pages"),
+  },
+  {
+    id: "first-load-queue",
+    title: "First load — Publish activity",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderFirstLoad("queue"),
+  },
+  {
+    id: "first-load-storydesk",
+    title: "First load — StoryDesk transfers",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderFirstLoad("storydesk"),
+  },
+  {
+    id: "first-load-usage",
+    title: "First load — Boardwalk usage",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderFirstLoad("usage"),
   },
   {
     id: "loading-newsroom-home",

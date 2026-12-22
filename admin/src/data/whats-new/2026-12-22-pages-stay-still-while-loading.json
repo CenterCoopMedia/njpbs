@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "Pages stay still while they load",
+  "body": "StoryDesk, Boardwalk usage, Publish activity, Staff access, the recycle bin and My drafts on Home no longer move when their data arrives. An empty list, such as Sponsors, keeps its New button at the top.",
+  "prs": []
+}

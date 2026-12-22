@@ -96,6 +96,10 @@ function QueueSurfaceContent({
                   {publishRecoveryCount}{" "}
                   {publishRecoveryCount === 1 ? "deployment needing recovery" : "deployments needing recovery"}
                 </StatusBadge>
+              ) : publishRecoveryLoading ? (
+                <span role="status">
+                  <StatusBadge tone="neutral">Checking recovery requests</StatusBadge>
+                </span>
               ) : null}
             </div>
           </div>
@@ -127,9 +131,6 @@ function QueueSurfaceContent({
             </Button>
           </InlineMessage>
         ) : null}
-        {!publishLoading && !publishError && publishRecoveryLoading ? (
-          <p role="status">Checking public confirmations and site updates…</p>
-        ) : null}
         {siteUpdateResult ? (
           <div ref={retryResult} tabIndex={-1} role="status">
             <InlineMessage tone="success">{siteUpdateResult.message}</InlineMessage>
@@ -140,9 +141,11 @@ function QueueSurfaceContent({
         ) : null}
       </div>
 
-      <InlineMessage className="queue-boundary-notice" title="Check live versions on the content record">
-        Confirm the exact public version on the content record before you say that a saved version is live.
-      </InlineMessage>
+      {publishLoading ? null : (
+        <InlineMessage className="queue-boundary-notice" title="Check live versions on the content record">
+          Confirm the exact public version on the content record before you say that a saved version is live.
+        </InlineMessage>
+      )}
     </section>
   );
 }
