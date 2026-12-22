@@ -57,7 +57,7 @@ beforeEach(() => {
 afterEach(async () => {
   act(() => resetUploadBatches());
   await pruneKeptUploads(null);
-  vi.mocked(cmsUploadMedia).mockReset();
+  for (const mock of [cmsUploadMedia, cmsStopUpload]) vi.mocked(mock).mockReset();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "locks");
 });
@@ -121,10 +121,7 @@ describe("an upload whose answer did not arrive", () => {
   }
   const sentIds = () => new Set(vi.mocked(cmsUploadMedia).mock.calls.map((call) => call[4]));
 
-  afterEach(() => {
-    vi.mocked(cmsStopUpload).mockReset();
-    vi.useRealTimers();
-  });
+  afterEach(() => void vi.useRealTimers());
 
   it("says that the file is already saved when the server has it", async () => {
     vi.mocked(cmsStopUpload).mockResolvedValue({ success: true, asset: saved, canDelete: true });
@@ -158,6 +155,21 @@ describe("an upload whose answer did not arrive", () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Try again for dock.jpg" })).toBeEnabled();
   });
+
+  it("does not say canceled when staff press Stop during a check that gets no answer", async () => {
+    let loseCheck!: () => void;
+    vi.mocked(cmsStopUpload)
+      .mockReturnValueOnce(
+        new Promise((_resolve, reject) => (loseCheck = () => reject(new Error(CONNECTION_FAILED_MESSAGE)))),
+      )
+      .mockRejectedValue(new Error(CONNECTION_FAILED_MESSAGE));
+    await loseAnswers();
+    fireEvent.click(await screen.findByRole("button", { name: "Stop dock.jpg" }));
+    loseCheck();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(9_000)));
+    expect((await screen.findAllByText(/could not check whether the file was saved/))[0]).toBeVisible();
+    expect(screen.queryByText("The upload was canceled.")).not.toBeInTheDocument();
+  });
 });
 
 describe("Stop during an upload", () => {
@@ -177,7 +189,7 @@ describe("Stop during an upload", () => {
   }
 
   afterEach(() => {
-    for (const mock of [cmsStopUpload, cmsListMedia, cmsDeleteMedia]) vi.mocked(mock).mockReset();
+    for (const mock of [cmsListMedia, cmsDeleteMedia]) vi.mocked(mock).mockReset();
     vi.useRealTimers();
   });
 

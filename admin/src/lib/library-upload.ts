@@ -119,7 +119,9 @@ export function uploadSavedMessage(
 /** What the Uploads list says about a file that ended without an asset. */
 export function uploadFailure(error: unknown, stopped: boolean): { message: string; needsChanges: boolean } {
   if (stopped) {
-    const unchecked = error instanceof Error && error.message === STOP_UNCHECKED_MESSAGE;
+    // Staff can also press Stop while the server is asked about a lost answer.
+    const unchecked =
+      error instanceof Error && [STOP_UNCHECKED_MESSAGE, ANSWER_UNCHECKED_MESSAGE].includes(error.message);
     return { message: unchecked ? STOP_UNCHECKED_MESSAGE : STOPPED_MESSAGE, needsChanges: false };
   }
   return {
