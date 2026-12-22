@@ -98,8 +98,30 @@ it("keeps an archive address from a new Post on development only", async () => {
 
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
-    [`wp-example-news-${n}`, "A headline of ordinary length for a story about water", "2020-01-01", "Ann Writer", `a-slug-${n}`]);
+    [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);
   const parts = indexDocuments(rows);
-  expect(parts).toHaveLength(3);
   expect(Math.max(...parts.map(part => Buffer.byteLength(part.rows)))).toBeLessThan(1_000_000);
+  expect(parts.flatMap(part => JSON.parse(part.rows))).toHaveLength(4_100);
+  expect(indexDocuments([])).toEqual([]);
+});
+
+it("takes back a story whose address a Post took during the load", async () => {
+  const racing = new Proxy(firestore, {
+    get(target, name) {
+      if (name !== "bulkWriter") return typeof target[name] === "function" ? target[name].bind(target) : target[name];
+      return () => {
+        const writer = target.bulkWriter();
+        const close = writer.close.bind(writer);
+        writer.close = async () => {
+          await target.doc("cmsPosts/other").set({ type: "post", slug });
+          return close();
+        };
+        return writer;
+      };
+    },
+  });
+  const summary = await importSpotlightArchive({ firestore: racing, file: fixture, apply: true });
+  expect(summary.review["address-taken"]).toBe(1);
+  expect((await firestore.doc(`spotlightArchiveStories/${id}`).get()).exists).toBe(false);
+  expect((await call({ action: "search" })).value.stories.map(story => story.id)).not.toContain(id);
 });

@@ -66,6 +66,7 @@ export async function importSpotlightArchive({
   const context = await archiveContext({ firestore, file, extraBylines, only });
   const counts = { archived: 0, alreadyPosts: 0, review: {} };
   const writes = [];
+  const loaded = [];
   const writer = apply ? firestore.bulkWriter() : null;
   for (const story of context.stories) {
     if (importExclusion(story, only)) continue;
@@ -83,6 +84,7 @@ export async function importSpotlightArchive({
     counts.archived++;
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
+      loaded.push({ id, slug: built.story.slug });
       writes.push(writer.set(ref, built.story), writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
     }
   }
@@ -92,6 +94,18 @@ export async function importSpotlightArchive({
     stored.catch(() => {});
     await writer.close();
     await stored;
+    // Staff can take an address between the plan and the write. From here a new Post sees the
+    // archive story, so one read finds every such Post. A rerun gives the story a free address.
+    const taken = new Map();
+    for (const doc of (await firestore.collection("cmsPosts").select("slug", "previousSlugs").get()).docs)
+      for (const slug of [doc.data().slug, ...(doc.data().previousSlugs ?? [])]) taken.set(slug, doc.id);
+    for (const { id, slug } of loaded) {
+      if (!taken.has(slug) || taken.get(slug) === id) continue;
+      await firestore.recursiveDelete(firestore.doc(`${STORIES}/${id}`));
+      counts.archived--;
+      counts.review["address-taken"] = (counts.review["address-taken"] ?? 0) + 1;
+      await report({ id, action: "review", reason: "address-taken" });
+    }
     // Stories from earlier runs stay searchable.
     const all = await firestore.collection(STORIES).select("published.metadata").get();
     const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));

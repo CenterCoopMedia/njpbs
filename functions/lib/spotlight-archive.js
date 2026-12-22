@@ -12,7 +12,7 @@ const { collectWorkingMediaUsage, prepareMediaUsageWrite } = require("./media-us
 const STORIES = "spotlightArchiveStories";
 const INDEX = "spotlightArchiveIndex";
 const IMPORT_RECORDS = "wordpressArchivePosts";
-const INDEX_ROWS = 2_000;
+const INDEX_BYTES = 900_000;
 const PAGE_SIZE = 50;
 const STORY_ID = /^wp-[a-z0-9][a-z0-9._-]{0,63}-\d{1,20}$/;
 
@@ -26,13 +26,20 @@ const bylineText = (credits = []) => credits.map(({ name }) => name).join(", ");
 /** One search row: id, title, date, byline and address. */
 const indexRow = (id, { metadata }) => [id, metadata.title, metadata.date, bylineText(metadata.credits), metadata.slug];
 
-/** The documents that hold the search rows, newest story first. */
+/** The documents that hold the search rows, newest story first, each below the 1 MiB limit. */
 function indexDocuments(rows) {
   const sorted = [...rows].sort((a, b) => b[2].localeCompare(a[2]) || a[0].localeCompare(b[0]));
   const parts = [];
-  for (let start = 0; start < sorted.length; start += INDEX_ROWS)
-    parts.push({ part: parts.length, rows: JSON.stringify(sorted.slice(start, start + INDEX_ROWS)) });
-  return parts;
+  let bytes = INDEX_BYTES;
+  for (const row of sorted.map((value) => JSON.stringify(value))) {
+    bytes += Buffer.byteLength(row) + 1;
+    if (bytes > INDEX_BYTES) {
+      parts.push([]);
+      bytes = Buffer.byteLength(row) + 1;
+    }
+    parts.at(-1).push(row);
+  }
+  return parts.map((part, number) => ({ part: number, rows: `[${part.join()}]` }));
 }
 
 let cached = null;
