@@ -52,7 +52,7 @@ export interface DatasetApi {
     requestId: string;
   }): Promise<{ dataset: DatasetRecord }>;
   transition(input: {
-    action: "review" | "approve" | "archive";
+    action: "discard" | "review" | "approve" | "archive";
     id: string;
     baseVersion: number;
     requestId: string;

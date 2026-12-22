@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Discard a dataset draft",
+  "body": "If you start a dataset draft by mistake, open the dataset and select Discard draft. The dataset goes back to its approved release, and a connected plugin can update it again.",
+  "prs": []
+}
