@@ -92,10 +92,13 @@
 .newsroom-status-link > strong {
   grid-row: 1 / 3;
   grid-column: 2;
+  /* Room for two digits, so the loading mark and the count that replaces it start at one place. */
+  min-width: 2ch;
   color: var(--cms-brand-ink);
   font-size: clamp(1.5rem, 13cqi, 2rem);
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  text-align: end;
 }
 
 .newsroom-status-link > .newsroom-status-detail {
