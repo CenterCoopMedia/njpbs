@@ -174,15 +174,22 @@ export function ContentLibraryToolbarShape({
   );
 }
 
-/** The library's create control, which the loaded list places in the browse heading. */
+/** The library's create control: its menu button, or New post with its starting-point menu. */
+function CreateControlShape({ postOnly }: { postOnly: boolean }) {
+  return (
+    <div className={postOnly ? "post-start-choice" : "content-library-create"}>
+      <SkeletonBlock width={postOnly ? 107 : 102} height={BUTTON_HEIGHT} radius="control" />
+      {postOnly ? <SkeletonBlock width={42} height={BUTTON_HEIGHT} radius="control" /> : null}
+    </div>
+  );
+}
+
+/** The create control where the loaded list places it, in the browse heading. */
 export function ContentLibraryCreateShape({ postOnly }: { postOnly: boolean }) {
   return (
     <WorkspaceActions>
-      <div className={postOnly ? "post-start-choice" : "content-library-create"} aria-hidden="true" data-skeleton="">
-        <SkeletonBlock style={{ minWidth: postOnly ? 118 : 130 }} height="var(--cms-control-height)" radius="control" />
-        {postOnly ? (
-          <SkeletonBlock width="var(--cms-control-height)" height="var(--cms-control-height)" radius="control" />
-        ) : null}
+      <div aria-hidden="true" data-skeleton="">
+        <CreateControlShape postOnly={postOnly} />
       </div>
     </WorkspaceActions>
   );
@@ -251,18 +258,7 @@ function BrowseHeadingShape({ surface, canCreate }: { surface: BrowseSurface; ca
         {surface.kind === "library" ? (
           <SkeletonBlock style={{ minWidth: 96 }} height={BUTTON_HEIGHT} radius="control" />
         ) : null}
-        {library && canCreate ? (
-          <div className={surface.kind === "record-list" ? "post-start-choice" : "content-library-create"}>
-            <SkeletonBlock
-              style={{ minWidth: surface.kind === "record-list" ? 118 : 130 }}
-              height="var(--cms-control-height)"
-              radius="control"
-            />
-            {surface.kind === "record-list" ? (
-              <SkeletonBlock width="var(--cms-control-height)" height="var(--cms-control-height)" radius="control" />
-            ) : null}
-          </div>
-        ) : null}
+        {library && canCreate ? <CreateControlShape postOnly={surface.kind === "record-list"} /> : null}
       </div>
     </header>
   );
@@ -270,6 +266,16 @@ function BrowseHeadingShape({ surface, canCreate }: { surface: BrowseSurface; ca
 
 /** The content library's headings after the optional Select column. */
 const CONTENT_LIBRARY_HEADINGS = ["Name", "Type", "Status", "Assignment", "Last updated", "Actions"];
+
+/** The loaded headings' classes, which set the column widths. */
+const CONTENT_LIBRARY_HEADING_CLASSES: Record<string, string> = {
+  Select: "content-library-select-cell",
+  Type: "content-index-type",
+  Status: "content-index-status",
+  Assignment: "content-index-assignment",
+  "Last updated": "content-index-updated",
+  Actions: "content-index-actions-cell",
+};
 
 /**
  * The library's thumbnail, title and inline date use their loaded offsets. Commands
@@ -318,19 +324,7 @@ export function ContentLibraryTableShapes({ withSelect, postOnly }: { withSelect
         <thead>
           <tr>
             {headings.map((heading) => (
-              <th
-                scope="col"
-                key={heading}
-                className={
-                  heading === "Select"
-                    ? "content-library-select-cell"
-                    : heading === "Actions"
-                      ? "content-index-actions-cell"
-                      : heading === "Last updated"
-                        ? "content-index-updated"
-                        : undefined
-                }
-              >
+              <th scope="col" key={heading} className={CONTENT_LIBRARY_HEADING_CLASSES[heading]}>
                 {heading === "Select" ? (
                   <>
                     <span className="sr-only">Select</span>

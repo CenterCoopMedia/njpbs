@@ -2,6 +2,7 @@ import { homeBandBackground } from "../../../packages/content-core/src/home-band
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { HomeNewsletterPreview } from "./HomeNewsletterEditor";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { parseBlocks } from "../../../packages/content-core/src/content-model";
 import { renderHomeDonor } from "../../../packages/content-core/src/home-donor-section";
 import { HOME_DESTINATIONS, homePassportHeading } from "../../../packages/content-core/src/home-composition-contract";
@@ -372,7 +373,11 @@ export function ComponentPhoneFrame({
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
+    let fitted = false;
     const measure = () => {
+      // The panel can mount hidden, where nothing has a width to fit.
+      if (element.clientWidth === 0) return;
+      fitted = true;
       // Fit the floating panel without changing the viewport used by public CSS.
       // An inline preview can use the editor's normal vertical scrolling.
       const height = window.innerWidth > 1120 ? Math.max(120, window.innerHeight - 180) : Infinity;
@@ -389,7 +394,14 @@ export function ComponentPhoneFrame({
         measure();
       });
     };
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleMeasure);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            // The first fit lands before the panel is painted, so the phone never changes size in view.
+            if (fitted) scheduleMeasure();
+            else flushSync(measure);
+          });
     observer?.observe(element);
     window.addEventListener("resize", scheduleMeasure);
     return () => {

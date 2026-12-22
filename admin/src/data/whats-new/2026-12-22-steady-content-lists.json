@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Content lists keep their columns still and give names more room",
+  "body": "In Posts and All content, the columns no longer change width when the list loads or when you choose a filter. On a wide screen, long names now have most of the row. The phone preview in the editor opens at its final size.",
+  "prs": []
+}
