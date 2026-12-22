@@ -10,6 +10,13 @@ describe("PBS Partner Player source validation", () => {
     );
   });
 
+  it("keeps the widget address, the only one that plays a video by its numeric id", () => {
+    expect(extractPartnerPlayerSrc("https://player.pbs.org/widget/partnerplayer/2181587725/?autoplay=true&x=1")).toBe(
+      "https://player.pbs.org/widget/partnerplayer/2181587725/?autoplay=true",
+    );
+    expect(extractPartnerPlayerSrc("https://player.pbs.org/widget/other/2181587725/")).toBeNull();
+  });
+
   it.each([
     "//evil.example/partnerplayer/x/",
     "//player.pbs.org.evil.example/partnerplayer/x/",

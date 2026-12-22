@@ -12,7 +12,10 @@ export function extractPartnerPlayerSrc(playerCode: string | null | undefined): 
   if (url.protocol !== "https:" || url.hostname !== "player.pbs.org" || url.username || url.password || url.port)
     return null;
   const match = /^\/(?:partnerplayer|portalplayer|viralplayer)\/([A-Za-z0-9_+-]{1,128}={0,2})\/?$/.exec(url.pathname);
-  if (!match) return null;
+  // PBS plays a video by its numeric id only at the widget address.
+  const widget = /^\/widget\/partnerplayer\/(\d{1,20})\/?$/.exec(url.pathname);
+  if (!match && !widget) return null;
+  const path = widget ? `widget/partnerplayer/${widget[1]}` : `partnerplayer/${match![1]}`;
   const parameters = new URLSearchParams();
   for (const [name, value] of url.searchParams) {
     const time = ["start", "end"].includes(name) && /^\d{1,6}$/.test(value);
@@ -20,5 +23,5 @@ export function extractPartnerPlayerSrc(playerCode: string | null | undefined): 
     if ((time || flag) && !parameters.has(name)) parameters.set(name, value);
   }
   const query = parameters.toString();
-  return `https://player.pbs.org/partnerplayer/${match[1]}/${query ? `?${query}` : ""}`;
+  return `https://player.pbs.org/${path}/${query ? `?${query}` : ""}`;
 }
