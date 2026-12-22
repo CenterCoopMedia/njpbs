@@ -930,6 +930,9 @@ test("phone Escape closes a popover over a sheet first, then the visual top shee
   await bookmarks.click();
   const panel = page.getByRole("dialog", { name: "Video bookmarks", exact: true });
   await expect(panel).toBeVisible();
+  // The browser tells the button that the panel covers the mouse one frame later. A click dismisses the
+  // button's hint until then, so an Escape in that frame, which no person can press, returns without a hint.
+  await expect.poll(() => bookmarks.evaluate(element => element.matches(":hover"))).toBe(false);
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(details).toBeVisible();
