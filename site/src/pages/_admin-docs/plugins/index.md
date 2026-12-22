@@ -1,0 +1,215 @@
+---
+title: Plugins
+description: "Open a plugin, read its status, update and approve its data, and place its figure on a page."
+---
+
+A plugin is an add-on that brings a set of numbers into Boardwalk and keeps them
+current. Some plugins also add their own screen to the Boardwalk menu, where
+staff enter the numbers.
+
+These words appear on the plugin screens:
+
+- A **dataset** is one set of numbers in Boardwalk, with its source and dates.
+- A **release** is the version of a dataset for one reporting period. Readers
+  see a release only after it is approved.
+- A **feed** is an update that a plugin sends to Boardwalk.
+- A **figure** shows a dataset on a page, with its chart, source and dates.
+
+## Who does what
+
+Each access level can also do everything in the rows above it.
+
+| Access level | What you can do with plugins |
+| --- | --- |
+| Viewer | Open a plugin's own screens, if an admin included your access level. |
+| Contributor | Create a dataset and draft changes to a dataset you own. |
+| Editor | Draft changes to any dataset, send it for review, and add a figure to a draft page. |
+| Publisher | Open **Plugins**, connect a plugin to a dataset, approve, pause, and publish the page. |
+| Admin | Install, update, turn on, turn off and remove a plugin, and choose who sees its screens. |
+
+If you need a step that your access level does not include, ask a colleague at
+the level named in the table. Publishers can also select **Ask an admin** on a
+plugin's page.
+
+## Open a plugin
+
+A plugin can appear in two places in the menu:
+
+- **Plugins**, under **Administration**, lists every installed plugin. Publishers
+  and admins can open it. Select a plugin to see its status, its data and its
+  recent activity.
+- A plugin's own screens have an entry with the plugin's name, in the **Plugins**
+  group. The entry appears when the plugin is on, has a screen that Boardwalk has
+  built and reviewed, and is open to your access level.
+
+You can move or hide a plugin's menu entry in
+[your menu settings](../navigation-and-preferences/). If you expected an entry and do
+not see it, ask an admin to check the plugin.
+
+<figure class="admin-docs-screenshot">
+  <a href="/images/admin-guide/plugins-library.webp"><img src="/images/admin-guide/plugins-library.webp" alt="The Plugins page lists three plugins. Each row shows the plugin's name, state, connections and the date it last published." width="1904" height="580" loading="lazy" decoding="async"></a>
+  <figcaption><strong>The Plugins page.</strong> Each row shows a plugin and its state. The plugins and numbers are made up. <span class="admin-docs-image-note">Select the image to enlarge it.</span></figcaption>
+</figure>
+
+## What each status means
+
+The **Plugins** page shows one status for each plugin.
+
+| Status | What it means | What to do |
+| --- | --- | --- |
+| Off | Boardwalk takes no updates from the plugin, and its screens are closed. Published numbers stay on the site. | Ask an admin to turn it on if you need it. |
+| Waiting for first feed | The plugin is connected to a dataset and has not sent any numbers yet. | Ask the plugin's owner to send the first feed. |
+| Needs approval | New numbers have arrived and are not public yet. | A publisher checks them and selects **Approve**. |
+| On | The plugin is on, and nothing needs your attention. | If it has no connection yet, a publisher connects it to a dataset. |
+| Held | Boardwalk cannot publish an update now. The last approved numbers stay on the site. | Open the plugin and read the reason under **Data connections**. |
+| Paused | A publisher stopped the updates. The last approved numbers stay on the site. | A publisher selects **Resume** when updates can start again. |
+
+Two messages can appear beside a dataset under **Data connections**:
+
+- **Held** gives the reason. If staff have a draft or review open on the same
+  dataset, finish it and have it approved. If the message says to connect the dataset
+  again, a publisher selects **Change dataset**, chooses the same dataset and confirms.
+  Then the publisher approves the next feed.
+- **Last feed failed** means that the newest update did not pass Boardwalk's
+  checks. Send the message to the plugin's owner. It clears when a good update
+  arrives.
+
+To reach the plugin's owner, select the GitHub link under the plugin's name. If
+you do not know the person, ask an admin.
+
+## Update a dataset
+
+First find out how the dataset gets its numbers.
+
+**The plugin sends updates by itself.** You have nothing to enter. The plugin's
+owner sends a feed, and Boardwalk checks it.
+
+**The plugin has its own screen.** Open the screen from the menu, enter the new
+numbers and save the draft. Follow the plugin's own buttons to send the draft for
+review.
+
+**Staff keep the dataset in Boardwalk.** Use these steps:
+
+1. Open **All content** and select **Datasets**.
+2. Select **Edit dataset** beside the dataset.
+3. Select **Start next reporting release**. To fix numbers that are already
+   public, select **Correct a reporting release** instead.
+4. Change the values, the dates and the source. Check each value against the
+   source.
+5. Select **Save draft**.
+6. Select **Request review**, then tell a publisher.
+
+An unfinished draft stops a connected plugin from updating the same dataset. The
+plugin shows **Held** until the draft is approved.
+
+## Approve a release
+
+Only publishers and admins can approve. Compare the numbers and dates with the
+source before you approve. After approval, readers can see the new numbers.
+
+**A draft that staff saved:**
+
+1. Open **All content**, select **Datasets**, then select **Edit dataset**.
+2. Check the values. Boardwalk says how many published figures will change.
+3. Select the button that starts with **Approve release** or **Approve
+   correction**.
+
+**The first feed from a plugin:**
+
+1. Open **Plugins** and select the plugin with the status **Needs approval**.
+2. Under **Data connections**, check **Latest feed**. The page shows the date and the number
+   of data points, not the values. Ask the plugin's owner for the values and
+   compare them with the source.
+3. Select **Approve**, then **Approve and publish**.
+
+After you approve a plugin's first feed, its later feeds publish without another
+approval. If someone connects the plugin to a dataset again, the next feed waits for
+approval.
+
+<figure class="admin-docs-screenshot">
+  <a href="/images/admin-guide/plugins-detail.webp"><img src="/images/admin-guide/plugins-detail.webp" alt="A plugin's page says Needs approval. Under Data connections, one dataset has the buttons Approve and Pause, and the other has Place on a page and Pause." width="1330" height="1167" loading="lazy" decoding="async"></a>
+  <figcaption><strong>The plugin's page for a publisher.</strong> The first dataset waits for approval. The second has published, so it has <strong>Place on a page</strong>. The plugin and its numbers are made up. <span class="admin-docs-image-note">Select the image to enlarge it.</span></figcaption>
+</figure>
+
+## Pause updates
+
+Pause a dataset when its numbers look wrong or its source has a problem.
+
+1. Open **Plugins** and select the plugin.
+2. Under **Data connections**, select **Pause** beside the dataset. It takes effect
+   at once.
+
+Pausing does not remove numbers that are already public. If a public number is
+wrong, correct the dataset as well.
+
+Select **Resume** to allow updates again. To stop the whole plugin and close its
+screens, ask an admin to turn it off. Boardwalk does not go back for updates that
+a plugin sent while it was off.
+
+## Place a figure on a page
+
+You can place a figure after its dataset has an approved release.
+
+1. Open **Plugins** and select the plugin.
+2. Under **Data connections**, select **Place on a page**.
+3. Choose a page.
+4. In the page editor, select **Add**, then **Data figure**. Boardwalk selects the
+   plugin's dataset for the first figure you add.
+5. Under **Display**, choose **Compact** or **Expanded**.
+6. Save, preview and publish the page as usual.
+
+If you cannot open **Plugins**, or you want the figure in a post, open the page or
+post in the editor. Select **Add**, **Data figure**, then **Choose dataset**.
+
+Check the **Version** choice before you publish:
+
+- **Use the latest approved release** keeps the figure current. **Place on a page**
+  selects this for you.
+- **Keep this reporting release** keeps the same numbers after later updates. Use it
+  when a story reports on one period. **Choose dataset** selects this for you.
+
+## What happens after an update
+
+1. Boardwalk checks the new numbers. It publishes them, or it waits for an approval.
+2. Published figures set to **Use the latest approved release** change to the new
+   numbers. You do not publish the page again.
+3. Figures set to **Keep this reporting release** do not change.
+4. The words around a figure do not change. Read each page that shows the figure,
+   and fix any sentence that repeats an old number.
+
+To find those pages, open the dataset and select **Where this dataset is used**.
+**Check public update** says whether each page has the new numbers. On the plugin's
+page, **Last published** and **Recent activity** show when the numbers changed.
+
+If a plugin's update does not arrive, wait for the next check. Boardwalk looks for
+missed updates at 8 a.m. and 8 p.m. Eastern time.
+
+## Install and connect a plugin
+
+An admin installs a plugin, and a publisher connects it.
+
+1. An admin opens **Plugins**, selects **Install a plugin** and pastes the plugin's
+   GitHub link.
+2. The admin selects **Review install** and reads what the plugin can do.
+3. Under **Who sees its screens**, the admin chooses the lowest access level that
+   needs them, then selects **Install**.
+4. The new plugin is off. The admin selects the **Off** switch, then **Turn on**.
+5. A publisher opens the plugin. Under **Data connections**, the publisher chooses an
+   approved dataset and selects **Connect**.
+6. If no dataset fits, the publisher selects **Create from example**, checks every
+   value, and has the first release approved. Then the publisher returns to the
+   plugin and connects it.
+7. The plugin's owner sends the first feed, and a publisher approves it.
+
+The first version you install does not open its own screens. They open after the
+plugin's owner publishes a newer version, Boardwalk builds and reviews it, and an
+admin installs the update. When a newer version is ready, the plugin's page shows **Update
+available** to admins. The admin selects **Review update** and follows the
+steps on the screen.
+
+An admin can also select **Remove plugin**. Its published numbers stay on the site.
+
+## Share the data
+
+Public downloads of a dataset are not open yet. A reader, reporter or partner cannot
+download a dataset as a file today.

@@ -32,7 +32,7 @@ import {
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
-import { contentPagesPath, datasetFromSamplePath, datasetLibraryPath, pluginsPath } from "../lib/routes";
+import { contentPagesPath, datasetFromSamplePath, datasetLibraryPath, guidePath, pluginsPath } from "../lib/routes";
 import {
   Button,
   buttonClassName,
@@ -1280,6 +1280,14 @@ function DatasetSelect({
   );
 }
 
+function PluginGuideLink() {
+  return (
+    <Link className="plugins-guide-link" to={guidePath("plugins")}>
+      Read the plugin guide
+    </Link>
+  );
+}
+
 // ---- Detail view ----
 
 interface DetailProps {
@@ -1618,10 +1626,13 @@ function PluginDetail({
   }
   return (
     <article className="plugins-detail" aria-labelledby="plugin-detail-title">
-      <Link className="plugins-back" to={pluginsPath()}>
-        <Icon name="arrow-left" />
-        All plugins
-      </Link>
+      <div className="plugins-detail-links">
+        <Link className="plugins-back" to={pluginsPath()}>
+          <Icon name="arrow-left" />
+          All plugins
+        </Link>
+        <PluginGuideLink />
+      </div>
       <Panel className="plugins-detail-head">
         <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="detail" />
         <div className="plugins-detail-title">
@@ -2143,6 +2154,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
                   ? `${plugins.length}${nextCursor ? "+" : ""} installed · ${plugins.filter((item) => item.plugin.enabled).length} on · Last feed ${dateLabel(lastFeed)}`
                   : "Loading plugin totals"}
               </p>
+              <PluginGuideLink />
             </div>
             <LibraryAction
               admin={admin}
