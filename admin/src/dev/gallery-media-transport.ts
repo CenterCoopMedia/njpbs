@@ -754,7 +754,9 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       }
       if (endpoint === "cmsListBugReports" || endpoint === "cmsGetBugReport") {
         const delay = Number(new URLSearchParams(window.location.search).get("delay"));
-        if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay));
+        // The list arrives last, so a page that lets it push the open report down fails the shift check.
+        const wait = endpoint === "cmsListBugReports" ? delay * 1.2 : delay;
+        if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
         if (endpoint === "cmsListBugReports")
           return galleryJsonResponse({
             success: true,

@@ -9310,6 +9310,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* The open report is below the list here. It waits for the list, which would push it down. */
+  .reports-layout-detail:has(> .reports-list > .loading-indicator) > .report-detail {
+    display: none;
+  }
+
   .account-settings-intro {
     grid-column: auto;
   }
