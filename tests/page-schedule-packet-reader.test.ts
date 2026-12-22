@@ -133,7 +133,7 @@ async function decision(path = jsonPath): Promise<NoBuildPageReply> {
 it.each([jsonPath, pdfPath])("uses the default qualified factory and preserves exact sealed bytes at %s", async path => {
   const reply = await decision(path);
   expect(reply.status).toBe(200); expect(reply.kind).toBe("schedule-export");
-  expect(codeReads).toBe(2); expect(transactions).toBe(6); expect(boundary.writes).toEqual([]);
+  expect(codeReads).toBe(1); expect(transactions).toBe(4); expect(boundary.writes).toEqual([]);
   const bytes = Buffer.from(reply.bytes!, "base64"), receipt = reply.scheduleReceipt!;
   expect(receipt.source).toEqual(packet.source); expect(receipt.exportedAt).toBe(new Date(checkedAt).toISOString());
   expect(receipt.rawJson.digest).toBe(sha(rawJson)); expect(receipt.projectionJson.digest).not.toBe(sha(rawJson));
@@ -151,9 +151,9 @@ it.each([400, 503])("keeps Schedule available when an older reference RPC return
   const first = await decision();
   expect(first).toMatchObject({ status: 200, kind: "schedule-export" });
   expect(first.scheduleReceipt!.source).toEqual(packet.source);
-  expect(codeReads).toBe(4); expect(boundary.reads).toHaveLength(2);
+  expect(codeReads).toBe(3); expect(boundary.reads).toHaveLength(2);
   expect((await decision(pdfPath)).status).toBe(200);
-  expect(codeReads).toBe(6); expect(boundary.reads).toHaveLength(2);
+  expect(codeReads).toBe(5); expect(boundary.reads).toHaveLength(2);
   expect(boundary.writes).toEqual([]);
 });
 it.each([400, 503])("refuses invalid full CODE during reference RPC rollout at %s", async status => {
@@ -168,42 +168,54 @@ it.each([401, 403])("does not fall back when the reference RPC refuses authentic
 });
 it("reuses immutable packet bytes on later decisions while checking fresh authority", async () => {
   expect((await decision()).status).toBe(200);
-  expect(codeReads).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(codeReads).toBe(1); expect(boundary.reads).toHaveLength(2);
   expect((await decision(pdfPath)).status).toBe(200);
-  expect(codeReads).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(codeReads).toBe(1); expect(boundary.reads).toHaveLength(2);
   capability.servingEnabled = false;
   expect(await decision()).toMatchObject({ kind: "pass", status: 200 });
-  expect(codeReads).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(codeReads).toBe(1); expect(boundary.reads).toHaveLength(2);
 });
 it("deduplicates simultaneous cold decisions for an exact identity", async () => {
   expect((await Promise.all([decision(), decision(pdfPath)])).map(reply => reply.status)).toEqual([200, 200]);
-  expect(codeReads).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(codeReads).toBe(1); expect(boundary.reads).toHaveLength(2);
 });
-it.each(["context", "capability", "CODE"])("reads new immutable bytes when the fresh %s identity changes", async change => {
+it.each(["context", "capability"])("reads nothing again when only the %s identity changes, and stamps the new receipt", async change => {
   expect((await decision()).status).toBe(200);
-  if (change === "context") context.revision++;
+  if (change === "context") { context.revision++; context.changedAt = "new"; context.withdrawalRevision = 1; }
   if (change === "capability") capability.generation++;
-  if (change === "CODE") publication.artifactDigest = "e".repeat(64);
+  const next = await decision();
+  expect(next.status).toBe(200);
+  expect(codeReads).toBe(1); expect(boundary.reads).toHaveLength(2);
+  expect(next.scheduleReceipt).toMatchObject({ contextRevision: context.revision,
+    contextDigest: sha(`njpbs-public-context-v1:${context.revision}`) });
+});
+it("reads only the packet again when the external inputs change", async () => {
   expect((await decision()).status).toBe(200);
-  expect(codeReads).toBe(4); expect(boundary.reads).toHaveLength(4);
+  context.revision++;
+  context.externalInputs.files["spotlight-news.json"].digest = "e".repeat(64);
+  expect((await decision()).status).toBe(200);
+  expect(codeReads).toBe(1); expect(boundary.reads).toHaveLength(4);
+});
+it("reads new immutable bytes when the fresh CODE identity changes", async () => {
+  expect((await decision()).status).toBe(200);
+  publication.artifactDigest = "e".repeat(64);
+  expect((await decision()).status).toBe(200);
+  expect(codeReads).toBe(2); expect(boundary.reads).toHaveLength(4);
 });
 it("evicts old identities after four entries instead of retaining an unbounded packet history", async () => {
-  const firstRevision = context.revision;
-  for (let offset = 0; offset < 5; offset++) {
-    context.revision = firstRevision + offset;
+  // Each CODE release keeps two entries: its context and its packet.
+  for (const release of ["1", "2", "3", "1"]) {
+    publication.artifactDigest = release.repeat(64);
     expect((await decision()).status).toBe(200);
   }
-  expect(codeReads).toBe(10); expect(boundary.reads).toHaveLength(10);
-  context.revision = firstRevision;
-  expect((await decision()).status).toBe(200);
-  expect(codeReads).toBe(12); expect(boundary.reads).toHaveLength(12);
+  expect(codeReads).toBe(4); expect(boundary.reads).toHaveLength(8);
 });
 it("keeps the caller's original capture deadline when immutable bytes are reused", async () => {
   let clock = Date.now(); const deadline = clock + 45_000;
   await captureSchedule({ firestore, rendererSha, request: codeRequest, now: () => clock, deadline });
   clock += 40_000;
   const reused = await captureSchedule({ firestore, rendererSha, request: codeRequest, now: () => clock, deadline });
-  expect(codeReads).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(codeReads).toBe(1); expect(boundary.reads).toHaveLength(2);
   clock = deadline + 1;
   await expect(readInputs({ firestore, transaction: snapshotTransaction(), rendererSha, scheduleCapture: reused })).rejects.toThrow("capture is unavailable");
 });
