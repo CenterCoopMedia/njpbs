@@ -173,9 +173,9 @@ it("embeds or reports a provider URL alone on a line inside a multi-line classic
   // Only blank lines that touch the embed go; every other break stays.
   const spaced = convert("<p><br>Before<br><br>After<br><br>https://vimeo.com/123456789<br><br>Next<br><br></p>");
   expect(checkEditableBlocks(spaced.blocks).map(block => renderBlock(block))).toEqual([
-    "<p><br>Before<br><br>After</p>",
+    "<p><br>Before</p><p>After</p>",
     expect.stringContaining("player.vimeo.com"),
-    "<p>Next<br><br></p>",
+    "<p>Next</p>",
   ]);
 
   // An ordinary link on its own line stays in the paragraph, as WordPress leaves it.

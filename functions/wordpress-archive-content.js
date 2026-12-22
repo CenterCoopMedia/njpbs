@@ -199,6 +199,11 @@ function convertWordPressStory({
     flag("body_limit");
     return finish([]);
   }
+  const classicStory = !/<!--\s*wp:[a-z]/i.test(html);
+  // WordPress starts a new paragraph at two line breaks in a classic story. The added lines
+  // keep the report's positions, and a story with preformatted text keeps its breaks.
+  if (classicStory && !/<pre\b/i.test(html))
+    html = html.replace(/<br\s*\/?>(?:\s*<br\s*\/?>)+/gi, (breaks) => "\n".repeat(breaks.length));
   const fragment = parseFragment(html, {
     sourceCodeLocationInfo: true,
     onParseError: (error) => flag("malformed_html", error),
@@ -209,7 +214,6 @@ function convertWordPressStory({
   }
   const closingShortcodes = new Set();
   for (const match of html.matchAll(/\[\/([a-z][\w:-]*)\]/gi)) closingShortcodes.add(match[1].toLowerCase());
-  const classicStory = !/<!--\s*wp:[a-z]/i.test(html);
   const textOrigins = new WeakMap();
 
   function resolveHref(raw) {
