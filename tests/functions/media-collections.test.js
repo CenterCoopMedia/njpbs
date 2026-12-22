@@ -1286,6 +1286,166 @@ describe("media collection service", () => {
     expect(second.body.hasMore).toBe(false);
   });
 
+  describe("item sort", () => {
+    const ids = (page) => page.body.items.map((item) => item.ref.id);
+    async function filled(scope = "all_staff") {
+      const collection = await create(scope);
+      const files = [
+        ["clip-10", { name: "Clip 10", updatedAt: "2026-09-23T12:00:00.000Z" }],
+        ["clip-2", { name: "clip 2", updatedAt: "2026-09-25T12:00:00.000Z" }],
+        ["guide", { name: "A guide", updatedAt: "2026-09-24T12:00:00.000Z", kind: "document",
+          mimeType: "application/pdf", originalName: "guide.pdf", width: null, height: null }],
+        ["gone", null],
+      ];
+      const batch = db.batch();
+      files.forEach(([id, asset], index) => {
+        if (asset) batch.set(db.doc(`media_assets/${id}`), storedAsset(asset));
+        const ref = { backend: "r2", id };
+        batch.set(db.doc(`mediaCollections/${collection.id}/items/${contract.mediaAssetRefDocumentId(ref)}`), {
+          schemaVersion: 1, ref, canonicalRef: `r2:${id}`, addedBy: "staff-1",
+          addedAt: admin.firestore.Timestamp.fromDate(new Date(Date.UTC(2026, 9, index + 1))),
+        });
+      });
+      batch.update(db.doc(`mediaCollections/${collection.id}`), { itemCount: files.length, membershipVersion: 2 });
+      await batch.commit();
+      return collection;
+    }
+    async function readAll(collectionId, order, limit = 2) {
+      const found = [];
+      let page = await listItems({ collectionId, limit, ...order });
+      let { remainingIds } = page.body;
+      for (;;) {
+        expect(page.statusCode, JSON.stringify(page.body)).toBe(200);
+        found.push(...ids(page));
+        if (page.body.nextCursor) {
+          page = await listItems({ collectionId, limit, ...order, cursor: page.body.nextCursor });
+        } else if (remainingIds?.length) {
+          page = await listItems({ collectionId, itemIds: remainingIds.slice(0, limit) });
+          remainingIds = remainingIds.slice(limit);
+        } else return found;
+      }
+    }
+
+    /** Counts the item and file records that one request reads. */
+    async function countedReads(run) {
+      const reads = {};
+      const queries = Object.getPrototypeOf(db.collection("media_assets").limit(1));
+      const { get: getOriginal } = queries;
+      const getAllOriginal = db.getAll;
+      const count = (reference, amount) => {
+        const name = reference.parent?.id ?? reference.id;
+        if (name === "items" || name === "media_assets") reads[name] = (reads[name] ?? 0) + amount;
+      };
+      const getAll = vi.spyOn(db, "getAll").mockImplementation(function (...references) {
+        for (const reference of references) if (reference.path) count(reference, 1);
+        return getAllOriginal.apply(this, references);
+      });
+      const get = vi.spyOn(queries, "get").mockImplementation(async function (...args) {
+        const snapshot = await getOriginal.apply(this, args);
+        if (snapshot.docs?.length) count(snapshot.docs[0].ref, snapshot.docs.length);
+        return snapshot;
+      });
+      try {
+        return { result: await run(), reads };
+      } finally {
+        getAll.mockRestore();
+        get.mockRestore();
+      }
+    }
+
+    it.each([
+      [{}, ["gone", "guide", "clip-2", "clip-10"]],
+      [{ sort: "added", direction: "asc" }, ["clip-10", "clip-2", "guide", "gone"]],
+      [{ sort: "name", direction: "asc" }, ["guide", "clip-2", "clip-10", "gone"]],
+      [{ sort: "name", direction: "desc" }, ["clip-10", "clip-2", "guide", "gone"]],
+      [{ sort: "modified", direction: "desc" }, ["clip-2", "guide", "clip-10", "gone"]],
+      [{ sort: "type", direction: "asc" }, ["clip-2", "clip-10", "guide", "gone"]],
+      [{ sort: "type", direction: "desc" }, ["guide", "clip-2", "clip-10", "gone"]],
+    ])("pages every item once in the order %j, with unavailable items last when sorted by file", async (order, expected) => {
+      const collection = await filled("private");
+      expect(await readAll(collection.id, order)).toEqual(expected);
+    });
+
+    it("sorts by the current name and hides unavailable items from colleagues", async () => {
+      const collection = await filled();
+      await db.doc("media_assets/clip-10").update({ name: "Aardvark" });
+      const page = await listItems({ collectionId: collection.id, sort: "name", direction: "asc" }, actor("staff-2"));
+      expect(ids(page)).toEqual(["guide", "clip-10", "clip-2"]);
+      expect(JSON.stringify(page.body)).not.toContain("gone");
+      const gone = contract.mediaAssetRefDocumentId({ backend: "r2", id: "gone" });
+      const first = await listItems({ collectionId: collection.id, sort: "name", limit: 1 }, actor("staff-2"));
+      expect(first.body).toMatchObject({ hasMore: true, nextCursor: null });
+      expect(first.body.remainingIds).toHaveLength(2);
+      expect(first.body.remainingIds).not.toContain(gone);
+      const byId = await listItems({ collectionId: collection.id, itemIds: [gone] }, actor("staff-2"));
+      expect(byId.body).toMatchObject({ items: [], hasMore: false });
+    });
+
+    it("leaves out a later item that left the collection, and refuses ids to a person without access", async () => {
+      const collection = await filled();
+      const order = { collectionId: collection.id, sort: "name", direction: "asc", limit: 1 };
+      const first = await listItems(order, actor("staff-2"));
+      expect(ids(first)).toEqual(["guide"]);
+      const { remainingIds: itemIds } = first.body;
+      const clip = contract.mediaAssetRefDocumentId({ backend: "r2", id: "clip-2" });
+      expect(itemIds[0]).toBe(clip);
+      await db.doc(`mediaCollections/${collection.id}/items/${clip}`).delete();
+      expect(ids(await listItems({ collectionId: collection.id, itemIds }, actor("staff-2")))).toEqual(["clip-10"]);
+      const own = await filled("private");
+      expect((await listItems({ collectionId: own.id, itemIds }, actor("staff-2"))).statusCode).toBe(404);
+    });
+
+    it("reads every item once for the first page and only its own items for a later page", async () => {
+      const collection = await filled("private");
+      const batch = db.batch();
+      for (let index = 0; index < 96; index += 1) {
+        const ref = { backend: "r2", id: `file-${index}` };
+        batch.set(db.doc(`media_assets/${ref.id}`), storedAsset({ name: `File ${index}` }));
+        batch.set(db.doc(`mediaCollections/${collection.id}/items/${contract.mediaAssetRefDocumentId(ref)}`), {
+          schemaVersion: 1, ref, canonicalRef: `r2:${ref.id}`, addedBy: "staff-1",
+          addedAt: admin.firestore.Timestamp.now(),
+        });
+      }
+      await batch.commit();
+      const first = await countedReads(() => listItems({ collectionId: collection.id, sort: "name", limit: 30 }));
+      expect(first.reads).toEqual({ items: 100, media_assets: 100 });
+      expect(first.result.body.remainingIds).toHaveLength(70);
+      const itemIds = first.result.body.remainingIds.slice(0, 30);
+      const second = await countedReads(() => listItems({ collectionId: collection.id, itemIds }));
+      expect(second.reads).toEqual({ items: 30, media_assets: 30 });
+      expect(second.result.body.items).toHaveLength(30);
+    });
+
+    it("refuses an unknown order, a cursor from another order and a collection over the limit", async () => {
+      const collection = await filled();
+      const collectionId = collection.id;
+      expect((await listItems({ collectionId, sort: "size" })).statusCode).toBe(400);
+      expect((await listItems({ collectionId, sort: "name", direction: "up" })).statusCode).toBe(400);
+      const first = await listItems({ collectionId, sort: "added", direction: "asc", limit: 1 });
+      const { nextCursor: cursor } = first.body;
+      expect((await listItems({ collectionId, cursor })).statusCode).toBe(400);
+      expect((await listItems({ collectionId, sort: "name", cursor })).statusCode).toBe(400);
+      expect((await listItems({ collectionId, itemIds: ["clip-2"] })).statusCode).toBe(400);
+      expect((await listItems({ collectionId, itemIds: Array(31).fill("a".repeat(64)) })).statusCode).toBe(400);
+
+      for (let start = 0; start < 1000; start += 400) {
+        const batch = db.batch();
+        for (let index = start; index < Math.min(start + 400, 1000); index += 1) {
+          const ref = { backend: "r2", id: `many-${index}` };
+          batch.set(db.doc(`mediaCollections/${collectionId}/items/${contract.mediaAssetRefDocumentId(ref)}`), {
+            schemaVersion: 1, ref, canonicalRef: `r2:${ref.id}`, addedBy: "staff-1",
+            addedAt: admin.firestore.Timestamp.now(),
+          });
+        }
+        await batch.commit();
+      }
+      const refused = await listItems({ collectionId, sort: "name", direction: "asc" });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.body.code).toBe("media_collection_sort_too_large");
+      expect((await listItems({ collectionId, sort: "added", direction: "asc" })).statusCode).toBe(200);
+    });
+  });
+
   it("lists private collections by owner and binds page order with a stable cursor", async () => {
     await create("private");
     await create("private", actor("staff-2"));

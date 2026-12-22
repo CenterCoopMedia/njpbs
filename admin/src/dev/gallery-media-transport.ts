@@ -2,7 +2,12 @@ import type { AssignedMediaComment } from "../lib/media-feedback";
 import { useEffect, useState } from "react";
 import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
-import type { MediaCollectionItemPage, MediaCollectionPage, MediaCollectionSummary } from "../lib/media-collections";
+import type {
+  MediaCollectionItem,
+  MediaCollectionItemPage,
+  MediaCollectionPage,
+  MediaCollectionSummary,
+} from "../lib/media-collections";
 import type { MediaSearchPage, MediaSearchRecord, SourceMediaAssetSummary } from "../lib/source-media";
 import { GALLERY_MEDIA } from "./gallery-media-fixtures";
 
@@ -226,6 +231,24 @@ const GALLERY_COLLECTION_ITEMS_PAGE: MediaCollectionItemPage = {
   nextCursor: null,
   hasMore: false,
 };
+
+/** Sorts the loaded items as the server does, for the orders the gallery can show. */
+function sortedGalleryItems(items: MediaCollectionItem[], request: Record<string, unknown>): MediaCollectionItem[] {
+  const kinds = ["image", "video", "audio", "document"];
+  const key = (item: MediaCollectionItem): string => {
+    if (request.sort === undefined || request.sort === "added") return item.addedAt;
+    if (!item.available) return "";
+    if (request.sort === "name") return item.asset.name.toLowerCase();
+    if (request.sort === "type") return String(kinds.indexOf(item.asset.kind));
+    return item.asset.updatedAt ?? item.addedAt;
+  };
+  const sign = request.direction === "asc" ? 1 : -1;
+  return [...items].sort(
+    (left, right) =>
+      (request.sort ? Number(right.available) - Number(left.available) : 0) ||
+      sign * key(left).localeCompare(key(right)),
+  );
+}
 
 const GALLERY_SHARED_RANGE = {
   name: "Opening interview",
@@ -880,14 +903,17 @@ export function useGalleryMediaTransport(): () => Promise<string> {
               : GALLERY_SHARED_COLLECTION,
           );
         }
-        if (request.collectionId === GALLERY_COLLECTION_ID) return galleryJsonResponse(GALLERY_COLLECTION_ITEMS_PAGE);
+        const items = sortedGalleryItems(GALLERY_COLLECTION_ITEMS_PAGE.items, request);
+        if (request.collectionId === GALLERY_COLLECTION_ID) {
+          return galleryJsonResponse({ ...GALLERY_COLLECTION_ITEMS_PAGE, items });
+        }
         const collection = collections.find((item) => item.id === request.collectionId);
         return collection
           ? galleryJsonResponse({
               ...GALLERY_COLLECTION_ITEMS_PAGE,
               collection,
               path: galleryCollectionPath(collections, collection),
-              ...(collection.id === GALLERY_NESTED_COLLECTION_ID ? {} : { items: [] }),
+              items: collection.id === GALLERY_NESTED_COLLECTION_ID ? items : [],
             })
           : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
       }
