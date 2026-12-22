@@ -1,6 +1,13 @@
 // Sends photos, PDFs and audio to the media library, and sends a file again after its form closed or
 // after a reload. The shell loads this module only when it has such a file.
-import type { MediaAssetSummary, UploadMediaMetadata, UploadMediaResponse } from "./functions";
+import {
+  cmsDeleteMedia,
+  cmsListMedia,
+  cmsStopUpload,
+  type MediaAssetSummary,
+  type UploadMediaMetadata,
+  type UploadMediaResponse,
+} from "./functions";
 import {
   AUDIO_UPLOAD_MIME_TYPE,
   markUploadUnanswered,
@@ -17,7 +24,7 @@ import {
   type UploadCollection,
 } from "./upload-batch-store";
 import { placeLibraryUpload } from "./upload-collections";
-import { uploadFailureMessage, uploadNeedsChanges } from "./upload-failure";
+import { uploadFailureMessage, uploadNeedsChanges, uploadUnanswered } from "./upload-failure";
 import { dropUploadFile, noteUploadFailure, type RecoveredUpload } from "./upload-file-store";
 
 export type MediaUploader = (
@@ -28,22 +35,73 @@ export type MediaUploader = (
   onWait?: (message: string) => void,
 ) => Promise<UploadMediaResponse>;
 
-/** Waits for the upload limit and gets past short outages. */
+/**
+ * Waits for the upload limit and gets past short outages. When staff stop the upload, the server
+ * says whether the file was already saved: then this resolves with that file.
+ */
 export function libraryUploader(getIdToken: () => Promise<string>): MediaUploader {
-  return (file, metadata, signal, onWait) =>
-    uploadThroughOutages(
-      async () =>
-        uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal, (seconds) =>
-          onWait?.(`Waiting ${seconds} seconds for the upload limit.`),
-        ),
-      signal,
-      onWait,
-    );
+  return async (file, metadata, signal, onWait) => {
+    const uploadId = crypto.randomUUID();
+    try {
+      const response = await uploadThroughOutages(
+        async () =>
+          uploadMediaReusingDuplicates(
+            await getIdToken(),
+            file,
+            metadata,
+            signal,
+            (seconds) => onWait?.(`Waiting ${seconds} seconds for the upload limit.`),
+            uploadId,
+          ),
+        signal,
+        onWait,
+      );
+      if (!signal.aborted) return response;
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+    onWait?.("Checking whether the file was saved.");
+    return stopOnServer(getIdToken, uploadId);
+  };
+}
+
+const STOPPED_MESSAGE = "The upload was canceled.";
+const STOP_UNCHECKED_MESSAGE =
+  "The upload stopped, but Boardwalk could not check whether the file was saved. Try again to finish it.";
+export const SAVED_BEFORE_STOP_MESSAGE = "Already saved. The upload finished before it stopped.";
+const CHECK_AGAIN_AFTER_SECONDS = [2, 6];
+
+/** The server either finds the saved file, or makes sure that this upload is never saved. */
+async function stopOnServer(getIdToken: () => Promise<string>, uploadId: string): Promise<UploadMediaResponse> {
+  let stopped;
+  for (let checks = 0; !stopped; checks += 1) {
+    try {
+      stopped = await cmsStopUpload(await getIdToken(), uploadId);
+    } catch (error) {
+      if (checks >= CHECK_AGAIN_AFTER_SECONDS.length || !uploadUnanswered(error))
+        throw new Error(STOP_UNCHECKED_MESSAGE);
+      await new Promise((resolve) => setTimeout(resolve, CHECK_AGAIN_AFTER_SECONDS[checks] * 1000));
+    }
+  }
+  const { asset, canDelete } = stopped;
+  if (!asset) throw new Error(STOPPED_MESSAGE);
+  return { success: true, asset, ...(canDelete ? { recycle: () => recycle(getIdToken, asset) } : {}) };
+}
+
+async function recycle(getIdToken: () => Promise<string>, asset: MediaAssetSummary): Promise<void> {
+  const token = await getIdToken();
+  // The file can have changed since it was saved: its thumbnails are made after that.
+  const { records } = await cmsListMedia(token, { assetIds: [asset.id] });
+  const latest = records.find((record) => record.id === asset.id);
+  if (latest) await cmsDeleteMedia(token, latest);
 }
 
 /** What the Uploads list says about a file that ended without an asset. */
 export function uploadFailure(error: unknown, stopped: boolean): { message: string; needsChanges: boolean } {
-  if (stopped) return { message: "The upload was canceled.", needsChanges: false };
+  if (stopped) {
+    const unchecked = error instanceof Error && error.message === STOP_UNCHECKED_MESSAGE;
+    return { message: unchecked ? STOP_UNCHECKED_MESSAGE : STOPPED_MESSAGE, needsChanges: false };
+  }
   return {
     message: uploadFailureMessage(error, "The upload did not finish. Try again."),
     needsChanges: uploadNeedsChanges(error),
@@ -72,15 +130,16 @@ export async function sendKeptFile(kept: KeptSend): Promise<void> {
   const controller = new AbortController();
   setUploadController(owner, controller);
   try {
-    const { asset, reusedDuplicate } = await upload(file, metadata, controller.signal, (message) =>
+    const { asset, reusedDuplicate, recycle } = await upload(file, metadata, controller.signal, (message) =>
       updateUploadRow(owner, id, { message }),
     );
-    if (controller.signal.aborted) throw new Error("The upload was canceled.");
     void dropUploadFile(file);
     updateUploadRow(owner, id, {
       status: "succeeded",
-      message: reusedDuplicate ? reusedUploadMessage(file.name, asset.name) : undefined,
       asset,
+      ...(controller.signal.aborted
+        ? { message: SAVED_BEFORE_STOP_MESSAGE, savedBeforeStop: { recycle } }
+        : { message: reusedDuplicate ? reusedUploadMessage(file.name, asset.name) : undefined }),
     });
     if (collection) place?.(id, asset, collection);
   } catch (error) {
