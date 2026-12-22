@@ -11,7 +11,7 @@ const { defineSecret, defineString } = require("firebase-functions/params");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
-const { wantsAlertEmail } = require("./lib/media-alerts");
+const { readAlertForEmail } = require("./lib/media-alerts");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
@@ -433,7 +433,6 @@ function queueStaffAccessEmail(transaction, firestore, message, nowValue, { crea
     passwordResetLink: message.passwordResetLink ?? null,
     reference: message.reference ?? null,
     accessTier: message.accessTier ?? null,
-    ...(message.mediaAlert ? { mediaAlert: message.mediaAlert } : {}),
     state: "pending",
     attemptCount: 0,
     nextAttemptAt: nowValue,
@@ -530,16 +529,23 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   if (!candidate) return { state: "skipped" };
 
   const adminOrigin = deps.adminOrigin ?? configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
-  // A retry can come an hour later, so the choice is read again for each attempt. A failed read throws
-  // here and leaves the message pending.
-  const wanted =
-    candidate.eventType !== MEDIA_ALERT_EVENT ||
-    wantsAlertEmail((await firestore.collection("users").doc(candidate.uid).get()).data());
+  // A retry can come an hour later, so the choice and access are read again for each attempt. A failed
+  // read throws here and leaves the message pending.
+  const isAlert = candidate.eventType === MEDIA_ALERT_EVENT;
+  const mediaAlert = isAlert
+    ? await readAlertForEmail({
+        firestore,
+        uid: candidate.uid,
+        alertId: candidate.deliveryId,
+        registryFn: deps.registryFn,
+        authorizeFn: deps.authorizeFn,
+      })
+    : null;
   let rendered;
   let deliveryError = null;
   try {
-    if (!wanted) throw new EmailDeliveryError("The person turned alert email off", { kind: "terminal" });
-    rendered = await renderEmail(candidate, { adminOrigin });
+    if (isAlert && !mediaAlert) throw new EmailDeliveryError("This alert email may not be sent", { kind: "terminal" });
+    rendered = await renderEmail(isAlert ? { ...candidate, mediaAlert } : candidate, { adminOrigin });
   } catch (error) {
     deliveryError =
       error instanceof EmailDeliveryError

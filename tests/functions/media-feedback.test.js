@@ -1783,7 +1783,7 @@ describe("media feedback API", () => {
           it("sends nothing about a file the person cannot open, or to an inactive account", async () => {
             await setEmail(true);
             const refused = Object.assign(new Error("No access"), { name: "MediaSourceAccessError", status: 403 });
-            expect(await send({ authorizeFn: async () => { throw refused; } })).toEqual({ state: "not_available" });
+            expect(await send({ authorizeFn: async () => { throw refused; } })).toEqual({ state: "failed" });
             await db.doc("users/staff-3").update({ active: false });
             expect(await send()).toEqual({ state: "not_wanted" });
             expect(sendEmail).not.toHaveBeenCalled();
@@ -1795,19 +1795,25 @@ describe("media feedback API", () => {
             const id = `staff-3--${alert.id}--media_alert`;
             await db.runTransaction(async (transaction) => staffEmail.queueStaffAccessEmail(transaction, db, {
               uid: "staff-3", deliveryId: alert.id, eventType: "media_alert", to: "riley@example.org",
-              mediaAlert: { kind: "mention", byName: "Taylor Staff", itemName: "Feedback video", path: "/media/images" },
             }, new Date()));
             const failing = {
               runTransaction: db.runTransaction.bind(db),
-              collection: (name) => name === "users"
-                ? { doc: () => ({ get: async () => { throw new Error("unavailable"); } }) } : db.collection(name),
+              collection: db.collection.bind(db),
+              getAll: async () => { throw new Error("unavailable"); },
             };
             await expect(staffEmail.deliverStaffAccessEmail(id, { firestore: failing, sendEmail })).rejects.toThrow("unavailable");
             expect((await db.doc(`staffAccessEmailOutbox/${id}`).get()).data()).toMatchObject({ state: "pending", attemptCount: 0 });
-            expect(await staffEmail.deliverStaffAccessEmail(id, { firestore: db, sendEmail })).toEqual({ state: "sent" });
+            expect(await staffEmail.deliverStaffAccessEmail(id, {
+              firestore: db, sendEmail, registryFn: () => registry, authorizeFn: async () => true })).toEqual({ state: "sent" });
           });
 
-          it("does not retry a message after the person turns email off", async () => {
+          it.each([
+            ["turns email off", () => setEmail(false), async () => true],
+            ["loses access to the file", async () => {}, async () => {
+              throw Object.assign(new Error("No access"), { name: "MediaSourceAccessError", status: 403 });
+            }],
+            ["clears the alert", async () => clear("staff-3", (await alertsOf("staff-3")).map(({ id }) => id)), async () => true],
+          ])("does not retry a message after the person %s", async (_change, change, authorizeFn) => {
             await setEmail(true);
             const provider = {
               sendEmail: undefined, accountId: "account-id", apiToken: "synthetic-token",
@@ -1815,9 +1821,10 @@ describe("media feedback API", () => {
               fetchFn: async () => new Response("{}", { status: 503 }),
             };
             expect(await send(provider)).toEqual({ state: "pending" });
-            await setEmail(false);
+            await change();
             const later = () => new Date(Date.now() + 60 * 60 * 1000);
-            expect(await staffEmail.retryPendingStaffAccessEmails({ firestore: db, now: later, sendEmail }))
+            expect(await staffEmail.retryPendingStaffAccessEmails({
+              firestore: db, now: later, sendEmail, registryFn: () => registry, authorizeFn }))
               .toEqual([{ state: "failed" }]);
             expect(sendEmail).not.toHaveBeenCalled();
           });

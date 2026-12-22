@@ -8,7 +8,10 @@ const { canUseCollections } = require("./media-access");
 const { canonicalMediaAssetRef, storedMediaAssetRef } = require("./media-asset-ref");
 const { resolveMediaAssets } = require("./media-asset-resolver");
 const { collectionPermission, storedCollection } = require("./media-collections");
+const { mediaAlertPath } = require("./media-alert-link");
 const { mediaComments, storedMediaComment, timestampIso } = require("./media-feedback");
+const { principalFromStoredUserDoc } = require("./principal");
+const { requesterName } = require("./video-processing-status");
 
 const MEDIA_ALERTS_COLLECTION = "mediaAlerts";
 const ALERTS_SUBCOLLECTION = "alerts";
@@ -171,6 +174,36 @@ function wantsAlertEmail(userDoc) {
   return Boolean(userDoc) && userDoc.active !== false && userDoc.preferences?.mediaAlerts?.email === true;
 }
 
+/**
+ * What an alert email may say now, or null when it must not be sent: the person turned email off,
+ * cleared the alert, or can no longer open its target. Each delivery attempt asks again.
+ */
+async function readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn }) {
+  const [user, stored] = await firestore.getAll(
+    firestore.collection("users").doc(uid),
+    mediaAlerts(firestore, uid).doc(alertId),
+  );
+  const profile = user.data();
+  if (!stored.exists || !wantsAlertEmail(profile)) return null;
+  // Staff sign in with a verified address, so a colleague's audio access follows their level.
+  const actor = {
+    uid,
+    principal: await principalFromStoredUserDoc(firestore, uid, profile),
+    approvedActive: true,
+    emailVerified: true,
+  };
+  const alerts = [storedAlert(alertId, stored.data())];
+  const [alert] = await openAlerts({ firestore, actor, alerts, registryFn, authorizeFn });
+  if (!alert) return null;
+  const colleague = (await firestore.collection("users").doc(alert.actorUid).get()).data();
+  return {
+    kind: alert.kind,
+    byName: requesterName(colleague?.displayName) ?? "A colleague",
+    itemName: alert.itemName,
+    path: mediaAlertPath(alert),
+  };
+}
+
 async function saveAlertEmailChoice({ firestore, actor, email }) {
   await firestore.collection("users").doc(actor.uid).update({ "preferences.mediaAlerts.email": email });
 }
@@ -181,10 +214,9 @@ module.exports = {
   clearMediaAlerts,
   commentAlertRecipients,
   mediaAlerts,
-  openAlerts,
+  readAlertForEmail,
   readMediaAlerts,
   saveAlertEmailChoice,
-  storedAlert,
   wantsAlertEmail,
   writeCollectionSharedAlert,
   writeCommentAlerts,

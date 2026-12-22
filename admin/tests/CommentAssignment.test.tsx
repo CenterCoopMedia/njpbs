@@ -166,6 +166,16 @@ describe("comment file and assignment", () => {
     expect(screen.getByLabelText("Show")).toHaveValue("all");
   });
 
+  it("finds a linked reply behind the filter, and focuses it", async () => {
+    install([], undefined, [
+      [comment(1, { resolvedAt: "2026-10-05T15:00:00.000Z" })], [comment(2, { parentId: id(1) })],
+    ]);
+    render(<Harness linked={id(2)} />);
+    await waitFor(() => expect(row(2)).toHaveFocus());
+    expect(row(1)).toContainElement(row(2));
+    expect(screen.queryByText("The comment in this link is no longer here.")).toBeNull();
+  });
+
   it("says when a linked comment is gone, and ignores a malformed link", async () => {
     install([comment(1)]);
     render(<Harness linked={id(9)} />);

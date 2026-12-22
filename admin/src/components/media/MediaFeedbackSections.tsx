@@ -420,8 +420,10 @@ export function MediaFeedbackSections({
 
   // A link to one comment loads pages until it finds it, shows it past the filter, and focuses it.
   const { nextCursor, loadingMore, moreError, ready: commentsReady } = feedback.comments;
-  const linkedLoaded = Boolean(linkedComment && threads.some((thread) => thread.comment.id === linkedComment));
-  const linkedListed = shownThreads.some((thread) => thread.comment.id === linkedComment);
+  const holdsLinked = ({ comment, replies }: CommentThread) =>
+    comment.id === linkedComment || replies.some((reply) => reply.id === linkedComment);
+  const linkedLoaded = Boolean(linkedComment && threads.some(holdsLinked));
+  const linkedListed = shownThreads.some(holdsLinked);
   useEffect(() => {
     if (!linkedComment || linkedCommentShown.current || !commentsReady || loadingMore || moreError) return;
     if (!linkedLoaded) {
