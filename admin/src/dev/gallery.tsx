@@ -2674,7 +2674,12 @@ async function loadGalleryUsage(): Promise<MediaUsageSummary> {
         earlierFile: "newark-library-first-crop.jpg",
       },
       { title: "Local news", published: false },
-      { title: "Ferry schedule, 2024", published: false, inRecycleBin: true, path: "/content/post/ferry-schedule/edit" },
+      {
+        title: "Ferry schedule, 2024",
+        published: false,
+        inRecycleBin: true,
+        path: "/content/post/ferry-schedule/edit",
+      },
     ],
     more: false,
   };
