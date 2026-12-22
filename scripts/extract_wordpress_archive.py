@@ -25,7 +25,16 @@ EXCERPT = "{https://wordpress.org/export/1.2/excerpt/}"
 CONTENT = "{http://purl.org/rss/1.0/modules/content/}"
 DC = "{http://purl.org/dc/elements/1.1/}"
 STORY_STATUSES = {"publish", "future", "draft", "pending", "private"}
-STORY_TYPES = {"post", "njt_video", "special-report"}
+STORY_TYPES = {"post", "njt_video", "special-report", "podcast"}
+# WordPress keeps players, dek, credits and shortcode bodies outside the post body.
+# Only these keys leave the export: other metadata can hold account data.
+STORY_META = re.compile(
+    r"njspotlight_(?:subhead|author_bio|audio|sidebar_\d+)|spotlight_original_byline"
+    r"|soundcloud_track_id|related_features|related_header|_redirect"
+    r"|_coveam_(?:cove_player_id|youtube_id|youtubestatus|covestatus)"
+    r"|_custom_html_embed_\d+_html|podcast_(?:iframe_url|credits|transcript)"
+)
+ATTACHMENT_META = re.compile(r"image_credit|image_source_link|_wp_attachment_image_alt")
 # WordPress exports pasted control characters as raw bytes, which XML 1.0 forbids.
 # A space keeps the text readable, and URL checks reject a repaired URL.
 XML_CONTROL_BYTES = bytes(range(0x09)) + b"\x0b\x0c" + bytes(range(0x0e, 0x20))
@@ -122,6 +131,16 @@ def single_meta(item, key, reason):
     return next(iter(values), "")
 
 
+def kept_meta(item, pattern):
+    """The first non-empty value of each listed key, as WordPress reads a single value."""
+    kept = {}
+    for meta in item.findall(WXR + "postmeta"):
+        key, value = field(meta, WXR + "meta_key"), field(meta, WXR + "meta_value")
+        if value and pattern.fullmatch(key):
+            kept.setdefault(key, value)
+    return kept
+
+
 def guest_author_record(item):
     """Co-Authors Plus keeps byline profiles as guest-author items. A story's
     author term slug is "cap-" followed by the profile login."""
@@ -168,6 +187,8 @@ def item_record(item):
         "parentPostId": source_id(field(item, WXR + "post_parent")),
         "html": text_field(item, CONTENT + "encoded"),
         "excerpt": text_field(item, EXCERPT + "encoded"),
+        "guid": field(item, "guid"),
+        "meta": kept_meta(item, ATTACHMENT_META if post_type == "attachment" else STORY_META),
     }
     if post_type == "attachment":
         record["attachmentUrl"] = web_url(field(item, WXR + "attachment_url"), "invalid-attachment-url")
@@ -316,7 +337,7 @@ def extract(source, source_key, output=None):
         if output is not None:
             output.write(json_line(value) + "\n")
 
-    emit({"kind": "header", "format": "wordpress-archive", "version": 1, "source": source_key})
+    emit({"kind": "header", "format": "wordpress-archive", "version": 2, "source": source_key})
     summary = WxrReader(emit).read(source)
     emit(summary)
     return summary

@@ -22,7 +22,7 @@ bytes, and XML 1.0 forbids them. The extractor reads each such byte (other
 than tab, line feed and carriage return) as a space. A repaired attachment URL
 contains a space and is reported as `invalid-attachment-url`.
 
-## Format version 1
+## Format version 2
 
 The interchange is UTF-8 newline-delimited JSON. It has one header, one row for each
 recognized WordPress author or item, and one summary row after the parser
@@ -30,8 +30,8 @@ reaches the end of the export.
 
 | `kind` | Fields |
 | --- | --- |
-| `header` | `format` is `wordpress-archive`. `version` is `1`. `source` is the stable source key. |
-| `story` | `postId`, `revision`, `postType`, `title`, `slug`, `permalink`, `sourceStatus`, `lifecycle`, `postDate`, `postDateUtc`, `authorLogin`, `taxonomy`, `parentPostId`, `featuredAttachmentId`, `html`, and `excerpt`. `postType` is `post`, `njt_video` or `special-report`. |
+| `header` | `format` is `wordpress-archive`. `version` is `2`. `source` is the stable source key. |
+| `story` | `postId`, `revision`, `postType`, `title`, `slug`, `permalink`, `sourceStatus`, `lifecycle`, `postDate`, `postDateUtc`, `authorLogin`, `taxonomy`, `parentPostId`, `featuredAttachmentId`, `html`, `excerpt`, `guid`, and `meta`. `postType` is `post`, `njt_video`, `special-report` or `podcast`. `meta` holds the custom fields that the page shows, such as player IDs, the line under the headline, sidebars and author notes. |
 | `attachment` | Same fields as a story without `postType`, with `attachmentUrl` in place of `featuredAttachmentId`. |
 | `author` | `authorId`, `login`, `displayName`, and `revision`. A story's `authorLogin` can refer to an author row from the same source. |
 | `guestAuthor` | `postId`, `login`, `displayName`, `linkedLogin`, and `revision`, from a published Co-Authors Plus `guest-author` item. A story's `author` taxonomy term with slug `cap-<login>` names this byline. `linkedLogin` is the WordPress user login the profile is linked to, or `null`. |
@@ -66,8 +66,8 @@ reaches the end of the export.
 - The extractor reports unsupported post types and statuses, password-protected
   items, malformed field values, and oversized records. A guest author with more
   than one login, display name or linked account is `ambiguous-guest-author`.
-  It omits account email fields, comments, and unrelated WordPress metadata,
-  including the video player fields of `njt_video` items.
+  It omits account email fields, comments, and WordPress custom fields outside
+  the `STORY_META` and `ATTACHMENT_META` lists.
 - WordPress lists only the post authors of exported items as authors. A byline
   term can name a user who wrote no exported item; resolve such terms against
   the site's user list. Review unmappable rows

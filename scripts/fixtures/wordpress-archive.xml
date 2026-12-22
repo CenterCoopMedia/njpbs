@@ -33,6 +33,9 @@
       <wp:postmeta>
         <wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>63</wp:meta_value>
       </wp:postmeta>
+      <wp:postmeta><wp:meta_key>njspotlight_subhead</wp:meta_key><wp:meta_value></wp:meta_value></wp:postmeta>
+      <wp:postmeta><wp:meta_key>njspotlight_subhead</wp:meta_key><wp:meta_value><![CDATA[Riders get a <em>new</em> line]]></wp:meta_value></wp:postmeta>
+      <wp:postmeta><wp:meta_key>_edit_last</wp:meta_key><wp:meta_value>private-value</wp:meta_value></wp:postmeta>
       <wp:comment><wp:comment_content>Unrelated comment.</wp:comment_content></wp:comment>
     </item>
     <item>
@@ -41,7 +44,9 @@
       <wp:post_id>63</wp:post_id>
       <wp:post_type>attachment</wp:post_type>
       <wp:status>inherit</wp:status>
+      <guid isPermaLink="false">/assets/20/0501/1200</guid>
       <wp:post_parent>62</wp:post_parent>
+      <wp:postmeta><wp:meta_key>image_credit</wp:meta_key><wp:meta_value>Archive Photographer</wp:meta_value></wp:postmeta>
       <wp:attachment_url>https://example.org/uploads/train.jpg</wp:attachment_url>
     </item>
     <item>
@@ -76,6 +81,7 @@
       <wp:post_name>evening-report</wp:post_name>
       <wp:status>publish</wp:status>
       <category domain="author" nicename="cap-guest-anchor"><![CDATA[guest-anchor]]></category>
+      <wp:postmeta><wp:meta_key>_coveam_cove_player_id</wp:meta_key><wp:meta_value>3000000001</wp:meta_value></wp:postmeta>
     </item>
     <item>
       <title>Guest Anchor</title>

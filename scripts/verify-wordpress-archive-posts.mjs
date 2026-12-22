@@ -11,15 +11,9 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
-import { mapArchiveTaxonomy, storyTermMapper } from "./lib/wordpress-archive-taxonomy.mjs";
-import {
-  archivePostId,
-  assertDevArchiveProject,
-  bylineNames,
-  importExclusion,
-} from "./lib/wordpress-archive-posts.mjs";
+import { archivePostId, assertDevArchiveProject, importExclusion } from "./lib/wordpress-archive-posts.mjs";
 import { checkCorpusPost, compareSampledPost, sampleIndices } from "./lib/wordpress-archive-posts-verify.mjs";
-import { loadBylineMap, loadRegisteredArchiveMedia, readArchiveRows } from "./import-wordpress-archive-posts.mjs";
+import { archiveContext, loadBylineMap } from "./import-wordpress-archive-posts.mjs";
 
 const RECORDS = "wordpressArchivePosts";
 const FETCH_BATCH = 100;
@@ -44,16 +38,13 @@ export async function verifyArchivePosts({
   firestore,
   file,
   extraBylines = null,
+  only = null,
   sampleSize = DEFAULT_SAMPLE_SIZE,
   seed = randomBytes(4).readUInt32BE(0),
   report = async () => {},
 }) {
-  const { source, rows } = await readArchiveRows(file);
-  const stories = rows.filter((row) => row.kind === "story");
-  const attachments = rows.filter((row) => row.kind === "attachment");
-  const terms = storyTermMapper(mapArchiveTaxonomy(stories));
-  const names = bylineNames(rows, extraBylines);
-  const { mediaByUrl } = await loadRegisteredArchiveMedia(firestore, source, attachments);
+  const context = await archiveContext({ firestore, file, extraBylines, only });
+  const { source, stories, terms } = context;
 
   const storyCounts = {};
   const excludedCounts = {};
@@ -63,7 +54,7 @@ export async function verifyArchivePosts({
 
   for (const story of stories) {
     increment(storyCounts, `${story.postType}|${story.sourceStatus}`);
-    const exclusion = importExclusion(story);
+    const exclusion = importExclusion(story, only);
     if (exclusion) {
       increment(excludedCounts, exclusion);
       continue;
@@ -130,7 +121,7 @@ export async function verifyArchivePosts({
       }
 
       if (sampledSet.has(globalIndex)) {
-        const result = compareSampledPost(story, post, record, { source, terms, names, mediaByUrl });
+        const result = compareSampledPost(story, post, record, context);
         sample.checked++;
         if (result.ok) sample.matched++;
         else sample.mismatched++;
@@ -182,13 +173,14 @@ async function main() {
       options: {
         project: { type: "string" },
         "byline-map": { type: "string" },
+        post: { type: "string", multiple: true },
         sample: { type: "string" },
         seed: { type: "string" },
       },
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/verify-wordpress-archive-posts.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--sample <n>] [--seed <n>]",
+        "Usage: node scripts/verify-wordpress-archive-posts.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--post <id>]... [--sample <n>] [--seed <n>]",
       );
     }
     assertDevArchiveProject(values.project);
@@ -200,6 +192,7 @@ async function main() {
       firestore: getFirestore(app),
       file: positionals[0],
       extraBylines,
+      only: values.post ? new Set(values.post) : null,
       sampleSize,
       seed,
       report: writeArchiveReportRow,

@@ -15,7 +15,7 @@ const mediaByUrl = new Map([
   ["https://archive.example.org/uploads/pier.jpg", "pier_asset"],
 ]);
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/wordpress-archive/${name}.html`, import.meta.url), "utf8");
-const convert = (html: string) => convertWordPressStory({ html, sourceRef, permalink, mediaByUrl });
+const convert = (html: string, options = {}) => convertWordPressStory({ html, sourceRef, permalink, mediaByUrl, ...options });
 const schema = getSchema(richTextExtensions());
 
 function checkEditableBlocks(blocks: unknown) {
@@ -72,7 +72,9 @@ it("reports lossy or unsupported source regions while keeping safe text and link
   expect(rendered).toContain('<strong><a href="https://archive.example.org/formula/">the formula</a></strong>');
   expect(rendered).toContain('<a href="https://x.com/harbor/status/123456789">View post on X</a>');
   expect(rendered).toContain("<p>Last line of the story.</p>");
-  expect(rendered).not.toMatch(/<iframe|<script|<img|private-content|Watch video on X|\[gallery ids/);
+  // Another provider's frame stays, inside the sandboxed HTML block.
+  expect(rendered.match(/<iframe[^>]*>/g)).toEqual([expect.stringMatching(/sandbox=.*unapproved\.example\.org/)]);
+  expect(rendered).not.toMatch(/<script|<img|private-content|Watch video on X|\[gallery ids/);
 });
 
 it("preserves classic paragraphs inside quotes, attributed paragraphs and list items", () => {
@@ -122,14 +124,25 @@ it("converts legacy gallery and provider markup with scheme-relative URLs", () =
 <!-- /wp:core-embed/youtube -->`);
   expect(report.status).toBe("complete");
   expect(checkEditableBlocks(blocks)).toMatchObject([
-    { type: "image", data: { assetId: "harbor_asset", href: "https://archive.example.org/photo/", caption: "Harbor credit" } },
-    { type: "image", data: { assetId: "pier_asset" } },
+    { type: "image_gallery", data: { images: [
+      { assetId: "harbor_asset", alt: "Harbor", caption: "Harbor credit" }, { assetId: "pier_asset", alt: "Pier" },
+    ] } },
     { type: "embed", data: { url: "https://www.youtube-nocookie.com/embed/AbC123xYz_0" } },
   ]);
 
   const credentialLink = convert('<p><a href="//author@archive.example.org/story/">Read the story</a></p>');
   expect(credentialLink.report.issues).toContainEqual(expect.objectContaining({ code: "unsafe_link" }));
   expect(renderBlock(checkEditableBlocks(credentialLink.blocks)[0])).toBe("<p>Read the story</p>");
+});
+
+it("puts a named block at its comment and gives a link its new address", () => {
+  const { blocks, report } = convert('<p>Read <a href="https://archive.example.org/old/">more</a>.</p><!--archive-block:0--><p>End.</p>', {
+    linkByUrl: new Map([["https://archive.example.org/old/", "/njspotlight/new/"]]),
+    inserts: [{ type: "link_card", data: { url: "/njspotlight/new/", title: "New" } }],
+  });
+  expect(report.status).toBe("complete");
+  expect(checkEditableBlocks(blocks).map(block => block.type)).toEqual(["prose", "link_card", "prose"]);
+  expect(renderBlock(checkEditableBlocks(blocks)[0])).toBe('<p>Read <a href="/njspotlight/new/">more</a>.</p>');
 });
 
 it("reports standalone classic URLs whose providers need manual review", () => {

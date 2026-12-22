@@ -23,6 +23,7 @@ const { mediaApprovalVersions } = require("../../functions/lib/media-library.js"
 const fixture = fileURLToPath(new URL("../fixtures/wordpress-archive/interchange.ndjson", import.meta.url));
 const firestore = isolatedFirestore("wordpress-archive-posts");
 const id = "wp-example-news-62";
+const only = new Set(["62"]);
 
 let scratch;
 beforeEach(async () => {
@@ -57,25 +58,29 @@ async function changedFixture(changes = { title: "Changed at source" }, { repeat
 
 it("previews without writing, then creates one draft Post per published story with its records", async () => {
   const plan = await importArchivePosts({ firestore, file: fixture });
-  expect(plan.actions).toEqual({ create: 1 });
+  expect(plan.actions).toEqual({ create: 2 });
   expect(await firestore.listCollections()).toHaveLength(0);
 
   const summary = await importArchivePosts({ firestore, file: fixture, apply: true });
   expect(summary).toMatchObject({
-    phase: "apply-complete", actions: { create: 1 }, conversion: { complete: 1 },
+    phase: "apply-complete", actions: { create: 2 }, conversion: { complete: 2 },
     stories: { "post|publish": 1, "post|future": 1, "njt_video|publish": 1 },
-    excluded: { "status:future": 1, "post-type:njt_video": 1 },
-    totals: { stories: 3, imported: 1, excluded: 2, balanced: true },
+    excluded: { "status:future": 1 },
+    totals: { stories: 3, imported: 2, excluded: 1, balanced: true },
   });
   const post = (await firestore.doc(`cmsPosts/${id}`).get()).data();
   expect(post).toMatchObject({
     id, type: "post", status: "draft", version: 1, title: "Transit & the café", slug: "transit",
-    summary: "Story summary.", categories: ["Transit"], tags: ["Rail"], spotlightNews: true, unassignedDraft: true,
-    date: "", credits: [{ kind: "custom", name: "Archive Reporter" }], blocks: [{ type: "prose" }],
+    summary: "Riders get a new line", categories: ["Transit"], tags: ["Rail"], spotlightNews: true, unassignedDraft: true,
+    date: "2020-05-01", credits: [{ kind: "custom", name: "Archive Reporter" }], blocks: [{ type: "prose" }],
   });
   expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).data()).toMatchObject({
     sourceRef: { source: "example-news", postId: "62" }, permalink: "https://example.org/2020/05/transit/",
     postDateUtc: "2020-05-01T12:00:00Z", featuredAttachmentId: "63", conversion: { status: "complete" },
+  });
+  expect((await firestore.doc("cmsPosts/wp-example-news-67").get()).data()).toMatchObject({
+    title: "Evening report", credits: [{ kind: "custom", name: "Guest Anchor" }],
+    leadMedia: { kind: "embed", data: { url: "https://player.pbs.org/widget/partnerplayer/3000000001/" } },
   });
   const history = await firestore.collection("cmsVersionHistory").where("documentId", "==", id).get();
   expect(history.docs.map(doc => doc.data())).toMatchObject([{ action: "create", before: null, after: post }]);
@@ -83,30 +88,30 @@ it("previews without writing, then creates one draft Post per published story wi
 });
 
 it("skips Posts it already created and sends a changed source or a foreign Post to review", async () => {
-  await importArchivePosts({ firestore, file: fixture, apply: true });
-  await expect(importArchivePosts({ firestore, file: fixture, apply: true }))
+  await importArchivePosts({ firestore, only, file: fixture, apply: true });
+  await expect(importArchivePosts({ firestore, only, file: fixture, apply: true }))
     .resolves.toMatchObject({ actions: { skip: 1 }, reasons: { "already-imported": 1 } });
-  await expect(importArchivePosts({ firestore, file: await changedFixture(), apply: true }))
+  await expect(importArchivePosts({ firestore, only, file: await changedFixture(), apply: true }))
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "source-revision-conflict": 1 } });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().title).toBe("Transit & the café");
 
   await firestore.doc(`wordpressArchivePosts/${id}`).delete();
-  await expect(importArchivePosts({ firestore, file: fixture, apply: true }))
+  await expect(importArchivePosts({ firestore, only, file: fixture, apply: true }))
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "post-exists-without-import-record": 1 } });
 });
 
 it("previews a repeated source id as the apply would", async () => {
   const file = await changedFixture({ title: "Changed at source" }, { repeat: true });
-  await expect(importArchivePosts({ firestore, file }))
+  await expect(importArchivePosts({ firestore, only, file }))
     .resolves.toMatchObject({ actions: { create: 1, review: 1 }, reasons: { "source-revision-conflict": 1 } });
-  await expect(importArchivePosts({ firestore, file, apply: true }))
+  await expect(importArchivePosts({ firestore, only, file, apply: true }))
     .resolves.toMatchObject({ actions: { create: 1, review: 1 }, reasons: { "source-revision-conflict": 1 } });
 });
 
 it("gives the draft the next free slug when another Post holds the WordPress slug", async () => {
   await firestore.doc("cmsPosts/current-story").set({ type: "post", slug: "transit", previousSlugs: [] });
   await firestore.doc("cmsPosts/renamed-story").set({ type: "post", slug: "renamed", previousSlugs: ["transit-2"] });
-  await expect(importArchivePosts({ firestore, file: fixture, apply: true }))
+  await expect(importArchivePosts({ firestore, only, file: fixture, apply: true }))
     .resolves.toMatchObject({ actions: { create: 1 }, slugChanged: 1 });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().slug).toBe("transit-3");
 });
@@ -114,7 +119,7 @@ it("gives the draft the next free slug when another Post holds the WordPress slu
 it("sends a draft over the Firestore size budget to review and finishes the run", async () => {
   // The converter limits HTML by characters; three-byte characters make the draft too large.
   const file = await changedFixture({ html: `<p>${"\u4e2d".repeat(500000)}</p>` });
-  await expect(importArchivePosts({ firestore, file, apply: true }))
+  await expect(importArchivePosts({ firestore, only, file, apply: true }))
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "draft-size-limit": 1 }, totals: { balanced: true } });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
   expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).exists).toBe(false);
@@ -124,7 +129,7 @@ it("sends a byline term with no name in the export to review", async () => {
   const fixtureStory = JSON.parse((await readFile(fixture, "utf8")).split("\n")[2]);
   const file = await changedFixture({ taxonomy: [...fixtureStory.taxonomy,
     { label: "missing-writer", slug: "cap-missing-writer", taxonomy: "author" }] });
-  await expect(importArchivePosts({ firestore, file, apply: true }))
+  await expect(importArchivePosts({ firestore, only, file, apply: true }))
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "unresolved-byline": 1 } });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
 });
@@ -133,7 +138,7 @@ it("sends a draft that Firestore would nest too deep to review", async () => {
   // The history row holds the Post one level down, so a three-level list passes the
   // Post's own depth check and still fails there.
   const file = await changedFixture({ html: "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>" });
-  await expect(importArchivePosts({ firestore, file, apply: true }))
+  await expect(importArchivePosts({ firestore, only, file, apply: true }))
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "draft-depth-limit": 1 } });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
 });
@@ -166,7 +171,7 @@ it("resolves unexported byline slugs from the byline map while keeping export pr
     }),
   );
   const extraBylines = await loadBylineMap(mapFile);
-  await expect(importArchivePosts({ firestore, file, apply: true, extraBylines })).resolves.toMatchObject({
+  await expect(importArchivePosts({ firestore, only, file, apply: true, extraBylines })).resolves.toMatchObject({
     actions: { create: 1 },
     totals: { balanced: true },
   });
@@ -222,11 +227,11 @@ it("wires active registered archive media into body image blocks, draft leadMedi
   const file = await changedFixture({
     html: '<p>Lead text.</p><p><img src="https://example.org/uploads/train.jpg" alt="Train photo"></p>',
   });
-  await expect(importArchivePosts({ firestore, file, apply: true })).resolves.toMatchObject({
+  await expect(importArchivePosts({ firestore, only, file, apply: true })).resolves.toMatchObject({
     actions: { create: 1 },
     conversion: { complete: 1 },
     leadMediaAttached: 1,
-    registeredMedia: { byUrl: 1, byAttachmentId: 1 },
+    registeredMedia: 1,
   });
   const post = (await firestore.doc(`cmsPosts/${id}`).get()).data();
   expect(post.leadMedia).toEqual({
@@ -241,7 +246,6 @@ it("wires active registered archive media into body image blocks, draft leadMedi
     type: "image",
     data: { assetId, alt: "Train photo" },
   });
-  expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).data().leadMediaAssetId).toBe(assetId);
   expect((await firestore.doc(`cmsPosts/${id}/mediaUsage/working`).get()).data()).toEqual({
     state: "working",
     sourceVersion: 1,
@@ -262,7 +266,7 @@ it("sends a draft to review when a registered image is unavailable at transactio
   const mediaRecord = archiveImageRecord(assetId, attachment.revision.sha256);
   // Private asset exists without its public projection, so prepareMediaUsageWrite refuses it.
   await firestore.doc(`media_assets/${assetId}`).set(mediaRecord);
-  await expect(importArchivePosts({ firestore, file: fixture, apply: true })).resolves.toMatchObject({
+  await expect(importArchivePosts({ firestore, only, file: fixture, apply: true })).resolves.toMatchObject({
     actions: { review: 1 },
     reasons: { "media-usage-unavailable": 1 },
   });
@@ -279,7 +283,7 @@ it("ignores inactive media_assets records during import", async () => {
       altText: "Deleted photo",
     }),
   );
-  await importArchivePosts({ firestore, file: fixture, apply: true });
+  await importArchivePosts({ firestore, only, file: fixture, apply: true });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
 });
 
@@ -290,7 +294,7 @@ it("ignores stale-revision media_assets records during import", async () => {
       altText: "Stale revision photo",
     }),
   );
-  await importArchivePosts({ firestore, file: fixture, apply: true });
+  await importArchivePosts({ firestore, only, file: fixture, apply: true });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().leadMedia).toBeUndefined();
 });
 
@@ -304,11 +308,12 @@ it("accepts collision slugs starting with 1 such as -10 while rejecting invalid 
 
 it("verifies imported counts, permalinks, taxonomy, slugs, and random sample fields", async () => {
   await firestore.doc("cmsPosts/existing-transit").set({ type: "post", slug: "transit", previousSlugs: [] });
-  await importArchivePosts({ firestore, file: fixture, apply: true });
+  await importArchivePosts({ firestore, only, file: fixture, apply: true });
 
   const rows = [];
   const summary = await verifyArchivePosts({
     firestore,
+    only,
     file: fixture,
     sampleSize: 100,
     seed: 42,
@@ -326,6 +331,7 @@ it("verifies imported counts, permalinks, taxonomy, slugs, and random sample fie
       slugChanged: 1,
       sourceTextComparison: { exact: 1 },
     },
+    excluded: { "not-selected": 2 },
     totals: { stories: 3, eligible: 1, excluded: 2, balanced: true },
   });
   expect(rows.find((row) => row.phase === "sample")).toMatchObject({
@@ -341,9 +347,9 @@ it("classifies manual_review body differences as known conversion gaps and catch
   const file = await changedFixture({
     html: '<p>Opening paragraph.</p><p>[spotlight-img id="99"]</p>',
   });
-  await importArchivePosts({ firestore, file, apply: true });
+  await importArchivePosts({ firestore, only, file, apply: true });
 
-  const clean = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  const clean = await verifyArchivePosts({ firestore, only, file, sampleSize: 10, seed: 7 });
   expect(clean).toMatchObject({
     ok: true,
     sample: {
@@ -363,7 +369,7 @@ it("classifies manual_review body differences as known conversion gaps and catch
   });
   await firestore.doc(`wordpressArchivePosts/${id}`).update({ permalink: "https://example.org/wrong/" });
 
-  const tampered = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  const tampered = await verifyArchivePosts({ firestore, only, file, sampleSize: 10, seed: 7 });
   expect(tampered.ok).toBe(false);
   expect(tampered.corpus).toMatchObject({
     mismatched: 1,
@@ -384,13 +390,13 @@ it("fails body verification when blocks are hidden or reordered", async () => {
   const file = await changedFixture({
     html: '<p>First paragraph.</p><p>Second paragraph.</p>',
   });
-  await importArchivePosts({ firestore, file, apply: true });
+  await importArchivePosts({ firestore, only, file, apply: true });
   const stored = (await firestore.doc(`cmsPosts/${id}`).get()).data();
   const [block] = stored.blocks;
 
   // Hide the sole block: rendered body disappears and verification must fail.
   await firestore.doc(`cmsPosts/${id}`).update({ blocks: [{ ...block, visible: false }] });
-  const hidden = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  const hidden = await verifyArchivePosts({ firestore, only, file, sampleSize: 10, seed: 7 });
   expect(hidden.ok).toBe(false);
   expect(hidden.sample.mismatchFields).toMatchObject({ body: 1 });
 
@@ -410,7 +416,7 @@ it("fails body verification when blocks are hidden or reordered", async () => {
     data: { content: { type: "doc", content: [block.data.content.content[1]] } },
   };
   await firestore.doc(`cmsPosts/${id}`).update({ blocks: [first, second] });
-  const reordered = await verifyArchivePosts({ firestore, file, sampleSize: 10, seed: 7 });
+  const reordered = await verifyArchivePosts({ firestore, only, file, sampleSize: 10, seed: 7 });
   expect(reordered.ok).toBe(false);
   expect(reordered.sample.mismatchFields).toMatchObject({ body: 1 });
 });
