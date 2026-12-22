@@ -13,6 +13,9 @@
   gap: var(--space-4);
   min-width: 0;
 }
+.dataset-library > .button {
+  justify-self: start;
+}
 fieldset.dataset-fields {
   border: 0;
   padding: 0;
@@ -98,6 +101,10 @@ fieldset.dataset-fields {
   border-radius: var(--radius-surface);
 }
 .dataset-library-list li > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
   flex: 1;
   overflow-wrap: anywhere;
   min-width: 0;
