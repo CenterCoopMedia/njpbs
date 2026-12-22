@@ -3505,6 +3505,12 @@ export const SHOTS: Shot[] = [
     render: () => <BootstrapView stage="admission" />,
   },
   {
+    id: "first-load-drafts",
+    title: "First load — My drafts on Home",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderFirstLoad("drafts"),
+  },
+  {
     id: "first-load-queue",
     title: "First load — Publish activity",
     note: FIRST_LOAD_NOTE,

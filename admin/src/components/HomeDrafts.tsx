@@ -95,6 +95,16 @@ function archiveNotice(outcome: BulkArchiveOutcome | undefined): ArchiveNotice |
   }
 }
 
+// On phones the link has its own line, so the wait keeps that line for a list seen before.
+function AllDraftsLink({ total, hold }: { total: number | undefined; hold: boolean }) {
+  if (!total && !hold) return null;
+  return (
+    <Link to={contentLibraryPath(MY_DRAFTS_QUERY)} style={hold ? { visibility: "hidden" } : undefined}>
+      {hold ? "View all" : `View all ${total}`}
+    </Link>
+  );
+}
+
 interface HomeDraftsProps {
   loadDrafts: () => Promise<LibrarySelection>;
   /** Present only for people who may archive posts. */
@@ -179,7 +189,6 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
   const nowMs = now();
   const selection = state.status === "ready" ? state.selection : null;
   const drafts = selection?.records.slice(0, SHOWN_DRAFTS) ?? [];
-  const allDraftsPath = contentLibraryPath(MY_DRAFTS_QUERY);
 
   return (
     <Panel className="home-drafts-panel" tone="soft" aria-label="My drafts">
@@ -190,7 +199,7 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
           </h3>
           <p>Posts you last edited, oldest first</p>
         </div>
-        {selection && selection.total > 0 ? <Link to={allDraftsPath}>{`View all ${selection.total}`}</Link> : null}
+        <AllDraftsLink total={selection?.total} hold={state.status === "loading" && listHeight > 0} />
       </div>
       {state.status === "loading" ? (
         <p className="home-drafts-note" style={{ minHeight: listHeight || undefined }}>

@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { CuezTransferWorkspace } from "../components/cuez-transfer-workspace";
+import { HomeDrafts, MY_DRAFTS_QUERY } from "../components/HomeDrafts";
+import { Panel } from "../components/ui/Primitives";
 import type { QueueItem } from "../components/QueueList";
 import { QueueSurface } from "../components/QueueSurface";
 import type { UsageFriction, UsageReport } from "../lib/boardwalk-usage";
+import { selectLibraryRecords } from "../lib/content-library";
 import type { CuezApi } from "../lib/cuez-transfers";
 import { BoardwalkUsageSurface } from "../routes/BoardwalkUsageRoute";
 import { createCuezFixtureApi } from "./cuez-fixtures";
 
-export type FirstLoadPage = "queue" | "storydesk" | "usage";
+export type FirstLoadPage = "drafts" | "queue" | "storydesk" | "usage";
 
 const both = <T,>(value: T) => ({ newsroom: value, product: value });
 const repeat = { items: 0, repeats: 0, repeatedItems: 0 };
@@ -66,6 +69,61 @@ function QueueFirstLoad({ jobs, delayed }: { jobs: QueueItem[]; delayed: Delayed
   );
 }
 
+const NOW = Date.parse("2026-12-22T15:00:00Z");
+const DRAFTS = selectLibraryRecords(
+  [
+    "School budget vote",
+    "What the new shore erosion rules mean for towns between Sandy Hook and Cape May",
+    "Transit fares",
+    "Storm recovery fund",
+    "Election night results",
+  ].map((title, index) => ({
+    id: `sample-draft-${index}`,
+    kind: "post" as const,
+    status: "draft" as const,
+    title,
+    version: 1,
+    updatedAt: new Date(NOW - (40 - index) * 86_400_000).toISOString(),
+    updatedBy: "sample-user",
+  })),
+  MY_DRAFTS_QUERY,
+  "sample-user",
+);
+const loadDraftsNow = async () => DRAFTS;
+
+// A second visit to Home. The first visit is a hidden copy of the same width, which stores the list height.
+function DraftsFirstLoad({ delayed }: { delayed: Delayed }) {
+  const [visited, setVisited] = useState(false);
+  const [loadLate] = useState(() => delayed(loadDraftsNow));
+  const first = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const copy = first.current;
+    if (!copy) return;
+    const observer = new MutationObserver(() => {
+      if (copy.querySelector("li")) setVisited(true);
+    });
+    observer.observe(copy, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="newsroom-side-stack" style={{ position: "relative" }}>
+      {visited ? (
+        <>
+          <HomeDrafts loadDrafts={loadLate} now={() => NOW} />
+          <Panel tone="soft">
+            <h3>Your work</h3>
+            <p>This panel stays in its place when the drafts arrive.</p>
+          </Panel>
+        </>
+      ) : (
+        <div ref={first} style={{ position: "absolute", insetInline: 0, visibility: "hidden" }}>
+          <HomeDrafts loadDrafts={loadDraftsNow} now={() => NOW} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Delayed = <A extends unknown[], T>(load: (...args: A) => Promise<T>) => (...args: A) => Promise<T>;
 
 export function FirstLoadSpecimen({
@@ -95,7 +153,9 @@ export function FirstLoadSpecimen({
   const [loadUsage] = useState(() => delayed(async (days: number) => usage(days)));
   return (
     <MemoryRouter>
-      {page === "storydesk" ? (
+      {page === "drafts" ? (
+        <DraftsFirstLoad delayed={delayed} />
+      ) : page === "storydesk" ? (
         <CuezTransferWorkspace api={api} />
       ) : page === "usage" ? (
         <BoardwalkUsageSurface load={loadUsage} />
