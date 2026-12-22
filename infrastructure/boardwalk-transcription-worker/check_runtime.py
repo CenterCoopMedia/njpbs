@@ -41,7 +41,7 @@ def check_startup(args):
         worker.INPUT_HOST = 'input.invalid'
         for digest, expected in [('0' * 64, 'cache-refused'), (args.alignment_cache_sha256, 'credential-boundary')]:
             with tempfile.TemporaryDirectory(prefix='transcription-runtime-') as directory:
-                sys.argv = ['worker.py', '--token-stdin', '--work-dir', directory,
+                sys.argv = ['worker.py', '--work-dir', directory,
                     '--asr-model', str(args.asr_model), '--diarization-model', str(args.diarization_model),
                     '--alignment-model', str(args.alignment_model), '--alignment-model-repository', worker.ALIGNMENT_REPOSITORY,
                     '--alignment-model-revision', args.alignment_model_revision, '--alignment-cache-sha256', digest]
@@ -68,6 +68,7 @@ class LocalLease:
 
 
 def check_fixture(path, args):
+    import torch  # noqa: F401 - loads the ROCm libraries that faster_whisper needs.
     from faster_whisper.audio import decode_audio
     from qwen_asr import Qwen3ForcedAligner
     duration = len(decode_audio(str(path), sampling_rate=16000)) / 16000
@@ -146,7 +147,7 @@ def main():
     print(json.dumps({'status': 'qualified', 'elapsedSeconds': time.monotonic() - start, 'fixtures': results,
         'alignmentRevision': args.alignment_model_revision, 'alignmentCacheSha256': args.alignment_cache_sha256,
         'versions': {name: version(name) for name in ['torch', 'torchaudio', 'torchcodec', 'pyannote.audio',
-            'qwen-asr', 'faster-whisper', 'av', 'ctranslate2', 'nvidia-cublas-cu12']}}))
+            'qwen-asr', 'faster-whisper', 'av', 'ctranslate2']}}))
 
 
 if __name__ == '__main__':

@@ -10,8 +10,10 @@ The relay's `argv` connects straight to the GPU host over the tailnet, with no i
 
 ```json
 ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
- "<gpu-host>", "<python> <worker.py> --token-stdin --stop-on-stdin-close <model and work-dir arguments>"]
+ "<gpu-host>", "exec systemd-run --user --scope --quiet -p MemoryMax=12G -p MemorySwapMax=0 env BOARDWALK_INPUT_HOST=<storage-host> <python> <worker.py> --stop-on-stdin-close <model and work-dir arguments>"]
 ```
+
+The relay is a user service that starts at boot and starts again 60 seconds after a lost connection, so the worker returns by itself after the GPU host restarts. The GPU host needs `loginctl enable-linger` for its user and opens no network port. `MemoryMax` limits system memory only; it does not count GPU memory, which the worker limits itself.
 
 `ServerAliveInterval` ends only the SSH connection when the link stops answering; the relay then exits and its supervisor starts a new relay. A worker started with `--stop-on-stdin-close` that finds the lock held writes its request id to `worker.takeover` in the work directory and waits for the lock. The holder sees another worker's id, stops through its normal shutdown path and releases the lock. The newest request wins: a waiting worker whose id was replaced exits with `worker_takeover_superseded`. A worker without `--stop-on-stdin-close` refuses a held lock with `worker_lock_held`.
 
@@ -30,27 +32,44 @@ The worker prints one line for each job. The relay's service journal adds the ti
 
 The lines never hold a URL, a file name, transcript text or an exception message. The job id is cut to its first 12 characters. After each deployment, wait for the first `Worker job completed` line before you call the deployment good.
 
-## GPU runtime qualification
+## GPU memory
 
-Use an isolated Python environment and trusted, already downloaded model directories.
-The worker loads Whisper and Qwen offline. The runtime check exercises actual
-transcription, diarization and word alignment on both committed speech fixtures;
-it also checks that startup rejects a changed cache before reading credentials.
-It supplies no broker credential and never claims a job.
+The worker needs an AMD GPU that shares memory with the CPU. When other work leaves less than 20 GiB free, the worker keeps the job, renews its lease, and waits. It logs `Worker waits for GPU memory` once. If another job takes the memory during a run, the worker logs `Worker ran out of GPU memory; starting the job again` and repeats the job. The wait does not use the job's time budget. The repeated runs do, so a job that never fits fails in the end.
 
-Torch 2.13 uses CUDA 13. CTranslate2 4.8.2 requires the separate CUDA 12 cuBLAS
-package; the worker loads those libraries from its own Python environment.
-TorchAudio 2.11 uses the [stable Torch ABI](https://docs.pytorch.org/audio/stable/installation.html)
-and supports Torch 2.13. PyAV 18 retains the decoder API used by faster-whisper 1.2.1.
+## Install
 
-In a Bash session in this directory, set `RUNTIME_PYTHON` to the isolated Python
-executable and supply the three trusted model paths, approved alignment revision
-and the source cache's SHA-256 through the variables below. Keep the live worker
-environment unchanged.
+`install.sh` builds a separate Python 3.12 environment from `requirements.txt`, where every package has a version and a checksum, and adds the AMD build of CTranslate2 from its GitHub release. PyTorch brings the ROCm libraries. The host needs only the AMD kernel driver and a user in the `render` and `video` groups.
 
 ```bash
-"$RUNTIME_PYTHON" -m pip install -r requirements.txt
-"$RUNTIME_PYTHON" -m pip check
+./install.sh <new directory>
+```
+
+To change a package, edit `requirements.in` and compile the list again:
+
+```bash
+uv pip compile requirements.in --override overrides.txt --generate-hashes \
+  --python-version 3.12 --python-platform x86_64-manylinux_2_28 \
+  --index https://download.pytorch.org/whl/rocm7.2 --index-strategy unsafe-best-match \
+  --emit-index-url -o requirements.txt
+```
+
+`pip check` names gradio as missing. That is expected: `overrides.txt` gives the reason.
+
+The models come from Hugging Face at these revisions. The pyannote model needs an account that accepted its terms. Delete the `.cache` folder that the download adds to each model folder, because the worker's hash covers every file.
+
+| Model | Revision |
+| --- | --- |
+| `Systran/faster-whisper-large-v3` | `edaa852ec7e145841d8ffdb056a99866b5f0a478` |
+| `pyannote/speaker-diarization-community-1` | `3533c8cf8e369892e6b79ff1bf80f7b0286a54ee` |
+| `Qwen/Qwen3-ForcedAligner-0.6B` | `c7cbfc2048c462b0d63a45797104fc9db3ad62b7` |
+
+## Runtime check
+
+The check runs transcription, speaker detection and word alignment on both speech fixtures. It also checks that startup refuses a changed model before it reads a credential. It never claims a job. The first run on a host is slower because the GPU code is compiled and cached.
+
+Set `RUNTIME_PYTHON` to `<directory>/venv/bin/python` and the other variables to the model folders, the Qwen revision and the SHA-256 that Boardwalk expects:
+
+```bash
 "$RUNTIME_PYTHON" -m unittest discover -s . -p 'test_*.py'
 "$RUNTIME_PYTHON" check_runtime.py \
   --asr-model "$ASR_MODEL" \
@@ -60,4 +79,4 @@ environment unchanged.
   --alignment-cache-sha256 "$ALIGNMENT_CACHE_SHA256"
 ```
 
-Before installing the worker, supply `CMS_PRODUCTION_API_ORIGIN`, `CMS_LOCAL_PUBLICATION_OWNER` and `CMS_GPU_WORKER_ID`, then run `node scripts/render-development-config.mjs --production --root <disposable-checkout>` with the source tools. Keep the GPU ID equal to the recorded worker authentication and Windows vault user; this preserves the existing credential lookup and shared lease slot. Install only from that verified rendered checkout. The worker validates the resolved HTTPS broker at startup, before reading a token or making a request; an unrendered placeholder refuses. Focused tests use a synthetic broker.
+Before installing the worker, supply `CMS_PRODUCTION_API_ORIGIN`, `CMS_LOCAL_PUBLICATION_OWNER` and `CMS_GPU_WORKER_ID`, then run `node scripts/render-development-config.mjs --production --root <disposable-checkout>` with the source tools. `CMS_GPU_WORKER_ID` names the lease slot and the stored worker credential, not a computer. Keep its value when the worker moves to another host. Install only from that verified rendered checkout. The worker validates the resolved HTTPS broker at startup, before reading a token or making a request; an unrendered placeholder refuses. Focused tests use a synthetic broker.

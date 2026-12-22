@@ -1,15 +1,11 @@
 # Advisories in this worker's dependencies that cannot reach its code.
 # Remove an entry when the dependency that pins the old version releases a fix.
 
-# pillow 12.3.0: gradio caps pillow below 13, and qwen-asr 0.0.6 requires gradio
-# for its demo interface. Pillow also arrives through matplotlib. The worker
-# never starts the demo, draws no figures and decodes only audio; no input
-# reaches an image decoder.
-[[PackageOverrides]]
-name = "pillow"
-ecosystem = "PyPI"
-vulnerability.ignore = true
-reason = "The worker decodes only audio; no input reaches a pillow image decoder."
+# pillow 13.0.0: no release fixes this. Pillow arrives through matplotlib and
+# qwen-asr. The worker never uses ImageMath and never opens an image.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+reason = "pillow ImageMath division by zero; the worker decodes only audio."
 
 # accelerate 1.12.0 and transformers 4.57.6: qwen-asr 0.0.6, the latest
 # release, pins both exact versions. The worker sets HF_HUB_OFFLINE=1 and loads only trusted, already downloaded model directories
@@ -43,3 +39,7 @@ reason = "transformers save_pretrained path traversal; the worker never saves a 
 [[IgnoredVulns]]
 id = "GHSA-x9r9-c232-4q39"
 reason = "transformers custom generation code download from the Hub; the worker runs with HF_HUB_OFFLINE=1."
+
+[[IgnoredVulns]]
+id = "GHSA-p9cj-vqc4-6qf6"
+reason = "transformers serve model-pin bypass; the worker never starts that server."
