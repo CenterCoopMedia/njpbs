@@ -302,9 +302,13 @@ tightening.
   other port exists only in that document and ends with it. Boardwalk sends no
   port and no data to a window, only to that channel. So a `ready` that is
   queued just before the frame navigates gives the next page nothing: Boardwalk
-  answers a channel whose other end is gone. `admin/src/lib/plugin-bridge.ts` is
-  the host side, and `admin/tests/visual/plugin-screen.spec.ts` proves the race
-  in a real browser.
+  answers a channel whose other end is gone.
+  `packages/content-core/src/plugin-frame.ts` is the host side, and
+  `admin/tests/visual/plugin-screen.spec.ts` proves the race in a real browser.
+  A `ready` that Boardwalk refuses writes one line for the author to the browser
+  console. Plugin repositories run `scripts/check-plugin-screen.mjs` from this
+  repository's `main` in their own CI. It uses this same host file, so a plugin's
+  check fails when the connection rules change.
 - Boardwalk counts the frame's `load` events. A second one means the frame
   navigated or reloaded: Boardwalk closes the port, removes the frame and shows
   "This screen closed" with an "Open it again" button. A page that replaces the
