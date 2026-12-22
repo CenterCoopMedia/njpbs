@@ -55,7 +55,7 @@ it.each(["schedule", "live"])("publishes qualified %s with the actual default CO
   const res = await invoke(id);
   expect(res.code, JSON.stringify(res.body)).toBe(200);
   expect(res.body.publication.transport).toBe("page-no-build-v1");
-  expect(fixture.codeReads()).toBe(2); expect(fixture.referenceReads()).toBe(2); expect(fixture.boundary.writes).toEqual([]);
+  expect(fixture.codeReads()).toBe(1); expect(fixture.referenceReads()).toBe(2); expect(fixture.boundary.writes).toEqual([]);
   const accepted = (await firestore.doc(`${ownership.PAGE_OWNER_COLLECTION}/${id}`).get()).data();
   expect(accepted).toMatchObject({ sourceVersion: 2, visible: true, rendererSha: sha });
   expect((await firestore.doc(`cmsPages/${id}`).get()).data().published.sourceVersion).toBe(2);
@@ -106,7 +106,7 @@ it.each(["schedule", "live"])("publishes due %s through the real scheduler with 
   expect(result).toMatchObject({ publishedCount: 1, queueId: null,
     changes: [{ collection: "cmsPages", id, sourceVersion: 2 }],
     publications: [{ collection: "cmsPages", id, transport: "page-no-build-v1" }] });
-  expect(fullBuildCalls).toBe(0); expect(fixture.codeReads()).toBe(2); expect(fixture.referenceReads()).toBe(2);
+  expect(fullBuildCalls).toBe(0); expect(fixture.codeReads()).toBe(1); expect(fixture.referenceReads()).toBe(2);
   expect(fixture.boundary.writes).toEqual([]);
   const accepted = (await firestore.doc(`${ownership.PAGE_OWNER_COLLECTION}/${id}`).get()).data();
   expect(accepted).toMatchObject({ sourceVersion: 2, visible: true, rendererSha: sha });
@@ -198,33 +198,44 @@ it("reuses verified immutable bytes across HTTP decisions and concurrent request
   const url = "https://dev-public.example.org/_schedule-sources.json";
   const first = await worker.fetch(new Request(url));
   expect(first!.status).toBe(200);
-  expect(fixture.codeReads()).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(fixture.codeReads()).toBe(1); expect(boundary.reads).toHaveLength(2);
   const references = fixture.referenceReads();
   const concurrent = await Promise.all([worker.fetch(new Request(url)), worker.fetch(new Request(url))]);
   expect(concurrent.map(response => response!.status)).toEqual([200, 200]);
-  expect(fixture.codeReads()).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(fixture.codeReads()).toBe(1); expect(boundary.reads).toHaveLength(2);
   expect(fixture.referenceReads()).toBe(references + 8);
   expect(await concurrent[0]!.text()).toBe(await first!.text());
   fixture.refuseCode();
   expect(await worker.fetch(new Request(url))).toBeNull();
-  expect(fixture.codeReads()).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(fixture.codeReads()).toBe(1); expect(boundary.reads).toHaveLength(2);
 });
 it("deduplicates concurrent cold HTTP loads for the same freshly selected immutable identity", async () => {
   const worker = await exportWorker();
   const responses = await Promise.all([worker.fetch(new Request("https://dev-public.example.org/_schedule-sources.json")),
     worker.fetch(new Request("https://dev-public.example.org/schedule/downloads/nj-pbs-schedule.pdf"))]);
   expect(responses.map(response => response!.status)).toEqual([200, 200]);
-  expect(fixture.codeReads()).toBe(2); expect(boundary.reads).toHaveLength(2);
+  expect(fixture.codeReads()).toBe(1); expect(boundary.reads).toHaveLength(2);
   expect(Buffer.from(await responses[1]!.arrayBuffer())).toEqual(fixture.pdf);
 });
-it.each(["context", "capability", "CODE"])("invalidates cached HTTP bytes when %s identity changes", async change => {
+it.each(["context", "capability"])("keeps the stored bytes and serves the current receipt when only the %s revision changes", async change => {
   const worker = await exportWorker(), url = "https://dev-public.example.org/_schedule-sources.json";
-  expect((await worker.fetch(new Request(url)))!.status).toBe(200);
+  const first = await worker.fetch(new Request(url));
+  expect(first!.status).toBe(200);
+  expect(first!.headers.get("x-njpbs-public-context-revision")).toBe("1");
   if (change === "context") await firestore.doc("system/publicDeployment/contexts/public").update({ revision: 2 });
   if (change === "capability") await firestore.doc(ownership.PAGE_CAPABILITY_PATH).update({ generation: 2 });
-  if (change === "CODE") fixture.reference.publication.artifactDigest = "e".repeat(64);
+  const second = await worker.fetch(new Request(url));
+  expect(second!.status).toBe(200);
+  expect(second!.headers.get("x-njpbs-public-context-revision")).toBe(change === "context" ? "2" : "1");
+  expect(await second!.text()).toBe(await first!.text());
+  expect(fixture.codeReads()).toBe(1); expect(boundary.reads).toHaveLength(2);
+});
+it("reads the code context and the packet again when the CODE identity changes", async () => {
+  const worker = await exportWorker(), url = "https://dev-public.example.org/_schedule-sources.json";
   expect((await worker.fetch(new Request(url)))!.status).toBe(200);
-  expect(fixture.codeReads()).toBe(4); expect(boundary.reads).toHaveLength(4);
+  fixture.reference.publication.artifactDigest = "e".repeat(64);
+  expect((await worker.fetch(new Request(url)))!.status).toBe(200);
+  expect(fixture.codeReads()).toBe(2); expect(boundary.reads).toHaveLength(4);
 });
 it.each(["capability disabled", "packet source moved"])("never returns cached bytes with %s", async change => {
   const worker = await exportWorker(), url = "https://dev-public.example.org/_schedule-sources.json";
