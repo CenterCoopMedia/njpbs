@@ -159,6 +159,12 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
         audience: "Staff and Managers",
       },
       {
+        slug: "plugins",
+        title: "Plugins",
+        description: "Open a plugin, read its status, update and approve its data, and place its figure on a page.",
+        audience: "All staff",
+      },
+      {
         slug: "analytics",
         title: "Analytics",
         description: "Assess story reach, reader attention, referrals, and website delivery.",

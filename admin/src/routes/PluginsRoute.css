@@ -229,6 +229,21 @@
   min-width: 0;
 }
 
+.plugins-detail-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--cms-space-4);
+}
+
+.plugins-guide-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 2.75rem;
+}
+
 .plugins-back {
   display: inline-flex;
   align-items: center;
@@ -261,8 +276,14 @@
 
 @media (max-width: 599px) {
   .plugins-detail-head {
-    gap: var(--cms-space-2);
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--cms-space-3);
   }
+
+  .plugins-detail-switch {
+    grid-column: 1 / -1;
+  }
+
   .plugins-tile-detail {
     width: 3rem;
     height: 3rem;
@@ -420,9 +441,6 @@
 
 .plugins-activity {
   display: grid;
-  align-content: start;
-  block-size: 11rem;
-  overflow-y: auto;
   gap: var(--cms-space-2);
   margin: 0;
   padding: 0;
@@ -700,6 +718,13 @@
 @media (max-width: 61.99rem) {
   .plugins-detail-body {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The rows arrive after the page. In one column, this space keeps the panels below from moving. */
+  .plugins-activity {
+    align-content: start;
+    block-size: 11rem;
+    overflow-y: auto;
   }
 }
 

@@ -280,7 +280,9 @@ describe("plugin library", () => {
     const reads = calls("status").length;
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
     await waitFor(() => expect(calls("status").length).toBe(reads + 1));
+    expect(screen.getByRole("link", { name: "Read the plugin guide" })).toHaveAttribute("href", "/guide/plugins");
     fireEvent.click(screen.getByRole("link", { name: "All plugins" }));
+    expect(await screen.findByRole("link", { name: "Read the plugin guide" })).toHaveAttribute("href", "/guide/plugins");
     await waitFor(() => expect(screen.getByRole("link", { name: /Data Hub/ })).toHaveFocus());
   });
 
