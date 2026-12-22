@@ -417,28 +417,13 @@ export function VideoReplaceButton({
             : message;
   const fileHistory = status ? videoFilePeriods(status, asset) : { periods: [], older: false };
   // The previous file is the one that was in use before the current one. A previous viewing copy has
-  // no row of its own, so its action is on the copy that took its place.
+  // no row of its own, so its note is on the copy that took its place.
   const restorable = previousIsCopy
     ? fileHistory.periods.find(({ kind }) => kind === "viewing_copy")
     : fileHistory.periods.filter(({ kind }) => kind === "file")[1];
-  const restore =
+  const restoreNote =
     status?.previous && !expired && !pending
-      ? {
-          note: `${previousIsCopy ? "The copy before it can" : "Can"} be restored until ${restoreTime.format(new Date(status.previous.expiresAt))}`,
-          action: (
-            <Button
-              ref={rollbackTrigger}
-              disabled={disabled || busy}
-              onClick={() => {
-                confirmedVersion.current = asset.version;
-                opener.current = rollbackTrigger.current;
-                setConfirming("rollback");
-              }}
-            >
-              Restore previous {previousName}
-            </Button>
-          ),
-        }
+      ? `${previousIsCopy ? "The copy before it can" : "Can"} be restored until ${restoreTime.format(new Date(status.previous.expiresAt))}`
       : null;
   return (
     <section
@@ -538,7 +523,7 @@ export function VideoReplaceButton({
         <p id={descriptionId}>
           {confirming === "viewing_copy" || (confirming === "rollback" && previousIsCopy)
             ? "The original file, transcript, clips and placements stay the same. The current viewing copy stays in use until the other one is ready. You can then restore the copy it replaced for 14 days."
-            : "The video keeps its ID, metadata and placements. The current video stays live while the replacement processes. One previous file is available for rollback for 14 days; replacing again removes that older rollback option."}
+            : `The video keeps its ID, metadata and placements. The current video stays live while the replacement processes. One previous file is available for rollback for 14 days; replacing again removes that older rollback option. ${confirming === "rollback" ? "The previous file has its own transcript. Corrections to the current transcript do not move to it." : "If this video has a transcript, the new file gets a new one. Corrections to the current transcript do not move to it."}`}
         </p>
         <div className="media-form-actions">
           <Button variant="primary" disabled={disabled || busy} aria-busy={busy} onClick={() => void run()}>
@@ -570,9 +555,8 @@ export function VideoReplaceButton({
       {statusError ? <p role="alert">{statusError}</p> : null}
       {migrationFailed ? (
         <p role="alert">
-          Some published players could not be updated. Existing viewing copies stay available. Open file history to
-          restore the previous {previousName}, or ask an administrator to repair the published content. Processing
-          retries automatically.
+          Some published players could not be updated. Existing viewing copies stay available. Restore the previous{" "}
+          {previousName}, or ask an administrator to repair the published content. Processing retries automatically.
         </p>
       ) : null}
       {status?.errorCode === "promotion_retry" ? (
@@ -601,9 +585,27 @@ export function VideoReplaceButton({
               : "The new viewing copy could not be made. The current viewing copy stays in use. Choose Make a new viewing copy to try again."}
         </p>
       ) : null}
-      <p role="status" className="video-replace-status">
-        {statusMessage || "Replace the original file, or make a new viewing copy from it."}
-      </p>
+      <div className="video-replace-status">
+        <p role="status">
+          {statusMessage ||
+            (restoreNote
+              ? `You can restore the previous ${previousName}.`
+              : "Replace the original file, or make a new viewing copy from it.")}
+        </p>
+        {restoreNote ? (
+          <Button
+            ref={rollbackTrigger}
+            disabled={disabled || busy}
+            onClick={() => {
+              confirmedVersion.current = asset.version;
+              opener.current = rollbackTrigger.current;
+              setConfirming("rollback");
+            }}
+          >
+            Restore previous {previousName}
+          </Button>
+        ) : null}
+      </div>
       <Button
         disabled={busy || historyLoading}
         aria-busy={historyLoading}
@@ -621,15 +623,10 @@ export function VideoReplaceButton({
               <FileHistoryList
                 periods={fileHistory.periods}
                 icon="video"
-                extra={(period) => (restore && period === restorable ? restore : null)}
+                extra={(period) => (restoreNote && period === restorable ? { note: restoreNote } : null)}
               />
               {fileHistory.older ? <p>Older files are not listed.</p> : null}
-              {restore && !restorable ? (
-                <>
-                  <p>{restore.note}</p>
-                  {restore.action}
-                </>
-              ) : null}
+              {restoreNote && !restorable ? <p>{restoreNote}</p> : null}
               {status.previousDeleted ? (
                 <p>Previous version deleted after 14 days</p>
               ) : status.previousCleanupPending || expired ? (

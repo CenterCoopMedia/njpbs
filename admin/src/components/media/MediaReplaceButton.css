@@ -43,9 +43,20 @@
   margin: 0;
 }
 
-/* Room for a two-line message at narrow widths, so a status change does not move the controls below. */
-.video-replace-control > .video-replace-status {
-  min-height: 2lh;
+/* Room for a two-line message or the restore button, so a status change does not move the controls below. */
+.video-replace-status {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
+  min-height: max(2lh, 2.75rem);
+}
+
+.video-replace-status > p {
+  margin: 0;
+}
+
+.video-replace-status > button {
+  flex: none;
 }
 
 .video-replace-history {

@@ -2,7 +2,7 @@
   "date": "2026-12-22",
   "kind": "improved",
   "title": "A video's file history has one row for each file",
-  "body": "Open a video, find File versions and choose View file history. Each row names a file, its size, the dates it was in use and the person who added it. The row of the previous file has the Restore button. New viewing copies have their own rows.",
+  "body": "Open a video, find File versions and choose View file history. Each row names a file, its size, the dates it was in use and the person who added it. The row of the previous file says until when you can restore it. New viewing copies have their own rows.",
   "requires": "video-replacement",
   "prs": []
 }
