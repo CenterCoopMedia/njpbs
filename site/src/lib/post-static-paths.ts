@@ -19,7 +19,8 @@ export type PublicPostProps =
 
 // `section` is the route folder: "posts" or the NJ Spotlight "njspotlight". A
 // labeled English Post renders under /njspotlight/, and its /posts/ address
-// keeps a permanent redirect page (post-slugs.ts).
+// keeps a permanent redirect page (post-slugs.ts). The public Worker answers a
+// former address with a 301 first; the page serves when it cannot read the route list.
 export async function postStaticPaths(locale: "en" | "es", section: "posts" | "njspotlight" = "posts") {
   if (!cmsRoutedContentEnabled(process.env)) return [];
   const [posts, authors] = await Promise.all([getCollection("cmsPosts"), getCollection("cmsAuthorsPublic")]);

@@ -1017,6 +1017,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     codeRequest?: Request,
     staticMiss?: Response,
   ): Promise<Response> {
+    // Only a fresh catalog that leaves the slug unowned (it sets codeRequest)
+    // proves a build-only Post. An owned Post's render or authority fallback
+    // never redirects here.
+    if (codeRequest && !pending) {
+      const moved = await movedPost(request);
+      if (moved) return moved;
+    }
     if (
       codeRequest &&
       dependencies.readCodePost &&
@@ -1037,25 +1044,37 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       : readCopy();
   }
 
-  // A build-only Post serves one section. The build writes a /posts/ redirect
-  // page for a labeled Post; an unlabeled Post has no /njspotlight/ copy, so
-  // that address answers 301 to the Post's /posts/ copy. The redirect page
-  // answers 200 with a meta refresh, as build-only previous slugs do on main;
-  // #1499 tracks a real 301 for every build-only alias.
-  async function otherSectionCopy(request: Request, response: Response): Promise<Response | null> {
-    if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
+  /** The build's own list of its routes, or null when it is absent or damaged. */
+  async function builtRoutes(): Promise<Record<string, unknown>[] | null> {
+    try {
+      const inventory = await dependencies.fetchAsset(new Request(`${target.origin}/_content-status.json`));
+      if (inventory.status !== 200) return null;
+      const value: unknown = await boundedJson(inventory, DTO_BYTES_MAX);
+      return object(value) && Array.isArray(value.routes) && value.routes.every(object) ? value.routes : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // A build-only Post has one address. Its previous slugs and its address in the
+  // other section answer one 301. Without the route list, the build's own
+  // redirect page still answers for them.
+  async function movedPost(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
     const requested = publicPath(url.pathname) ?? "";
     const slug = postSlugForPath(requested);
-    if (!slug || isSpanishPostSlug(slug) || requested !== postPublicPath(slug, true)) return null;
-    const location = postPublicPath(slug, false);
-    const probe = await dependencies.fetchAsset(new Request(new URL(location, url), { method: "HEAD" }));
-    void probe.body?.cancel().catch(() => {});
-    if (probe.status !== 200) return null;
-    void response.body?.cancel().catch(() => {});
+    if (!slug || !["GET", "HEAD"].includes(request.method) || url.searchParams.has("cms-code")) return null;
+    const names = isSpanishPostSlug(slug) ? [requested] : [postPublicPath(slug, false), postPublicPath(slug, true)];
+    const routes = await builtRoutes();
+    // A Post's current address wins over a former address of another Post.
+    if (!routes || routes.some(({ path }) => path === requested)) return null;
+    const home =
+      routes.find(({ path }) => names.includes(String(path))) ??
+      routes.find(({ aliases }) => Array.isArray(aliases) && aliases.some((alias) => names.includes(alias)));
+    if (typeof home?.path !== "string" || !postSlugForPath(home.path)) return null;
     return new Response(null, {
       status: 301,
-      headers: { location: `${location}${url.search}`, "cache-control": "no-store" },
+      headers: { location: `${home.path}${url.search}`, "cache-control": "no-store" },
     });
   }
 
@@ -1073,13 +1092,6 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     const list = dependencies.readWithdrawnSlugs && listPath(request);
     let response = staticMiss ?? (await dependencies.fetchAsset(list ? new Request(request.url) : request));
-    // Only a fresh catalog that leaves the slug unowned (it sets codeRequest)
-    // proves a build-only Post. An owned Post's render or authority fallback
-    // never redirects here: its Assets may lack the section copy.
-    if (!list && !pending && codeRequest) {
-      const moved = await otherSectionCopy(request, response);
-      if (moved) return moved;
-    }
     if (list) {
       // This copy predates later removals, and a removal wins over the copy.
       let current: Response | null;

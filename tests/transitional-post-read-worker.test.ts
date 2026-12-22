@@ -68,6 +68,7 @@ function harness(cache = cacheBoundary()) {
   let assetStatusAt: ((pathname: string) => number | undefined) | undefined;
   let codeInventory: unknown = { schemaVersion: 1, commitSha: rendererSha, generation: 1,
     buildBatchId: "cms-A1b2C3d4E5f6G7h8I9j0", routes: [{ path, source: "cms", recordContext: true, contentKey: "b".repeat(64), sourceVersion: 7 }] };
+  let routes: unknown[] | undefined;
   const assetPaths: string[] = [];
   let codeReader: ((request: Request) => Promise<Response | null>) | undefined;
   let withdrawalReader: ((slug: string) => Promise<Withdrawal | null>) | undefined;
@@ -84,6 +85,7 @@ function harness(cache = cacheBoundary()) {
       async fetchAsset(request) {
         onAsset?.();
         assetPaths.push(new URL(request.url).pathname);
+        if (routes && new URL(request.url).pathname === "/_content-status.json") return Response.json({ schemaVersion: 1, routes });
         if (codeReader && new URL(request.url).pathname === "/_content-status.json") return Response.json(codeInventory);
         return new Response(request.method === "HEAD" ? null : "Full-build Assets", { status: assetStatusAt?.(new URL(request.url).pathname) ?? assetStatus, headers: { "content-type": "text/html" } });
       },
@@ -96,6 +98,7 @@ function harness(cache = cacheBoundary()) {
     cache, calls, worker, assetPaths, get clock() { return clock; },
     assets(status: number, onRead?: () => void) { assetStatus = status; onAsset = onRead; },
     assetsAt(value: typeof assetStatusAt) { assetStatusAt = value; },
+    routes(value: unknown[]) { routes = value; },
     codeInventory(value: unknown) { codeInventory = value; },
     advance(ms: number) { clock += ms; },
     catalog(value: NoBuildPostReply) { catalogReply = structuredClone(value); },
@@ -196,50 +199,46 @@ it("reads current Post authority when the code context encounters a retained old
   const response = await h.request();
   expect(response!.status).toBe(200);
   expect(response!.headers.get("x-njpbs-source-version")).toBe("8");
-  expect(h.assetPaths).toEqual(["/_content-status.json", "/_publication.json"]);
+  expect(new Set(h.assetPaths)).toEqual(new Set(["/_content-status.json", "/_publication.json"]));
   await h.drain();
 });
 
-it.each([
-  ["an unlabeled", "/njspotlight/build-only/", { "/njspotlight/build-only/": 404 }, 301, "/posts/build-only/"],
-  ["an unlabeled", "/posts/build-only/", { "/njspotlight/build-only/": 404 }, 200, null],
-  ["a missing", "/njspotlight/build-only/", { "/njspotlight/build-only/": 404, "/posts/build-only/": 404 }, 404, null],
-] as const)("answers the other section of %s build-only Post at %s", async (_kind, pathname, statuses, status, location) => {
-  const h = harness();
-  h.catalog(catalog);
-  h.withdrawals(async () => null);
-  h.assetsAt(assetPath => (statuses as Record<string, number>)[assetPath]);
-  const response = await h.request(h.worker(), pathname);
-  expect([response!.status, response!.headers.get("location")]).toEqual([status, location]);
-  expect(response!.headers.get("cache-control")).toBe("no-store");
-});
+const buildOnly = { path: "/posts/build-only/", source: "cms", contentKey: "c".repeat(64), sourceVersion: 3, aliases: ["/posts/old-name/"] };
+const labeled = { path: "/njspotlight/spot/", source: "cms", contentKey: "d".repeat(64), sourceVersion: 3,
+  aliases: ["/njspotlight/old-spot/", "/njspotlight/build-only/"] };
 
-// The older renderer has only /posts/ pages. The section renderer keeps a
-// redirect page at /posts/ that sends a labeled Post to /njspotlight/.
 it.each([
-  ["an older renderer", { "/njspotlight/build-only/": 404 }, {}, "/posts/build-only/"],
-  ["the section renderer", {}, { "/posts/build-only/": "/njspotlight/build-only/" }, "/njspotlight/build-only/"],
-] as const)("ends both addresses of a labeled Post at one page, without a loop, beside %s", async (_renderer, statuses, pages, page) => {
-  for (const start of ["/posts/build-only/", "/njspotlight/build-only/"]) {
+  ["/posts/build-only/", null], ["/njspotlight/spot/", null], ["/posts/never-there/", null],
+  ["/posts/old-name/", "/posts/build-only/"], ["/njspotlight/old-name/", "/posts/build-only/"],
+  ["/posts/spot/", "/njspotlight/spot/"], ["/njspotlight/old-spot/", "/njspotlight/spot/"],
+  ["/posts/old-spot/", "/njspotlight/spot/"], ["/posts/old-spot", "/njspotlight/spot/"],
+  // A current address in the other section wins over a former address.
+  ["/njspotlight/build-only/", "/posts/build-only/"],
+] as const)("answers a build-only Post's address %s with one 301 to %s", async (pathname, location) => {
+  for (const method of ["GET", "HEAD"]) {
     const h = harness();
     h.catalog(catalog);
     h.withdrawals(async () => null);
-    h.assetsAt(assetPath => (statuses as Record<string, number>)[assetPath]);
-    const visited: string[] = [];
-    let at: string | null = start;
-    while (at && visited.length < 4) {
-      visited.push(at);
-      const response = await h.request(h.worker(), at);
-      const location = response!.headers.get("location");
-      if (!location) expect(response!.status).toBe(200);
-      const next: string | null = location ?? (pages as Record<string, string>)[at] ?? null;
-      at = next && new URL(next, "https://www.njpbs.org").pathname;
-    }
-    expect(visited.at(-1)).toBe(page);
-    expect(new Set(visited).size).toBe(visited.length);
-    expect(visited.length).toBeLessThanOrEqual(2);
-    await h.drain();
+    // Production has a reader for the joined cards of build-only Posts.
+    h.codePosts(async () => null);
+    h.routes([buildOnly, labeled]);
+    const response = await h.request(h.worker(), `${pathname}?from=mail`, { method });
+    expect([response!.status, response!.headers.get("location")])
+      .toEqual(location ? [301, `${location}?from=mail`] : [200, null]);
+    expect(response!.headers.get("cache-control")).toBe("no-store");
   }
+});
+
+it.each(["damaged", "failed"])("serves the build's redirect page after a %s read of the route list", async state => {
+  const h = harness();
+  h.catalog(catalog);
+  h.withdrawals(async () => null);
+  if (state === "failed") h.assetsAt(assetPath => {
+    if (assetPath === "/_content-status.json") throw new Error("Assets unavailable");
+    return undefined;
+  });
+  const response = await h.request(h.worker(), "/posts/old-name/");
+  expect([response!.status, await response!.text()]).toEqual([200, "Full-build Assets"]);
 });
 
 it.each(["a renderer that is not ready", "an unread authority"] as const)(
@@ -249,7 +248,7 @@ it.each(["a renderer that is not ready", "an unread authority"] as const)(
     h.catalog(catalog);
     h.withdrawals(async () => null);
     if (mode === "an unread authority") h.authority(async () => { throw new Error("CMS authority unavailable"); });
-    h.assetsAt(assetPath => ({ "/njspotlight/build-only/": 404 } as Record<string, number>)[assetPath]);
+    h.routes([buildOnly]);
     const response = await h.request(h.worker(undefined, mode !== "a renderer that is not ready"), "/njspotlight/build-only/");
     expect(response!.status).not.toBe(301);
     expect(response!.headers.get("location")).toBeNull();
@@ -367,7 +366,7 @@ it.each(["/posts/shadow-fixture", "/posts/shadow-fixture/index.html", "/posts/%7
     let reads = 0;
     h.codePosts(async () => { reads++; return new Response("Current cards"); });
     await h.request(h.worker(), pathname);
-    expect(h.assetPaths).toEqual([pathname]);
+    expect(h.assetPaths).toEqual(["/_content-status.json", pathname]);
     expect(reads).toBe(0);
   });
 
