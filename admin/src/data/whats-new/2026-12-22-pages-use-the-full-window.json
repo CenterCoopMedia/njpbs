@@ -2,6 +2,6 @@
   "date": "2026-12-22",
   "kind": "improved",
   "title": "Pages line up and use the whole window",
-  "body": "On every Boardwalk page, the header, the toolbar and the content now start on the same line. Wide screens no longer leave empty bands at the sides.",
+  "body": "On most Boardwalk pages, the header, the toolbar and the content now start on the same line. Wide screens no longer leave empty bands at the sides.",
   "prs": []
 }
