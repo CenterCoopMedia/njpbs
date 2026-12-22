@@ -10,7 +10,8 @@ import { canAccessAdmin, canApproveDatasets, canUseContentStudio } from "../lib/
 import { datasetApi } from "../lib/datasets";
 import { publicSiteOrigin } from "../lib/dev-origins";
 import { pluginFileUrl } from "../lib/functions";
-import { connectPluginFrame, pluginCalls, pluginNonce, type PluginEvent } from "../lib/plugin-bridge";
+import { pluginCalls, pluginNonce } from "../lib/plugin-bridge";
+import { connectPluginFrame, type PluginEvent } from "../../../packages/content-core/src/plugin-frame";
 import { pluginApi, type PluginScreenHost } from "../lib/plugins";
 import { pluginScreenPath, pluginsPath } from "../lib/routes";
 import { fetchStaffSiteRead } from "../lib/staff-site-read";

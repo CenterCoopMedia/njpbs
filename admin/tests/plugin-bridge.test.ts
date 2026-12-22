@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../src/lib/functions";
-import { connectPluginFrame, pluginCalls, pluginNonce, type PluginStaffRights } from "../src/lib/plugin-bridge";
+import { pluginCalls, pluginNonce, type PluginStaffRights } from "../src/lib/plugin-bridge";
+import { connectPluginFrame } from "../../packages/content-core/src/plugin-frame";
 import type { PluginPermission } from "../../packages/content-core/src/plugins";
 import type { PluginScreenHost } from "../src/lib/plugins";
 
