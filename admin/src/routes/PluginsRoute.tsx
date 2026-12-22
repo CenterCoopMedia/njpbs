@@ -1344,7 +1344,7 @@ function FeedFigures({ connection }: { connection: PluginConnection }) {
       </dl>
       {current ? (
         <p>
-          {changed === 0 ? "No number" : changed === 1 ? "1 number" : `${changed} numbers`} in this feed{" "}
+          {changed === 0 ? "No number" : changed === 1 ? "1 number" : `${changed} numbers`} in the table{" "}
           {changed > 1 ? "differ" : "differs"} from the published release.
           {dropped ? ` ${dropped} published ${dropped === 1 ? "date is" : "dates are"} not in this feed.` : ""}
         </p>

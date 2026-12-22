@@ -243,7 +243,7 @@ describe("plugin library", () => {
       "September 30, 202617.1 cents per kWhNot published",
       "August 31, 202616.4 cents per kWh16.2 cents per kWh",
     ]);
-    expect(within(dialog).getByText("2 numbers in this feed differ from the published release. 1 published date is not in this feed.")).toBeInTheDocument();
+    expect(within(dialog).getByText("2 numbers in the table differ from the published release. 1 published date is not in this feed.")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /Example agency: Monthly prices/ })).toHaveAttribute("href", "https://example.org/prices");
     expect(calls("approve")).toHaveLength(0);
   });
