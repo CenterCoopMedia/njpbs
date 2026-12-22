@@ -1626,6 +1626,8 @@ describe("media discovery server boundary", () => {
       ));
       await assertFails(updateDoc(cursor, { binding: "forged" }));
       await assertFails(deleteDoc(cursor));
+      await assertFails(getDoc(doc(database, "mediaUploadRequests/account:upload")));
+      await assertFails(setDoc(doc(database, "mediaUploadRequests/account:upload"), { state: "stopped" }));
       await assertFails(getDoc(readiness));
       await assertFails(setDoc(readiness, { schema: 1, state: "ready" }));
       await assertFails(updateDoc(readiness, { revision: 2 }));

@@ -1114,6 +1114,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Whether each browser upload was saved or stopped. Only the upload function uses it.
+    match /mediaUploadRequests/{requestId} {
+      allow read, write: if false;
+    }
+
     // Serializer journals and preview public-context manifests are server-only.
     match /cmsPreviewSerializerJournals/{serializerId} {
       allow read, write: if false;

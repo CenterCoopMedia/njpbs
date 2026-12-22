@@ -4718,7 +4718,7 @@ export const SHOTS: Shot[] = [
   {
     id: "media-upload-progress",
     title: "Media library — Uploads tray",
-    note: "The real Images library with the shell's Uploads tray docked bottom right over it, after the upload dialog closed: one image sending, two uploaded (Open) and one that did not upload, listed first with its file kept (Try again, Remove). The image that is sending is the grid's first card, with its progress. At 1024 the tray floats over the grid, which keeps three columns. Local store rows and fixture lists only; nothing is sent.",
+    note: "The real Images library with the shell's Uploads tray docked bottom right over it, after the upload dialog closed: one image sending, two uploaded (Open), one that was saved before staff stopped it (Open, Move to the recycle bin) and one that did not upload, listed first with its file kept (Try again, Remove). The image that is sending is the grid's first card, with its progress. At 1024 the tray floats over the grid, which keeps three columns. Local store rows and fixture lists only; nothing is sent.",
     isolateDocument: true,
     render: () => <MediaUploadTrayGallery library={(tray) => <MediaLibraryGallery overlay={tray} />} />,
   },

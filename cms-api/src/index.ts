@@ -23,7 +23,7 @@ import {
 } from "./live-production-relay";
 import { parseLiveCommand } from "../../packages/content-core/src/live-production";
 import { PLUGIN_FILE_PREFIX, sealPluginResponse, servePluginFile } from "./plugin-files";
-import { endpointPolicy, RATE_POLICIES, type RateClass } from "./config";
+import { endpointPolicy, RATE_POLICIES, type EndpointPolicy, type RateClass } from "./config";
 import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
@@ -744,11 +744,10 @@ function bearerToken(request: Request): string | null {
   return match?.[1] ?? null;
 }
 
-function contentTypeAllowed(request: Request, type: "json" | "multipart") {
+function contentTypeAllowed(request: Request, type: EndpointPolicy["contentType"]) {
   const value = request.headers.get("content-type") ?? "";
-  if (type === "json") {
-    return value.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
-  }
+  if (type !== "multipart" && value.split(";", 1)[0]?.trim().toLowerCase() === "application/json") return true;
+  if (type === "json") return false;
   return /^multipart\/form-data\s*;.*\bboundary=(?:"[^"]+"|[^;\s]+)(?:;|$)/i.test(value);
 }
 

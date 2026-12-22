@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "title": "Stop tells you whether the file was saved",
+  "body": "When you stop an upload, Boardwalk now checks the library before it says what happened. If the file was already saved, the list says so, and you can open the file or move it to the recycle bin. If a sign-out cannot delete upload files from the computer, the sign-in page tells you and tries again.",
+  "prs": []
+}

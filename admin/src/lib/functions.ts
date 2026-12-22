@@ -1666,6 +1666,8 @@ export interface UploadMediaResponse {
   asset: MediaAssetSummary;
   /** Set by the Admin when a duplicate upload resolved to the existing file. */
   reusedDuplicate?: boolean;
+  /** Set by the Admin when staff stopped an upload that was already saved and may delete the file. */
+  recycle?: () => Promise<void>;
 }
 
 export function cmsListMedia(
@@ -1764,8 +1766,26 @@ export function cmsUploadMedia(
   file: File,
   metadata: UploadMediaMetadata,
   signal?: AbortSignal,
+  /** Names this upload, so cmsStopUpload can stop it or learn that it was saved. */
+  uploadId?: string,
 ): Promise<UploadMediaResponse> {
-  return postMediaFile("cmsUploadMedia", idToken, file, { ...metadata }, {}, signal);
+  return postMediaFile("cmsUploadMedia", idToken, file, { ...metadata, uploadId }, {}, signal);
+}
+
+export interface StopUploadResponse {
+  success: true;
+  /** The saved file, or null when the upload was not saved and now never will be. */
+  asset: MediaAssetSummary | null;
+  canDelete: boolean;
+}
+
+export async function cmsStopUpload(idToken: string, uploadId: string): Promise<StopUploadResponse> {
+  const result = await postFunction<StopUploadResponse>("cmsUploadMedia", idToken, { action: "stop", uploadId });
+  if (result.asset) {
+    invalidateMediaLists();
+    markMediaTabCountsStale();
+  }
+  return result;
 }
 
 export interface ReplaceMediaResponse {
