@@ -4085,14 +4085,17 @@ describe("MediaRoute images grid", () => {
     expect(readRecentTags("images", "editor-1")).toContain("Archive");
   });
 
-  it("keeps a reselected item when a different start for the same key is refused and the first batch resumes", async () => {
+  it.each([
+    ["is refused", "First", () => new HttpError(409, "The batch changed.")],
+    ["is refused and that answer is lost", undefined, () => new TypeError("Failed to fetch")],
+  ])("keeps a reselected item when a different start for the same key %s and the first batch resumes", async (_case, recentTag, secondAnswer) => {
     // The first start commits but its response is lost; a second start with another edit is refused.
     const serve = fakeMediaBatch();
     let starts = 0;
     let held = true;
     mocks.batch.mockImplementation(async (request: BatchRequest) => {
       if (request.action === "start" && ++starts === 1) { await serve(request); throw new TypeError("Failed to fetch"); }
-      if (request.action === "start") throw new HttpError(409, "The batch changed.");
+      if (request.action === "start") throw secondAnswer();
       if (request.action === "inspect" && held) return { batch: null };
       return serve(request);
     });
@@ -4122,7 +4125,9 @@ describe("MediaRoute images grid", () => {
     await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
     expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
-    expect(readRecentTags("images", "editor-1")).toContain("First");
+    // Without a refusal nothing says which attempt the server kept, so neither one's tags count as recent.
+    expect(readRecentTags("images", "editor-1").filter((tag) => ["First", "Second"].includes(tag)))
+      .toEqual(recentTag ? [recentTag] : []);
   });
 
   it("does not report unsaved image changes after the batch starts", async () => {

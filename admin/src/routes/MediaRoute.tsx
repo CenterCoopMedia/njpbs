@@ -360,7 +360,9 @@ export function MediaLibrarySurface({
   const [batchOpen, setBatchOpen] = useState(false);
   // This mount's last start the server did not refuse: the selection mark of each item still to
   // leave the selection, and the tags of items whose save is not yet recorded in recent tags.
-  const submittedBatch = useRef<{ operationKey: number; selected: Map<string, symbol>; tags: Map<string, string[]> }>();
+  const submittedBatches = useRef<
+    { operationKey: number; selected: Map<string, symbol>; tags: Map<string, string[]> }[]
+  >([]);
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
   const [imageViewer, setImageViewer] = useState<ImageViewerSession | null>(null);
   const [pendingViewerOpen, setPendingViewerOpen] = useState<ImageViewerSession | null>(null);
@@ -1380,8 +1382,8 @@ export function MediaLibrarySurface({
   }
   function startMediaBatch(operationKey: number, entries: BatchEntry<ImageBulkPatch>[]) {
     // Recorded before the request, so a receipt recovered after a lost start response still
-    // clears this submission from the selection. A refused start restores the earlier record.
-    const previous = submittedBatch.current;
+    // clears this submission from the selection. A refused start is forgotten. When its refusal is
+    // lost too, every attempt for the key stays, because the receipt does not say which one it is.
     const attempt = {
       operationKey,
       selected: new Map(
@@ -1392,15 +1394,16 @@ export function MediaLibrarySurface({
       ),
       tags: new Map(entries.map((entry) => [entry.assetId, entry.changes.tags ?? []])),
     };
-    submittedBatch.current = attempt;
+    submittedBatches.current = [...submittedBatches.current, attempt];
     return mediaBatch.run({
       action: "start",
       operationKey,
       entries,
       onRejected() {
-        if (submittedBatch.current === attempt) submittedBatch.current = previous;
+        submittedBatches.current = submittedBatches.current.filter((other) => other !== attempt);
       },
       onStarted() {
+        submittedBatches.current = [attempt];
         setBulkSession(null);
         setBulkInspectorDirty(false);
         setBulkReviewDirty(false);
@@ -1414,18 +1417,27 @@ export function MediaLibrarySurface({
   const selectionMarks = useSelectionMarks(collectionSelection.items.map((asset) => asset.id));
   const shownBatch = mediaBatch.batch;
   useEffect(() => {
-    const recorded = submittedBatch.current;
-    if (!shownBatch || recorded?.operationKey !== shownBatch.operationKey) return;
+    if (!shownBatch) return;
+    const [recorded, ...others] = submittedBatches.current.filter(
+      (attempt) => attempt.operationKey === shownBatch.operationKey,
+    );
+    if (!recorded) return;
     const completed = new Set<string>();
     const savedTags: string[] = [];
     for (const item of shownBatch.items) {
       if (item.status !== "saved" && item.status !== "unchanged") continue;
       const mark = recorded.selected.get(item.assetId);
-      recorded.selected.delete(item.assetId);
-      if (mark && mark === selectionMarks.get(item.assetId)) completed.add(item.assetId);
       const tags = recorded.tags.get(item.assetId);
-      if (tags && item.status === "saved") savedTags.push(...tags);
-      recorded.tags.delete(item.assetId);
+      const sameMark = others.every((attempt) => attempt.selected.get(item.assetId) === mark);
+      const sameTags = others.every(
+        (attempt) => JSON.stringify(attempt.tags.get(item.assetId)) === JSON.stringify(tags),
+      );
+      if (mark && sameMark && mark === selectionMarks.get(item.assetId)) completed.add(item.assetId);
+      if (tags && sameTags && item.status === "saved") savedTags.push(...tags);
+      for (const attempt of [recorded, ...others]) {
+        attempt.selected.delete(item.assetId);
+        attempt.tags.delete(item.assetId);
+      }
     }
     if (completed.size)
       setCollectionSelection((previous) => ({
