@@ -2,9 +2,11 @@
 
 const { createHash } = require("node:crypto");
 const { parseFragment } = require("parse5");
+const { EMBED_HEIGHT_LIMITS } = require("./lib/content-blocks");
 const { isDataTableData } = require("./lib/data-table");
 const { SECTION_BLOCK_MAX, validateSection } = require("./lib/editor-section-contract");
 const { embedPlayer, xVideoLink } = require("./lib/embed-player");
+const { mediaFrame } = require("./lib/media-frame");
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 const { escapeHtml, safeHref } = require("./lib/safe-href");
 const { wordpressTypography } = require("./wordpress-typography");
@@ -321,6 +323,12 @@ function convertWordPressStory({
     }
     const player = canUseUrl && embedPlayer(url, false);
     if (player) return [block("embed", { url: player.src }, node)];
+    const frame = canUseUrl && mediaFrame(url);
+    if (frame) {
+      const height = Number(attr(node, "height"));
+      const fits = Number.isInteger(height) && height >= EMBED_HEIGHT_LIMITS.min && height <= EMBED_HEIGHT_LIMITS.max;
+      return [block("embed", { url: frame.src, ...(fits ? { height } : {}) }, node)];
+    }
     // Another provider's frame keeps working inside the sandboxed custom HTML block when
     // publishing accepts its host. A frame of the source site repeats the link beside it.
     if (canUseUrl && node.tagName === "iframe" && new URL(url).host !== new URL(permalink).host) {

@@ -75,6 +75,7 @@ import { clampHeadingLevel } from "./heading-outline";
 import { HTML_FRAME_HEIGHT_MESSAGE, HTML_FRAME_MEASURE_MESSAGE } from "./html-frame-controls";
 import { apResultsLayoutSrc, embedPlayer, xVideoLink } from "./embed-player.ts";
 import { googleForm, googleFormHeights } from "./google-form.ts";
+import { mediaFrame } from "./media-frame.ts";
 export { embedPlayer, xVideoLink, youtubePlayerSrc } from "./embed-player.ts";
 
 // Reports the frame document's content height to the page that installed
@@ -762,6 +763,17 @@ export function renderBlock(block: PageBlock, options: RenderBlockOptions = {}):
         const title = caption ? `${caption} - Google Form` : "Google Form";
         const { height, narrowHeight } = googleFormHeights(form, block.data);
         return `<div class="google-form">${heading}<p class="google-form__link"><a href="${escapeHtml(form.href)}" target="_blank" rel="noopener">Open the form in a new tab</a></p><iframe class="google-form__frame" data-google-form src="${escapeHtml(form.src)}" title="${escapeHtml(title)}" width="100%" height="${height}" style="--google-form-height:${height}px;--google-form-narrow-height:${narrowHeight}px" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div>`;
+      }
+      const frame = mediaFrame(block.data.url);
+      if (frame) {
+        const caption = block.data.caption?.trim() ?? "";
+        const heading = caption
+          ? `<h${generatedHeadingLevel} class="embed__heading">${escapeHtml(caption)}</h${generatedHeadingLevel}>`
+          : "";
+        const title = caption ? `${caption} - ${frame.title}` : frame.title;
+        const height = validEmbedDimension(block.data.height, EMBED_HEIGHT_LIMITS) ? block.data.height : frame.height;
+        // These players need their own storage, so the frame keeps its own origin. That origin is never ours.
+        return `<div class="embed embed--media">${heading}<iframe class="embed__media" data-media-frame src="${escapeHtml(frame.src)}" title="${escapeHtml(title)}" width="100%" height="${height}" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div>`;
       }
       const player = embedPlayer(block.data.url, options.disableVideoAutoplay !== true);
       if (player !== null) {

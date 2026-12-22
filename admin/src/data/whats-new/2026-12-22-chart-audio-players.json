@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Add Infogram, Podbean, SoundCloud and DocumentCloud",
+  "body": "Add a video or embed block and paste the embed code of an Infogram chart, a Podbean or SoundCloud player, or a DocumentCloud document. Readers see it on the page. These players do not work in Custom HTML.",
+  "prs": []
+}

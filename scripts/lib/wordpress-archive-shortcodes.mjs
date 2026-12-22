@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { parseFragment } = require("parse5");
 const { embedPlayer } = require("../../functions/lib/embed-player.js");
+const { mediaFrame } = require("../../functions/lib/media-frame.js");
 const { SECTION_BLOCK_MAX } = require("../../functions/lib/editor-section-contract.js");
 const { wordpressTypography } = require("../../functions/wordpress-typography.js");
 
@@ -111,16 +112,19 @@ function authorCards(story, lookup) {
 
 /** Infogram's script shows an empty box in the sandboxed HTML block. Its frame shows the same chart. */
 function infogramFrames(html) {
-  return html.replace(
-    /<div class="infogram-embed"([^>]*)>\s*<\/div>\s*(?:<script>[^<]*InfogramEmbeds[\s\S]*?<\/script>)?/g,
-    (match, attributes) => {
-      const id = /data-id="([\w-]+)"/.exec(attributes)?.[1];
-      const title = /data-title="([^"]*)"/.exec(attributes)?.[1] || "Infogram chart";
-      return id
-        ? `<iframe src="https://e.infogram.com/${id}?src=embed" height="550" title="${title}"></iframe>`
-        : match;
-    },
-  );
+  // Infogram's old address leads to the same charts.
+  return html
+    .replace(/(?:https?:)?\/\/e\.infogr\.am\//g, "https://e.infogram.com/")
+    .replace(
+      /<div class="infogram-embed"([^>]*)>\s*<\/div>\s*(?:<script>[^<]*InfogramEmbeds[\s\S]*?<\/script>)?/g,
+      (match, attributes) => {
+        const id = /data-id="([\w-]+)"/.exec(attributes)?.[1];
+        const title = /data-title="([^"]*)"/.exec(attributes)?.[1] || "Infogram chart";
+        return id
+          ? `<iframe src="https://e.infogram.com/${id}?src=embed" height="550" title="${title}"></iframe>`
+          : match;
+      },
+    );
 }
 
 /**
@@ -135,17 +139,14 @@ export function storyBodyHtml(story, lookup) {
   const inserts = [];
   const insert = (type, data) => `<!--archive-block:${inserts.push({ type, data }) - 1}-->`;
   const frame = (src, height, title) =>
-    insert("html", {
-      html: `<iframe src="${escape(src)}" width="100%" height="${height}" style="border:0" title="${escape(title)}"></iframe>`,
-      title,
-    });
+    `<iframe src="${escape(src)}" height="${height}" title="${escape(title)}"></iframe>`;
 
   function customHtml(source) {
     const html = source.trim();
     if (!html) return "";
     if (!ACTIVE_MARKUP.test(html)) return html;
     const lone = /^<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/iframe>$/i.exec(html);
-    if (lone && embedPlayer(lone[1], false)) return html;
+    if (lone && (embedPlayer(lone[1], false) || mediaFrame(lone[1]))) return html;
     return html.length <= HTML_BLOCK_MAX ? insert("html", { html, title: "Embedded content" }) : null;
   }
   const sidebar = (id, title) => {
