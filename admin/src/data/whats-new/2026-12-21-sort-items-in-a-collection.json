@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Sort the items in a collection",
+  "body": "Open a collection and choose Sort to list its items by name, date added, date modified or type, in either direction. Your browser remembers your choice and uses it in every collection you open. A collection with more than 1,000 items can only be sorted by date added.",
+  "prs": []
+}

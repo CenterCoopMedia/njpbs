@@ -30,6 +30,7 @@ const {
   collectionPermission,
   collectionRequestDocumentId,
   encodeCursor,
+  itemCursorBinding,
   parseCollectionItemRef,
   parseListCollectionItemsRequest,
   parseListCollectionsRequest,
@@ -49,6 +50,7 @@ const {
   storedCollectionSubclip,
   subclipSourceRef,
 } = require("./lib/media-collection-subclips");
+const { MAX_SORTED_COLLECTION_ITEMS, sortCollectionItems } = require("./lib/media-collection-sort");
 
 const COLLECTIONS_COLLECTION = "mediaCollections";
 const COLLECTION_ITEMS_COLLECTION = "items";
@@ -352,24 +354,26 @@ async function readPinnedCollections(firestore, actor, request, documents) {
   });
 }
 
+function collectionItemCandidate(document) {
+  const ref = storedCollectionItem(document.data());
+  const addedAt = timestampIso(document.data()?.addedAt);
+  if (!ref || !addedAt) {
+    throw new Error(`Media collection item ${document.id} has invalid stored data`);
+  }
+  const subclip = ref.backend === "subclip" ? storedCollectionSubclip(document.data()?.subclip) : null;
+  return { document, ref, addedAt, subclip };
+}
+
 async function readCollectionItemCandidates(firestore, actor, collectionRef, request, documentIdField, timestampFn) {
   let query = collectionRef
     .collection(COLLECTION_ITEMS_COLLECTION)
-    .orderBy("addedAt", "desc")
-    .orderBy(documentIdField, "desc");
+    .orderBy("addedAt", request.direction)
+    .orderBy(documentIdField, request.direction);
   if (request.cursor) {
     query = query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id);
   }
   const snapshot = await query.limit(MAX_COLLECTION_ITEM_SCAN + 1).get();
-  const candidates = snapshot.docs.slice(0, MAX_COLLECTION_ITEM_SCAN).map((document) => {
-    const ref = storedCollectionItem(document.data());
-    const addedAt = timestampIso(document.data()?.addedAt);
-    if (!ref || !addedAt) {
-      throw new Error(`Media collection item ${document.id} has invalid stored data`);
-    }
-    const subclip = ref.backend === "subclip" ? storedCollectionSubclip(document.data()?.subclip) : null;
-    return { document, ref, addedAt, subclip };
-  });
+  const candidates = snapshot.docs.slice(0, MAX_COLLECTION_ITEM_SCAN).map(collectionItemCandidate);
   return {
     candidates,
     hasMoreCandidates: snapshot.docs.length > MAX_COLLECTION_ITEM_SCAN,
@@ -425,6 +429,86 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
     if (items.length + subclips.length === limit) break;
   }
   return { items, subclips, consumed };
+}
+
+function splitCollectionItems(records) {
+  const isSubclip = (record) => record.ref.backend === "subclip";
+  return { items: records.filter((record) => !isSubclip(record)), subclips: records.filter(isSubclip) };
+}
+
+/**
+ * The first page in an order that the membership records do not hold. This reads, checks and sorts every
+ * item once. The ids of the later items go back with it, so the later pages read only their own items.
+ */
+async function readSortedCollectionItems({ actor, collection, collectionRef, request, runtime }) {
+  const snapshot = await collectionRef
+    .collection(COLLECTION_ITEMS_COLLECTION)
+    .orderBy("addedAt", "desc")
+    .limit(MAX_SORTED_COLLECTION_ITEMS + 1)
+    .get();
+  if (snapshot.docs.length > MAX_SORTED_COLLECTION_ITEMS) {
+    throw new MediaCollectionRejection(
+      409,
+      `A collection with more than ${MAX_SORTED_COLLECTION_ITEMS.toLocaleString("en-US")} items can only be sorted by date added`,
+      "media_collection_sort_too_large",
+    );
+  }
+  const candidates = snapshot.docs.map(collectionItemCandidate);
+  const resolved = await resolveCollectionItems({ ...runtime, actor, collection, candidates, limit: Infinity });
+  const documentIds = new Map(candidates.map(({ ref, document }) => [canonicalCollectionItemRef(ref), document.id]));
+  // Only items this person can see are in the list, so the ids do not reveal hidden ones.
+  const entries = sortCollectionItems(
+    [...resolved.items, ...resolved.subclips].map((record) => ({
+      documentId: documentIds.get(canonicalCollectionItemRef(record.ref)),
+      record,
+    })),
+    request.sort,
+    request.direction,
+  );
+  return {
+    ...splitCollectionItems(entries.slice(0, request.limit).map((entry) => entry.record)),
+    nextCursor: null,
+    remainingIds: entries.slice(request.limit).map((entry) => entry.documentId),
+  };
+}
+
+/** The items with these ids, in this order. Ones that left the collection are left out. */
+async function readCollectionItemsById({ actor, collection, collectionRef, request, runtime }) {
+  const items = collectionRef.collection(COLLECTION_ITEMS_COLLECTION);
+  const snapshots = await readSnapshots(
+    runtime.firestore,
+    request.itemIds.map((id) => items.doc(id)),
+  );
+  const candidates = snapshots.filter((snapshot) => snapshot.exists).map(collectionItemCandidate);
+  const page = await resolveCollectionItems({ ...runtime, actor, collection, candidates, limit: Infinity });
+  return { items: page.items, subclips: page.subclips, nextCursor: null, remainingIds: null };
+}
+
+/** One page by date added, which is the order the membership records are stored in. */
+async function readAddedCollectionItems({ actor, collection, collectionRef, request, runtime }) {
+  const candidatePage = await readCollectionItemCandidates(
+    runtime.firestore,
+    actor,
+    collectionRef,
+    request,
+    runtime.documentIdField,
+    runtime.timestampFn,
+  );
+  const page = await resolveCollectionItems({
+    ...runtime,
+    actor,
+    collection,
+    candidates: candidatePage.candidates,
+    limit: request.limit,
+  });
+  const hasMore = page.consumed < candidatePage.candidates.length || candidatePage.hasMoreCandidates;
+  const last = page.consumed > 0 ? candidatePage.candidates[page.consumed - 1].document : null;
+  return {
+    items: page.items,
+    subclips: page.subclips,
+    nextCursor: hasMore && last ? encodeCursor(itemCursorBinding(actor.uid, request), last, "addedAt") : null,
+    remainingIds: null,
+  };
 }
 
 async function openCollectionSubclip(runtime, actor, collectionRef, ref) {
@@ -1226,27 +1310,18 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
         res.status(200).json(opened);
         return;
       }
-      const candidatePage = await readCollectionItemCandidates(
-        runtime.firestore,
-        actor,
-        collectionRef,
-        request,
-        runtime.documentIdField,
-        runtime.timestampFn,
-      );
-      const page = await resolveCollectionItems({
-        ...runtime,
+      const readItems = request.itemIds
+        ? readCollectionItemsById
+        : request.sort === "added"
+          ? readAddedCollectionItems
+          : readSortedCollectionItems;
+      const { items, subclips, nextCursor, remainingIds } = await readItems({
+        runtime,
         actor,
         collection,
-        candidates: candidatePage.candidates,
-        limit: request.limit,
+        collectionRef,
+        request,
       });
-      const hasMore = page.consumed < candidatePage.candidates.length || candidatePage.hasMoreCandidates;
-      const last = page.consumed > 0 ? candidatePage.candidates[page.consumed - 1].document : null;
-      const nextCursor =
-        hasMore && last
-          ? encodeCursor({ uid: actor.uid, collectionId: request.collectionId, kind: "items" }, last, "addedAt")
-          : null;
       const [presentedCollection] = await presentCollections({
         ...runtime,
         actor,
@@ -1255,12 +1330,15 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
       res.status(200).json({
         success: true,
         collection: presentedCollection,
-        ...(request.cursor ? {} : { path: await readCollectionPath(runtime.firestore, actor, collection) }),
+        ...(request.cursor || request.itemIds
+          ? {}
+          : { path: await readCollectionPath(runtime.firestore, actor, collection) }),
         ...(presentedCollection.access === "manage_sharing" ? { sharing: presentSharing(collection) } : {}),
-        items: page.items,
-        ...(page.subclips.length ? { subclips: page.subclips } : {}),
+        items,
+        ...(subclips.length ? { subclips } : {}),
         nextCursor,
-        hasMore: nextCursor !== null,
+        ...(remainingIds ? { remainingIds } : {}),
+        hasMore: nextCursor !== null || Boolean(remainingIds?.length),
       });
     } catch (error) {
       respondWithError(res, runtime.log, "list media collection items", error);
