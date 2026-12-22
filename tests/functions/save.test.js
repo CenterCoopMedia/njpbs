@@ -4147,7 +4147,7 @@ describe("cmsSaveContent function", () => {
 
     const changed = await save(contributor, 1, [{ ...html, data: { ...html.data, html: "<script>x()</script>" } }]);
     expect(changed.statusCode).toBe(403);
-    expect(changed.body.error).toBe("Only editors and admins can add or change custom HTML.");
+    expect(changed.body.error).toBe("Only Publishers, Admins and Owners can add or change custom HTML.");
     const added = await save(contributor, 1, [html, { ...html, id: "html-2", order: 1 }]);
     expect(added.statusCode).toBe(403);
     expect((await db.collection("cmsPages").doc("contact").get()).data()).toEqual(before);

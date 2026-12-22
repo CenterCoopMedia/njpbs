@@ -289,7 +289,7 @@ export function QueueTab() {
           }
           read.error =
             index === 1 && snapshot.docs.length > PUBLISH_ATTENTION_LIMIT
-              ? "Too many active publication requests. Contact a Site owner."
+              ? "Too many active publication requests. Contact an Owner."
               : null;
           const rows = index === 2 ? snapshot.docs.slice(0, PUBLISH_RECOVERY_LIMIT) : snapshot.docs;
           read.items = rows.map((row) => queueItemFromDoc(row.id, row.data(), settingsAccess));

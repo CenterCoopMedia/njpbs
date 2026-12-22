@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "Clearer access names in messages",
+  "body": "Boardwalk's messages now use the same access names as Staff access: Viewer, Contributor, Editor, Publisher, Admin and Owner. The data figure preview in the Details panel keeps a large number on one line.",
+  "prs": []
+}

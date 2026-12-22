@@ -74,7 +74,7 @@ export function readOnlyNotice(input: {
 
 /**
  * Why a person may open but not change a document, or null when they may change it. A Viewer,
- * a Contributor on another person's record, or a Writer on a submitted one gets the same
+ * a Contributor on another person's record, or on a submitted one of their own gets the same
  * read-only canvas as frozen content: fields cannot change, so no draft or leave prompt starts,
  * and no editing lease is claimed. Other refused saves keep the editor open with Save disabled.
  */
@@ -157,7 +157,7 @@ export function recordSaveDecision(principal: Principal, record: Record<string, 
   if (record.status !== OWN_EDIT_STATUS) {
     return {
       allowed: false,
-      reason: "Submitted records are read-only for Writers.",
+      reason: "Submitted records are read-only for Contributors.",
       viewOnly: true,
     };
   }
@@ -223,7 +223,7 @@ export function pageSaveDecision(principal: Principal, pageId: string, page: Pag
   if (page.pageStatus !== OWN_EDIT_STATUS) {
     return {
       allowed: false,
-      reason: "Submitted pages are read-only for Writers.",
+      reason: "Submitted pages are read-only for Contributors.",
       viewOnly: true,
     };
   }
