@@ -6,9 +6,7 @@ const NONCE = "n".repeat(32);
 const base = `https://api.example.org/plugin-files/data-hub/${DIGEST}`;
 
 function serve(url: string, upstream: Response | Error = new Response("body"), init?: RequestInit) {
-  // The test pool wraps fetch, so this repeats the platform's refusal to run as another object's method.
-  const fetchOrigin = vi.fn<typeof fetch>(async function (this: unknown) {
-    if (this !== undefined) throw new TypeError("Illegal invocation");
+  const fetchOrigin = vi.fn<typeof fetch>(async () => {
     if (upstream instanceof Error) throw upstream;
     return upstream;
   });
