@@ -2638,6 +2638,10 @@ describe("staff account request records", () => {
           state: "sent",
         }),
       );
+      await assertFails(getDocs(collection(database, "mediaAlerts/regular/alerts")));
+      await assertFails(
+        setDoc(doc(database, "mediaAlerts/regular/alerts/forged"), { kind: "mention" }),
+      );
       await assertFails(
         getDoc(
           doc(

@@ -2214,6 +2214,11 @@ function ShellSpecimen({
                   canViewPublishActivity
                   currentUserId="sa"
                   loadRecords={async () => HOME_SELECTION}
+                  loadMediaAlerts={
+                    new URLSearchParams(window.location.search).has("mediaAlerts")
+                      ? async () => ({ count: 2, more: false })
+                      : undefined
+                  }
                   loadPublishActivity={async () => ({
                     activeCount: 1,
                     recoveryCount: 2,

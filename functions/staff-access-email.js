@@ -11,6 +11,7 @@ const { defineSecret, defineString } = require("firebase-functions/params");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
+const { wantsAlertEmail } = require("./lib/media-alerts");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
@@ -28,6 +29,7 @@ const STAFF_EMAIL_ADMIN_ORIGIN = defineString("CMS_STAFF_EMAIL_ADMIN_ORIGIN", {
 });
 
 const OUTBOX_COLLECTION = "staffAccessEmailOutbox";
+const MEDIA_ALERT_EVENT = "media_alert";
 const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1000;
 const MAX_JSON_REQUEST_BYTES = 4 * 1024 * 1024;
@@ -186,6 +188,15 @@ function renderEmailText({
   return `${blocks.filter(Boolean).join("\n\n")}\n`;
 }
 
+const MEDIA_ALERT_HEADINGS = {
+  assignment: (name) => `${name} assigned you a comment`,
+  mention: (name) => `${name} mentioned you in a comment`,
+  reply: (name) => `${name} replied in a comment thread you are part of`,
+  resolved: (name) => `${name} marked your comment thread resolved`,
+  reopened: (name) => `${name} reopened your comment thread`,
+  collection_shared: (name) => `${name} shared a collection with you`,
+};
+
 function renderStaffAccessEmail(message, { adminOrigin } = {}) {
   const origin = (adminOrigin || "https://admin.njpbs.org").replace(/\/$/, "");
   const hello = greeting(message.displayName);
@@ -272,6 +283,26 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
         closing: "If you did not request a password reset, you can ignore this message.",
       };
       break;
+    case MEDIA_ALERT_EVENT: {
+      const { kind, byName, itemName, path } = message.mediaAlert;
+      const shared = kind === "collection_shared";
+      const heading = MEDIA_ALERT_HEADINGS[kind](plainText(byName));
+      subject = `${heading}: ${plainText(itemName)}`;
+      content = {
+        serviceLabel: "Media library",
+        preheader: heading,
+        heading,
+        paragraphs: [
+          hello,
+          shared ? "Open the collection to see its files." : "Open the file to read the comment and answer it.",
+        ],
+        details: [{ label: shared ? "Collection" : "File", value: plainText(itemName) }],
+        ctaLabel: shared ? "Open the collection" : "Open the comment",
+        ctaUrl: `${origin}${path}`,
+        closing: `You turned on email for media alerts. To turn it off, open ${origin}/account/settings.`,
+      };
+      break;
+    }
     default:
       throw new EmailDeliveryError("Unknown staff email template", {
         kind: "terminal",
@@ -402,6 +433,7 @@ function queueStaffAccessEmail(transaction, firestore, message, nowValue, { crea
     passwordResetLink: message.passwordResetLink ?? null,
     reference: message.reference ?? null,
     accessTier: message.accessTier ?? null,
+    ...(message.mediaAlert ? { mediaAlert: message.mediaAlert } : {}),
     state: "pending",
     attemptCount: 0,
     nextAttemptAt: nowValue,
@@ -501,6 +533,13 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   let rendered;
   let deliveryError = null;
   try {
+    // A retry can come an hour later, so the choice is read again for each attempt.
+    if (candidate.eventType === MEDIA_ALERT_EVENT) {
+      const user = await firestore.collection("users").doc(candidate.uid).get();
+      if (!wantsAlertEmail(user.data())) {
+        throw new EmailDeliveryError("The person turned alert email off", { kind: "terminal" });
+      }
+    }
     rendered = await renderEmail(candidate, { adminOrigin });
   } catch (error) {
     deliveryError =
@@ -626,6 +665,7 @@ const onStaffAccessEmailRetry = onSchedule(
 );
 
 module.exports = {
+  MEDIA_ALERT_EVENT,
   EmailDeliveryError,
   MAX_JSON_REQUEST_BYTES,
   OUTBOX_COLLECTION,

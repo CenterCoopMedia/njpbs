@@ -55,3 +55,41 @@
   color: var(--cms-ink-secondary);
   font-size: var(--cms-font-sm);
 }
+
+.media-alerts-page {
+  display: grid;
+  min-width: 0;
+  gap: var(--cms-space-6);
+}
+
+.media-alerts-page h2 {
+  margin: 0;
+  font-size: var(--cms-font-lg);
+}
+
+.media-alerts-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-2);
+}
+
+.media-alert {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--cms-space-3);
+}
+
+.media-alert > div {
+  display: grid;
+  min-width: 0;
+  gap: var(--cms-space-1);
+}
+
+.media-alert-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}

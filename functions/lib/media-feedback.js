@@ -16,6 +16,7 @@ const MEDIA_COMMENTS_COLLECTION = "mediaComments";
 const ITEMS_COLLECTION = "items";
 const REQUESTS_COLLECTION = "requests";
 const MAX_FEEDBACK_TEXT_CHARACTERS = 2_000;
+const MAX_CLEARED_ALERTS = 100;
 const MAX_COMMENT_PAGE_SIZE = 30;
 const MAX_TIMESTAMP_SECONDS = 253_402_300_799;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -240,6 +241,13 @@ function parseListMediaCommentsRequest(value) {
       cursor: value.cursor === undefined ? null : decodeAssignedCursor(value.cursor),
     };
   }
+  // `alerts: true` asks for the reader's own media alerts, for comments and shared collections.
+  if (plainObject(value) && value.alerts !== undefined) {
+    rejectUnknownFields(value, new Set(["schemaVersion", "alerts"]));
+    requireSchemaVersion(value.schemaVersion);
+    if (value.alerts !== true) throw new MediaFeedbackValidationError("An alerts request is invalid");
+    return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alerts: true };
+  }
   rejectUnknownFields(value, new Set(["schemaVersion", "ref", "cursor", "limit", "staff", "export"]));
   requireSchemaVersion(value.schemaVersion);
   const ref = parseFeedbackRef(value.ref);
@@ -351,6 +359,30 @@ function parseOriginalVersion(value) {
 }
 
 function parseMutateMediaCommentRequest(value) {
+  // Clearing alerts changes only the reader's own list, so it names no item.
+  if (plainObject(value) && value.clearAlerts !== undefined) {
+    rejectUnknownFields(value, new Set(["schemaVersion", "clearAlerts"]));
+    requireSchemaVersion(value.schemaVersion);
+    const ids = value.clearAlerts;
+    if (
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > MAX_CLEARED_ALERTS ||
+      !ids.every((id) => typeof id === "string" && DOCUMENT_ID_PATTERN.test(id))
+    ) {
+      throw new MediaFeedbackValidationError(`Choose from 1 through ${MAX_CLEARED_ALERTS} alerts to clear`);
+    }
+    return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, clearAlerts: [...new Set(ids)] };
+  }
+  // The reader's own choice to get alerts by email.
+  if (plainObject(value) && value.alertEmail !== undefined) {
+    rejectUnknownFields(value, new Set(["schemaVersion", "alertEmail"]));
+    requireSchemaVersion(value.schemaVersion);
+    if (typeof value.alertEmail !== "boolean") {
+      throw new MediaFeedbackValidationError("Alert email must be on or off");
+    }
+    return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alertEmail: value.alertEmail };
+  }
   rejectUnknownFields(
     value,
     new Set([
@@ -660,6 +692,12 @@ function storedCommentFile(id, value) {
   return { originalVersion, originalName };
 }
 
+// Two earlier files can have the same name, so clients compare this key. It is a digest because the
+// version token of an earlier file stays on the server.
+function commentFileKey(originalVersion) {
+  return createHash("sha256").update(`comment-file\0${originalVersion}`, "utf8").digest("hex").slice(0, 16);
+}
+
 function nullableInteger(value, min = 0) {
   return value === null || (Number.isSafeInteger(value) && value >= min);
 }
@@ -783,6 +821,10 @@ function storedMediaComment(id, ref, value) {
 
 const FORMER_STAFF_NAME = "Former staff member";
 
+function staffPerson(names, uid) {
+  return { uid, name: names.get(uid) ?? FORMER_STAFF_NAME };
+}
+
 /** The author, the uploader, a media manager and the assignee may resolve, reopen or assign a thread. */
 function mayManageThread(comment, uid, moderates) {
   return comment.authorUid === uid || moderates || (comment.assigneeUid ?? null) === uid;
@@ -804,7 +846,7 @@ function commentProjection(
   const mentions = comment.mentions ?? [];
   const resolvedBy = comment.resolvedBy ?? null;
   const assigneeUid = comment.assigneeUid ?? null;
-  const person = (uid) => ({ uid, name: names.get(uid) ?? FORMER_STAFF_NAME });
+  const person = (uid) => staffPerson(names, uid);
   const onOpenFile = Boolean(comment.time) && sourceMediaFileVersion(sourceVersion) === current?.fileVersion;
   const { passage } = comment;
   return {
@@ -827,7 +869,11 @@ function commentProjection(
     assignedAt: assigneeUid === null ? null : timestampIso(comment.assignedAt),
     // Null for a comment saved before file versions were recorded.
     file: comment.originalVersion
-      ? { name: comment.originalName, current: comment.originalVersion === current?.originalVersion }
+      ? {
+          name: comment.originalName,
+          current: comment.originalVersion === current?.originalVersion,
+          key: commentFileKey(comment.originalVersion),
+        }
       : null,
     // The count stays private. A reader learns only whether any reply exists, so the client
     // does not offer Delete when replies sit on a page it has not loaded.
@@ -924,6 +970,7 @@ module.exports = {
   parseSaveMediaReviewRequest,
   passageFields,
   reviewProjection,
+  staffPerson,
   storedMediaComment,
   storedMediaReview,
   timedCommentFields,

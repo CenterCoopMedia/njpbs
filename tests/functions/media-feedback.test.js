@@ -4,6 +4,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import admin from "../helpers/firebase-admin.js";
 import feedback from "../../functions/media-feedback.js";
 import contract from "../../functions/lib/media-feedback.js";
+import mediaAlerts from "../../functions/media-alerts.js";
+import alertStore from "../../functions/lib/media-alerts.js";
+import staffEmail from "../../functions/staff-access-email.js";
 import rendition from "../../functions/lib/source-media-rendition.js";
 import sourceMedia from "../../functions/lib/source-media-contract.js";
 import mediaSources from "../../functions/lib/media-sources.js";
@@ -1531,20 +1534,21 @@ describe("media feedback API", () => {
         const originalVersion = await original();
         const created = await onSource({ action: "create", text: "Fix the title", originalVersion });
         expect(created.statusCode, JSON.stringify(created.body)).toBe(200);
-        expect(created.body.comment.file).toEqual({ name: "feedback.mp4", current: true });
+        expect(created.body.comment.file).toEqual({ name: "feedback.mp4", current: true, key: expect.any(String) });
         const parentId = created.body.comment.id;
 
         await db.doc("mediaSourceAssets/video-1").update({ objectVersionId: "version-2", originalName: "second.mp4" });
         // This person still had the first file open, so the reply belongs to the earlier file.
         const late = await onSource({ action: "create", text: "Agreed", parentId, originalVersion });
-        expect(late.body.comment.file).toEqual({ name: null, current: false });
+        expect(late.body.comment.file).toEqual({ name: null, current: false, key: created.body.comment.file.key });
         const fresh = await onSource({ action: "create", text: "Fixed", parentId, originalVersion: await original() });
-        expect(fresh.body.comment.file).toEqual({ name: "second.mp4", current: true });
+        expect(fresh.body.comment.file).toEqual({ name: "second.mp4", current: true, key: expect.any(String) });
+        expect(fresh.body.comment.file.key).not.toBe(created.body.comment.file.key);
         const unstated = await onSource({ action: "create", text: "No file stated" });
         expect(unstated.body.comment.file).toBeNull();
 
         const listed = await listSource();
-        expect(listed.body.comments.map((comment) => comment.file)).toEqual([
+        expect(listed.body.comments.map((comment) => comment.file)).toMatchObject([
           { name: "feedback.mp4", current: false }, { name: null, current: false },
           { name: "second.mp4", current: true }, null,
         ]);
@@ -1565,7 +1569,7 @@ describe("media feedback API", () => {
         const created = await mutateComment({
           action: "create", text: "Crop it", originalVersion: review.body.versions.original,
         });
-        expect(created.body.comment.file).toEqual({ name: "feedback.png", current: true });
+        expect(created.body.comment.file).toMatchObject({ name: "feedback.png", current: true });
       });
 
       it("puts an assigned thread in the colleague's own list until it is resolved or handed on", async () => {
@@ -1607,6 +1611,199 @@ describe("media feedback API", () => {
         expect((await listAssigned()).body.assigned).toEqual([]);
         // Without the assignment, staff-3 has no say over the thread.
         expect((await assign(cleared.body.comment, "staff-3", staffOnly("staff-3"))).statusCode).toBe(403);
+      });
+
+      describe("media alerts", () => {
+        const alertsOf = async (uid) => (await db.collection(`mediaAlerts/${uid}/alerts`).get()).docs
+          .map((document) => ({ id: document.id, ...document.data() }));
+        const kindsOf = async (uid) => (await alertsOf(uid)).map(({ kind }) => kind).sort();
+        const listAlerts = (uid, overrides) => invoke(
+          createCmsListMediaCommentsHandler, { schemaVersion: 1, alerts: true }, staffOnly(uid), overrides,
+        );
+        const clear = (uid, clearAlerts) => invoke(
+          createCmsMutateMediaCommentHandler, { schemaVersion: 1, clearAlerts }, staffOnly(uid),
+        );
+        const create = async (uid, body) =>
+          (await onSource({ action: "create", text: "Check this", ...body }, staffOnly(uid))).body.comment;
+        const change = (uid, comment, body, requestId = randomUUID()) =>
+          onSource({ commentId: comment.id, baseVersion: comment.version, requestId, ...body }, staffOnly(uid));
+
+        it("alerts each person once for one change, and never the person who made it", async () => {
+          const first = await create("staff-2", { mentions: ["staff-2", "staff-3"] });
+          expect(await kindsOf("staff-2")).toEqual([]);
+          expect(await kindsOf("staff-3")).toEqual(["mention"]);
+          // staff-2 wrote the thread and is mentioned in the reply: one alert, for the mention.
+          const requestId = randomUUID();
+          const reply = { action: "create", text: "Done", parentId: first.id, mentions: ["staff-2"], requestId };
+          await onSource(reply, staffOnly("staff-3"));
+          await onSource(reply, staffOnly("staff-3"));
+          expect(await kindsOf("staff-2")).toEqual(["mention"]);
+          // The author answers. staff-3 replied before, so the answer reaches them.
+          await create("staff-2", { parentId: first.id });
+          expect(await kindsOf("staff-3")).toEqual(["mention", "reply"]);
+          expect(await kindsOf("staff-2")).toEqual(["mention"]);
+        });
+
+        it("alerts for an assignment and for a thread that is resolved or reopened", async () => {
+          const first = await create("staff-2", {});
+          const requestId = randomUUID();
+          const assigned = (await assign(first, "staff-3", undefined, {}, requestId)).body.comment;
+          await assign(first, "staff-3", undefined, {}, requestId);
+          expect(await kindsOf("staff-3")).toEqual(["assignment"]);
+          const resolved = (await change("staff-3", assigned, { action: "resolve" })).body.comment;
+          expect(await kindsOf("staff-2")).toEqual(["resolved"]);
+          await change("staff-2", resolved, { action: "reopen" });
+          expect(await kindsOf("staff-3")).toEqual(["assignment", "reopened"]);
+          expect(await kindsOf("staff-2")).toEqual(["resolved"]);
+        });
+
+        it("alerts only the people an edit adds, and writes no alert for a refused change", async () => {
+          const first = await create("staff-2", { mentions: ["staff-3"] });
+          const edited = await change("staff-2", first, { action: "edit", text: "New", mentions: ["staff-3", "staff-1"] });
+          expect(edited.statusCode).toBe(200);
+          expect(await kindsOf("staff-3")).toEqual(["mention"]);
+          expect(await kindsOf("staff-1")).toEqual(["mention"]);
+          expect((await change("staff-2", first, { action: "resolve" })).statusCode).toBe(409);
+          expect(await kindsOf("staff-1")).toEqual(["mention"]);
+        });
+
+        it("lists the reader's own alerts newest first and clears only theirs", async () => {
+          const first = await create("staff-2", { mentions: ["staff-3", "staff-1"] });
+          await assign(first, "staff-3");
+          const { alerts, more } = (await listAlerts("staff-3")).body;
+          expect(more).toBe(false);
+          expect(alerts).toMatchObject([
+            { kind: "assignment", ref: SOURCE_REF, itemKind: "video", commentId: first.id, text: "Check this",
+              by: { uid: "staff-2", name: "Taylor Staff" } },
+            { kind: "mention" },
+          ]);
+          expect((await clear("staff-3", [alerts[0].id])).statusCode).toBe(200);
+          expect((await clear("staff-3", [alerts[0].id])).statusCode).toBe(200);
+          expect((await listAlerts("staff-3")).body.alerts.map(({ kind }) => kind)).toEqual(["mention"]);
+          // The mention of both people is one change, so its alerts share an ID. staff-1 keeps theirs.
+          expect((await clear("staff-3", [alerts[1].id])).statusCode).toBe(200);
+          expect((await listAlerts("staff-3")).body.alerts).toEqual([]);
+          expect(await kindsOf("staff-1")).toEqual(["mention"]);
+          expect((await clear("staff-3", [])).statusCode).toBe(400);
+          expect((await clear("staff-3", ["../users"])).statusCode).toBe(400);
+        });
+
+        it("leaves out a deleted comment and a file the reader can no longer open", async () => {
+          const first = await create("staff-2", { mentions: ["staff-3"] });
+          const refused = Object.assign(new Error("No access"), { name: "MediaSourceAccessError", status: 403 });
+          const closed = await listAlerts("staff-3", { authorizeFn: vi.fn(async () => { throw refused; }) });
+          expect(closed.body).toEqual({ success: true, alerts: [], more: false });
+          await change("staff-2", first, { action: "delete" });
+          expect((await listAlerts("staff-3")).body.alerts).toEqual([]);
+        });
+
+        it("reads past a full page of alerts the reader cannot open", async () => {
+          const first = await create("staff-2", { mentions: ["staff-3"] });
+          const [{ id: alertId, ...stored }] = await alertsOf("staff-3");
+          const batch = db.batch();
+          for (let index = 0; index < 300; index++) {
+            batch.set(db.doc(`mediaAlerts/staff-3/alerts/gone-${index}`), {
+              ...stored, commentId: "f".repeat(64),
+              createdAt: admin.firestore.Timestamp.fromDate(new Date(Date.UTC(2026, 10, 1, 0, 0, index))),
+            });
+          }
+          await batch.commit();
+          expect((await listAlerts("staff-3")).body).toMatchObject({ alerts: [{ id: alertId, commentId: first.id }], more: false });
+          // The alerts that lead nowhere are gone, so they are not read again.
+          expect(await alertsOf("staff-3")).toHaveLength(1);
+        });
+
+        describe("a shared collection", () => {
+          const sharedWith = (sharing) => db.doc("mediaCollections/pinelands").set({
+            schemaVersion: 1, scope: "private", lifecycle: "active", ownerUid: "staff-2", createdBy: "staff-2",
+            updatedBy: "staff-2", name: "Pinelands fire", description: "", version: 1, membershipVersion: 1, itemCount: 0,
+            coverRef: null, sharing, createdAt: admin.firestore.Timestamp.now(), updatedAt: admin.firestore.Timestamp.now(),
+          });
+          const tell = (uid, eventId = "e".repeat(64)) => db.runTransaction(async (transaction) =>
+            alertStore.writeCollectionSharedAlert({ firestore: db, transaction, uid, eventId, actorUid: "staff-2",
+              collectionId: "pinelands", timestamp: admin.firestore.Timestamp.now() }));
+
+          it("alerts the person once, and only while the grant stands", async () => {
+            await sharedWith([{ uid: "staff-3", permission: "view" }]);
+            await tell("staff-3");
+            await tell("staff-3");
+            await tell("staff-2");
+            expect(await alertsOf("staff-2")).toEqual([]);
+            const reader = actor("staff-3", [{ role: "editor" }]);
+            const read = () => invoke(createCmsListMediaCommentsHandler, { schemaVersion: 1, alerts: true }, reader);
+            const listed = await read();
+            expect(listed.body.alerts, JSON.stringify(listed.body)).toEqual([{
+              id: "e".repeat(64), kind: "collection_shared", collectionId: "pinelands", itemName: "Pinelands fire",
+              by: { uid: "staff-2", name: "Taylor Staff" }, createdAt: expect.any(String),
+            }]);
+            await sharedWith([]);
+            expect((await read()).body.alerts).toEqual([]);
+          });
+        });
+
+        describe("email", () => {
+          const sendEmail = vi.fn(async () => ({ provider: "test", delivered: true }));
+          const send = async (overrides = {}) => {
+            const [alert] = await alertsOf("staff-3");
+            return mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: alert.id }, {
+              firestore: db, sendEmail, adminOrigin: "https://admin.example.org",
+              registryFn: () => registry, authorizeFn: async () => true, ...overrides,
+            });
+          };
+          const setEmail = async (alertEmail) => expect((await invoke(createCmsMutateMediaCommentHandler,
+            { schemaVersion: 1, alertEmail }, staffOnly("staff-3"))).statusCode).toBe(200);
+
+          beforeEach(async () => {
+            sendEmail.mockClear();
+            await db.doc("users/staff-3").update({ email: "riley@example.org" });
+            await create("staff-2", { mentions: ["staff-3"], text: "Private words" });
+          });
+
+          it("sends nothing until the person turns email on", async () => {
+            expect(await send()).toEqual({ state: "not_wanted" });
+            await setEmail(false);
+            expect(await send()).toEqual({ state: "not_wanted" });
+            expect(sendEmail).not.toHaveBeenCalled();
+            expect((await db.collection("staffAccessEmailOutbox").get()).empty).toBe(true);
+          });
+
+          it("sends one message for one alert, with no comment text", async () => {
+            await setEmail(true);
+            expect(await send()).toEqual({ state: "sent" });
+            expect(await send()).toEqual({ state: "skipped" });
+            expect(sendEmail).toHaveBeenCalledTimes(1);
+            const [message] = sendEmail.mock.calls[0];
+            expect(message).toMatchObject({
+              to: "riley@example.org", subject: "Taylor Staff mentioned you in a comment: Feedback video" });
+            expect(message.text).toContain("https://admin.example.org/media/videos/video-library?asset=video-1&comment=");
+            expect(message.text).toContain("https://admin.example.org/account/settings");
+            expect(message.text + message.html).not.toContain("Private words");
+          });
+
+          it("sends nothing about a file the person cannot open, or to an inactive account", async () => {
+            await setEmail(true);
+            const refused = Object.assign(new Error("No access"), { name: "MediaSourceAccessError", status: 403 });
+            expect(await send({ authorizeFn: async () => { throw refused; } })).toEqual({ state: "not_available" });
+            await db.doc("users/staff-3").update({ active: false });
+            expect(await send()).toEqual({ state: "not_wanted" });
+            expect(sendEmail).not.toHaveBeenCalled();
+          });
+
+          it("does not retry a message after the person turns email off", async () => {
+            await setEmail(true);
+            const provider = {
+              sendEmail: undefined, accountId: "account-id", apiToken: "synthetic-token",
+              from: "sender@example.org", replyTo: "help@example.org",
+              fetchFn: async () => new Response("{}", { status: 503 }),
+            };
+            expect(await send(provider)).toEqual({ state: "pending" });
+            await setEmail(false);
+            const later = () => new Date(Date.now() + 60 * 60 * 1000);
+            expect(await staffEmail.retryPendingStaffAccessEmails({ firestore: db, now: later, sendEmail }))
+              .toEqual([{ state: "failed" }]);
+            expect(sendEmail).not.toHaveBeenCalled();
+          });
+        });
       });
 
       it("keeps one assignment when two people assign at the same time", async () => {

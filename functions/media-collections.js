@@ -16,6 +16,7 @@ const {
   MediaAssetUnavailableError,
   resolveMediaAssets,
 } = require("./lib/media-asset-resolver");
+const { canUseCollections } = require("./lib/media-access");
 const { authorizeMediaSource } = require("./lib/media-sources");
 const {
   COLLECTION_SCHEMA_VERSION,
@@ -109,12 +110,6 @@ async function transactionSnapshots(transaction, references) {
   if (references.length === 0) return [];
   if (typeof transaction.getAll === "function") return transaction.getAll(...references);
   return Promise.all(references.map((reference) => transaction.get(reference)));
-}
-
-function canUseCollections(principal) {
-  return ["media.upload", "media.manage", "media.audio.read"].some((capability) =>
-    hasCapability(principal, capability),
-  );
 }
 
 async function requireCollectionActor(firestore, req, requirePrincipalFn, isActiveFn) {

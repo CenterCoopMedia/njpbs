@@ -1,4 +1,4 @@
-import type { AssignedMediaComment } from "../lib/media-feedback";
+import type { AssignedMediaComment, MediaAlert } from "../lib/media-feedback";
 import { useEffect, useState } from "react";
 import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
@@ -403,7 +403,10 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
     ref: { backend: "s3", sourceId: "archive", id: GALLERY_COLLECTION_VIDEO.id },
     itemName: GALLERY_COLLECTION_VIDEO.name,
     itemKind: "video",
-    comment: { ...GALLERY_ASSIGNED_COMMENT, file: { name: "archive-interview.mov", current: true } },
+    comment: {
+      ...GALLERY_ASSIGNED_COMMENT,
+      file: { name: "archive-interview.mov", current: true, key: "e".repeat(16) },
+    },
   },
   {
     ref: { backend: "r2", id: GALLERY_COLLECTION_IMAGE.id },
@@ -413,10 +416,22 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
       ...GALLERY_ASSIGNED_COMMENT,
       id: "d".repeat(64),
       text: "Crop out the sign on the left.",
-      file: { name: "council-meeting-first-version.jpg", current: false },
+      file: { name: "council-meeting-first-version.jpg", current: false, key: "f".repeat(16) },
     },
   },
 ];
+
+const GALLERY_MEDIA_ALERTS: MediaAlert[] = GALLERY_ASSIGNED_COMMENTS.map((row, index) => ({
+  id: String(index + 1).repeat(64),
+  kind: index === 0 ? "assignment" : "reply",
+  ref: row.ref,
+  itemName: row.itemName,
+  itemKind: row.itemKind,
+  commentId: row.comment.id,
+  text: row.comment.text,
+  by: GALLERY_COMMENT_STAFF[1],
+  createdAt: row.comment.assignedAt ?? row.comment.createdAt,
+}));
 
 export function useGalleryMediaTransport(): () => Promise<string> {
   const [transport] = useState(() => {
@@ -450,6 +465,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         canEdit: boolean;
       }>
     >();
+    let mediaAlerts = GALLERY_MEDIA_ALERTS;
     const commentIdsByRequest = new Map<string, string>();
     let createdCommentCount = 0;
     const feedbackKey = (ref: unknown) => JSON.stringify(ref);
@@ -735,6 +751,11 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return galleryJsonResponse({ success: true, review: current });
       }
       if (endpoint === "cmsListMediaComments") {
+        if (request.alerts === true) {
+          // ?mediaAlerts adds alerts, so the other comment specimens keep their list.
+          const shown = new URLSearchParams(window.location.search).has("mediaAlerts");
+          return galleryJsonResponse({ success: true, alerts: shown ? mediaAlerts : [], more: false });
+        }
         if (request.assigned === true) {
           return galleryJsonResponse({ success: true, assigned: GALLERY_ASSIGNED_COMMENTS, nextCursor: null });
         }
@@ -748,6 +769,11 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return galleryJsonResponse({ success: true, comments: commentsFor(request.ref), nextCursor: null });
       }
       if (endpoint === "cmsMutateMediaComment") {
+        const cleared = request.clearAlerts;
+        if (Array.isArray(cleared)) {
+          mediaAlerts = mediaAlerts.filter(({ id }) => !cleared.includes(id));
+          return galleryJsonResponse({ success: true });
+        }
         const comments = commentsFor(request.ref);
         if (request.action === "create") {
           const requestKey = `${feedbackKey(request.ref)}:${String(request.requestId)}`;

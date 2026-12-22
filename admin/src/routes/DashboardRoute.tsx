@@ -19,6 +19,7 @@ import { DEFAULT_CONTENT_QUERY, encodeContentQuery } from "../lib/content-query"
 import { MY_DRAFTS_QUERY } from "../components/HomeDrafts";
 import type { ContentRecordSummary } from "../lib/content-records";
 import { cmsBulkArchiveContent, cmsGetNewsroomBanner, cmsListContent } from "../lib/functions";
+import { listMediaAlerts } from "../lib/media-feedback";
 import { loadPublishActivitySummary } from "../lib/publish-activity";
 import { useShell } from "./ShellContext";
 
@@ -53,6 +54,10 @@ export function DashboardRoute() {
       milestoneNumber: response.milestoneNumber,
     };
   }, [getIdToken]);
+  const loadMediaAlerts = useCallback(async () => {
+    const { alerts, more } = await listMediaAlerts(await getIdToken());
+    return { count: alerts.length, more };
+  }, [getIdToken]);
   const loadAdminStatus = useCallback(async () => fetchAdminStatus(await getIdToken()), [getIdToken]);
   return (
     <NewsroomHome
@@ -76,6 +81,7 @@ export function DashboardRoute() {
       loadDrafts={loadDrafts}
       archiveDraft={canManageContentRecords(principal) ? archiveDraft : undefined}
       loadPublishActivity={async () => loadPublishActivitySummary(await getIdToken())}
+      loadMediaAlerts={canAccessMediaWorkspace(principal) ? loadMediaAlerts : undefined}
       loadHomeSettings={loadHomeSettings}
       loadAdminStatus={loadAdminStatus}
     />
