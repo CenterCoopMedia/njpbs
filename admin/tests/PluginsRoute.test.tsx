@@ -225,6 +225,29 @@ describe("plugin library", () => {
     expect(calls("enable")[0][2]).toEqual({ action: "enable", pluginId: "data-hub", baseVersion: 4 });
   });
 
+  it("shows the waiting numbers beside the published ones before approval", async () => {
+    mocks.admin = false;
+    const figures = { label: "Residential price", unit: "cents_kwh" as const, value: 17.1, period: { label: "September 2026", start: "2026-08-01", end: "2026-09-30" },
+      releasedOn: "2026-10-15", source: { publisher: "Example agency", title: "Monthly prices", url: "https://example.org/prices" },
+      points: [{ period: "2026-08-31", value: 16.4 }, { period: "2026-09-30", value: 17.1 }] };
+    const current = { ...figures, value: 16.2, points: [{ period: "2026-07-31", value: 15.9 }, { period: "2026-08-31", value: 16.2 }] };
+    const listed = status(true, [connection({})]);
+    serve([listed], status(true, [connection({ pendingRelease: figures, currentRelease: current })]));
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Approve" })).toBeEnabled());
+    fireEvent.click(within(detail).getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" });
+    expect(within(dialog).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "DateWaiting feedPublished now",
+      "September 30, 202617.1 cents per kWhNot published",
+      "August 31, 202616.4 cents per kWh16.2 cents per kWh",
+    ]);
+    expect(within(dialog).getByText("2 numbers in the table differ from the published release. 1 published date is not in this feed.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: /Example agency: Monthly prices/ })).toHaveAttribute("href", "https://example.org/prices");
+    expect(calls("approve")).toHaveLength(0);
+  });
+
   it("lets a publisher approve, pause a held connection and change a connection's dataset at its version", async () => {
     mocks.admin = false;
     mocks.failPause = true;
@@ -238,9 +261,11 @@ describe("plugin library", () => {
       .toHaveAttribute("href", "/content/library?panel=datasets&dataset=rates");
     expect(within(rates).getByText(/12 data points/)).toBeInTheDocument();
     expect(within(rates).getByText("Feed details").closest("details")).not.toHaveAttribute("open");
+    await waitFor(() => expect(within(rates).getByRole("button", { name: "Approve" })).toBeEnabled());
     fireEvent.click(within(rates).getByRole("button", { name: "Approve" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" }))
-      .getByRole("button", { name: "Approve and publish" }));
+    const approval = screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" });
+    expect(within(approval).getByText(/cannot show this feed's numbers/)).toBeInTheDocument();
+    fireEvent.click(within(approval).getByRole("button", { name: "Approve and publish" }));
     await waitFor(() => expect(calls("approve")).toHaveLength(1));
     expect(calls("approve")[0][2]).toEqual({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 3, pendingDigest: "f".repeat(64) });
 

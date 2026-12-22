@@ -21,11 +21,17 @@ const status = (id: string, name: string, enabled: boolean, connections: object[
     ], ...branding } },
   connections,
 });
+const feedFigures = (step: number) => ({
+  label: "Average residential price", unit: "cents_kwh", value: 18.4, period: { label: "December 2026", start: "2025-01-01", end: "2026-12-31" }, releasedOn: "2026-12-02",
+  source: { publisher: "Example agency", title: "Monthly electricity prices", url: "https://example.org/prices" },
+  points: Array.from({ length: 24 }, (_, i) => ({ period: new Date(Date.UTC(2025, i + 1, 0)).toISOString().slice(0, 10), value: Number((18.4 - (23 - i) * step / 4).toFixed(1)) })),
+});
 const connection = (datasetKey: string, patch: object) => ({
   pluginId: "electricity", datasetKey, config: { datasetId: "nj-electricity" }, version: 2, configRevision: 1, authorizedConfigRevision: null,
   paused: false, lastCheckAt: "2026-12-03T15:10:00Z", lastSourceSuccessAt: "2026-12-03T15:10:00Z", lastGoodAt: null,
   lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10), pendingDigest: "5c".repeat(32),
-  pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24, ...patch,
+  pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24,
+  pendingRelease: feedFigures(0.4), currentRelease: null, ...patch,
 });
 const PLUGINS = [
   status("electricity", "NJ electricity", true, [

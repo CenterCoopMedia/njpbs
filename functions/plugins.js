@@ -9,6 +9,7 @@ const { requirePrincipal } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { fingerprint } = require("./lib/dataset-release-approval");
+const { DATASET_COLLECTION } = require("./lib/datasets");
 const {
   GITHUB_LINK_HINT,
   PluginError: ContractError,
@@ -420,7 +421,32 @@ async function remove({ firestore, actor, request, now }) {
 
 // A plugin, its active version and its connections. Only the active version: the staff read of held
 // and failed versions belongs to the plugin page's later slice (docs/cms/plugins.md, item 7).
-async function readStatus({ firestore, transaction, plugin, version }) {
+/** The numbers a publisher compares before approval: the waiting feed's, and the ones the dataset shows now. */
+async function approvalFigures({ firestore, transaction, connection }) {
+  const waiting = connection.pendingData?.release;
+  if (!Array.isArray(waiting?.points)) return {};
+  const figures = ({ label, unit, value, period, points, source, releasedOn }) => ({
+    label,
+    unit,
+    value,
+    period,
+    points,
+    source,
+    releasedOn,
+  });
+  const datasetRef = firestore.doc(`${DATASET_COLLECTION}/${connection.config.datasetId}`);
+  const releaseId = (await transaction.get(datasetRef)).data()?.approvedReleaseId;
+  let current = null;
+  if (releaseId) {
+    const releaseRef = datasetRef.collection("releases").doc(releaseId);
+    const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
+    if (revision)
+      current = (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data()?.release;
+  }
+  return { pendingRelease: figures(waiting), currentRelease: current ? figures(current) : null };
+}
+
+async function readStatus({ firestore, transaction, plugin, version, withFigures = false }) {
   const connections = await transaction.get(
     firestore.collection(PLUGIN_CONNECTIONS).where("pluginId", "==", plugin.id).limit(50),
   );
@@ -434,7 +460,12 @@ async function readStatus({ firestore, transaction, plugin, version }) {
       iconDigest: version.iconDigest ?? null,
       schemaDigests: Object.fromEntries(Object.entries(version.schemas).map(([key, item]) => [key, item.digest])),
     },
-    connections: connections.docs.map((row) => view(row.data())),
+    connections: await Promise.all(
+      connections.docs.map(async (row) => ({
+        ...view(row.data()),
+        ...(withFigures ? await approvalFigures({ firestore, transaction, connection: row.data() }) : {}),
+      })),
+    ),
   };
 }
 
@@ -562,7 +593,7 @@ async function status({ firestore, actor, request }) {
     await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
     const { plugin, version } = await readInstall({ firestore, transaction, pluginId: request.pluginId });
     if (!plugin) fail("This plugin is not installed.", 404);
-    const details = await readStatus({ firestore, transaction, plugin, version });
+    const details = await readStatus({ firestore, transaction, plugin, version, withFigures: true });
     return { ...details, activity: await readPluginActivity({ firestore, transaction, status: details }) };
   });
 }

@@ -211,7 +211,11 @@ describe("plugin host data path", () => {
     expect(stale.body.error).toBe("This connection is at version 1, not 0. Reload it before continuing.");
     expect(await publish(await feed(release(17.1)))).toEqual({ pendingApproval: true });
     const waiting = (await call({ action: "status", pluginId: "data-hub" })).body.connections[0];
-    expect(waiting).toMatchObject({ pendingGeneratedAt: expect.any(String), pendingPointCount: 1 });
+    expect(waiting).toMatchObject({ pendingGeneratedAt: expect.any(String), pendingPointCount: 1,
+      pendingRelease: { value: 17.1, points: [{ period: "2026-09-30", value: 17.1 }] }, currentRelease: null });
+    // The list stays small: only one plugin's own status carries the numbers.
+    const listed = (await call({ action: "list", cursor: null })).body.plugins.find(({ plugin }) => plugin.id === "data-hub").connections[0];
+    expect(listed).not.toHaveProperty("pendingRelease");
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
     // Approval saves nothing while a staff draft is open on the bound dataset.
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
