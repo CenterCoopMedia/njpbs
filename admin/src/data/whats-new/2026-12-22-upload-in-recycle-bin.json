@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Uploads say when a file may be in the recycle bin",
+  "body": "When you upload a file that somebody deleted before, the Uploads list now says that its copy may be in the recycle bin. Media managers can choose Open recycle bin to find and restore it. A deleted PDF cannot be restored, so the list says what to do instead.",
+  "prs": []
+}

@@ -10,6 +10,7 @@ import {
 } from "./functions";
 import {
   AUDIO_UPLOAD_MIME_TYPE,
+  binnedDuplicate,
   markUploadUnanswered,
   reusedUploadMessage,
   uploadMediaReusingDuplicates,
@@ -167,7 +168,7 @@ export async function sendKeptFile(kept: KeptSend): Promise<void> {
     if (collection) place?.(id, asset, collection);
   } catch (error) {
     const { message, needsChanges } = uploadFailure(error, controller.signal.aborted);
-    updateUploadRow(owner, id, { status: "failed", message });
+    updateUploadRow(owner, id, { status: "failed", message, binned: binnedDuplicate(error) });
     void noteUploadFailure(file, message, needsChanges);
     keepFailedUpload(owner, id, file, details, needsChanges ? undefined : () => sendKeptFile(kept));
   } finally {

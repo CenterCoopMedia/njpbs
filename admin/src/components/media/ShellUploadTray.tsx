@@ -3,7 +3,7 @@ import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
 import { useBeforeUnload, useNavigate } from "react-router";
-import { mediaImagesPath, mediaVideosPath, mediaVoiceoversPath } from "../../lib/routes";
+import { mediaImagesPath, mediaRecycleBinPath, mediaVideosPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
   cancelQueuedUpload,
   clearUploadRow,
@@ -84,7 +84,7 @@ function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
 }
 
 /** Uploads whose upload form or video panel has closed, shown in every workspace until cleared. */
-export function ShellUploadTray() {
+export function ShellUploadTray({ canOpenRecycleBin = false }: { canOpenRecycleBin?: boolean }) {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
   const kept = useSyncExternalStore(subscribeUploadBatches, uploadsKeptOnComputer);
   const videoLoaded = useSyncExternalStore(subscribeUploadBatches, videoTransfersConnected);
@@ -182,6 +182,9 @@ export function ShellUploadTray() {
               `${row.asset!.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath()}?asset=${encodeURIComponent(row.asset!.id)}`,
             ),
         }
+      : {}),
+    ...(canOpenRecycleBin && row.binned && row.status === "failed"
+      ? { onOpenRecycleBin: () => navigate(mediaRecycleBinPath(row.binned)) }
       : {}),
     ...(row.savedBeforeStop?.recycle
       ? {
