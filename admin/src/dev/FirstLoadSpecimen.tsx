@@ -53,7 +53,7 @@ function QueueFirstLoad({ jobs, delayed }: { jobs: QueueItem[]; delayed: Delayed
   useEffect(() => {
     // The layout shift check watches for one delay, so the first read ends early and the second ends on it.
     if (!new URLSearchParams(window.location.search).has("delay")) return;
-    const first = window.setTimeout(() => setStep(1), 300);
+    const first = window.setTimeout(() => setStep((step) => Math.max(step, 1)), 300);
     void delayed(async () => 2)().then(setStep);
     return () => window.clearTimeout(first);
     // The two reads run once, as the page's reads do.
