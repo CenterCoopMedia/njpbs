@@ -11,7 +11,7 @@ for (const width of [1280, 390, 320]) test(`caption time, place and sound are ch
     const captions = fixture.segments!.flatMap(segment => segment.captions ?? []).map(caption =>
       caption.index === 4 ? { ...caption, startSeconds: 48.5, position: "top-center", sound: true } : caption);
     return route.fulfill({ json: { success: true, cached: true, transcript: { ...fixture.transcript, editRevision: 8, captions,
-      nextCursor: fixture.nextCursor, segments: fixture.segments!.map(({ captions: _captions, ...segment }) => segment) } } });
+      nextCursor: fixture.nextCursor, segments: fixture.segments!.map(segment => ({ ...segment, captions: undefined })) } } });
   });
   const transcript = page.getByRole("region", { name: "Saved video transcript", exact: true });
   await transcript.getByRole("button", { name: "Passage 5 actions", exact: true }).press("Enter");
