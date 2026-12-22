@@ -189,7 +189,9 @@ export function CollectionDestinationDialog({
                   </span>
                   <strong>{record.name}</strong>
                   {!here && scopes.length > 1 ? (
-                    <StatusBadge tone="neutral">{record.scope === "private" ? "Private" : "All staff"}</StatusBadge>
+                    <StatusBadge tone="neutral" icon={record.scope === "private" ? "lock" : "users"}>
+                      {record.scope === "private" ? "Private" : "All staff"}
+                    </StatusBadge>
                   ) : null}
                   <Icon name="chevron-right" />
                 </button>

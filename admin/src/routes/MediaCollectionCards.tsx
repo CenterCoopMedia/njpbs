@@ -34,6 +34,16 @@ function CollectionPin({
   return disabled || presentation === "text" ? button : <Tooltip content={label}>{button}</Tooltip>;
 }
 
+/** Who can open the collection: its owner, the people it is shared with, or all staff. */
+export function CollectionAudienceBadge({ collection }: { collection: MediaCollectionSummary }) {
+  const ownerOnly = collection.scope === "private" && !collection.shared;
+  return (
+    <StatusBadge tone="neutral" icon={ownerOnly ? "lock" : "users"}>
+      {ownerOnly ? "Private" : collection.shared ? "Shared" : "All staff"}
+    </StatusBadge>
+  );
+}
+
 /** The folder cards for the top level and for the collections inside one. */
 export function MediaCollectionCards({
   records,
@@ -63,14 +73,12 @@ export function MediaCollectionCards({
             </span>
             <span className="media-collection-card-heading">
               <strong>{item.name}</strong>
-              <StatusBadge tone="neutral">
-                {item.shared ? "Shared" : item.scope === "private" ? "Private" : "All staff"}
-              </StatusBadge>
+              <CollectionAudienceBadge collection={item} />
             </span>
-            <span className="media-collection-card-description">{item.description || "No description"}</span>
+            {item.description ? <span className="media-collection-card-description">{item.description}</span> : null}
             {item.itemCount !== undefined ? (
               <span>
-                {item.itemCount} {item.itemCount === 1 ? "item" : "items"}
+                {item.itemCount === 0 ? "Empty" : `${item.itemCount} ${item.itemCount === 1 ? "item" : "items"}`}
               </span>
             ) : null}
           </button>
