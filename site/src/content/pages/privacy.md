@@ -88,9 +88,10 @@ technical information such as your IP address and browser type, and may use
 cookies.
 
 Some pages show a form made with Google Forms. Your browser loads the form from
-Google when you scroll near it, and Google then receives technical information
-such as your IP address and browser type, and may use cookies. Google stores the
-answers you submit, and NJ PBS uses them for the purpose the form describes.
+Google when you open the page or scroll near the form, and Google then receives
+technical information such as your IP address and browser type, and may use
+cookies. Google stores the answers you submit, and NJ PBS uses them for the
+purpose the form describes.
 <a href="https://policies.google.com/privacy" rel="noopener" target="_blank">Read Google's privacy policy<span class="sr-only"> (opens in new tab)</span></a>
 for its data practices.
 

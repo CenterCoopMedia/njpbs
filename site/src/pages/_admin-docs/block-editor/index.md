@@ -214,7 +214,7 @@ Pages with these players omit site analytics.
 ### Put a Google Form on a page or post
 
 1. In Google Forms, publish the form and let anyone with the link respond.
-2. Select **Send**, choose **Embed HTML** (`< >`), and copy the code. It carries
+2. Open the three-dot menu, select **Embed HTML**, and copy the code. It carries
    the form's height. The full link that starts with
    `https://docs.google.com/forms/d/e/` also works. A `forms.gle` short link
    does not.
