@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router";
 import { AsyncActionButton, Button, InlineMessage } from "../ui/Primitives";
 import "./DeleteMediaDialog.css";
 
@@ -15,6 +16,10 @@ export interface MediaUsagePost {
   earlierFile?: string;
   /** True when readers still get an earlier web copy of a video. */
   earlierWebCopy?: boolean;
+  /** The post is in the recycle bin, and still holds the item for when it is restored. */
+  inRecycleBin?: boolean;
+  /** Opens the post, so staff can restore it. */
+  path?: string;
 }
 
 export interface MediaUsageSummary {
@@ -88,8 +93,10 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
     <>
       {shown.map((post, index) => (
         <li key={`${post.title}-${index}`}>
-          {post.title}
-          {post.published ? <span className="muted"> (published)</span> : null}
+          {post.path ? <Link to={post.path}>{post.title}</Link> : post.title}
+          {post.published || post.inRecycleBin ? (
+            <span className="muted">{post.inRecycleBin ? " (in the recycle bin)" : " (published)"}</span>
+          ) : null}
         </li>
       ))}
       {hidden > 0 || (typeof usage === "object" && usage.more) ? (
@@ -143,7 +150,9 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
       <h2 id={titleId}>{`Delete “${name}”?`}</h2>
       <div id={bodyId} className="delete-media-dialog-body">
         {blocked ? (
-          <p>{`This ${noun} is in use, so it cannot be deleted yet. Remove it from ${posts.length === 1 && !(usage as MediaUsageSummary).more ? "this item" : "these items"} first:`}</p>
+          <p>
+            {`This ${noun} is in use, so it cannot be deleted yet. Remove it from ${posts.length === 1 && !(usage as MediaUsageSummary).more ? "this item" : "these items"} first:`}
+          </p>
         ) : (
           <p>
             {kind === "image"
@@ -169,7 +178,12 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
             {usage === "loading" ? (
               <p className="muted">{`Checking which posts use this ${noun}…`}</p>
             ) : shown.length > 0 ? (
-              <ul className="delete-media-dialog-posts">{postItems}</ul>
+              <>
+                <ul className="delete-media-dialog-posts">{postItems}</ul>
+                {blocked && posts.some((post) => post.inRecycleBin) ? (
+                  <p>{`If an item is in the recycle bin, open it, restore it and remove the ${noun} from it.`}</p>
+                ) : null}
+              </>
             ) : // An unfinished scan with no match proves nothing, so the warning stays alone.
             usage === "unknown" || usage.more ? null : (
               <p className="muted">{`No posts use this ${noun}.`}</p>

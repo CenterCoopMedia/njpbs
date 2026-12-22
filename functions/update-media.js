@@ -423,7 +423,7 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           if (!workingUsage.empty || !publishedUsage.empty || !deployedUsage.empty) {
             throw new UpdateMediaRejection(
               409,
-              "This media asset is still used by content. Remove it from that content first.",
+              "This media asset is still used by content, which can be in the recycle bin. Remove it from that content first.",
             );
           }
           const timestamp = now();

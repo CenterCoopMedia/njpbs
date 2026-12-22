@@ -1668,6 +1668,8 @@ export interface UploadMediaResponse {
   reusedDuplicate?: boolean;
   /** Set by the Admin when staff stopped an upload that was already saved and may delete the file. */
   recycle?: () => Promise<void>;
+  /** Set by the Admin when no answer arrived, and the server then said that it had saved the file. */
+  answerLost?: boolean;
 }
 
 export function cmsListMedia(

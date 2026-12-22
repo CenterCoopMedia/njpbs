@@ -119,6 +119,8 @@ export interface MediaUsageItem {
   fileVersion?: "current" | "earlier" | "unrecorded";
   /** The filename at the last save, present only with an earlier version. */
   savedFileName?: string;
+  /** True for a post or page in the recycle bin. */
+  inRecycleBin?: true;
 }
 
 export interface MediaUsagePage {

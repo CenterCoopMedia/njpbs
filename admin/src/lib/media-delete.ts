@@ -1,6 +1,7 @@
 import type { MediaUsageSummary } from "../components/media/DeleteMediaDialog";
 import { reportClientError } from "./client-error-reports";
 import { cmsListMediaUsage, HttpError } from "./functions";
+import { mediaUsagePath } from "./media-usage-path";
 import { listBinnedVideoUsage } from "./source-media";
 
 // Shared steps for the one media delete dialog and its "moved to the recycle bin" notice (#1490).
@@ -34,6 +35,7 @@ export async function readMediaUsage(
         title: item.title || "Untitled",
         published: isPublished,
         ...(earlierFile === undefined ? {} : { earlierFile }),
+        ...(item.inRecycleBin ? { inRecycleBin: true, path: mediaUsagePath(item) } : {}),
       };
       seen.set(key, post);
       posts.push(post);

@@ -27,6 +27,20 @@ describe("readMediaUsage", () => {
       more: false,
     });
   });
+
+  it("opens a post or page that is in the recycle bin, so staff can restore it", async () => {
+    vi.mocked(cmsListMediaUsage).mockImplementation(async (_token, _asset, state) => ({
+      items:
+        state === "published"
+          ? []
+          : [{ collection: "cmsPosts", documentId: "old", title: "Old story", inRecycleBin: true }],
+      page: 1,
+      pageCount: 1,
+    }));
+    expect((await readMediaUsage("token", "photo", new AbortController().signal)).posts).toEqual([
+      { title: "Old story", published: false, inRecycleBin: true, path: "/content/post/old/edit" },
+    ]);
+  });
 });
 
 const use = (documentId: string, published = false) => ({
