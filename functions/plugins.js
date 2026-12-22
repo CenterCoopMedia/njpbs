@@ -484,25 +484,22 @@ const ACTIVITY_FIELDS = ["action", "at", "target", "after.activeVersionId", "aft
 async function readPluginActivity({ firestore, transaction, status }) {
   const { plugin, connections } = status;
   const audit = firestore.collection(AUDIT_COLLECTIONS.adminLogs);
-  // Reviews are logged on the version they read. A failed build has no review, so build order does not find
-  // the newest reviews. A plugin has few versions, so this reads each one's review time and needs no index.
+  // Reviews are logged on the version they read. A rebuild clears the version's own review, so this follows the
+  // log of every version from this repository. An id can be installed again from another repository.
   const versions = await transaction.get(
-    firestore.collection(PLUGIN_VERSIONS).where("pluginId", "==", plugin.id).select("review.at"),
+    firestore.collection(PLUGIN_VERSIONS).where("pluginId", "==", plugin.id).select("repositoryId"),
   );
-  const reviewed = versions.docs
-    .filter((row) => row.data().review?.at >= plugin.installedAt)
-    .sort((a, b) => b.data().review.at.localeCompare(a.data().review.at))
-    .slice(0, PLUGIN_ACTIVITY_LIMIT);
+  const ownVersions = versions.docs.filter((row) => row.data().repositoryId === plugin.repositoryId);
   const targets = [
     `${PLUGINS}/${plugin.id}`,
-    ...reviewed.map((row) => row.ref.path),
+    ...ownVersions.map((row) => row.ref.path),
     ...connections.map((row) => connectionRef(firestore, plugin.id, row.datasetKey).path),
   ];
   const shown = (docs) =>
     docs.flatMap((doc) => {
       const { action, at, target, after } = doc.data();
       if (!Object.hasOwn(PLUGIN_ACTIVITY, action) || typeof at !== "string") return [];
-      // An id can be installed again from another repository. The old install's versions are not this plugin's.
+      // Updates before the current install belong to the install that was removed.
       if (action.startsWith("plugin.version.") && at < plugin.installedAt) return [];
       const versionPath =
         action === "plugin.version.review"

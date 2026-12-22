@@ -263,15 +263,22 @@ describe("plugin host intake", () => {
     await send(failing);
     const rejected = await call({ action: "reviewResult", result: await resultFor(failing, { verdict: "fail", blockingFindings: 2 }) }, reviewer);
     expect(rejected.body).toMatchObject({ activated: false, reason: "The code review found a blocking problem." });
-    // Newer builds that failed their checks do not hide the review, and a version with no manifest has a plain name.
-    const unread = Array.from({ length: 7 }, () => db.doc(`cmsPluginVersions/${PLUGIN}-${commit()}`));
-    await Promise.all(unread.map(ref => ref.set({ pluginId: PLUGIN, manifest: null, review: null, pinnedAt: "2099-01-01T00:00:00Z" })));
-    const nameless = await db.collection("admin_logs").add({ action: "plugin.version.activate", target: `cmsPlugins/${PLUGIN}`,
-      after: { activeVersionId: unread[0].id }, at: "2099-01-01T00:00:00Z" });
+    expect(await activity()).toContain("Code review found a problem in version 1.0.1");
+    // A rebuild clears the version's review but not its history. Another repository's late review stays out,
+    // and a version with no manifest has a plain name.
+    await send(failing);
+    expect((await version(failing)).review).toBeNull();
+    const foreign = db.doc(`cmsPluginVersions/${PLUGIN}-${commit()}`);
+    await foreign.set({ pluginId: PLUGIN, repositoryId: -1, manifest: null });
+    const log = fields => db.collection("admin_logs").add({ at: "2099-01-01T00:00:00Z", ...fields });
+    const added = await Promise.all([
+      log({ action: "plugin.version.review", target: foreign.path, after: { verdict: "pass" } }),
+      log({ action: "plugin.version.activate", target: `cmsPlugins/${PLUGIN}`, after: { activeVersionId: foreign.id } })]);
     const rows = await activity();
     expect(rows[0]).toBe("Updated to another version");
     expect(rows).toContain("Code review found a problem in version 1.0.1");
-    await Promise.all([nameless, ...unread].map(ref => ref.delete()));
+    expect(rows).not.toContain("Code review passed for another version");
+    await Promise.all([foreign, ...added].map(ref => ref.delete()));
 
     const late = commit();
     const bytes = archive({ value: 4.3 });
