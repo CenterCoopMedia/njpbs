@@ -24,6 +24,8 @@ export interface VideoReplacementStatus {
     /** Size of the file that was in use before this change. */
     previousSizeBytes?: number;
   }[];
+  /** True when the video has older entries than the history holds. */
+  olderHistory: boolean;
 }
 export function getVideoReplacement(token: string, assetId: string) {
   return postFunction<VideoReplacementStatus>(

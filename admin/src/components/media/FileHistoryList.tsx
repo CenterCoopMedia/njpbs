@@ -6,7 +6,7 @@ import { Icon, type IconName } from "../ui/Icon";
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
 const show = (value: string) => day.format(new Date(value));
 
-function useTime({ from, to }: FilePeriod) {
+function periodTime({ from, to }: FilePeriod) {
   if (!to) return from ? `In use since ${show(from)}` : "In use";
   if (!from) return `In use until ${show(to)}`;
   return show(from) === show(to) ? `In use on ${show(from)}` : `In use ${show(from)} to ${show(to)}`;
@@ -36,7 +36,7 @@ export function FileHistoryList({
             <div className="layout-record-facts">
               <strong>{name}</strong>
               <span>
-                {useTime(period)}
+                {periodTime(period)}
                 {period.sizeBytes ? ` · ${formatMediaBytes(period.sizeBytes).replace(" ", "\u00a0")}` : ""}
               </span>
               {period.by ? (

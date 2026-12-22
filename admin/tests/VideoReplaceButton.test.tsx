@@ -26,7 +26,7 @@ function choose(name = "corrected.mp4") {
   });
 }
 function status(overrides = {}) {
-  return { asset, state: "complete", migrationPending: false, transcriptPending: false, previous: null, previousDeleted: false,
+  return { asset, state: "complete", migrationPending: false, transcriptPending: false, previous: null, previousDeleted: false, olderHistory: false,
     history: [{ action: "replace", at: "2026-11-03T14:20:00Z", by: "Editor", originalName: "corrected.mp4" }], ...overrides };
 }
 beforeEach(() => {

@@ -16,20 +16,17 @@ export interface FilePeriod {
   restored: boolean;
 }
 
-/** The server returns this many of the newest history entries. */
-const HISTORY_LIMIT = 20;
-
 /**
  * The files of a video, newest first, with each new viewing copy between them. A history entry names
  * the file that went into use, so a file's end is the start of the next one. Requests are left out,
  * because a request alone puts nothing into use.
  */
 export function videoFilePeriods(
-  status: Pick<VideoReplacementStatus, "history" | "asset">,
+  status: Pick<VideoReplacementStatus, "history" | "olderHistory" | "asset">,
   asset: Pick<SourceMediaAssetSummary, "createdAt" | "uploadedBy">,
 ): { periods: FilePeriod[]; older: boolean } {
   const changes = status.history.filter(({ action }) => action === "replace" || action === "rollback");
-  const older = status.history.length >= HISTORY_LIMIT;
+  const older = status.olderHistory;
   const periods: FilePeriod[] = [];
   let next: (typeof changes)[number] | undefined;
   let nextCopy: (typeof changes)[number] | undefined;

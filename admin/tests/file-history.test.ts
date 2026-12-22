@@ -6,7 +6,7 @@ import type { VideoReplacementStatus } from "../src/lib/source-video-replacement
 const asset = { originalName: "now.mp4", sizeBytes: 3000, createdAt: "2026-10-01T12:00:00Z", uploadedBy: { name: "Uploader" } } as SourceMediaAssetSummary;
 type Entry = VideoReplacementStatus["history"][number];
 const entry = (action: string, at: string, originalName: string, more: Partial<Entry> = {}): Entry => ({ action, at, by: "Editor", originalName, ...more });
-const read = (history: Entry[]) => videoFilePeriods({ history, asset }, asset);
+const read = (history: Entry[], olderHistory = false) => videoFilePeriods({ history, olderHistory, asset }, asset);
 
 describe("video file history", () => {
   it("shows the only file of a video that was never replaced", () => {
@@ -38,7 +38,7 @@ describe("video file history", () => {
 
   it("does not guess the first file when older entries are missing", () => {
     const history = Array.from({ length: 20 }, (_, index) => entry("replace", `2026-12-${20 - index < 10 ? "0" : ""}${20 - index}T12:00:00Z`, `${index}.mp4`));
-    const { periods, older } = read(history);
+    const { periods, older } = read(history, true);
     expect(older).toBe(true);
     expect(periods).toHaveLength(20);
   });
@@ -46,7 +46,7 @@ describe("video file history", () => {
   it("keeps the file in use when a full list has only copies and requests", () => {
     const history = Array.from({ length: 20 }, (_, index) =>
       entry(index % 2 ? "replace.request" : "replace", "2026-12-03T12:00:00Z", "now.mp4", { scope: "viewing_copy" }));
-    const { periods } = read(history);
+    const { periods } = read(history, true);
     expect(periods).toHaveLength(11);
     expect(periods.at(-1)).toMatchObject({ kind: "file", name: "now.mp4", sizeBytes: 3000, from: null, to: null, by: null });
   });

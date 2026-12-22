@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
       if (endpoint === "cmsGetSourceVideoReplacement") return reply({
         asset: asset(), scope: state === "none" ? "file" : "viewing_copy", state, errorCode: null,
         lastAction: state === "complete" ? "replace" : null, migrationPending: false, transcriptPending: false,
-        previous: null, previousDeleted: false, history: [],
+        previous: null, previousDeleted: false, history: [], olderHistory: false,
       });
       if (endpoint === "cmsRequestVideoViewingCopy") {
         sent.push(request.postDataJSON());
