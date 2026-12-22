@@ -1,5 +1,6 @@
 """Single-job private transcription worker. Broker credential arrives on stdin."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 import gc
 import hashlib
@@ -263,7 +264,7 @@ class Broker:
 
 
 class Lease:
-    def __init__(self, broker, job, deadline=None):
+    def __init__(self, broker, job, deadline=None, attempt_state=None):
         self.broker = broker
         self.identity = {'jobId': job['id'], 'leaseToken': job['leaseToken']}
         if job.get('kind') == 'alignment':
@@ -271,17 +272,31 @@ class Lease:
         self.stage = 'downloading'
         # A hung model must not renew the lease forever.
         self.deadline = resume_attempt(job)[1] if deadline is None else deadline
+        # The attempt keeps its paused time, so a recovered lease has the same budget.
+        self.attempt_state = {} if attempt_state is None else attempt_state
         self.lost = threading.Event()
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.heartbeat, daemon=True)
 
-    def extend(self, seconds):
-        self.deadline += seconds
+    @contextmanager
+    def paused_budget(self):
+        """Stop the attempt's clock for the heartbeat thread and the main thread together."""
+        started = time.monotonic()
+        self.attempt_state['paused'] = True
+        try:
+            yield
+        finally:
+            self.attempt_state['waited'] = self.attempt_state.get('waited', 0) + time.monotonic() - started
+            self.attempt_state['paused'] = False
+
+    def out_of_time(self):
+        return (not self.attempt_state.get('paused')
+                and time.monotonic() >= self.deadline + self.attempt_state.get('waited', 0))
 
     def check(self):
         if STOP.is_set() or self.lost.is_set():
             raise LeaseLost()
-        if time.monotonic() >= self.deadline:
+        if self.out_of_time():
             raise JobTimedOut("local_processing_failed")
 
     def checkpoint(self, stage):
@@ -438,11 +453,10 @@ def wait_for_gpu_memory(lease):
         return
     # Keep the current stage: the broker accepts different stages for each kind of job.
     print('Worker waits for GPU memory', flush=True)
-    while available_gpu_memory() < JOB_MEMORY_BYTES:
-        started = time.monotonic()
-        lease.lost.wait(5)
-        lease.extend(time.monotonic() - started)
-        lease.check()
+    with lease.paused_budget():
+        while available_gpu_memory() < JOB_MEMORY_BYTES:
+            lease.lost.wait(5)
+            lease.check()
     print('Worker has GPU memory', flush=True)
 
 
@@ -707,7 +721,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
     started = time.monotonic()
     if attempt_state is None:
         attempt_state = {}
-    with Lease(broker, job, deadline=deadline) as lease:
+    with Lease(broker, job, deadline=deadline, attempt_state=attempt_state) as lease:
         completing = False
         checked = False
         try:

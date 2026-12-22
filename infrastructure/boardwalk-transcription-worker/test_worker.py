@@ -295,20 +295,28 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
         self.assertEqual(set(settings), {'languageCode', 'maxSpeakers', 'durationSeconds'})
         receive.close.assert_called_once()
 
-    def test_busy_gpu_holds_the_job_and_does_not_use_its_time_budget(self):
-        lease = worker.Lease(Mock(), fixture(), deadline=time.monotonic() + 100)
-        deadline = lease.deadline
-        free = [0, 0, worker.JOB_MEMORY_BYTES]
+    def test_busy_gpu_holds_the_job_and_pauses_its_time_budget(self):
         clock = [1000.0]
+        state = {}
+        lease = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state=state)
+        checks = []
         def pause(seconds):
             clock[0] += seconds
-        with patch.object(worker, 'available_gpu_memory', side_effect=free), \
+            lease.check()  # The heartbeat thread checks at any time during the wait.
+            checks.append(clock[0])
+        with patch.object(worker, 'available_gpu_memory', side_effect=[0, 0, 0, worker.JOB_MEMORY_BYTES]), \
              patch.object(worker.time, 'monotonic', side_effect=lambda: clock[0]), \
-             patch.object(lease.lost, 'wait', side_effect=pause), \
-             patch.object(lease, 'check'), redirect_stdout(io.StringIO()):
+             patch.object(lease.lost, 'wait', side_effect=pause), redirect_stdout(io.StringIO()):
             worker.wait_for_gpu_memory(lease)
+            self.assertEqual(checks, [1005, 1010])
+            recovered = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state=state)
+            for current in (lease, recovered):
+                current.check()
+            clock[0] += 2
+            for current in (lease, recovered):
+                with self.assertRaises(worker.JobTimedOut):
+                    current.check()
         lease.broker.call.assert_not_called()
-        self.assertEqual(lease.deadline, deadline + 5)
 
     def test_child_out_of_gpu_memory_starts_again_and_other_errors_fail(self):
         for text in ('HIP out of memory. Tried to allocate 2 GiB', 'CUDA failed with error out of memory'):
