@@ -180,6 +180,6 @@ Web pages on other sites can read these files directly.
 
 ## Versions
 
-Each JSON reply has `apiVersion: 1`. Version 1 only gains new optional fields. A
-change that removes or renames a field, or changes its meaning, gets a new
-address under `/api/v2/`.
+Each JSON reply has `apiVersion: 1`. A dataset's JSON file has `schemaVersion: 1`
+instead. Version 1 only gains new optional fields. A change that removes or renames
+a field, or changes its meaning, gets a new address under `/api/v2/`.
