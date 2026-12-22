@@ -308,6 +308,23 @@ describe("cmsListMediaUsage owner authorization", () => {
     expect(denied.observed.queries).toEqual([]);
   });
 
+  it("marks a post or page that is in the recycle bin", async () => {
+    const { response } = await call({
+      seed: {
+        [`media_assets/${ASSET_ID}`]: asset(),
+        "cmsPosts/a-binned/mediaUsage/working": usage(),
+        "cmsPosts/b-draft/mediaUsage/working": usage(),
+        "cmsPosts/a-binned": post({ status: "archived" }),
+        "cmsPosts/b-draft": post({ status: "draft" }),
+      },
+      request: makeReq({ body: { assetId: ASSET_ID } }),
+    });
+    expect(response.body.items.map(({ documentId, inRecycleBin }) => [documentId, inRecycleBin])).toEqual([
+      ["a-binned", true],
+      ["b-draft", undefined],
+    ]);
+  });
+
   it("keeps the version a story was saved with after the file is replaced", async () => {
     const photo = asset("news", { kind: "image", source: "upload", contentHash: "a".repeat(64) });
     const { original } = mediaApprovalVersions(ASSET_ID, photo);
@@ -392,6 +409,7 @@ describe("cmsListMediaUsage owner authorization", () => {
       "collection",
       "documentId",
       "fileVersion",
+      "recordType",
       "sourceVersion",
       "title",
     ]);

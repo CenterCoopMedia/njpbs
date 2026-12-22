@@ -4520,6 +4520,19 @@ describe("MediaRoute images grid", () => {
     expect(dialog).not.toHaveTextContent("recycle bin");
   });
 
+  it("links to a post in the recycle bin that still uses the image", async () => {
+    mocks.usage.mockImplementation(async (_token: string, _id: string, state: string) => ({
+      items: state === "published" ? [] : [{ collection: "cmsPosts", documentId: "p1", title: "Old story", recordType: "post", inRecycleBin: true }], page: 1, pageCount: 1,
+    }));
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    deleteFromCard();
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    expect(await within(dialog).findByRole("listitem")).toHaveTextContent("Old story (in the recycle bin, so restore it first)");
+    expect(within(dialog).getByRole("link", { name: "Old story" })).toHaveAttribute("href", "/content/post/p1/edit");
+    expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
   it("shows only the general text when the usage read fails, and still deletes", async () => {
     mocks.usage.mockRejectedValue(new HttpError(503, "Usage unavailable"));
     renderRoute("/media/images");

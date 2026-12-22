@@ -114,11 +114,15 @@ export interface MediaUsageItem {
   collection:
     "cmsPages" | "cmsPosts" | "cmsSettings" | "cmsPostTemplates" | "cmsAuthorProfiles" | "cmsAuthorProfilesPublic";
   documentId: string;
+  /** The type of a cmsPosts record, which chooses its editor. */
+  recordType?: string;
   title: string;
   /** Compares the file at the content's last save with the library's file now. */
   fileVersion?: "current" | "earlier" | "unrecorded";
   /** The filename at the last save, present only with an earlier version. */
   savedFileName?: string;
+  /** True for a post or page in the recycle bin. */
+  inRecycleBin?: true;
 }
 
 export interface MediaUsagePage {

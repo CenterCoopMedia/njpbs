@@ -57,7 +57,7 @@ beforeEach(() => {
 afterEach(async () => {
   act(() => resetUploadBatches());
   await pruneKeptUploads(null);
-  vi.mocked(cmsUploadMedia).mockReset();
+  for (const mock of [cmsUploadMedia, cmsStopUpload]) vi.mocked(mock).mockReset();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "locks");
 });
@@ -84,6 +84,7 @@ describe("uploads after a reload", () => {
 
   it("keeps the file when it fails again, and deletes it when staff remove it", async () => {
     vi.mocked(cmsUploadMedia).mockRejectedValue(new HttpError(408, "The upload took too long. Try again."));
+    vi.mocked(cmsStopUpload).mockResolvedValueOnce({ success: true, asset: null, canDelete: false });
     await reloadWith({ name: "dock.jpg", message: "The connection dropped." });
     expect(await screen.findByText("The connection dropped.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Try again for dock.jpg" }));
@@ -106,9 +107,72 @@ describe("uploads after a reload", () => {
   });
 });
 
-describe("Stop during an upload", () => {
-  const saved = { id: "a1", name: "Dock at noon", kind: "image", etag: "v1" } as never;
+const saved = { id: "a1", name: "Dock at noon", kind: "image", etag: "v1" } as never;
 
+describe("an upload whose answer did not arrive", () => {
+  /** Sends dock.jpg until the retries end. Each answer is a 520, which the network sends, not Boardwalk. */
+  async function loseAnswers() {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(cmsUploadMedia).mockRejectedValue(new HttpError(520, "The upload failed."));
+    await reloadWith({ name: "dock.jpg" });
+    fireEvent.click(await screen.findByRole("button", { name: "Try again for dock.jpg" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(600_000)));
+    await waitFor(() => expect(cmsStopUpload).toHaveBeenCalled());
+  }
+  const sentIds = () => new Set(vi.mocked(cmsUploadMedia).mock.calls.map((call) => call[4]));
+
+  afterEach(() => void vi.useRealTimers());
+
+  it("says that the file is already saved when the server has it", async () => {
+    vi.mocked(cmsStopUpload).mockResolvedValue({ success: true, asset: saved, canDelete: true });
+    await loseAnswers();
+    expect(
+      (await screen.findAllByText("Already saved. The server saved the file, but its answer did not arrive."))[0],
+    ).toBeVisible();
+    expect(sentIds()).toEqual(new Set([vi.mocked(cmsStopUpload).mock.calls[0][1]]));
+    expect(screen.getByRole("button", { name: "Open dock.jpg" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Try again for dock.jpg" })).not.toBeInTheDocument();
+    await waitFor(() => expect(stored()).toBe(0));
+  });
+
+  it("keeps the failure when the server does not have the file, and sends it again as a new upload", async () => {
+    vi.mocked(cmsStopUpload).mockResolvedValue({ success: true, asset: null, canDelete: false });
+    await loseAnswers();
+    expect((await screen.findAllByText("The upload failed."))[0]).toBeVisible();
+    expect(stored()).toBe(1);
+    const first = sentIds();
+    vi.mocked(cmsUploadMedia).mockResolvedValue({ success: true, asset: saved });
+    fireEvent.click(await screen.findByRole("button", { name: "Try again for dock.jpg" }));
+    await waitFor(() => expect(sentIds().size).toBe(first.size + 1));
+  });
+
+  it("does not say that the file is missing when it could not check", async () => {
+    vi.mocked(cmsStopUpload).mockRejectedValue(new Error(CONNECTION_FAILED_MESSAGE));
+    await loseAnswers();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(9_000)));
+    expect(
+      (await screen.findAllByText(/does not know whether the file was saved\. Try again\. A saved file is not added/))[0],
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again for dock.jpg" })).toBeEnabled();
+  });
+
+  it("does not say canceled when staff press Stop during a check that gets no answer", async () => {
+    let loseCheck!: () => void;
+    vi.mocked(cmsStopUpload)
+      .mockReturnValueOnce(
+        new Promise((_resolve, reject) => (loseCheck = () => reject(new Error(CONNECTION_FAILED_MESSAGE)))),
+      )
+      .mockRejectedValue(new Error(CONNECTION_FAILED_MESSAGE));
+    await loseAnswers();
+    fireEvent.click(await screen.findByRole("button", { name: "Stop dock.jpg" }));
+    loseCheck();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(9_000)));
+    expect((await screen.findAllByText(/could not check whether the file was saved/))[0]).toBeVisible();
+    expect(screen.queryByText("The upload was canceled.")).not.toBeInTheDocument();
+  });
+});
+
+describe("Stop during an upload", () => {
   /** Sends dock.jpg, and answers only when staff press Stop, as an aborted request does. */
   async function stopDock() {
     vi.mocked(cmsUploadMedia).mockImplementation(
@@ -125,7 +189,7 @@ describe("Stop during an upload", () => {
   }
 
   afterEach(() => {
-    for (const mock of [cmsStopUpload, cmsListMedia, cmsDeleteMedia]) vi.mocked(mock).mockReset();
+    for (const mock of [cmsListMedia, cmsDeleteMedia]) vi.mocked(mock).mockReset();
     vi.useRealTimers();
   });
 

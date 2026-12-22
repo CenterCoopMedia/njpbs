@@ -43,6 +43,11 @@
 
 .media-upload-tray-header > span {
   flex: 1 1 auto;
+  min-width: 0;
+  /* One line, so the title row keeps the height that a focused action scrolls clear of. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--cms-ink-muted);
   font-size: var(--cms-font-sm);
 }
