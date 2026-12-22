@@ -680,7 +680,8 @@ describe("plugin updates", () => {
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     fireEvent.click(await within(detail).findByRole("button", { name: "Review update" }));
     const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
-    expect(await within(dialog).findByText(/waits for its code review\. This is the source on GitHub, for reading only/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/waits for its code review\.$/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/This is the source on GitHub, for reading only/)).toBeInTheDocument();
     expect(within(dialog).getByText("This release is a prerelease.")).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
     expect(calls("applyUpdate")).toHaveLength(0);

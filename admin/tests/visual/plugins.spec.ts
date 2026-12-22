@@ -140,6 +140,8 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await technical.click();
     shifts.closeTechnicalDetails = await measureShift(page);
 
+    // The browser can scroll the dialog to hide a message that grew. Without that, any growth counts.
+    await page.addStyleTag({ content: ".plugins-dialog { overflow-anchor: none; }" });
     const reviewUpdate = detail.getByRole("button", { name: "Review update" });
     const update = page.getByRole("dialog", { name: /^Update NJ electricity/ });
     response.sourceOnly = true;

@@ -713,8 +713,20 @@
   min-height: 1lh;
 }
 
-.plugins-intake-status {
-  min-block-size: 2lh;
+/* Holds the height of the longest message it can show, so a new build state moves nothing below it. */
+.plugins-steady-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plugins-steady-text > span,
+.plugins-steady-text::after {
+  grid-area: 1 / 1;
+}
+
+.plugins-steady-text::after {
+  content: attr(data-longest);
+  visibility: hidden;
 }
 
 .plugins-build-link {

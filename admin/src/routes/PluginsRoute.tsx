@@ -810,6 +810,9 @@ const INTAKE_RUN_WORDS: Record<PluginIntakeRun["state"], string> = {
   notFound: "Boardwalk found no recent run for this request. You can start the build again.",
 };
 
+const longest = (words: Record<string, string>) =>
+  Object.values(words).reduce((most, text) => (text.length > most.length ? text : most), "");
+
 /**
  * The review of the one release the check announced. A build that passed Boardwalk's checks and
  * review shows the files Boardwalk stored and can be installed by its digest; otherwise the GitHub
@@ -926,25 +929,31 @@ function UpdateDialog({
                 </p>
               ) : (
                 <InlineMessage tone="warning" title="Not ready to install">
-                  {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none} This
-                  is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks and code review
-                  before the update can be installed.
+                  <span className="plugins-steady-text" data-longest={longest(BUILD_WAIT_WORDS)}>
+                    <span>
+                      {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none}
+                    </span>
+                  </span>
+                  This is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks and code
+                  review before the update can be installed.
                 </InlineMessage>
               )}
               <PreviewFacts preview={review.preview} />
               {review.build.state !== "ready" && !activeVersion ? (
                 <section aria-labelledby="plugins-intake-status">
                   <h3 id="plugins-intake-status">Trusted build</h3>
-                  <p className="plugins-intake-status" role="status">
-                    {checkingBuild
-                      ? "Checking the trusted build"
-                      : review.run
-                        ? INTAKE_RUN_WORDS[review.run.state]
-                        : review.canStartBuild
-                          ? "Boardwalk will build the exact release shown here."
-                          : review.build.state === "none"
-                            ? "Ask the Boardwalk release owner to set up trusted builds."
-                            : ""}
+                  <p className="plugins-steady-text" data-longest={longest(INTAKE_RUN_WORDS)} role="status">
+                    <span>
+                      {checkingBuild
+                        ? "Checking the trusted build"
+                        : review.run
+                          ? INTAKE_RUN_WORDS[review.run.state]
+                          : review.canStartBuild
+                            ? "Boardwalk will build the exact release shown here."
+                            : review.build.state === "none"
+                              ? "Ask the Boardwalk release owner to set up trusted builds."
+                              : ""}
+                    </span>
                   </p>
                   <div className="plugins-build-controls">
                     <Button disabled={busy || !review.canStartBuild} onClick={() => void checkBuild(true)}>
