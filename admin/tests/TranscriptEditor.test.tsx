@@ -167,6 +167,15 @@ describe("broadcast transcript review", () => {
    expect(screen.getByText(/The earlier approval ended, so approve the captions again/)).toBeInTheDocument();
    expect(screen.getByRole("button", { name: "Passage 1 actions" })).toHaveFocus();
   });
+  it("moves focus to Edit transcript when the saved passage is not loaded any more", async () => {
+   const view = setup(withCaption());
+   open();
+   fireEvent.change(screen.getByRole("combobox", { name: "Height" }), { target: { value: "top" } });
+   view.props.onSaved.mockImplementation(() => view.rerender(<TranscriptEditor {...view.props} response={{ ...withCaption(), segments: [] }} />));
+   await act(async () => { fireEvent.click(save()); });
+   expect(screen.queryByRole("button", { name: "Passage 1 actions" })).not.toBeInTheDocument();
+   expect(screen.getByRole("button", { name: "Edit transcript" })).toHaveFocus();
+  });
   it.each([
    ["soon", /Enter times as seconds/], ["0:03", /must end after it starts/], ["0:59", /must end after it starts/],
   ])("does not save a start of %s", (value, message) => {

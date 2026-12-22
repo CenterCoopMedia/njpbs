@@ -5,7 +5,7 @@ const { parseSourceMediaAsset } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
 const { alignedWords } = require("./video-transcript-nle");
 const { transcriptExports, transcriptLog, transcriptSrt } = require("./video-transcript-contract");
-const { numberedCaptions } = require("./video-caption-cues");
+const { captionCues, numberedCaptions } = require("./video-caption-cues");
 
 async function readTranscriptClip(firestore, source, request, now = Date.now()) {
   const [assetSnapshot, clipSnapshot] = await Promise.all([
@@ -51,14 +51,15 @@ function clipStartSeconds(clip) {
 }
 
 /**
- * Moves the caption changes of the passages in a clip to the clip's own time. A changed caption that the
+ * Moves the captions of changed passages to the clip's own time. They move as they are, because a passage
+ * with shifted word times can be split into captions another way, which would lose the changes. A changed caption that the
  * clip cuts, or that shows on the other side of a clip boundary than its passage, is refused.
  */
 function clipCaptionSegments(segments, clip) {
   if (!segments.some((segment) => segment.captionEdits)) return segments;
   const start = clip.inMs / 1000;
   const end = clip.outMs / 1000;
-  const originMs = Math.round(clipStartSeconds(clip) * 1000);
+  const origin = clipStartSeconds(clip);
   const where = (from, to) => (from >= start && to <= end ? "in" : to <= start || from >= end ? "out" : "cut");
   for (const caption of numberedCaptions(segments)) {
     const segment = segments[caption.index];
@@ -75,11 +76,11 @@ function clipCaptionSegments(segments, clip) {
     segment.captionEdits
       ? {
           ...segment,
-          captionEdits: segment.captionEdits.map((edit) =>
-            edit.startMs === undefined
-              ? edit
-              : { ...edit, startMs: Math.max(0, edit.startMs - originMs), endMs: edit.endMs - originMs },
-          ),
+          clipCaptions: captionCues([segment]).map((cue) => ({
+            ...cue,
+            startSeconds: Math.max(0, cue.startSeconds - origin),
+            endSeconds: cue.endSeconds - origin,
+          })),
         }
       : segment,
   );

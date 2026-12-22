@@ -167,4 +167,19 @@ describe("caption edits", () => {
     expect(() => file(early, "vtt", clip(10_000, 12_000))).toThrow("this clip cuts it");
     expect(file(early, "txt")).toContain("Second.");
   });
+
+  it("keeps a change in a clip whose shifted word times would join two captions", () => {
+    const words = [["First", 1.001, 1.501], ["second", 2.501, 3.001]].map(([text, startSeconds, endSeconds]) => ({
+      text, startSeconds, endSeconds,
+    }));
+    const passage = { speaker: "spk_0", startSeconds: 1.001, endSeconds: 3.001, text: "First second", words };
+    const clip = { id: "clip", inMs: 501, outMs: 4000, output: { sourceStartSeconds: 0.5005, sourceFrameDurationSeconds: 1001 / 30000 } };
+    const file = (captions, format) =>
+      clips.clipTranscriptExport(edit(captions, [passage]), job, clip, { id: "asset-1", name: "Clip" }, format).body;
+    const vtt = file([{ index: 0, cue: 0, position: "top-left" }], "vtt");
+    expect(vtt.match(/-->/g)).toHaveLength(2);
+    expect(vtt).toContain("line:10% position:10% align:start\n<v Pat Host>First</v>");
+    expect(() => file([{ index: 0, cue: 0, position: "top-left" }], "srt")).toThrow("SRT cannot keep a position");
+    expect(file([{ index: 0, cue: 1, sound: true }], "srt")).toContain("[second]");
+  });
 });

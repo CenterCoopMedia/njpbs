@@ -386,7 +386,10 @@ export function TranscriptEditor({
             : editorForm.current?.querySelector("textarea");
       (field ?? cancelButton.current)?.focus();
     } else if (wasEditing.current && lastMode.current === "captions" && activePassage !== null)
-      rows.current.get(activePassage)?.querySelector<HTMLButtonElement>(".transcript-row-menu")?.focus();
+      // A save shows the first passages again, so the passage can be gone.
+      (
+        rows.current.get(activePassage)?.querySelector<HTMLButtonElement>(".transcript-row-menu") ?? editButton.current
+      )?.focus();
     else if (wasEditing.current) (lastMode.current === "speakers" ? speakersButton : editButton).current?.focus();
     wasEditing.current = editing;
   }, [editMode, editorFocusRequest]);

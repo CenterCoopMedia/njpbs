@@ -131,7 +131,10 @@ function passageCues(segment, draft) {
 const inOrder = (cues) => cues.sort((first, second) => first.startSeconds - second.startSeconds);
 
 function captionCues(segments, { draft = false } = {}) {
-  return inOrder(segments.flatMap((segment) => editedCues(segment, passageCues(segment, draft))));
+  // A clip gives the captions of a changed passage in its own time.
+  return inOrder(
+    segments.flatMap((segment) => segment.clipCaptions ?? editedCues(segment, passageCues(segment, draft))),
+  );
 }
 
 /** Every caption with its number in the files, the passage it comes from, and the time that the transcript gives it. */
