@@ -952,8 +952,7 @@
 
 @media (min-width: 721px) and (pointer: fine) {
   .workspace-header-studio .workspace-actions .button,
-  .workspace-header-studio .workspace-actions .lifecycle-actions-buttons-header .button,
-  .editor-back.button {
+  .workspace-header-studio .workspace-actions .lifecycle-actions-buttons-header .button {
     min-height: var(--cms-control-height);
     padding: var(--space-1) var(--space-3);
   }

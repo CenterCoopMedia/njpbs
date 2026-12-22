@@ -24,6 +24,7 @@ import {
   type BinnedVideoUsagePage,
 } from "../../lib/source-media";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
+import { newsroomDay, newsroomTime } from "../../lib/newsroom-time";
 import { BinnedAudioUsage } from "../BinnedAudioUsage";
 import { WorkspaceBrowseToolbar } from "../WorkspaceActions";
 import { Icon } from "../ui/Icon";
@@ -128,14 +129,10 @@ export function removalText(row: BinRow, now: number): string {
   return days <= 0 ? "Due for removal" : `${days} ${days === 1 ? "day" : "days"}`;
 }
 
-// Newsroom style: Dec. 14, 3:02 PM; March, April, May, June and July are not shortened.
-const MONTHS = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
-
 export function deletedOnText(value: string): string {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) return "Unknown";
-  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${time}`;
+  return `${newsroomDay(date)}, ${newsroomTime(date)}`;
 }
 
 // The stacked phone row shows the date only, so the time sits in its own span.

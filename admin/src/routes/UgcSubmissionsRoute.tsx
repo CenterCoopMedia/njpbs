@@ -14,6 +14,7 @@ import {
   type UgcStatus,
   type UgcSubmission,
 } from "../lib/ugc-submissions";
+import { newsroomDay, newsroomTime } from "../lib/newsroom-time";
 import { Button, EmptyState, InlineMessage, Select } from "../components/ui/Primitives";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { useShell } from "./ShellContext";
@@ -21,8 +22,20 @@ import { RequireCapability } from "./RequireCapability";
 import "./UgcSubmissionsRoute.css";
 
 function dateLabel(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "Time unavailable";
+  if (!value) return "Time unavailable";
+  const date = new Date(value);
+  const year = date.getFullYear();
+  const day = newsroomDay(date);
+  return `${year === new Date().getFullYear() ? day : `${day}, ${year}`}, ${newsroomTime(date)}`;
 }
+
+const STATUS_LABELS: Record<UgcSubmission["status"], string> = {
+  pending: "Pending",
+  importing: "Importing",
+  imported: "Imported",
+  rejecting: "Rejecting",
+  rejected: "Rejected",
+};
 
 function assetPath(asset: NonNullable<UgcSubmission["importedAsset"]>): string {
   return mediaPermalink(
@@ -247,7 +260,7 @@ export function UgcSubmissionsRoute() {
                       {item.file.name} · {(item.file.size / (1024 * 1024)).toFixed(1)} MiB
                     </span>
                     <span>
-                      {item.status} · {dateLabel(item.createdAt)}
+                      {STATUS_LABELS[item.status]} · {dateLabel(item.createdAt)}
                     </span>
                   </span>
                 </Button>
@@ -265,7 +278,7 @@ export function UgcSubmissionsRoute() {
                   <dl>
                     <div>
                       <dt>Status</dt>
-                      <dd>{selected.status}</dd>
+                      <dd>{STATUS_LABELS[selected.status]}</dd>
                     </div>
                     <div>
                       <dt>Submitted</dt>

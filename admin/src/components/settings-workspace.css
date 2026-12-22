@@ -686,3 +686,26 @@ body:has(.settings-workspace) {
 .component-editor-dialog.settings-banner-dialog {
   width: min(calc(1280px + 2 * var(--space-6) + 2 * var(--border-width)), calc(100vw - var(--space-6)));
 }
+
+/* A phone has no room for a frame inside the page margin. The frame goes to the window edge without
+   its border, and its padding is the page margin. */
+@media (max-width: 720px) {
+  .content-area:has(.settings-workspace) {
+    padding-bottom: 0;
+  }
+  .settings-workspace {
+    --cms-editor-content-padding: var(--page-margin);
+    margin-inline: calc(-1 * var(--page-margin));
+    border: 0;
+  }
+  .settings-section-selector {
+    padding-top: 0;
+  }
+  .settings-workspace .admin-settings-internal-grid {
+    padding-inline: var(--page-margin);
+  }
+  .settings-workspace .settings-section-actions {
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+}

@@ -320,101 +320,6 @@
   overflow-wrap: anywhere;
 }
 
-.access-editor-row {
-  background: var(--cms-surface-soft);
-}
-
-.access-editor-row > td {
-  padding: var(--cms-space-5);
-}
-
-.access-editor {
-  gap: var(--cms-space-4);
-}
-
-.access-editor-section {
-  grid-template-columns: minmax(12rem, 0.3fr) minmax(0, 0.7fr);
-  gap: var(--cms-space-6);
-  border-color: var(--cms-line);
-  border-radius: var(--cms-radius-panel);
-  padding: var(--cms-space-5);
-  background: var(--cms-surface);
-}
-
-.access-editor-section > div:first-child {
-  gap: var(--cms-space-2);
-  min-width: 0;
-}
-
-.access-editor-section h3,
-.access-editor-section p {
-  margin: 0;
-}
-
-.access-editor-section p {
-  color: var(--cms-ink-muted);
-  text-wrap: pretty;
-}
-
-.access-editor-administration {
-  border-left: 3px solid var(--cms-sidebar);
-}
-
-.access-editor-guide {
-  border-left: 3px solid var(--cms-info);
-}
-
-.scoped-access-editor {
-  border-left: 3px solid var(--cms-brand);
-}
-
-.account-state-editor {
-  border-left: 3px solid var(--cms-danger);
-}
-
-.access-action-grid .button,
-.scoped-action-row .button,
-.account-state-actions .button {
-  min-height: var(--cms-control-height);
-}
-
-.scoped-form {
-  grid-template-columns: minmax(9rem, 0.28fr) minmax(18rem, 0.72fr);
-  gap: var(--cms-space-4);
-}
-
-.access-scope-option {
-  min-height: var(--cms-control-height);
-  border-color: var(--cms-control-border);
-  border-radius: var(--cms-radius-control);
-}
-
-.access-scope-option:has(input:checked) {
-  border-color: var(--cms-brand);
-  background: var(--cms-brand-soft);
-}
-
-.access-scope-summary {
-  grid-column: 1 / -1;
-  border-left: 2px solid var(--cms-brand);
-  padding: var(--cms-space-2) var(--cms-space-3);
-  background: var(--cms-brand-soft);
-  color: var(--cms-ink-secondary);
-}
-
-.scoped-action-row {
-  grid-column: 1 / -1;
-}
-
-.access-confirm > .inline-message > .inline-message-copy {
-  max-width: 64rem;
-}
-
-.access-confirm-capabilities {
-  columns: 2 16rem;
-  column-gap: var(--cms-space-8);
-}
-
 @media (max-width: 70rem) {
   .staff-access-overview {
     grid-template-columns: minmax(0, 1fr);
@@ -431,9 +336,7 @@
 
   .staff-access-model,
   .staff-request-details,
-  .staff-request-decision,
-  .access-editor-section,
-  .scoped-form {
+  .staff-request-decision {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -444,13 +347,6 @@
 
   .staff-request-actions {
     justify-content: flex-start;
-  }
-
-  .access-scope-field,
-  .scoped-sections-field,
-  .access-scope-summary,
-  .scoped-action-row {
-    grid-column: 1;
   }
 }
 
@@ -477,34 +373,13 @@
   .users-table td[data-label="Actions"] .button {
     width: 100%;
   }
-
-  .access-editor-row > td {
-    padding: var(--cms-space-3);
-  }
-
-  .access-action-grid,
-  .access-scope-field,
-  .scoped-action-row,
-  .account-state-actions,
-  .access-confirm-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .access-action-grid .button,
-  .scoped-action-row .button,
-  .account-state-actions .button,
-  .access-confirm-actions .button {
-    width: 100%;
-  }
 }
 
 @media (max-width: 30rem) {
   .staff-access-overview,
   .staff-request-surface,
   .users-surface,
-  .staff-request-card,
-  .access-editor-section {
+  .staff-request-card {
     padding: var(--cms-space-4);
   }
 

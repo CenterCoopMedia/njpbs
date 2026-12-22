@@ -40,10 +40,16 @@ for (const [width, margin] of [[390, 16], [1920, 24]]) {
         return {
           left: Math.min(...boxes.map((box) => box.left)) - frame.left,
           right: frame.right - Math.max(...boxes.map((box) => box.right)),
+          // The tabs can stand on the margin while the grid under them has a second padding.
+          records: [...area.querySelectorAll(".media-grid, .media-collection-grid, .table-frame")]
+            .filter((element) => element.checkVisibility())
+            .map((element) => element.getBoundingClientRect().left - frame.left),
         };
       });
       expect(gaps.left).toBeGreaterThanOrEqual(margin - 0.5);
       expect(gaps.right).toBeGreaterThanOrEqual(margin - 0.5);
+      for (const left of gaps.records) expect(left).toBeCloseTo(margin, 0);
+      if (!id.startsWith("shell-")) expect(gaps.records.length).toBeGreaterThan(0);
     });
   }
 }
