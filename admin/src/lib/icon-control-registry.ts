@@ -7,6 +7,9 @@ export type IconControlId =
   | "change-density"
   | "video-checks"
   | "edit"
+  | "follow-playback"
+  | "rename-speakers"
+  | "select-passages"
   | "arrange"
   | "outline"
   | "preview"
@@ -92,6 +95,15 @@ export const ICON_CONTROL_REGISTRY: Record<IconControlId, IconControlSpec> = {
   "change-density": { iconEligible: true, label: "Density", icon: "list", risk: "low", state: "action" },
   "video-checks": { iconEligible: true, label: "Video checks", icon: "check-square", risk: "low", state: "disclosure" },
   edit: { iconEligible: true, label: "Edit", icon: "pencil", risk: "low", state: "action" },
+  "follow-playback": {
+    iconEligible: true,
+    label: "Follow playback",
+    icon: "follow-text",
+    risk: "low",
+    state: "toggle",
+  },
+  "rename-speakers": { iconEligible: true, label: "Speakers", icon: "users", risk: "low", state: "action" },
+  "select-passages": { iconEligible: true, label: "Select", icon: "check-square", risk: "low", state: "toggle" },
   arrange: { iconEligible: true, label: "Arrange", icon: "stack", risk: "low", state: "toggle" },
   outline: { iconEligible: true, label: "Outline", icon: "outline", risk: "low", state: "disclosure" },
   preview: { iconEligible: true, label: "Preview", icon: "monitor", risk: "low", state: "action" },

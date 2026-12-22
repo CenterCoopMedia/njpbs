@@ -88,7 +88,9 @@ export function DatasetLibraryDialog({
   const discardTrigger = useRef<HTMLButtonElement>(null);
   const archiveTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (decision) decisionConfirm.current?.focus();
+    if (!decision) return;
+    decisionConfirm.current?.focus({ preventScroll: true });
+    decisionConfirm.current?.scrollIntoView?.({ block: "nearest" });
   }, [decision]);
   const library = useRef<HTMLDivElement>(null);
   const returnToRecord = useRef<string | null>(null);

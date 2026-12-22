@@ -3,7 +3,7 @@ title: Profiles, access, and administration
 description: "Manage bylines, review staff profiles, inspect activity, maintain settings, and apply least-privilege access."
 ---
 
-The recorded videos use older role and scope labels. In Boardwalk today, Staff is Viewer, Contributor is Writer, Admin is Manager, Super admin is Site owner, and Section or Desk is Area. The transcripts retain the labels shown in the recordings.
+The recorded videos use older role and scope labels. In Boardwalk today, Staff is Viewer, Super admin is Owner, and Section or Desk is Area. Contributor, Editor and Admin keep their names, and publishing needs the Publisher level or above. The transcripts retain the labels shown in the recordings.
 
 ## Maintain your profile
 
@@ -141,7 +141,7 @@ crops. Check both the account-menu avatar and the public profile treatment.
 
 ## Review Staff profiles
 
-Managers and designated profile managers can use **Staff profiles** to
+Admins, Owners and designated profile managers can use **Staff profiles** to
 review, correct, withdraw, or republish public-facing staff information.
 
 Before changing another person's profile:
@@ -242,30 +242,28 @@ bylines. Treat the two systems as related but distinct.
 <p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
 </details>
 
-**Staff access** shows approved identities, roles, status, and area grants
-available to your administrative role.
+**Staff access** shows approved identities, access levels and status.
 
 Use it to answer:
 
 - Is the account verified and active?
-- Which role does it hold?
-- Is access site-wide or limited to an area?
-- When was the role last changed?
+- Which access level does it have?
+- When was its access last changed?
 - Who approved the change?
 - Does the account still have a current business need?
 
-Only a Site owner can grant or revoke roles, approve account requests or deactivate
-staff accounts. Managers can view staff accounts and manage staff profiles, but
+Only an Owner can give or remove access, approve account requests or deactivate
+staff accounts. Admins can view staff accounts and manage staff profiles, but
 cannot give access, approve account requests or deactivate staff accounts.
 
 ## Apply least privilege
 
-When a Site owner changes access:
+When an Owner changes access:
 
 1. Confirm the person's identity.
 2. Confirm the work they need to perform.
-3. Choose the narrowest role and area grant that supports it.
-4. Avoid temporary Manager access when an Editor grant is sufficient.
+3. Choose the lowest access level that supports it.
+4. Avoid temporary Admin access when a lower level is enough.
 5. Record the reason and expected duration.
 6. Ask the person to sign out and back in.
 7. Verify one expected destination and one expected restriction.
@@ -469,8 +467,8 @@ Open **Plugins** under Administration. Admins install plugins and turn them on o
 <p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
 </details>
 
-**Admin settings** contains global configuration available to authorized
-Managers. A setting can affect many users or public pages even when the
+**Admin settings** contains global configuration available to Admins
+and Owners. A setting can affect many users or public pages even when the
 control itself looks small.
 
 Global settings can include newsroom-wide presentation or communication

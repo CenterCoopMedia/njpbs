@@ -3,7 +3,7 @@ title: Video tutorials
 description: "Play the Boardwalk task videos and open the written section for each task."
 ---
 
-The recorded videos use older role and scope labels. In Boardwalk today, Staff is Viewer, Contributor is Writer, Admin is Manager, Super admin is Site owner, and Section or Desk is Area. The transcripts retain the labels shown in the recordings.
+The recorded videos use older role and scope labels. In Boardwalk today, Staff is Viewer, Super admin is Owner, and Section or Desk is Area. Contributor, Editor and Admin keep their names, and publishing needs the Publisher level or above. The transcripts retain the labels shown in the recordings.
 
 These videos show the same tasks as the written guide. Nothing plays until you start it. Open a transcript under the video, or open the written section for the full steps.
 

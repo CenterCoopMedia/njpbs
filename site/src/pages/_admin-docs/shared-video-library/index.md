@@ -577,8 +577,7 @@ below the transcript and clip sections. Saving a key does not start a provider r
 key choice and consent, and the service must be enabled.
 
 - **Your private key** belongs to your account.
-- **Station default key** is visible only to Managers with global settings
-  access. Station-funded transcripts belong to the station video library.
+- **Station default key** is visible only to Admins and Owners. Station-funded transcripts belong to the station video library.
 - Enter the ElevenLabs key and select **Save key** or **Replace key**. The field
   clears when submitted; saved keys are never displayed or returned.
 - **Configured · unverified** means a key is stored. It does not confirm that the
@@ -934,7 +933,7 @@ and do not provide source SMPTE timecode or approved broadcast captions.
   <figcaption><strong>Choose the download settings before export.</strong> This synthetic local example uses Match web copy and Balanced quality. The choices apply to the exported file. </figcaption>
 </figure>
 
-1. Open a ready video and select **Clip** in the preview header (or **More** on a narrow screen), or expand **Create a clip** below the player.
+1. Open a ready video and expand **Create a clip** below the player. On a narrow screen, select **Clip** at the bottom.
 2. Move the player to the start and select **Set in to playhead**. Move to the
    end and select **Set out to playhead**. You can also type decimal seconds or
    hours:minutes:seconds, such as `00:01:12.500`.
@@ -1009,13 +1008,13 @@ clip selections retain the 30-minute limit. Original-based conversions also
 have a daily duration allowance of 24 hours per person and 96 hours across the
 library. Files remain available for seven days.
 
-The exact source frame rate appears in the viewer and **File information**. A rate
-other than 29.97 shows a notice: CentralCast needs 29.97 fps (30000/1001), so this source cannot air. Upload, selection and publication remain
+The exact source frame rate appears beside **29.97 fps copy** below the player and in **File information**. A rate
+other than 29.97 shows "Not the broadcast standard": CentralCast needs 29.97 fps (30000/1001), so this source cannot air. Upload, selection and publication remain
 available. **Not measured** means no source-rate metadata is saved. Editor
 exports inspect the original before encoding; the existing web copy is not
 used to infer the original frame rate.
 
-For a measured non-29.97 source, select **Prepare 29.97 fps copy**. The controls
+For a measured non-29.97 source, open **29.97 fps copy** and select **Prepare 29.97 fps copy**. The controls
 open with **Full video**, **MP4 / Frame rate copy**, and 29.97 fps selected. Read the estimate before requesting the copy. You can choose another output rate.
 Then select **Export video** to request the copy. This preserves the original
 and existing web copy. MP4 uses H.264 and stereo AAC at 48 kHz when audio is

@@ -15,6 +15,7 @@ import mediaContract from "../../functions/lib/media-contract.js";
 import mediaLibrary from "../../functions/lib/media-library.js";
 import replacement from "../../functions/replace-media.js";
 import media from "../../functions/media.js";
+import mediaUsage from "../../functions/list-media-usage.js";
 
 const admin = adminPkg;
 const PROJECT = "demo-njpbs";
@@ -505,6 +506,50 @@ describe("cmsReplaceMediaBinary", () => {
       makeReq({ etag: formatMediaEtag("asset-one", 5) }))).statusCode).toBe(200);
     expect((await db.collection("mediaPurgeQueue").doc(`version:asset-one:${NEW_HASH}`).get()).data().state).toBe("cancelled");
     expect((await db.doc(`system/media/hashOwners/${NEW_HASH}/superseded/replace-attempt-one`).get()).exists).toBe(true);
+  });
+
+  it("lists the earlier files that are still stored, and drops one that is in use again", async () => {
+    const before = stored();
+    await seedAsset(before);
+    await db.doc(`system/media/hashOwners/${OLD_HASH}`).update({ sizeBytes: 99, recordSeed: { originalName: "studio-old.png" } });
+    const storage = memoryStorage();
+    const listed = async (person = actor(), body = { assetId: "asset-one", earlierFiles: true }) => {
+      const res = makeRes();
+      await mediaUsage.createCmsListMediaUsageHandler({ firestore: db, requirePrincipalFn: async () => person, log: { error: vi.fn() } })(
+        { method: "POST", headers: { "content-type": "application/json" }, body }, res);
+      return res;
+    };
+    expect((await listed()).body).toEqual({ success: true, files: [] });
+
+    expect((await invoke(handler({ storage }).run)).statusCode).toBe(200);
+    const oldFile = { name: "studio-old.png", sizeBytes: 99, url: before.url,
+      replacedAt: "2026-08-14T12:00:00.000Z", keptUntil: "2026-09-13T12:00:00.000Z" };
+    expect((await listed()).body.files).toEqual([oldFile]);
+
+    const second = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
+    expect((await invoke(handler({ storage, mintId: () => "second", now: () => new Date("2026-08-15T12:00:00.000Z"),
+      upload: { buffer: second, mimeType: "image/png", originalName: "second.png" } }).run,
+    makeReq({ etag: formatMediaEtag("asset-one", 3) }))).statusCode).toBe(200);
+    const { files } = (await listed()).body;
+    expect(files).toHaveLength(2);
+    expect(files[0]).toMatchObject({ replacedAt: "2026-08-15T12:00:00.000Z", url: expect.stringContaining(`/${NEW_HASH}.png`) });
+    expect(files[1]).toEqual(oldFile);
+    // Object keys, hashes and people stay on the server.
+    expect(Object.keys(files[0]).sort()).toEqual(["keptUntil", "name", "replacedAt", "sizeBytes", "url"]);
+
+    expect((await invoke(handler({ storage, mintId: () => "third" }).run,
+      makeReq({ etag: formatMediaEtag("asset-one", 4) }))).statusCode).toBe(200);
+    expect((await listed()).body.files.map(({ name }) => name).sort()).toEqual(["second.png", "studio-old.png"]);
+
+    await db.doc(`mediaPurgeQueue/version:asset-one:${OLD_HASH}`).update({ state: "purged" });
+    expect((await listed()).body.files.map(({ name }) => name)).toEqual(["second.png"]);
+
+    expect((await listed(actor([]))).statusCode).toBe(403);
+    expect((await listed(actor(), { assetId: "missing", earlierFiles: true })).statusCode).toBe(403);
+    expect((await listed(actor(), { assetId: "asset-one", earlierFiles: true, state: "working" })).statusCode).toBe(400);
+    expect((await listed(actor(), { assetId: "asset-one", earlierFiles: false })).statusCode).toBe(400);
+    await db.doc("media_assets/asset-one").update({ lifecycle: "tombstoned" });
+    expect((await listed()).statusCode).toBe(403);
   });
 
   it("refuses a purging historical version before writing storage", async () => {

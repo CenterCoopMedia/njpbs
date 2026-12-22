@@ -21,7 +21,8 @@ import {
   togglePassageSelection,
   TRANSCRIPT_PAGE_SIZE,
 } from "../lib/transcript-workspace";
-import { Icon } from "./ui/Icon";
+import { useControlPresentation } from "../context/ControlPresentationContext";
+import { ActionControl } from "./ui/ActionControl";
 import { Menu, type MenuItem } from "./ui/Menu";
 import { Popover } from "./ui/Popover";
 import { Button, InlineMessage, Select, TextInput, Textarea } from "./ui/Primitives";
@@ -193,6 +194,7 @@ export function TranscriptEditor({
   const [followRequest, setFollowRequest] = useState(0);
   const [jump, setJump] = useState("");
   const [navigationError, setNavigationError] = useState("");
+  const iconActions = useControlPresentation() === "icons";
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const selectionAnchor = useRef<number | null>(null);
@@ -1300,21 +1302,20 @@ export function TranscriptEditor({
         <h3 ref={heading} tabIndex={-1}>
           Transcript
         </h3>
-        {pane ? searchControl : null}
         <div className="transcript-command-actions" role="group" aria-label="Transcript actions">
           {playbackSeconds !== undefined ? (
-            <Button
+            <ActionControl
+              action="follow-playback"
+              presentation={pane ? undefined : "text"}
               className="transcript-follow"
-              variant="ghost"
+              label={canFollow ? "Following playback" : "Follow playback"}
               aria-pressed={canFollow}
               disabled={editing || selecting}
               onClick={() => {
                 if (canFollow) pauseFollowing();
                 else resumeFollowing();
               }}
-            >
-              {canFollow ? "Following playback" : "Follow playback"}
-            </Button>
+            />
           ) : null}
           {pane ? null : (
             <Button variant="ghost" onClick={() => top()}>
@@ -1324,24 +1325,20 @@ export function TranscriptEditor({
           {canEdit ? (
             pane ? (
               <>
-                <Button
+                <ActionControl
                   ref={editButton}
-                  variant="ghost"
-                  aria-label="Edit transcript"
+                  action="edit"
+                  accessibleName="Edit transcript"
                   disabled={blocked}
                   onClick={() => begin()}
-                >
-                  <Icon name="pencil" /> Edit
-                </Button>
-                <Button
+                />
+                <ActionControl
                   ref={speakersButton}
-                  variant="ghost"
-                  aria-label="Rename speakers"
+                  action="rename-speakers"
+                  accessibleName="Rename speakers"
                   disabled={blocked}
                   onClick={() => begin("speakers")}
-                >
-                  <Icon name="users" /> Speakers
-                </Button>
+                />
               </>
             ) : (
               <>
@@ -1355,9 +1352,12 @@ export function TranscriptEditor({
             )
           ) : null}
           {!editing && onSelectPassage ? (
-            <Button
-              variant={pane ? "ghost" : undefined}
-              aria-label={pane ? (selecting ? "Cancel selection" : "Select passages") : undefined}
+            <ActionControl
+              action="select-passages"
+              presentation={pane ? undefined : "text"}
+              variant={pane ? "ghost" : "secondary"}
+              label={pane ? (selecting ? "Cancel" : "Select") : selecting ? "Cancel selection" : "Select passages"}
+              accessibleName={selecting ? "Cancel selection" : "Select passages"}
               disabled={blocked}
               aria-pressed={selecting}
               onClick={() => {
@@ -1365,21 +1365,17 @@ export function TranscriptEditor({
                 setSelected(new Set());
                 selectionAnchor.current = null;
               }}
-            >
-              {pane ? (
-                <>
-                  <Icon name="check-square" /> {selecting ? "Cancel" : "Select"}
-                </>
-              ) : selecting ? (
-                "Cancel selection"
-              ) : (
-                "Select passages"
-              )}
-            </Button>
+            />
           ) : null}
           {pane && captionItems?.length ? (
-            <Menu label="Captions" icon="download" items={captionItems}>
-              Captions
+            <Menu
+              label="Captions"
+              icon="download"
+              items={captionItems}
+              tooltip={iconActions ? "Captions" : undefined}
+              variant="ghost"
+            >
+              {iconActions ? undefined : "Captions"}
             </Menu>
           ) : null}
         </div>
@@ -1387,7 +1383,7 @@ export function TranscriptEditor({
 
       {pane ? null : coverageAndHelp}
       <div className="transcript-find-controls">
-        {pane ? null : searchControl}
+        {searchControl}
         {speakerControl}
         {pane ? null : jumpControl}
       </div>

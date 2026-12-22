@@ -200,8 +200,7 @@ preview the restored draft before publishing it.
 ### Home hero selections
 
 Open Home. In **Page content**, select **Edit Home hero** to open the Home hero
-dialog. Home requires Editor access in the Station area or a higher role with
-that access. Writers cannot edit Home, including a draft they own. Select
+dialog. Home requires the Editor level or above. Contributors cannot edit Home, including a draft they own. Select
 **Done** when you finish.
 
 When layout controls are unavailable, editing a hero saved with a lead-story

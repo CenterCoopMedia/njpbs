@@ -166,11 +166,11 @@ post in the editor. Select **Add**, **Data figure**, then **Choose dataset**.
 
 Check the **Version** choice before you publish:
 
-- **Use the latest approved release** keeps the figure current. **Place on a page**
-  selects this for you.
+- **Use the latest approved release** keeps the figure current. Boardwalk
+  selects this for a new figure.
 - **Keep this reporting release** keeps the same reporting period after later
   releases. A correction to that release still changes the figure. Use it when a
-  story reports on one period. **Choose dataset** selects this for you.
+  story reports on one period. A figure keeps this choice when you change its dataset.
 
 ## What happens after an update
 
@@ -206,7 +206,8 @@ An admin installs a plugin, and a publisher connects it.
    plugin and connects it.
 7. The plugin's owner sends the first feed, and a publisher approves it.
 
-The first version you install does not open its own screens. They open after the
+The first version you install does not open its own screens, and the plugin's page says
+so under **Access**. They open after the
 plugin's owner publishes a newer version, Boardwalk builds and reviews it, and an
 admin installs the update. When a newer version is ready, the plugin's page shows **Update
 available** to admins. The admin selects **Review update** and follows the

@@ -8,6 +8,7 @@ const { requirePrincipal } = require("./lib/auth");
 const { can, hasCapability } = require("./lib/rbac");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
 const { isMediaAssetId, mediaApprovalVersions } = require("./lib/media-library");
+const { readEarlierMediaFiles } = require("./lib/earlier-media-files");
 const { recordedAssetVersions } = require("./lib/media-usage");
 const { authorizeContentRead, contentResource } = require("./lib/content-authorization");
 const { assertPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
@@ -51,6 +52,15 @@ function parseUsageRequest(body) {
     throw new MediaUsageReadError(400, "The media usage request is invalid.");
   }
   return { assetId, scope, state, page, pageSize };
+}
+
+/** `{ assetId, earlierFiles: true }` asks for the earlier files of a replaced image instead of its usage. */
+function parseEarlierFilesRequest(body) {
+  if (body?.earlierFiles === undefined) return null;
+  if (body.earlierFiles !== true || Object.keys(body).length !== 2 || !isMediaAssetId(body.assetId)) {
+    throw new MediaUsageReadError(400, "The media usage request is invalid.");
+  }
+  return { assetId: body.assetId };
 }
 
 function mayReadUsageAsset(principal, stored, scope) {
@@ -217,6 +227,16 @@ async function readMediaUsage(firestore, user, query) {
   });
 }
 
+async function readEarlierFiles(firestore, user, { assetId }) {
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const asset = await transaction.get(firestore.doc(`media_assets/${assetId}`));
+    if (!asset.exists || !mayReadUsageAsset(user.principal, asset.data(), "active")) {
+      throw new MediaUsageReadError(403, FORBIDDEN_MESSAGE);
+    }
+    return { files: await readEarlierMediaFiles({ firestore, transaction, assetId, stored: asset.data() }) };
+  });
+}
+
 function createCmsListMediaUsageHandler(deps = {}) {
   const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
   return async (req, res) => {
@@ -231,8 +251,10 @@ function createCmsListMediaUsageHandler(deps = {}) {
       if (!hasCapability(user.principal, "media.upload") && !hasCapability(user.principal, "media.manage")) {
         throw new MediaUsageReadError(403, FORBIDDEN_MESSAGE);
       }
-      const query = parseUsageRequest(req.body);
-      const result = await readMediaUsage(firestore, user, query);
+      const earlierFiles = parseEarlierFilesRequest(req.body);
+      const result = earlierFiles
+        ? await readEarlierFiles(firestore, user, earlierFiles)
+        : await readMediaUsage(firestore, user, parseUsageRequest(req.body));
       res.status(200).json({ success: true, ...result });
     } catch (error) {
       if (res.headersSent) return;

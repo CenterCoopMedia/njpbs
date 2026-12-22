@@ -36,7 +36,7 @@ export function defaultBlockData(type: BlockType): Record<string, unknown> {
   if (type === "bio_card")
     return { profileId: "", kind: "person", name: "", role: "", summary: "", sourceUrl: "", sourceLabel: "", asOf: "" };
   if (type === "data_hub_section") return { sectionId: "introduction", heading: "", introduction: "" };
-  if (type === "data_figure") return { datasetId: "", version: { mode: "pinned", releaseId: "" }, display: "expanded" };
+  if (type === "data_figure") return { datasetId: "", version: { mode: "latestApproved" }, display: "expanded" };
   if (type === "county_comparison") return { ...COUNTY_COMPARISON_DEFAULTS };
   if (type === "town_lookup") return { ...TOWN_LOOKUP_DEFAULTS };
   if (type === "election_results") return { races: [] };

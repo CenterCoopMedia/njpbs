@@ -439,6 +439,23 @@
   align-content: start;
 }
 
+.plugins-activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-3);
+}
+
+/* Two columns have room for every row, so the button shows in one column only. */
+.plugins-activity-head .button {
+  display: none;
+}
+
+.plugins-refresh {
+  justify-self: start;
+  padding-inline-start: 0;
+}
+
 .plugins-activity {
   display: grid;
   gap: var(--cms-space-2);
@@ -743,17 +760,52 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The rows arrive after the page. In one column, this space keeps the panels below from moving. */
-  .plugins-activity {
-    align-content: start;
-    block-size: 11rem;
-    overflow-y: auto;
+  .plugins-activity-head {
+    min-block-size: 2.75rem;
+  }
+
+  .plugins-activity-head .button {
+    display: inline-flex;
+  }
+
+  /* The rows arrive after the page and must not move the panels below, so each closed row is one line. */
+  .plugins-activity-panel:not(.plugins-activity-all) li:nth-child(n + 2) {
+    display: none;
+  }
+
+  .plugins-activity-panel:not(.plugins-activity-all) li {
+    flex-wrap: nowrap;
+  }
+
+  .plugins-activity-panel:not(.plugins-activity-all) li span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .plugins-activity-panel time {
+    flex: none;
   }
 }
 
 @media (max-width: 47.99rem) {
   .plugins-page {
     padding: var(--cms-space-4);
+  }
+
+  /* The time sits under the label, so a closed row keeps one height and its label has the full width. */
+  .plugins-activity-panel li {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .plugins-activity-panel:not(.plugins-activity-all) li span {
+    max-inline-size: 100%;
+  }
+
+  /* The dataset sits under its source here, so the arrow between them is dropped. */
+  .plugins-connection-route svg {
+    display: none;
   }
 
   /* A phone stacks each label over its value. */

@@ -242,11 +242,6 @@
   display: grid;
   gap: var(--cms-space-1);
 }
-.source-video-shortcuts {
-  margin: 0;
-  color: var(--cms-ink-muted);
-  font-size: var(--cms-font-xs);
-}
 .source-video-private {
   display: flex;
   align-items: center;
@@ -326,9 +321,11 @@
    changes it, and the choice is stored as this width (lib/video-viewer-layout.ts). */
 .video-viewer-workspace {
   --video-viewer-context-width: 60%;
+  /* VIDEO_RESIZE_TRACK_PX in lib/video-viewer-layout.ts is the same width. */
+  --video-viewer-divider: 12px;
   display: grid;
   position: relative;
-  grid-template-columns: minmax(18rem, var(--video-viewer-context-width)) 44px minmax(18rem, 1fr);
+  grid-template-columns: minmax(18rem, var(--video-viewer-context-width)) var(--video-viewer-divider) minmax(18rem, 1fr);
   flex: 1;
   grid-column: 1 / -1;
   min-width: 0;
@@ -357,23 +354,24 @@
   border-bottom: var(--cms-border-width) solid var(--cms-line);
   background: var(--cms-surface-context);
 }
-.video-viewer-preview .source-video-player {
-  width: 100%;
-  max-height: 42dvh;
+.video-viewer-preview {
+  --video-player-max-height: 42dvh;
 }
 /* Short screens (iPad landscape): a smaller pinned player leaves room for the column's work. */
 @media (max-height: 820px) {
-  .video-viewer-preview .source-video-player {
-    max-height: 30dvh;
+  .video-viewer-preview {
+    --video-player-max-height: 36dvh;
+  }
+}
+@media (max-height: 640px) {
+  .video-viewer-preview {
+    --video-player-max-height: 30dvh;
   }
 }
 /* With enlarged text or a short window the pinned player would cover most of the column, so it
    scrolls with the column instead (set by usePinnedPreview) and every control stays reachable. */
 .video-viewer-preview[data-unpinned] {
   position: static;
-}
-.video-viewer-preview .source-video-shortcuts {
-  margin-top: var(--cms-space-1);
 }
 /* Player size (#1490): Large is the rule above. Each size is CSS on the same elements, so the
    video never remounts and playback continues. */
@@ -392,11 +390,8 @@
   font-size: var(--cms-font-xs);
   font-weight: 700;
 }
-.video-viewer-workspace[data-player="compact"] .video-viewer-preview .source-video-player {
-  max-height: 22dvh;
-}
-.video-viewer-workspace[data-player="compact"] .video-viewer-preview .source-video-surface {
-  max-width: 28rem;
+.video-viewer-workspace[data-player="compact"] .video-viewer-preview {
+  --video-player-max-height: 22dvh;
 }
 /* Mini: a corner player that keeps playing while staff work in both columns. */
 .video-viewer-preview[data-mini] {
@@ -413,15 +408,12 @@
   background: var(--cms-surface-content);
   box-shadow: 0 12px 32px var(--cms-shadow-strong, rgb(0 0 0 / 0.25));
 }
-.video-viewer-preview[data-mini] :is(.source-video-shortcuts, .source-video-ready) {
+.video-viewer-preview[data-mini] :is(.info-tooltip-trigger, .source-video-ready) {
   display: none;
 }
-.video-viewer-preview[data-mini] :is(.source-video-surface, .source-video-player) {
-  width: 100%;
-}
 /* A portrait video stays short enough that the handle and Restore player stay on screen. */
-.video-viewer-preview[data-mini] .source-video-player {
-  max-height: 30dvh;
+.video-viewer-workspace .video-viewer-preview[data-mini] {
+  --video-player-max-height: 30dvh;
 }
 .video-mini-player-bar {
   display: flex;
@@ -452,15 +444,26 @@
 .video-viewer-correction-return:not(:empty) {
   margin-block-start: var(--cms-space-2);
 }
-/* Clip or transcribe: the heading and its two buttons share one row under the player. */
+/* Clip or transcribe, the bar at narrow widths: the heading and its buttons share one row. */
 .video-viewer-context .video-viewer-create {
   grid-template-columns: auto 1fr;
   align-items: center;
-  margin: var(--cms-space-3) 0 0;
   padding: var(--cms-space-2) var(--cms-space-3);
 }
 .video-viewer-context .video-viewer-production {
   padding-inline: var(--cms-space-4);
+}
+.video-viewer-production.ui-action-group[data-layout] > .ui-action-group-actions {
+  justify-items: stretch;
+}
+.video-viewer-production .video-production-sections {
+  gap: var(--cms-space-3);
+}
+.video-viewer-production .video-production-sections details {
+  padding-block-start: 0;
+}
+.video-viewer-context .video-original-status {
+  margin: var(--cms-space-4);
 }
 .video-viewer-production .video-production-actions {
   margin-block: 0 var(--cms-space-2);
@@ -509,31 +512,44 @@
   display: block;
   min-width: 0;
 }
+/* A slim bar with a grip. The area that takes the pointer is wider than the bar. */
 .video-viewer-resize {
   position: relative;
   z-index: 2;
-  width: 44px;
+  width: 100%;
   border: 0;
+  border-inline-end: var(--cms-border-width) solid var(--cms-line);
   outline: 0;
-  background: transparent;
+  background: var(--cms-surface-chrome);
   cursor: col-resize;
   touch-action: none;
 }
 .video-viewer-resize::before {
   content: "";
   position: absolute;
+  inset: calc(50% - 1.25rem) calc(50% - 2px);
+  border-radius: 2px;
+  background: var(--cms-line-strong);
+}
+/* Past the bar on the transcript side only, so the scrollbar of the left column stays usable. */
+.video-viewer-resize::after {
+  content: "";
+  position: absolute;
   inset-block: 0;
-  inset-inline-start: 0;
-  width: 2px;
-  background: transparent;
+  inset-inline: 0 -12px;
+}
+@media (any-pointer: coarse), (hover: none) {
+  .video-viewer-resize::after {
+    inset-inline: -16px;
+  }
 }
 .video-viewer-resize:hover::before,
 .video-viewer-resize:focus-visible::before {
   background: var(--cms-brand);
 }
-.video-viewer-resize:focus-visible::before {
-  width: 4px;
-  box-shadow: 0 0 0 2px var(--cms-surface);
+.video-viewer-resize:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: -2px;
 }
 .video-viewer-transcript {
   display: block;
@@ -627,7 +643,7 @@ section.video-transcript-settings > h3 {
    dragging the separator or choosing Wide column still wins over this default. */
 @media (min-width: 62rem) and (max-width: 1199px) {
   .video-viewer-workspace {
-    --video-viewer-context-width: calc(100% - 44px - 27.5rem);
+    --video-viewer-context-width: calc(100% - var(--video-viewer-divider) - 27.5rem);
   }
 }
 @media (max-width: 1100px) {

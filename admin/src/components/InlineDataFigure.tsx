@@ -83,7 +83,7 @@ export function InlineDataFigure({
     }
     const selected = selectedProjection.current;
     selectedProjection.current = null;
-    if (versionMode === "pinned" && selected?.datasetId === datasetId && selected.releaseId === releaseId) {
+    if (selected?.datasetId === datasetId && (versionMode === "latestApproved" || selected.releaseId === releaseId)) {
       setProjection(selected);
       setLoading(false);
       return;
@@ -146,14 +146,22 @@ export function InlineDataFigure({
   }, [onResolvedLabel, resolvedLabel]);
 
   function select(next: DatasetPublicProjection) {
-    selectedProjection.current =
-      datasetId !== next.datasetId || versionMode !== "pinned" || releaseId !== next.releaseId ? next : null;
+    // A new figure follows the latest approved release. A figure that has a dataset keeps its choice.
+    const version: DataFigureData["version"] =
+      datasetId && versionMode === "pinned"
+        ? { mode: "pinned", releaseId: next.releaseId }
+        : { mode: "latestApproved" };
+    const reloads =
+      datasetId !== next.datasetId ||
+      versionMode !== version.mode ||
+      (version.mode === "pinned" && releaseId !== version.releaseId);
+    selectedProjection.current = reloads ? next : null;
     setProjection(next);
     setError("");
     onChange(
       {
         datasetId: next.datasetId,
-        version: { mode: "pinned", releaseId: next.releaseId },
+        version,
         display: data?.display ?? "expanded",
       },
       true,

@@ -26,7 +26,7 @@ interpret.
 | Boardwalk does not open | Confirm the address, internet connection, and organizational access prompt. | Retry in a current browser; report the browser message and time if the access screen does not appear. |
 | Wrong account is shown | Check the account menu and active Google identity. | Sign out fully, then sign in with the approved work account. |
 | Access is pending | Confirm email verification and the request identity. | Wait for administrator review or contact the established CMS support channel. |
-| Expected destination is missing | Confirm role, area grant, collapsed or customized navigation, and recent role changes. | Sign out and back in after a known change; report the expected destination and role. |
+| Expected destination is missing | Confirm your access level, collapsed or customized navigation, and recent access changes. | Sign out and back in after a known change; report the expected destination and access level. |
 | Preparing your workspace does not finish | Record the active checklist phase and slow message. | Keep waiting while Boardwalk reports the current phase. Refresh only after work in other Boardwalk tabs is safe. |
 | Record is blank | Wait for loading to finish; confirm the record path and permission. | Do not recreate the record. Report the address, role, and exact empty or error state. |
 | Save is disabled | Check whether anything changed, whether required fields pass validation, and whether the record is read-only. | Correct validation or confirm the lifecycle and role; do not make a meaningless edit. |
@@ -156,7 +156,7 @@ an unrelated field.
 
 ### Permission failure
 
-Confirm the role, area grant, record assignment, and lifecycle. Report the
+Confirm the access level, record assignment, and lifecycle. Report the
 action you expected to perform and the permission message. Do not use another
 person's session.
 

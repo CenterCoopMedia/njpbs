@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "See why a new plugin's screens do not open yet",
+  "body": "A plugin's page now says when its first version cannot open its screens, and what has to happen first. On a phone, Recent activity shows the newest entry and a button for the rest.",
+  "prs": []
+}
