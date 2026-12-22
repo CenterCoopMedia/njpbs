@@ -91,6 +91,8 @@ type CollectionListState =
       cursors: Record<MediaCollectionListScope, string | null>;
       /** The shared list has its own error, so it never hides the account's own collections. */
       sharedError: string;
+      /** The first pages are being read again. Their answer replaces the cursors, so Load more waits. */
+      refreshing?: boolean;
     };
 
 type CollectionStatusAction = "archive" | "restore" | "delete";
@@ -131,6 +133,21 @@ function joinItemPages(page: MediaCollectionItemPage, next: MediaCollectionItemP
 function withHeldDetails(page: MediaCollectionItemPage, held: MediaCollectionSummary): MediaCollectionItemPage {
   const { version, name, description, color } = held;
   return { ...page, collection: { ...page.collection, version, name, description, color } };
+}
+
+/** Applies a membership change to the counts that the account can read. */
+function withMembershipChange(
+  collection: MediaCollectionSummary,
+  membershipVersion: number,
+  change: number,
+): MediaCollectionSummary {
+  const { itemCount, deletion } = collection;
+  return {
+    ...collection,
+    membershipVersion,
+    ...(itemCount === undefined ? {} : { itemCount: Math.max(0, itemCount + change) }),
+    ...(deletion ? { deletion: { itemCount: Math.max(0, deletion.itemCount + change) } } : {}),
+  };
 }
 
 /** Puts items that uploads added in front of the loaded pages, which keep their place. */
@@ -493,7 +510,9 @@ export function MediaCollectionsLibrary({
     setListLoadingScope("");
     const refreshes = keepsList.current;
     keepsList.current = false;
-    setListState((previous) => (refreshes && previous.status === "ready" ? previous : { status: "loading" }));
+    setListState((previous) =>
+      refreshes && previous.status === "ready" ? { ...previous, refreshing: true } : { status: "loading" },
+    );
     const pinnedIds = currentPinIds.current;
     void Promise.all(
       MEDIA_COLLECTION_LIST_SCOPES.map(async (scope) => {
@@ -1215,14 +1234,11 @@ export function MediaCollectionsLibrary({
               ...previous,
               page: {
                 ...previous.page,
-                collection: {
-                  ...previous.page.collection,
-                  membershipVersion: result.membershipVersion,
-                  itemCount:
-                    previous.page.collection.itemCount === undefined || !result.changed
-                      ? previous.page.collection.itemCount
-                      : Math.max(0, previous.page.collection.itemCount - refs.length),
-                },
+                collection: withMembershipChange(
+                  previous.page.collection,
+                  result.membershipVersion,
+                  result.changed ? -refs.length : 0,
+                ),
                 items: previous.page.items.filter((candidate) => !keys.has(mediaCollectionRefKey(candidate.ref))),
                 subclips: previous.page.subclips?.filter(
                   (candidate) => !keys.has(mediaCollectionRefKey(candidate.ref)),
@@ -1339,14 +1355,11 @@ export function MediaCollectionsLibrary({
                         ...previous,
                         page: {
                           ...previous.page,
-                          collection: {
-                            ...previous.page.collection,
-                            membershipVersion: reversed.membershipVersion,
-                            itemCount:
-                              previous.page.collection.itemCount === undefined
-                                ? undefined
-                                : previous.page.collection.itemCount + owner.refs.length,
-                          },
+                          collection: withMembershipChange(
+                            previous.page.collection,
+                            reversed.membershipVersion,
+                            owner.refs.length,
+                          ),
                           items: [...restored, ...addedLater],
                         },
                       };
@@ -1433,8 +1446,9 @@ export function MediaCollectionsLibrary({
     void listMediaCollectionItemsFromSession(collectionId, undefined, current, false, pages);
   }
 
+  const listPagingWaits = Boolean(listLoadingScope) || (listState.status === "ready" && Boolean(listState.refreshing));
   async function loadMoreCollections(scope: MediaCollectionListScope) {
-    if (listState.status !== "ready" || listLoadingScope) return;
+    if (listState.status !== "ready" || listState.refreshing || listLoadingScope) return;
     const cursor = listState.cursors[scope];
     if (!cursor && scope !== "shared") return;
     const current = generation.current;
@@ -1460,7 +1474,7 @@ export function MediaCollectionsLibrary({
         previous.status !== "ready"
           ? previous
           : {
-              status: "ready",
+              ...previous,
               records: [...previous.records, ...result.collections],
               cursors: { ...previous.cursors, [scope]: result.nextCursor },
               sharedError: result.sharedError,
@@ -2199,7 +2213,7 @@ export function MediaCollectionsLibrary({
       {listState.status === "ready" && listState.sharedError ? (
         <InlineMessage tone="error" title="Collections shared with you were not loaded">
           <span>{listState.sharedError}</span>
-          <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("shared")}>
+          <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("shared")}>
             {listLoadingScope === "shared" ? "Loading" : "Try again"}
           </Button>
         </InlineMessage>
@@ -2244,19 +2258,19 @@ export function MediaCollectionsLibrary({
           {listState.status === "ready" && Object.values(listState.cursors).some(Boolean) ? (
             <div className="button-row">
               {listState.cursors.private && (!scopeFilter || scopeFilter === "private") ? (
-                <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("private")}>
+                <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("private")}>
                   {listLoadingScope === "private" ? "Loading private collections" : "Load more private collections"}
                 </Button>
               ) : null}
               {listState.cursors.shared && !listState.sharedError && (!scopeFilter || scopeFilter === "shared") ? (
-                <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("shared")}>
+                <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("shared")}>
                   {listLoadingScope === "shared"
                     ? "Loading collections shared with me"
                     : "Load more collections shared with me"}
                 </Button>
               ) : null}
               {listState.cursors.all_staff && (!scopeFilter || scopeFilter === "all_staff") ? (
-                <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("all_staff")}>
+                <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("all_staff")}>
                   {listLoadingScope === "all_staff"
                     ? "Loading all-staff collections"
                     : "Load more all-staff collections"}
