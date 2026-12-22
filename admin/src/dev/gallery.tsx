@@ -2668,12 +2668,14 @@ function LoadingUsersGallery() {
   );
 }
 
+/** A delayed list renders the browse page the route opens, whose heading takes the create control. */
 function ContentLibraryGallery({ delayed = false, posts = false }: { delayed?: boolean; posts?: boolean }) {
   const load = async (query: Parameters<typeof selectLibraryRecords>[1]) =>
     selectLibraryRecords(LIBRARY_RECORDS, query, superAdmin.id);
+  const Workspace = delayed ? ContentBrowseWorkspace : EditorWorkspace;
   return (
     <MemoryRouter initialEntries={[posts ? "/content/post" : "/content/library"]}>
-      <EditorWorkspace
+      <Workspace
         principal={superAdmin}
         surface={posts ? { kind: "record-list", record: "post" } : { kind: "library" }}
         canArchiveLibrary

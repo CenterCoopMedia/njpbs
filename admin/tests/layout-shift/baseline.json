@@ -27,7 +27,7 @@
   "loading-newsroom-home": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-posts": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-record-list": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
-  "loading-content-library": {"390":{"load":0,"click":0.07},"1280":{"load":0,"click":0.03}},
+  "loading-content-library": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0.03}},
   "loading-users": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-admin-settings": {"390":{"load":0,"click":null},"1280":{"load":0,"click":null}},
   "loading-site-navigation": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
