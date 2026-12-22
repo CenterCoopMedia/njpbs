@@ -812,6 +812,12 @@ describe("the dataset window over a plugin", () => {
     await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
     expect(screen.getByLabelText("Boardwalk dataset")).toHaveValue("outages");
     expect(screen.getByRole("heading", { name: "Data Hub" })).toHaveFocus();
+    // The connected dataset chosen after another one leaves no change to confirm.
+    fireEvent.click(screen.getByRole("link", { name: /^Open datasets for / }));
+    const again = await screen.findByRole("dialog", { name: "Datasets" });
+    fireEvent.click(within((await within(again).findByText("Utility rates")).closest("li")!).getByRole("button", { name: "Choose" }));
+    await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
+    expect(screen.getByLabelText("Boardwalk dataset")).toHaveValue("");
   });
 
   it("saves an example and closes when a person saves to leave", async () => {

@@ -1560,9 +1560,10 @@ function ConnectionRow({
   }
   const canConnect = canAct && status.plugin.enabled && !removed;
   function choose(id: string) {
-    if (id === connection?.config?.datasetId) return;
-    setDatasetId(id);
-    if (connection) setChanging(true);
+    // The connected dataset needs no change, so choosing it clears an earlier choice that was not confirmed.
+    const connected = id === connection?.config?.datasetId;
+    setDatasetId(connected ? "" : id);
+    if (connection && !connected) setChanging(true);
   }
   const figureDatasetId = dataFigure && connection?.lastGoodAt ? connection.config?.datasetId : undefined;
   return (
