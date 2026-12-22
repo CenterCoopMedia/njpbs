@@ -44,6 +44,7 @@ const {
   storedCollection,
   storedCollectionItem,
   timestampIso,
+  timestampParts,
 } = require("./lib/media-collections");
 const { listNamedStaff, readStaffAccounts } = require("./lib/staff-directory");
 const {
@@ -356,27 +357,94 @@ async function presentCollections({ firestore, actor, records, registryFn, autho
   }));
 }
 
+// A stored grant is exactly these two fields, so an account's grant equals one of these values.
+function whereGranted(query, uid) {
+  return query.where(
+    "sharing",
+    "array-contains-any",
+    COLLECTION_PERMISSIONS.map((permission) => ({ uid, permission })),
+  );
+}
+
+// Firestore accepts at most 30 values for one "in" filter.
+function queriesInside(firestore, parentIds) {
+  const queries = [];
+  for (let index = 0; index < parentIds.length; index += 30) {
+    queries.push(
+      firestore.collection(COLLECTIONS_COLLECTION).where("parentId", "in", parentIds.slice(index, index + 30)),
+    );
+  }
+  return queries;
+}
+
+/** Every collection that a colleague's grant opens: the shared ones, and all levels inside them. */
+async function readReachableCollections(firestore, uid) {
+  const found = new Map();
+  let { docs } = await whereGranted(firestore.collection(COLLECTIONS_COLLECTION), uid).get();
+  while (docs.length > 0) {
+    const added = docs.filter((document) => !found.has(document.id));
+    for (const document of added) found.set(document.id, document);
+    const pages = await Promise.all(
+      queriesInside(
+        firestore,
+        added.map((document) => document.id),
+      ).map((query) => query.get()),
+    );
+    docs = pages.flatMap((page) => page.docs);
+  }
+  return [...found.values()];
+}
+
+/** Newest first, with the id for a tie, as the queries order it. */
+function comparePlaces(left, right) {
+  return (
+    right.seconds - left.seconds ||
+    right.nanoseconds - left.nanoseconds ||
+    (left.id < right.id ? 1 : left.id > right.id ? -1 : 0)
+  );
+}
+
+// No query can match access from a collection above, so this reads the whole reach and pages it here.
+async function readReachablePage(firestore, actor, request) {
+  const place = (document) => ({ ...timestampParts(document, "updatedAt"), id: document.id });
+  const listed = (await readReachableCollections(firestore, actor.uid))
+    .filter((document) => storedCollectionOrThrow(document).lifecycle === request.lifecycle)
+    .map((document) => ({ document, place: place(document) }))
+    .filter((entry) => !request.cursor || comparePlaces(request.cursor, entry.place) < 0)
+    .sort((left, right) => comparePlaces(left.place, right.place))
+    .map((entry) => entry.document);
+  return collectionPage(actor, request, listed);
+}
+
+function collectionPage(actor, request, found) {
+  const { scope, lifecycle, parentId, limit } = request;
+  const documents = found.slice(0, limit);
+  const binding = { uid: actor.uid, scope, lifecycle, ...(parentId === undefined ? {} : { parentId }) };
+  return {
+    documents,
+    nextCursor:
+      found.length > limit ? encodeCursor({ ...binding, kind: "collections" }, documents.at(-1), "updatedAt") : null,
+  };
+}
+
 async function readCollectionPage(firestore, actor, request, documentIdField, timestampFn) {
   const { parentId } = request;
+  if (request.scope === "shared" && parentId === undefined) return readReachablePage(firestore, actor, request);
   let query = firestore.collection(COLLECTIONS_COLLECTION).where("lifecycle", "==", request.lifecycle);
   if (parentId) {
     // The caller checked the parent, which fixes the scope and owner of everything inside it.
     query = query.where("parentId", "==", parentId);
   } else if (request.scope === "shared") {
-    // A stored grant is exactly these two fields, so an account's grant equals one of these values.
-    query = query.where(
-      "sharing",
-      "array-contains-any",
-      COLLECTION_PERMISSIONS.map((permission) => ({ uid: actor.uid, permission })),
-    );
+    query = whereGranted(query, actor.uid);
   } else {
     query = query.where("scope", "==", request.scope);
     if (request.scope === "private") query = query.where("ownerUid", "==", actor.uid);
   }
   query = query.orderBy("updatedAt", "desc").orderBy(documentIdField, "desc");
   // A query cannot match the missing parentId of an older record, so the top level filters after the read.
-  const matches = (document) => parentId !== null || !storedCollectionOrThrow(document).parentId;
-  const batchSize = parentId === null ? MAX_COLLECTION_ITEM_SCAN : request.limit + 1;
+  const topLevel = parentId === null && request.scope !== "shared";
+  const matches = (document) => !topLevel || !storedCollectionOrThrow(document).parentId;
+  const batchSize = topLevel ? MAX_COLLECTION_ITEM_SCAN : request.limit + 1;
   const found = [];
   let next = request.cursor
     ? query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id)
@@ -386,24 +454,7 @@ async function readCollectionPage(firestore, actor, request, documentIdField, ti
     found.push(...docs.filter(matches));
     next = docs.length === batchSize ? query.startAfter(docs.at(-1)) : null;
   }
-  const documents = found.slice(0, request.limit);
-  return {
-    documents,
-    nextCursor:
-      found.length > request.limit
-        ? encodeCursor(
-            {
-              uid: actor.uid,
-              scope: request.scope,
-              lifecycle: request.lifecycle,
-              ...(parentId === undefined ? {} : { parentId }),
-              kind: "collections",
-            },
-            documents.at(-1),
-            "updatedAt",
-          )
-        : null,
-  };
+  return collectionPage(actor, request, found);
 }
 
 async function readPinnedCollections(firestore, actor, request, documents, read) {
@@ -673,17 +724,7 @@ function placementRejection(code, message) {
 async function subtreeFits(transaction, firestore, collectionId, levels) {
   let ids = [collectionId];
   for (let used = 1; used <= levels; used += 1) {
-    const queries = [];
-    // Firestore accepts at most 30 values for one "in" filter.
-    for (let index = 0; index < ids.length; index += 30) {
-      queries.push(
-        firestore
-          .collection(COLLECTIONS_COLLECTION)
-          .where("parentId", "in", ids.slice(index, index + 30))
-          .select(),
-      );
-    }
-    const pages = await Promise.all(queries.map((query) => transaction.get(query)));
+    const pages = await Promise.all(queriesInside(firestore, ids).map((query) => transaction.get(query.select())));
     ids = pages.flatMap((page) => page.docs.map((document) => document.id));
     if (ids.length === 0) return true;
   }
@@ -1448,7 +1489,10 @@ function createCmsMutateMediaCollectionHandler(deps = {}) {
         replayed: result.replayed,
         collection: presented,
         ...(presented.access === "manage_sharing"
-          ? { sharing: await presentSharing(runtime.firestore, collection) }
+          ? {
+              sharing: await presentSharing(runtime.firestore, collection),
+              inherited: await presentInherited(runtime.firestore, actor, collection),
+            }
           : {}),
       });
     } catch (error) {

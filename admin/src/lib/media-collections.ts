@@ -269,12 +269,8 @@ export function listMediaCollections(
     cursor?: string;
     limit?: number;
     pinnedIds?: string[];
-    /** Leave parentId out for every level, or send null for the top level. */
-  } & (
-    | { scope: MediaCollectionScope; parentId?: null }
-    | { scope: "shared"; parentId?: undefined }
-    | { scope?: undefined; parentId: string }
-  ),
+    /** Leave parentId out for every level. Null is the top level, or each collection that was shared directly. */
+  } & ({ scope: MediaCollectionListScope; parentId?: null } | { scope?: undefined; parentId: string }),
 ) {
   return postFunction<MediaCollectionPage>("cmsListMediaCollections", token, query);
 }
@@ -313,6 +309,7 @@ export function mutateMediaCollection(token: string | null, request: MediaCollec
     collection: MediaCollectionSummary;
     /** Present when the account can share the collection. */
     sharing?: MediaCollectionGrant[];
+    inherited?: MediaCollectionInheritedGrant[];
   }>("cmsMutateMediaCollection", token, request, {}, { appCheck: true });
 }
 

@@ -76,8 +76,13 @@ export function ShareCollectionDialog({
   }, []);
 
   /** The most access counts, so access from above can be more than the access given here. */
-  function savedMessage(uid: string, name: string, next: MediaCollectionPermission | null) {
-    const above = sharing?.inherited.find((grant) => grant.uid === uid);
+  function savedMessage(
+    uid: string,
+    name: string,
+    next: MediaCollectionPermission | null,
+    inherited: MediaCollectionSharing["inherited"],
+  ) {
+    const above = inherited.find((grant) => grant.uid === uid);
     const rank = (value?: MediaCollectionPermission | null) => PERMISSIONS.findIndex((item) => item.value === value);
     if (above && rank(above.permission) > rank(next)) {
       return `Saved. ${name} still ${PERMISSIONS[rank(above.permission)].result}, from ${above.from?.name ?? "a collection above this one"}.`;
@@ -110,8 +115,10 @@ export function ShareCollectionDialog({
       });
       if (!mounted.current) return;
       operation.current = undefined;
-      setSharing({ ...sharing, version: result.collection.version, sharing: result.sharing ?? [] });
-      setStatus(savedMessage(uid, name, next));
+      // Someone can change the access above while this window is open.
+      const { sharing: direct = [], inherited = [] } = result;
+      setSharing({ ...sharing, version: result.collection.version, sharing: direct, inherited });
+      setStatus(savedMessage(uid, name, next, inherited));
       // The next person starts at the least access, whatever the last one was given.
       if (person.uid === uid) {
         setPerson(NO_STAFF_CHOICE);

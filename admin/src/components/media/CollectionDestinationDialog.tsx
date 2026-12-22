@@ -89,7 +89,7 @@ export function CollectionDestinationDialog({
       const pages = await Promise.all(
         reads.map(async ({ scope = scopes[0], cursor }) => {
           const page = { lifecycle: "active" as const, cursor, limit: 30 };
-          const place = open ? { parentId: open.id } : scope === "shared" ? { scope } : { scope, parentId: null };
+          const place = open ? { parentId: open.id } : { scope, parentId: null };
           try {
             const result = await listMediaCollections(token, { ...page, ...place });
             return { scope, records: result.collections, cursor: result.nextCursor ?? undefined };

@@ -971,7 +971,9 @@ export function useGalleryMediaTransport(): () => Promise<string> {
             (collection) =>
               collection.lifecycle === request.lifecycle &&
               (request.scope === undefined || collectionListScope(collection) === request.scope) &&
-              (request.parentId === undefined || collection.parentId === request.parentId),
+              (request.parentId === undefined ||
+                (request.scope === "shared" && request.parentId === null) ||
+                collection.parentId === request.parentId),
           ),
           nextCursor: null,
           hasMore: false,
@@ -1020,6 +1022,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           replayed: false,
           collection: saved,
           sharing: grants,
+          inherited: collection.parentId ? GALLERY_INHERITED_GRANTS : [],
         });
       }
       if (endpoint === "cmsListMediaCollectionItems" && request.staff) {

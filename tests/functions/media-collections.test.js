@@ -1357,7 +1357,7 @@ describe("media collection service", () => {
 
   describe("collections shared with an account", () => {
     const reader = actor("staff-2");
-    const shared = { scope: "shared", lifecycle: "active" };
+    const shared = { scope: "shared", lifecycle: "active", parentId: null };
     const ids = (result) => {
       expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
       return result.body.collections.map(({ id }) => id);
@@ -1411,7 +1411,8 @@ describe("media collection service", () => {
       expect(ids(await list({ ...shared, limit: 2, cursor }, reader))).toEqual(granted.slice(2));
       expect((await list({ ...shared, cursor })).statusCode).toBe(400);
       expect((await list({ ...shared, scope: "private", cursor }, reader)).statusCode).toBe(400);
-      expect((await list({ ...shared, parentId: null }, reader)).statusCode).toBe(400);
+      expect((await list({ ...shared, parentId: undefined, cursor }, reader)).statusCode).toBe(400);
+      expect((await list({ ...shared, parentId: granted[0] }, reader)).statusCode).toBe(400);
     });
 
     it("gives the staff list and the named grants only to an account that can share", async () => {
@@ -1657,6 +1658,37 @@ describe("media collection service", () => {
         await share(top.id, "staff-2", null);
         expect(await levels(reader)).toEqual([404, 404, 404]);
         expect((await list(pins, reader)).body.pinnedCollections).toEqual([]);
+      });
+
+      it("lists every collection that a grant opens at any level, active or archived, in pages", async () => {
+        const top = await made("Top", undefined, mine);
+        const middle = await made("Middle", top.id, mine);
+        const leaf = await made("Leaf", middle.id, mine);
+        const archived = await made("Archived", middle.id, mine);
+        const alone = await made("Alone", undefined, mine);
+        await made("Not shared", undefined, mine);
+        expect((await change("archive", archived.id)).statusCode).toBe(200);
+        await share(top.id, "staff-2", "organize");
+        await share(leaf.id, "staff-2", "view");
+        await share(alone.id, "staff-2", "view");
+        const every = { scope: "shared", lifecycle: "active" };
+        const seen = [];
+        let cursor;
+        do {
+          const { body } = await list({ ...every, limit: 1, ...(cursor ? { cursor } : {}) }, reader);
+          expect(body.collections).toHaveLength(1);
+          seen.push([body.collections[0].id, body.collections[0].access]);
+          cursor = body.nextCursor;
+        } while (cursor);
+        expect(seen).toEqual([
+          [alone.id, "view"], [leaf.id, "organize"], [top.id, "organize"], [middle.id, "organize"],
+        ]);
+        const old = await list({ ...every, lifecycle: "archived" }, reader);
+        expect(old.body.collections.map(({ id }) => id)).toEqual([archived.id]);
+        expect((await list(every)).body.collections).toEqual([]);
+
+        const starts = await list({ ...every, parentId: null }, reader);
+        expect(starts.body.collections.map(({ id }) => id)).toEqual([alone.id, leaf.id, top.id]);
       });
 
       it("keeps each file's own access rules below a shared collection", async () => {

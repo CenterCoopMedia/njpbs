@@ -213,7 +213,7 @@ function parseParentId(value) {
   return value === null ? null : requiredDocumentId(value, "Parent collection id");
 }
 
-/** `scope: "shared"` lists each collection with a direct grant, whatever level it is at. Omit `parentId` for every collection, or send null for the top level. A parent id lists what is inside it and fixes the scope. */
+/** Omit `parentId` for every collection the account can open in the scope, or send null for the places to start: the top level, or with `scope: "shared"` each collection with a direct grant. A parent id lists what is inside it and fixes the scope. */
 function parseListCollectionsRequest(value, uid) {
   rejectUnknownFields(value, new Set(["scope", "lifecycle", "cursor", "limit", "pinnedIds", "parentId"]));
   const placement = value.parentId === undefined ? {} : { parentId: parseParentId(value.parentId) };
@@ -221,8 +221,8 @@ function parseListCollectionsRequest(value, uid) {
     placement.parentId && value.scope === undefined
       ? undefined
       : requiredChoice(value.scope, COLLECTION_LIST_SCOPES, "Collection scope");
-  if (scope === "shared" && value.parentId !== undefined) {
-    throw new MediaCollectionValidationError("Shared collections are listed without a parent collection");
+  if (scope === "shared" && placement.parentId) {
+    throw new MediaCollectionValidationError("Read inside a shared collection without a scope");
   }
   const lifecycle = requiredChoice(value.lifecycle, COLLECTION_LIFECYCLES, "Collection lifecycle");
   const pinnedIds = value.pinnedIds === undefined ? [] : value.pinnedIds;
@@ -238,7 +238,7 @@ function parseListCollectionsRequest(value, uid) {
     cursor:
       value.cursor === undefined
         ? null
-        : parseCursor(value.cursor, { uid, scope, lifecycle, ...placement, kind: "collections" }),
+        : parseCursor(value.cursor, { uid, scope, lifecycle, parentId: placement.parentId, kind: "collections" }),
   };
 }
 
@@ -528,4 +528,5 @@ module.exports = {
   storedCollection,
   storedCollectionItem,
   timestampIso,
+  timestampParts,
 };

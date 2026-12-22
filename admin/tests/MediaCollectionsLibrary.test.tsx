@@ -1066,7 +1066,7 @@ describe("uploads that finish while the collection is open", () => {
       await screen.findAllByRole("button", { name: /^Election package/ });
       // A shared collection can be at any level of its owner's tree, so that list has no level.
       expect(mocks.list.mock.calls.map(([, query]) => [query.scope, query.parentId]))
-        .toEqual(expect.arrayContaining([["private", null], ["shared", undefined], ["all_staff", null]]));
+        .toEqual(expect.arrayContaining([["private", null], ["shared", null], ["all_staff", null]]));
       mocks.list.mockClear();
       renderLibrary("/media/collections?show=archived");
       await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
@@ -1549,14 +1549,16 @@ describe("shared collections", () => {
 
   it("shows access from the collections above, and says when it stays after a removal", async () => {
     const above = { ...grant("staff-b", "Jordan Avery", "organize"), from: { id: "f".repeat(64), name: "Shore desk" } };
-    const { dialog } = await openShare(owned(1, true), [grant("staff-b", "Jordan Avery", "view")],
-      [above, { ...grant("staff-c", "Riley Chen", "view"), from: null }]);
+    const riley = { ...grant("staff-c", "Riley Chen", "view"), from: null };
+    const { dialog } = await openShare(owned(1, true), [grant("staff-b", "Jordan Avery", "view")], [riley]);
     const list = within(within(dialog).getByRole("heading", { name: "Access from collections above" }).parentElement!);
-    expect(list.getByText("Can organize, from Shore desk")).toBeVisible();
     expect(list.getByText("Can view, from a collection that you cannot open")).toBeVisible();
-    mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false, collection: owned(2), sharing: [] });
+    // Someone gave Jordan access above after this window opened, so the answer to the removal holds it.
+    mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false, collection: owned(2), sharing: [],
+      inherited: [above, riley] });
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove Jordan Avery" }));
     expect(await within(dialog).findByText("Saved. Jordan Avery still can view and organize, from Shore desk.")).toBeVisible();
+    expect(list.getByText("Can organize, from Shore desk")).toBeVisible();
   });
 
   it("repeats a failed change with the same request and reloads the list after a conflict", async () => {

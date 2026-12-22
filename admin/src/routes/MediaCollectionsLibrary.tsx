@@ -418,7 +418,13 @@ export function MediaCollectionsLibrary({
   const topLevelOnly = lifecycle === "active" ? { parentId: null } : {};
   async function readSharedCollections(cursor?: string) {
     try {
-      const result = await listMediaCollections(await getIdToken(), { scope: "shared", lifecycle, cursor, limit: 30 });
+      const result = await listMediaCollections(await getIdToken(), {
+        scope: "shared",
+        lifecycle,
+        ...topLevelOnly,
+        cursor,
+        limit: 30,
+      });
       return { ...result, sharedError: "" };
     } catch (error) {
       return {
