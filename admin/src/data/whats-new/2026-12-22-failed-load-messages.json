@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "A failed load keeps the page in place",
+  "body": "When the media library or Analytics cannot load, the message and its Try again or Retry button now appear where the content would be. The search, filters and reporting period stay where they are.",
+  "prs": []
+}

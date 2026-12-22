@@ -1625,15 +1625,6 @@ export function MediaLibrarySurface({
         />
       ) : null}
 
-      {loadError ? (
-        <InlineMessage tone="error" title="Media library could not be loaded">
-          <span>{loadError}</span>
-          <Button onClick={cursorRestartRequired ? restartList : () => setAttempt((value) => value + 1)}>
-            {cursorRestartRequired ? "Return to first page" : "Try again"}
-          </Button>
-        </InlineMessage>
-      ) : null}
-
       {favorites.loadError || favorites.saveError ? (
         <InlineMessage tone="error" title="Favorites need attention">
           <span>{favorites.loadError || favorites.saveError}</span>
@@ -1703,6 +1694,15 @@ export function MediaLibrarySurface({
                   selectAsset(asset.id);
                 }}
               />
+            ) : null}
+            {/* The message takes the place of the loading shape, so it moves nothing above it. */}
+            {loadError ? (
+              <InlineMessage tone="error" title="Media library could not be loaded">
+                <span>{loadError}</span>
+                <Button onClick={cursorRestartRequired ? restartList : () => setAttempt((value) => value + 1)}>
+                  {cursorRestartRequired ? "Return to first page" : "Try again"}
+                </Button>
+              </InlineMessage>
             ) : null}
             <MediaLibraryResults
               result={result}
