@@ -106,7 +106,7 @@ for (const id of ids) {
       page.on("requestfailed", () => touch(-1));
 
       const pageStatusFixture = await routeGalleryFixtures(page, id, { delay: DATA_DELAY_MS });
-      if (["video-library", "shell-video-library", "shell-media-sources-loading"].includes(id)) {
+      if (["video-library", "shell-video-library", "shell-media-sources-loading", "shell-recycle-bin"].includes(id)) {
         await routeVideoLibraryFixture(page, DATA_DELAY_MS);
       }
       if (id === "custom-shelves") {

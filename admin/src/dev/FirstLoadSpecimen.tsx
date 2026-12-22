@@ -5,13 +5,14 @@ import { HomeDrafts, MY_DRAFTS_QUERY } from "../components/HomeDrafts";
 import { Panel } from "../components/ui/Primitives";
 import type { QueueItem } from "../components/QueueList";
 import { QueueSurface } from "../components/QueueSurface";
+import { StoryCtaSettings } from "../components/StoryCtaSettings";
 import type { UsageFriction, UsageReport } from "../lib/boardwalk-usage";
 import { selectLibraryRecords } from "../lib/content-library";
 import type { CuezApi } from "../lib/cuez-transfers";
 import { BoardwalkUsageSurface } from "../routes/BoardwalkUsageRoute";
 import { createCuezFixtureApi } from "./cuez-fixtures";
 
-export type FirstLoadPage = "drafts" | "queue" | "storydesk" | "usage";
+export type FirstLoadPage = "drafts" | "queue" | "storydesk" | "usage" | "story-ctas";
 
 const both = <T,>(value: T) => ({ newsroom: value, product: value });
 const repeat = { items: 0, repeats: 0, repeatedItems: 0 };
@@ -50,22 +51,26 @@ const usage = (days: number): UsageReport => ({
 function QueueFirstLoad({ jobs, delayed }: { jobs: QueueItem[]; delayed: Delayed }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
-    void delayed(async () => 1)()
-      .then(setStep)
-      .then(delayed(async () => 2))
-      .then(setStep);
-    // The two waits run once, as the page's two reads do.
+    // The layout shift check watches for one delay, so the first read ends early and the second ends on it.
+    if (!new URLSearchParams(window.location.search).has("delay")) return;
+    const first = window.setTimeout(() => setStep((step) => Math.max(step, 1)), 300);
+    void delayed(async () => 2)().then(setStep);
+    return () => window.clearTimeout(first);
+    // The two reads run once, as the page's reads do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <QueueSurface
-      publishItems={step ? jobs : []}
-      publishLoading={step === 0}
-      publishError={null}
-      publishRecoveryLoading={step === 1}
-      publishRecoveryCount={0}
-      onPublishRefresh={() => {}}
-    />
+    // The page margin, so the badges have the width that they have in Boardwalk.
+    <div style={{ paddingInline: "var(--page-margin, 16px)" }}>
+      <QueueSurface
+        publishItems={step ? jobs : []}
+        publishLoading={step === 0}
+        publishError={null}
+        publishRecoveryLoading={step === 1}
+        publishRecoveryCount={step < 2 ? 0 : 420}
+        onPublishRefresh={() => {}}
+      />
+    </div>
   );
 }
 
@@ -124,6 +129,8 @@ function DraftsFirstLoad({ delayed }: { delayed: Delayed }) {
   );
 }
 
+const neverSaved = () => new Promise<never>(() => {});
+
 type Delayed = <A extends unknown[], T>(load: (...args: A) => Promise<T>) => (...args: A) => Promise<T>;
 
 export function FirstLoadSpecimen({
@@ -151,12 +158,17 @@ export function FirstLoadSpecimen({
     };
   });
   const [loadUsage] = useState(() => delayed(async (days: number) => usage(days)));
+  const [loadStoryCtas] = useState(() =>
+    delayed(async () => ({ success: true as const, found: false as const, id: "story-ctas", settings: null })),
+  );
   return (
     <MemoryRouter>
       {page === "drafts" ? (
         <DraftsFirstLoad delayed={delayed} />
       ) : page === "storydesk" ? (
         <CuezTransferWorkspace api={api} />
+      ) : page === "story-ctas" ? (
+        <StoryCtaSettings load={loadStoryCtas} save={neverSaved} publish={neverSaved} />
       ) : page === "usage" ? (
         <BoardwalkUsageSurface load={loadUsage} />
       ) : (

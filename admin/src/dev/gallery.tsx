@@ -49,7 +49,7 @@ import {
 import { MediaToolbarSpecimen } from "./MediaToolbarSpecimen";
 import { MediaTabsSpecimen } from "./MediaTabsSpecimen";
 import { MediaTabs } from "../components/media/MediaTabs";
-import { RecycleBin } from "../components/media/RecycleBin";
+import { RecycleBinToolbarShape } from "../components/media/RecycleBinToolbarShape";
 import { mediaTabs } from "../lib/media-tabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { setOpenUploadCollection } from "../lib/upload-dialog-store";
@@ -2073,12 +2073,14 @@ function BrowsingShellMedia({ tab }: { tab: string }) {
     tab === "videos" ? (
       <SourceMediaLibrary principal={editor} userId="gallery" source={source} getIdToken={getIdToken} />
     ) : tab === "recycle-bin" ? (
-      <RecycleBin
-        getIdToken={getIdToken}
-        categories={GALLERY_MEDIA_CATEGORIES}
-        canManageImages
-        videoSources={[source]}
-      />
+      <Suspense fallback={<RecycleBinToolbarShape types />}>
+        <LazyRecycleBin
+          getIdToken={getIdToken}
+          categories={GALLERY_MEDIA_CATEGORIES}
+          canManageImages
+          videoSources={[source]}
+        />
+      </Suspense>
     ) : tab === "favorites" ? (
       <MediaFavoritesLibrary
         principal={editor}
@@ -2169,6 +2171,11 @@ function browsingFamily(page: string | undefined, query: URLSearchParams) {
   const [, section, ...rest] = page.split("?")[0].split("/");
   return { family: PAGE_FAMILIES[section] ?? "directory", mediaTab: rest.join("/") };
 }
+
+// Its own file, as in the Media route, so the recycle bin specimens show the step before that file arrives.
+const LazyRecycleBin = lazyPage(async () => ({
+  default: (await import("../components/media/RecycleBin")).RecycleBin,
+}));
 
 const LazyNjDecidesBrandSpecimen = lazyPage(() =>
   import("../routes/AdminSettingsRoute").then((module) => ({
@@ -3686,6 +3693,12 @@ export const SHOTS: Shot[] = [
     render: () => renderFirstLoad("usage"),
   },
   {
+    id: "first-load-story-ctas",
+    title: "First load — Story CTAs",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderFirstLoad("story-ctas"),
+  },
+  {
     id: "first-load-program-editor",
     title: "First load — Program editor",
     note: FIRST_LOAD_NOTE,
@@ -3854,6 +3867,12 @@ export const SHOTS: Shot[] = [
     title: "Media library while its video sources load",
     note: "The whole media workspace in the shell. The toolbar's shape holds its row until the sources arrive, so nothing below moves. The visual spec answers the source and video lists.",
     render: () => <ShellSpecimen initialEntry="/media/videos/video-library" />,
+  },
+  {
+    id: "shell-recycle-bin",
+    title: "Recycle bin in the admin shell",
+    note: "The recycle bin's page file arrives after the shell. The toolbar's shape holds its rows until then, so nothing below moves. The gallery answers no media reads here.",
+    render: () => <ShellSpecimen initialEntry="/media/recycle-bin" />,
   },
   {
     id: "shell-plugins",

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "Three pages stay still while they load on a phone",
+  "body": "The recycle bin, Publish activity and Story CTAs no longer move down while they load on a phone. Publish activity now shows a short count, such as \"3 need recovery\".",
+  "prs": []
+}

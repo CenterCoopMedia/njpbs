@@ -9,36 +9,6 @@
   max-width: 100%;
 }
 
-.recycle-bin-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cms-space-3);
-  width: 100%;
-}
-
-.recycle-bin-toolbar .media-search-field {
-  margin-left: auto;
-}
-
-/* On phones the types share one full row by the width of their names, so the last one stays inside the page margin. */
-@media (max-width: 30rem) {
-  .recycle-bin-toolbar .ui-segmented {
-    grid-auto-columns: auto;
-    width: 100%;
-  }
-
-  .recycle-bin-toolbar .ui-segmented .ui-segmented-face {
-    padding-inline: var(--cms-space-1);
-  }
-
-  /* Search always takes the second row. The number of types changes while the video sources load. */
-  .recycle-bin-toolbar .media-search-field {
-    flex: 1 0 100%;
-    margin-left: 0;
-  }
-}
-
 .recycle-bin-result {
   display: flex;
   flex-wrap: wrap;

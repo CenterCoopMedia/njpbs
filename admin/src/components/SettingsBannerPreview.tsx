@@ -17,16 +17,19 @@ export function FittedSettingsPreview({
   mode,
   styles: previewStyles = "",
   title,
+  openingHeight = 0,
 }: {
   html: string;
   mode: keyof typeof layoutWidths;
   styles?: string;
   title: string;
+  /** The usual height at the layout width. It holds the space until the preview document can be measured. */
+  openingHeight?: number;
 }) {
   const layoutWidth = layoutWidths[mode];
   const viewport = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
+  const [height, setHeight] = useState(openingHeight);
   useLayoutEffect(() => {
     const element = viewport.current;
     if (!element) return;
