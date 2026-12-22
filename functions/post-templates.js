@@ -236,7 +236,7 @@ async function mutateTemplate(firestore, user, request) {
       !can(user.principal, "content.publish", after.sourceResource ?? {}) &&
       changesCustomHtml(before?.blocks, after.blocks)
     ) {
-      throw new TemplateError(403, "Only editors and admins can add or change custom HTML.");
+      throw new TemplateError(403, "Only Publishers, Admins and Owners can add or change custom HTML.");
     }
     if (request.action === "remove") {
       // Keep only a content-free tombstone and the request receipts. Asset files

@@ -44,7 +44,7 @@ export function UsersTab({ canManage }: { canManage: boolean }) {
       (snapshot) => {
         if (snapshot.docs.length > STAFF_LISTENER_LIMIT) {
           setLoading(false);
-          setLoadError("The staff directory exceeds its read limit. Contact a Site owner.");
+          setLoadError("The staff directory exceeds its read limit. Contact an Owner.");
           return;
         }
         const nextUsers = snapshot.docs

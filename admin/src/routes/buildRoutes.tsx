@@ -350,7 +350,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Staff access",
-                description: "Review staff roles and area grants.",
+                description: "Review staff access levels.",
               } satisfies RouteHandle,
             },
             {

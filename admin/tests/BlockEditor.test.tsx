@@ -297,7 +297,7 @@ describe("BlockEditor palette", () => {
     const palette = screen.getByRole("radiogroup", { name: "Content types at position 1" });
     expect(within(palette).queryByRole("radio", { name: "custom HTML" })).toBeNull();
     editBlock("Edit custom HTML 1");
-    expect(screen.getByText(/Only Editors, Managers and Site owners can change custom HTML/)).toBeInTheDocument();
+    expect(screen.getByText(/Only Publishers, Admins and Owners can change custom HTML/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /HTML/ })).toBeNull();
   });
 

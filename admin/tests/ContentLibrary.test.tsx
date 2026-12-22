@@ -873,9 +873,9 @@ describe("ContentLibrary", () => {
       /Some records may have changed/,
       "connection reset after response"],
     ["reports a structured server rejection without implying partial changes",
-      new HttpError(403, "Admin or Manager access required"),
+      new HttpError(403, "Admin access required"),
       "Move to Recycle bin was rejected",
-      "Request failed (403): Admin or Manager access required. No records were changed.",
+      "Request failed (403): Admin access required. No records were changed.",
       /Some records may have changed/],
   ])("%s", async (_name, failure, heading, shown, hidden) => {
     const loadRecords = vi.fn(async () => [records[0]!]);
