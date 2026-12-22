@@ -1525,6 +1525,22 @@ describe("shared collections", () => {
     await waitFor(() => expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 7 })));
   });
 
+  it("says so and clears the choice when a colleague shared with the same person first", async () => {
+    const open = within((await openShare()).dialog);
+    fireEvent.change(await open.findByLabelText("Staff member"), { target: { value: "Jordan Avery" } });
+    fireEvent.change(open.getByLabelText("Access"), { target: { value: "organize" } });
+    mocks.readSharing.mockResolvedValue({ success: true, version: 7, ownerName: "Sam Ortiz", staff,
+      sharing: [grant("staff-b", "Jordan Avery", "view")] });
+    mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Changed", { code: "media_collection_conflict" }));
+    fireEvent.click(open.getByRole("button", { name: "Share" }));
+    expect(await open.findByText("Someone else just shared this collection with Jordan Avery, who can view. Change it in the list.")).toBeVisible();
+    expect(open.getByLabelText("Access for Jordan Avery")).toHaveValue("view");
+    expect(open.getByLabelText("Staff member")).toHaveValue("");
+    expect(open.getByLabelText("Access")).toHaveValue("view");
+    expect(open.getByRole("button", { name: "Share" })).toBeDisabled();
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+  });
+
   it("lets a colleague who can share add viewers but not change who else can share", async () => {
     const { dialog } = await openShare(fromSam({ access: "manage_sharing", canEdit: true }), [
       grant("staff-a", "Casey Morgan", "manage_sharing"), grant("staff-c", null, "view", false),

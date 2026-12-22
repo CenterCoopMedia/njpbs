@@ -63,8 +63,10 @@ export function ShareCollectionDialog({
     try {
       const result = await readMediaCollectionSharing(await getIdToken(), collection.id);
       if (mounted.current) setSharing(result);
+      return result;
     } catch (error) {
       if (mounted.current) setLoadError(failureMessage(error, "The people with access could not be loaded."));
+      return null;
     }
   }
 
@@ -120,8 +122,17 @@ export function ShareCollectionDialog({
       if (!mounted.current) return;
       if (isCollectionConflict(error)) {
         operation.current = undefined;
-        setSaveError("This collection changed. The current list was reloaded; try the change again.");
-        await load();
+        const grant = (await load())?.sharing.find((entry) => entry.uid === uid);
+        if (!mounted.current) return;
+        if (person.uid === uid && grant) {
+          // A colleague gave this person access first, so the change is now made on the person's row.
+          setPerson(NO_STAFF_CHOICE);
+          setPermission("view");
+          const result = PERMISSIONS.find(({ value }) => value === grant.permission)?.result;
+          setSaveError(`Someone else just shared this collection with ${name}, who ${result}. Change it in the list.`);
+        } else {
+          setSaveError("This collection changed. The current list was reloaded; try the change again.");
+        }
       } else {
         setSaveError(failureMessage(error, "The change could not be saved. Try again."));
       }
@@ -135,9 +146,9 @@ export function ShareCollectionDialog({
 
   const shared = new Set(sharing?.sharing.map(({ uid }) => uid));
   const available = sharing?.staff.filter(({ uid }) => !shared.has(uid)) ?? [];
+  const chosen = available.find(({ uid }) => uid === person.uid);
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const chosen = available.find(({ uid }) => uid === person.uid);
     if (chosen) void save(chosen.uid, chosen.name, permission);
   }
 
@@ -233,7 +244,7 @@ export function ShareCollectionDialog({
               label="Share"
               pending={Boolean(saving) && saving === person.uid}
               pendingLabel="Sharing"
-              disabled={!person.uid || Boolean(saving)}
+              disabled={!chosen || Boolean(saving)}
             />
           </form>
           {saveError ? (
