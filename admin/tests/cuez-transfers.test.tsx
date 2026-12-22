@@ -82,6 +82,24 @@ describe("StoryDesk staff workflow", () => {
     expect(canUseCuez(none)).toBe(false);
     expect(eligibleNavDestinations(none).map(item => item.id)).not.toContain("cuez-storydesk");
   });
+  it("shows loading rows, and never the empty text, before the first items arrive", async () => {
+    const painted: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) painted.push(node.textContent ?? "");
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    mount();
+    await screen.findByRole("radio", { name: /Community reporting in New Jersey/ });
+    observer.disconnect();
+    expect(painted.some((text) => text.includes("Choose a Boardwalk item"))).toBe(true);
+    expect(painted.filter((text) => text.includes("No accessible items on this page."))).toEqual([]);
+  });
+  it("shows the empty text after a read without items", async () => {
+    const api = createCuezFixtureApi();
+    vi.spyOn(api, "resources").mockResolvedValue({ items: [], nextCursor: null });
+    mount(api);
+    expect(await screen.findByText("No accessible items on this page.")).toBeVisible();
+  });
   it("shows off state and makes no list or transfer requests until enabled", async () => {
     const api = createCuezFixtureApi("off");
     const resources = vi.spyOn(api, "resources"), send = vi.spyOn(api, "send"), status = vi.spyOn(api, "status");

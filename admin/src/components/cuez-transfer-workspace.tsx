@@ -152,6 +152,8 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [kind, setKind] = useState<CuezKind>("video");
   const [items, setItems] = useState<CuezChoice[]>([]);
+  // False until the first read of this list ends, so no frame shows the empty text before the read starts.
+  const [itemsRead, setItemsRead] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [choice, setChoice] = useState<CuezChoice | null>(null);
   const [jobs, setJobs] = useState<CuezChoice[]>([]);
@@ -233,6 +235,7 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
       } finally {
         if (requestId === resourceRequest.current) {
           resourcePending.current = false;
+          setItemsRead(true);
           setBusy(null);
         }
       }
@@ -243,6 +246,7 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
     if (enabled && view === "send") void loadResources();
     return () => {
       resourceRequest.current++;
+      setItemsRead(false);
       if (resourcePending.current) {
         resourcePending.current = false;
         setBusy(null);
@@ -516,7 +520,7 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
                       </li>
                     ))}
                   </ul>
-                ) : !busy ? (
+                ) : itemsRead && !busy ? (
                   <p className="cuez-empty">No accessible items on this page.</p>
                 ) : (
                   <ul className="cuez-choices" aria-hidden="true" data-skeleton="">
