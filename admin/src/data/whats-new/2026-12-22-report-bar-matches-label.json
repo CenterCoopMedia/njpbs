@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "The label and the bar on a report agree",
+  "body": "In Reports, a report marked \"Check and close\" or \"Fixed\" no longer has a bar that stops at an earlier step. The bar shows only when it matches the label.",
+  "prs": []
+}
