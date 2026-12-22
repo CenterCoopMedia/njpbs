@@ -158,6 +158,11 @@ function memoryStorage({ failFinal = false, failDeleteStaging = false } = {}) {
         metadata: object.metadata,
       };
     },
+    async get(key) {
+      const object = objects.get(key);
+      if (!object) throw new Error("Not found");
+      return object.body;
+    },
     async deleteStaging(key) {
       if (shouldFailDeleteStaging) throw new Error("R2 delete failed");
       objects.delete(key);
@@ -550,6 +555,64 @@ describe("cmsReplaceMediaBinary", () => {
     expect((await listed(actor(), { assetId: "asset-one", earlierFiles: false })).statusCode).toBe(400);
     await db.doc("media_assets/asset-one").update({ lifecycle: "tombstoned" });
     expect((await listed()).statusCode).toBe(403);
+  });
+
+  describe("putting an earlier file back into use", () => {
+    const back = (url, { version = 4, assetId = "asset-one", body = { assetId, earlierFileUrl: url } } = {}) => ({
+      method: "POST", ip: "127.0.0.1", body,
+      headers: { "content-type": "application/json", "if-match": formatMediaEtag(assetId, version) },
+    });
+    /** One asset whose second file, converted from a PNG original, is an earlier file. */
+    async function replacedTwice() {
+      await seedAsset();
+      const storage = memoryStorage();
+      const masterStorageFactory = () => ({ async putIfAbsent() {} });
+      const first = await invoke(handler({ storage, masterStorageFactory,
+        upload: { buffer: PNG, mimeType: "image/png", originalName: "studio-new.png", fields: { imageProcessing: "webp" } } }).run);
+      expect(first.statusCode).toBe(200);
+      const converted = (await db.doc("media_assets/asset-one").get()).data();
+      const other = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
+      expect((await invoke(handler({ storage, mintId: () => "second", upload: { buffer: other, mimeType: "image/png", originalName: "second.png" } }).run,
+        makeReq({ etag: formatMediaEtag("asset-one", 3) }))).statusCode).toBe(200);
+      return { storage, converted };
+    }
+
+    it("restores the file, its name and its original, and keeps the file it replaces", async () => {
+      const { storage, converted } = await replacedTwice();
+      expect(converted.master).toMatchObject({ retained: true, mimeType: "image/png" });
+      const { run } = handler({ storage, mintId: () => "third" });
+      const res = await invoke(run, back(converted.url));
+      expect(res.body).toMatchObject({ success: true, changed: true, asset: { url: converted.url, version: 5 } });
+      const record = (await db.doc("media_assets/asset-one").get()).data();
+      for (const field of ["contentHash", "storageKey", "originalName", "mimeType", "sizeBytes", "width", "height", "master"]) {
+        expect(record[field]).toEqual(converted[field]);
+      }
+      const queue = Object.fromEntries((await documents("mediaPurgeQueue")).map(({ id, state }) => [id, state]));
+      expect(queue[`version:asset-one:${converted.contentHash}`]).toBe("cancelled");
+      expect(Object.values(queue).filter((state) => state === "pending")).toHaveLength(2);
+
+      // The same request again, after a lost answer, changes nothing.
+      const again = await invoke(run, back(converted.url));
+      expect(again.body).toMatchObject({ success: true, changed: false, asset: { version: 5 } });
+    });
+
+    it("refuses other addresses, deleted files, stale versions, malformed requests and people without access", async () => {
+      const { storage, converted } = await replacedTwice();
+      const { run } = handler({ storage, mintId: () => "third" });
+      const writes = storage.writes.length;
+      expect((await invoke(run, back("https://media.njpbs.org/media/other.png"))).statusCode).toBe(409);
+      expect((await invoke(run, back(converted.url, { version: 3 }))).statusCode).toBe(412);
+      expect((await invoke(run, back(converted.url, { body: { assetId: "asset-one", earlierFileUrl: 4 } }))).statusCode).toBe(400);
+      expect((await invoke(run, back(converted.url, { body: { assetId: "asset-one", earlierFileUrl: converted.url, more: 1 } }))).statusCode).toBe(400);
+      const viewer = actor([{ role: "viewer", sections: ["news"], registeredMediaSections: ["news"] }]);
+      expect((await invoke(handler({ storage, principal: viewer }).run, back(converted.url))).statusCode).toBe(404);
+      storage.objects.get(converted.storageKey).body = PNG;
+      expect((await invoke(run, back(converted.url))).statusCode).toBe(503);
+      await db.doc(`mediaPurgeQueue/version:asset-one:${converted.contentHash}`).update({ state: "purged" });
+      expect((await invoke(run, back(converted.url))).statusCode).toBe(409);
+      expect(storage.writes).toHaveLength(writes);
+      expect((await db.doc("media_assets/asset-one").get()).data().version).toBe(4);
+    });
   });
 
   it("refuses a purging historical version before writing storage", async () => {

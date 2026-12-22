@@ -3,36 +3,11 @@ import { Link } from "react-router";
 import { hasCapability, type Principal } from "../../../../packages/content-core/src/rbac";
 import { canManageMediaMetadata } from "../../lib/access";
 import { cmsListMedia, cmsReplaceMediaBinary, HttpError, type MediaAssetSummary } from "../../lib/functions";
-import {
-  duplicateUploadAssetId,
-  HIDDEN_DUPLICATE_MESSAGE,
-  IMAGE_UPLOAD_MIME_TYPES,
-  validateMediaUploadFile,
-} from "../../lib/media-upload";
+import { replaceRefusalMessage } from "../../lib/media-replace-refusal";
+import { duplicateUploadAssetId, IMAGE_UPLOAD_MIME_TYPES, validateMediaUploadFile } from "../../lib/media-upload";
 import { mediaImagesPath, mediaRecycleBinPath } from "../../lib/routes";
 import { Button } from "../ui/Primitives";
 import "./MediaReplaceButton.css";
-
-function refusalMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : "The image could not be replaced.";
-  if (error instanceof HttpError && error.status === 409 && error.data?.duplicateAssetId === null) {
-    return HIDDEN_DUPLICATE_MESSAGE;
-  }
-  if (error instanceof HttpError && (error.status === 412 || error.status === 428)) {
-    return `${message} Refresh the asset before trying again.`;
-  }
-  if (
-    error instanceof HttpError &&
-    error.status === 409 &&
-    message === "This media asset cannot be replaced until coordinated media deployment is active."
-  ) {
-    return `${message} Republish the affected page without this image, or unpublish it, before replacing the file.`;
-  }
-  if (error instanceof HttpError && error.status === 503) {
-    return /try again later/i.test(message) ? message : `${message} Try again later.`;
-  }
-  return message;
-}
 
 export function MediaReplaceButton({
   asset,
@@ -116,7 +91,7 @@ export function MediaReplaceButton({
       );
     } catch (cause) {
       if (!mounted.current) return;
-      setError(refusalMessage(cause));
+      setError(replaceRefusalMessage(cause));
       const duplicateId = duplicateUploadAssetId(cause);
       if (duplicateId) {
         const existing = await getIdToken()

@@ -14,7 +14,7 @@ const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { can, hasCapability } = require("./lib/rbac");
 const { markMaskedRefusal } = require("./lib/permission-refusal");
-const { requestHeader } = require("./lib/http-json");
+const { JsonRequestError, requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 const {
   IMAGE_FUNCTION_MEMORY,
   MediaValidationError,
@@ -35,6 +35,7 @@ const {
 const { AUTHOR_PHOTO_CATEGORY, AUTHOR_PROFILE_COLLECTIONS } = require("./lib/author-profile-contract");
 const { createImagePurgeEntry } = require("./lib/media-bin");
 const { mediaReplacementRef } = require("./lib/media-replacement");
+const { findEarlierMediaFile } = require("./lib/earlier-media-files");
 const { ownerRef } = require("./lib/media-hash-owner");
 const { bumpMediaDiscoveryRevision, withMediaDiscovery } = require("./lib/media-discovery");
 const { MASTER_EXTENSIONS, masterObjectKey } = require("./lib/r2-media-masters");
@@ -66,6 +67,7 @@ const {
   validateUploadRequest,
 } = require("./media");
 
+const MAX_EARLIER_FILE_JSON_BYTES = 4 * 1024;
 const REPLACEMENT_FIELDS = new Set(["assetId", "imageProcessing"]);
 const NOT_FOUND_MESSAGE = "This media asset is not available.";
 const DEPLOYMENT_REQUIRED_MESSAGE = "This media asset cannot be replaced until coordinated media deployment is active.";
@@ -827,6 +829,52 @@ function validateReplacementUpload(upload) {
   return fields.assetId;
 }
 
+/** `{ assetId, earlierFileUrl }` puts an earlier file of the image back into use. Null for an upload. */
+function parseEarlierFileRequest(req) {
+  if (!/^application\/json\b/i.test(requestHeader(req, "content-type") ?? "")) return null;
+  validateBoundedJsonRequest(req, MAX_EARLIER_FILE_JSON_BYTES);
+  const body = req.body;
+  if (
+    !body ||
+    Object.keys(body).length !== 2 ||
+    !isMediaAssetId(body.assetId) ||
+    typeof body.earlierFileUrl !== "string"
+  ) {
+    throw new MediaReplacementRejection(400, "The earlier file request is invalid.");
+  }
+  return { assetId: body.assetId, url: body.earlierFileUrl };
+}
+
+/** Reads a stored earlier file as if staff had uploaded it again, with the original it was made from. */
+async function readEarlierUpload({ firestore, storage, asset, earlier }) {
+  const file = await firestore.runTransaction(
+    (transaction) =>
+      findEarlierMediaFile({ firestore, transaction, assetId: earlier.assetId, stored: asset, url: earlier.url }),
+    { readOnly: true },
+  );
+  if (!file) throw new MediaReplacementRejection(409, "This earlier file is no longer kept. Reload the image.");
+  const { receipt, key, hash } = file;
+  if (!receipt?.recordSeed?.originalName || !mediaType(receipt.mimeType)) {
+    throw new MediaReplacementRejection(
+      409,
+      "The record of this earlier file is incomplete. Open the file, save it, and choose Replace file.",
+    );
+  }
+  const buffer = await storage.get(key);
+  if (createHash("sha256").update(buffer).digest("hex") !== hash) {
+    throw new MediaRequestError("The earlier file does not match its record.", 503);
+  }
+  return {
+    upload: {
+      originalName: receipt.recordSeed.originalName,
+      mimeType: receipt.mimeType,
+      buffer,
+      fields: { assetId: earlier.assetId },
+    },
+    master: receipt.recordSeed.master ?? null,
+  };
+}
+
 function createCmsReplaceMediaBinaryHandler(deps = {}) {
   const {
     firestore = db,
@@ -873,9 +921,13 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         throw error;
       }
       const limit = typeof maxUploadBytes === "function" ? maxUploadBytes() : maxUploadBytes;
-      validateUploadRequest(req, limit);
-      let upload = await parseUploadFn(req, limit);
-      const assetId = validateReplacementUpload(upload);
+      const earlier = parseEarlierFileRequest(req);
+      let upload = null;
+      if (!earlier) {
+        validateUploadRequest(req, limit);
+        upload = await parseUploadFn(req, limit);
+      }
+      const assetId = earlier ? earlier.assetId : validateReplacementUpload(upload);
       const ifMatch = requestHeader(req, "if-match");
       if (ifMatch === undefined) {
         res.status(428).json({
@@ -890,10 +942,12 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         });
         return;
       }
-      if (upload.buffer.length > limit) {
-        throw new MediaRequestError(`The file exceeds the ${limit} byte upload limit`, 413);
+      if (upload) {
+        if (upload.buffer.length > limit) {
+          throw new MediaRequestError(`The file exceeds the ${limit} byte upload limit`, 413);
+        }
+        upload.originalName = normalizeOriginalName(upload.originalName);
       }
-      upload.originalName = normalizeOriginalName(upload.originalName);
       // Authorize the stored category before processing or retaining any original.
       const assetSnapshot = await firestore.collection("media_assets").doc(assetId).get();
       const asset = assetSnapshot.data();
@@ -903,6 +957,18 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
       if (!can(actor.principal, "media.manage")) {
         markMaskedRefusal();
         throw new MediaReplacementRejection(404, NOT_FOUND_MESSAGE);
+      }
+      let earlierMaster = null;
+      if (earlier) {
+        // The first answer may have been lost: the file is already in use.
+        if (earlier.url === asset.url) {
+          const current = mediaAssetSummary(assetId, asset);
+          res.set("ETag", current.etag);
+          res.status(200).json({ success: true, changed: false, asset: current });
+          return;
+        }
+        storage = await storageFactory();
+        ({ upload, master: earlierMaster } = await readEarlierUpload({ firestore, storage, asset, earlier }));
       }
       if (asset.kind !== "image" || mediaType(upload.mimeType)?.kind !== "image") {
         throw new MediaReplacementRejection(400, "Only an image can replace an image.");
@@ -929,7 +995,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
           }
         : null;
       const sourceUpload = upload;
-      const master = processed ? masterIntent(upload, sourceDimensions) : null;
+      const master = processed ? masterIntent(upload, sourceDimensions) : earlierMaster;
       upload = { ...upload, buffer: storedUpload.buffer, mimeType: storedUpload.mimeType };
       const contentHash = createHash("sha256").update(upload.buffer).digest("hex");
       const nowDate = now();
@@ -1121,6 +1187,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         error instanceof MediaReplacementRejection ||
         error instanceof MediaRequestError ||
         error instanceof MediaValidationError ||
+        error instanceof JsonRequestError ||
         error instanceof MediaLibraryValidationError;
       let responseError = error;
       if (!expected && context) {

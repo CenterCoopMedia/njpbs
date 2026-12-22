@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaInspector, type MediaInspectorProps } from "../src/components/media/MediaInspector";
-import type { MediaAssetSummary } from "../src/lib/functions";
+import { HttpError, type MediaAssetSummary } from "../src/lib/functions";
 
 const asset: MediaAssetSummary = {
   id: "image-one",
@@ -326,4 +326,44 @@ it("lists the earlier files of a replaced image and links to each", async () => 
   expect(rows[0]).toHaveTextContent("Kept until Jan 2, 2027");
   expect(within(rows[1]!).getByRole("link", { name: "Earlier file, opens in a new tab" })).toBeVisible();
   expect(earlierFiles).toHaveBeenCalledWith({ assetId: replaced.id, earlierFiles: true });
+});
+
+it("puts an earlier file back into use after a question, and lists the files again", async () => {
+  const file = (name: string) => ({ name, sizeBytes: 2048, url: `https://media.example.org/${name}`,
+    replacedAt: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z" });
+  let files = [file("old.jpg"), { ...file("older.jpg"), name: null }];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
+    JSON.stringify(String(url).endsWith("cmsListMediaUsage") ? { success: true, files } : {}),
+    { status: 200, headers: { "Content-Type": "application/json" } })));
+  const replaced = { ...commonProps.asset, url: "https://media.example.org/new.jpg", fileReplacedAt: "2026-12-03T15:00:00.000Z" };
+  const props = { ...commonProps, docked: true as const, getIdToken: async () => "staff-token" };
+  const onUseEarlierFile = vi.fn().mockRejectedValueOnce(new HttpError(412, "This media asset changed since you opened it."))
+    .mockImplementationOnce(async () => {
+      files = [file("new.jpg")];
+      view.rerender(<MediaInspector {...props} onUseEarlierFile={onUseEarlierFile}
+        asset={{ ...replaced, url: "https://media.example.org/old.jpg", etag: "next" }} />);
+    });
+  const view = render(<MediaInspector {...props} asset={replaced} onUseEarlierFile={onUseEarlierFile} />);
+  fireEvent.click(screen.getByRole("button", { name: "Earlier files" }));
+  const list = screen.getByRole("region", { name: "Earlier files of this image" });
+  const use = await within(list).findByRole("button", { name: "Use old.jpg again" });
+  // A file without a name on record can only be opened.
+  expect(within(list).getAllByRole("button")).toHaveLength(1);
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "A draft" } });
+  expect(use).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: replaced.name } });
+
+  fireEvent.click(use);
+  const dialog = screen.getByRole("dialog", { name: "Use this file again?" });
+  expect(onUseEarlierFile).not.toHaveBeenCalled();
+  const confirm = within(dialog).getByRole("button", { name: "Use this file" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(await within(dialog).findByRole("button", { name: "Reload image" })).toBeVisible();
+  expect(onUseEarlierFile).toHaveBeenCalledTimes(1);
+  fireEvent.click(confirm);
+  expect(await within(list).findByRole("button", { name: "Use new.jpg again" })).toBeEnabled();
+  expect(screen.queryByRole("dialog", { name: "Use this file again?" })).toBeNull();
+  expect(within(list).queryByRole("button", { name: "Use old.jpg again" })).toBeNull();
+  expect(list).toHaveFocus();
 });

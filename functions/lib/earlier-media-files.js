@@ -4,11 +4,11 @@ const { publicMediaUrl } = require("./media-contract");
 const { ownerRef } = require("./media-hash-owner");
 
 /**
- * The earlier files of a replaced image that are still stored, newest first. The purge queue knows
- * which files are left and how long each stays. A file in use again, or deleted, is not listed. Each
- * one takes a replacement by hand and stays 30 days, so the list is short and is read whole.
+ * The earlier files of a replaced image that are still stored, each with its owner receipt. The purge
+ * queue knows which files are left and how long each stays. A file in use again, or deleted, is not
+ * listed. Each one takes a replacement by hand and stays 30 days, so the list is short and is read whole.
  */
-async function readEarlierMediaFiles({ firestore, transaction, assetId, stored }) {
+async function storedEarlierFiles({ firestore, transaction, assetId, stored }) {
   const { url, storageKey } = stored;
   if (stored.kind !== "image" || !storageKey || !url?.endsWith(`/${storageKey}`)) return [];
   const origin = url.slice(0, -storageKey.length);
@@ -22,23 +22,34 @@ async function readEarlierMediaFiles({ firestore, transaction, assetId, stored }
     if (!hash || hash === stored.contentHash) return [];
     // The file itself is named by its hash. Its thumbnails have their own folder.
     const key = entry.objects.find((object) => object.store === "public" && object.key.includes(`/${hash}.`))?.key;
-    return key ? [{ hash, key, replacedAt: entry.queuedAt, keptUntil: entry.eligibleAt }] : [];
+    return key
+      ? [{ hash, key, url: publicMediaUrl(origin, key), replacedAt: entry.queuedAt, keptUntil: entry.eligibleAt }]
+      : [];
   });
   if (files.length === 0) return [];
   const receipts = await transaction.getAll(...files.map(({ hash }) => ownerRef(firestore, hash, assetId)));
-  return files
-    .map(({ key, replacedAt, keptUntil }, index) => {
-      const receipt = receipts[index].data();
-      const known = receipt?.assetId === assetId && receipt.finalKey === key;
-      return {
-        name: (known && receipt.recordSeed?.originalName) || null,
-        sizeBytes: (known && receipt.sizeBytes) || null,
-        url: publicMediaUrl(origin, key),
-        replacedAt,
-        keptUntil,
-      };
-    })
+  return files.map((file, index) => {
+    const receipt = receipts[index].data();
+    return { ...file, receipt: receipt?.assetId === assetId && receipt.finalKey === file.key ? receipt : null };
+  });
+}
+
+/** What staff see of each earlier file, newest first. */
+async function readEarlierMediaFiles(request) {
+  return (await storedEarlierFiles(request))
+    .map(({ receipt, url, replacedAt, keptUntil }) => ({
+      name: receipt?.recordSeed?.originalName || null,
+      sizeBytes: receipt?.sizeBytes || null,
+      url,
+      replacedAt,
+      keptUntil,
+    }))
     .sort((a, b) => b.replacedAt.localeCompare(a.replacedAt));
 }
 
-module.exports = { readEarlierMediaFiles };
+/** The earlier file at this address, or null when it is no longer kept. */
+async function findEarlierMediaFile({ url, ...request }) {
+  return (await storedEarlierFiles(request)).find((file) => file.url === url) ?? null;
+}
+
+module.exports = { findEarlierMediaFile, readEarlierMediaFiles };

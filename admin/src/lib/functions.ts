@@ -1837,6 +1837,16 @@ export function cmsReplaceMediaBinary(
   );
 }
 
+/** Puts an earlier file of an image back into use. The current file becomes an earlier file. */
+export function cmsUseEarlierMediaFile(idToken: string, asset: MediaAssetSummary, file: EarlierMediaFile) {
+  return postFunction<ReplaceMediaResponse>(
+    "cmsReplaceMediaBinary",
+    idToken,
+    { assetId: asset.id, earlierFileUrl: file.url },
+    { "If-Match": asset.etag },
+  );
+}
+
 async function postMediaFile<T>(
   endpoint: "cmsUploadMedia" | "cmsReplaceMediaBinary",
   idToken: string,
