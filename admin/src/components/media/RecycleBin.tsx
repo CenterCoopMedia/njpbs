@@ -718,8 +718,7 @@ export function RecycleBin({
       </h2>
       <WorkspaceBrowseToolbar media>
         <div className="recycle-bin-toolbar" role="toolbar" aria-label="Recycle bin tools">
-          {/* The types hold their row while the video sources load. */}
-          {filters.length > 2 || videoSources === null ? (
+          {filters.length > 2 ? (
             <SegmentedControl
               label="Show"
               value={filter}
