@@ -50,6 +50,43 @@ function setup() {
   return { ...view, changed, image, surface, pointer };
 }
 
+describe("space before the image loads", () => {
+  const show = (size?: { width: number | null; height: number | null }) => {
+    render(<FocalPointControl src="/photo.jpg" size={size} value={{ x: 0.5, y: 0.5 }} onChange={vi.fn()} />);
+    return screen.getByAltText("Original image for crop placement");
+  };
+
+  it("holds the image, preview and hint from the stored size, and takes no crop yet", () => {
+    const image = show({ width: 800, height: 400 });
+    expect(image).toHaveAttribute("width", "800");
+    expect(image).toHaveAttribute("height", "400");
+    expect(screen.getByAltText("Current crop preview")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Horizontal position: 50%");
+    for (const name of ["Move left", "Move right", "Reset to center"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(document.querySelector(".focal-point-window")).toBeNull();
+  });
+
+  it("uses the loaded size when the stored size is wrong", () => {
+    const image = show({ width: 800, height: 400 });
+    Object.defineProperties(image, { naturalWidth: { value: 400 }, naturalHeight: { value: 800 } });
+    fireEvent.load(image);
+    expect(image).toHaveAttribute("height", "800");
+    expect(screen.getByRole("status")).toHaveTextContent("Only vertical moves change this crop.");
+    expect(screen.getByRole("button", { name: "Move down" })).toBeEnabled();
+  });
+
+  it("drops the held space when the image fails", () => {
+    fireEvent.error(show({ width: 800, height: 400 }));
+    expect(screen.queryByAltText("Current crop preview")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("The image could not be loaded.");
+  });
+
+  it("offers no preview when no size is stored", () => {
+    show({ width: null, height: null });
+    expect(screen.queryByAltText("Current crop preview")).toBeNull();
+  });
+});
+
 describe("image crop interaction", () => {
   it("previews a drag and commits exactly once on release", () => {
     const { changed, pointer } = setup();

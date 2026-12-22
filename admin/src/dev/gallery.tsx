@@ -3247,7 +3247,12 @@ function GuideFocalPoint() {
   return (
     <section style={{ maxWidth: "60rem", margin: "2rem auto", padding: "1.5rem" }}>
       <h2>Choose the crop</h2>
-      <FocalPointControl src={guideLandscape} value={position} onChange={setPosition} />
+      <FocalPointControl
+        src={guideLandscape}
+        size={{ width: 640, height: 360 }}
+        value={position}
+        onChange={setPosition}
+      />
     </section>
   );
 }
