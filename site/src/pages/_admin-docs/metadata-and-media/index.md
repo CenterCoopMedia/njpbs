@@ -5,10 +5,8 @@ description: "Maintain search and social metadata, choose reusable assets, and w
 
 ## Area, Category and Origin
 
-**Area** groups content for staff: Watch, Support, Station or Compliance. Accounts
-with an access level use that level's site-wide capabilities. An account that
-still uses area grants can have access limited to its named areas. Area does not
-change public navigation or topics.
+**Area** groups content for staff: Watch, Support, Station or Compliance. An
+access level applies to every Area. Area does not change public navigation or topics.
 For a new Post, choose Area beside the title and summary. If only one area is
 available, it is selected for a new Post. A saved record keeps its assigned area;
 an unassigned Post draft can choose its first area before publication.

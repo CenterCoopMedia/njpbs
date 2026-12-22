@@ -80,8 +80,8 @@ description: "Assess story reach, reader attention, referrals, and website deliv
 <p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
 </details>
 
-Open **Analytics** in the navigation rail. This workspace is for Managers and super
-Managers. Use Overview, Content performance, Audience, Newsletters, and Website
+Open **Analytics** in the navigation rail. This workspace is for Admins and
+Owners. Use Overview, Content performance, Audience, Newsletters, and Website
 delivery to follow one report without another provider request. Choose 7, 30, or
 90 complete days. Each source shows its actual dates and time zone. **Refresh**
 checks the report again; the server can reuse a recent report for ten minutes.
