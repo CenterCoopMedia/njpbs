@@ -209,16 +209,6 @@ function UploadTrayRowView({
               onClick={() => run(row.onClear!)}
             />
           ) : null}
-          {row.onRecycle ? (
-            <Button
-              aria-label={`Move ${row.name} to the recycle bin`}
-              disabled={row.recycleDisabled}
-              variant="ghost"
-              onClick={() => run(row.onRecycle!)}
-            >
-              Move to the recycle bin
-            </Button>
-          ) : null}
         </div>
       ) : null}
     </li>
