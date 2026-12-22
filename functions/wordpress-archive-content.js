@@ -469,7 +469,9 @@ function convertWordPressStory({
     if (tag === "iframe") return embed(node, attr(node, "src"));
     if (tag === "audio" || tag === "video" || tag === "source") {
       flag("unsupported_media", location);
-      const sources = [node, ...children(node)].map((item) => resolveHref(attr(item, "src")));
+      const sources = [node, ...children(node).filter((child) => child.tagName === "source")].map((item) =>
+        resolveHref(attr(item, "src")),
+      );
       const file = sources.find((href) => /^https?:/.test(href));
       return file && tag !== "source" ? [playerLink(file, tag === "audio" ? "Listen" : "Watch")] : [];
     }

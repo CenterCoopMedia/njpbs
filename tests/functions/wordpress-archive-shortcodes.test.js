@@ -110,6 +110,16 @@ it("shows a link in place of a player that publishing refuses", () => {
   expect(JSON.stringify(blocks[0])).toContain('"href":"https://player.example.org/episode/7"');
 });
 
+it("shows a link in place of an Infogram script", () => {
+  const { blocks, report } = convert(story("1", {
+    html: '<!-- wp:html --><div class="infogram-embed" data-id="ab-12" data-type="interactive" data-title="Towns"></div>' +
+      '<script>!function(e){var d="InfogramEmbeds";e("https://e.infogram.com/js/dist/embed-loader-min.js")}(document);</script><!-- /wp:html -->',
+  }));
+  expect(report.issues.map(issue => issue.code)).toEqual(["unreviewed_embed"]);
+  expect(JSON.stringify(blocks)).toContain('"text":"Towns (e.infogram.com)"');
+  expect(JSON.stringify(blocks)).toContain('"href":"https://e.infogram.com/ab-12?src=embed"');
+});
+
 it("keeps the text and the approved player around a frame that publishing refuses", () => {
   const { blocks } = convert(story("1", {
     html: '<!-- wp:html --><h3>Income by town</h3><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>' +
