@@ -15,6 +15,16 @@
   container-type: inline-size;
 }
 
+/* The lines of a comment stand closer, and the standard view has less space inside a card,
+   so that the standard space between cards does not push comments off the screen. */
+.media-comments-columns .layout-records {
+  --item-gap: 2px;
+}
+
+.app-shell:not([data-density="compact"], [data-density="loose"]) .media-comments-columns .layout-records {
+  --box-padding: var(--cms-space-3);
+}
+
 /* The check icon, not the invisible box of its button, meets the 16 px around it. The text gets the space. */
 .media-comments-columns .layout-record-actions {
   margin-inline: calc(-1 * var(--cms-space-3));

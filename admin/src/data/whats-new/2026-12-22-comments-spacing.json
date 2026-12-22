@@ -2,6 +2,6 @@
   "date": "2026-12-22",
   "kind": "improved",
   "title": "More space between media comments",
-  "body": "The Comments tab in the media library now has the same space between items as the other Boardwalk pages. It also follows the Compact, Comfortable or Loose choice in View options. Choose Compact to see more comments at once.",
+  "body": "The Comments tab in the media library now has the same space between comments as the other Boardwalk pages. It also follows the Compact, Comfortable or Loose choice in View options. Choose Compact to see more comments at once.",
   "prs": []
 }
