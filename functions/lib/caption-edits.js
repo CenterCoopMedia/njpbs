@@ -48,7 +48,7 @@ function parseCaptionEdits(captions, limit) {
  */
 function withCaptionEdits(segment, cues, patches, durationSeconds) {
   const edits = new Map(currentEdits(segment, cues).map((edit) => [edit.cue, edit]));
-  for (const { index: _index, cue: number, startMs, endMs, position, sound } of patches) {
+  for (const { cue: number, startMs, endMs, position, sound } of patches) {
     const cue = cues[number];
     if (!cue) throw new SourceMediaValidationError("Captions changed. Reload the transcript before saving", 409);
     if (Number.isFinite(durationSeconds) && endMs > Math.ceil(durationSeconds * 1000)) {
@@ -72,8 +72,9 @@ function withCaptionEdits(segment, cues, patches, durationSeconds) {
 }
 
 function replaceEdits(segment, edits) {
-  const { captionEdits: _captionEdits, ...rest } = segment;
-  return edits.length ? { ...rest, captionEdits: edits } : rest;
+  const next = { ...segment, captionEdits: edits };
+  if (!edits.length) delete next.captionEdits;
+  return next;
 }
 
 const currentEdits = (segment, cues) =>

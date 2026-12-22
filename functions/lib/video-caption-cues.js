@@ -138,10 +138,14 @@ function captionCues(segments, { draft = false } = {}) {
 function numberedCaptions(segments) {
   const captions = segments.flatMap((segment, index) => {
     const cues = passageCues(segment, false);
-    return editedCues(segment, cues).map(({ speaker: _speaker, ...shown }, cue) => ({
-      ...shown,
+    return editedCues(segment, cues).map((shown, cue) => ({
       index,
       cue,
+      text: shown.text,
+      startSeconds: shown.startSeconds,
+      endSeconds: shown.endSeconds,
+      ...(shown.position ? { position: shown.position } : {}),
+      ...(shown.sound ? { sound: true } : {}),
       transcriptStartSeconds: cues[cue].startSeconds,
       transcriptEndSeconds: cues[cue].endSeconds,
     }));

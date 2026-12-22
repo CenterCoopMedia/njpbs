@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Move a caption, change its time or mark a sound",
+  "body": "In a video's transcript, open the menu of a passage and choose Edit captions. You can change when a caption starts and ends, move it to the top, middle or bottom of the picture, and mark that it describes a sound. VTT, SCC and Timed Text files keep these changes. SRT files cannot hold a position, so that download names the moved caption and stops. A change ends the caption approval, so approve the captions again.",
+  "prs": []
+}

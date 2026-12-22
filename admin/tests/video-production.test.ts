@@ -61,6 +61,15 @@ it("reads saved speaker segments and paging from the server transcript envelope"
   expect(postFunction).toHaveBeenCalledWith("cmsGetVideoTranscript", "token", expect.any(Object), {}, { appCheck: "unless-automation" });
 });
 
+it("gives each passage its own captions from the server page", async () => {
+  const segment = (index: number) => ({ index, speaker: "spk_0", startSeconds: index, endSeconds: index + 1, text: "Words" });
+  const caption = (index: number, cue: number, number: number) => ({ index, cue, number, text: "Words", startSeconds: index, endSeconds: index + 1, transcriptStartSeconds: index, transcriptEndSeconds: index + 1 });
+  vi.mocked(postFunction).mockResolvedValue({ success: true, cached: true, transcript: { id: "saved", state: "ready",
+    segments: [segment(100), segment(101)], captions: [caption(101, 0, 7), caption(100, 0, 8), caption(101, 1, 9)], nextCursor: null } });
+  const response = await getVideoTranscript("token", { sourceId: "video-library", assetId: "asset" }, { languageCode: "en-US", maxSpeakers: 10 }, "next");
+  expect(response.segments?.map(({ captions }) => captions?.map(({ number }) => number))).toEqual([[8], [7, 9]]);
+});
+
 it("saves text and speaker corrections against the loaded revision without requesting transcription", async () => {
   vi.mocked(postFunction).mockClear();
   const transcript = { id: "saved", state: "ready", editRevision: 2, speakerNames: { spk_0: "Reporter" }, segments: [{ index: 0, speaker: "spk_0", startSeconds: 1, endSeconds: 2, text: "Correct words" }], nextCursor: null };
