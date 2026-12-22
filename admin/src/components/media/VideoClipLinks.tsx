@@ -7,7 +7,7 @@ import {
   type VideoClipLink,
   type VideoClipLinks,
 } from "../../lib/source-media";
-import { videoTime } from "../../lib/video-production";
+import { formatMediaDuration } from "../../lib/media-format";
 import { Icon } from "../ui/Icon";
 import { InspectorSection } from "../ui/Inspector";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -70,7 +70,7 @@ function VideoRow({
         </strong>
         {link.inMs !== undefined && link.outMs !== undefined ? (
           <span>
-            {videoTime(link.inMs / 1000)} to {videoTime(link.outMs / 1000)}
+            {formatMediaDuration(link.inMs / 1000)} to {formatMediaDuration(link.outMs / 1000)}
           </span>
         ) : null}
         {link.earlierFile ? <span>{earlierNote}</span> : null}

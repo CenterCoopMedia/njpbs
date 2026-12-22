@@ -31,6 +31,8 @@ it("lists a video's clips when the section opens, and marks a clip of an earlier
   const rows = await screen.findAllByRole("listitem");
   expect(within(rows[0]).getByRole("link", { name: "Opening" })).toHaveAttribute("href", expect.stringMatching(/\?asset=clip-1$/));
   expect(rows[0]).toHaveTextContent("Saved from an earlier file of this video");
+  expect(rows[0]).toHaveTextContent("0:01 to 0:06");
+  expect(rows[1]).toHaveTextContent("1:00 to 1:05");
   expect(rows[1]).not.toHaveTextContent("earlier file");
   expect(container.querySelectorAll("img")).toHaveLength(1);
 });
