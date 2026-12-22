@@ -9,7 +9,6 @@ import {
   MAX_MEDIA_UPLOAD_BATCH_FILES,
   duplicateUploadAssetId,
   normalizeMediaTags,
-  reusedUploadMessage,
   validateMediaUploadFile,
 } from "../../lib/media-upload";
 import {
@@ -17,6 +16,7 @@ import {
   SAVED_BEFORE_STOP_MESSAGE,
   sendKeptFile,
   uploadFailure,
+  uploadSavedMessage,
   type MediaUploader,
 } from "../../lib/library-upload";
 import { dropUploadFile, keepUploadFile, noteUploadFailure } from "../../lib/upload-file-store";
@@ -113,6 +113,8 @@ interface MediaUploadQueueItem {
   asset: MediaAssetSummary | null;
   /** The file was already in the library, and its existing asset was used. */
   reused: boolean;
+  /** The file was saved, but the server's answer did not arrive. */
+  answerLost?: boolean;
   savedBeforeStop?: SavedBeforeStop;
 }
 
@@ -409,12 +411,13 @@ export function useMediaUploadQueue({
       asset: item.asset,
       kind: libraryFileKind(item.file),
     }));
-    // The shell tray may outlive this form's receipt, so its row carries the reuse warning.
+    // The shell tray may outlive this form's receipt, so its row carries what the form says about a saved file.
     publishUploadQueue(
       owner,
       queue.map((row, index) => {
-        const asset = queued[index].reused ? row.asset : null;
-        return asset && !row.message ? { ...row, message: reusedUploadMessage(row.name, asset.name) } : row;
+        const { answerLost, asset, reused } = queued[index];
+        if (!asset || row.message) return row;
+        return { ...row, message: uploadSavedMessage(row.name, { answerLost, asset, reusedDuplicate: reused }) };
       }),
     );
     onQueueChange?.(queue);
@@ -817,6 +820,7 @@ export function useMediaUploadQueue({
               error: null,
               asset: response.asset,
               reused: response.reusedDuplicate === true,
+              answerLost: response.answerLost,
               savedBeforeStop,
             }
           : candidate,
@@ -825,11 +829,7 @@ export function useMediaUploadQueue({
       void dropUploadFile(item.file);
       updateUploadRow(owner, item.id, {
         status: "succeeded",
-        message: savedBeforeStop
-          ? SAVED_BEFORE_STOP_MESSAGE
-          : response.reusedDuplicate
-            ? reusedUploadMessage(item.file.name, response.asset.name)
-            : undefined,
+        message: savedBeforeStop ? SAVED_BEFORE_STOP_MESSAGE : uploadSavedMessage(item.file.name, response),
         asset: response.asset,
         savedBeforeStop,
       });

@@ -567,7 +567,7 @@ describe("cmsUpdateMediaMetadata", () => {
     }), res);
 
     expect(res.statusCode).toBe(409);
-    expect(res.body.error).toMatch(/still used by content/i);
+    expect(res.body.error).toMatch(/still used by content, which can be in the recycle bin/i);
     expect((await db.collection("media_assets").doc("asset-one").get()).data())
       .toMatchObject({ lifecycle: "active", version: 2 });
     expect(await docsIn("admin_logs")).toHaveLength(0);

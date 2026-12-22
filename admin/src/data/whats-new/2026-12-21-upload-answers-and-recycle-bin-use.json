@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "title": "Upload results and delete messages are correct",
+  "body": "When the server saves a file but its answer is lost, the Uploads list now says that the file is already saved. When a post or page in the recycle bin still uses a file that you want to delete, Boardwalk says so and links to it.",
+  "prs": []
+}

@@ -28,6 +28,11 @@
   margin: 0;
 }
 
+/* The sentence changes when the item is in use, so it has two lines from the first frame. */
+.delete-media-dialog-body > p:first-child {
+  min-block-size: 2lh;
+}
+
 .delete-media-dialog-posts {
   padding-inline-start: var(--space-5);
 }
