@@ -10,6 +10,7 @@ const { METADATA_BOUND_FIELDS, parseMetadataBounds } = require("./media-browse-m
  * @typedef {MediaMetadataBounds & {
  *   sourceId: string,
  *   tagsOnly?: true,
+ *   clipLinks?: true,
  *   pendingIds?: string[],
  *   assetId?: string,
  *   posters?: boolean,
@@ -313,6 +314,7 @@ function parseSourceMediaListRequest(value) {
       "sort",
       "posters",
       "tagsOnly",
+      "clipLinks",
       "metadataUpdateRequested",
       ...METADATA_BOUND_FIELDS,
     ]),
@@ -324,6 +326,12 @@ function parseSourceMediaListRequest(value) {
       throw new SourceMediaValidationError("Tags-only requests require a source id and no list options");
     }
     return { sourceId, tagsOnly: true };
+  }
+  if (Object.hasOwn(value, "clipLinks")) {
+    if (value.clipLinks !== true || Object.keys(value).length !== 3) {
+      throw new SourceMediaValidationError("Clip links require a source id, an asset id and no list options");
+    }
+    return { sourceId, assetId: requiredId(value.assetId, "Asset id"), clipLinks: true };
   }
   if (value.pendingIds !== undefined) {
     if (

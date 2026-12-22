@@ -1,0 +1,22 @@
+/* Starts at the height of one row, and scrolls after about three. */
+.video-clip-links {
+  --video-clip-row: calc(2 * (var(--box-padding) + var(--cms-border-width)) + 3rem);
+  display: grid;
+  align-content: start;
+  gap: var(--group-gap);
+  min-block-size: var(--video-clip-row);
+  max-block-size: calc(4 * var(--video-clip-row));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
+
+.video-clip-links:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: var(--cms-focus-ring-offset);
+}
+
+.video-clip-links > p {
+  margin: 0;
+}

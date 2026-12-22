@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "See the clips saved from a video, and the video a clip came from",
+  "body": "Open a video in the media library and choose Saved clips in its details. The list names up to 50 clips saved to the library from that video, each with its range. The details of a clip now show the original video. Both say when the original file was replaced after the clip was saved.",
+  "prs": []
+}

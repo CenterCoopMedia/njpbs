@@ -257,6 +257,37 @@ export function listSourceMedia(
   return postFunction<SourceMediaPage | SourceMediaStatusPage>("cmsListSourceMedia", token, query);
 }
 
+/** A video on the other side of a saved clip: its original, or a clip saved from it. */
+export interface VideoClipLink {
+  id: string;
+  name: string;
+  /** The clip's range in the original. Absent when the link was made without a range. */
+  inMs?: number;
+  outMs?: number;
+  /** The clip was saved before the original's file was replaced. */
+  earlierFile: boolean;
+}
+
+export interface VideoClipLinks {
+  success: true;
+  /** Null when the video has no original, or when the original has left the library. */
+  original: VideoClipLink | null;
+  clips: VideoClipLink[];
+  /** True when the video has more clips than the answer names. */
+  more: boolean;
+  posters: { assetId: string; url: string; expiresAt: string }[];
+}
+
+export function listVideoClipLinks(token: string, sourceId: string, assetId: string, signal: AbortSignal) {
+  return postFunction<VideoClipLinks>(
+    "cmsListSourceMedia",
+    token,
+    { sourceId, assetId, clipLinks: true },
+    {},
+    { signal },
+  );
+}
+
 export interface MediaSearchRecord {
   id: string;
   sourceId: string;
