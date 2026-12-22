@@ -596,6 +596,20 @@ describe("cmsReplaceMediaBinary", () => {
       expect(again.body).toMatchObject({ success: true, changed: false, asset: { version: 5 } });
     });
 
+    it("removes a staging copy that the first request left behind", async () => {
+      const { storage, converted } = await replacedTwice();
+      storage.setFailDeleteStaging(true);
+      const { run } = handler({ storage, mintId: () => "third" });
+      expect((await invoke(run, back(converted.url))).statusCode).toBe(200);
+      const owner = db.doc(`system/media/hashOwners/${converted.contentHash}`);
+      const { stagingKey, stagingCleanupPending } = (await owner.get()).data();
+      expect(stagingCleanupPending).toBe(true);
+      storage.setFailDeleteStaging(false);
+      expect((await invoke(run, back(converted.url))).body.changed).toBe(false);
+      expect(storage.objects.has(stagingKey)).toBe(false);
+      expect((await owner.get()).data().stagingCleanupPending).toBeUndefined();
+    });
+
     it("refuses a file that the purge deletes while it is being read", async () => {
       const { storage, converted } = await replacedTwice();
       const read = storage.get;

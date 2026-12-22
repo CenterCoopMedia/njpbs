@@ -158,8 +158,9 @@ export const ENDPOINTS = Object.freeze({
   cmsUpdateMediaMetadata: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
   cmsMediaMetadataBatch: { contentType: "json", maxBytes: 4 * MIB, rateClass: "metadata" },
   cmsCreateMediaDownload: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },
+  // A new file is multipart. The request that puts an earlier file back into use is JSON.
   cmsReplaceMediaBinary: {
-    contentType: "multipart",
+    contentType: "multipart-or-json",
     maxBytes: 25 * MIB + 128 * KIB,
     rateClass: "imageUpload",
   },

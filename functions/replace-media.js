@@ -904,6 +904,31 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
     log = logger,
   } = deps;
 
+  /** The file is already in use. A staging copy left by the request that put it there goes now. */
+  async function answerUnchanged(res, { assetId, contentHash, asset, cleanup }) {
+    if (cleanup) {
+      const claim = { assetId, contentHash, ...cleanup };
+      try {
+        await cleanupReplacementStaging({
+          firestore,
+          storage: await storageFactory(),
+          nextOwnerRef: ownerRef(firestore, contentHash, assetId),
+          claim,
+        });
+      } catch (error) {
+        log.warn("cmsReplaceMediaBinary could not remove staging object", {
+          error: error?.message || String(error),
+          assetId,
+          attemptId: claim.attemptId,
+          contentHash,
+          stagingKey: claim.stagingKey,
+        });
+      }
+    }
+    res.set("ETag", asset.etag);
+    res.status(200).json({ success: true, changed: false, asset });
+  }
+
   return async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (req.method !== "POST") {
@@ -969,9 +994,13 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
       if (earlier) {
         // The first answer may have been lost: the file is already in use.
         if (earlier.url === asset.url) {
-          const current = mediaAssetSummary(assetId, asset);
-          res.set("ETag", current.etag);
-          res.status(200).json({ success: true, changed: false, asset: current });
+          const owner = await ownerRef(firestore, asset.contentHash, assetId).get();
+          await answerUnchanged(res, {
+            assetId,
+            contentHash: asset.contentHash,
+            asset: mediaAssetSummary(assetId, asset),
+            cleanup: pendingStagingCleanup(owner.data()),
+          });
           return;
         }
         storage = await storageFactory();
@@ -1027,36 +1056,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         publicOrigin: resolvedPublicOrigin,
       });
       if (!reservation.changed) {
-        if (reservation.cleanup) {
-          const cleanupClaim = {
-            assetId,
-            contentHash,
-            ...reservation.cleanup,
-          };
-          try {
-            storage = await storageFactory();
-            await cleanupReplacementStaging({
-              firestore,
-              storage,
-              nextOwnerRef: ownerRef(firestore, contentHash, assetId),
-              claim: cleanupClaim,
-            });
-          } catch (error) {
-            log.warn("cmsReplaceMediaBinary could not remove staging object", {
-              error: error?.message || String(error),
-              assetId,
-              attemptId: cleanupClaim.attemptId,
-              contentHash,
-              stagingKey: cleanupClaim.stagingKey,
-            });
-          }
-        }
-        res.set("ETag", reservation.asset.etag);
-        res.status(200).json({
-          success: true,
-          changed: false,
-          asset: reservation.asset,
-        });
+        await answerUnchanged(res, { assetId, contentHash, ...reservation });
         return;
       }
 
