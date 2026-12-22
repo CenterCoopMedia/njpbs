@@ -53,7 +53,13 @@ import {
 import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
 import { useUploadCollections } from "../../lib/use-upload-collections";
-import { collectionPlaceLabel, listMediaCollectionItems } from "../../lib/media-collections";
+import {
+  COLLECTION_GROUP_LABELS,
+  MEDIA_COLLECTION_LIST_SCOPES,
+  collectionListScope,
+  collectionPlaceLabel,
+  listMediaCollectionItems,
+} from "../../lib/media-collections";
 import { placeLibraryUpload } from "../../lib/upload-collections";
 import {
   draftFor,
@@ -1342,10 +1348,10 @@ function CollectionSelect({
               {collection.name}
             </option>
           ))}
-          {(["private", "all_staff"] as const).map((scope) => {
-            const inScope = options.filter((collection) => collection.scope === scope);
+          {MEDIA_COLLECTION_LIST_SCOPES.map((scope) => {
+            const inScope = options.filter((collection) => collectionListScope(collection) === scope);
             return inScope.length ? (
-              <optgroup key={scope} label={scope === "private" ? "Private collections" : "Shared with all staff"}>
+              <optgroup key={scope} label={COLLECTION_GROUP_LABELS[scope]}>
                 {inScope.map((collection) => (
                   <option key={collection.id} value={collection.id}>
                     {[collection.name, collectionPlaceLabel(collection, options)].filter(Boolean).join(" · ")}

@@ -58,6 +58,7 @@ const FILTERS: Record<Surface, readonly Property[]> = {
       label: "Scope",
       options: [
         { value: "private", label: "Private" },
+        { value: "shared", label: "Shared with me" },
         { value: "all_staff", label: "All staff" },
       ],
     },

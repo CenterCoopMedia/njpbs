@@ -15,13 +15,15 @@ const {
 } = require("./media-asset-ref");
 const { SUBCLIP_ID_PATTERN } = require("./saved-video-subclips");
 const { ID_PATTERN } = require("./source-media-contract");
+const { STAFF_UID_PATTERN } = require("./staff-directory");
 const { COLLECTION_ITEM_SORTS, SORT_DIRECTIONS } = require("./media-collection-sort");
 
 const COLLECTION_SCHEMA_VERSION = 1;
 const COLLECTION_SCOPES = Object.freeze(["private", "all_staff"]);
+// A list request can also ask for "shared": the private collections of colleagues that grant this account access.
+const COLLECTION_LIST_SCOPES = Object.freeze([...COLLECTION_SCOPES, "shared"]);
 const COLLECTION_PERMISSIONS = Object.freeze(["view", "organize", "manage_sharing"]);
 const MAX_COLLECTION_SHARES = 50;
-const STAFF_UID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const COLLECTION_LIFECYCLES = Object.freeze(["active", "archived"]);
 const COLLECTION_COLORS = Object.freeze(["slate", "blue", "green", "gold", "red", "purple"]);
 const MAX_COLLECTION_PAGE_SIZE = 30;
@@ -226,14 +228,17 @@ function parseParentId(value) {
   return value === null ? null : requiredDocumentId(value, "Parent collection id");
 }
 
-/** Omit `parentId` for every collection, or send null for the top level. A parent id lists what is inside it and fixes the scope. */
+/** `scope: "shared"` lists each collection with a direct grant, whatever level it is at. Omit `parentId` for every collection, or send null for the top level. A parent id lists what is inside it and fixes the scope. */
 function parseListCollectionsRequest(value, uid) {
   rejectUnknownFields(value, new Set(["scope", "lifecycle", "cursor", "limit", "pinnedIds", "parentId"]));
   const placement = value.parentId === undefined ? {} : { parentId: parseParentId(value.parentId) };
   const scope =
     placement.parentId && value.scope === undefined
       ? undefined
-      : requiredChoice(value.scope, COLLECTION_SCOPES, "Collection scope");
+      : requiredChoice(value.scope, COLLECTION_LIST_SCOPES, "Collection scope");
+  if (scope === "shared" && value.parentId !== undefined) {
+    throw new MediaCollectionValidationError("Shared collections are listed without a parent collection");
+  }
   const lifecycle = requiredChoice(value.lifecycle, COLLECTION_LIFECYCLES, "Collection lifecycle");
   const pinnedIds = value.pinnedIds === undefined ? [] : value.pinnedIds;
   if (!Array.isArray(pinnedIds) || pinnedIds.length > MAX_PINNED_COLLECTIONS) {
@@ -253,8 +258,17 @@ function parseListCollectionsRequest(value, uid) {
 }
 
 function parseListCollectionItemsRequest(value, uid) {
-  rejectUnknownFields(value, new Set(["collectionId", "cursor", "limit", "subclipId", "sort", "direction", "itemIds"]));
+  rejectUnknownFields(
+    value,
+    new Set(["collectionId", "cursor", "limit", "subclipId", "sort", "direction", "itemIds", "staff"]),
+  );
   const collectionId = requiredDocumentId(value.collectionId);
+  if (value.staff !== undefined) {
+    if (value.staff !== true || Object.keys(value).length !== 2) {
+      throw new MediaCollectionValidationError("Read who can open a collection without other fields");
+    }
+    return { collectionId, staff: /** @type {const} */ (true) };
+  }
   if (value.subclipId !== undefined) {
     if (["cursor", "limit", "sort", "direction", "itemIds"].some((field) => value[field] !== undefined)) {
       throw new MediaCollectionValidationError("Open a subclip without a page limit, cursor, sort or item ids");

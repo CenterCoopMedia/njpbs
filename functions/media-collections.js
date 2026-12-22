@@ -20,6 +20,7 @@ const { canUseCollections } = require("./lib/media-access");
 const { writeCollectionSharedAlert } = require("./lib/media-alerts");
 const { authorizeMediaSource } = require("./lib/media-sources");
 const {
+  COLLECTION_PERMISSIONS,
   COLLECTION_SCHEMA_VERSION,
   MAX_COLLECTION_DEPTH,
   MAX_COLLECTION_ITEM_BATCH,
@@ -44,6 +45,7 @@ const {
   storedCollectionItem,
   timestampIso,
 } = require("./lib/media-collections");
+const { listNamedStaff, readStaffAccounts } = require("./lib/staff-directory");
 const {
   assertCurrentSubclip,
   canAccessSubclipSource,
@@ -174,8 +176,13 @@ function currentSummary(actor, collectionId, collection) {
   };
 }
 
-function presentSharing(collection) {
-  return collection.sharing.map(({ uid, permission }) => ({ uid, permission }));
+/** The grants with names. An account that is no longer active stays in the list, so its grant can be removed. */
+async function presentSharing(firestore, collection) {
+  const accounts = await readStaffAccounts(
+    firestore,
+    collection.sharing.map((grant) => grant.uid),
+  );
+  return collection.sharing.map(({ uid, permission }) => ({ uid, permission, ...accounts.get(uid) }));
 }
 
 function conflict(actor, collectionId, collection, revision) {
@@ -281,9 +288,15 @@ async function presentCollections({ firestore, actor, records, registryFn, autho
     registryFn,
     authorizeFn,
   });
+  const colleagues = (collection) => collection.ownerUid !== undefined && collection.ownerUid !== actor.uid;
+  const owners = await readStaffAccounts(
+    firestore,
+    records.flatMap(({ collection }) => (colleagues(collection) ? [collection.ownerUid] : [])),
+  );
   return records.map(({ document, collection }, index) => ({
     ...currentSummary(actor, document.id, collection),
     cover: covers[index],
+    ...(colleagues(collection) ? { ownerName: owners.get(collection.ownerUid).name } : {}),
   }));
 }
 
@@ -293,6 +306,13 @@ async function readCollectionPage(firestore, actor, request, documentIdField, ti
   if (parentId) {
     // The caller checked the parent, which fixes the scope and owner of everything inside it.
     query = query.where("parentId", "==", parentId);
+  } else if (request.scope === "shared") {
+    // A stored grant is exactly these two fields, so an account's grant equals one of these values.
+    query = query.where(
+      "sharing",
+      "array-contains-any",
+      COLLECTION_PERMISSIONS.map((permission) => ({ uid: actor.uid, permission })),
+    );
   } else {
     query = query.where("scope", "==", request.scope);
     if (request.scope === "private") query = query.where("ownerUid", "==", actor.uid);
@@ -390,6 +410,7 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
   const items = [];
   const subclips = [];
   let consumed = 0;
+  let withheld = false;
   for (const [index, candidate] of candidates.entries()) {
     consumed = index + 1;
     const asset = assetsByRef.get(canonicalMediaAssetRef(refs[index]));
@@ -400,6 +421,7 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
           ...item,
           available: true,
           subclip: presentCollectionSubclip(candidate.subclip, asset.summary),
+          asset: asset.summary,
         });
       } else if (
         collection.ownerUid === actor.uid ||
@@ -407,6 +429,8 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
           (browseSubclips ??= await canAccessSubclipSource({ firestore, actor, registryFn, authorizeFn })))
       ) {
         subclips.push({ ...item, available: false });
+      } else {
+        withheld = true;
       }
     } else if (asset?.available) {
       items.push({
@@ -421,10 +445,12 @@ async function resolveCollectionItems({ firestore, actor, collection, candidates
         addedAt: candidate.addedAt,
         available: false,
       });
+    } else {
+      withheld = true;
     }
     if (items.length + subclips.length === limit) break;
   }
-  return { items, subclips, consumed };
+  return { items, subclips, consumed, withheld };
 }
 
 function splitCollectionItems(records) {
@@ -465,6 +491,7 @@ async function readSortedCollectionItems({ actor, collection, collectionRef, req
     ...splitCollectionItems(entries.slice(0, request.limit).map((entry) => entry.record)),
     nextCursor: null,
     remainingIds: entries.slice(request.limit).map((entry) => entry.documentId),
+    withheld: resolved.withheld,
   };
 }
 
@@ -477,7 +504,13 @@ async function readCollectionItemsById({ actor, collection, collectionRef, reque
   );
   const candidates = snapshots.filter((snapshot) => snapshot.exists).map(collectionItemCandidate);
   const page = await resolveCollectionItems({ ...runtime, actor, collection, candidates, limit: Infinity });
-  return { items: page.items, subclips: page.subclips, nextCursor: null, remainingIds: null };
+  return {
+    items: page.items,
+    subclips: page.subclips,
+    nextCursor: null,
+    remainingIds: null,
+    withheld: page.withheld,
+  };
 }
 
 /** One page by date added, which is the order the membership records are stored in. */
@@ -504,6 +537,7 @@ async function readAddedCollectionItems({ actor, collection, collectionRef, requ
     subclips: page.subclips,
     nextCursor: hasMore && last ? encodeCursor(itemCursorBinding(actor.uid, request), last, "addedAt") : null,
     remainingIds: null,
+    withheld: page.withheld,
   };
 }
 
@@ -1311,6 +1345,22 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
       const collectionRef = collectionReference(runtime.firestore, request.collectionId);
       const snapshot = await collectionRef.get();
       const collection = assertCollectionAccess(actor, storedCollectionOrThrow(snapshot));
+      if (request.staff) {
+        assertCollectionAccess(actor, collection, "manage_sharing");
+        const [sharing, staff, accounts] = await Promise.all([
+          presentSharing(runtime.firestore, collection),
+          listNamedStaff(runtime.firestore),
+          readStaffAccounts(runtime.firestore, [collection.ownerUid]),
+        ]);
+        res.status(200).json({
+          success: true,
+          version: collection.version,
+          sharing,
+          ownerName: accounts.get(collection.ownerUid).name,
+          staff: staff.filter(({ uid }) => uid !== collection.ownerUid),
+        });
+        return;
+      }
       if (request.subclipRef) {
         const opened = await openCollectionSubclip(runtime, actor, collectionRef, request.subclipRef);
         res.status(200).json(opened);
@@ -1321,7 +1371,7 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
         : request.sort === "added"
           ? readAddedCollectionItems
           : readSortedCollectionItems;
-      const { items, subclips, nextCursor, remainingIds } = await readItems({
+      const { items, subclips, nextCursor, remainingIds, withheld } = await readItems({
         runtime,
         actor,
         collection,
@@ -1339,9 +1389,13 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
         ...(request.cursor || request.itemIds
           ? {}
           : { path: await readCollectionPath(runtime.firestore, actor, collection) }),
-        ...(presentedCollection.access === "manage_sharing" ? { sharing: presentSharing(collection) } : {}),
+        ...(presentedCollection.access === "manage_sharing"
+          ? { sharing: await presentSharing(runtime.firestore, collection) }
+          : {}),
         items,
         ...(subclips.length ? { subclips } : {}),
+        // Without a count or a name: a file that this account cannot open, or that no longer exists.
+        withheld,
         nextCursor,
         ...(remainingIds ? { remainingIds } : {}),
         hasMore: nextCursor !== null || Boolean(remainingIds?.length),
@@ -1392,7 +1446,9 @@ function createCmsMutateMediaCollectionHandler(deps = {}) {
         changed: result.changed,
         replayed: result.replayed,
         collection: presented,
-        ...(presented.access === "manage_sharing" ? { sharing: presentSharing(collection) } : {}),
+        ...(presented.access === "manage_sharing"
+          ? { sharing: await presentSharing(runtime.firestore, collection) }
+          : {}),
       });
     } catch (error) {
       respondWithError(res, runtime.log, "change media collection", error);

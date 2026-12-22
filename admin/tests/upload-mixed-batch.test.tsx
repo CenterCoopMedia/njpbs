@@ -18,7 +18,8 @@ vi.mock("../src/routes/ShellContext", () => ({
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "token" }) }));
 vi.mock("../src/lib/use-media-categories", () => ({ useMediaCategories: () => ({ state: { status: "ready", categories } }) }));
 vi.mock("../src/lib/access", () => ({ canUploadMedia: () => true }));
-vi.mock("../src/lib/media-collections", () => ({
+vi.mock("../src/lib/media-collections", async (original) => ({
+  ...(await original<typeof import("../src/lib/media-collections")>()),
   listMediaCollections: vi.fn(async () => ({ success: true, collections: [], nextCursor: null, hasMore: false })),
 }));
 vi.mock("../src/lib/media-upload", async (original) => ({

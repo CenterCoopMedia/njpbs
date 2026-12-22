@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { listMediaCollections, type MediaCollectionScope, type MediaCollectionSummary } from "./media-collections";
+import {
+  MEDIA_COLLECTION_LIST_SCOPES as scopes,
+  listMediaCollections,
+  type MediaCollectionListScope,
+  type MediaCollectionSummary,
+} from "./media-collections";
 
-const scopes = ["private", "all_staff"] as const;
 type Page = { records: MediaCollectionSummary[]; nextCursor: string | null; error?: boolean };
 
 export function useUploadCollections(userId: string, getIdToken: () => Promise<string>) {
-  const [pages, setPages] = useState<Partial<Record<MediaCollectionScope, Page>>>({});
+  const [pages, setPages] = useState<Partial<Record<MediaCollectionListScope, Page>>>({});
   const [loading, setLoading] = useState(false);
   const generation = useRef(0);
 
@@ -48,7 +52,7 @@ export function useUploadCollections(userId: string, getIdToken: () => Promise<s
   }, [userId, getIdToken]);
 
   return {
-    collections: scopes.flatMap((scope) => pages[scope]?.records ?? []),
+    collections: scopes.flatMap((scope) => pages[scope]?.records.filter((collection) => collection.canEdit) ?? []),
     loading,
     error: scopes.some((scope) => pages[scope]?.error),
     hasMore: scopes.some((scope) => pages[scope]?.nextCursor),

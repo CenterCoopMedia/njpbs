@@ -142,7 +142,7 @@ test.describe("Keyboard removal", () => {
       await expect(remove).toBeFocused();
       await remove.press("Enter");
       await expect(row).toHaveCount(0);
-      await expect(page.getByRole("heading", { name: "Items", exact: true })).toBeFocused();
+      await expect(page.getByRole("heading", { name: "Files", exact: true })).toBeFocused();
       await expect(grid.getByRole("button", { name: /^Statehouse newsroom still, image/ })).toBeVisible();
       const notice = page.getByRole("region", { name: "Notifications" });
       await expect(notice).toContainText("1 item removed from Statehouse reporting package.");

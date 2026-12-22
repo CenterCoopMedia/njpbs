@@ -951,6 +951,8 @@ describe("media collection service", () => {
     expect(hidden.statusCode).toBe(200);
     expect(hidden.body.items).toEqual([]);
     expect(hidden.body.subclips).toBeUndefined();
+    expect(hidden.body.withheld).toBe(true);
+    expect((await listItems(query, other, deps)).body.withheld).toBe(false);
     expect((await listItems(open, other, noVideo)).statusCode).toBe(404);
     expect((await listItems(open, other, deps)).body).toMatchObject({ subclip: { ...range, state: "current" } });
     expect((await assetRef.get()).data()).toEqual(asset);
@@ -1399,11 +1401,11 @@ describe("media collection service", () => {
       expect(JSON.stringify(page.body)).not.toContain("gone");
       const gone = contract.mediaAssetRefDocumentId({ backend: "r2", id: "gone" });
       const first = await listItems({ collectionId: collection.id, sort: "name", limit: 1 }, actor("staff-2"));
-      expect(first.body).toMatchObject({ hasMore: true, nextCursor: null });
+      expect(first.body).toMatchObject({ hasMore: true, nextCursor: null, withheld: true });
       expect(first.body.remainingIds).toHaveLength(2);
       expect(first.body.remainingIds).not.toContain(gone);
       const byId = await listItems({ collectionId: collection.id, itemIds: [gone] }, actor("staff-2"));
-      expect(byId.body).toMatchObject({ items: [], hasMore: false });
+      expect(byId.body).toMatchObject({ items: [], hasMore: false, withheld: true });
     });
 
     it("leaves out a later item that left the collection, and refuses ids to a person without access", async () => {
@@ -1535,6 +1537,101 @@ describe("media collection service", () => {
     expect(revoked.statusCode).toBe(200);
     expect(revoked.body.pinnedCollections).toEqual([]);
     expect((await listItems({ collectionId: collection.id }, reader)).statusCode).toBe(404);
+  });
+
+  describe("collections shared with an account", () => {
+    const reader = actor("staff-2");
+    const shared = { scope: "shared", lifecycle: "active" };
+    const ids = (result) => {
+      expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
+      return result.body.collections.map(({ id }) => id);
+    };
+
+    it("lists every direct grant at any level with the owner's name, and stops when it is removed", async () => {
+      await db.doc("users/staff-1").update({ displayName: "Sam Ortiz" });
+      const parent = await create();
+      const insideRequest = await mutate({ action: "create", requestId: randomUUID(), scope: "private",
+        name: "Inside", parentId: parent.id });
+      const inside = insideRequest.body.collection;
+      const grants = {};
+      for (const [name, permission] of [["view", "view"], ["organize", "organize"], ["manage", "manage_sharing"]]) {
+        const collection = await create();
+        grants[name] = (await setSharing(collection, reader.uid, permission)).body.collection;
+      }
+      const nested = (await setSharing(inside, reader.uid, "view")).body.collection;
+      const elsewhere = await create();
+      await setSharing(elsewhere, "voiceover-collector", "view");
+      await create("all_staff");
+      await create("private", reader);
+
+      const page = await list(shared, reader);
+      expect(ids(page)).toEqual([nested.id, grants.manage.id, grants.organize.id, grants.view.id]);
+      expect(page.body.collections.map(({ access }) => access)).toEqual(["view", "manage_sharing", "organize", "view"]);
+      for (const collection of page.body.collections) {
+        expect(collection).toMatchObject({ scope: "private", shared: true, ownerName: "Sam Ortiz" });
+        expect(collection).not.toHaveProperty("itemCount");
+      }
+      expect(page.body.collections[0]).not.toHaveProperty("parentId");
+      expect(JSON.stringify(page.body)).not.toContain(parent.id);
+      expect(ids(await list(shared))).toEqual([]);
+
+      await setSharing(grants.organize, reader.uid, null);
+      await mutate({ action: "archive", requestId: randomUUID(), collectionId: grants.view.id,
+        baseVersion: grants.view.version });
+      expect(ids(await list(shared, reader))).toEqual([nested.id, grants.manage.id]);
+      expect(ids(await list({ ...shared, lifecycle: "archived" }, reader))).toEqual([grants.view.id]);
+    });
+
+    it("pages without repeats and binds the cursor to the account and the shared list", async () => {
+      const granted = [];
+      for (let index = 0; index < 3; index += 1) {
+        const collection = await create();
+        await setSharing(collection, reader.uid, "view");
+        granted.unshift(collection.id);
+      }
+      const first = await list({ ...shared, limit: 2 }, reader);
+      expect(ids(first)).toEqual(granted.slice(0, 2));
+      const { nextCursor: cursor } = first.body;
+      expect(ids(await list({ ...shared, limit: 2, cursor }, reader))).toEqual(granted.slice(2));
+      expect((await list({ ...shared, cursor })).statusCode).toBe(400);
+      expect((await list({ ...shared, scope: "private", cursor }, reader)).statusCode).toBe(400);
+      expect((await list({ ...shared, parentId: null }, reader)).statusCode).toBe(400);
+    });
+
+    it("gives the staff list and the named grants only to an account that can share", async () => {
+      await db.doc("users/staff-1").update({ displayName: "Sam Ortiz" });
+      await db.doc("users/staff-2").update({ displayName: "Jordan Avery" });
+      await db.doc("users/voiceover-collector").update({ displayName: "Riley Chen" });
+      await db.doc("users/voiceover-collector-2").update({ displayName: "riley@example.org" });
+      const collection = await create();
+      const managed = (await setSharing(collection, reader.uid, "manage_sharing")).body.collection;
+      const viewed = await setSharing(managed, "voiceover-collector", "view");
+      await db.doc("users/voiceover-collector").update({ active: false });
+      const request = { collectionId: collection.id, staff: true };
+
+      for (const account of [actor(), reader]) {
+        const result = await listItems(request, account);
+        expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
+        expect(result.body).toEqual({
+          success: true,
+          version: viewed.body.collection.version,
+          ownerName: "Sam Ortiz",
+          sharing: [
+            { uid: "staff-2", permission: "manage_sharing", name: "Jordan Avery", active: true },
+            { uid: "voiceover-collector", permission: "view", name: "Riley Chen", active: false },
+          ],
+          staff: [{ uid: "staff-2", name: "Jordan Avery" }],
+        });
+      }
+      expect((await listItems(request, actor("voiceover-collector"))).statusCode).toBe(403);
+      expect((await listItems(request, actor("voiceover-collector-3"))).statusCode).toBe(404);
+      expect((await listItems({ collectionId: (await create("all_staff")).id, staff: true })).statusCode).toBe(403);
+      expect((await listItems({ ...request, limit: 5 })).statusCode).toBe(400);
+
+      // An account that is no longer active can still be taken off the list.
+      const removed = await setSharing(viewed.body.collection, "voiceover-collector", null);
+      expect(removed.body.sharing).toEqual([expect.objectContaining({ uid: "staff-2", name: "Jordan Avery" })]);
+    });
   });
 
   describe("nested collections", () => {

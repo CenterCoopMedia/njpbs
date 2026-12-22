@@ -391,7 +391,11 @@ export function clearFavoritesFilterChips(state: FavoritesMediaLocationState): F
   return { ...state, kind: null };
 }
 
-const COLLECTION_SCOPE_LABELS = { private: "Private", all_staff: "All staff" } as const;
+export const COLLECTION_SCOPE_LABELS = {
+  private: "Private",
+  shared: "Shared with me",
+  all_staff: "All staff",
+} as const;
 
 export function collectionsFilterChips(state: CollectionsMediaLocationState): SurfaceFilterChip[] {
   return [

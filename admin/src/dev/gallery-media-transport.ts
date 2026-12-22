@@ -2,11 +2,14 @@ import type { AssignedMediaComment, MediaAlert } from "../lib/media-feedback";
 import { useEffect, useState } from "react";
 import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
-import type {
-  MediaCollectionItem,
-  MediaCollectionItemPage,
-  MediaCollectionPage,
-  MediaCollectionSummary,
+import {
+  collectionListScope,
+  type MediaCollectionGrant,
+  type MediaCollectionItem,
+  type MediaCollectionItemPage,
+  type MediaCollectionPage,
+  type MediaCollectionPermission,
+  type MediaCollectionSummary,
 } from "../lib/media-collections";
 import type { MediaSearchPage, MediaSearchRecord, SourceMediaAssetSummary } from "../lib/source-media";
 import { GALLERY_MEDIA } from "./gallery-media-fixtures";
@@ -119,6 +122,7 @@ const GALLERY_COLLECTION: MediaCollectionSummary = {
   membershipVersion: 7,
   cover: GALLERY_COLLECTION_IMAGE,
   canEdit: true,
+  access: "manage_sharing",
   parentId: null,
   createdAt: "2026-08-15T14:00:00.000Z",
   updatedAt: "2026-08-20T14:00:00.000Z",
@@ -191,6 +195,24 @@ const GALLERY_COLLECTIONS: readonly MediaCollectionSummary[] = [
     color: "gold",
     itemCount: 0,
   },
+  {
+    ...GALLERY_COLLECTION,
+    id: "9".repeat(64),
+    name: "Pinelands fire coverage",
+    description: "Stills and clips for the evening package.",
+    color: "purple",
+    access: "organize",
+    shared: true,
+    ownerName: "Sam Ortiz",
+    parentId: undefined,
+    itemCount: undefined,
+  },
+];
+const GALLERY_STAFF = [
+  { uid: "gallery-staff-1", name: "Jordan Avery" },
+  { uid: "gallery-staff-2", name: "Morgan Lee" },
+  { uid: "gallery-staff-3", name: "Riley Chen" },
+  { uid: "gallery-staff-4", name: "Sam Ortiz" },
 ];
 
 function galleryCollectionPath(
@@ -257,6 +279,38 @@ const GALLERY_SHARED_RANGE = {
   outMs: 4_000,
   state: "current" as const,
 };
+const GALLERY_PHOTOS = Object.values(
+  import.meta.glob<string>("../../../site/public/brand/spotlight/*.jpg", {
+    eager: true,
+    query: "?url",
+    import: "default",
+  }),
+);
+const GALLERY_SHARED_VIDEO: SourceMediaAssetSummary = {
+  ...GALLERY_COLLECTION_VIDEO,
+  fileVersion: GALLERY_SHARED_RANGE.fileVersion,
+  viewingCopy: { state: "ready", durationSeconds: 754 },
+};
+// A working amount of content, so a spacing fault shows.
+const GALLERY_SHARED_PHOTO_NAMES = [
+  "Statehouse steps before the vote",
+  "Budget hearing, front row",
+  "Governor at the podium",
+  "Committee chair with witnesses",
+  "Protesters on State Street",
+  "Treasurer answers reporters after the long hearing on school aid",
+  "Teachers in the gallery",
+  "Senate chamber from the balcony",
+  "Transit riders in Newark",
+  "Shore flooding, Belmar",
+  "Hospital workers rally",
+];
+const GALLERY_SHARED_CLIPS = [
+  { name: "Opening interview", inMs: 1_000, outMs: 4_000 },
+  { name: "Witness on school aid", inMs: 62_000, outMs: 95_000 },
+  { name: "Treasurer answers the deficit question", inMs: 241_000, outMs: 305_000 },
+  { name: "Closing statement", inMs: 690_000, outMs: 741_000 },
+];
 const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
   ...GALLERY_COLLECTION_ITEMS_PAGE,
   collection: {
@@ -265,19 +319,45 @@ const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
     name: "Shared interview selects",
     access: "view",
     shared: true,
+    ownerName: "Sam Ortiz",
     canEdit: false,
     parentId: undefined,
     itemCount: undefined,
   },
-  items: [],
-  subclips: [
+  items: [
+    ...GALLERY_SHARED_PHOTO_NAMES.map((name, index) => ({
+      ref: { backend: "r2" as const, id: `gallery-shared-photo-${index}` },
+      addedAt: "2026-08-20T12:00:00.000Z",
+      available: true as const,
+      asset: {
+        ...GALLERY_COLLECTION_IMAGE,
+        id: `gallery-shared-photo-${index}`,
+        name,
+        mimeType: "image/jpeg",
+        url: GALLERY_PHOTOS[index % GALLERY_PHOTOS.length],
+      },
+    })),
     {
-      ref: { backend: "subclip", id: "archive-range" },
+      ref: { backend: "s3", sourceId: GALLERY_SHARED_VIDEO.sourceId, id: GALLERY_SHARED_VIDEO.id },
+      addedAt: "2026-08-20T11:00:00.000Z",
       available: true,
-      addedAt: "2026-08-20T09:00:00.000Z",
-      subclip: GALLERY_SHARED_RANGE,
+      asset: GALLERY_SHARED_VIDEO,
+    },
+    {
+      ref: { backend: "r2", id: GALLERY_COLLECTION_DOCUMENT.id },
+      addedAt: "2026-08-20T10:00:00.000Z",
+      available: true,
+      asset: GALLERY_COLLECTION_DOCUMENT,
     },
   ],
+  withheld: true,
+  subclips: GALLERY_SHARED_CLIPS.map((clip, index) => ({
+    ref: { backend: "subclip", id: `archive-range-${index}` },
+    available: true,
+    addedAt: "2026-08-20T09:00:00.000Z",
+    subclip: { ...GALLERY_SHARED_RANGE, ...clip },
+    asset: GALLERY_SHARED_VIDEO,
+  })),
 };
 
 const GALLERY_BIN_NOW = Date.parse("2026-12-15T15:00:00.000Z");
@@ -462,6 +542,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
     let installed = false;
     // A move changes these for the rest of the visit, as it does on the server.
     let collections = GALLERY_COLLECTIONS;
+    let grants: MediaCollectionGrant[] = [];
     const privateWav = galleryWavBytes();
     const favoriteIds = new Set<string>(["voiceover-soft-spoken-station-id-01"]);
     let voiceoverReview = {
@@ -862,6 +943,24 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       if (
         endpoint === "cmsCreateSourceMediaRead" &&
         request.assetId === GALLERY_COLLECTION_VIDEO.id &&
+        request.action === "poster"
+      ) {
+        return galleryJsonResponse({
+          success: true,
+          access: {
+            action: "poster",
+            url: new URL(GALLERY_PHOTOS[0], window.location.href).href,
+            expiresAt: "2036-08-20T14:00:00.000Z",
+            mimeType: "image/jpeg",
+            disposition: "inline",
+            supportsRange: false,
+            fileVersion: GALLERY_SHARED_RANGE.fileVersion,
+          },
+        });
+      }
+      if (
+        endpoint === "cmsCreateSourceMediaRead" &&
+        request.assetId === GALLERY_COLLECTION_VIDEO.id &&
         request.action === "preview"
       ) {
         return galleryJsonResponse({
@@ -893,7 +992,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           collections: collections.filter(
             (collection) =>
               collection.lifecycle === request.lifecycle &&
-              (request.scope === undefined || collection.scope === request.scope) &&
+              (request.scope === undefined || collectionListScope(collection) === request.scope) &&
               (request.parentId === undefined || collection.parentId === request.parentId),
           ),
           nextCursor: null,
@@ -911,6 +1010,39 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         };
         collections = collections.map((item) => (item.id === moved.id ? moved : item));
         return galleryJsonResponse({ success: true, changed: true, replayed: false, collection: moved });
+      }
+      if (endpoint === "cmsMutateMediaCollection" && request.action === "set_sharing") {
+        const collection = collections.find((item) => item.id === request.collectionId);
+        const person = GALLERY_STAFF.find(({ uid }) => uid === request.uid);
+        if (!collection || !person) return galleryJsonResponse({ error: "Media collection not found" }, 404);
+        const permission = request.permission as MediaCollectionPermission | null;
+        const grant = permission && { ...person, active: true, permission };
+        grants = grants.some(({ uid }) => uid === person.uid)
+          ? grants.flatMap((item) => (item.uid !== person.uid ? [item] : grant ? [grant] : []))
+          : [...grants, ...(grant ? [grant] : [])];
+        const saved = {
+          ...collection,
+          version: collection.version + 1,
+          shared: grants.length ? true : undefined,
+        } as const;
+        collections = collections.map((item) => (item.id === saved.id ? saved : item));
+        return galleryJsonResponse({
+          success: true,
+          changed: true,
+          replayed: false,
+          collection: saved,
+          sharing: grants,
+        });
+      }
+      if (endpoint === "cmsListMediaCollectionItems" && request.staff) {
+        const collection = collections.find((item) => item.id === request.collectionId);
+        return galleryJsonResponse({
+          success: true,
+          version: collection?.version ?? 1,
+          ownerName: "Casey Morgan",
+          sharing: grants,
+          staff: GALLERY_STAFF,
+        });
       }
       if (endpoint === "cmsListMediaCollectionItems") {
         if (request.collectionId === GALLERY_SHARED_COLLECTION.collection.id) {

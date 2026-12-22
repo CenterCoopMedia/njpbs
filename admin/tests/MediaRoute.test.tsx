@@ -926,7 +926,7 @@ describe("MediaRoute", () => {
     expect(await screen.findByRole("link", { name: "Collections" })).toHaveAttribute("aria-current", "page");
     expect(await screen.findByRole("heading", { name: "Collections" })).toBeInTheDocument();
     expect(await screen.findByText("No active collections")).toBeInTheDocument();
-    expect(mocks.listCollections).toHaveBeenCalledTimes(2);
+    expect(mocks.listCollections).toHaveBeenCalledTimes(3);
     expect(mocks.listSources).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("link", { name: "Favorites" }));
@@ -986,7 +986,7 @@ describe("MediaRoute", () => {
       items: [], nextCursor: null, hasMore: false,
     });
     renderRoute(`/media/collections/${id}`, staffShell);
-    expect(await screen.findByRole("heading", { name: "Items" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Files" })).toBeVisible();
     expect(mocks.listCategories).not.toHaveBeenCalled();
   });
 

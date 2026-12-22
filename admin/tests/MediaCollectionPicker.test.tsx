@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaCollectionPicker } from "../src/components/MediaCollectionPicker";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
-import type { MediaCollectionScope, MediaCollectionSummary } from "../src/lib/media-collections";
+import type { MediaCollectionListScope, MediaCollectionScope, MediaCollectionSummary } from "../src/lib/media-collections";
 import { HttpError } from "../src/lib/functions";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), setItems: vi.fn() }));
@@ -30,8 +30,8 @@ function collection(scope: MediaCollectionScope): MediaCollectionSummary {
   };
 }
 
-function page(scope: MediaCollectionScope) {
-  return { success: true as const, collections: [collection(scope)], nextCursor: null, hasMore: false };
+function page(scope: MediaCollectionListScope) {
+  return { success: true as const, collections: scope === "shared" ? [] : [collection(scope)], nextCursor: null, hasMore: false };
 }
 
 function deferred<T>() {
@@ -60,7 +60,7 @@ function setViewport(width: number) {
 beforeEach(() => {
   vi.resetAllMocks();
   setViewport(1280);
-  mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionScope }) => page(query.scope));
+  mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope }) => page(query.scope));
   mocks.setItems.mockResolvedValue({
     success: true,
     collectionId: ids.shared,
@@ -81,7 +81,7 @@ describe("MediaCollectionPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add to collection" }));
 
     await waitFor(() => expect(mocks.setItems).toHaveBeenCalledTimes(1));
-    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(mocks.list).toHaveBeenCalledTimes(3);
     expect(mocks.setItems).toHaveBeenCalledWith("token-a", expect.objectContaining({
       collectionId: ids.shared,
       baseMembershipVersion: 7,
@@ -89,6 +89,20 @@ describe("MediaCollectionPicker", () => {
       refs,
     }));
     expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ id: ids.shared, membershipVersion: 8 }));
+  });
+
+  it("offers a colleague's collection only when the person can add to it", async () => {
+    const shared = (id: string, name: string, canEdit: boolean) => ({ ...collection("private"), id: id.repeat(64), name,
+      canEdit, access: canEdit ? "organize" as const : "view" as const, shared: true as const, ownerName: "Sam Ortiz" });
+    mocks.list.mockImplementation(async (_token: string, query: { scope: MediaCollectionListScope }) =>
+      query.scope === "shared"
+        ? { ...page("shared"), collections: [shared("c", "Fire coverage", true), shared("d", "Reference only", false)] }
+        : page(query.scope));
+    render(<MediaCollectionPicker open userId="staff-a" refs={refs} getIdToken={async () => "token-a"}
+      onClose={vi.fn()} onAdded={vi.fn()} onOpenCollections={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Shared with me" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /Fire coverage/ })).toBeEnabled();
+    expect(screen.queryByRole("radio", { name: /Reference only/ })).toBeNull();
   });
 
   it("reuses the request identity after an unconfirmed write", async () => {
@@ -113,7 +127,7 @@ describe("MediaCollectionPicker", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /My package/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add to collection" }));
     expect(await screen.findByText(/Current collections were reloaded/)).toBeInTheDocument();
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(6));
     expect(screen.getByRole("button", { name: "Add to collection" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /My package/ })).not.toBeChecked();
   });
@@ -144,12 +158,13 @@ describe("MediaCollectionPicker", () => {
     const tokenA = vi.fn()
       .mockResolvedValueOnce("token-a")
       .mockResolvedValueOnce("token-a")
+      .mockResolvedValueOnce("token-a")
       .mockReturnValueOnce(pendingToken.promise);
     const view = render(<MediaCollectionPicker open userId="staff-a" refs={refs} getIdToken={tokenA}
       onClose={vi.fn()} onAdded={vi.fn()} onOpenCollections={vi.fn()} />);
     fireEvent.click(await screen.findByRole("radio", { name: /My package/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add to collection" }));
-    await waitFor(() => expect(tokenA).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(tokenA).toHaveBeenCalledTimes(4));
 
     view.rerender(<MediaCollectionPicker open userId="staff-b" refs={refs} getIdToken={async () => "token-b"}
       onClose={vi.fn()} onAdded={vi.fn()} onOpenCollections={vi.fn()} />);
@@ -180,7 +195,7 @@ describe("MediaCollectionPicker", () => {
     fireEvent.click(undo);
 
     await waitFor(() => expect(mocks.setItems).toHaveBeenCalledTimes(2));
-    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(mocks.list).toHaveBeenCalledTimes(3);
     const first = mocks.setItems.mock.calls[0][1] as { requestId: string };
     expect(mocks.setItems.mock.calls[1][1]).toEqual(expect.objectContaining({
       collectionId: ids.shared,

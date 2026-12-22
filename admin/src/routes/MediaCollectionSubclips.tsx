@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Principal } from "../../../packages/content-core/src/rbac";
+import { Icon } from "../components/ui/Icon";
 import { AsyncActionButton, Button, InlineMessage } from "../components/ui/Primitives";
 import {
   openMediaCollectionSubclip,
@@ -7,10 +8,11 @@ import {
   type MediaCollectionSubclipRef,
 } from "../lib/media-collections";
 import type { SourceMediaAssetSummary } from "../lib/source-media";
-import { videoTime } from "../lib/video-production";
-import { VideoPreview } from "./SourceMediaLibrary";
+import { formatMediaDuration } from "../lib/media-format";
 
-const replacedMessage = "This subclip belongs to a previous video file.";
+import { VideoPoster, VideoPreview } from "./SourceMediaLibrary";
+
+const replacedMessage = "This clip belongs to a previous video file.";
 const unavailableRangeMessage = "This range is unavailable in the current viewing copy.";
 
 export function MediaCollectionSubclips({
@@ -68,7 +70,7 @@ export function MediaCollectionSubclips({
       setOpened(result);
     } catch (failure) {
       if (!controller.signal.aborted)
-        setError(failure instanceof Error ? failure.message : "This collection subclip could not be opened.");
+        setError(failure instanceof Error ? failure.message : "This collection clip could not be opened.");
     } finally {
       if (!controller.signal.aborted) setPending(undefined);
       active.current = undefined;
@@ -92,55 +94,66 @@ export function MediaCollectionSubclips({
   }
 
   return (
-    <section className="media-collection-subclips" aria-label="Collection subclips">
-      <h4>Subclips</h4>
+    <section className="media-collection-subclips" aria-label="Collection clips">
+      <div className="media-collection-items-heading">
+        <h3>Clips</h3>
+        <span>{items.length}</span>
+      </div>
       {error ? (
-        <InlineMessage tone="error" title="Subclip needs attention">
+        <InlineMessage tone="error" title="Clip needs attention">
           {error}
         </InlineMessage>
       ) : null}
-      <ul className="video-recent-clips">
+      <ul className="media-grid">
         {items.map((item) => {
           const clip = item.available ? item.subclip : null;
           return (
-            <li key={item.ref.id}>
-              <p>
-                <strong>{clip?.name ?? "Unavailable subclip"}</strong>
-                {clip ? (
-                  <>
-                    <br />
-                    {videoTime(clip.inMs / 1000)} to {videoTime(clip.outMs / 1000)}
-                  </>
-                ) : null}
-              </p>
-              {!clip ? (
-                <p>The source video for this subclip is no longer available.</p>
-              ) : clip.state === "replaced" ? (
-                <p>{replacedMessage}</p>
-              ) : clip.state === "unavailable" ? (
-                <p>{unavailableRangeMessage}</p>
-              ) : null}
-              <div className="video-production-buttons">
-                {clip?.state === "current" ? (
-                  <AsyncActionButton
-                    label="Open range"
-                    aria-label={`Open range for ${clip.name}`}
-                    pending={pending === item.ref.id}
-                    pendingLabel="Opening"
-                    disabled={disabled || Boolean(pending)}
-                    onClick={() => void open(item)}
-                  />
-                ) : null}
-                {canRemove ? (
-                  <Button
-                    disabled={disabled || Boolean(pending)}
-                    aria-label={`Remove ${clip?.name ?? "unavailable subclip"} from collection`}
-                    onClick={() => onRemove(item.ref)}
-                  >
-                    Remove
-                  </Button>
-                ) : null}
-              </div>
+            <li key={item.ref.id} className="media-grid-cell">
+              <article className="media-tile" data-surface="video">
+                <div className="media-tile-caption">
+                  <h4 className="media-tile-name">{clip?.name ?? "Unavailable clip"}</h4>
+                  <p className="media-tile-meta">
+                    {!clip
+                      ? "The source video for this clip is no longer available."
+                      : clip.state === "replaced"
+                        ? replacedMessage
+                        : clip.state === "unavailable"
+                          ? unavailableRangeMessage
+                          : `${formatMediaDuration(clip.inMs / 1000)} to ${formatMediaDuration(clip.outMs / 1000)}`}
+                  </p>
+                  <div className="media-collection-clip-actions">
+                    {clip?.state === "current" ? (
+                      <AsyncActionButton
+                        label="Open"
+                        aria-label={`Open clip ${clip.name}`}
+                        pending={pending === item.ref.id}
+                        pendingLabel="Opening"
+                        disabled={disabled || Boolean(pending)}
+                        onClick={() => void open(item)}
+                      />
+                    ) : null}
+                    {canRemove ? (
+                      <Button
+                        variant="ghost"
+                        disabled={disabled || Boolean(pending)}
+                        aria-label={`Remove ${clip?.name ?? "unavailable clip"} from collection`}
+                        onClick={() => onRemove(item.ref)}
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="media-tile-thumb">
+                  {item.available && item.asset && item.subclip.state === "current" ? (
+                    <VideoPoster asset={item.asset} getIdToken={getIdToken} />
+                  ) : (
+                    <span className="source-video-card-preview">
+                      <Icon name="video" />
+                    </span>
+                  )}
+                </div>
+              </article>
             </li>
           );
         })}

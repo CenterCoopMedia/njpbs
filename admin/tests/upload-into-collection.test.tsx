@@ -40,7 +40,7 @@ vi.mock("../src/lib/media-collections", async (original) => ({
   ...(await original<typeof import("../src/lib/media-collections")>()),
   listMediaCollections: vi.fn(async (_token: string, { scope }: { scope: string }) => ({
     success: true,
-    collections: scope === "private" ? [{ id: "d".repeat(64), name: "Shore photos", scope: "private" }] : [],
+    collections: scope === "private" ? [{ id: "d".repeat(64), name: "Shore photos", scope: "private", canEdit: true }] : [],
     nextCursor: null,
     hasMore: false,
   })),

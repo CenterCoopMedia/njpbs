@@ -29,6 +29,7 @@ const {
 const { principalFromStoredUserDoc } = require("./lib/principal");
 const { can } = require("./lib/rbac");
 const { parseSourceMediaAsset } = require("./lib/source-media-contract");
+const { listNamedStaff, readStaffAccounts } = require("./lib/staff-directory");
 const { requesterName } = require("./lib/video-processing-status");
 const { TRANSCRIPT_JOBS } = require("./lib/video-transcript-job");
 const {
@@ -40,7 +41,6 @@ const {
   COMMENT_HAS_REPLIES_CODE,
   MEDIA_COMMENTS_COLLECTION,
   MEDIA_FEEDBACK_SCHEMA_VERSION,
-  STAFF_UID_PATTERN,
   MediaFeedbackValidationError,
   commentCreateFingerprint,
   commentFileFields,
@@ -72,8 +72,6 @@ const ITEM_UNAVAILABLE_MESSAGE = "Media asset is unavailable";
 const REVIEW_CONFLICT_MESSAGE = "Media review changed. Reload and try again";
 const COMMENT_CONFLICT_MESSAGE = "Media comment changed. Reload and try again";
 const DEFAULT_STAFF_NAME = "NJ PBS staff";
-// The mention list reads at most this many staff accounts.
-const MAX_STAFF_DIRECTORY = 1_000;
 // The assigned list reads this many comments at a time, and at most this many times per request,
 // because comments on items the reader can no longer open are left out.
 const ASSIGNED_PAGE_SIZE = 30;
@@ -329,15 +327,10 @@ async function saveMediaReview({ firestore, actor, target, request, nowFn }) {
 // Names come from the staff directory at read time. A deactivated or missing account has no
 // name here; the projection shows it as a former staff member.
 async function activeStaffNames(firestore, uids) {
-  const unique = [...new Set(uids)];
-  if (unique.length === 0) return new Map();
-  const snapshots = await firestore.getAll(...unique.map((uid) => firestore.collection("users").doc(uid)));
-  const names = new Map();
-  snapshots.forEach((snapshot, index) => {
-    if (!snapshot.exists || snapshot.data()?.active === false) return;
-    names.set(unique[index], requesterName(snapshot.data()?.displayName) ?? DEFAULT_STAFF_NAME);
-  });
-  return names;
+  const accounts = await readStaffAccounts(firestore, uids);
+  return new Map(
+    [...accounts].flatMap(([uid, { name, active }]) => (active ? [[uid, name ?? DEFAULT_STAFF_NAME]] : [])),
+  );
 }
 
 function namedIds(comments) {
@@ -359,19 +352,6 @@ async function transcriptRevisions(firestore, comments) {
       snapshot.data()?.phase === "ready" ? [[snapshot.id, snapshot.data().editRevision ?? 0]] : [],
     ),
   );
-}
-
-// The staff that can be mentioned: approved active accounts with a usable name. This is the
-// same rule as isApprovedActiveAccount, which the server applies again to each mention.
-async function listMentionStaff(firestore) {
-  const snapshot = await firestore.collection("users").limit(MAX_STAFF_DIRECTORY).get();
-  return snapshot.docs
-    .flatMap((document) => {
-      const data = document.data();
-      const name = requesterName(data?.displayName);
-      return data?.active !== false && name && STAFF_UID_PATTERN.test(document.id) ? [{ uid: document.id, name }] : [];
-    })
-    .sort((left, right) => left.name.localeCompare(right.name) || left.uid.localeCompare(right.uid));
 }
 
 async function readCommentPage({ firestore, actor, target, request, documentIdField, timestampFn }) {
@@ -1079,7 +1059,7 @@ function createCmsListMediaCommentsHandler(deps = {}) {
       }
       if (request.staff) {
         // The staff list is read only after item access is confirmed.
-        res.status(200).json({ success: true, staff: await listMentionStaff(runtime.firestore) });
+        res.status(200).json({ success: true, staff: await listNamedStaff(runtime.firestore) });
         return;
       }
       const page = await readCommentPage({ ...runtime, actor, target, request });
@@ -1156,7 +1136,6 @@ module.exports = {
   createCmsMutateMediaCommentHandler,
   createCmsSaveMediaReviewHandler,
   getMediaReview,
-  listMentionStaff,
   mutateMediaComment,
   readCommentPage,
   resolveFeedbackTarget,
