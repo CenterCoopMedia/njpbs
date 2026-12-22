@@ -441,6 +441,12 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     expect(card(published)).not.toMatch(/Next review:|Date pending/);
   });
 
+  it("changes the notes guidance only on a page with a connected release", () => {
+    const guidance = "or “Method and limitations.”";
+    expect(reader).not.toContain(guidance);
+    expect(applyHubElectricity(reader, projection())).toContain(guidance);
+  });
+
   it("says was, not remained, when New Jersey crosses the U.S. price", () => {
     const html = applyHubElectricity(reader, projection({ now: ["2026-09", 19, 18.5], before: ["2025-09", 17, 18] }));
     expect(readHubElectricity(html)!.insight).toContain("New Jersey was 2.7% above the U.S. price per kWh.");

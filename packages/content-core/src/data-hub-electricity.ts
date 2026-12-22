@@ -131,6 +131,10 @@ const moved = (value: string) =>
 
 const DEFINITION =
   "Average price is residential revenue divided by kilowatt-hours sold. It is not a tariff or a monthly bill.";
+/** The connected card holds its method under the chart, so the page guidance names both notes links. */
+const GUIDANCE = "Check the “Definition and notes” link under any measure.";
+const CONNECTED_GUIDANCE =
+  "Check the notes under any measure, such as “Definition and notes” or “Method and limitations.”";
 /** The page prints the source beside the credit, so a credit that opens with the same source starts after it. */
 function creditAfterSource(note: string, publisher: string): string {
   const opening = `Source: ${publisher}`;
@@ -169,7 +173,11 @@ export function applyHubElectricity(
   const row = `<tr><th scope="row">${escape(metric.title)}</th><td>${metric.display}</td><td>${metric.period}</td><td><a href="${escape(metric.sourceUrl)}">${escape(metric.source)}</a>${credit(metric)}${downloads(metric)}</td></tr>`;
   return swap(
     swap(
-      swap(html, SOURCE_DATA, (_all, open, _json, close) => open + payload + close),
+      swap(
+        html.replace(GUIDANCE, CONNECTED_GUIDANCE),
+        SOURCE_DATA,
+        (_all, open, _json, close) => open + payload + close,
+      ),
       /<li data-latest-metric="electricity">[\s\S]*?<\/li>/,
       () => finding,
     ),
