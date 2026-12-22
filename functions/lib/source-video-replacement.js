@@ -120,6 +120,16 @@ function requireNoPendingReplacement(existing, now) {
     refuse("A replacement is already in progress for this video");
   }
 }
+/** The person who made the change. The paid transcript backup needs their sign-in time. */
+function replacementActor(actor) {
+  return {
+    uid: actor.uid,
+    email: actor.email ?? null,
+    name: actor.displayName || "Staff member",
+    authTime: actor.authTime ?? null,
+  };
+}
+
 /** A new pending change keeps the last completed change's rollback version and transcript request. */
 function pendingRecord({ asset, existing, actor, sessionId, requestedAt }) {
   return {
@@ -127,7 +137,7 @@ function pendingRecord({ asset, existing, actor, sessionId, requestedAt }) {
     sourceId: asset.sourceId,
     sessionId,
     base: binary(asset),
-    actor: { uid: actor.uid, email: actor.email ?? null, name: actor.displayName || "Staff member" },
+    actor: replacementActor(actor),
     requestedAt,
     previousId: existing?.previousId ?? null,
     transcriptPending: Boolean(existing?.transcriptPending),
@@ -628,7 +638,7 @@ async function requestVideoRollback({
       candidate: previous.binary,
       base: binary(asset),
       rollbackPreviousId: previousRef.id,
-      actor: { uid: actor.uid, email: actor.email ?? null, name: actor.displayName || "Staff member" },
+      actor: replacementActor(actor),
       requestedAt: new Date(now).toISOString(),
       leaseUntil: 0,
     };
