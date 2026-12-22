@@ -63,6 +63,8 @@ async function requeueLocalFallback(tx, firestore, ref, job, now) {
         processingStage: "queued",
         paidFallbackState: null,
         fallbackTranscriptId: null,
+        // The paid provider had no room, so every free worker may try again up to the failure limit.
+        localFailedWorkers: [],
         // A failed local attempt goes behind fresh work. Keep the original request
         // time for staff status; createdAt orders the next queued attempt.
         ...(job.startedAt

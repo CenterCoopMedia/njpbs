@@ -142,11 +142,6 @@ export function videoProductionMessage(
     return "The station has 500 local transcripts queued or running. Wait for a transcript to finish, then try again.";
   }
   if (operation === "request_transcript" && status === 409) {
-    if (
-      detail ===
-      "Paid transcription supports videos of one hour or less. Ask an administrator about local processing for longer videos"
-    )
-      return "Paid transcription supports videos of one hour or less. Ask an administrator about local processing for longer videos.";
     if (detail === "Transcription requires a viewing copy of 2 hours or less and under 2 GB")
       return "Transcription requires a viewing copy of 2 hours or less and under 2 GB. Reopen the video to check its current copy.";
     return "The viewing copy is not ready or has changed. Reopen the video and check its viewing copy before requesting transcription.";

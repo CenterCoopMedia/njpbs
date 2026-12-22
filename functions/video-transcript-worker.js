@@ -11,6 +11,29 @@ const { createVideoTranscriptProcessor } = require("./lib/video-transcript-proce
 const worker = require("./lib/video-transcript-worker");
 const alignment = require("./lib/video-transcript-alignment-job");
 
+/**
+ * The worker that owns this token, or null. The record holds the first worker in its own fields and
+ * any other workers in `workers`. A lower rank takes jobs first.
+ */
+function authenticatedWorker(auth, suppliedHash) {
+  if (auth?.enabled !== true || auth.workerId !== worker.WORKER_ID) return null;
+  const { workerId, tokenSha256, rank = 0 } = auth;
+  const entries = [
+    { workerId, tokenSha256, rank, enabled: true },
+    ...(Array.isArray(auth.workers) ? auth.workers : []),
+  ];
+  const known = entries.filter(
+    (entry) =>
+      entry?.enabled === true &&
+      /^[a-z0-9-]{1,40}$/.test(entry.workerId ?? "") &&
+      /^[a-f0-9]{64}$/.test(entry.tokenSha256 ?? "") &&
+      Number.isSafeInteger(entry.rank) &&
+      secretsMatch(entry.tokenSha256, suppliedHash),
+  );
+  // One token for two workers would let them share a slot.
+  return known.length === 1 ? { id: known[0].workerId, rank: known[0].rank } : null;
+}
+
 function createWorkerHandler(operation, dependencies = {}) {
   const firestore = dependencies.firestore ?? db;
   const alignmentJobs = dependencies.alignment ?? alignment;
@@ -27,12 +50,8 @@ function createWorkerHandler(operation, dependencies = {}) {
         (async () => (await firestore.collection("system").doc("videoTranscriptionWorkerAuth").get()).data())
       )();
       const suppliedHash = createHash("sha256").update(authorization.slice(7)).digest("hex");
-      if (
-        auth?.enabled !== true ||
-        auth.workerId !== worker.WORKER_ID ||
-        !/^[a-f0-9]{64}$/.test(auth.tokenSha256 ?? "") ||
-        !secretsMatch(auth.tokenSha256, suppliedHash)
-      ) {
+      const caller = authenticatedWorker(auth, suppliedHash);
+      if (!caller) {
         return res.status(401).json({ error: "Worker authentication required" });
       }
       validateBoundedJsonRequest(req, operation === "complete" ? 16 * 1024 * 1024 : 8 * 1024);
@@ -49,6 +68,7 @@ function createWorkerHandler(operation, dependencies = {}) {
         firestore,
         source: config.source,
         request,
+        worker: caller,
         now: clock(),
         clock,
         fallbackEnabled: config.fallbackEnabled,
@@ -103,7 +123,7 @@ function createWorkerHandler(operation, dependencies = {}) {
       }
       await (dependencies.assertBillingEnabledFn ?? assertBillingEnabled)(firestore);
       await processor.prepareLocalInputs?.();
-      if (config.alignmentEnabled && alignmentJobs.alignmentEngine(config)) {
+      if (!request.busy && config.alignmentEnabled && alignmentJobs.alignmentEngine(config)) {
         const claimed = await alignmentJobs.claimAlignmentJob({ ...args, config });
         if (claimed) {
           const built = alignmentJobs.buildAlignmentSnapshot(

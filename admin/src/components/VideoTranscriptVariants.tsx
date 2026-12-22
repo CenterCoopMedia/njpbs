@@ -232,7 +232,7 @@ export function VideoTranscriptVariants({
   const directAvailable =
     !!requestPolicy?.enabled &&
     inputEligible &&
-    (retryProvider === "local" ? localAvailable : requestPolicy.fallbackEnabled && duration <= 3600);
+    (retryProvider === "local" ? localAvailable : requestPolicy.fallbackEnabled);
   const blocked =
     disabled ||
     requestBusy ||
@@ -491,7 +491,7 @@ export function VideoTranscriptVariants({
             <p>
               This sends the private viewing copy to Amazon Transcribe and can charge the station account. Recognition
               estimate: {transcriptionChargeLabel(estimateAwsTranscriptionCharge(duration) ?? 0)}. Other charges can
-              apply. Paid daily limits apply; videos must be one hour or less.
+              apply. Paid daily limits apply.
             </p>
           )}
           {terminal ? (

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Transcripts keep going when one machine is away",
+  "body": "The station can now make transcripts on several of its own machines. When one is busy, off or fails, the next one takes the video. The paid service starts only when none of them can do it, and it now takes videos of up to two hours.",
+  "prs": []
+}

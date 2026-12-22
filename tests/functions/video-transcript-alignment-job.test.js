@@ -330,6 +330,19 @@ describe("corrected transcript alignment jobs", () => {
     expect(store.rows.get(`mediaSourceTranscriptJobs/${transcriptId}`).alignmentState).toBe("needs_reconciliation");
   });
 
+  it("does not give a worker the lease that another worker took over", async () => {
+    const store = memoryStore();
+    await requestJob(store);
+    const claim = (id, at) => alignment.claimAlignmentJob({ firestore: store.firestore, source, config,
+      worker: { id, rank: 1 }, now: at });
+    const later = now + alignment.LEASE_MS + 1;
+    expect((await claim("worker-one", now)).alignment.attempt).toBe(1);
+    const second = await claim("worker-two", later);
+    expect(second.alignment).toMatchObject({ workerId: "worker-two", attempt: 2 });
+    expect(await claim("worker-one", later + 1)).toBeNull();
+    expect((await claim("worker-two", later + 2)).alignment.leaseToken).toBe(second.alignment.leaseToken);
+  });
+
   it("requires explicit retry after cancellation while retaining the deterministic ID", async () => {
     const store = memoryStore();
     const first = await requestJob(store);

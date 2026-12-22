@@ -23,7 +23,7 @@ function store() {
   const collection=(name,filters=[])=>({doc:key=>ref(name,key),where:(key,op,value)=>collection(name,[...filters,[key,value]]),
     orderBy:()=>collection(name,filters),limit:()=>collection(name,filters),get:async()=>({docs:[...rows].filter(([path,value])=>path.startsWith(name+'/')&&filters.every(([key,v])=>value[key]===v)).map(([path])=>snapshot({path,id:path.split('/').at(-1)}))})});
   const firestore={collection,runTransaction:fn=>{
-    const run=tail.then(async()=>{const writes=[];const result=await fn({get:async r=>snapshot(r),
+    const run=tail.then(async()=>{const writes=[];const result=await fn({get:async r=>r.path?snapshot(r):r.get(),
       update:(r,data)=>writes.push(()=>rows.set(r.path,{...rows.get(r.path),...structuredClone(data)})),
       set:(r,data)=>writes.push(()=>rows.set(r.path,structuredClone(data))),create:(r,data)=>writes.push(()=>rows.set(r.path,structuredClone(data)))});
       writes.forEach(fn=>fn());return result;});tail=run.catch(()=>{});return run;
@@ -63,7 +63,7 @@ describe('local transcript worker leases and fallback',()=>{
     const s=store();s.rows.set(`${worker.WORKERS}/node-gpu-b`,{lastSeenAt:now+150000,jobId:'other',leaseUntil:now+270000});
     expect(await worker.routeLocalFallback({...s,now:now+180000,fallbackEnabled:true})).toBe(false);
     expect(s.get().provider).toBe('local');
-    await Promise.all([worker.routeLocalFallback({...s,now:now+400000,fallbackEnabled:true}),worker.routeLocalFallback({...s,now:now+400000,fallbackEnabled:true})]);
+    await Promise.all([worker.routeLocalFallback({...s,now:now+460000,fallbackEnabled:true}),worker.routeLocalFallback({...s,now:now+460000,fallbackEnabled:true})]);
     expect(s.get()).toMatchObject({provider:'amazon-transcribe',phase:'pending',fallbackReason:'local_worker_unavailable'});
   });
   it('revokes expired lease before fallback and rejects late completion',async()=>{
@@ -101,6 +101,7 @@ describe('local transcript worker leases and fallback',()=>{
   });
   it('never records a terminal receipt merely because a local lease expired', async () => {
     const s = await claimed();
+    s.get().localFailureCount = 2;
     await worker.routeLocalFallback({ ...s, now: now + 120001, fallbackEnabled: false });
     expect(s.get()).toMatchObject({ phase: 'needs_reconciliation', active: false });
     expect(s.get().cleanupWriterSettlement).toBeUndefined();
@@ -177,6 +178,25 @@ describe('local transcript worker leases and fallback',()=>{
     }
   });
 
+  it('knows each worker by its own token, and refuses a disabled, unnamed or shared one',async()=>{
+    const hash=value=>createHash('sha256').update(value.repeat(48)).digest('hex');
+    const entry=(workerId,value,extra={})=>({workerId,tokenSha256:hash(value),enabled:true,rank:1,...extra});
+    const auth={enabled:true,workerId:'node-gpu-b',tokenSha256:hash('a'),rank:3,
+      workers:[entry('node-c','c'),entry('node-d','d',{enabled:false}),entry('Bad id','e'),entry('node-f','f'),entry('node-g','f'),entry('node-h','h',{rank:'1'})]};
+    const call=async(value,body={},record=auth)=>{
+      const s=store();const handler=handlers.createWorkerHandler('claim',{firestore:s.firestore,readAuth:async()=>record,configFn:()=>({enabled:true,localEnabled:true,source}),
+        assertBillingEnabledFn:async()=>{},processor:{signInput:async()=>({url:'https://example.invalid/x',storage:'s3'})}});
+      const res={set(){},status(code){this.code=code;return this;},json(value){this.body=value;return this;}};
+      await handler({method:'POST',headers:{authorization:`Bearer ${value.repeat(48)}`,'content-type':'application/json'},body},res);
+      return {code:res.code,job:res.body.job?.id,workerId:s.get().workerId,slots:[...s.rows].filter(([path])=>path.startsWith(worker.WORKERS)).map(([path,slot])=>[path.split('/')[1],slot.rank,slot.busy])};
+    };
+    expect(await call('a')).toEqual({code:200,job:id,workerId:'node-gpu-b',slots:[['node-gpu-b',3,undefined]]});
+    expect(await call('c')).toEqual({code:200,job:id,workerId:'node-c',slots:[['node-c',1,undefined]]});
+    expect(await call('c',{busy:true})).toEqual({code:200,job:undefined,workerId:undefined,slots:[['node-c',1,true]]});
+    expect((await call('c',{busy:'yes'})).code).toBe(400);
+    for(const value of ['b','d','e','f','h']) expect((await call(value)).code).toBe(401);
+    expect((await call('c',{},{...auth,enabled:false})).code).toBe(401);
+  });
   it('holds a new-policy local failure for ElevenLabs admission before Amazon',async()=>{
     const s=await claimed();
     s.get().processingPolicy=fallbackPolicy.PAID_FALLBACK_POLICY;
