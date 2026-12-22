@@ -418,7 +418,9 @@ a feed until a private signed-in channel exists.
    its first release through the approval flow. If the schema names a field
    that is missing or incompatible, choose **Change dataset**. The first valid
    feed, or the first after a schema change, waits as pending. A staff member with
-   `datasets.approve` approves it in Boardwalk. The approval names the
+   `datasets.approve` approves it in Boardwalk. The approval dialog shows the feed's
+   numbers beside the published ones, from the plugin's own `status` read; the list
+   read leaves them out. The approval names the
    waiting feed's digest that the staff member saw, and a newer feed is
    refused with 409 until they look again. This is the election
    `approve-once` mode (`functions/lib/election-source-connections.js:136`,

@@ -117,10 +117,10 @@ source before you approve. After approval, readers can see the new numbers.
 **The first feed from a plugin:**
 
 1. Open **Plugins** and select the plugin with the status **Needs approval**.
-2. Under **Data connections**, check **Latest feed**. The page shows the date and the number
-   of data points, not the values. Ask the plugin's owner for the values and
-   compare them with the source.
-3. Select **Approve**, then **Approve and publish**.
+2. Under **Data connections**, select **Approve**. Boardwalk shows the waiting numbers
+   beside the published ones, with a link to the source.
+3. Compare the numbers with the source. If they are right, select **Approve and
+   publish**. If they are wrong, select **Cancel** and tell the plugin's owner.
 
 After you approve a plugin's first feed, its later feeds publish without another
 approval. If someone connects the plugin to a dataset again, the next feed waits for
