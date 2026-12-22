@@ -1,10 +1,11 @@
-import type { AssignedMediaComment } from "../lib/media-feedback";
+import type { AssignedMediaComment, MediaAlert } from "../lib/media-feedback";
 import { useEffect, useState } from "react";
 import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
 import {
   collectionListScope,
   type MediaCollectionGrant,
+  type MediaCollectionItem,
   type MediaCollectionItemPage,
   type MediaCollectionPage,
   type MediaCollectionPermission,
@@ -253,6 +254,24 @@ const GALLERY_COLLECTION_ITEMS_PAGE: MediaCollectionItemPage = {
   hasMore: false,
 };
 
+/** Sorts the loaded items as the server does, for the orders the gallery can show. */
+function sortedGalleryItems(items: MediaCollectionItem[], request: Record<string, unknown>): MediaCollectionItem[] {
+  const kinds = ["image", "video", "audio", "document"];
+  const key = (item: MediaCollectionItem): string => {
+    if (request.sort === undefined || request.sort === "added") return item.addedAt;
+    if (!item.available) return "";
+    if (request.sort === "name") return item.asset.name.toLowerCase();
+    if (request.sort === "type") return String(kinds.indexOf(item.asset.kind));
+    return item.asset.updatedAt ?? item.addedAt;
+  };
+  const sign = request.direction === "asc" ? 1 : -1;
+  return [...items].sort(
+    (left, right) =>
+      (request.sort ? Number(right.available) - Number(left.available) : 0) ||
+      sign * key(left).localeCompare(key(right)),
+  );
+}
+
 const GALLERY_SHARED_RANGE = {
   name: "Opening interview",
   fileVersion: "gallery-file-version",
@@ -487,7 +506,10 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
     ref: { backend: "s3", sourceId: "archive", id: GALLERY_COLLECTION_VIDEO.id },
     itemName: GALLERY_COLLECTION_VIDEO.name,
     itemKind: "video",
-    comment: { ...GALLERY_ASSIGNED_COMMENT, file: { name: "archive-interview.mov", current: true } },
+    comment: {
+      ...GALLERY_ASSIGNED_COMMENT,
+      file: { name: "archive-interview.mov", current: true, key: "e".repeat(16) },
+    },
   },
   {
     ref: { backend: "r2", id: GALLERY_COLLECTION_IMAGE.id },
@@ -497,10 +519,22 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
       ...GALLERY_ASSIGNED_COMMENT,
       id: "d".repeat(64),
       text: "Crop out the sign on the left.",
-      file: { name: "council-meeting-first-version.jpg", current: false },
+      file: { name: "council-meeting-first-version.jpg", current: false, key: "f".repeat(16) },
     },
   },
 ];
+
+const GALLERY_MEDIA_ALERTS: MediaAlert[] = GALLERY_ASSIGNED_COMMENTS.map((row, index) => ({
+  id: String(index + 1).repeat(64),
+  kind: index === 0 ? "assignment" : "reply",
+  ref: row.ref,
+  itemName: row.itemName,
+  itemKind: row.itemKind,
+  commentId: row.comment.id,
+  text: row.comment.text,
+  by: GALLERY_COMMENT_STAFF[1],
+  createdAt: row.comment.assignedAt ?? row.comment.createdAt,
+}));
 
 export function useGalleryMediaTransport(): () => Promise<string> {
   const [transport] = useState(() => {
@@ -535,6 +569,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         canEdit: boolean;
       }>
     >();
+    let mediaAlerts = GALLERY_MEDIA_ALERTS;
     const commentIdsByRequest = new Map<string, string>();
     let createdCommentCount = 0;
     const feedbackKey = (ref: unknown) => JSON.stringify(ref);
@@ -820,6 +855,11 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return galleryJsonResponse({ success: true, review: current });
       }
       if (endpoint === "cmsListMediaComments") {
+        if (request.alerts === true) {
+          // ?mediaAlerts adds alerts, so the other comment specimens keep their list.
+          const shown = new URLSearchParams(window.location.search).has("mediaAlerts");
+          return galleryJsonResponse({ success: true, alerts: shown ? mediaAlerts : [], more: false });
+        }
         if (request.assigned === true) {
           return galleryJsonResponse({ success: true, assigned: GALLERY_ASSIGNED_COMMENTS, nextCursor: null });
         }
@@ -833,6 +873,11 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return galleryJsonResponse({ success: true, comments: commentsFor(request.ref), nextCursor: null });
       }
       if (endpoint === "cmsMutateMediaComment") {
+        const cleared = request.clearAlerts;
+        if (Array.isArray(cleared)) {
+          mediaAlerts = mediaAlerts.filter(({ id }) => !cleared.includes(id));
+          return galleryJsonResponse({ success: true });
+        }
         const comments = commentsFor(request.ref);
         if (request.action === "create") {
           const requestKey = `${feedbackKey(request.ref)}:${String(request.requestId)}`;
@@ -1016,14 +1061,17 @@ export function useGalleryMediaTransport(): () => Promise<string> {
               : GALLERY_SHARED_COLLECTION,
           );
         }
-        if (request.collectionId === GALLERY_COLLECTION_ID) return galleryJsonResponse(GALLERY_COLLECTION_ITEMS_PAGE);
+        const items = sortedGalleryItems(GALLERY_COLLECTION_ITEMS_PAGE.items, request);
+        if (request.collectionId === GALLERY_COLLECTION_ID) {
+          return galleryJsonResponse({ ...GALLERY_COLLECTION_ITEMS_PAGE, items });
+        }
         const collection = collections.find((item) => item.id === request.collectionId);
         return collection
           ? galleryJsonResponse({
               ...GALLERY_COLLECTION_ITEMS_PAGE,
               collection,
               path: galleryCollectionPath(collections, collection),
-              ...(collection.id === GALLERY_NESTED_COLLECTION_ID ? {} : { items: [] }),
+              items: collection.id === GALLERY_NESTED_COLLECTION_ID ? items : [],
             })
           : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
       }

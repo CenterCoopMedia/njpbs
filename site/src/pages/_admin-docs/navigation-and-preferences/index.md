@@ -250,7 +250,7 @@ is open.
 
 If your session has ended, Boardwalk asks you to sign in and keeps the target.
 Your current permissions still apply. An unavailable record or a record you
-cannot edit shows a plain message. Writers cannot edit Home through this link.
+cannot edit shows a plain message. Contributors cannot edit Home through this link.
 The dev public site opens dev Boardwalk; the production site opens production
 Boardwalk. Search results, content indexes and author pages have no single
 content record and do not show the action.
@@ -335,6 +335,6 @@ still absent, check your role rather than repeatedly resetting the layout.
 
 ## Read site analytics
 
-Managers and Site owners can open **Analytics** in the rail. It reports
+Admins and Owners can open **Analytics** in the rail. It reports
 site audience, newsletters, and website delivery. [Read the analytics guide](../analytics/)
 for metric definitions and reporting limits. **Reports** remains the CMS problem-report workspace.

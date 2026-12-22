@@ -100,6 +100,8 @@ export interface MediaCommentFile {
   name: string | null;
   /** False when the item has a newer file. */
   current: boolean;
+  /** The same for every comment made on one file. Two earlier files can have the same name. */
+  key: string;
 }
 
 export interface MediaComment {
@@ -194,6 +196,50 @@ export function listAssignedMediaComments(token: string, cursor?: string, signal
     { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, assigned: true, ...(cursor ? { cursor } : {}) },
     {},
     { signal, operation: "media-read" },
+  );
+}
+
+/** One change that concerns the reader: a comment to open, or a collection shared with them. */
+export type MediaAlert = { id: string; itemName: string; by: MediaCommentPerson; createdAt: string } & (
+  | {
+      kind: "assignment" | "mention" | "reply" | "resolved" | "reopened";
+      ref: MediaAssetRef;
+      itemKind: "image" | "document" | "audio" | "video";
+      commentId: string;
+      text: string;
+    }
+  | { kind: "collection_shared"; collectionId: string }
+);
+
+/** The reader's own alerts, newest first. `more` says that older alerts are not in the list. */
+export function listMediaAlerts(token: string, signal?: AbortSignal) {
+  return postFunction<{ success: true; alerts: MediaAlert[]; more: boolean }>(
+    "cmsListMediaComments",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alerts: true },
+    {},
+    { signal, operation: "media-read" },
+  );
+}
+
+/** Turns email about the reader's own alerts on or off. */
+export function saveMediaAlertEmail(token: string, alertEmail: boolean) {
+  return postFunction<{ success: true }>(
+    "cmsMutateMediaComment",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alertEmail },
+    {},
+    { appCheck: true, operation: "media-write" },
+  );
+}
+
+export function clearMediaAlerts(token: string, clearAlerts: string[]) {
+  return postFunction<{ success: true }>(
+    "cmsMutateMediaComment",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, clearAlerts },
+    {},
+    { appCheck: true, operation: "media-write" },
   );
 }
 

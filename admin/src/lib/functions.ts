@@ -1584,6 +1584,27 @@ export function cmsListMediaUsage(
   return postFunction("cmsListMediaUsage", idToken, { scope: "active", assetId, state, page }, {}, { signal });
 }
 
+/** An earlier file of a replaced image. The server keeps it until `keptUntil`, then deletes it. */
+export interface EarlierMediaFile {
+  /** Null when the record of the file no longer names it. */
+  name: string | null;
+  sizeBytes: number | null;
+  url: string;
+  replacedAt: string;
+  keptUntil: string;
+}
+
+/** The earlier files of a replaced image that are still stored, newest first. */
+export function listEarlierMediaFiles(idToken: string, assetId: string, signal: AbortSignal) {
+  return postFunction<{ success: true; files: EarlierMediaFile[] }>(
+    "cmsListMediaUsage",
+    idToken,
+    { assetId, earlierFiles: true },
+    {},
+    { signal },
+  );
+}
+
 export async function cmsRestoreMedia(idToken: string, asset: Pick<BinnedMediaAsset, "id" | "etag">) {
   const result = await invalidateAfterWrite(
     postFunction<{
@@ -1666,6 +1687,8 @@ export interface UploadMediaResponse {
   asset: MediaAssetSummary;
   /** Set by the Admin when a duplicate upload resolved to the existing file. */
   reusedDuplicate?: boolean;
+  /** Set by the Admin when staff stopped an upload that was already saved and may delete the file. */
+  recycle?: () => Promise<void>;
 }
 
 export function cmsListMedia(
@@ -1764,8 +1787,26 @@ export function cmsUploadMedia(
   file: File,
   metadata: UploadMediaMetadata,
   signal?: AbortSignal,
+  /** Names this upload, so cmsStopUpload can stop it or learn that it was saved. */
+  uploadId?: string,
 ): Promise<UploadMediaResponse> {
-  return postMediaFile("cmsUploadMedia", idToken, file, { ...metadata }, {}, signal);
+  return postMediaFile("cmsUploadMedia", idToken, file, { ...metadata, uploadId }, {}, signal);
+}
+
+export interface StopUploadResponse {
+  success: true;
+  /** The saved file, or null when the upload was not saved and now never will be. */
+  asset: MediaAssetSummary | null;
+  canDelete: boolean;
+}
+
+export async function cmsStopUpload(idToken: string, uploadId: string): Promise<StopUploadResponse> {
+  const result = await postFunction<StopUploadResponse>("cmsUploadMedia", idToken, { action: "stop", uploadId });
+  if (result.asset) {
+    invalidateMediaLists();
+    markMediaTabCountsStale();
+  }
+  return result;
 }
 
 export interface ReplaceMediaResponse {

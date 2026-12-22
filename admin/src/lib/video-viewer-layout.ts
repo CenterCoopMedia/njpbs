@@ -93,7 +93,8 @@ export function storeVideoPlayerLayout(layout: VideoPlayerLayout) {
   }
 }
 const VIDEO_PANE_MIN_REM = 18;
-export const VIDEO_RESIZE_TRACK_PX = 44;
+/** The separator between the columns, as wide as the grid column in SourceMediaLibrary.css. */
+export const VIDEO_RESIZE_TRACK_PX = 12;
 export const VIDEO_SIDE_BY_SIDE_QUERY = "(min-width: 48.8125rem)";
 
 export interface VideoContextBounds {

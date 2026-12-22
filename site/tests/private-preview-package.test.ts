@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import { preparePrivatePreview } from "../scripts/prepare-private-preview.mjs";
 import { renderBlock } from "../../packages/content-core/src/content-render";
 import { renderHomeProgramRail } from "../../packages/content-core/src/home-rail-render";
@@ -317,8 +318,14 @@ it("packages a custom HTML frame, whose document sets only a link target", async
   )!;
   const result = await pack(await fixture(frame));
   const output = result.files.get("contact/index.html")!.body.toString();
-  expect(output).toContain("srcdoc=");
-  expect(output).toContain("<base target=&quot;_blank&quot;>");
+  const frames: string[] = [];
+  const visit = (node: DefaultTreeAdapterTypes.Node) => {
+    if ("tagName" in node && node.tagName === "iframe")
+      frames.push(node.attrs.find((attribute) => attribute.name === "srcdoc")?.value ?? "");
+    if ("childNodes" in node) node.childNodes.forEach(visit);
+  };
+  visit(parse(output));
+  expect(frames).toEqual([expect.stringContaining('<base target="_blank">')]);
 });
 
 it("refuses an asset symlink outside the build and an expired artifact", async () => {

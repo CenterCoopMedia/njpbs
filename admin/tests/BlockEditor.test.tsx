@@ -403,7 +403,7 @@ describe("BlockEditor placement", () => {
     const draft = onDraftChange.mock.lastCall?.[0];
     expect(draft.filter((block: AdminBlock) => block.type === "data_figure").map((block: AdminBlock) => block.data)).toEqual([
       { datasetId: "nj-electricity", version: { mode: "latestApproved" }, display: "expanded" },
-      { datasetId: "", version: { mode: "pinned", releaseId: "" }, display: "expanded" },
+      { datasetId: "", version: { mode: "latestApproved" }, display: "expanded" },
     ]);
   });
 

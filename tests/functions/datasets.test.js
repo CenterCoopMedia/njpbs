@@ -94,6 +94,25 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect((await db.doc(`cmsDatasets/${record.id}/releases/${first.releaseId}/revisions/2`).get()).data())
       .toMatchObject({ revision: 2, release: { value: 4.3, changeKind: "correction" } });
   });
+  it("discards a draft and returns the dataset to its approved release", async () => {
+    let record = await save(datasetRelease(), contributor);
+    // A dataset that was never approved has nothing to return to.
+    expect((await transition(record, "discard", contributor)).status).toBe(409);
+    record = (await transition(record, "review", contributor)).body.dataset;
+    record = (await transition(record, "approve", owner, { expectedUseCount: 0 })).body.dataset;
+    const { approvedReleaseId, workingRelease } = record;
+    expect((await transition(record, "discard", contributor)).status).toBe(409);
+    record = await save({ ...datasetRelease(), label: "Started by mistake" }, contributor, record);
+    expect(record.workingReleaseId).not.toBe(approvedReleaseId);
+    expect((await transition(record, "discard", stranger)).status).toBe(403);
+    record = (await transition(record, "review", contributor)).body.dataset;
+    const discarded = await transition(record, "discard", contributor);
+    expect(discarded.status, discarded.body.error).toBe(200);
+    expect(discarded.body.dataset).toMatchObject({ state: "approved", approvedReleaseId, workingReleaseId: approvedReleaseId, workingRelease, version: record.version + 1 });
+    expect((await db.collection(`cmsDatasets/${record.id}/releases`).get()).size).toBe(1);
+    const log = await db.collection("admin_logs").where("target", "==", `cmsDatasets/${record.id}`).where("action", "==", "dataset.discard").get();
+    expect(log.size).toBe(1);
+  });
   it("admits one concurrent save, replays exact requests, and reads current authority", async () => {
     const record = await save(datasetRelease(), contributor);
     const body = { action: "save", id: record.id, baseVersion: record.version, requestId: randomUUID(), title: "Changed", release: datasetRelease() };

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Open the earlier files of a replaced image",
+  "body": "The details of a replaced image now have an Earlier files section. It lists each file the image had before, when it was replaced, and the date Boardwalk keeps it until. Choose a name to open that file.",
+  "prs": []
+}

@@ -12,7 +12,13 @@ import {
   reusedUploadMessage,
   validateMediaUploadFile,
 } from "../../lib/media-upload";
-import { libraryFileKind, sendKeptFile, uploadFailure, type MediaUploader } from "../../lib/library-upload";
+import {
+  libraryFileKind,
+  SAVED_BEFORE_STOP_MESSAGE,
+  sendKeptFile,
+  uploadFailure,
+  type MediaUploader,
+} from "../../lib/library-upload";
 import { dropUploadFile, keepUploadFile, noteUploadFailure } from "../../lib/upload-file-store";
 import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import { routeChosenFiles } from "../../lib/upload-router";
@@ -27,6 +33,7 @@ import {
   setUploadOwnerDirty,
   retryDetailsFor,
   updateUploadRow,
+  type SavedBeforeStop,
   type UploadCollection,
   type UploadFormDraftStore,
 } from "../../lib/upload-batch-store";
@@ -106,6 +113,7 @@ interface MediaUploadQueueItem {
   asset: MediaAssetSummary | null;
   /** The file was already in the library, and its existing asset was used. */
   reused: boolean;
+  savedBeforeStop?: SavedBeforeStop;
 }
 
 interface IntakeError {
@@ -336,6 +344,7 @@ export function useMediaUploadQueue({
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadingBatch, setUploadingBatch] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const current = items[currentIndex] ?? items[0];
   const uploading = items.some((item) => item.status === "uploading");
   const busy = uploading || uploadingBatch;
@@ -396,6 +405,7 @@ export function useMediaUploadQueue({
       name: item.file.name,
       status: item.status,
       ...(item.error ? { message: item.error } : {}),
+      ...(item.savedBeforeStop ? { message: SAVED_BEFORE_STOP_MESSAGE, savedBeforeStop: item.savedBeforeStop } : {}),
       asset: item.asset,
       kind: libraryFileKind(item.file),
     }));
@@ -797,18 +807,8 @@ export function useMediaUploadQueue({
       const response = await uploadMedia(item.file, prepared.metadata, controller.signal, (message) =>
         updateUploadRow(owner, item.id, { message }),
       );
-      if (controller.signal.aborted) {
-        const stoppedQueue = uploadingQueue.map((candidate, candidateIndex) =>
-          candidateIndex === index
-            ? { ...candidate, status: "failed" as const, error: "The upload was canceled.", sendAgain: true }
-            : candidate,
-        );
-        setItems(stoppedQueue);
-        updateUploadRow(owner, item.id, { status: "failed", message: "The upload was canceled." });
-        void noteUploadFailure(item.file, "The upload was canceled.", false);
-        keepIfClosed(item, true);
-        return { queue: stoppedQueue, stopped: true };
-      }
+      // The file was saved before the stop reached the server.
+      const savedBeforeStop = controller.signal.aborted ? { recycle: response.recycle } : undefined;
       const next = uploadingQueue.map((candidate, candidateIndex) =>
         candidateIndex === index
           ? {
@@ -817,6 +817,7 @@ export function useMediaUploadQueue({
               error: null,
               asset: response.asset,
               reused: response.reusedDuplicate === true,
+              savedBeforeStop,
             }
           : candidate,
       );
@@ -824,8 +825,13 @@ export function useMediaUploadQueue({
       void dropUploadFile(item.file);
       updateUploadRow(owner, item.id, {
         status: "succeeded",
-        message: response.reusedDuplicate ? reusedUploadMessage(item.file.name, response.asset.name) : undefined,
+        message: savedBeforeStop
+          ? SAVED_BEFORE_STOP_MESSAGE
+          : response.reusedDuplicate
+            ? reusedUploadMessage(item.file.name, response.asset.name)
+            : undefined,
         asset: response.asset,
+        savedBeforeStop,
       });
       if (item.collection) onPlace?.(item.id, response.asset, item.collection);
       if (mounted.current) {
@@ -834,8 +840,8 @@ export function useMediaUploadQueue({
           response.reusedDuplicate ? { fileName: item.file.name, asset: response.asset } : undefined,
         );
       }
-      onSuccess?.(next);
-      return { queue: next, stopped: false };
+      if (!savedBeforeStop) onSuccess?.(next);
+      return { queue: next, stopped: savedBeforeStop !== undefined };
     } catch (uploadError) {
       const { message, needsChanges } = uploadFailure(uploadError, controller.signal.aborted);
       const sendAgain = !needsChanges;
@@ -859,6 +865,7 @@ export function useMediaUploadQueue({
       if (activeController.current === controller) {
         activeController.current = null;
       }
+      setStopping(false);
       setUploadController(owner, null);
     }
   }
@@ -928,6 +935,7 @@ export function useMediaUploadQueue({
   function stop() {
     stopBatchRequested.current = true;
     const controller = activeController.current;
+    if (controller) setStopping(true);
     controller?.abort();
     if (!controller && current) updateCurrent({ status: "failed", error: "The upload was canceled." });
   }
@@ -1002,6 +1010,7 @@ export function useMediaUploadQueue({
     setDraggingFiles,
     setItems,
     stop,
+    stopping,
     submit,
     succeeded,
     takeFiles,

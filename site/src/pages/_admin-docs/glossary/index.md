@@ -31,9 +31,8 @@ A named group of planks in the rail.
 
 ### Area
 
-Watch, Support, Station or Compliance. An Area groups content for staff. Accounts
-with access levels use site-wide capabilities; existing area grants can still
-limit access to named areas.
+Watch, Support, Station or Compliance. An Area groups content for staff. An
+access level applies to every Area.
 
 ### Workspace
 
@@ -247,50 +246,50 @@ separately from categories. Source still names a video library in Boardwalk.
 
 The verified email and sign-in identity used to attribute CMS actions.
 
-### Manager
-
-Can also delete content, manage the schedule and settings, and manage staff
-accounts. Cannot grant or revoke roles.
-
 ### Capability
 
 One specific authorized action, such as editing content, managing media,
 viewing activity, or granting roles.
 
+### Access level
+
+What a staff account can do in Boardwalk. The six levels are Viewer, Contributor,
+Editor, Publisher, Admin and Owner. Each level includes everything in the levels before it.
+[Compare the levels](../access-and-roles/#understand-access-levels).
+
 ### Viewer
 
-Can read the private guide, browse authorized audio, file problem reports and read
-their own reports. Cannot change content or manage media, settings or staff access.
+Can read the guide and staff content, browse shared media, comment, file problem
+reports and read their own reports. Cannot change content or upload media.
 
-### Writer
+### Contributor
 
-Can draft and edit their own work in their areas. An Editor publishes it. Cannot
-edit other people's work or manage media, settings or staff access.
+Can draft, preview and submit their own work, and upload and manage media. Cannot
+publish or edit another person's work.
 
 ### Editor
 
-Can edit and publish any work in their areas, and manage media in authorized
-categories. Cannot delete content or manage the schedule, settings or staff
-access.
+Can edit anyone's content, including Home, and review submissions. Cannot publish,
+withdraw or delete content.
+
+### Publisher
+
+Can publish, withdraw and delete content, and approve datasets. Cannot change
+administrative settings or staff access.
+
+### Admin
+
+Can manage settings, the schedule and staff profiles, and read the staff directory,
+Analytics and Activity. Cannot give access, approve account requests or deactivate accounts.
+
+### Owner
+
+Can give access, approve account requests and deactivate accounts. Cannot change
+their own access or remove the last Owner.
 
 ### Least privilege
 
 Grant only the access required for the current work.
-
-### Role
-
-A named bundle of capabilities.
-
-### Area grant
-
-An access limit tied to named areas for an account that still uses role and area
-grants. Accounts with an access level use that level's site-wide capabilities.
-
-### Site owner
-
-Can do everything available in Boardwalk, including give access. Cannot change
-their own administrative role, revoke their own roles or remove the last Site
-owner.
 
 ## Administration and evidence
 

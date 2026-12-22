@@ -211,7 +211,11 @@ describe("plugin host data path", () => {
     expect(stale.body.error).toBe("This connection is at version 1, not 0. Reload it before continuing.");
     expect(await publish(await feed(release(17.1)))).toEqual({ pendingApproval: true });
     const waiting = (await call({ action: "status", pluginId: "data-hub" })).body.connections[0];
-    expect(waiting).toMatchObject({ pendingGeneratedAt: expect.any(String), pendingPointCount: 1 });
+    expect(waiting).toMatchObject({ pendingGeneratedAt: expect.any(String), pendingPointCount: 1,
+      pendingRelease: { value: 17.1, points: [{ period: "2026-09-30", value: 17.1 }] }, currentRelease: null });
+    // The list stays small: only one plugin's own status carries the numbers.
+    const listed = (await call({ action: "list", cursor: null })).body.plugins.find(({ plugin }) => plugin.id === "data-hub").connections[0];
+    expect(listed).not.toHaveProperty("pendingRelease");
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
     // Approval saves nothing while a staff draft is open on the bound dataset.
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
@@ -334,6 +338,8 @@ describe("plugin host data path", () => {
     const { activity, ...summary } = status.body;
     expect({ success: true, ...listed.body.plugins[0] }).toEqual(summary);
     expect(activity).toHaveLength(6);
+    // This version was installed from GitHub and never went through the host build.
+    expect(summary.activeVersion.built).toBe(false);
     expect(listed.body.plugins[0].connections[0]).toHaveProperty("holdKind");
   });
 });
@@ -346,7 +352,7 @@ describe("plugin recent activity", () => {
       .map(([action, label], index) => ({ action, label, at: `2098-01-01T00:00:0${index}Z` }));
     const rows = await Promise.all([
       ...shown.map(event => log(event.action, event.at)),
-      ...Array.from({ length: 25 }, (_, index) => log("plugin.version.review", `2099-01-01T00:00:${String(index).padStart(2, "0")}Z`)),
+      ...Array.from({ length: 25 }, (_, index) => log("plugin.version.build.request", `2099-01-01T00:00:${String(index).padStart(2, "0")}Z`)),
     ]);
     const { activity } = (await call({ action: "status", pluginId: "data-hub" })).body;
     expect(activity.map(({ label, at }) => ({ label, at }))).toEqual(shown.reverse().map(({ label, at }) => ({ label, at })));
@@ -704,6 +710,30 @@ describe("connecting a dataset checks it against the template schema", () => {
     const wage = await approvedDataset(templateRelease({ label: "New Jersey minimum hourly wage", ...inUnit("usd_hour") }));
     expect(await connect(wage, 0)).toMatchObject({ status: 409,
       body: { error: "This dataset does not match the data this plugin sends. Fields to check: Unit, Reviewed comparisons. Correct the dataset, or choose a different one." } });
+
+    // The plugin's example fills in a new dataset, for people who can connect one.
+    const sample = (actor) =>
+      call({ action: "datasetSample", pluginId: "template-hub", datasetKey: "electricity" }, actor);
+    const samplePath = `https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/samples/electricity.json`;
+    expect((await sample(contributor)).status).toBe(403);
+    expect(await sample()).toMatchObject({
+      status: 409,
+      body: { error: expect.stringContaining("samples/electricity.json") },
+    });
+    files[samplePath] = {
+      ...templateFeed,
+      plugin: "template-hub",
+      dataset: "electricity",
+      data: templateRelease({ unit: "usd_hour" }),
+    };
+    expect((await sample()).status).toBe(409);
+    files[samplePath] = { ...templateFeed, plugin: "template-hub", dataset: "electricity" };
+    const filled = await sample();
+    expect(filled).toMatchObject({
+      status: 200,
+      body: { sample: { title: "Electricity price", release: templateFeed.data } },
+    });
+    expect((await call({ action: "datasetSample", pluginId: "template-hub", datasetKey: "other" })).status).toBe(404);
 
     // A first release typed by hand, with the parts that the form does not require left out.
     const source = { ...templateFeed.data.source };

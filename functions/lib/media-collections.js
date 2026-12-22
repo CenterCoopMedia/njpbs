@@ -16,6 +16,7 @@ const {
 const { SUBCLIP_ID_PATTERN } = require("./saved-video-subclips");
 const { ID_PATTERN } = require("./source-media-contract");
 const { STAFF_UID_PATTERN } = require("./staff-directory");
+const { COLLECTION_ITEM_SORTS, SORT_DIRECTIONS } = require("./media-collection-sort");
 
 const COLLECTION_SCHEMA_VERSION = 1;
 const COLLECTION_SCOPES = Object.freeze(["private", "all_staff"]);
@@ -180,6 +181,21 @@ function parseCursor(value, expected) {
   }
 }
 
+/**
+ * Ties a cursor to its direction. Newest first keeps the earlier cursor form, which has no direction,
+ * and the undefined value here refuses a cursor that has one.
+ */
+function itemCursorBinding(uid, { collectionId, direction }) {
+  return { uid, collectionId, kind: "items", direction: direction === "desc" ? undefined : direction };
+}
+
+function parseItemIds(values) {
+  if (!Array.isArray(values) || values.length === 0 || values.length > MAX_COLLECTION_ITEM_BATCH) {
+    throw new MediaCollectionValidationError(`Item ids must be a list of 1 to ${MAX_COLLECTION_ITEM_BATCH}`);
+  }
+  return [...new Set(values.map((value) => requiredDocumentId(value, "Item id")))];
+}
+
 function timestampParts(document, field) {
   const value = document.data()?.[field];
   if (!Number.isSafeInteger(value?.seconds) || !Number.isSafeInteger(value?.nanoseconds)) {
@@ -242,7 +258,10 @@ function parseListCollectionsRequest(value, uid) {
 }
 
 function parseListCollectionItemsRequest(value, uid) {
-  rejectUnknownFields(value, new Set(["collectionId", "cursor", "limit", "subclipId", "staff"]));
+  rejectUnknownFields(
+    value,
+    new Set(["collectionId", "cursor", "limit", "subclipId", "sort", "direction", "itemIds", "staff"]),
+  );
   const collectionId = requiredDocumentId(value.collectionId);
   if (value.staff !== undefined) {
     if (value.staff !== true || Object.keys(value).length !== 2) {
@@ -251,15 +270,32 @@ function parseListCollectionItemsRequest(value, uid) {
     return { collectionId, staff: /** @type {const} */ (true) };
   }
   if (value.subclipId !== undefined) {
-    if (value.cursor !== undefined || value.limit !== undefined) {
-      throw new MediaCollectionValidationError("Open a subclip without a page limit or cursor");
+    if (["cursor", "limit", "sort", "direction", "itemIds"].some((field) => value[field] !== undefined)) {
+      throw new MediaCollectionValidationError("Open a subclip without a page limit, cursor, sort or item ids");
     }
     return { collectionId, subclipRef: parseCollectionItemRef({ backend: "subclip", id: value.subclipId }) };
+  }
+  if (value.itemIds !== undefined) {
+    if (["cursor", "limit", "sort", "direction"].some((field) => value[field] !== undefined)) {
+      throw new MediaCollectionValidationError("Read items by id without a page limit, cursor or sort");
+    }
+    return { collectionId, itemIds: parseItemIds(value.itemIds) };
+  }
+  const sort = value.sort === undefined ? "added" : requiredChoice(value.sort, COLLECTION_ITEM_SORTS, "Item sort");
+  const direction =
+    value.direction === undefined ? "desc" : requiredChoice(value.direction, SORT_DIRECTIONS, "Sort direction");
+  if (sort !== "added" && value.cursor !== undefined) {
+    throw new MediaCollectionValidationError("Read the next items of this order by id");
   }
   return {
     collectionId,
     limit: pageLimit(value.limit),
-    cursor: value.cursor === undefined ? null : parseCursor(value.cursor, { uid, collectionId, kind: "items" }),
+    sort,
+    direction,
+    cursor:
+      value.cursor === undefined
+        ? null
+        : parseCursor(value.cursor, itemCursorBinding(uid, { collectionId, direction })),
   };
 }
 
@@ -489,6 +525,7 @@ module.exports = {
   collectionPermission,
   collectionRequestDocumentId,
   encodeCursor,
+  itemCursorBinding,
   mediaAssetRefDocumentId,
   parseCollectionItemRef,
   parseListCollectionItemsRequest,

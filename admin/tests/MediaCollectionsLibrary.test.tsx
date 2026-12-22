@@ -985,6 +985,217 @@ it.each([403, 404])("hides collection details when its link is unavailable (%s)"
   expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
 });
 
+describe("item order", () => {
+  const record = (id: string, name: string) => ({
+    ref: { backend: "r2" as const, id },
+    addedAt: "2026-12-20T12:00:00Z",
+    available: true as const,
+    asset: imageAsset(id, name),
+  });
+  const page = (names: string[], extra: Partial<MediaCollectionItemPage> = {}): MediaCollectionItemPage =>
+    ({ ...detail(), items: names.map((name) => record(name.toLowerCase(), name)), ...extra });
+  const rest = (count: number) =>
+    ({ remainingIds: Array.from({ length: count }, (_, index) => index.toString(16).padStart(64, "0")), hasMore: true });
+  const tooLarge = () => new HttpError(409, "Too large", { code: "media_collection_sort_too_large" });
+  const savedKey = "njpbs-admin:collection-item-sort:staff-a";
+  const saved = () => JSON.parse(localStorage.getItem(savedKey) ?? "null");
+  const queries = () => mocks.listItems.mock.calls.map(([, query]) => query);
+  const shownNames = () =>
+    screen.getAllByText(/^(Pier|Shore|Debate|Ballot)$/).map((element) => element.textContent)
+      .filter((name, index, all) => all.indexOf(name) === index);
+  beforeEach(() => localStorage.clear());
+
+  async function chooseSort(label: string) {
+    if (!screen.queryByRole("radio", { name: label })) fireEvent.click(screen.getByRole("button", { name: /^Sort/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: label }));
+  }
+
+  it("sorts in place, keeps the choice for the person and uses it for the next collection", async () => {
+    mocks.listItems.mockResolvedValueOnce(page(["Shore", "Pier"]));
+    const view = renderLibrary(`/media/collections/${collectionId}`);
+    await screen.findByText("Shore");
+    expect(queries()[0]).not.toHaveProperty("sort");
+    let answer!: (value: MediaCollectionItemPage) => void;
+    mocks.listItems.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await chooseSort("Name");
+    await waitFor(() => expect(queries()).toHaveLength(2));
+    expect(queries()[1]).toMatchObject({ sort: "name", direction: "asc", cursor: undefined });
+    // The items stay on screen until the sorted ones arrive.
+    expect(shownNames()).toEqual(["Shore", "Pier"]);
+    expect(saved()).toBeNull();
+    await act(async () => answer(page(["Pier", "Shore"])));
+    await waitFor(() => expect(shownNames()).toEqual(["Pier", "Shore"]));
+    expect(saved()).toEqual({ sort: "name", direction: "asc" });
+    view.unmount();
+
+    mocks.listItems.mockResolvedValue(page(["Pier", "Shore"]));
+    const again = renderLibrary(`/media/collections/${collectionId}`);
+    await screen.findByText("Pier");
+    expect(queries().at(-1)).toMatchObject({ sort: "name", direction: "asc" });
+    again.unmount();
+    renderLibrary(`/media/collections/${collectionId}`, true, "staff-b");
+    await screen.findByText("Pier");
+    expect(queries().at(-1)).not.toHaveProperty("sort");
+  });
+
+  it("keeps the old order and choice when sorting fails", async () => {
+    mocks.listItems.mockResolvedValueOnce(page(["Shore", "Pier"]));
+    renderLibrary(`/media/collections/${collectionId}`);
+    await screen.findByText("Shore");
+    mocks.listItems.mockRejectedValueOnce(new Error("No connection"));
+    await chooseSort("Type");
+    expect(await screen.findByText("No connection")).toBeVisible();
+    expect(shownNames()).toEqual(["Shore", "Pier"]);
+    expect(screen.getByRole("radio", { name: "Date added" })).toBeChecked();
+    expect(saved()).toBeNull();
+    expect(mocks.listItems).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the newer order when an earlier one fails", async () => {
+    mocks.listItems.mockResolvedValueOnce(page(["Shore", "Pier"]));
+    renderLibrary(`/media/collections/${collectionId}`);
+    await screen.findByText("Shore");
+    let fail!: (error: Error) => void;
+    mocks.listItems.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await chooseSort("Name");
+    await waitFor(() => expect(queries()).toHaveLength(2));
+    await chooseSort("Type");
+    mocks.listItems.mockResolvedValueOnce(page(["Pier", "Shore"]));
+    await act(async () => fail(new Error("No connection")));
+    await waitFor(() => expect(shownNames()).toEqual(["Pier", "Shore"]));
+    expect(queries().at(-1)).toMatchObject({ sort: "type", direction: "asc" });
+    expect(screen.queryByText("No connection")).toBeNull();
+    expect(saved()).toEqual({ sort: "type", direction: "asc" });
+  });
+
+  it("keeps a file open that was opened while the new order loaded, and sorts after it closes", async () => {
+    mocks.listItems.mockResolvedValueOnce(page(["Shore", "Pier"]));
+    const { router } = renderLibrary(`/media/collections/${collectionId}`);
+    await screen.findByText("Shore");
+    let answer!: (value: MediaCollectionItemPage) => void;
+    mocks.listItems.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await chooseSort("Name");
+    await waitFor(() => expect(queries()).toHaveLength(2));
+    await act(async () => { await router.navigate(`/media/collections/${collectionId}?asset=r2%3Ashore`); });
+    expect(await screen.findByRole("dialog", { name: "Shore" })).toBeVisible();
+    await act(async () => answer(page(["Pier"])));
+    expect(screen.getByRole("dialog", { name: "Shore" })).toBeVisible();
+    expect(queries()).toHaveLength(2);
+    mocks.listItems.mockResolvedValueOnce(page(["Pier"]));
+    await act(async () => { await router.navigate(`/media/collections/${collectionId}`); });
+    await waitFor(() => expect(shownNames()).toEqual(["Pier"]));
+    expect(queries()).toHaveLength(3);
+    expect(saved()).toEqual({ sort: "name", direction: "asc" });
+  });
+
+  it("keeps Sort on a page that has only subclips", async () => {
+    const subclips = [{
+      ref: { backend: "subclip" as const, id: "one" }, addedAt: "2026-12-19T12:00:00Z", available: false as const,
+    }];
+    mocks.listItems.mockResolvedValue(page([], { subclips }));
+    renderLibrary(`/media/collections/${collectionId}`);
+    expect(await screen.findByRole("button", { name: /^Sort/ })).toBeVisible();
+    expect(screen.queryByRole("grid", { name: "Collection media" })).toBeNull();
+  });
+
+  it("keeps unsaved details through Load more and a new order", async () => {
+    mocks.listItems
+      .mockResolvedValueOnce(page(["Shore"], { nextCursor: "page-2", hasMore: true }))
+      .mockResolvedValue({ ...page(["Pier"]), collection: detail(2).collection });
+    renderLibrary(`/media/collections/${collectionId}`);
+    await openDetails();
+    const name = screen.getByRole("textbox", { name: /Name/ });
+    fireEvent.change(name, { target: { value: "My draft" } });
+    fireEvent.click(screen.getByRole("button", { name: /Load more/ }));
+    await screen.findByText("Pier");
+    expect(name).toHaveValue("My draft");
+    await chooseSort("Type");
+    await waitFor(() => expect(shownNames()).toEqual(["Pier"]));
+    expect(name).toHaveValue("My draft");
+    mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Changed", {}));
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalled());
+    expect(mocks.mutate.mock.calls[0][1]).toMatchObject({ baseVersion: 1, name: "My draft" });
+  });
+
+  it("lists a collection that is too large by date added and keeps the saved choice", async () => {
+    localStorage.setItem(savedKey, JSON.stringify({ sort: "name", direction: "asc" }));
+    mocks.listItems.mockRejectedValueOnce(tooLarge()).mockResolvedValue(page(["Shore", "Pier"]));
+    renderLibrary(`/media/collections/${collectionId}`);
+    expect(await screen.findByText("Shore")).toBeVisible();
+    expect(screen.getByText("Collections with more than 1,000 items can only be sorted by date added.")).toBeVisible();
+    expect(queries()[1]).not.toHaveProperty("sort");
+    expect(saved()).toEqual({ sort: "name", direction: "asc" });
+    expect(mocks.listItems).toHaveBeenCalledTimes(2);
+    await chooseSort("Oldest first");
+    await waitFor(() => expect(queries().at(-1)).toMatchObject({ sort: "added", direction: "asc" }));
+    await waitFor(() => expect(screen.queryByText(/more than 1,000 items/)).toBeNull());
+  });
+
+  it("puts an upload in its sorted place and keeps the loaded pages", async () => {
+    localStorage.setItem(savedKey, JSON.stringify({ sort: "name", direction: "asc" }));
+    mocks.listItems
+      .mockResolvedValueOnce(page(["Ballot"], rest(31)))
+      .mockResolvedValueOnce(page(["Shore"]))
+      .mockResolvedValueOnce(page(["Ballot", "Debate"], rest(31)))
+      .mockResolvedValueOnce(page(["Shore"]));
+    renderLibrary(`/media/collections/${collectionId}`);
+    fireEvent.click(await screen.findByRole("button", { name: /Load more/ }));
+    await screen.findByText("Shore");
+    // The next page asks for its own items by id, and one more id is left after it.
+    expect(queries()[1]).toEqual({ collectionId, itemIds: rest(30).remainingIds });
+    expect(screen.getByRole("button", { name: /Load more/ })).toBeVisible();
+    act(() => noteCollectionAddition(collectionId));
+    await screen.findByText("Debate");
+    expect(shownNames()).toEqual(["Ballot", "Debate", "Shore"]);
+    expect(mocks.listItems).toHaveBeenCalledTimes(4);
+  });
+
+  it("reads the items again after an Undo that follows a new order", async () => {
+    localStorage.setItem(savedKey, JSON.stringify({ sort: "name", direction: "asc" }));
+    const gone = { ref: { backend: "r2" as const, id: "gone" }, addedAt: "2026-12-20T12:00:00Z", available: false as const };
+    const after = (names: string[], membershipVersion: number) =>
+      page(names, { collection: { ...detail().collection, membershipVersion } });
+    mocks.listItems
+      .mockResolvedValueOnce({ ...page([]), items: [...page(["Ballot", "Debate"]).items, gone] });
+    mocks.setItems.mockResolvedValueOnce({
+      success: true, changed: true, replayed: false, collectionId, membershipVersion: 4, changedRefs: [gone.ref],
+    });
+    renderLibrary(`/media/collections/${collectionId}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove unavailable item from collection" }));
+    await screen.findByRole("button", { name: "Undo" });
+    expect(mocks.listItems).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Files" })).toHaveFocus());
+    mocks.listItems.mockResolvedValueOnce(after(["Debate", "Ballot"], 4));
+    await chooseSort("Z–A");
+    await waitFor(() => expect(shownNames()).toEqual(["Debate", "Ballot"]));
+    mocks.setItems.mockResolvedValueOnce({
+      success: true, changed: true, replayed: false, collectionId, membershipVersion: 5, changedRefs: [gone.ref],
+    });
+    mocks.listItems.mockResolvedValueOnce(after(["Shore", "Debate"], 5));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(shownNames()).toEqual(["Shore", "Debate"]));
+    expect(queries().at(-1)).toMatchObject({ sort: "name", direction: "desc" });
+  });
+
+  it("keeps an unsaved name and the version it was written for when sorting finds a newer one", async () => {
+    mocks.listItems.mockResolvedValueOnce(page(["Shore"]));
+    renderLibrary(`/media/collections/${collectionId}`);
+    await openDetails();
+    const name = screen.getByRole("textbox", { name: /Name/ });
+    fireEvent.change(name, { target: { value: "My draft" } });
+    mocks.listItems.mockResolvedValueOnce({ ...page(["Pier"]), collection: detail(2).collection });
+    await chooseSort("Type");
+    await screen.findByText("Pier");
+    expect(name).toHaveValue("My draft");
+    mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Changed", {}));
+    mocks.listItems.mockResolvedValue({ ...page(["Pier"]), collection: detail(2).collection });
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalled());
+    expect(mocks.mutate.mock.calls[0][1]).toMatchObject({ baseVersion: 1, name: "My draft" });
+  });
+});
+
 describe("uploads that finish while the collection is open", () => {
   const record = (id: string, name: string) => ({
     ref: { backend: "r2" as const, id },

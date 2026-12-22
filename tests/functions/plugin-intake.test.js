@@ -17,6 +17,7 @@ const HOST = "example-org/boardwalk-host";
 const REPOSITORY = "example-org/intake-demo-plugin";
 const PLUGIN = "intake-demo";
 const BASE = "b".repeat(40);
+const activity = async () => (await call({ action: "status", pluginId: PLUGIN })).body.activity.map(row => row.label);
 const commit = () => createHash("sha1").update(randomUUID()).digest("hex");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const manifest = (permissions = ["datasets:connect"]) => ({ manifestVersion: 1, id: PLUGIN, name: "Intake demo", description: "Synthetic plugin",
@@ -262,6 +263,22 @@ describe("plugin host intake", () => {
     await send(failing);
     const rejected = await call({ action: "reviewResult", result: await resultFor(failing, { verdict: "fail", blockingFindings: 2 }) }, reviewer);
     expect(rejected.body).toMatchObject({ activated: false, reason: "The code review found a blocking problem." });
+    expect(await activity()).toContain("Code review found a problem in version 1.0.1");
+    // A rebuild clears the version's review but not its history. Another repository's late review stays out,
+    // and a version with no manifest has a plain name.
+    await send(failing);
+    expect((await version(failing)).review).toBeNull();
+    const foreign = db.doc(`cmsPluginVersions/${PLUGIN}-${commit()}`);
+    await foreign.set({ pluginId: PLUGIN, repositoryId: -1, manifest: null });
+    const log = fields => db.collection("admin_logs").add({ at: "2099-01-01T00:00:00Z", ...fields });
+    const added = await Promise.all([
+      log({ action: "plugin.version.review", target: foreign.path, after: { verdict: "pass" } }),
+      log({ action: "plugin.version.activate", target: `cmsPlugins/${PLUGIN}`, after: { activeVersionId: foreign.id } })]);
+    const rows = await activity();
+    expect(rows[0]).toBe("Updated to another version");
+    expect(rows).toContain("Code review found a problem in version 1.0.1");
+    expect(rows).not.toContain("Code review passed for another version");
+    await Promise.all([foreign, ...added].map(ref => ref.delete()));
 
     const late = commit();
     const bytes = archive({ value: 4.3 });
@@ -314,6 +331,14 @@ describe("plugin host intake", () => {
     expect(rolled.status, rolled.body.error).toBe(200);
     expect(rolled.body.plugin.activeVersionId).toBe(before.activeVersionId);
     expect((await audits("plugin.version.rollback")).filter(row => row.target === `cmsPlugins/${PLUGIN}`)).toHaveLength(1);
+    // The plugin page names each step of the update, newest first.
+    expect((await activity()).slice(0, 3)).toEqual(
+      ["Returned to version 1.0.1", "Updated to version 1.0.1", "Code review passed for version 1.0.1"]);
+    // After a removal and a new install under the same id, the old install's versions and reviews stay out.
+    const { installedAt } = await plugin();
+    await db.doc(`cmsPlugins/${PLUGIN}`).update({ installedAt: now() });
+    expect((await activity()).filter(label => label.includes("version"))).toEqual([]);
+    await db.doc(`cmsPlugins/${PLUGIN}`).update({ installedAt });
 
     // Install is the first approval only: a new commit comes through intake, its checks and its review.
     const pinned = commit();

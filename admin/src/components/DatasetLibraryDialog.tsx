@@ -16,6 +16,8 @@ import {
   type DatasetRefreshSummary,
   type DatasetUse,
 } from "../lib/datasets";
+import { pluginApi, type PluginDatasetSample } from "../lib/plugins";
+import { DATASET_DIALOG_PARAMS } from "../lib/routes";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, TextInput } from "./ui/Primitives";
@@ -26,6 +28,7 @@ export function DatasetLibraryDialog({
   api,
   principal,
   selectedId,
+  loadSample,
   onClose,
   onBack,
   onSelect,
@@ -35,6 +38,8 @@ export function DatasetLibraryDialog({
   api: DatasetApi;
   principal: Principal;
   selectedId?: string;
+  /** Opens a new, unsaved dataset filled in from a plugin's example. */
+  loadSample?: () => Promise<PluginDatasetSample>;
   onClose: () => void;
   onSelect?: (id: string) => void;
   onBack?: () => void;
@@ -44,7 +49,8 @@ export function DatasetLibraryDialog({
   const [records, setRecords] = useState<DatasetSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [record, setRecord] = useState<DatasetRecord | null>(null);
-  const [editing, setEditing] = useState(Boolean(selectedId));
+  const [editing, setEditing] = useState(Boolean(selectedId || loadSample));
+  const [sampleReads, setSampleReads] = useState(0);
   const [release, setRelease] = useState<DatasetRelease>(emptyDatasetRelease);
   const [title, setTitle] = useState("");
   const [useCount, setUseCount] = useState(0);
@@ -58,7 +64,7 @@ export function DatasetLibraryDialog({
   const [notice, setNotice] = useState("");
   const [discard, setDiscard] = useState<"close" | "list" | null>(null);
   const [draftStarted, setDraftStarted] = useState(false);
-  const [archiveDecision, setArchiveDecision] = useState(false);
+  const [decision, setDecision] = useState<"discard" | "archive" | null>(null);
   const [owners, setOwners] = useState<{ uid: string; name: string }[] | null>(null);
   const [ownerCursor, setOwnerCursor] = useState<string | null>(null);
   const [ownerChoice, setOwnerChoice] = useState("");
@@ -78,11 +84,14 @@ export function DatasetLibraryDialog({
   }, [busy, dirty, onOpenRecord]);
   const pendingKey = useRef<{ signature: string; id: string } | null>(null);
   const errorBox = useRef<HTMLDivElement>(null);
-  const archiveConfirm = useRef<HTMLElement>(null);
+  const decisionConfirm = useRef<HTMLElement>(null);
+  const discardTrigger = useRef<HTMLButtonElement>(null);
   const archiveTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (archiveDecision) archiveConfirm.current?.focus();
-  }, [archiveDecision]);
+    if (!decision) return;
+    decisionConfirm.current?.focus({ preventScroll: true });
+    decisionConfirm.current?.scrollIntoView?.({ block: "nearest" });
+  }, [decision]);
   const library = useRef<HTMLDivElement>(null);
   const returnToRecord = useRef<string | null>(null);
   const backTrigger = useRef<HTMLButtonElement>(null);
@@ -90,6 +99,10 @@ export function DatasetLibraryDialog({
   const errorId = useId();
   const canCreate = can(principal, "content.create", { ownerId: principal.id, unassignedDraft: true });
   const canEdit = !record || record.canEdit;
+  // A dataset without an approved release has nothing to go back to.
+  const canDiscard = Boolean(
+    record?.canEdit && record.approvedReleaseId && ["draft", "review"].includes(record.state) && !dirty,
+  );
   const canChange =
     canEdit && (!record || record.state !== "approved" || draftStarted) && (!selectedId || Boolean(record));
   useEffect(() => {
@@ -155,7 +168,7 @@ export function DatasetLibraryDialog({
     pendingKey.current = null;
     setDraftStarted(false);
     setOwners(null);
-    setArchiveDecision(false);
+    setDecision(null);
     setRecords((current) => [next, ...current.filter((item) => item.id !== next.id)]);
   }
   async function run(task: () => Promise<void>, action = "dataset") {
@@ -181,7 +194,7 @@ export function DatasetLibraryDialog({
     }
     let current = true;
     setBusy(true);
-    setEditing(Boolean(selectedId));
+    setEditing(Boolean(selectedId || loadSample));
     setRecord(null);
     setError("");
     setNotice("");
@@ -201,17 +214,30 @@ export function DatasetLibraryDialog({
             if (current) setRefresh(nextRefresh);
           }
         })
-      : api.list().then((result) => {
-          if (!current) return;
-          setRecords(result.datasets);
-          setCursor(result.nextCursor);
-          setEditing(false);
-          setRecord(null);
-          setDirty(false);
-        });
+      : loadSample
+        ? loadSample().then((sample) => {
+            if (!current) return;
+            setTitle(sample.title);
+            setRelease({ ...sample.release, changeKind: "new_release" });
+            setDraftStarted(true);
+            setDirty(true);
+            setNotice(
+              "Filled in from the plugin's example. Nothing is saved yet. Check every value against its source, then save the draft.",
+            );
+          })
+        : api.list().then((result) => {
+            if (!current) return;
+            setRecords(result.datasets);
+            setCursor(result.nextCursor);
+            setEditing(false);
+            setRecord(null);
+            setDirty(false);
+          });
     void request
       .catch((error) => {
-        if (current) setError(error instanceof Error ? error.message : "Datasets could not be loaded.");
+        if (!current) return;
+        setError(error instanceof Error ? error.message : "Datasets could not be loaded.");
+        if (loadSample && !selectedId) setEditing(false);
       })
       .finally(() => {
         if (current) setBusy(false);
@@ -219,7 +245,7 @@ export function DatasetLibraryDialog({
     return () => {
       current = false;
     };
-  }, [api, selectedId]);
+  }, [api, selectedId, loadSample, sampleReads]);
   useEffect(() => {
     if (!dirty) return;
     const prevent = (event: BeforeUnloadEvent) => {
@@ -295,7 +321,7 @@ export function DatasetLibraryDialog({
       setNotice("Draft saved. Approved values stay in use until approval.");
     }, "save");
   }
-  async function transition(action: "review" | "approve" | "archive") {
+  async function transition(action: "discard" | "review" | "approve" | "archive") {
     if (!record || dirty) return;
     await run(async () => {
       if (action === "approve" || action === "archive") {
@@ -321,11 +347,13 @@ export function DatasetLibraryDialog({
       accept(result.dataset);
       setRefresh(result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null);
       setNotice(
-        action === "review"
-          ? "Review requested. The approved release stays in use."
-          : action === "archive"
-            ? "Dataset archived. Its history is retained."
-            : "Dataset revision approved. Check the public update receipts below.",
+        action === "discard"
+          ? "Draft discarded. The dataset shows its approved release again."
+          : action === "review"
+            ? "Review requested. The approved release stays in use."
+            : action === "archive"
+              ? "Dataset archived. Its history is retained."
+              : "Dataset revision approved. Check the public update receipts below.",
       );
     }, action);
   }
@@ -412,7 +440,7 @@ export function DatasetLibraryDialog({
         ) : null}
         {busy && !editing ? <p role="status">Loading datasets…</p> : null}
         {error && !editing ? (
-          <Button disabled={busy} onClick={() => void list()}>
+          <Button disabled={busy} onClick={() => (loadSample ? setSampleReads((reads) => reads + 1) : void list())}>
             Try again
           </Button>
         ) : null}
@@ -432,7 +460,7 @@ export function DatasetLibraryDialog({
                   setReleases([]);
                   setReleaseCursor(null);
                   setOwners(null);
-                  setArchiveDecision(false);
+                  setDecision(null);
                   setEditing(true);
                   setDirty(false);
                   setDraftStarted(true);
@@ -481,7 +509,7 @@ export function DatasetLibraryDialog({
               </Button>
             ) : null}
           </div>
-        ) : !selectedId || record ? (
+        ) : loadSample && !selectedId && !record && !draftStarted ? null : !selectedId || record ? (
           <>
             <div className="dataset-editor-heading">
               <div className="button-row">
@@ -731,31 +759,45 @@ export function DatasetLibraryDialog({
                 }}
               />
             </fieldset>
-            {record?.canApprove && !dirty ? (
+            {canDiscard || (record?.canApprove && !dirty) ? (
               <div className="dataset-archive-action">
-                <Button
-                  ref={archiveTrigger}
-                  variant="danger"
-                  disabled={busy || Boolean(refresh && refresh.status !== "success")}
-                  onClick={() => setArchiveDecision(true)}
-                >
-                  Archive dataset
-                </Button>
-                {archiveDecision ? (
-                  <section ref={archiveConfirm} tabIndex={-1} aria-label="Archive dataset confirmation">
+                <div className="button-row">
+                  {canDiscard ? (
+                    <Button ref={discardTrigger} disabled={busy} onClick={() => setDecision("discard")}>
+                      Discard draft
+                    </Button>
+                  ) : null}
+                  {record?.canApprove ? (
+                    <Button
+                      ref={archiveTrigger}
+                      variant="danger"
+                      disabled={busy || Boolean(refresh && refresh.status !== "success")}
+                      onClick={() => setDecision("archive")}
+                    >
+                      Archive dataset
+                    </Button>
+                  ) : null}
+                </div>
+                {decision ? (
+                  <section
+                    ref={decisionConfirm}
+                    tabIndex={-1}
+                    aria-label={decision === "discard" ? "Discard draft confirmation" : "Archive dataset confirmation"}
+                  >
                     <InlineMessage tone="warning">
                       <p>
-                        Archive this dataset and remove its {totalUseCount} public figures? Its approved history stays
-                        private and available to staff.
+                        {decision === "discard"
+                          ? "Discard this draft? The dataset goes back to its approved release, and public figures do not change. You cannot get the draft back. The dataset's title stays as it is now."
+                          : `Archive this dataset and remove its ${totalUseCount} public figures? Its approved history stays private and available to staff.`}
                       </p>
                       <div className="button-row">
-                        <Button variant="danger" disabled={busy} onClick={() => void transition("archive")}>
-                          Confirm archive
+                        <Button variant="danger" disabled={busy} onClick={() => void transition(decision)}>
+                          {decision === "discard" ? "Confirm discard" : "Confirm archive"}
                         </Button>
                         <Button
                           onClick={() => {
-                            setArchiveDecision(false);
-                            archiveTrigger.current?.focus();
+                            setDecision(null);
+                            (decision === "discard" ? discardTrigger : archiveTrigger).current?.focus();
                           }}
                         >
                           Cancel
@@ -784,6 +826,16 @@ export default function ConnectedDatasetLibrary({ principal }: { principal: Prin
   const { getIdToken } = useAuth();
   const api = useMemo(() => datasetApi(getIdToken), [getIdToken]);
   const [params, setParams] = useSearchParams();
+  const pluginId = params.get("samplePlugin");
+  const datasetKey = params.get("sampleDataset");
+  const loadSample = useMemo(
+    () => (pluginId && datasetKey ? () => pluginApi(getIdToken).datasetSample({ pluginId, datasetKey }) : undefined),
+    [getIdToken, pluginId, datasetKey],
+  );
+  const leaveSample = (next: URLSearchParams) => {
+    next.delete("samplePlugin");
+    next.delete("sampleDataset");
+  };
   return (
     <DatasetLibraryDialog
       api={api}
@@ -792,25 +844,27 @@ export default function ConnectedDatasetLibrary({ principal }: { principal: Prin
       onOpenRecord={(id) =>
         setParams((current) => {
           const next = new URLSearchParams(current);
+          leaveSample(next);
           next.set("dataset", id);
           return next;
         })
       }
       selectedId={params.get("dataset") ?? undefined}
+      loadSample={loadSample}
       onClose={() => {
         setParams((current) => {
           const next = new URLSearchParams(current);
-          next.delete("panel");
-          next.delete("dataset");
+          for (const name of DATASET_DIALOG_PARAMS) next.delete(name);
           return next;
         });
       }}
       onBack={
-        params.has("dataset")
+        params.has("dataset") || loadSample
           ? () =>
               setParams((current) => {
                 const next = new URLSearchParams(current);
                 next.delete("dataset");
+                leaveSample(next);
                 return next;
               })
           : undefined

@@ -1078,6 +1078,88 @@ describe("cmsUploadMedia", () => {
     ]);
   });
 
+  describe("a stop from the browser", () => {
+    const uploadId = "5b0c7a52-6c1e-4a59-9f0e-1d2c3b4a5f60";
+    const named = () => validUpload({ fields: { ...validUpload().fields, uploadId } });
+    async function stop(run, body = { action: "stop", uploadId }) {
+      const res = makeRes();
+      await run({ method: "POST", headers: { "content-type": "application/json" }, body }, res);
+      return res;
+    }
+
+    it("returns the saved asset when the upload was already saved", async () => {
+      const instance = handler({ upload: named() });
+      expect((await invoke(instance.run)).statusCode).toBe(201);
+
+      const response = await stop(instance.run);
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toMatchObject({ success: true, canDelete: true, asset: { id: "asset-one" } });
+      expect(await documents("media_assets")).toHaveLength(1);
+    });
+
+    it("never saves an upload that was stopped before its commit, and removes the stored file", async () => {
+      const storage = memoryStorage();
+      let stopped;
+      const instance = handler({
+        upload: named(),
+        storage,
+        commitUploadFn: async (options) => {
+          stopped = await stop(instance.run);
+          return commitUpload(options);
+        },
+      });
+
+      const response = await invoke(instance.run);
+
+      expect(stopped.body).toEqual({ success: true, asset: null, canDelete: false });
+      expect(response.statusCode).toBe(409);
+      expect(await documents("media_assets")).toHaveLength(0);
+      expect(await documents("media_assets_public")).toHaveLength(0);
+      expect([...storage.objects.keys()]).toEqual([]);
+      const owners = await db.collection("system").doc("media").collection("hashOwners").get();
+      expect(owners.empty).toBe(true);
+      expect(await documents("admin_logs")).toEqual([
+        expect.objectContaining({
+          action: "media.upload.discard",
+          before: expect.objectContaining({ reason: "upload_stopped" }),
+        }),
+      ]);
+      // The same file with a new upload ID is a new upload.
+      const again = handler({
+        upload: validUpload({ fields: { ...validUpload().fields, uploadId: "a-second-upload-id" } }),
+        storage,
+        mintId: ids("asset-two", "attempt-two"),
+      });
+      expect((await invoke(again.run)).statusCode).toBe(201);
+    });
+
+    it("agrees with the commit when both run at once", async () => {
+      const instance = handler({ upload: named() });
+      const [upload, stopped] = await Promise.all([invoke(instance.run), stop(instance.run)]);
+      const saved = await documents("media_assets");
+      expect(saved).toHaveLength(upload.statusCode === 201 ? 1 : 0);
+      expect(stopped.body.asset?.id ?? null).toBe(saved[0]?.id ?? null);
+    });
+
+    it("does not reach another account's upload", async () => {
+      expect((await invoke(handler({ upload: named() }).run)).statusCode).toBe(201);
+      const other = handler({ principal: { ...actor(), uid: "editor-2" } });
+      expect((await stop(other.run)).body.asset).toBeNull();
+    });
+
+    it.each([
+      [{ action: "stop" }],
+      [{ action: "stop", uploadId: "short" }],
+      [{ action: "stop", uploadId: `${uploadId}/x` }],
+      [{ action: "delete", uploadId }],
+      [{ action: "stop", uploadId, uid: "editor-2" }],
+    ])("refuses the request %j", async (body) => {
+      expect((await stop(handler().run, body)).statusCode).toBe(400);
+      expect(await documents("mediaUploadRequests")).toHaveLength(0);
+    });
+  });
+
   it("commits multiple active category assignments without changing the owning path", async () => {
     const instance = handler({
       upload: validUpload({

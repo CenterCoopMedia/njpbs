@@ -1,13 +1,26 @@
+/* The box takes the video's own shape, so no dark bars show beside it. The seek bar keeps a usable
+   width under a portrait video. */
 .source-video-surface {
+  --video-fit-width: calc(var(--video-player-max-height, 60dvh) * var(--video-aspect-ratio, 1.7778));
   position: relative;
   min-width: 0;
-  width: 100%;
+  width: min(100%, max(20rem, var(--video-fit-width)));
   margin-inline: auto;
+}
+.source-video-surface > .source-video-player {
+  width: min(100%, var(--video-fit-width));
+  max-height: var(--video-player-max-height, 60dvh);
+}
+.source-video-seek {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-1);
+  margin-block-start: var(--cms-space-1);
 }
 .video-review-seek {
   position: relative;
+  flex: 1;
   min-width: 0;
-  margin-block-start: var(--cms-space-1);
   padding-inline: var(--cms-space-1);
   border-radius: var(--cms-radius-control);
   background: var(--cms-surface);

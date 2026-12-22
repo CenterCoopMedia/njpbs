@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Learn how plugins work in the Boardwalk guide",
+  "body": "The Boardwalk guide has a new Plugins page. It explains each plugin status, how to approve or pause an update, and how to place a figure on a page. Open it from the Plugins page or from any plugin. The Access and roles page now lists the current access levels, and guide text fills the page.",
+  "prs": []
+}

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../ui/floating";
 import { Icon, type IconName } from "../ui/Icon";
 import { Button } from "../ui/Primitives";
+import { Tooltip } from "../ui/Tooltip";
 import "./UploadTrayDock.css";
 import "./UploadTray.css";
 
@@ -42,8 +43,11 @@ export interface UploadTrayRow {
   onClear?: () => void;
   clearDisabled?: boolean;
   clearLabel?: string;
+  /** Shows the action as text, for one that deletes the file. Without it, the action is an icon. */
   clearText?: string;
   onViewAsset?: () => void;
+  onRecycle?: () => void;
+  recycleDisabled?: boolean;
 }
 
 export interface UploadTrayProps {
@@ -88,6 +92,25 @@ function safeProgress(value: number | undefined): number | undefined {
   return value === undefined || !Number.isFinite(value) ? undefined : Math.min(100, Math.max(0, value));
 }
 
+function TrayIconAction({
+  disabled,
+  icon,
+  label,
+  onClick,
+}: {
+  disabled?: boolean;
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+}) {
+  const button = (
+    <Button aria-label={label} className="action-control-icon" disabled={disabled} variant="ghost" onClick={onClick}>
+      <Icon name={icon} />
+    </Button>
+  );
+  return disabled ? button : <Tooltip content={label}>{button}</Tooltip>;
+}
+
 function UploadTrayRowView({
   index,
   onAction,
@@ -116,7 +139,14 @@ function UploadTrayRowView({
               : STATUS_LABELS[row.status])}
         </p>
       </div>
-      {row.onStop || row.onPause || row.onResume || row.onRetry || row.onCancel || row.onClear || row.onViewAsset ? (
+      {row.onStop ||
+      row.onPause ||
+      row.onResume ||
+      row.onRetry ||
+      row.onCancel ||
+      row.onClear ||
+      row.onViewAsset ||
+      row.onRecycle ? (
         <div className="media-upload-tray-actions">
           {row.onStop ? (
             <Button aria-label={`Stop ${row.name}`} disabled={row.stopDisabled} onClick={() => run(row.onStop!)}>
@@ -151,20 +181,33 @@ function UploadTrayRowView({
               Cancel
             </Button>
           ) : null}
-          {row.onClear ? (
+          {row.onViewAsset ? (
+            <TrayIconAction icon="eye" label={`Open ${row.name}`} onClick={() => run(row.onViewAsset!)} />
+          ) : null}
+          {row.onRecycle ? (
+            <TrayIconAction
+              disabled={row.recycleDisabled}
+              icon="trash"
+              label={`Move ${row.name} to the recycle bin`}
+              onClick={() => run(row.onRecycle!)}
+            />
+          ) : null}
+          {row.onClear && row.clearText ? (
             <Button
-              aria-label={row.clearLabel ?? `Clear ${row.name}`}
+              aria-label={row.clearLabel}
               disabled={row.clearDisabled}
               variant="ghost"
               onClick={() => run(row.onClear!)}
             >
-              {row.clearText ?? "Clear"}
+              {row.clearText}
             </Button>
-          ) : null}
-          {row.onViewAsset ? (
-            <Button aria-label={`Open ${row.name}`} variant="ghost" onClick={() => run(row.onViewAsset!)}>
-              Open
-            </Button>
+          ) : row.onClear ? (
+            <TrayIconAction
+              disabled={row.clearDisabled}
+              icon="close"
+              label={row.clearLabel ?? `Clear ${row.name}`}
+              onClick={() => run(row.onClear!)}
+            />
           ) : null}
         </div>
       ) : null}

@@ -122,6 +122,17 @@ export function collectionPlaceLabel(
 }
 
 /** True when someone else changed the collection first. A refusal with its own code explains itself. */
+export type MediaCollectionItemSort = "added" | "name" | "modified" | "type";
+export interface MediaCollectionItemOrder {
+  sort: MediaCollectionItemSort;
+  direction: "asc" | "desc";
+}
+
+/** The server sorts by name, modified date or type only up to a number of items. */
+export function isCollectionSortTooLarge(error: unknown): boolean {
+  return error instanceof HttpError && error.data.code === "media_collection_sort_too_large";
+}
+
 export function isCollectionConflict(error: unknown): boolean {
   return (
     error instanceof HttpError &&
@@ -182,6 +193,8 @@ export interface MediaCollectionItemPage {
   /** Whether this page left out files that a colleague's collection holds and this account cannot open. */
   withheld?: boolean;
   nextCursor: string | null;
+  /** The items after this page when sorted by name, modified date or type. The next pages ask for them by id. */
+  remainingIds?: string[];
   hasMore: boolean;
 }
 
@@ -247,7 +260,10 @@ export function listMediaCollections(
 
 export function listMediaCollectionItems(
   token: string | null,
-  query: { collectionId: string; cursor?: string; limit?: number },
+  query: { collectionId: string } & (
+    | ({ cursor?: string; limit?: number; itemIds?: undefined } & Partial<MediaCollectionItemOrder>)
+    | { itemIds: string[] }
+  ),
 ) {
   return postFunction<MediaCollectionItemPage>("cmsListMediaCollectionItems", token, query);
 }
