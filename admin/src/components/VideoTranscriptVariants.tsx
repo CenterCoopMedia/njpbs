@@ -243,8 +243,21 @@ export function VideoTranscriptVariants({
     (elevenlabs
       ? optionsBusy || !options?.enabled || !eligible || !credential || !budgetAvailable || !confirmed
       : !directAvailable || (paid && (!confirmed || (!!budget && !budgetAvailable))));
-  async function request() {
-    if (blocked || busyRef.current || (elevenlabs && (!credential || !scope))) return;
+  // A free request stays free, so only staff can move it to a paid provider after it fails.
+  const freeRequestFailed =
+    canRequest &&
+    inputEligible &&
+    !!currentTranscript?.id &&
+    ["failed", "needs_reconciliation"].includes(currentTranscript.state) &&
+    currentTranscript.processing?.provider === "local-whisper" &&
+    !!requestPolicy?.enabled &&
+    requestPolicy.fallbackEnabled;
+  const paidRescueBlocked =
+    disabled || requestBusy || listBusy || !!listError || uncertain || (!!budget && !budgetAvailable);
+  async function request(paidRescue = false) {
+    if (busyRef.current || (paidRescue ? paidRescueBlocked : blocked || (elevenlabs && (!credential || !scope))))
+      return;
+    const useElevenlabs = elevenlabs && !paidRescue;
     busyRef.current = true;
     setRequestBusy(true);
     setRequestError("");
@@ -255,7 +268,7 @@ export function VideoTranscriptVariants({
       const selectedSettings = { languageCode, maxSpeakers };
       // Keep one key across transport retries; another staff action gets a fresh attempt.
       const attempt = terminal ? { newAttemptOf: currentTranscript!.id!, attemptKey: crypto.randomUUID() } : undefined;
-      const response = elevenlabs
+      const response = useElevenlabs
         ? await requestByokVideoTranscript(
             token,
             identity,
@@ -264,7 +277,10 @@ export function VideoTranscriptVariants({
             credential!.revision,
             attempt,
           )
-        : await requestVideoTranscript(token, identity, selectedSettings, { provider: retryProvider, ...attempt! });
+        : await requestVideoTranscript(token, identity, selectedSettings, {
+            provider: paidRescue || paid ? "amazon-transcribe" : "local",
+            ...attempt!,
+          });
       if (!mounted.current || current !== generation.current) return;
       if (!response.transcript?.id) throw new Error("Paid result identity is unavailable");
       setConfirmed(false);
@@ -343,6 +359,18 @@ export function VideoTranscriptVariants({
   );
   return (
     <section aria-label="Transcription choices">
+      {freeRequestFailed ? (
+        <div>
+          <p>
+            The free transcript did not finish. Amazon Transcribe can make it for about{" "}
+            {transcriptionChargeLabel(estimateAwsTranscriptionCharge(duration) ?? 0)}, charged to the station.
+          </p>
+          <Button variant="primary" disabled={paidRescueBlocked} onClick={() => void request(true)}>
+            {requestBusy ? "Sending transcript request" : "Use the paid service"}
+          </Button>
+          {!paidOpen && requestError ? <InlineMessage tone="error">{requestError}</InlineMessage> : null}
+        </div>
+      ) : null}
       <label>
         Saved transcript
         <Select

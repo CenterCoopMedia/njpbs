@@ -226,3 +226,44 @@ it("keeps Amazon unavailable when operators disable that route", async () => {
   fireEvent.click(screen.getByRole("checkbox"));
   expect(screen.getByRole("button", { name: "Request Amazon transcript" })).toBeDisabled();
 });
+const localPolicy = { enabled: true, provider: "local-whisper" as const, localEnabled: true, fallbackEnabled: true };
+const freeFailure = (state: "failed" | "needs_reconciliation" | "ready" | "queued") => ({ ...variant, state, processing: { ...variant.processing!, provider: "local-whisper" as const } });
+it.each(["failed", "needs_reconciliation"] as const)("sends a free request to the paid service with one button after %s", async state => {
+  render(<VideoTranscriptVariants {...props} currentTranscript={freeFailure(state)} requestPolicy={localPolicy} />);
+  const button = await screen.findByRole("button", { name: "Use the paid service" });
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(screen.getByText(/Amazon Transcribe can make it for about .*\$0\.18/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(button); });
+  expect(vi.mocked(postFunction).mock.calls.filter(([name]) => name.startsWith("cmsRequest"))).toEqual([["cmsRequestVideoTranscript", "token", { ...identity, languageCode: "es-US", maxSpeakers: 3, provider: "amazon-transcribe", newAttemptOf: variant.id, attemptKey: expect.any(String) }, {}, { appCheck: true }]]);
+  expect(props.onRequested).toHaveBeenCalledOnce();
+});
+it("sends one paid request when the button is pressed twice", async () => {
+  render(<VideoTranscriptVariants {...props} currentTranscript={freeFailure("failed")} requestPolicy={localPolicy} />);
+  const button = await screen.findByRole("button", { name: "Use the paid service" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(vi.mocked(postFunction).mock.calls.filter(([name]) => name.startsWith("cmsRequest"))).toHaveLength(1);
+});
+it("shows the paid button only after a free failure with the paid service on", async () => {
+  const cases = [
+    { currentTranscript: freeFailure("ready"), requestPolicy: localPolicy },
+    { currentTranscript: freeFailure("queued"), requestPolicy: localPolicy },
+    { currentTranscript: { ...variant, state: "failed" as const }, requestPolicy: localPolicy },
+    { currentTranscript: freeFailure("failed"), requestPolicy: { ...localPolicy, fallbackEnabled: false } },
+    { currentTranscript: freeFailure("failed"), requestPolicy: localPolicy, canRequest: false },
+  ];
+  for (const value of cases) {
+    const view = render(<VideoTranscriptVariants {...props} {...value} />);
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Use the paid service" })).not.toBeInTheDocument();
+    view.unmount();
+  }
+});
+it("blocks the paid button when the daily paid limit is used", async () => {
+  const original = vi.mocked(postFunction).getMockImplementation()!;
+  vi.mocked(postFunction).mockImplementation(async (...args) => args[0] === "cmsGetTranscriptionOptions"
+    ? { ...options, budget: { ...options.budget, requester: { ...allowance, remainingSubmissions: 0 } } } : original(...args));
+  render(<VideoTranscriptVariants {...props} currentTranscript={freeFailure("failed")} requestPolicy={localPolicy} />);
+  await paid();
+  expect(screen.getByRole("button", { name: "Use the paid service" })).toBeDisabled();
+});
