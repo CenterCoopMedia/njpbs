@@ -113,6 +113,31 @@ describe("media alerts", () => {
     expect(link.closest("li")).toHaveTextContent("Pinelands fire");
   });
 
+  it.each([
+    [{ outcome: "in_use", scope: "file" }, "The new file is in use", null],
+    [{ outcome: "in_use", scope: "viewing_copy" }, "The new viewing copy is in use", null],
+    [{ outcome: "in_use", scope: "file", restores: true }, "The previous file is in use again", null],
+    [{ outcome: "failed", scope: "file", errorCode: "processing_failed" }, "The new file did not go into use",
+      "The replacement could not be processed. The previous file is still live. Choose Replace file to try again."],
+    [{ outcome: "failed", scope: "viewing_copy", errorCode: "original_archived" }, "The new viewing copy did not go into use",
+      "A new viewing copy needs the original file, which is archived. Restore the original, then try again. The current viewing copy stays in use."],
+    [{ outcome: "failed", scope: "viewing_copy", restores: true, errorCode: "replacement_video_changed" },
+      "The previous viewing copy was not restored", /stopped because the video changed/],
+  ])("says how a video's new version ended: %j", async (fields, title, reason) => {
+    const { clearAlerts } = show([alert(1, { kind: "video_version", ref: { backend: "s3", sourceId: "video-library", id: "clip-1" },
+      itemKind: "video", itemName: "Shore b-roll", restores: false, errorCode: null, text: undefined, commentId: undefined, ...fields })]);
+    const link = await screen.findByRole("link", { name: title });
+    expect(link).toHaveAttribute("href", "/media/videos/video-library?asset=clip-1");
+    const row = link.closest("li")!;
+    expect(row).toHaveTextContent("Shore b-roll");
+    // The clamp of a comment would hide the next step.
+    expect(row.querySelector(".media-comment-text")).toBeNull();
+    if (reason) expect(within(row).getByText(reason)).toBeVisible();
+    else expect(row.querySelectorAll("p")).toHaveLength(1);
+    fireEvent.click(link);
+    await waitFor(() => expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1)]));
+  });
+
   it("shows a new comment that is also assigned once, as a row marked New", async () => {
     const assigned: AssignedMediaComment = {
       ref: { backend: "r2", id: "item-1" }, itemName: "Item 1", itemKind: "image", itemThumbnail: "https://example.org/small.jpg",

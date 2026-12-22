@@ -29,7 +29,7 @@ for (const width of [1920, 1280, 390]) {
     await page.goto("/gallery.html?embed=browsing-family-shell&family=media&tab=comments&mediaAlerts=1");
     const alerts = page.getByRole("region", { name: "New for you" });
     const assigned = page.getByRole("region", { name: "Assigned to you" });
-    await expect(alerts.getByRole("listitem")).toHaveCount(4);
+    await expect(alerts.getByRole("listitem")).toHaveCount(6);
     await expect(assigned.getByRole("listitem")).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.evaluate(shifts)).toBeLessThan(0.01);
@@ -64,7 +64,7 @@ for (const width of [1920, 1280, 390]) {
     await expect(assigned.getByRole("listitem")).toHaveCount(2);
 
     await alerts.getByRole("button", { name: /^Clear: Riley Chen replied/ }).press("Enter");
-    await expect(alerts.getByRole("listitem")).toHaveCount(3);
+    await expect(alerts.getByRole("listitem")).toHaveCount(5);
     await expect(alerts.getByRole("heading", { name: "New for you" })).toBeFocused();
     await alerts.getByRole("button", { name: "Clear all" }).press("Enter");
     await expect(alerts).toHaveCount(0);

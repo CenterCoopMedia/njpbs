@@ -10,6 +10,7 @@ const {
   sourceMediaAssetDetail,
   sourceMediaFileVersion,
 } = require("./source-media-contract");
+const { writeVideoVersionAlert } = require("./media-alerts");
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
 const { REQUEST_COLLECTION } = require("./public-video-withdrawal");
 const { VIEWING_COPY, previewJobKey } = require("./video-preview-job");
@@ -160,6 +161,10 @@ async function reserveReplacement({ firestore, transaction, session, actor, sour
   transaction.update(assetRef, { replacement: replacementSummary(record) });
 }
 
+function alertFailure(transaction, firestore, assetId, record, errorCode) {
+  writeVideoVersionAlert({ firestore, transaction, assetId, record, outcome: "failed", errorCode });
+}
+
 async function cancelReplacement({ firestore, session }) {
   if (!session.replacement) return;
   await firestore.runTransaction(async (tx) => {
@@ -232,8 +237,10 @@ async function storeReplacementCandidate({ firestore, session, candidate, actor,
       }
       if (record?.sessionId === session.id && record.state === "uploading") {
         tx.update(ref, { state: "failed", errorCode: "replacement_video_changed" });
-        if (asset?.lifecycle === "active")
+        if (asset?.lifecycle === "active") {
           tx.update(assetRef, { "replacement.state": "failed", "replacement.errorCode": "replacement_video_changed" });
+          alertFailure(tx, firestore, session.assetId, record, "replacement_video_changed");
+        }
       }
       return null;
     }
@@ -312,11 +319,13 @@ async function previewReplacementTarget(tx, db, job, rendition, changes) {
       expiresAt,
     });
     tx.update(ref, { state: "failed", errorCode: "replacement_video_changed", candidate: FieldValue.delete() });
-    if (asset?.lifecycle === "active")
+    if (asset?.lifecycle === "active") {
       tx.update(assetRef, {
         "replacement.state": "failed",
         "replacement.errorCode": "replacement_video_changed",
       });
+      alertFailure(tx, db, job.assetId, record, "replacement_video_changed");
+    }
     return null;
   }
   return { ...record.candidate, id: job.assetId, sourceId: job.sourceId, lifecycle: "active" };
@@ -334,6 +343,13 @@ function saveReplacementPreview(tx, db, job, rendition, candidate) {
     ...(failed ? { "replacement.errorCode": rendition.errorCode || "processing_failed" } : {}),
   });
   if (failed) {
+    const request = {
+      ...scopeOf(job),
+      sourceId: job.sourceId,
+      sessionId: job.replacementSessionId,
+      actor: { uid: job.actorUid },
+    };
+    alertFailure(tx, db, job.assetId, request, rendition.errorCode || "processing_failed");
     const versionId = `failed-${previewJobKey(job)}`;
     tx.set(replacementRef(db, job.assetId).collection("versions").doc(versionId), {
       ...scopeOf(job),
@@ -500,6 +516,7 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       else tx.delete(withdrawalRef);
     }
     enqueueVideoSearchShard(tx, firestore, assetId, asset.sourceId);
+    writeVideoVersionAlert({ firestore, transaction: tx, assetId, record, outcome: "in_use" });
     const action = rollback ? "rollback" : "replace";
     tx.create(ref.collection("history").doc(), {
       ...scopeOf(record),
@@ -566,8 +583,10 @@ async function failReplacementPromotion({ firestore, ref, sessionId, now, errorC
       rollbackPreviousId: FieldValue.delete(),
       leaseUntil: 0,
     });
-    if (asset?.lifecycle === "active")
+    if (asset?.lifecycle === "active") {
       tx.update(assetRef, { "replacement.state": state, "replacement.errorCode": visibleError });
+      alertFailure(tx, firestore, ref.id, current, errorCode);
+    }
   });
 }
 
