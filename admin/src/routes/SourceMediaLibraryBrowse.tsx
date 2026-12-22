@@ -45,6 +45,8 @@ interface SourceMediaLibraryBrowseProps {
   bulkBar: ReactNode;
 }
 
+const videoCount = (count: number) => `${count} ${count === 1 ? "video" : "videos"}`;
+
 export function SourceMediaLibraryBrowse({
   label,
   description,
@@ -80,7 +82,7 @@ export function SourceMediaLibraryBrowse({
 }: SourceMediaLibraryBrowseProps) {
   const resultSummary =
     page && !loading && !error
-      ? `${page.total === null ? `${page.records.length} ${page.records.length === 1 ? "video" : "videos"} on this page` : `${page.total} ${page.total === 1 ? "video" : "videos"}`}${resultQualifier}`
+      ? `${videoCount(page.total ?? page.records.length)}${page.total === null ? " on this page" : ""}${resultQualifier}`
       : undefined;
   return (
     <>

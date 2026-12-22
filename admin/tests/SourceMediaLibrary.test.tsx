@@ -2454,7 +2454,7 @@ describe("video library organization", () => {
       sourceId: "video-library", q: "", limit: 24, createdBy: "staff", posters: true,
     }));
     expect(screen.getByRole("button", { name: "Edit filter Uploader: Me" })).toBeInTheDocument();
-    expect(screen.getByText(/1 videos · Uploaded by Me/)).toBeInTheDocument();
+    expect(screen.getByText(/^1 video · Uploaded by Me/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: card("News update") }));
     await waitFor(() => expect(within(videoInspector()).getByText("Uploaded by").nextElementSibling).toHaveTextContent("Alex Rivera"));
   });
