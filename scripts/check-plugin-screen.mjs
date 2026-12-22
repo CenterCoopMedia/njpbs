@@ -78,6 +78,8 @@ export async function checkPluginScreens(buildFolder, chromium) {
   const screens = manifest.screens ?? [];
   if (!screens.length) return { screens, problems: [] };
 
+  // Chrome starts first: when it cannot, no server is left open to keep the job running.
+  const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
   let page = "";
   const host = await listen(async (request, response) => {
     const script = request.url === "/plugin-frame.js";
@@ -97,7 +99,6 @@ export async function checkPluginScreens(buildFolder, chromium) {
     response.writeHead(sealed.status, Object.fromEntries(sealed.headers));
     response.end(Buffer.from(await sealed.arrayBuffer()));
   });
-  const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
   const problems = [];
   try {
     for (const screen of screens) {
