@@ -12,6 +12,7 @@
 // editor.
 
 import { can, type Principal, type Resource } from "../../../packages/content-core/src/rbac";
+import { formatPublicationTime } from "./publication-schedule";
 import { contentSectionForPublicPage } from "../../../packages/content-core/src/content-sections";
 
 // `viewOnly` marks a refusal that means this person cannot change the document at all.
@@ -49,6 +50,8 @@ export function readOnlyNotice(input: {
   noun: "page" | "record" | "post";
   /** Why this person may view but not change the document, from viewOnlyReason. */
   viewOnly?: string | null;
+  /** When a scheduled document goes public, as stored. */
+  publishAt?: unknown;
 }): ReadOnlyNotice | null {
   if (input.restoring) {
     return {
@@ -63,6 +66,14 @@ export function readOnlyNotice(input: {
     };
   }
   const reason = frozenReason(input.status);
+  const publicationTime =
+    input.status === "scheduled" && typeof input.publishAt === "string" ? formatPublicationTime(input.publishAt) : null;
+  if (publicationTime) {
+    return {
+      title: `This ${input.noun} is scheduled`,
+      message: `${publicationTime} (New York). Cancel scheduled publication to change the time. Edit cancels the schedule and returns the content to draft.`,
+    };
+  }
   if (reason) {
     return {
       title: `This ${input.noun} is ${String(input.status)}`,

@@ -110,7 +110,7 @@ jobs:
           CMS_DEV_PREVIEW_R2_CREDENTIAL: ${{ inputs.target == 'development' && secrets.CMS_DEV_PREVIEW_R2_CREDENTIAL || '' }}
           # toJSON(vars) adds the repository's variables on development; these two switches stay off there.
           AUTHOR_PAGES_LIVE: ${{ inputs.target == 'production' && vars.AUTHOR_PAGES_LIVE || 'false' }}
-          VITE_VIDEO_REPLACEMENT_ENABLED: ${{ inputs.target == 'production' && vars.VITE_VIDEO_REPLACEMENT_ENABLED || 'false' }}
+          VITE_VIDEO_REPLACEMENT_ENABLED: ${{ inputs.target == 'production' && vars.CMS_VIDEO_REPLACEMENT_ENABLED || 'false' }}
           VITE_CMS_STUDIO_CONFIGURATION: ${{ secrets.VITE_CMS_STUDIO_CONFIGURATION }}
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID || secrets.VITE_FIREBASE_APP_ID }}

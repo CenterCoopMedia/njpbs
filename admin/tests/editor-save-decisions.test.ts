@@ -240,6 +240,13 @@ describe("readOnlyNotice", () => {
     ).toMatch(/^Cancel scheduled publication before editing\./);
   });
 
+  it("shows the stored publication time in New York time", () => {
+    const notice = readOnlyNotice({ status: "scheduled", restoring: false, changingLifecycle: false, noun: "post",
+      publishAt: "2026-10-17T14:00:00.000Z" });
+    expect(notice?.title).toBe("This post is scheduled");
+    expect(notice?.message).toContain("Oct 17, 2026, 10:00 AM EDT (New York). Cancel scheduled publication to change the time.");
+  });
+
   it("names why a person may view but not change a document, after a frozen status", () => {
     expect(viewOnlyReason(false, { allowed: true })).toBe("Your access level lets you view content but not change it.");
     expect(viewOnlyReason(true, { allowed: false, reason: "Your role cannot save this record.", viewOnly: true }))

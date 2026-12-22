@@ -492,11 +492,9 @@ function makeHandler({ maxBytes, parse, operation, run, usesUploader = true }, d
             !(deps.replacementEnabledFn ?? require("./lib/media-source-runtime").videoReplacementRuntimeConfig)()
               .enabled
           ) {
-            throw new SourceUploadError(
-              503,
-              "Video replacement is waiting for storage cleanup activation. The current video is unchanged.",
-              { code: "replacement_unavailable" },
-            );
+            throw new SourceUploadError(503, "Video replacement is not turned on. The current video is unchanged.", {
+              code: "replacement_unavailable",
+            });
           }
         }
       }

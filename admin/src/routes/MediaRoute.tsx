@@ -156,7 +156,12 @@ import { ImageViewer } from "../components/media/ImageViewer";
 import { MediaBulkInspector } from "../components/media/MediaBulkInspector";
 import { QuickLook } from "../components/media/QuickLook";
 import { quickLookImage } from "../lib/media-quick-look";
-import { MetadataBatchDialog, SourceMediaBulkEditor, batchStart } from "../components/SourceMediaBulkEditor";
+import {
+  MetadataBatchDialog,
+  SourceMediaBulkEditor,
+  batchStart,
+  latestBatchItem,
+} from "../components/SourceMediaBulkEditor";
 import { MAX_BULK_IMAGES, type BulkMetadataDraft, type ImageBulkPatch } from "../lib/source-media-bulk";
 import { useMetadataBatch, useSelectionMarks, type BatchEntry } from "../lib/use-metadata-batch";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
@@ -1575,6 +1580,7 @@ export function MediaLibrarySurface({
             ? () => navigate(mediaRecycleBinPath({ show: audioLibrary ? "audio" : "images" }))
             : undefined
         }
+        latestBatch={canBatchEdit ? latestBatchItem(mediaBatch, "item", cardsLocked, inspectMediaBatch) : null}
         onUpload={() => openUploadDialog()}
         result={result}
         savedViews={{
@@ -1697,13 +1703,6 @@ export function MediaLibrarySurface({
                   selectAsset(asset.id);
                 }}
               />
-            ) : null}
-            {canBatchEdit && (mediaBatch.batch || mediaBatch.error) ? (
-              <div>
-                <Button disabled={cardsLocked || Boolean(mediaBatch.activity)} onClick={inspectMediaBatch}>
-                  {mediaBatch.batch ? "Latest batch" : "Check batch"}
-                </Button>
-              </div>
             ) : null}
             <MediaLibraryResults
               result={result}

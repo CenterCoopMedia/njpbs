@@ -3,6 +3,7 @@ import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { useNavigate } from "react-router";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { MediaCollectionPicker } from "./MediaCollectionPicker";
+import type { MenuItem } from "./ui/Menu";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { Button, InlineMessage, Select, TextInput, Textarea } from "./ui/Primitives";
 import type { MediaAssetSummary } from "../lib/functions";
@@ -854,6 +855,7 @@ export function useSourceMediaBulkEditing({
       disabled: locked || !visible.length,
       onChange: (checked: boolean) => changeSelection(setPageSelection(selection, visible, checked, rules)),
     },
+    latestBatchItem: source.canEditMetadata ? latestBatchItem(recovery, "video", locked, inspectBatch) : null,
     /** Selecting and card actions wait while the viewer, the batch editor or the picker is open. */
     locked,
     pickerOpen,
@@ -865,13 +867,6 @@ export function useSourceMediaBulkEditing({
           <InlineMessage tone="success" title="Items added to collection">
             {collectionSuccess}
           </InlineMessage>
-        ) : null}
-        {source.canEditMetadata && (recovery.batch || recovery.error) ? (
-          <div>
-            <Button disabled={locked || Boolean(recovery.activity)} onClick={inspectBatch}>
-              {recovery.batch ? "Latest video batch" : "Check video batch"}
-            </Button>
-          </div>
         ) : null}
         {!notice.available && favoritesSaving ? <p role="status">Saving favorites…</p> : null}
         {!notice.available && favoriteState?.status ? (
@@ -975,6 +970,30 @@ export function useSourceMediaBulkEditing({
           {...navigation}
         />
       ) : null,
+  };
+}
+
+/**
+ * The library's More menu item for the latest batch. The batch is known only after the library has
+ * loaded, so it lives in the closed menu, where its arrival never moves the results.
+ */
+export function latestBatchItem(
+  { activity, batch, error }: Pick<MetadataBatchRecovery, "activity" | "batch" | "error">,
+  noun: "item" | "video",
+  locked: boolean,
+  onSelect: () => void,
+): MenuItem | null {
+  if (!batch && !error) return null;
+  return {
+    key: "latest-batch",
+    label: `${batch ? "Latest" : "Check"} ${noun === "video" ? "video " : ""}batch`,
+    icon: "list",
+    onSelect,
+    disabledReason: activity
+      ? "Boardwalk is checking the batch."
+      : locked
+        ? "Finish or close the open changes first."
+        : undefined,
   };
 }
 

@@ -32,6 +32,8 @@ The worker prints one line for each job. The relay's service journal adds the ti
 
 The lines never hold a URL, a file name, transcript text or an exception message. The job id is cut to its first 12 characters. After each deployment, wait for the first `Worker job completed` line before you call the deployment good.
 
+The job's Firestore record says in `localInputStorage` which copy Boardwalk gave the worker at its last claim: `private-r2`, or `s3` when no usable private R2 copy existed.
+
 ## GPU memory
 
 The worker needs an AMD GPU that shares memory with the CPU. When other work leaves less than 20 GiB free, the worker keeps the job, renews its lease, and waits. It logs `Worker waits for GPU memory` once. If another job takes the memory during a run, the worker logs `Worker ran out of GPU memory; starting the job again` and repeats the job. The wait does not use the job's time budget. The repeated runs do, so a job that never fits fails in the end.
