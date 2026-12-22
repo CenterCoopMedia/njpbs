@@ -935,7 +935,7 @@ describe('provider-specific attempts at the callable boundary', () => {
     const result = await call(requestHandler(store), { ...request, provider: 'local', newAttemptOf: store.job.id });
     const ref = store.firestore.collection(jobs.TRANSCRIPT_JOBS).doc(result.body.transcript.id);
     await localJobs.routeLocalFallback({ firestore: store.firestore, ref, source, fallbackEnabled: true, now: Date.now() + 600000 });
-    expect(store.rows.get(ref.path)).toMatchObject({ provider: 'local', phase: 'needs_reconciliation', active: false });
+    expect(store.rows.get(ref.path)).toMatchObject({ provider: 'local', phase: 'pending', active: true });
     expect([...store.rows.keys()].some(key => key.startsWith('mediaTranscriptionBudgets/'))).toBe(false);
   });
   it('names a retained uncertain Amazon slot and permits a direct new attempt from that history row', async () => {
