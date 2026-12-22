@@ -27,7 +27,9 @@ export function ReportStatusChip({ report }: { report: ReportState }) {
 export function ReportStatusSummary({ report }: { report: ReportState }) {
   const { progress } = report;
   const { tone } = reportStatusView(report);
-  const step = progress && progress.phase !== "dismissed" ? reportProgressStep(progress) : null;
+  const confirmed = progress && progress.phase !== "dismissed" ? reportProgressStep(progress) : null;
+  // A fixed report without a linked pull request has no recorded steps, so it has no bar.
+  const step = progress?.phase === "resolved" && confirmed === 1 ? null : confirmed;
   return (
     <div className="report-status" data-report-tone={tone}>
       <ReportStatusChip report={report} />

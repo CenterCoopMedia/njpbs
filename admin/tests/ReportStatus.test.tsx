@@ -35,9 +35,10 @@ describe("report status in the list", () => {
     expect(screen.getByText(LABELS[phase as BugReportProgress["phase"]][0])).toBeVisible();
     expect(screen.getByText(sample(phase).progress!.detail)).toBeVisible();
   });
-  it("does not show review or live for a report that closed without a merged fix", () => {
+  it("has no bar for a fixed report without recorded steps", () => {
     render(<ReportStatusSummary report={sample("resolved", 1)} />);
-    expect(screen.getByRole("img", { name: "Step 1 of 4: Received" })).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText("Fixed")).toBeVisible();
   });
   it.each(["open", "unavailable"] as const)("does not show live while another fix is %s", (state) => {
     const report = sample("live");
