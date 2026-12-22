@@ -33,6 +33,7 @@ async function readSlots(tx, firestore) {
 }
 const triedOut = (job) => (job.localFailureCount ?? 0) >= MAX_LOCAL_FAILURES;
 const canTry = (job, workerId) => !triedOut(job) && !(job.localFailedWorkers ?? []).includes(workerId);
+const failedWorkersWith = (job, workerId) => [...new Set([...(job.localFailedWorkers ?? []), workerId])];
 const seenSince = (slot, time) => slot.lastSeenAt > time;
 const someWorkerCanTry = (slots, job, now) =>
   slots.some((slot) => seenSince(slot, now - WORKER_AWAY_MS) && canTry(job, slot.id));
@@ -392,7 +393,7 @@ async function failLocalJob(args) {
     mutate: async ({ tx, ref, job, now }) => {
       const attempts = {
         localFailureCount: (job.localFailureCount ?? 0) + 1,
-        localFailedWorkers: [...new Set([...(job.localFailedWorkers ?? []), worker.id])],
+        localFailedWorkers: failedWorkersWith(job, worker.id),
       };
       if (someWorkerCanTry(await readSlots(tx, args.firestore), { ...job, ...attempts }, now)) {
         tx.update(ref, localRetryChanges(job, attempts, now));
@@ -459,9 +460,12 @@ async function completeLocalJob(args) {
   });
 }
 /** The worker stopped during the job. Count that, so a job that always stops a worker cannot repeat forever. */
-function returnToLocalQueue(tx, ref, job, now) {
+function returnToLocalQueue(tx, ref, job, slots, now) {
   const localFailureCount = (job.localFailureCount ?? 0) + 1;
-  tx.update(ref, localRetryChanges(job, { localFailureCount }, now));
+  const tried = { localFailureCount, localFailedWorkers: failedWorkersWith(job, job.workerId) };
+  // Another free worker goes next. When there is none, the same worker may try again after its restart.
+  const changes = someWorkerCanTry(slots, { ...job, ...tried }, now) ? tried : { localFailureCount };
+  tx.update(ref, localRetryChanges(job, changes, now));
 }
 async function routeLocalFallback({
   firestore,
@@ -487,7 +491,7 @@ async function routeLocalFallback({
     if (job.localLeaseToken && job.localLeaseUntil > now) return false;
     if (job.localLeaseToken) {
       if ((job.localFailureCount ?? 0) + 1 < MAX_LOCAL_FAILURES) {
-        returnToLocalQueue(tx, ref, job, now);
+        returnToLocalQueue(tx, ref, job, slots, now);
         return false;
       }
     } else {

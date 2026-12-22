@@ -441,11 +441,20 @@ describe('three free workers', () => {
     await claim(second, now, { busy: true });
     const lost = await claim(first, now + 1000);
     expect(await route(id, now + 122000)).toBe(false);
-    expect(await stored(id)).toMatchObject({ provider: 'local', phase: 'pending', localLeaseToken: null, localFailureCount: 1 });
+    expect(await stored(id)).toMatchObject({ provider: 'local', phase: 'pending', localLeaseToken: null, localFailureCount: 1, localFailedWorkers: ['node-first'] });
+    // The first worker is back, but the job goes to the one that has not tried it.
+    expect(await claim(first, now + 122500)).toBeNull();
     expect((await claim(second, now + 123000)).id).toBe(id);
     await expect(complete(first, lost, now + 124000)).rejects.toMatchObject({ status: 409 });
     await complete(second, await stored(id), now + 125000);
     expect(await stored(id)).toMatchObject({ phase: 'ready', workerId: 'node-second' });
+  });
+
+  it('lets the only worker try a job again after its restart', async () => {
+    await seed('a'); const { id } = (await enqueue('a')).job;
+    await claim(first, now + 1000);
+    expect(await route(id, now + 122000)).toBe(false);
+    expect((await claim(first, now + 150000)).id).toBe(id);
   });
 
   it('uses a paid provider only when every free worker is away', async () => {
