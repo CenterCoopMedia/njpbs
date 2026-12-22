@@ -31,9 +31,8 @@ A named group of planks in the rail.
 
 ### Area
 
-Watch, Support, Station or Compliance. An Area groups content for staff. Accounts
-with access levels use site-wide capabilities; existing area grants can still
-limit access to named areas.
+Watch, Support, Station or Compliance. An Area groups content for staff. An
+access level applies to every Area.
 
 ### Workspace
 
@@ -291,15 +290,6 @@ their own access or remove the last Owner.
 ### Least privilege
 
 Grant only the access required for the current work.
-
-### Role
-
-A named bundle of capabilities on an older account that has no access level yet.
-
-### Area grant
-
-An access limit tied to named areas for an account that still uses role and area
-grants. Accounts with an access level use that level's site-wide capabilities.
 
 ## Administration and evidence
 

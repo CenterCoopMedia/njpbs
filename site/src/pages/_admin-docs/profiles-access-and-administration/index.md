@@ -242,14 +242,12 @@ bylines. Treat the two systems as related but distinct.
 <p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
 </details>
 
-**Staff access** shows approved identities, access levels and status. An older
-account can still show a role and its area grants.
+**Staff access** shows approved identities, access levels and status.
 
 Use it to answer:
 
 - Is the account verified and active?
 - Which access level does it have?
-- Is it an older account with a role that is limited to an area?
 - When was its access last changed?
 - Who approved the change?
 - Does the account still have a current business need?

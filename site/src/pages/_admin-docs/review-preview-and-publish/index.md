@@ -90,8 +90,8 @@ description; it still contains the internal launch note.”
 Preview is a separate operation from saving and publishing. It should represent
 a specific saved draft revision.
 
-You can preview any saved Page or Post that you can open in Boardwalk. Contributors
-can preview their own drafts. Editors and higher levels can preview anyone's work. Preview does not give permission to edit a record. Archived content cannot be previewed.
+You can preview any saved Page or Post that you can open in Boardwalk. This works
+at every access level. Preview does not give permission to edit a record. Archived content cannot be previewed.
 
 To preview a record:
 

@@ -27,8 +27,8 @@ application on another origin cannot connect through cross-origin requests.
 
 Protected operations require a current Firebase staff ID token in the
 `Authorization: Bearer <token>` header. Some account flows also require a
-Firebase App Check token. The server reads the staff account, role, area
-grants, and active state for each request. A token does not give access beyond
+Firebase App Check token. The server reads the staff account, access
+level, and active state for each request. A token does not give access beyond
 the capabilities assigned to that account.
 
 The API does not currently issue integration API keys, service accounts,
@@ -53,7 +53,7 @@ record.
 | Preview and publication | Request an exact-draft preview, check preview status, publish approved content, and publish supported global settings. A `runtime_confirmed` response proves the exact version is public. A queued response confirms acceptance; it does not prove the fallback build started or finished. |
 | Media                   | List authorized assets and categories; upload one image or document; edit metadata; maintain managed categories; check asset use before a lifecycle action.                                      |
 | Settings                | Read, save, and publish supported Newsroom settings, including public homepage and Newsroom banner values.                                                                                       |
-| Staff access       | Request staff access; administer approved roles and area grants; maintain author profiles and bylines.                                                                                          |
+| Staff access       | Request staff access; administer access levels; maintain author profiles and bylines.                                                                                          |
 | Evidence and support    | Read authorized activity records; submit problem reports; manage the report queue; use request IDs, conflict responses, and rate-limit headers during support.                                   |
 
 The public website receives released CMS content through controlled publication

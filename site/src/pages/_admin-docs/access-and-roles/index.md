@@ -110,9 +110,8 @@ includes everything in the level above it in this table.
 When an Owner chooses a level, **Staff access** shows a short description of that
 level and lists the abilities it adds and removes.
 
-An older account can still have a role that is limited to an area: Watch, Support,
-Station or Compliance. It keeps the rules of that role until an Owner gives it an
-access level.
+An older account without an access level has no access, even if it still shows a role.
+Ask an Owner to give it a level.
 
 **Publish** requires publishing permission as well as edit access to the content.
 Its presence does not replace your team's review and publishing agreement. See
@@ -126,7 +125,7 @@ for the Admin level only to make a missing editorial control appear.
 Boardwalk filters both navigation and actions. A control can be absent because:
 
 - Your access level does not include that action.
-- Your account still has an older role that is limited to an area.
+- Your account has no access level yet.
 - The record is submitted, published, archived, or otherwise read-only for your
   level.
 - Another prerequisite has not been met.
