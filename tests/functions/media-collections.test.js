@@ -153,17 +153,18 @@ function storedSourceAsset(id, overrides = {}) {
 }
 
 describe("media collection contract", () => {
-  it("declares the private, all-staff, and nested list indexes", () => {
+  it("declares the private, all-staff, shared, and nested list indexes", () => {
     const indexes = JSON.parse(readFileSync(
       new URL("../../firestore.indexes.json", import.meta.url),
       "utf8",
     )).indexes.filter((index) => index.collectionGroup === "mediaCollections");
-    expect(indexes).toHaveLength(3);
+    expect(indexes).toHaveLength(4);
     expect(indexes.map((index) => index.fields.map((field) => field.fieldPath)))
       .toEqual(expect.arrayContaining([
         ["scope", "ownerUid", "lifecycle", "updatedAt", "__name__"],
         ["scope", "lifecycle", "updatedAt", "__name__"],
         ["parentId", "lifecycle", "updatedAt", "__name__"],
+        ["sharing", "lifecycle", "updatedAt", "__name__"],
       ]));
   });
 
