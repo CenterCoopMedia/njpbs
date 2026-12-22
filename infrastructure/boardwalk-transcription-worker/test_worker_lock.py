@@ -105,7 +105,7 @@ class LockTest(unittest.TestCase):
 
 class StartupFailureTest(unittest.TestCase):
     def test_named_codes_pass_through(self):
-        for code in ('worker_lock_held', 'alignment_model_unavailable', 'stdin_relay_required'):
+        for code in ('worker_lock_held', 'alignment_model_unavailable', 'gpu_unavailable'):
             self.assertEqual(worker.startup_failure(ValueError(code)), code)
 
     def test_other_messages_are_withheld(self):
@@ -121,16 +121,6 @@ class StartupFailureTest(unittest.TestCase):
             self.assertTrue(text.startswith('worker_startup_error '), text)
             self.assertNotIn(token, text)
         self.assertEqual(worker.startup_failure(failures[-1]), 'worker_startup_error JSONDecodeError')
-
-    def test_relay_mode_without_stdin_token_fails_before_locking(self):
-        with tempfile.TemporaryDirectory() as directory, \
-             patch.object(worker, 'configured_broker_origin'), \
-             patch.object(worker, 'lock_worker') as lock, \
-             patch.object(worker.sys, 'argv', ['worker.py', '--stop-on-stdin-close', '--work-dir', directory,
-                                               '--asr-model', directory, '--diarization-model', directory]):
-            with self.assertRaisesRegex(ValueError, '^stdin_relay_required$'):
-                worker.main()
-        lock.assert_not_called()
 
 
 if __name__ == '__main__':

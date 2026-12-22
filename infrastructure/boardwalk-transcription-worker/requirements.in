@@ -1,0 +1,11 @@
+# Direct packages of the Halo worker. Compile them into requirements.txt with the
+# command in README.md. install.sh adds CTranslate2, whose AMD build is not on PyPI.
+av==18.0.0
+faster-whisper==1.2.1
+pillow==13.0.0
+pyannote.audio==4.0.7
+qwen-asr==0.0.6
+soundfile==0.14.0
+torch==2.13.0+rocm7.2
+torchaudio==2.11.0+rocm7.2
+torchcodec==0.13.0
