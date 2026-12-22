@@ -72,10 +72,9 @@ it("moves a story into Posts once, as the draft that the Posts importer makes", 
   ]);
   expect([record.data().postId, history.size, log.size]).toEqual([id, 1, 1]);
 
-  await firestore.recursiveDelete(firestore.doc(`cmsPosts/${id}`));
-  await firestore.recursiveDelete(firestore.doc(`wordpressArchivePosts/${id}`));
-  await importArchivePosts({ firestore, file: fixture, only: new Set(["62"]), apply: true });
-  const imported = (await firestore.doc(`cmsPosts/${id}`).get()).data();
+  const other = isolatedFirestore("spotlight-archive-posts");
+  await importArchivePosts({ firestore: other, file: fixture, only: new Set(["62"]), apply: true });
+  const imported = (await other.doc(`cmsPosts/${id}`).get()).data();
   const { createdAt, createdBy, updatedAt, updatedBy, publishAt } = imported;
   expect({ ...moved, createdAt, createdBy, updatedAt, updatedBy, publishAt }).toEqual(imported);
 });

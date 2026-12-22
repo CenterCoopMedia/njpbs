@@ -84,7 +84,7 @@ export async function importSpotlightArchive({
     counts.archived++;
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
-      loaded.push({ id, slug: built.story.slug });
+      loaded.push({ id, slug: built.story.slug, assetIds: built.usage.assetIds });
       writes.push(writer.set(ref, built.story), writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
     }
   }
@@ -94,24 +94,33 @@ export async function importSpotlightArchive({
     stored.catch(() => {});
     await writer.close();
     await stored;
-    // Staff can take an address between the plan and the write. From here a new Post sees the
-    // archive story, so one read finds every such Post. A rerun gives the story a free address.
+    // Staff can take an address or remove a photo between the plan and the write. From here a new
+    // Post sees the archive story and a photo in use cannot be removed, so one read of each finds
+    // every such change. A rerun plans the story again.
+    const [posts, inactive] = await Promise.all([
+      firestore.collection("cmsPosts").select("slug", "previousSlugs").get(),
+      firestore.collection("media_assets").where("lifecycle", "!=", "active").select().get(),
+    ]);
     const taken = new Map();
-    for (const doc of (await firestore.collection("cmsPosts").select("slug", "previousSlugs").get()).docs)
+    for (const doc of posts.docs)
       for (const slug of [doc.data().slug, ...(doc.data().previousSlugs ?? [])]) taken.set(slug, doc.id);
-    for (const { id, slug } of loaded) {
-      if (!taken.has(slug) || taken.get(slug) === id) continue;
+    const removed = new Set(inactive.docs.map((doc) => doc.id));
+    for (const { id, slug, assetIds } of loaded) {
+      const reason =
+        taken.has(slug) && taken.get(slug) !== id
+          ? "address-taken"
+          : assetIds.some((assetId) => removed.has(assetId)) && "media-removed";
+      if (!reason) continue;
       await firestore.recursiveDelete(firestore.doc(`${STORIES}/${id}`));
       counts.archived--;
-      counts.review["address-taken"] = (counts.review["address-taken"] ?? 0) + 1;
-      await report({ id, action: "review", reason: "address-taken" });
+      counts.review[reason] = (counts.review[reason] ?? 0) + 1;
+      await report({ id, action: "review", reason });
     }
     // Stories from earlier runs stay searchable.
     const all = await firestore.collection(STORIES).select("published.metadata").get();
     const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
     const state = firestore.doc(`${INDEX}/state`);
     const revision = randomUUID();
-    const earlier = (await state.collection("parts").select().get()).docs;
     // One write for each part: the whole archive is near the size limit of one request.
     const parts = indexDocuments(rows);
     for (const part of parts)
@@ -119,8 +128,15 @@ export async function importSpotlightArchive({
         .collection("parts")
         .doc(`${revision}-${part.part}`)
         .set({ ...part, revision });
-    await state.set({ revision, parts: parts.length, stories: rows.length });
-    for (const doc of earlier) await doc.ref.delete();
+    // Remove only the parts that this run replaced, so a run beside it keeps its own.
+    const replaced = await firestore.runTransaction(async (tx) => {
+      const earlier = (await tx.get(state)).data()?.revision;
+      tx.set(state, { revision, parts: parts.length, stories: rows.length });
+      return earlier;
+    });
+    if (replaced)
+      for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
+        await doc.ref.delete();
   }
   const summary = { phase: apply ? "apply-complete" : "plan-complete", ...counts };
   await report(summary);

@@ -143,7 +143,7 @@ async function moveToPosts(firestore, id, user, { now = new Date().toISOString()
       documentId: id,
       state: "working",
       sourceVersion: 1,
-      usage: collectWorkingMediaUsage({ collection: "cmsPosts", document: draft }),
+      usage: collectWorkingMediaUsage({ collection: "cmsPosts", documentId: id, document: draft }),
     });
     tx.create(postRef, draft);
     tx.set(usage.ref, usage.document);
@@ -167,6 +167,7 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
   try {
     const read = await readPublishedPost({
       firestore,
+      transaction: undefined,
       slug,
       now,
       documentId: doc.id,
