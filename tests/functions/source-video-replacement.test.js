@@ -1559,7 +1559,11 @@ describe("replacement publication authorization", () => {
 
     await queueTranscript({ enabled: true, localEnabled: true });
     expect(await jobsFor(current.objectVersionId)).toEqual([expect.objectContaining({
-      provider: "local", processingPolicy: "local-first-v1", languageCode: "es-US", maxSpeakers: 3 })]);
+      provider: "local", requestedProvider: "local", languageCode: "es-US", maxSpeakers: 3 })]);
+    const [queued] = await jobsFor(current.objectVersionId);
+    const queuedRef = db.doc(`mediaSourceTranscriptJobs/${queued.id}`);
+    expect(await transcriptWorker.routeLocalFallback({ firestore: db, ref: queuedRef, source, fallbackEnabled: true, now: Date.parse(queued.createdAt) + 2 * 86_400_000 })).toBe(false);
+    expect((await queuedRef.get()).data()).toMatchObject({ provider: "local", active: true, phase: "pending" });
     expect((await replacementRef().get()).data()).toMatchObject({ transcriptPending: false, transcriptError: null });
   });
   it("clears the replaced file's waiting transcript when the previous file returns", async () => {

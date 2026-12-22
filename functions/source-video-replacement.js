@@ -227,6 +227,8 @@ async function queueReplacementTranscript({ firestore, source, record, config })
       sourceId: source.id,
       assetId: record.assetId,
       ...record.transcriptSettings,
+      // Nobody asked for this transcript, so it must never move to a paid provider.
+      provider: "local",
     }),
     actor: { ...record.actor, displayName: record.actor.name, principal },
     localEnabled: true,
