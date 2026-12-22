@@ -207,6 +207,7 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
   "cmsBulkArchiveContent",
   "cmsAssignContent",
   "cmsListAudit",
+  "cmsSpotlightArchive",
   "cmsGetAnalytics",
   "cmsCollectBoardwalkUsage",
   "cmsGetBoardwalkUsage",

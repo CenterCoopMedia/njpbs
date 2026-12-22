@@ -2013,6 +2013,35 @@ export function cmsListAudit(idToken: string, cursor?: string): Promise<ListAudi
   });
 }
 
+export interface SpotlightArchiveStory {
+  id: string;
+  title: string;
+  date: string;
+  byline: string;
+  slug: string;
+  /** True when a Post was already made from this story. */
+  inPosts: boolean;
+}
+
+export interface SpotlightArchiveSearch {
+  query?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+}
+
+export function searchSpotlightArchive(
+  idToken: string,
+  search: SpotlightArchiveSearch,
+): Promise<{ total: number; page: number; pageSize: number; stories: SpotlightArchiveStory[] }> {
+  return postFunction("cmsSpotlightArchive", idToken, { action: "search", ...search });
+}
+
+/** Copies an archive story into Posts at the same address, or returns the Post made earlier. */
+export function editSpotlightArchiveStory(idToken: string, id: string): Promise<{ id: string; created: boolean }> {
+  return postFunction("cmsSpotlightArchive", idToken, { action: "edit", id });
+}
+
 export interface BulkArchiveItem {
   id: string;
   // Required rather than optional: bulk archive never offers a force path. A row without a

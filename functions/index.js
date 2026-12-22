@@ -117,6 +117,7 @@ lazyExport("cmsListMediaCategories", "./media-categories");
 lazyExport("cmsMutateMediaCategory", "./media-categories");
 lazyExport("cmsScanMediaUsage", "./scan-media-usage");
 lazyExport("cmsListAudit", "./list-audit");
+lazyExport("cmsSpotlightArchive", "./spotlight-archive");
 lazyExport("cmsSaveContent", "./save");
 lazyExport("onCmsSaveWarmup", "./save-warmup");
 lazyExport("cmsGetNewsroomBanner", "./settings");

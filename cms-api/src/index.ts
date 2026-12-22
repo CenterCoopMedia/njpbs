@@ -461,6 +461,22 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return value.absent;
   }
 
+  /** The archive story at a Spotlight address, or null. Development only (#1395). */
+  async getArchiveStory(path: string): Promise<unknown> {
+    if (pageReaderEnvironment(this.env) !== "development") return null;
+    if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !/^\/njspotlight\/[a-z0-9-]{1,480}\/$/.test(path))
+      throw new PublicContentRpcError("Archive story request was refused");
+    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "archive-story-v1", path }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
+    return ((await boundedJson(response, 2 * 1024 * 1024)) as { story?: unknown })?.story ?? null;
+  }
+
   async getNoBuildPage(
     path: string,
     rendererSha: string,

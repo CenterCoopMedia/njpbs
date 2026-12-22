@@ -29,6 +29,21 @@ service account on descriptor 3 as for [staging](wordpress-archive-staging.md).
 For an emulator run, set `FIRESTORE_EMULATOR_HOST` to a loopback address, use a
 `demo-` project and omit descriptor 3.
 
+## The archive collection
+
+The whole archive is too large for Posts: Boardwalk and the public build read every
+Post. `scripts/import-spotlight-archive.mjs` takes the same file and options, and
+writes each story to `spotlightArchiveStories` with the public snapshot that a
+published Post has. It leaves out stories that are already Posts.
+
+- The public site serves an archive story at `/njspotlight/<slug>/` when no Post
+  answers there.
+- In Boardwalk, **Posts > NJ Spotlight archive** searches titles, bylines and dates.
+  **Edit** copies the story into Posts as a draft with the same address. Readers see
+  the archive copy until that draft is published. From then on only the Post counts.
+- The collection, its endpoint, the public read and the Boardwalk screen work on
+  development only until management approves the move (#1395).
+
 ## What each draft holds
 
 - The id is `wp-<source>-<WordPress post id>`, so a rerun finds the same Post.

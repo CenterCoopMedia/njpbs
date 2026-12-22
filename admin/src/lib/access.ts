@@ -120,6 +120,11 @@ export function canUseEditorLocks(principal: Principal): boolean {
 // unreachable in the app. Every admitted authoring role holds content.create, so it stays
 // the honest entry floor while ownership, desk, and lifecycle remain record-level server
 // decisions.
+/** The NJ Spotlight archive is on development only until management approves the move (#1395). */
+export function spotlightArchiveEnabled(): boolean {
+  return import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development";
+}
+
 export function canUseContentStudio(principal: Principal): boolean {
   return hasCapability(principal, "content.view") || hasCapability(principal, "content.create");
 }

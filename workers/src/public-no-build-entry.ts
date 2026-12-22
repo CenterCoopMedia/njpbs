@@ -16,6 +16,7 @@ import { readDurablePostWithdrawal, readDurableWithdrawnSlugs } from "./durable-
 import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
 import { createPublicContentLastGood } from "./public-content-last-good";
 import { createContentBaselineAssetReader } from "./public-content-baseline";
+import { archiveStoryResponse } from "./public-archive-story";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
@@ -174,7 +175,7 @@ async function serve(
       return env.CMS_API.getNoBuildPost(path, rendererSha, method, probe);
     },
   });
-  const response = await servePublicRequest(request, {
+  const served = await servePublicRequest(request, {
     fetchAsset,
     getPublishedPage: (pageId) => env.CMS_API.getPublishedPage(pageId),
     hubPage,
@@ -182,6 +183,11 @@ async function serve(
     publicationOrigin: target.workerName,
     projectionCache: caches.default,
     waitUntil: (task) => ctx.waitUntil(task),
+  });
+  const response = await archiveStoryResponse(request, served, {
+    rendererSha,
+    readStory: target.environment === "development" ? (path) => env.CMS_API.getArchiveStory(path) : undefined,
+    render: renderPublishedPost,
   });
   return pendingAuthorResponse(request, response, {
     rendererSha,

@@ -208,6 +208,14 @@ function createCmsGetPublicPageHandler(deps = {}) {
           await require("./lib/dataset-download-reader").readDatasetDownload({ firestore, request: req.body.request }),
         );
       }
+      if (req.body?.mode === "archive-story-v1") {
+        const archive = require("./lib/spotlight-archive");
+        const slug = postSlugForPath(req.body.path);
+        if (!slug || !req.body.path.startsWith("/njspotlight/")) throw new Error("Invalid archive story request");
+        return reply(req, res, {
+          story: archive.spotlightArchiveEnabled() ? await archive.readArchiveStory(firestore, slug) : null,
+        });
+      }
       if (req.body?.mode === "public-absence-v1") {
         const { path } = req.body;
         if (typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path))

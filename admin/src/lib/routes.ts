@@ -29,6 +29,7 @@ export const ROUTE_PATHS = {
   postTemplates: "/post-templates",
   cuez: "/cuez-storydesk",
   activity: "/activity",
+  spotlightArchive: "/spotlight-archive",
   analytics: "/analytics",
   mediaLibrary: "/media",
   mediaImages: "/media/images",
@@ -119,6 +120,10 @@ export function authorProfilesPath(): string {
 
 export function dashboardPath(): string {
   return ROUTE_PATHS.root;
+}
+
+export function spotlightArchivePath(): string {
+  return ROUTE_PATHS.spotlightArchive;
 }
 
 export function activityPath(): string {

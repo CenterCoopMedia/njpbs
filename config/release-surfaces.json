@@ -549,6 +549,10 @@
           "module": "functions/source-video-bin.js"
         },
         {
+          "name": "cmsSpotlightArchive",
+          "module": "functions/spotlight-archive.js"
+        },
+        {
           "name": "cmsStartSourceMediaUpload",
           "module": "functions/source-media-uploads.js"
         },
