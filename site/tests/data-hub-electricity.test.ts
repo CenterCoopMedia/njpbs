@@ -397,8 +397,12 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     const publisher = figure.release.source.publisher;
     const credit = (note: string) => readHubElectricity(credited(note))!.datasetRelease.credit;
     expect(credit(`Source: ${publisher} (Apr. 2027). Preliminary 2027 values.`)).toBe("Preliminary 2027 values.");
-    expect(credit(`Source: ${publisher}.`)).toBe("");
-    for (const note of [`Source: ${publisher} and Example Lab. Shared.`, "Source: Example Lab. Shared."])
+    for (const note of [`Source: ${publisher}.`, `Source: ${publisher}`]) expect(credit(note)).toBe("");
+    for (const note of [
+      `Source: ${publisher} and Example Lab. Shared.`,
+      `Source: ${publisher} (via Example Lab).`,
+      "Source: Example Lab. Shared.",
+    ])
       expect(credit(note)).toBe(note);
     const window = mount(credited(`Source: ${publisher} (Apr. 2027). Preliminary 2027 values.`));
     try {

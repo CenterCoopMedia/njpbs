@@ -135,7 +135,7 @@ const DEFINITION =
 function creditAfterSource(note: string, publisher: string): string {
   const opening = `Source: ${publisher}`;
   if (!note.startsWith(opening)) return note;
-  const rest = /^(?: \([^)]*\))?\.(?:\s+|$)([\s\S]*)$/.exec(note.slice(opening.length));
+  const rest = /^(?: \((?:[A-Z][a-z]+\.? )?\d{4}\))?(?:\.\s+|\.?$)([\s\S]*)$/.exec(note.slice(opening.length));
   return rest ? rest[1] : note;
 }
 
