@@ -70,6 +70,7 @@ const {
 const MAX_EARLIER_FILE_JSON_BYTES = 4 * 1024;
 const REPLACEMENT_FIELDS = new Set(["assetId", "imageProcessing"]);
 const NOT_FOUND_MESSAGE = "This media asset is not available.";
+const EARLIER_FILE_GONE_MESSAGE = "This earlier file is no longer kept. Reload the image.";
 const DEPLOYMENT_REQUIRED_MESSAGE = "This media asset cannot be replaced until coordinated media deployment is active.";
 
 class MediaReplacementRejection extends Error {
@@ -322,6 +323,7 @@ async function reserveReplacement({
   animated = false,
   master = null,
   sourceMaster = null,
+  earlierFile = false,
   actor,
   attemptId,
   nowDate,
@@ -442,6 +444,11 @@ async function reserveReplacement({
     }
     if (revivedVersionSnapshot.exists && revivedVersionSnapshot.data().state === "purging") {
       throw new MediaReplacementRejection(503, "This historical version is being purged.");
+    }
+    // The purge can finish after the file was read. It deletes the original too, which this request
+    // does not bring along. Once the claim below exists, the purge leaves the file alone.
+    if (earlierFile && revivedVersionSnapshot.data()?.state !== "pending") {
+      throw new MediaReplacementRejection(409, EARLIER_FILE_GONE_MESSAGE);
     }
     if (!activeClaim && nextOwner?.state === "committed") {
       if (
@@ -852,7 +859,7 @@ async function readEarlierUpload({ firestore, storage, asset, earlier }) {
       findEarlierMediaFile({ firestore, transaction, assetId: earlier.assetId, stored: asset, url: earlier.url }),
     { readOnly: true },
   );
-  if (!file) throw new MediaReplacementRejection(409, "This earlier file is no longer kept. Reload the image.");
+  if (!file) throw new MediaReplacementRejection(409, EARLIER_FILE_GONE_MESSAGE);
   const { receipt, key, hash } = file;
   if (!receipt?.recordSeed?.originalName || !mediaType(receipt.mimeType)) {
     throw new MediaReplacementRejection(
@@ -1013,6 +1020,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         animated,
         master,
         sourceMaster,
+        earlierFile: earlier !== null,
         actor,
         attemptId: proposedAttemptId,
         nowDate,

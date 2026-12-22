@@ -23,12 +23,14 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
   const region = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [files, setFiles] = useState<EarlierMediaFile[] | "loading" | "failed">("loading");
-  // The file the shown list belongs to. After a change the old list stays until the new one arrives.
+  // The replacement the shown list belongs to. A file can come back, so its address is not enough.
+  // After a change the old list stays until the new one arrives.
   const [listedFor, setListedFor] = useState<string | null>(null);
   const [chosen, setChosen] = useState<EarlierMediaFile | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const focusNext = useRef<HTMLElement | null>(null);
-  const current = listedFor === asset.url;
+  const replacement = `${asset.url} ${asset.fileReplacedAt}`;
+  const current = listedFor === replacement;
   // The page behind an open dialog cannot take focus, so focus moves after the dialog is gone.
   useEffect(() => {
     if (chosen) return;
@@ -43,7 +45,7 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
         const result = await listEarlierMediaFiles(await getIdToken(), asset.id, controller.signal);
         if (controller.signal.aborted) return;
         setFiles(result.files);
-        setListedFor(asset.url);
+        setListedFor(replacement);
       } catch {
         if (!controller.signal.aborted) setFiles("failed");
       }
@@ -51,7 +53,7 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
     return () => controller.abort();
     // The token reader may be a new function on each render. The list belongs to the asset's file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asset.id, asset.url, attempt]);
+  }, [asset.id, replacement, attempt]);
 
   return (
     <div

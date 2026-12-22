@@ -596,6 +596,23 @@ describe("cmsReplaceMediaBinary", () => {
       expect(again.body).toMatchObject({ success: true, changed: false, asset: { version: 5 } });
     });
 
+    it("refuses a file that the purge deletes while it is being read", async () => {
+      const { storage, converted } = await replacedTwice();
+      const read = storage.get;
+      storage.get = async (key) => {
+        const body = await read(key);
+        await db.doc(`mediaPurgeQueue/version:asset-one:${converted.contentHash}`).update({ state: "purged" });
+        await db.doc(`system/media/hashOwners/${converted.contentHash}`).update({ state: "purged" });
+        return body;
+      };
+      const writes = storage.writes.length;
+      const res = await invoke(handler({ storage, mintId: () => "third" }).run, back(converted.url));
+      expect(res.statusCode).toBe(409);
+      expect(res.body.error).toMatch(/no longer kept/);
+      expect(storage.writes).toHaveLength(writes);
+      expect((await db.doc("system/media/replacements/asset-one").get()).exists).toBe(false);
+    });
+
     it("refuses other addresses, deleted files, stale versions, malformed requests and people without access", async () => {
       const { storage, converted } = await replacedTwice();
       const { run } = handler({ storage, mintId: () => "third" });

@@ -369,4 +369,10 @@ it("puts an earlier file back into use after a question, and lists the files aga
   expect(screen.queryByRole("dialog", { name: "Use this file again?" })).toBeNull();
   expect(within(list).queryByRole("button", { name: "Use old.jpg again" })).toBeNull();
   expect(list).toHaveFocus();
+
+  // Someone else replaced the file and put this one back: same address, later replacement.
+  files = [file("another.jpg")];
+  view.rerender(<MediaInspector {...props} onUseEarlierFile={onUseEarlierFile}
+    asset={{ ...replaced, url: "https://media.example.org/old.jpg", etag: "later", fileReplacedAt: "2026-12-05T15:00:00.000Z" }} />);
+  expect(await within(list).findByRole("button", { name: "Use another.jpg again" })).toBeEnabled();
 });
