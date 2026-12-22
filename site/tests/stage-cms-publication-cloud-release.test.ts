@@ -1088,6 +1088,9 @@ it("preserves inherited credential refusals after serializer retirement", async 
 it("fills in the development configuration before a development build", async () => {
   const { site, runWrapper } = await wrapperCheckout();
   const checkout = path.dirname(site);
+  // Hosted runners have no /usr/bin/node.
+  const wrapper = path.join(checkout, "scripts/stage-cms-publication-cloud-release.sh");
+  await writeFile(wrapper, (await readFile(wrapper, "utf8")).replaceAll("/usr/bin/node", process.execPath));
   await writeFile(
     path.join(checkout, "scripts/render-development-config.mjs"),
     'import { writeFileSync } from "node:fs"; console.log("rendered"); writeFileSync(process.argv[4] + "/.rendered-deployment-inputs.json", "{}");',
