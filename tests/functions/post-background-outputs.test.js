@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
+import { writeArtifactFile } from "../helpers/background-artifacts.js";
 // Handler fixtures must not also run through the live Functions emulator.
 const db = isolatedFirestore("post-background-outputs.test.js");
 import alerts from "../../functions/lib/post-background-alerts.js";
@@ -35,11 +36,11 @@ function document(version = 1, overrides = {}) {
 const artifacts = {
   async put(key, bytes) {
     const path = join(directory, key);
-    await mkdir(dirname(path), { recursive: true });
     // Like the storage adapter, identical content under its digest key is reused.
     if (key.startsWith("post-background-v1/bytes/") && await readFile(path).then(stored => stored.equals(Buffer.from(bytes)), () => false)) return { reused: true };
     // A concurrent identical write is answered like the adapter's 412: the caller reads back.
-    await writeFile(path, bytes, { flag: "wx" }).catch(error => { if (error.code !== "EEXIST" || !key.startsWith("post-background-v1/bytes/")) throw error; });
+    // Search stores three files with the same bytes at once, so a file must appear complete (#1635).
+    await writeArtifactFile(path, bytes, { exclusive: true }).catch(error => { if (error.code !== "EEXIST" || !key.startsWith("post-background-v1/bytes/")) throw error; });
   },
   async get(key) {
     if (onRead) await onRead(key);
