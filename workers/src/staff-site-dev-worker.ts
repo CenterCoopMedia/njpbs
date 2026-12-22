@@ -3,17 +3,30 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 
 const siteOrigin = "https://dev-public.example.org";
 
-async function fetchDevPublic(request: Request, env: DevStaffSiteBindings): Promise<Response> {
+/**
+ * The public Worker admits a dataset file by the viewer's address and Cloudflare's request data. The admitted request
+ * has neither, so this takes both from the request that Cloudflare gave the gateway. No other header is a source.
+ */
+function withViewer(request: Request, viewer: Request): RequestInit {
+  const address = viewer.headers.get("cf-connecting-ip");
+  if (!viewer.cf || !address) return {};
+  const headers = new Headers(request.headers);
+  headers.set("cf-connecting-ip", address);
+  return { headers, cf: viewer.cf };
+}
+
+async function fetchDevPublic(request: Request, viewer: Request, env: DevStaffSiteBindings): Promise<Response> {
   // The Admin handoff can resume an Access callback URL. Consume it after
   // admission without copying its one-time query credentials to the origin.
   if (new URL(request.url).pathname === "/cdn-cgi/access/authorized") {
     return new Response(null, { status: 302, headers: { location: `${siteOrigin}/` } });
   }
   // The service binding reaches only the private dev Worker. Keep the dev URL
-  // so asset redirects stay on the admitted host, without any origin identity.
+  // so asset redirects stay on the admitted host, without any origin credential.
   const url = new URL(request.url);
   const upstream = await env.DEV_PUBLIC.fetch(
     new Request(request, {
+      ...withViewer(request, viewer),
       redirect: "manual",
       signal: AbortSignal.timeout(30_000),
     }),
@@ -51,7 +64,7 @@ export default {
     return serveDevStaffSite(
       request,
       env,
-      (cleanRequest) => fetchDevPublic(cleanRequest, env),
+      (cleanRequest) => fetchDevPublic(cleanRequest, request, env),
       siteOrigin,
       publicationTarget("development").workerName,
     );
