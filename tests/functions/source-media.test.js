@@ -210,7 +210,7 @@ describe("source video recycle bin", () => {
       expect(await scrollStoryUsage({ type: "post", title: "Budget story", section: "news", blocks: [
         { type: "scroll_story", data: { steps: [{ text: "Opening." }, { text, video: stepVideo }] } },
       ] })).toEqual([
-        { collection: "cmsPosts", documentId: "story-post", title: "Budget story", working: true, published: false },
+        { collection: "cmsPosts", documentId: "story-post", recordType: "post", title: "Budget story", working: true, published: false },
       ]);
     }
     expect(await scrollStoryUsage({ type: "post", title: "Other video", section: "news", blocks: [
@@ -226,7 +226,7 @@ describe("source video recycle bin", () => {
     expect(await scrollStoryUsage({ type: "post", title: "Published story", section: "news", publiclyVisible: true,
       published: { blocks: [{ type: "scroll_story", visible: true, data: { steps: [{ text: "The vote.", video: publicVideo }] } }] },
     })).toEqual([
-      { collection: "cmsPosts", documentId: "story-post", title: "Published story", working: false, published: true, webCopy: "unrecorded" },
+      { collection: "cmsPosts", documentId: "story-post", recordType: "post", title: "Published story", working: false, published: true, webCopy: "unrecorded" },
     ]);
   });
 
@@ -263,9 +263,9 @@ describe("source video recycle bin", () => {
       requirePrincipal: async () => actor([{ role: "editor", sections: ["news"], registeredMediaSections: ["news"] }]),
     });
     expect(res.body).toEqual({ success: true, incomplete: false, nextCursor: "cmsPages:0", items: [
-      { collection: "cmsPosts", documentId: "open-post", title: "Planning meeting", working: true, published: false },
-      { collection: "cmsPosts", documentId: "published-post", title: "Past coverage", working: false, published: true, webCopy: "unrecorded" },
-      { collection: "cmsPosts", documentId: "live-post", title: "Earlier public rendering", working: false, published: true, webCopy: "unrecorded" },
+      { collection: "cmsPosts", documentId: "open-post", recordType: "post", title: "Planning meeting", working: true, published: false },
+      { collection: "cmsPosts", documentId: "published-post", recordType: "post", title: "Past coverage", working: false, published: true, webCopy: "unrecorded" },
+      { collection: "cmsPosts", documentId: "live-post", recordType: "post", title: "Earlier public rendering", working: false, published: true, webCopy: "unrecorded" },
     ] });
   });
 
@@ -323,7 +323,7 @@ describe("source video recycle bin", () => {
     return { firestore, rows };
   }
   const usage = { ...requestSource, action: "usage", assetId: "fixture-video" };
-  const planning = { collection: "cmsPosts", documentId: "open-post", title: "Planning meeting", working: true, published: false };
+  const planning = { collection: "cmsPosts", documentId: "open-post", recordType: "post", title: "Planning meeting", working: true, published: false };
 
   it("reads usage for an active video under the same delete authorization", async () => {
     const { firestore } = usageFixture(storedAsset({ version: 2 }));

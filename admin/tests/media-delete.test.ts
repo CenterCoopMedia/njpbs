@@ -12,7 +12,12 @@ vi.mock("../src/lib/functions", async (original) => ({
 
 describe("readMediaUsage", () => {
   it("keeps the earlier file of a draft whose published copy is listed first", async () => {
-    const item = (documentId: string) => ({ collection: "cmsPosts" as const, documentId, title: documentId });
+    const item = (documentId: string) => ({
+      collection: "cmsPosts" as const,
+      documentId,
+      recordType: "post",
+      title: documentId,
+    });
     const page = (items: MediaUsagePage["items"]) => ({ items, page: 1, pageCount: 1 });
     vi.mocked(cmsListMediaUsage).mockImplementation(async (_token, _asset, state) =>
       state === "published"
@@ -23,7 +28,10 @@ describe("readMediaUsage", () => {
           ]),
     );
     expect(await readMediaUsage("token", "photo", new AbortController().signal)).toEqual({
-      posts: [{ title: "both", published: true, earlierFile: "first.jpg" }, { title: "draft", published: false }],
+      posts: [
+        { title: "both", published: true, earlierFile: "first.jpg", path: "/content/post/both/edit" },
+        { title: "draft", published: false, path: "/content/post/draft/edit" },
+      ],
       more: false,
     });
   });
@@ -50,6 +58,7 @@ describe("readMediaUsage", () => {
 const use = (documentId: string, published = false) => ({
   collection: "cmsPosts" as const,
   documentId,
+  recordType: "event",
   title: documentId,
   working: !published,
   published,
@@ -66,7 +75,7 @@ describe("readVideoUsage", () => {
     });
     const summary = await readVideoUsage("token", "video-library", "video-1", new AbortController().signal);
     expect(listBinnedVideoUsage).toHaveBeenCalledTimes(VIDEO_USAGE_PAGES);
-    expect(summary).toEqual({ posts: [{ title: "first", published: false }], more: true });
+    expect(summary).toEqual({ posts: [{ title: "first", published: false, path: "/content/event/first/edit" }], more: true });
   });
 
   it("reports more when the server could not scan every record", async () => {
@@ -74,7 +83,7 @@ describe("readVideoUsage", () => {
       .mockResolvedValueOnce({ items: [], nextCursor: "cmsPages:0", incomplete: true })
       .mockResolvedValueOnce({ items: [use("page", true)], nextCursor: null, incomplete: false });
     expect(await readVideoUsage("token", "video-library", "video-1", new AbortController().signal)).toEqual({
-      posts: [{ title: "page", published: true }],
+      posts: [{ title: "page", published: true, path: "/content/event/page/edit" }],
       more: true,
     });
   });
@@ -86,8 +95,8 @@ describe("readVideoUsage", () => {
       incomplete: false,
     });
     expect((await readVideoUsage("token", "video-library", "video-1", new AbortController().signal)).posts).toEqual([
-      { title: "old", published: true, earlierWebCopy: true },
-      { title: "new", published: true },
+      { title: "old", published: true, earlierWebCopy: true, path: "/content/event/old/edit" },
+      { title: "new", published: true, path: "/content/event/new/edit" },
     ]);
   });
 
@@ -96,7 +105,7 @@ describe("readVideoUsage", () => {
       .mockResolvedValueOnce({ items: [{ ...use("same"), title: "" }], nextCursor: "cmsPosts:200", incomplete: false })
       .mockResolvedValueOnce({ items: [{ ...use("same", true), title: "" }], nextCursor: null, incomplete: false });
     expect(await readVideoUsage("token", "video-library", "video-1", new AbortController().signal)).toEqual({
-      posts: [{ title: "Untitled", published: true }],
+      posts: [{ title: "Untitled", published: true, path: "/content/event/same/edit" }],
       more: false,
     });
   });

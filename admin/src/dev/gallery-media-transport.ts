@@ -10,6 +10,7 @@ import {
   type MediaCollectionPage,
   type MediaCollectionPermission,
   type MediaCollectionSummary,
+  type SharingPerson,
 } from "../lib/media-collections";
 import type { MediaSearchPage, MediaSearchRecord, SourceMediaAssetSummary } from "../lib/source-media";
 import { GALLERY_MEDIA } from "./gallery-media-fixtures";
@@ -208,11 +209,11 @@ const GALLERY_COLLECTIONS: readonly MediaCollectionSummary[] = [
     itemCount: undefined,
   },
 ];
-const GALLERY_STAFF = [
-  { uid: "gallery-staff-1", name: "Jordan Avery" },
-  { uid: "gallery-staff-2", name: "Morgan Lee" },
-  { uid: "gallery-staff-3", name: "Riley Chen" },
-  { uid: "gallery-staff-4", name: "Sam Ortiz" },
+const GALLERY_STAFF: SharingPerson[] = [
+  { uid: "gallery-staff-1", name: "Jordan Avery", accessTier: "editor" },
+  { uid: "gallery-staff-2", name: "Morgan Lee", accessTier: "publisher" },
+  { uid: "gallery-staff-3", name: "Riley Chen", accessTier: "contributor" },
+  { uid: "gallery-staff-4", name: "Sam Ortiz", accessTier: "editor" },
 ];
 
 const GALLERY_INHERITED_GRANTS = [

@@ -13,6 +13,7 @@ const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { liveBlogVideoBlocks } = require("./lib/live-blog");
 const { runtimeAwsConfig, runtimeRegistry } = require("./lib/media-source-runtime");
 const { authorizeMediaSource, objectKeyWithinSource } = require("./lib/media-sources");
+const { contentPlace } = require("./lib/media-usage");
 const { leadVideoBlocks } = require("./lib/post-lead-media");
 const { publicCopies } = require("./lib/public-video-references");
 const { createS3MediaRestoreCheck } = require("./lib/s3-media-source");
@@ -214,7 +215,7 @@ function contentUsage(snapshot, actor, source, assetId, current) {
       : copies.some((copy) => copy.url.endsWith(".mp4") && copy.url !== current.url)
         ? { webCopy: "earlier" }
         : { webCopy: "current" };
-  return [{ collection, documentId, title, working, published, ...webCopy }];
+  return [{ collection, documentId, title, working, published, ...webCopy, ...contentPlace(collection, stored) }];
 }
 
 /** An active video in this source, so the delete dialog can name its posts before a delete. */

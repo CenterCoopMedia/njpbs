@@ -161,7 +161,7 @@ for (const width of [1280, 390]) {
     await expect(dialog.getByRole("listbox").getByRole("option")).toHaveCount(4);
     await person.pressSequentially("che");
     await person.press("Enter");
-    await expect(person).toHaveValue("Riley Chen");
+    await expect(person).toHaveValue("Riley Chen, Contributor");
     const list = dialog.getByRole("list");
     const top = async () => (await list.boundingBox())?.y;
     const place = await top();

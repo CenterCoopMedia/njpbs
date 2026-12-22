@@ -49,6 +49,10 @@
   background: var(--cms-action-quiet-hover);
 }
 
+.staff-picker-popup li small {
+  color: var(--cms-ink-muted);
+}
+
 .staff-picker-popup > p {
   margin: 0;
   padding: var(--cms-space-3);

@@ -435,6 +435,16 @@ async function prepareMediaUsageWrite({ firestore, transaction, collection, docu
   return prepared[state];
 }
 
+/** Where staff find a post or page: which editor opens it, and whether it is in the recycle bin. */
+function contentPlace(collection, stored) {
+  if (collection !== "cmsPosts" && collection !== "cmsPages") return {};
+  return {
+    // cmsPosts also holds events, programs and other records, and each type has its own editor.
+    ...(collection === "cmsPosts" && typeof stored.type === "string" ? { recordType: stored.type } : {}),
+    ...(stored.status === "archived" ? { inRecycleBin: true } : {}),
+  };
+}
+
 module.exports = {
   MAX_MEDIA_OCCURRENCES,
   MAX_MEDIA_USAGE_ASSETS,
@@ -443,6 +453,7 @@ module.exports = {
   MediaUsageError,
   collectPublishedMediaUsage,
   collectWorkingMediaUsage,
+  contentPlace,
   mediaUsageDocument,
   prepareMediaUsageWrite,
   prepareMediaUsageWrites,

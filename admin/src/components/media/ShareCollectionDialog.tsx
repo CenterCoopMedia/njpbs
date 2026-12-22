@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { AsyncActionButton, Button, InlineMessage, Select } from "../ui/Primitives";
+import { ACCESS_TIER_TEXT } from "../../lib/access-tier-text";
 import {
   COLLECTION_PERMISSIONS as PERMISSIONS,
   UNNAMED_STAFF as UNNAMED,
@@ -13,9 +14,15 @@ import {
   type MediaCollectionPermission,
   type MediaCollectionSharing,
   type MediaCollectionSummary,
+  type SharingPerson,
 } from "../../lib/media-collections";
-import { NO_STAFF_CHOICE, StaffPicker } from "./StaffPicker";
+import { NO_STAFF_CHOICE, StaffPicker, staffLabel, type StaffPerson } from "./StaffPicker";
 import "./ShareCollectionDialog.css";
+
+function sharingPerson({ uid, name, accessTier, email }: SharingPerson): StaffPerson {
+  const level = accessTier ? ACCESS_TIER_TEXT[accessTier].name : "No access level";
+  return { uid, name, detail: email ? `${level}, ${email}` : level };
+}
 
 function failureMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -154,20 +161,27 @@ export function ShareCollectionDialog({
   }
 
   const shared = new Set(sharing?.sharing.map(({ uid }) => uid));
-  const available = sharing?.staff.filter(({ uid }) => !shared.has(uid)) ?? [];
+  const staff = sharing?.staff.map(sharingPerson) ?? [];
+  const available = staff.filter(({ uid }) => !shared.has(uid));
+  /** The name in messages and control names. It says more only when another person has the same name. */
+  const spokenName = (person: StaffPerson) =>
+    staff.some(({ uid, name }) => uid !== person.uid && name === person.name) ? staffLabel(person) : person.name;
   const chosen = available.find(({ uid }) => uid === person.uid);
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (chosen) void save(chosen.uid, chosen.name, permission);
+    if (chosen) void save(chosen.uid, spokenName(chosen), permission);
   }
 
   function grantRow(grant: MediaCollectionGrant) {
-    const name = grant.name ?? UNNAMED;
+    const member = staff.find(({ uid }) => uid === grant.uid);
+    const shownName = grant.name ?? UNNAMED;
+    const name = member && grant.name ? spokenName(member) : shownName;
     const fixed = !isOwner && grant.permission === "manage_sharing";
     return (
       <li key={grant.uid}>
         <span>
-          <strong>{grant.uid === userId ? `${name} (you)` : name}</strong>
+          <strong>{grant.uid === userId ? `${shownName} (you)` : shownName}</strong>
+          {member ? <small>{member.detail}</small> : null}
           {grant.active ? null : <small>This account is not active.</small>}
         </span>
         {fixed ? (
@@ -284,6 +298,7 @@ export function ShareCollectionDialog({
                         {grant.name ?? UNNAMED}
                         {grant.uid === userId ? " (you)" : ""}
                       </strong>
+                      <small>{staff.find(({ uid }) => uid === grant.uid)?.detail}</small>
                       {grant.active ? null : <small>This account is not active.</small>}
                     </span>
                     <span className="is-fixed">

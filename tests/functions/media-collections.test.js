@@ -1599,6 +1599,22 @@ describe("media collection service", () => {
       expect((await list({ ...shared, parentId: granted[0] }, reader)).statusCode).toBe(400);
     });
 
+    it("adds an email address only for people with one name and one access level", async () => {
+      const people = [["staff-1", "Sam Ortiz", "editor"], ["staff-2", "Jordan Avery", "editor"],
+        ["voiceover-collector", "Jordan Avery", "publisher"], ["voiceover-collector-2", "Riley Chen", "viewer"],
+        ["voiceover-collector-3", "Riley Chen", "viewer"]];
+      for (const [uid, displayName, accessTier] of people) {
+        await db.doc(`users/${uid}`).set({ displayName, accessTier, active: true, email: `${uid}@example.org` }, { merge: true });
+      }
+      const { body } = await listItems({ collectionId: (await create()).id, staff: true });
+      expect(body.staff).toEqual([
+        { uid: "staff-2", name: "Jordan Avery", accessTier: "editor" },
+        { uid: "voiceover-collector", name: "Jordan Avery", accessTier: "publisher" },
+        { uid: "voiceover-collector-2", name: "Riley Chen", accessTier: "viewer", email: "voiceover-collector-2@example.org" },
+        { uid: "voiceover-collector-3", name: "Riley Chen", accessTier: "viewer", email: "voiceover-collector-3@example.org" },
+      ]);
+    });
+
     it("gives the staff list and the named grants only to an account that can share", async () => {
       await db.doc("users/staff-1").update({ displayName: "Sam Ortiz" });
       await db.doc("users/staff-2").update({ displayName: "Jordan Avery" });
@@ -1622,7 +1638,7 @@ describe("media collection service", () => {
             { uid: "voiceover-collector", permission: "view", name: "Riley Chen", active: false },
           ],
           inherited: [],
-          staff: [{ uid: "staff-2", name: "Jordan Avery" }],
+          staff: [{ uid: "staff-2", name: "Jordan Avery", accessTier: "owner" }],
         });
       }
       expect((await listItems(request, actor("voiceover-collector"))).statusCode).toBe(403);

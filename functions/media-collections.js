@@ -49,7 +49,7 @@ const {
   timestampIso,
   timestampParts,
 } = require("./lib/media-collections");
-const { listNamedStaff, readStaffAccounts } = require("./lib/staff-directory");
+const { listSharingStaff, readStaffAccounts } = require("./lib/staff-directory");
 const {
   assertCurrentSubclip,
   canAccessSubclipSource,
@@ -1482,7 +1482,7 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
         const [sharing, inherited, staff, accounts] = await Promise.all([
           presentSharing(runtime.firestore, collection),
           presentInherited(runtime.firestore, actor, collection),
-          listNamedStaff(runtime.firestore),
+          listSharingStaff(runtime.firestore),
           readStaffAccounts(runtime.firestore, [collection.ownerUid]),
         ]);
         res.status(200).json({

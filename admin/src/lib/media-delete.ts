@@ -6,6 +6,11 @@ import { listBinnedVideoUsage } from "./source-media";
 
 // Shared steps for the one media delete dialog and its "moved to the recycle bin" notice (#1490).
 
+function contentPlace(item: Parameters<typeof mediaUsagePath>[0] & { inRecycleBin?: true }) {
+  const path = mediaUsagePath(item);
+  return { ...(path ? { path } : {}), ...(item.inRecycleBin ? { inRecycleBin: true } : {}) };
+}
+
 /** The first page of published and working usage for an active image or audio file, published first. */
 export async function readMediaUsage(
   idToken: string,
@@ -35,7 +40,7 @@ export async function readMediaUsage(
         title: item.title || "Untitled",
         published: isPublished,
         ...(earlierFile === undefined ? {} : { earlierFile }),
-        ...(item.inRecycleBin ? { inRecycleBin: true, path: mediaUsagePath(item) } : {}),
+        ...contentPlace(item),
       };
       seen.set(key, post);
       posts.push(post);
@@ -72,6 +77,7 @@ export async function readVideoUsage(
       found.set(key, {
         title: item.title || "Untitled",
         published: item.published || Boolean(previous?.published),
+        ...contentPlace(item),
         ...(item.webCopy === "earlier" || previous?.earlierWebCopy ? { earlierWebCopy: true } : {}),
       });
     }
