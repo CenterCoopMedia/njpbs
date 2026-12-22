@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -14,6 +15,8 @@ import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
   awaitsApproval,
+  hasNoConnection,
+  needsReconnect,
   connectionState,
   HOLD_KIND_HELP,
   PERMISSION_WORDS,
@@ -81,7 +84,7 @@ const AUTHOR_PROVIDER_LABELS: Record<PluginAuthorProvider, string> = {
 };
 const iconData = (icon: { contentType: string; data: string }) => `data:${icon.contentType};base64,${icon.data}`;
 
-type OverviewState = ReturnType<typeof pluginState> | "Paused" | "Waiting for first feed";
+type OverviewState = ReturnType<typeof pluginState> | "Not connected" | "Paused" | "Waiting for first feed";
 // `staffDetail` replaces `detail` for staff who cannot take the step it names.
 const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; detail: string; staffDetail?: string }> =
   {
@@ -97,6 +100,11 @@ const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; d
       detail: "Check the connection below for the reason Boardwalk is holding a feed.",
     },
     "Needs approval": { tone: "pending", icon: "eye", detail: "Select Approve on the waiting feed to publish it." },
+    "Not connected": {
+      tone: "neutral",
+      icon: "info",
+      detail: "A publisher must connect a dataset below.",
+    },
     Paused: { tone: "cancelled", icon: "pause", detail: "Resume a connection when its feeds can publish again." },
     "Waiting for first feed": {
       tone: "neutral",
@@ -112,12 +120,18 @@ const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; d
 
 function overviewState(status: PluginStatus): OverviewState {
   const state = pluginState(status);
-  if (state !== "On" || status.connections.length === 0) return state;
+  if (state !== "On") return state;
+  if (hasNoConnection(status)) return "Not connected";
+  if (status.connections.length === 0) return state;
   if (status.connections.every((connection) => connection.paused)) return "Paused";
   if (status.connections.some((connection) => !connection.paused && !connection.lastGoodAt))
     return "Waiting for first feed";
   return state;
 }
+
+/** Held comes first in the plugin's state, so an approval that waits on another connection needs its own mention. */
+const heldWithApproval = (status: PluginStatus) =>
+  pluginState(status) === "Held" && status.connections.some(awaitsApproval);
 
 function latestDate(dates: Array<string | null>): string {
   return dates.reduce<string>((latest, at) => (at && at > latest ? at : latest), "");
@@ -1415,6 +1429,21 @@ function ConnectionRow({
     datasets.items.find((dataset) => dataset.id === id)?.title ?? id ?? "Unknown dataset";
   const state = connection ? connectionState(connection) : "Not connected";
   const baseVersion = connection?.version ?? 0;
+  const reconnect = Boolean(connection && needsReconnect(status, connection));
+  const connectAgain = () =>
+    ask({
+      title: `Reconnect ${title}?`,
+      body: [
+        `Feeds for ${title} will go to the same Boardwalk dataset, ${datasetTitle(connection?.config?.datasetId)}, in the plugin's new data format.`,
+        "The next feed waits for a publisher to approve it. The published numbers stay as they are until then.",
+      ],
+      confirmLabel: "Reconnect",
+      busyLabel: "Reconnecting",
+      run: async () => {
+        await api.connect({ pluginId, datasetKey, datasetId: connection?.config?.datasetId ?? "", baseVersion });
+        refresh();
+      },
+    });
   const connect = () =>
     ask({
       title: `${connection ? "Change the dataset for" : "Connect"} ${title}?`,
@@ -1513,7 +1542,7 @@ function ConnectionRow({
       {connection?.lastHoldReason && state === "Held" ? (
         <InlineMessage tone="warning" title="Held">
           {connection.lastHoldReason}
-          {connection.holdKind ? ` ${HOLD_KIND_HELP[connection.holdKind]}` : ""}
+          {connection.holdKind && !reconnect ? ` ${HOLD_KIND_HELP[connection.holdKind]}` : ""}
         </InlineMessage>
       ) : null}
       {connection?.feedFailure ? (
@@ -1570,6 +1599,11 @@ function ConnectionRow({
       ) : null}
       {canAct && connection ? (
         <div className="plugins-actions">
+          {reconnect && canConnect ? (
+            <Button variant="primary" onClick={connectAgain}>
+              Reconnect
+            </Button>
+          ) : null}
           {figureDatasetId ? (
             <Link
               className={buttonClassName("secondary")}
@@ -1731,6 +1765,18 @@ function PluginDetail({
             <Icon name="external-link" />
             <span className="sr-only"> (opens GitHub)</span>
           </a>
+          <p className="plugins-contact">
+            {manifest.publisher ? `Plugin owner: ${manifest.publisher}. ` : ""}Contact on GitHub:{" "}
+            {manifest.maintainers.map((login, index) => (
+              <Fragment key={login}>
+                {index ? ", " : ""}
+                <a href={`https://github.com/${login}`} target="_blank" rel="noreferrer">
+                  {login}
+                  <span className="sr-only"> (opens GitHub)</span>
+                </a>
+              </Fragment>
+            ))}
+          </p>
         </div>
         <div className="plugins-detail-switch">
           {admin ? (
@@ -1745,9 +1791,11 @@ function PluginDetail({
       </Panel>
       <div className="plugins-status-strip" role="status">
         <Icon name={PLUGIN_STATES[state].icon} />
-        <p>
+        {/* A new state brings a new sentence, so the old one is replaced, not moved to make room for its label. */}
+        <p key={state}>
           {state !== "On" && (state !== "Off" || !admin) ? <strong>{state}. </strong> : null}
           {(!admin && PLUGIN_STATES[state].staffDetail) || PLUGIN_STATES[state].detail}
+          {heldWithApproval(status) ? " Another connection has a feed that needs approval." : ""}
         </p>
       </div>
       <div className="plugins-detail-body">
@@ -2037,6 +2085,11 @@ function PluginCard({
           <StatusBadge tone={PLUGIN_STATES[state].tone} presentation="inline">
             {state}
           </StatusBadge>
+          {heldWithApproval(status) ? (
+            <StatusBadge tone={PLUGIN_STATES["Needs approval"].tone} presentation="inline">
+              Needs approval
+            </StatusBadge>
+          ) : null}
         </span>
         <span className="plugins-card-field">
           <span className="plugins-card-label">Connections</span>

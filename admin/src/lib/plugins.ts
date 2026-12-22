@@ -34,6 +34,8 @@ export interface PluginManifest {
   version: string;
   permissions: PluginPermission[];
   datasets: PluginManifestDataset[];
+  /** GitHub logins, at least one (functions/lib/plugins.js). */
+  maintainers: string[];
   /** Optional branding, pinned with the code (docs/plugins/author-guide.md, section 4). */
   summary?: string;
   publisher?: string;
@@ -164,7 +166,8 @@ export interface PluginRequestList {
 export interface PluginConnection {
   pluginId: string;
   datasetKey: string;
-  config: { datasetId: string } | null;
+  /** `schemaDigest` names the data format that the connection was made with. */
+  config: { datasetId: string; schemaDigest?: string } | null;
   version: number;
   configRevision: number | null;
   authorizedConfigRevision: number | null;
@@ -321,6 +324,27 @@ export function awaitsApproval(connection: PluginConnection): boolean {
     !connection.paused &&
     !connection.lastHoldReason &&
     connection.authorizedConfigRevision !== connection.configRevision
+  );
+}
+
+/** Whether an update changed the data format, so the held connection must connect to its dataset again. */
+export function needsReconnect(status: PluginStatus, connection: PluginConnection): boolean {
+  const format = status.activeVersion.schemaDigests[connection.datasetKey];
+  return (
+    connectionState(connection) === "Held" &&
+    connection.holdKind === "binding" &&
+    Boolean(format && connection.config?.schemaDigest) &&
+    connection.config?.schemaDigest !== format
+  );
+}
+
+/** Whether the plugin is on and can publish datasets, but no one has connected one. */
+export function hasNoConnection({ activeVersion, connections }: PluginStatus): boolean {
+  const { datasets, permissions } = activeVersion.manifest;
+  return (
+    connections.length === 0 &&
+    permissions.includes("datasets:connect") &&
+    datasets.some((dataset) => dataset.kind === "dataset-release")
   );
 }
 

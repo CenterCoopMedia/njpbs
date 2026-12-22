@@ -30,7 +30,7 @@ const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus
   activeVersion: { id: `data-hub-${COMMIT}`, commit: COMMIT, manifestDigest: "c".repeat(64), iconDigest: null,
     schemaDigests: { electricity: "d".repeat(64) },
     manifest: { name: "Data Hub", version: "1.2.0", description: "New Jersey figures with sources.", summary: "Figures for New Jersey stories.",
-      publisher: "NJ Spotlight News", features: ["Monthly electricity prices", "Sources on every figure"], permissions: ["datasets:connect"],
+      publisher: "NJ Spotlight News", maintainers: ["example-maintainer"], features: ["Monthly electricity prices", "Sources on every figure"], permissions: ["datasets:connect"],
       datasets: [{ key: "electricity", title: "Electricity rates", kind: "dataset-release", schema: "schemas/electricity.json" }] } },
   connections,
 });
@@ -315,6 +315,53 @@ describe("plugin library", () => {
     expect(within(gas).queryByText(/Pause the connection to free its place/)).toBeNull();
     expect(within(gas).queryByText(/The source is not answering/)).toBeNull();
     expect(within(detail).getByText("Needs approval.")).toBeInTheDocument();
+  });
+
+  it("tells an unconnected plugin from a working one, and shows an approval that waits beside a held connection", async () => {
+    const held = connection({ datasetKey: "gas", pendingCommit: null, lastHoldReason: "The source is not answering.", holdKind: "source" });
+    const named = (id: string, connections: PluginConnection[]) => {
+      const item = status(true, connections);
+      return { ...item, plugin: { ...item.plugin, id, name: id } };
+    };
+    const noDatasets = named("Screens only", []);
+    noDatasets.activeVersion.manifest.datasets = [];
+    serve([named("Unconnected", []), noDatasets, named("Both", [held, connection({})]), named("Held only", [held])]);
+    renderAt();
+    const card = (name: string) => within(screen.getByRole("link", { name: new RegExp(`^(\\w\\w)? ?${name}`) }));
+    await screen.findByText("Unconnected");
+    expect(card("Unconnected").getByText("Not connected")).toBeInTheDocument();
+    expect(card("Screens only").getByText("On")).toBeInTheDocument();
+    expect(card("Both").getByText("Held")).toBeInTheDocument();
+    expect(card("Both").getByText("Needs approval")).toBeInTheDocument();
+    expect(card("Held only").queryByText("Needs approval")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: /Both/ }));
+    const detail = await screen.findByRole("article", { name: "Both" });
+    expect(within(detail).getByText(/Another connection has a feed that needs approval\./)).toBeInTheDocument();
+    expect(within(detail).getByText(/^Plugin owner: NJ Spotlight News\. Contact on GitHub:/)).toBeInTheDocument();
+    expect(within(detail).getByRole("link", { name: /^example-maintainer/ })).toHaveAttribute("href", "https://github.com/example-maintainer");
+  });
+
+  it("reconnects the same dataset only when an update changed the data format", async () => {
+    mocks.admin = false;
+    const hold = { pendingCommit: null, lastHoldReason: "An update changed the plugin's data format. Reconnect the dataset, then approve its next feed.", holdKind: "binding" as const };
+    serve([status(true, [connection({ ...hold, config: { datasetId: "rates", schemaDigest: "0".repeat(64) } })])]);
+    const view = renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    await within(detail).findByRole("link", { name: "Utility rates" });
+    expect(within(detail).queryByText(/It clears when/)).toBeNull();
+    fireEvent.click(within(detail).getByRole("button", { name: "Reconnect" }));
+    const dialog = screen.getByRole("dialog", { name: "Reconnect Electricity rates?" });
+    expect(within(dialog).getByText(/same Boardwalk dataset, Utility rates,/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reconnect" }));
+    await waitFor(() => expect(calls("connect")).toHaveLength(1));
+    expect(calls("connect")[0][2]).toEqual({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: "rates", baseVersion: 3 });
+    view.unmount();
+
+    // The same hold kind also covers a version without automatic updates, which a reconnection cannot clear.
+    serve([status(true, [connection({ ...hold, lastHoldReason: "No automatic updates.", config: { datasetId: "rates", schemaDigest: "d".repeat(64) } })])]);
+    renderAt("/plugins?plugin=data-hub");
+    expect(await screen.findByText(/No automatic updates\. It clears when/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
   });
 
   it("moves focus into a plugin and back to its card, and reads its status again on request", async () => {
