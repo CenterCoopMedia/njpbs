@@ -324,7 +324,7 @@ describe("ReportsRoute", () => {
     expect(screen.queryByRole("checkbox", { name: /verified that the fix is available/i })).toBeNull();
   });
 
-  it("shares pending, retry identity and success across row and detail nudge controls", async () => {
+  it("nudges from the report page only and keeps pending, retry identity and success", async () => {
     const initial = {
       version: 1,
       eligible: true,
@@ -355,25 +355,25 @@ describe("ReportsRoute", () => {
         }),
     );
     renderRoute("editor", `/reports/${ID}`);
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Nudge for Update the homepage lead" })).toHaveLength(2),
-    );
-    const controls = screen.getAllByRole("button", { name: "Nudge for Update the homepage lead" });
-    fireEvent.click(controls[0]);
-    expect(controls.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
-    fireEvent.click(controls[1]);
+    const control = await screen.findByRole("button", { name: "Nudge for Update the homepage lead" });
+    const list = await screen.findByRole("table");
+    expect(control.closest(".report-detail")).not.toBeNull();
+    expect(within(list).queryByText(/nudge/i)).toBeNull();
+    fireEvent.click(control);
+    expect(control).toBeDisabled();
+    fireEvent.click(control);
     await waitFor(() => expect(mocks.cmsNudgeBugReport).toHaveBeenCalledOnce());
     const firstKey = mocks.cmsNudgeBugReport.mock.calls[0][2];
     await act(async () => fail(new Error("Temporary failure")));
-    expect(screen.getAllByText(/Temporary failure/)).toHaveLength(2);
-    expect(controls.every((button) => !(button as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByText(/Temporary failure/)).toHaveLength(1);
+    expect(control).toBeEnabled();
     mocks.cmsNudgeBugReport.mockResolvedValueOnce({ success: true, nudge: queued });
-    fireEvent.click(controls[1]);
+    fireEvent.click(control);
     await waitFor(() => expect(screen.queryAllByRole("button", { name: /Nudge for/ })).toHaveLength(0));
     expect(mocks.cmsNudgeBugReport).toHaveBeenCalledTimes(2);
     expect(mocks.cmsNudgeBugReport.mock.calls[1][2]).toBe(firstKey);
     expect(screen.queryByText(/Temporary failure|Use Nudge to retry/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/Nudge queued/)).toHaveLength(2);
+    expect(screen.getAllByText(/Nudge queued/)).toHaveLength(1);
     const eligibleAgain = { ...queued, version: 3, eligible: true };
     mocks.cmsListBugReports.mockResolvedValue({
       reports: [{ ...report, nudge: eligibleAgain }],
@@ -386,7 +386,7 @@ describe("ReportsRoute", () => {
       canAdminister: false,
     });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /Nudge for/ })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Nudge for/ })).toHaveLength(1));
     mocks.cmsNudgeBugReport.mockResolvedValueOnce({
       success: true,
       nudge: {
@@ -396,7 +396,7 @@ describe("ReportsRoute", () => {
         history: [...queued.history, { ...queued.history[0], requestedAt: "2026-10-09T00:00:00Z" }],
       },
     });
-    fireEvent.click(screen.getAllByRole("button", { name: /Nudge for/ })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Nudge for/ }));
     await waitFor(() => expect(mocks.cmsNudgeBugReport).toHaveBeenCalledTimes(3));
     expect(mocks.cmsNudgeBugReport.mock.calls[2][2]).not.toBe(firstKey);
   });
@@ -443,7 +443,7 @@ describe("ReportsRoute", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
     await act(async () => fail(new Error("Uncertain response")));
-    expect(screen.getAllByText(/Nudge queued/)).toHaveLength(2);
+    expect(screen.getAllByText(/Nudge queued/)).toHaveLength(1);
     expect(screen.queryByText(/Uncertain response|Use Nudge to retry/)).not.toBeInTheDocument();
     const eligibleAgain = { ...queued, version: 3, eligible: true };
     mocks.cmsListBugReports.mockResolvedValue({
@@ -457,7 +457,7 @@ describe("ReportsRoute", () => {
       canAdminister: false,
     });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /Nudge for/ })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Nudge for/ })).toHaveLength(1));
     expect(screen.queryByText(/Uncertain response|Use Nudge to retry/)).not.toBeInTheDocument();
     mocks.cmsNudgeBugReport.mockResolvedValueOnce({
       success: true,
@@ -468,7 +468,7 @@ describe("ReportsRoute", () => {
         history: [...queued.history, { ...queued.history[0], requestedAt: "2026-10-09T00:00:00Z" }],
       },
     });
-    fireEvent.click(screen.getAllByRole("button", { name: /Nudge for/ })[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Nudge for/ }));
     await waitFor(() => expect(mocks.cmsNudgeBugReport).toHaveBeenCalledTimes(2));
     expect(mocks.cmsNudgeBugReport.mock.calls[1][2]).not.toBe(firstKey);
   });
@@ -524,7 +524,7 @@ describe("ReportsRoute", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
     await act(async () => finish({ success: true, nudge: pending }));
-    expect(screen.getAllByText(/Follow-up approved and requested/)).toHaveLength(2);
+    expect(screen.getAllByText(/Follow-up approved and requested/)).toHaveLength(1);
     mocks.cmsListBugReports.mockResolvedValue({
       reports: [{ ...report, nudge: pending }],
       sharedReportsActive: true,
@@ -533,7 +533,7 @@ describe("ReportsRoute", () => {
     mocks.cmsGetBugReport.mockResolvedValue({ report: { ...report, nudge: pending }, audit: [], canAdminister: false });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
-    expect(screen.getAllByText(/Follow-up approved and requested/)).toHaveLength(2);
+    expect(screen.getAllByText(/Follow-up approved and requested/)).toHaveLength(1);
   });
   it("holds the open report for the first list only", async () => {
     let finish: (value: unknown) => void = () => undefined;
@@ -554,6 +554,15 @@ describe("ReportsRoute", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /Refresh/ })).toHaveAttribute("aria-busy", "true"));
     expect(waiting()).toBeNull();
+  });
+  it("shows a loaded report when the first list stalls", async () => {
+    mocks.cmsListBugReports.mockImplementation(() => new Promise(() => {}));
+    mocks.cmsGetBugReport.mockResolvedValue({ report, audit: [], canAdminister: false });
+    const { container } = renderRoute("editor", `/reports/${ID}`);
+    const layout = container.querySelector(".reports-layout")!;
+    expect(layout).toHaveAttribute("data-first-list", "waiting");
+    await waitFor(() => expect(layout).not.toHaveAttribute("data-first-list"), { timeout: 5000 });
+    expect(screen.getByRole("heading", { name: report.tryingToDo })).toBeInTheDocument();
   });
   it("offers shared All reports after the gate and keeps other staff's detail private", async () => {
     const progress = {
