@@ -165,15 +165,17 @@ Check the **Version** choice before you publish:
 
 - **Use the latest approved release** keeps the figure current. **Place on a page**
   selects this for you.
-- **Keep this reporting release** keeps the same numbers after later updates. Use it
-  when a story reports on one period. **Choose dataset** selects this for you.
+- **Keep this reporting release** keeps the same reporting period after later
+  releases. A correction to that release still changes the figure. Use it when a
+  story reports on one period. **Choose dataset** selects this for you.
 
 ## What happens after an update
 
 1. Boardwalk checks the new numbers. It publishes them, or it waits for an approval.
 2. Published figures set to **Use the latest approved release** change to the new
    numbers. You do not publish the page again.
-3. Figures set to **Keep this reporting release** do not change.
+3. Figures set to **Keep this reporting release** change only when a publisher approves
+   a correction to that release.
 4. The words around a figure do not change. Read each page that shows the figure,
    and fix any sentence that repeats an old number.
 
@@ -211,5 +213,5 @@ An admin can also select **Remove plugin**. Its published numbers stay on the si
 
 ## Share the data
 
-Public downloads of a dataset are not open yet. A reader, reporter or partner cannot
-download a dataset as a file today.
+No dataset has an open public download yet. A download needs an approved release
+that allows export and has a public license.
