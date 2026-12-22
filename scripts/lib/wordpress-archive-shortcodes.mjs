@@ -8,8 +8,11 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { parseFragment } = require("parse5");
 const { embedPlayer } = require("../../functions/lib/embed-player.js");
+const { SECTION_BLOCK_MAX } = require("../../functions/lib/editor-section-contract.js");
+const { wordpressTypography } = require("../../functions/wordpress-typography.js");
 
 const HTML_BLOCK_MAX = 50_000;
+const ROW_CARDS_MAX = 12;
 // Advertising, sharing, search and tracking slots of the WordPress page, and names that
 // no plugin registers. They hold no story content.
 const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey";
@@ -57,6 +60,53 @@ export function storyVideoUrl({ meta }) {
   }
   const pbs = meta._coveam_cove_player_id;
   return /^\d+$/.test(pbs ?? "") ? `https://player.pbs.org/widget/partnerplayer/${pbs}/` : null;
+}
+
+/** The summary under the headline: the WordPress dek, or the excerpt when it has none. */
+export function storySummary(story) {
+  return (
+    plainHtml(wordpressTypography(story.meta.njspotlight_subhead ?? "")) ||
+    plainHtml(wordpressTypography(story.excerpt ?? ""))
+  );
+}
+
+export const inCategory = (story, slug) =>
+  story.taxonomy.some((term) => term.taxonomy === "category" && term.slug === slug);
+
+/** The text up to the last sentence that fits. */
+const wholeSentences = (text, max) =>
+  text.length <= max ? text : (/^[\s\S]*[.!?]["”’)]*(?=\s)/.exec(text.slice(0, max + 1))?.[0] ?? text.slice(0, max));
+
+/**
+ * The boxes under a story: each author's photo, position and biography. WordPress shows one
+ * for a profile with the setting on, and for opinion writers unless it is off.
+ */
+function authorCards(story, lookup) {
+  const cards = new Map();
+  for (const { taxonomy, slug } of story.taxonomy) {
+    const author = taxonomy === "author" ? lookup.author(slug.replace(/^cap-/, "")) : null;
+    const { allow_guest_author_bio: setting, _thumbnail_id: photoId, ...meta } = author?.meta ?? {};
+    const biography = plainHtml(wordpressTypography(meta["cap-description"] ?? ""));
+    const checked = author?.revision.modifiedAt ?? story.postDate;
+    if (!biography || !checked || !(setting === "1" || (setting !== "0" && inCategory(story, "opinion")))) continue;
+    const assetId = photoId && lookup.imageAsset(lookup.attachment(photoId)?.attachmentUrl);
+    const name = plainHtml(author.displayName);
+    cards.set(author.login, {
+      profileId: author.login.replace(/[^\w-]/g, "-").slice(0, 120),
+      kind: "person",
+      name,
+      role: (plainHtml(meta["cap-title"]) || "Author").slice(0, 180),
+      summary: wholeSentences(biography, 600),
+      sourceUrl: new URL(`/author/${encodeURIComponent(author.login)}/`, story.permalink).href.replace(
+        /^http:/,
+        "https:",
+      ),
+      sourceLabel: "NJ Spotlight News",
+      asOf: checked.slice(0, 10),
+      ...(assetId ? { image: { assetId, alt: name } } : {}),
+    });
+  }
+  return [...cards.values()];
 }
 
 /** Infogram's script shows an empty box in the sandboxed HTML block. Its frame shows the same chart. */
@@ -108,6 +158,8 @@ export function storyBodyHtml(story, lookup) {
     const attachment = legacyAsset(asset);
     return attachment?.attachmentUrl ? figure(attachment) : null;
   };
+  // The converter reports an image with no file, so the story goes to review.
+  const oldImage = (asset) => legacyImage({ asset }) ?? `<img src="${escape(asset.trim())}">`;
   const storyLink = (target) =>
     target?.kind === "story" && target.sourceStatus === "publish"
       ? `<a href="${escape(target.permalink)}">${target.title}</a>`
@@ -118,7 +170,19 @@ export function storyBodyHtml(story, lookup) {
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )
     .replace(/<!--\s*\/?wp:shortcode\b[^>]*-->/gi, "")
-    .replaceAll("[sidebar:1]", '[spotlight-sidebar id="1"]');
+    .replaceAll("[sidebar:1]", '[spotlight-sidebar id="1"]')
+    // A cover shows its photo behind its text. The page shows the headline and summary itself.
+    .replace(/<!--\s*wp:cover\b[^>]*-->([\s\S]*?)<!--\s*\/wp:cover\s*-->/gi, (match, cover) => {
+      const shown = [plainHtml(wordpressTypography(story.title)), storySummary(story)];
+      return cover
+        .replace(
+          /<div\b[^>]*\bwp-block-cover__image-background\b[^>]*background-image:url\(([^)]+)\)[^>]*><\/div>/gi,
+          (div, url) => `<figure><img src="${url}"></figure>`,
+        )
+        .replace(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (heading, level, text) =>
+          shown.includes(plainHtml(wordpressTypography(text))) ? "" : heading,
+        );
+    });
 
   const sidebarPlaced = /\[spotlight-sidebar\s[^\]]*id=["']1["']/i.test(html);
   html = replaceShortcode(html, "caption|wp_caption", true, (args, body) => {
@@ -154,7 +218,45 @@ export function storyBodyHtml(story, lookup) {
     if (!target) return null;
     // WordPress shows nothing for a story that is not published.
     if (target.sourceStatus !== "publish") return "";
-    return insert("link_card", { title: title || plainHtml(target.title), url: target.permalink });
+    const card = { title: title || plainHtml(wordpressTypography(target.title)), url: target.permalink };
+    const photo = target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId);
+    const assetId = photo && lookup.imageAsset(photo.attachmentUrl);
+    const topics = target.taxonomy.filter(({ taxonomy }) => taxonomy === "category");
+    if (!assetId || !topics.length) return insert("link_card", card);
+    return insert("promotion_playlist", {
+      title: "Related stories",
+      placement: "before_more",
+      presentation: "grid",
+      cards: [
+        {
+          itemId: `story-${id}`,
+          title: card.title,
+          summary: topics.map(({ label }) => plainHtml(label)).join(", "),
+          imageAssetId: assetId,
+          alt: "",
+          altDecorative: true,
+          href: card.url,
+        },
+      ],
+    });
+  });
+  // Neighboring stories share one row of cards.
+  let rows = 0;
+  html = html.replace(/<!--archive-block:\d+-->(?:\s*<!--archive-block:\d+-->)*/g, (run) => {
+    const kept = [];
+    for (const [marker, index] of run.matchAll(/<!--archive-block:(\d+)-->/g)) {
+      const { type, data } = inserts[index];
+      const row = kept.at(-1)?.type === type && type === "promotion_playlist" ? kept.at(-1).data.cards : null;
+      if (!row || row.length === ROW_CARDS_MAX) kept.push({ marker, type, data });
+      else if (!row.some(({ itemId }) => itemId === data.cards[0].itemId)) row.push(...data.cards);
+    }
+    return kept
+      .map(({ marker, type, data }) =>
+        type === "promotion_playlist" && ++rows > SECTION_BLOCK_MAX.post.promotion_playlist
+          ? data.cards.map(({ title, href }) => insert("link_card", { title, url: href })).join("\n\n")
+          : marker,
+      )
+      .join("\n\n");
   });
   html = replaceShortcode(html, "custom_html", false, ({ id }) =>
     customHtml(infogramFrames(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? "")),
@@ -176,10 +278,18 @@ export function storyBodyHtml(story, lookup) {
       ? `<figure class="wp-block-gallery">${images.map((image) => figure(image)).join("")}</figure>`
       : null;
   };
-  html = html.replace(
-    /(?<!\[)\[gallery:([^\]]+)\]/g,
-    (match, assets) => gallery(assets.split("|").map(legacyAsset)) ?? match,
-  );
+  // Codes from the site before WordPress. Its pages show them as text.
+  html = html
+    .replace(
+      /(?<!\[)\[gallery:([^\]]+)\]/g,
+      (match, assets) => `<figure class="wp-block-gallery">${assets.split("|").map(oldImage).join("")}</figure>`,
+    )
+    .replace(/(?<!\[)\[img-(?:narrow|wide):([^\]]+)\]/g, (match, asset) => oldImage(asset))
+    .replace(/(?<!\[)\[audio:(https?:[^\]\s]+)\]/g, (match, url) => `<audio src="${escape(url)}"></audio>`)
+    .replace(
+      /(?<!\[)\[link:\s*(https?:[^\]|\s]+)\|([^\]]+)\]/g,
+      (match, url, label) => `<a href="${escape(url)}">${label.trim()}</a>`,
+    );
   html = replaceShortcode(html, "gallery", false, ({ ids }) =>
     gallery(ids ? ids.split(",").map((id) => lookup.attachment(id.trim())) : lookup.children(story.postId)),
   );
@@ -202,6 +312,6 @@ export function storyBodyHtml(story, lookup) {
   }
   if (meta.podcast_credits) after.push(`<h2>Credits</h2>\n\n${meta.podcast_credits}`);
   if (meta.podcast_transcript) after.push(`<h2>Transcript</h2>\n\n${meta.podcast_transcript}`);
-  if (meta.njspotlight_author_bio) after.push(`<p><em>${meta.njspotlight_author_bio}</em></p>`);
-  return { html: [...before, html, ...after].filter(Boolean).join("\n\n"), inserts };
+  for (const card of authorCards(story, lookup)) after.push(insert("bio_card", card));
+  return { html: wordpressTypography([...before, html, ...after].filter(Boolean).join("\n\n")), inserts };
 }

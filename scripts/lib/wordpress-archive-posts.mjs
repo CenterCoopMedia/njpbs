@@ -4,7 +4,7 @@
 import { createRequire } from "node:module";
 import { DEV_TARGETS } from "../assert-dev-cms-targets.mjs";
 import { ArchiveInputError, sha256 } from "./wordpress-archive-interchange.mjs";
-import { plainHtml, storyBodyHtml, storyVideoUrl } from "./wordpress-archive-shortcodes.mjs";
+import { inCategory, storyBodyHtml, storySummary, storyVideoUrl } from "./wordpress-archive-shortcodes.mjs";
 import { termLabel } from "./wordpress-archive-taxonomy.mjs";
 
 const require = createRequire(import.meta.url);
@@ -13,6 +13,7 @@ const {
   validateContentFieldValues,
   unsupportedContentFields,
 } = require("../../functions/lib/content-document-contract.js");
+const { wordpressTypography } = require("../../functions/wordpress-typography.js");
 const { parseBlocks } = require("../../functions/lib/content-blocks.js");
 const { validateSection } = require("../../functions/lib/editor-section-contract.js");
 const { blockContentError } = require("../../functions/lib/block-content-validation.js");
@@ -148,9 +149,13 @@ export function bylineNames(rows, extraBylines = null) {
   return { users, guests, extra };
 }
 
+const bylineName = (names, login) => names.guests.get(login) ?? names.users.get(login) ?? names.extra?.get(login);
+
 // A byline term with no name in the export or byline map goes to review: dropping it
 // would lose a contributor, and the WordPress author can be the editor who entered it.
 export function storyCredits(story, names) {
+  // WordPress shows no byline on these short items.
+  if (inCategory(story, "number-of-the-day")) return normalizeStoryCredits([]);
   const credits = [];
   const add = (name) => {
     if (name && !credits.some((credit) => credit.name === name)) credits.push({ kind: "custom", name });
@@ -158,7 +163,7 @@ export function storyCredits(story, names) {
   const terms = story.taxonomy.filter(({ taxonomy }) => taxonomy === "author");
   for (const { slug } of terms) {
     const login = slug.startsWith("cap-") ? slug.slice(4) : slug;
-    const name = names.guests.get(login) ?? names.users.get(login) ?? names.extra?.get(login);
+    const name = bylineName(names, login);
     if (!name) return null;
     add(name);
   }
@@ -221,6 +226,18 @@ export function storyLookup(rows) {
   const attachments = new Map();
   const guids = new Map();
   const children = new Map();
+  const authors = new Map();
+  const byName = new Map();
+  for (const row of rows) {
+    if (row.kind === "guestAuthor") {
+      authors.set(row.login, row);
+      byName.set(termLabel(row.displayName), row);
+    }
+  }
+  for (const row of rows) {
+    if (row.kind === "guestAuthor" && row.linkedLogin && !authors.has(row.linkedLogin))
+      authors.set(row.linkedLogin, row);
+  }
   for (const row of rows) {
     if (row.kind !== "story" && row.kind !== "attachment") continue;
     (row.kind === "story" ? stories : attachments).set(row.postId, row);
@@ -233,6 +250,8 @@ export function storyLookup(rows) {
     story: (id) => stories.get(id),
     attachment: (id) => attachments.get(id),
     byGuid: (guid) => guids.get(guid),
+    // An account with no profile of its own shows the profile with its byline name.
+    author: (login, name) => authors.get(login) ?? byName.get(name),
     children: (id) =>
       (children.get(id) ?? []).filter(({ attachmentUrl }) => /\.(?:jpe?g|png|gif|webp)$/i.test(attachmentUrl)),
   };
@@ -266,16 +285,12 @@ export function linkIndex({ stories, slugs, media }) {
   };
 }
 
-/** The summary under the headline: the WordPress dek, or the excerpt when it has none. */
-export function storySummary(story) {
-  return plainHtml(story.meta.njspotlight_subhead) || plainHtml(story.excerpt);
-}
+/** The headline as WordPress shows it. */
+const storyTitle = (story) => termLabel(wordpressTypography(story.title));
 
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
-export function convertStory(story, { source, lookup, media, links }) {
-  const { html, inserts } = storyBodyHtml(story, lookup);
-  const { blocks, report } = converter.convertWordPressStory({
-    html,
+export function convertStory(story, { source, lookup, media, links, names }) {
+  const options = {
     permalink: story.permalink,
     sourceRef: { source, postId: story.postId },
     mediaByUrl: {
@@ -285,26 +300,36 @@ export function convertStory(story, { source, lookup, media, links }) {
       },
     },
     linkByUrl: links,
-    inserts: inserts.map(({ type, data }) =>
-      type === "link_card" ? { type, data: { ...data, url: links.get(data.url) ?? data.url } } : { type, data },
-    ),
+  };
+  const address = (url) => links.get(url) ?? url;
+  const { html, inserts } = storyBodyHtml(story, {
+    ...lookup,
+    imageAsset: (url) => (url ? options.mediaByUrl.get(url) : undefined),
+    author: (login) => lookup.author(login, names && bylineName(names, login)),
+  });
+  const { blocks, report } = converter.convertWordPressStory({
+    ...options,
+    html,
+    inserts: inserts.map(({ type, data }) => {
+      if (type === "link_card") return { type, data: { ...data, url: address(data.url) } };
+      if (type !== "promotion_playlist") return { type, data };
+      return { type, data: { ...data, cards: data.cards.map((card) => ({ ...card, href: address(card.href) })) } };
+    }),
   });
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;
   const image = featured?.kind === "image" ? featured : null;
   const video = storyVideoUrl(story);
   if (video) {
-    const title = termLabel(story.title).slice(0, LEAD_TITLE_MAX);
+    const title = storyTitle(story).slice(0, LEAD_TITLE_MAX);
     const lead = { kind: "embed", data: { url: video, title }, ...(image ? { posterAssetId: image.assetId } : {}) };
     return { blocks, report, leadMedia: isPostLeadMedia(lead, false) ? lead : null };
   }
   if (!image) return { blocks, report, leadMedia: null };
-  // WordPress stories often repeat the featured photo at the top of the body, with its
-  // caption. The Post shows that photo once, as the lead.
-  const [first, ...rest] = blocks;
-  // A lead has no link, so a linked photo also stays in the body.
-  const repeated = first?.type === "image" && first.data.assetId === image.assetId && !first.data.href;
-  const shown = repeated ? first.data : { caption: termLabel(image.description) };
+  // WordPress stories often repeat the featured photo in the body, with its caption. The
+  // Post shows that photo once, as the lead. A lead has no link, so a linked photo stays.
+  const repeated = blocks.find(({ type, data }) => type === "image" && data.assetId === image.assetId && !data.href);
+  const shown = repeated ? repeated.data : { caption: termLabel(wordpressTypography(image.description)) };
   const alt = (shown.alt || termLabel(image.altText)).slice(0, LEAD_ALT_MAX);
   const caption = (shown.caption ?? "").slice(0, LEAD_CAPTION_MAX);
   const lead = {
@@ -313,7 +338,7 @@ export function convertStory(story, { source, lookup, media, links }) {
   };
   if (!isPostLeadMedia(lead, false)) return { blocks, report, leadMedia: null };
   return {
-    blocks: repeated ? rest.map((block, order) => ({ ...block, order })) : blocks,
+    blocks: blocks.filter((block) => block !== repeated).map((block, order) => ({ ...block, order })),
     report,
     leadMedia: lead,
   };
@@ -341,7 +366,7 @@ export function archiveDraft(story, context) {
     status: "draft",
     version: 1,
     contentVersion: 1,
-    title: termLabel(story.title),
+    title: storyTitle(story),
     slug,
     previousSlugs: [],
     locale: "en",

@@ -34,7 +34,7 @@ reaches the end of the export.
 | `story` | `postId`, `revision`, `postType`, `title`, `slug`, `permalink`, `sourceStatus`, `lifecycle`, `postDate`, `postDateUtc`, `authorLogin`, `taxonomy`, `parentPostId`, `featuredAttachmentId`, `html`, `excerpt`, `guid`, and `meta`. `postType` is `post`, `njt_video`, `special-report` or `podcast`. `meta` holds the custom fields that the page shows, such as player IDs, the line under the headline, sidebars and author notes. |
 | `attachment` | Same fields as a story without `postType`, with `attachmentUrl` in place of `featuredAttachmentId`. |
 | `author` | `authorId`, `login`, `displayName`, and `revision`. A story's `authorLogin` can refer to an author row from the same source. |
-| `guestAuthor` | `postId`, `login`, `displayName`, `linkedLogin`, and `revision`, from a published Co-Authors Plus `guest-author` item. A story's `author` taxonomy term with slug `cap-<login>` names this byline. `linkedLogin` is the WordPress user login the profile is linked to, or `null`. |
+| `guestAuthor` | `postId`, `login`, `displayName`, `linkedLogin`, `meta`, and `revision`, from a published Co-Authors Plus `guest-author` item. A story's `author` taxonomy term with slug `cap-<login>` names this byline. `linkedLogin` is the WordPress user login the profile is linked to, or `null`. `meta` holds the profile's position, biography, photo id and biography setting. |
 | `unmappable` | `entity` is `item` or `author`. `ordinal` is the one-based position among all item and author rows. `reason` is a fixed code. |
 | `summary` | `counts` by row kind for stories, attachments, authors, guest authors, and unmappable records. `reasons` counts unmappable records by reason code. |
 

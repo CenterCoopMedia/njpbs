@@ -29,11 +29,12 @@ STORY_TYPES = {"post", "njt_video", "special-report", "podcast"}
 # WordPress keeps players, dek, credits and shortcode bodies outside the post body.
 # Only these keys leave the export: other metadata can hold account data.
 STORY_META = re.compile(
-    r"njspotlight_(?:subhead|author_bio|audio|sidebar_\d+)|spotlight_original_byline"
+    r"njspotlight_(?:subhead|audio|sidebar_\d+)|spotlight_original_byline"
     r"|soundcloud_track_id|related_features|related_header|_redirect"
     r"|_coveam_(?:cove_player_id|youtube_id|youtubestatus|covestatus)"
     r"|_custom_html_embed_\d+_html|podcast_(?:iframe_url|credits|transcript)"
 )
+AUTHOR_META = re.compile(r"cap-(?:title|description)|_thumbnail_id|allow_guest_author_bio")
 ATTACHMENT_META = re.compile(r"image_credit|image_source_link|_wp_attachment_image_alt")
 # WordPress exports pasted control characters as raw bytes, which XML 1.0 forbids.
 # A space keeps the text readable, and URL checks reject a repaired URL.
@@ -155,6 +156,7 @@ def guest_author_record(item):
         "login": login,
         "displayName": single_meta(item, "cap-display_name", "ambiguous-guest-author"),
         "linkedLogin": single_meta(item, "cap-linked_account", "ambiguous-guest-author") or None,
+        "meta": kept_meta(item, AUTHOR_META),
     }, utc_date(field(item, WXR + "post_modified_gmt")))
 
 

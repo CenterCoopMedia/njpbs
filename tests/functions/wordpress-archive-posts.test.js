@@ -225,7 +225,7 @@ it("wires active registered archive media into body image blocks, draft leadMedi
   await firestore.doc(`media_assets/${assetId}`).set(mediaRecord);
   await firestore.doc(`media_assets_public/${assetId}`).set(mediaProjection(mediaRecord));
   const file = await changedFixture({
-    html: '<p>Lead text.</p><p><img src="https://example.org/uploads/train.jpg" alt="Train photo"></p>',
+    html: '<p>Lead text.</p><p><a href="https://example.org/report/"><img src="https://example.org/uploads/train.jpg" alt="Train photo"></a></p>',
   });
   await expect(importArchivePosts({ firestore, only, file, apply: true })).resolves.toMatchObject({
     actions: { create: 1 },

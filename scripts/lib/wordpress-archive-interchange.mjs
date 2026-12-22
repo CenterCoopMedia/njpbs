@@ -65,6 +65,9 @@ function webUrl(value) {
   }
 }
 
+const validMeta = (meta) =>
+  object(meta) && Object.entries(meta).every(([key, value]) => matching(key, /^[\w-]{1,64}$/) && string(value));
+
 function validRecord(row) {
   const { kind, revision, ...source } = row;
   if (
@@ -86,12 +89,13 @@ function validRecord(row) {
       return false;
   } else if (kind === "guestAuthor") {
     if (
-      !keys(source, "postId", "login", "displayName", "linkedLogin") ||
+      !keys(source, "postId", "login", "displayName", "linkedLogin", "meta") ||
       !id(source.postId) ||
       !string(source.login) ||
       !source.login.trim() ||
       !string(source.displayName) ||
       !optional(source.linkedLogin, (value) => string(value) && !!value.trim()) ||
+      !validMeta(source.meta) ||
       !optional(revision.modifiedAt, (value) => date(value, true))
     )
       return false;
@@ -122,8 +126,7 @@ function validRecord(row) {
       !STATUSES[kind].includes(source.sourceStatus) ||
       source.lifecycle !== "staged" ||
       ![source.title, source.slug, source.html, source.excerpt, source.guid].every(string) ||
-      !object(source.meta) ||
-      !Object.entries(source.meta).every(([key, value]) => matching(key, /^\w{1,64}$/) && string(value)) ||
+      !validMeta(source.meta) ||
       !webUrl(source.permalink) ||
       !optional(source.postDate, (value) => date(value, false)) ||
       !optional(source.postDateUtc, (value) => date(value, true)) ||

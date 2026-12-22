@@ -36,12 +36,18 @@ For an emulator run, set `FIRESTORE_EMULATOR_HOST` to a loopback address, use a
   NJ Spotlight shows under the headline, or the excerpt when a story has none.
 - `scripts/lib/wordpress-archive-shortcodes.mjs` expands the NJ Spotlight
   shortcodes and theme fields (related stories, sidebars, charts, audio
-  players, author notes), then `convertWordPressStory` makes the blocks.
+  players, covers, author boxes, the older site's photo and link codes), then
+  `convertWordPressStory` makes the blocks.
+- `functions/wordpress-typography.js` applies the quotes, dashes and ellipses
+  that WordPress adds when it shows a page.
+- Related stories with a photo and a category become one row of cards.
+- An author box is a bio card. It takes the photo, position and biography from
+  the guest author profile, and appears where the WordPress page shows one.
 - A photo or file resolves to its registered `media_assets` record by its upload
   path, so resized copies and addresses from the older site also match.
 - The lead of a video is its player: the public YouTube copy, or the PBS
   player, with the featured photo as the poster. The lead of another story is
-  its featured photo. A photo that also opens the body shows only as the lead.
+  its featured photo. A copy of that photo in the body is dropped, unless it has a link.
 - A link to another imported story goes to that story's new address.
 - Categories and tags come from the [category and tag map](wordpress-archive-interchange.md#category-and-tag-map).
 - Bylines are custom credits named from the story's Co-Authors Plus terms:
@@ -49,7 +55,8 @@ For an emulator run, set `FIRESTORE_EMULATOR_HOST` to a loopback address, use a
   guest profile linked to the account), then `--byline-map` entries
   (a JSON object mapping WordPress logins or `cap-<login>` slugs to display
   names for accounts omitted from the WXR export). A story with no byline term
-  uses its WordPress author.
+  uses its WordPress author. A "Number of the day" item has no byline, as on
+  its WordPress page.
 - `spotlightNews` is on and the draft is unassigned, so staff choose its
   section. `date` is the original station-local day.
 - The slug is the WordPress slug when Boardwalk accepts it, otherwise one made

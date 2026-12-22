@@ -5,14 +5,16 @@ import {
   importExclusion,
   linkIndex,
   mediaIndex,
+  storyCredits,
   storyLookup,
 } from "../../scripts/lib/wordpress-archive-posts.mjs";
 import { storyVideoUrl } from "../../scripts/lib/wordpress-archive-shortcodes.mjs";
+import { wordpressTypography } from "../../functions/wordpress-typography.js";
 
 const site = "https://news.example.org";
 const story = (postId, fields = {}) => ({
   kind: "story", postId, postType: "post", sourceStatus: "publish", slug: `story-${postId}`, title: `Story ${postId}`,
-  excerpt: "", html: "", permalink: `${site}/2024/01/story-${postId}/`, featuredAttachmentId: null, meta: {}, ...fields,
+  excerpt: "", html: "", permalink: `${site}/2024/01/story-${postId}/`, featuredAttachmentId: null, taxonomy: [], meta: {}, ...fields,
 });
 const photo = (postId, path, fields = {}) => ({
   kind: "attachment", postId, attachmentUrl: `${site}/wp-content/uploads/sites/12/${path}`,
@@ -129,4 +131,88 @@ it("keeps the text and the approved player around a frame that publishing refuse
   expect(JSON.stringify(blocks[0])).toContain("Income by town");
   expect(JSON.stringify(blocks[2])).toContain('"href":"https://maps.example.org/a"');
   expect(JSON.stringify(blocks[2])).toContain("Click a town.");
+});
+
+it("shows quotes, dashes and ellipses as WordPress does, and leaves code and addresses alone", () => {
+  const shown = {
+    '<p>"I can\'t," she said -- "not in \'99."</p>': "<p>“I can’t,” she said — “not in ’99.”</p>",
+    "<p>pages 4--9, a - b, well...</p>": "<p>pages 4–9, a – b, well…</p>",
+    '<p>He is 6\' 2" tall. The \'new\' plan, \'til May</p>': "<p>He is 6′ 2″ tall. The ‘new’ plan, ’til May</p>",
+    '<p>a 9x12 sheet of &quot;paper&quot;</p>': "<p>a 9×12 sheet of &quot;paper&quot;</p>",
+    '<a title="x > y" href="/a--b">"Go"</a>': '<a title="x > y" href="/a--b">“Go”</a>',
+    '<a href="/a--b" title="It\'s">"Go"</a><code>"a" -- b</code>': '<a href="/a--b" title="It\'s">“Go”</a><code>"a" -- b</code>',
+    "https://example.org/a--b\nnext -- line": "https://example.org/a--b\nnext — line",
+  };
+  for (const [source, result] of Object.entries(shown)) expect(wordpressTypography(source)).toBe(result);
+});
+
+it("shows the photos that exist for the old site's codes and sends the others to review", () => {
+  const { blocks, report } = convert(story("1", {
+    html: "<p>Text.</p>\n[gallery:/assets/1|/assets/2|/assets/3]\n[img-wide:/assets/1]\n[link:https://example.org/|\nthe report]",
+  }), [photo("8", "a.jpg", { guid: "/assets/1" }), photo("9", "b.jpg", { guid: "/assets/2" })]);
+  expect(blocks.map(block => block.type)).toEqual(["prose", "image_gallery", "image", "prose"]);
+  expect(blocks[1].data.images.map(image => image.assetId)).toEqual(["asset-8", "asset-9"]);
+  expect(JSON.stringify(blocks[3])).toContain('"href":"https://example.org/"');
+  expect(report.issues.map(issue => issue.code)).toContain("missing_media");
+});
+
+it("puts neighboring related stories in one row with their photos", () => {
+  const category = [{ taxonomy: "category", slug: "energy", label: "Energy &amp; Environment" }];
+  const related = id => story(id, { featuredAttachmentId: "9", taxonomy: category });
+  const { blocks } = convert(story("1", { html: '[story id="2"]\n[story id="3"]\n<p>End.</p>\n[story id="4"]' }),
+    [related("2"), related("3"), story("4"), photo("9", "a.jpg")]);
+  expect(blocks.map(block => block.type)).toEqual(["promotion_playlist", "prose", "link_card"]);
+  expect(blocks[0].data.cards).toEqual(["2", "3"].map(id => expect.objectContaining({
+    title: `Story ${id}`, summary: "Energy & Environment", imageAssetId: "asset-9", href: `/njspotlight/story-${id}/`,
+  })));
+});
+
+it("adds the author box that WordPress shows", () => {
+  const author = (login, setting) => ({
+    kind: "guestAuthor", postId: "7", login, displayName: "Ann Writer", linkedLogin: null,
+    revision: { modifiedAt: "2024-05-06T07:08:09Z" },
+    meta: { "cap-description": "Ann covers <b>water</b>.", _thumbnail_id: "9", ...setting },
+  });
+  const by = (login, category = "energy") => story("1", {
+    html: "<p>Text.</p>",
+    taxonomy: [{ taxonomy: "author", slug: `cap-${login}`, label: "" }, { taxonomy: "category", slug: category, label: "" }],
+  });
+  const box = (target, setting) =>
+    convert(target, [author("ann", setting), photo("9", "ann.jpg")]).blocks.find(block => block.type === "bio_card");
+  expect(box(by("ann"), { allow_guest_author_bio: "1" }).data).toMatchObject({
+    name: "Ann Writer", role: "Author", summary: "Ann covers water.", image: { assetId: "asset-9" }, asOf: "2024-05-06",
+  });
+  expect(box(by("ann"), {})).toBeUndefined();
+  expect(box(by("ann", "opinion"), {})).toBeDefined();
+  expect(box(by("ann", "opinion"), { allow_guest_author_bio: "0" })).toBeUndefined();
+});
+
+it("shows a cover's photo once, without the headline it repeats", () => {
+  const cover = photo("9", "2022/04/bags.jpg");
+  const { blocks, leadMedia, report } = convert(story("1", {
+    featuredAttachmentId: "9", excerpt: "The summary",
+    html: `<!-- wp:cover {"id":9} --><div class="wp-block-cover"><div role="img" class="wp-block-cover__image-background" style="background-image:url(${cover.attachmentUrl})"></div><div class="wp-block-cover__inner-container"><!-- wp:heading --><h1>Story 1</h1><!-- /wp:heading --><h2>The summary</h2></div></div><!-- /wp:cover --><p>Text.</p><h2>Story 1</h2>`,
+  }), [cover]);
+  expect(leadMedia.data.assetId).toBe("asset-9");
+  expect(blocks.map(block => block.type)).toEqual(["prose"]);
+  expect(blocks[0].data.content.content.map(node => node.type)).toEqual(["paragraph", "heading"]);
+  expect(JSON.stringify(blocks)).not.toMatch(/The summary/);
+  expect(report.issues.map(issue => issue.code)).toEqual(["missing_alt"]);
+});
+
+it("keeps the text of a link to a closed service and shows no byline on a number of the day", () => {
+  const { blocks, report } = convert(story("1", {
+    html: '<p>See <a href="https://storify.com/a/b">the posts</a>.</p><iframe src="https://a.tiles.mapbox.com/v3/x.html"></iframe>',
+  }));
+  expect(blocks).toHaveLength(1);
+  expect(JSON.stringify(blocks)).toContain("the posts");
+  expect(JSON.stringify(blocks)).not.toMatch(/storify|mapbox/);
+  expect(report.issues.map(issue => issue.code)).toEqual(["closed_service", "closed_service"]);
+  const taxonomy = [
+    { taxonomy: "author", slug: "cap-staff", label: "" },
+    { taxonomy: "category", slug: "number-of-the-day", label: "" },
+  ];
+  const names = { users: new Map(), guests: new Map([["staff", "News Staff"]]) };
+  expect(storyCredits(story("1", { taxonomy }), names).credits).toEqual([]);
+  expect(storyCredits(story("1", { taxonomy: taxonomy.slice(0, 1) }), names).credits).toHaveLength(1);
 });

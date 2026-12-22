@@ -92,6 +92,7 @@
       <wp:status>publish</wp:status>
       <wp:post_modified_gmt>2021-03-04 05:06:07</wp:post_modified_gmt>
       <wp:postmeta><wp:meta_key>cap-user_login</wp:meta_key><wp:meta_value>guest-anchor</wp:meta_value></wp:postmeta>
+      <wp:postmeta><wp:meta_key>cap-title</wp:meta_key><wp:meta_value>Anchor</wp:meta_value></wp:postmeta>
       <wp:postmeta><wp:meta_key>cap-display_name</wp:meta_key><wp:meta_value>Guest Anchor</wp:meta_value></wp:postmeta>
       <wp:postmeta><wp:meta_key>cap-user_email</wp:meta_key><wp:meta_value>anchor@example.org</wp:meta_value></wp:postmeta>
     </item>

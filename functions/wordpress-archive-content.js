@@ -3,15 +3,25 @@
 const { createHash } = require("node:crypto");
 const { parseFragment } = require("parse5");
 const { isDataTableData } = require("./lib/data-table");
-const { validateSection } = require("./lib/editor-section-contract");
+const { SECTION_BLOCK_MAX, validateSection } = require("./lib/editor-section-contract");
 const { embedPlayer, xVideoLink } = require("./lib/embed-player");
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 const { escapeHtml, safeHref } = require("./lib/safe-href");
+const { wordpressTypography } = require("./wordpress-typography");
 
 const MAX_HTML = 512_000;
 const GROUPS = new Set(["article", "div", "section", "main", "aside", "header", "footer"]);
 const CLASSIC_CONTAINERS = new Set(["p", "blockquote", "li"]);
 const INLINE = new Set(["a", "span", "cite", "strong", "b", "em", "i", "code"]);
+// Services that closed. Each address answered 404 or 410, or its host is gone (December 2026).
+const CLOSED_HOSTS = new Set([
+  "a.tiles.mapbox.com",
+  "cdn.livestream.com",
+  "colleenodea.carto.com",
+  "embed.scribblelive.com",
+  "newjspotlight.carto.com",
+  "storify.com",
+]);
 const INTERACTIVE = new Set([
   "script",
   "style",
@@ -213,10 +223,15 @@ function convertWordPressStory({
       return null;
     }
   }
+  const closed = (href) => /^https?:/.test(href ?? "") && CLOSED_HOSTS.has(new URL(href).hostname);
   function link(node) {
     const raw = attr(node, "href");
     const href = resolveHref(raw);
     if (raw !== undefined && !href) flag("unsafe_link", node.sourceCodeLocation);
+    if (closed(href)) {
+      flag("closed_service", node.sourceCodeLocation);
+      return null;
+    }
     return linkByUrl.get(href) ?? href;
   }
   function block(blockType, data, node) {
@@ -299,6 +314,11 @@ function convertWordPressStory({
   function embed(node, raw, linkFallback = false) {
     const url = resolveHref(raw);
     const canUseUrl = url && attr(node, "srcdoc") === undefined;
+    if (canUseUrl && closed(url)) {
+      flag("closed_service", node.sourceCodeLocation);
+      const title = attr(node, "title")?.trim();
+      return title ? [{ type: "paragraph", content: [textNode(title)] }] : [];
+    }
     const player = canUseUrl && embedPlayer(url, false);
     if (player) return [block("embed", { url: player.src }, node)];
     // Another provider's frame keeps working inside the sandboxed custom HTML block when
@@ -395,10 +415,13 @@ function convertWordPressStory({
     // Retain rich captions as editable prose, including the credit's links.
     return paragraphs(parts.flatMap((part) => part.pieces));
   }
+  let galleries = 0;
   /** One gallery block for a WordPress gallery; its own caption stays as text. */
   function gallery(pieces) {
     const images = pieces.filter((piece) => piece.blockType === "image");
-    if (images.length < 2) return pieces;
+    // Photos past the gallery limit of a Post stay as separate images.
+    if (images.length < 2 || galleries === SECTION_BLOCK_MAX.post.image_gallery) return pieces;
+    galleries++;
     for (const { data, location } of images) {
       if (data.href) flag("gallery_link", location);
       delete data.href;
@@ -428,7 +451,7 @@ function convertWordPressStory({
   function refusedInsert(source, location) {
     flag("unreviewed_embed", location);
     // The markup cannot name another insert.
-    const markup = parseFragment(source.replaceAll("<!--archive-block:", "<!--"));
+    const markup = parseFragment(wordpressTypography(source.replaceAll("<!--archive-block:", "<!--")));
     if (!enforceTreeLimit(markup)) return [];
     const place = (node) => {
       node.sourceCodeLocation = location;
