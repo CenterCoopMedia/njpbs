@@ -1,7 +1,7 @@
 .cost-ledger {
   display: grid;
   min-width: 0;
-  gap: var(--cms-space-5);
+  gap: var(--section-gap);
   color: var(--cms-ink);
 }
 
@@ -393,7 +393,7 @@
 
 @media (max-width: 760px) {
   .cost-ledger {
-    gap: var(--cms-space-3);
+    gap: var(--group-gap);
   }
   .cost-ledger-total-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

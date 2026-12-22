@@ -1553,7 +1553,7 @@
 
 .media-category-list {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--group-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -8276,7 +8276,7 @@
 .author-profiles,
 .author-profile-editor,
 .author-profile-sidebar {
-  gap: var(--cms-space-6);
+  gap: var(--group-gap);
 }
 
 .author-profiles > .panel,
@@ -8289,7 +8289,7 @@
 .author-profile-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--cms-space-6);
+  gap: var(--group-gap);
   align-items: start;
 }
 
@@ -9166,15 +9166,16 @@
 }
 
 .report-detail {
-  gap: var(--space-6);
+  gap: var(--group-gap);
   padding: var(--space-6);
 }
 
+/* The line is in the middle of the space between two sections. */
 .report-detail > section {
   display: grid;
   gap: var(--space-3);
   border-top: var(--border-width) solid var(--color-border);
-  padding-top: var(--space-6);
+  padding-top: var(--group-gap);
 }
 
 .report-detail > section > h3 {
@@ -9214,7 +9215,7 @@
 .account-settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-6);
+  gap: var(--group-gap);
   max-width: none;
   margin: 0;
 }

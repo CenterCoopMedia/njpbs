@@ -422,7 +422,7 @@
 }
 
 .admin-guide-index > section {
-  margin-top: var(--space-5);
+  margin-top: var(--section-gap);
 }
 
 .admin-guide-index > section h3 {

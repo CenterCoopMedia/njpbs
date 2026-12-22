@@ -128,7 +128,7 @@ button.report-problem-launch {
 
 .reports-layout {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--group-gap);
 }
 
 .reports-layout-detail {

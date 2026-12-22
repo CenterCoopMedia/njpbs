@@ -45,7 +45,7 @@
 .cuez-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: var(--group-gap);
   align-items: start;
 }
 .cuez-pane {

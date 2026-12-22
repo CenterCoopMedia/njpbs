@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Even spacing on more pages",
+  "body": "Cards and boxes on Home, Post templates, Media categories, Election resources, Account, Your profile, Costs, StoryDesk, the guide and problem reports now have the same space between them as the other pages.",
+  "prs": []
+}
