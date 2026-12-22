@@ -180,17 +180,23 @@ export function preferredSlug(story) {
 }
 
 /** The path that identifies an upload, without the host, the site folder or a size suffix. */
-function uploadKeys(url) {
+/** A file's place in the WordPress upload folder, or null for an address outside it. */
+export function uploadPath(url) {
   const path = /\/uploads\/(?:sites\/\d+\/)?([^?#]+)/.exec(url)?.[1];
-  if (!path) return [url];
-  let decoded = path;
+  if (!path || /(?:^|\/|%2f)(?:\.|%2e){2}(?:\/|%2f|$)/i.test(path)) return null;
   try {
-    decoded = decodeURIComponent(path);
+    return decodeURIComponent(path).trim();
   } catch {
     // A stray percent sign is part of the file name.
+    return path.trim();
   }
-  const original = decoded.trim().replace(/-\d+x\d+(?=\.\w+$)/, "");
-  return [...new Set([decoded.trim(), original, original.replace(/(?=\.\w+$)/, "-scaled")])];
+}
+
+function uploadKeys(url) {
+  const path = uploadPath(url);
+  if (!path) return [url];
+  const original = path.replace(/-\d+x\d+(?=\.\w+$)/, "");
+  return [...new Set([path, original, original.replace(/(?=\.\w+$)/, "-scaled")])];
 }
 
 /**

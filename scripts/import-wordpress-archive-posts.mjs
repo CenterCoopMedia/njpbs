@@ -36,6 +36,7 @@ const {
 } = require("../functions/lib/media-usage.js");
 
 const { STORIES: ARCHIVE_STORIES } = require("../functions/lib/spotlight-archive.js");
+const { ARCHIVE_MEDIA } = require("../functions/lib/spotlight-archive-media.js");
 const RECORDS = "wordpressArchivePosts";
 const MAX_BYLINE_MAP_BYTES = 1024 * 1024;
 const { postSlugCandidate } = postSlugContract;
@@ -68,23 +69,30 @@ export async function loadBylineMap(file) {
   return parseBylineMap(Buffer.concat(chunks).toString("utf8"));
 }
 
-/** Active registered archive files in `media_assets` that match the interchange's revisions. */
-export async function loadRegisteredArchiveMedia(firestore, source, lookup) {
-  const snapshot = await firestore.collection("media_assets").where("archiveImport.source", "==", source).get();
+/**
+ * Active archive files that match the interchange's revisions: the ones in the media library and,
+ * for stories in the archive collection, also the ones that only the archive holds.
+ */
+export async function loadRegisteredArchiveMedia(firestore, source, lookup, { archive = false } = {}) {
+  const [library, archived] = await Promise.all([
+    firestore.collection("media_assets").where("archiveImport.source", "==", source).get(),
+    archive ? firestore.collection(ARCHIVE_MEDIA).where("record.archiveImport.source", "==", source).get() : null,
+  ]);
+  const records = new Map(archived?.docs.map((doc) => [doc.id, doc.data().record]));
+  for (const doc of library.docs) records.set(doc.id, doc.data());
   const assets = [];
-  for (const doc of snapshot.docs) {
-    const data = doc.data();
+  for (const [assetId, data] of records) {
     const row = lookup.attachment(data.archiveImport.postId);
     if (
       !row ||
-      doc.id !== archiveMediaAssetId(source, row.postId) ||
+      assetId !== archiveMediaAssetId(source, row.postId) ||
       data.lifecycle !== "active" ||
       data.archiveImport.revisionSha256 !== row.revision.sha256
     )
       continue;
     const isImage = data.kind === "image" && data.mimeType?.startsWith("image/");
     assets.push({
-      assetId: doc.id,
+      assetId,
       kind: isImage ? "image" : data.kind,
       sourceUrl: row.attachmentUrl,
       publicUrl: data.url,
@@ -127,15 +135,18 @@ async function planSlugs(firestore, source, stories) {
   return slugs;
 }
 
+const documentIds = async (firestore, collection) =>
+  (await firestore.collection(collection).select().get()).docs.map(({ id }) => id);
+
 /** Everything a story's conversion needs, read once for the import and the verifier. */
-export async function archiveContext({ firestore, file, extraBylines = null, only = null }) {
+export async function archiveContext({ firestore, file, extraBylines = null, only = null, archiveMedia = false }) {
   const { source, rows } = await readArchiveRows(file);
   const stories = rows.filter((row) => row.kind === "story");
   const eligible = stories.filter((story) => !importExclusion(story, only));
   const missing = [...(only ?? [])].filter((id) => !stories.some((story) => story.postId === id));
   if (missing.length) throw new ArchiveInputError(`The interchange file has no story ${missing.join(", ")}.`);
   const lookup = storyLookup(rows);
-  const media = await loadRegisteredArchiveMedia(firestore, source, lookup);
+  const media = await loadRegisteredArchiveMedia(firestore, source, lookup, { archive: archiveMedia });
   const slugs = await planSlugs(firestore, source, eligible);
   const context = {
     source,
@@ -149,9 +160,8 @@ export async function archiveContext({ firestore, file, extraBylines = null, onl
   };
   // A link to a story whose draft needs review stays on its WordPress address.
   const now = new Date(0).toISOString();
-  const publicMedia = new Set(
-    media.size ? (await firestore.collection("media_assets_public").select().get()).docs.map(({ id }) => id) : [],
-  );
+  const publicMedia = new Set(media.size ? await documentIds(firestore, "media_assets_public") : []);
+  if (archiveMedia) for (const id of await documentIds(firestore, ARCHIVE_MEDIA)) publicMedia.add(id);
   const importable = eligible.filter((story) => {
     const { error, post } = archiveDraft(story, { ...context, slug: slugs.get(story.postId), now });
     if (error) return false;

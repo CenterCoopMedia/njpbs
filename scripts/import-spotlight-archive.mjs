@@ -63,7 +63,7 @@ export async function importSpotlightArchive({
   report = async () => {},
 }) {
   const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
-  const context = await archiveContext({ firestore, file, extraBylines, only });
+  const context = await archiveContext({ firestore, file, extraBylines, only, archiveMedia: true });
   const counts = { archived: 0, alreadyPosts: 0, review: {} };
   const writes = [];
   const loaded = [];

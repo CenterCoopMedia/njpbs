@@ -9,6 +9,7 @@
 const { readPublishedPost } = require("../published-post-reader");
 const { collectWorkingMediaUsage, prepareMediaUsageWrite } = require("./media-usage");
 const { hasCapability } = require("./rbac");
+const { addToLibrary, readArchiveMedia } = require("./spotlight-archive-media");
 
 const STORIES = "spotlightArchiveStories";
 const INDEX = "spotlightArchiveIndex";
@@ -133,11 +134,17 @@ async function slugOwner(tx, firestore, slug, id) {
 async function moveToPosts(firestore, id, user, { now = new Date().toISOString(), history, log }) {
   if (!STORY_ID.test(id ?? "")) throw new ArchiveError(400, "Choose an archive story.");
   const postRef = firestore.doc(`cmsPosts/${id}`);
+  const draftOf = (story) => draftFromArchive(id, story.data(), { now, actor: user.uid });
+  const usageOf = (draft) => collectWorkingMediaUsage({ collection: "cmsPosts", documentId: id, document: draft });
+  // The draft below can use a file only when the library already holds it.
+  const [planned, existing] = await firestore.getAll(firestore.doc(`${STORIES}/${id}`), postRef);
+  if (planned.exists && !existing.exists && !(await addToLibrary(firestore, usageOf(draftOf(planned)).assetIds, now)))
+    throw new ArchiveError(409, "The media library is full. Delete files that nobody uses, then try again.");
   return firestore.runTransaction(async (tx) => {
     const [story, post] = await tx.getAll(firestore.doc(`${STORIES}/${id}`), postRef);
     if (post.exists) return { id, created: false };
     if (!story.exists) throw new ArchiveError(404, "This story is not in the archive.");
-    const draft = draftFromArchive(id, story.data(), { now, actor: user.uid });
+    const draft = draftOf(story);
     if (await slugOwner(tx, firestore, draft.slug, id))
       throw new ArchiveError(409, "Another Post uses this story's address. Change that Post's URL slug first.");
     const usage = await prepareMediaUsageWrite({
@@ -147,7 +154,7 @@ async function moveToPosts(firestore, id, user, { now = new Date().toISOString()
       documentId: id,
       state: "working",
       sourceVersion: 1,
-      usage: collectWorkingMediaUsage({ collection: "cmsPosts", documentId: id, document: draft }),
+      usage: usageOf(draft),
     });
     tx.create(postRef, draft);
     tx.set(usage.ref, usage.document);
@@ -175,6 +182,7 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
       slug,
       now,
       documentId: doc.id,
+      readMedia: (assetIds) => readArchiveMedia(firestore, assetIds),
       nextDocument: {
         status: "published",
         publiclyVisible: true,
