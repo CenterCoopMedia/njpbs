@@ -606,6 +606,12 @@ workflow run id), `plugin.version.review`, `plugin.version.activate`,
 the actor `plugin:<id>` and the authorizing staff member, as election
 connections record `authorizedBy` (`election-source-connections.js:137`).
 
+**Recent activity** on a plugin's page reads the six newest of these entries that staff can use, in plain
+words (`readPluginActivity` in `functions/plugins.js`): installs, on and off, the first approved feed,
+published feeds, version updates and returns, and code review results. Reviews are logged on the version
+they read, so the list also reads the six newest version records. Builds, connects and pauses stay in the
+audit log only.
+
 ## Limits
 
 Each limit names the failure it stops. All are fields on the install record.

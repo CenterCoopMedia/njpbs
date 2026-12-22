@@ -17,6 +17,7 @@ const HOST = "example-org/boardwalk-host";
 const REPOSITORY = "example-org/intake-demo-plugin";
 const PLUGIN = "intake-demo";
 const BASE = "b".repeat(40);
+const activity = async () => (await call({ action: "status", pluginId: PLUGIN })).body.activity.map(row => row.label);
 const commit = () => createHash("sha1").update(randomUUID()).digest("hex");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const manifest = (permissions = ["datasets:connect"]) => ({ manifestVersion: 1, id: PLUGIN, name: "Intake demo", description: "Synthetic plugin",
@@ -262,6 +263,7 @@ describe("plugin host intake", () => {
     await send(failing);
     const rejected = await call({ action: "reviewResult", result: await resultFor(failing, { verdict: "fail", blockingFindings: 2 }) }, reviewer);
     expect(rejected.body).toMatchObject({ activated: false, reason: "The code review found a blocking problem." });
+    expect(await activity()).toContain("Code review found a problem in version 1.0.1");
 
     const late = commit();
     const bytes = archive({ value: 4.3 });
@@ -314,6 +316,9 @@ describe("plugin host intake", () => {
     expect(rolled.status, rolled.body.error).toBe(200);
     expect(rolled.body.plugin.activeVersionId).toBe(before.activeVersionId);
     expect((await audits("plugin.version.rollback")).filter(row => row.target === `cmsPlugins/${PLUGIN}`)).toHaveLength(1);
+    // The plugin page names each step of the update, newest first.
+    expect((await activity()).slice(0, 3)).toEqual(
+      ["Returned to version 1.0.1", "Updated to version 1.0.1", "Code review passed for version 1.0.1"]);
 
     // Install is the first approval only: a new commit comes through intake, its checks and its review.
     const pinned = commit();

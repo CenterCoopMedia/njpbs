@@ -346,7 +346,7 @@ describe("plugin recent activity", () => {
       .map(([action, label], index) => ({ action, label, at: `2098-01-01T00:00:0${index}Z` }));
     const rows = await Promise.all([
       ...shown.map(event => log(event.action, event.at)),
-      ...Array.from({ length: 25 }, (_, index) => log("plugin.version.review", `2099-01-01T00:00:${String(index).padStart(2, "0")}Z`)),
+      ...Array.from({ length: 25 }, (_, index) => log("plugin.version.build.request", `2099-01-01T00:00:${String(index).padStart(2, "0")}Z`)),
     ]);
     const { activity } = (await call({ action: "status", pluginId: "data-hub" })).body;
     expect(activity.map(({ label, at }) => ({ label, at }))).toEqual(shown.reverse().map(({ label, at }) => ({ label, at })));
