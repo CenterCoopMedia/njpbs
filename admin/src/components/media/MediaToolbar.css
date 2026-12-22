@@ -115,6 +115,10 @@
     display: contents;
   }
 
+  .media-toolbar-secondary {
+    margin-inline: 0;
+  }
+
   .media-chrome > .media-library-toolbar {
     position: sticky;
     top: var(--workspace-header-height, 0px);

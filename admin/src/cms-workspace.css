@@ -1676,6 +1676,16 @@
     flex: 0 1 auto;
     min-width: 0;
   }
+  /* The icons, not their boxes, meet the page margin, so all the editor tools fit one row. */
+  .workspace-editing-bar {
+    padding: 4px 12px;
+  }
+  .app-shell[data-editor-kind] .workspace-document-bar {
+    padding-inline: 12px;
+  }
+  .app-shell[data-editor-kind] .editor-menu-trigger {
+    margin-inline-start: -6px;
+  }
   .app-shell[data-editor-kind] .content-area {
     padding: 20px 14px 48px;
   }
