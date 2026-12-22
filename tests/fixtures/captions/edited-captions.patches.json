@@ -1,0 +1,6 @@
+[
+  { "index": 0, "cue": 0, "position": "top-center" },
+  { "index": 1, "cue": 0, "startMs": 5700, "endMs": 9100, "position": "middle-left" },
+  { "index": 3, "cue": 0, "sound": true },
+  { "index": 6, "cue": 0, "position": "top-right" }
+]

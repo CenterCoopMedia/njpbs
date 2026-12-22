@@ -7,7 +7,8 @@ const { isDeepStrictEqual } = require("node:util");
 const { SourceMediaValidationError } = require("./source-media-contract");
 const { parseSourceMediaRendition } = require("./source-media-rendition");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
-const { captionCues } = require("./video-caption-cues");
+const { captionCues, editCaptions, numberedCaptions } = require("./video-caption-cues");
+const { captionPlace, parseCaptionEdits } = require("./caption-edits");
 const { captionScc, captionTtml } = require("./caption-broadcast-formats");
 
 const ENGINE_REVISION = "aws-transcribe-standard-batch-v1";
@@ -36,11 +37,12 @@ function parseTranscriptEdit(value) {
     speakerRoles = {},
     reviewed,
     approveCaptions,
+    captions,
     ...identity
   } = value;
   const request = parseTranscriptRequest(identity, { variant: true });
-  // Marking reviewed and approving captions each stand alone and carry no text changes.
-  const action = reviewed === true || approveCaptions !== undefined;
+  // Marking reviewed, approving captions and changing captions each stand alone and carry no text changes.
+  const action = reviewed === true || approveCaptions !== undefined || captions !== undefined;
   if (
     !Number.isSafeInteger(revision) ||
     revision < 0 ||
@@ -58,6 +60,7 @@ function parseTranscriptEdit(value) {
     (reviewed !== undefined && reviewed !== true) ||
     (approveCaptions !== undefined &&
       (typeof approveCaptions !== "string" || !/^[a-f0-9]{64}$/.test(approveCaptions) || reviewed !== undefined)) ||
+    (captions !== undefined && (reviewed !== undefined || approveCaptions !== undefined)) ||
     (action && (segments.length || Object.keys(speakerNames).length || Object.keys(speakerRoles).length)) ||
     (!action && !segments.length && !Object.keys(speakerNames).length && !Object.keys(speakerRoles).length)
   ) {
@@ -112,15 +115,22 @@ function parseTranscriptEdit(value) {
     speakerRoles,
     ...(reviewed ? { reviewed: true } : {}),
     ...(approveCaptions ? { approveCaptions } : {}),
+    ...(captions === undefined ? {} : { captions: parseCaptionEdits(captions, PAGE_SIZE) }),
   };
 }
 
 function applyTranscriptEdit(job, segments, request) {
-  const edited = segments.map((segment) => ({ ...segment }));
+  const edited = (request.captions ? editCaptions(segments, request.captions, job.durationSeconds) : segments).map(
+    (segment) => ({ ...segment }),
+  );
   for (const patch of request.segments) {
     if (patch.index >= segments.length) throw new SourceMediaValidationError("Transcript segment index is invalid");
     if (patch.text !== undefined) {
-      if (patch.text !== edited[patch.index].text) delete edited[patch.index].words;
+      // New words are split into captions again, so the changes to the old captions end with them.
+      if (patch.text !== edited[patch.index].text) {
+        delete edited[patch.index].words;
+        delete edited[patch.index].captionEdits;
+      }
       edited[patch.index].text = patch.text;
     }
     if (patch.speaker !== undefined && patch.speaker !== edited[patch.index].speaker) {
@@ -244,6 +254,15 @@ function transcriptSpeakerLabel(speakerNames, speaker) {
   );
 }
 
+// The line and the side of a moved caption. The bottom center needs no settings, so a file without
+// moved captions keeps its earlier version.
+const VTT_LINES = { top: " line:10%", middle: " line:42%", bottom: "" };
+const VTT_SIDES = { left: " position:10% align:start", center: "", right: " position:90% align:end" };
+function vttSettings(cue) {
+  const { height, side } = captionPlace(cue);
+  return VTT_LINES[height] + VTT_SIDES[side];
+}
+
 function transcriptVtt(segments, speakerNames = {}, { draft = false } = {}) {
   const safeVtt = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const cues = captionCues(segments, { draft });
@@ -257,7 +276,10 @@ function transcriptVtt(segments, speakerNames = {}, { draft = false } = {}) {
         const number = index + 1;
         const notes = cue.reviewNotes?.length ? `NOTE Review cue ${number}: ${cue.reviewNotes.join(", ")}.\n\n` : "";
         const label = safeVtt(transcriptSpeakerLabel(speakerNames, cue.speaker)).replace(/[\r\n]+/g, " ");
-        return `${notes}${number}\n${timestamp(cue.startSeconds)} --> ${timestamp(cue.endSeconds)}\n<v ${label}>${safeVtt(cue.text)}</v>\n`;
+        const text = safeVtt(cue.text);
+        // A sound has no speaker.
+        const payload = cue.sound ? `<c.sound>${text}</c>` : `<v ${label}>${text}</v>`;
+        return `${notes}${number}\n${timestamp(cue.startSeconds)} --> ${timestamp(cue.endSeconds)}${vttSettings(cue)}\n${payload}\n`;
       })
       .join("\n")
   );
@@ -305,6 +327,16 @@ function readableCaptionVersion(segments, speakerNames) {
   }
 }
 
+/** The captions of the passages on one page. A transcript with unusable timing has none. */
+function pageCaptions(segments, start, end) {
+  try {
+    return numberedCaptions(segments).filter(({ index }) => index >= start && index < end);
+  } catch (error) {
+    if (error instanceof SourceMediaValidationError) return [];
+    throw error;
+  }
+}
+
 function transcriptExports(segments, speakerNames = {}) {
   return {
     txt:
@@ -321,7 +353,15 @@ function transcriptExports(segments, speakerNames = {}) {
 // SRT is built on request from the current segments, so older transcripts need no cached copy.
 // Cue text omits speaker names, as the VTT voice tags do not display. A blank line would end the cue.
 function transcriptSrt(segments) {
-  return captionCues(segments)
+  const cues = captionCues(segments);
+  const moved = cues.findIndex((cue) => cue.position);
+  if (moved >= 0) {
+    throw new SourceMediaValidationError(
+      `Caption ${moved + 1} at ${timestamp(cues[moved].startSeconds)} was moved, and SRT cannot keep a position. Download VTT instead.`,
+      409,
+    );
+  }
+  return cues
     .map(
       (cue, index) =>
         `${index + 1}\n${timestamp(cue.startSeconds, ",")} --> ${timestamp(cue.endSeconds, ",")}\n${cue.text}\n`,
@@ -561,6 +601,7 @@ function transcriptPage(job, segments, cursor) {
       ]),
     ],
     segments: segments.slice(offset, end).map((segment, index) => ({ ...segment, index: offset + index })),
+    captions: pageCaptions(segments, offset, end),
     nextCursor:
       end < segments.length
         ? Buffer.from(

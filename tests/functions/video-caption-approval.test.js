@@ -148,6 +148,31 @@ describe("caption approval", () => {
     expect((await downloadApproved()).statusCode).toBe(200);
   });
 
+  it("drops the approval and keeps the transcript review when a caption moves", async () => {
+    await call("edit", { revision: 0, reviewed: true });
+    const version = contract.captionVersion(segments, job.speakerNames);
+    await call("edit", { revision: 1, approveCaptions: version });
+    const moved = await call("edit", { revision: 1, captions: [{ index: 0, cue: 0, position: "top-center" }] });
+    expect(moved.statusCode).toBe(200);
+    expect(moved.body.transcript).toMatchObject({ editRevision: 2, reviewedRevision: 2, reviewedBy: actor.uid,
+      captionApproval: null, captions: [{ index: 0, cue: 0, number: 1, position: "top-center" }] });
+    expect((await downloadApproved()).statusCode).toBe(409);
+
+    const next = moved.body.transcript.captionVersion;
+    expect((await call("edit", { revision: 2, approveCaptions: next })).statusCode).toBe(200);
+    expect((await downloadApproved()).statusCode).toBe(200);
+    const stored = [...objects.entries()].find(([key]) => key.includes(`.captions-${next}.vtt/`));
+    expect(stored?.[1]).toContain("00:00:01.000 --> 00:00:03.000 line:10%");
+    const audits = (await approvalAudits()).docs.map(doc => doc.data()).filter(entry => entry.after.captionEdits);
+    expect(audits).toHaveLength(1);
+  });
+
+  it("marks no transcript as reviewed when a caption changes before a review", async () => {
+    const moved = await call("edit", { revision: 0, captions: [{ index: 0, cue: 0, sound: true }] });
+    expect(moved.body.transcript).toMatchObject({ editRevision: 1, reviewedRevision: null });
+    expect((await call("edit", { revision: 0, captions: [{ index: 0, cue: 0 }] })).statusCode).toBe(409);
+  });
+
   it("keeps the approval when a review record changes nothing in the captions", async () => {
     const version = contract.captionVersion(segments, job.speakerNames);
     await approve(version);

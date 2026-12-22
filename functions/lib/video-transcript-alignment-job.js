@@ -6,6 +6,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { SourceMediaValidationError } = require("./source-media-contract");
 const { assertTranscriptAuthority } = require("./media-sources");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
+const { keepCurrentCaptionEdits } = require("./video-caption-cues");
 const { alignmentRequest, validateAlignmentCompletion } = require("./video-transcript-alignment");
 const { savedSourceMatches, transcriptOnCurrentCopy, WORKERS, WORKER_ID } = require("./video-transcript-worker");
 const { transcriptSegmentsVersion } = require("./video-transcript-processor");
@@ -538,7 +539,7 @@ async function completeAlignmentJob(args) {
   }
   const segments = await args.readSegments(checked.transcript);
   for (const passage of candidate.passages)
-    segments[passage.index] = { ...segments[passage.index], words: passage.words };
+    segments[passage.index] = keepCurrentCaptionEdits({ ...segments[passage.index], words: passage.words });
   const remaining = selectedPassages(segments);
   await args.assertBillingEnabled();
   const outputs = await args.writeAlignment(

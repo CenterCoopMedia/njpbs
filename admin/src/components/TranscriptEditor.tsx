@@ -30,10 +30,20 @@ import type { CommentThread } from "../lib/media-comment-threads";
 import type { MediaComment } from "../lib/media-feedback";
 import { transcriptCommentGroups } from "../lib/transcript-playback";
 import { passageQuote, type PickedPassage } from "../lib/media-comment-time";
+import {
+  captionChangeSummary,
+  captionDraft,
+  captionDraftError,
+  captionEdit,
+  captionKey,
+  sameCaptionDraft,
+  type CaptionDraft,
+} from "../lib/transcript-captions";
 import { TranscriptComment } from "./media/TranscriptComment";
+import { TranscriptCaptionFields } from "./TranscriptCaptionFields";
 import "./TranscriptEditor.css";
 
-type EditMode = "text" | "speakers";
+type EditMode = "text" | "speakers" | "captions";
 const MAX_ALIGNMENT_PASSAGE_SECONDS = 180;
 
 function hasWordTiming(segment: TranscriptSegment) {
@@ -180,6 +190,8 @@ export function TranscriptEditor({
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [roles, setRoles] = useState<Record<string, string>>({});
+  /** Only the captions that staff touched, by passage and place in it. */
+  const [captionDrafts, setCaptionDrafts] = useState<Record<string, CaptionDraft>>({});
   const [attested, setAttested] = useState(false);
   const [saving, setSaving] = useState(false);
   const [alignmentBusy, setAlignmentBusy] = useState(false);
@@ -279,10 +291,22 @@ export function TranscriptEditor({
           .map((id) => [id, roles[id].trim()]),
       )
     : {};
+  const changedCaptions =
+    editMode === "captions"
+      ? originals.flatMap((segment) =>
+          (segment.captions ?? []).flatMap((caption) => {
+            const draft = captionDrafts[captionKey(caption)];
+            return draft && !sameCaptionDraft(draft, captionDraft(caption)) ? [{ caption, draft }] : [];
+          }),
+        )
+      : [];
+  const captionErrors = changedCaptions.some(({ draft }) =>
+    captionDraftError(draft, response.transcript.durationSeconds),
+  );
   const speakerChanges = Object.keys(changedRoles).length > 0 || Object.keys(changedNames).length > 0;
-  const dirty = speakerChanges || changedSegments.length > 0;
+  const dirty = speakerChanges || changedSegments.length > 0 || changedCaptions.length > 0;
   const blocked = disabled || saving || alignmentBusy;
-  const tooMany = changedSegments.length > 100;
+  const tooMany = changedSegments.length > 100 || changedCaptions.length > 100;
   const speakers = [
     ...new Set([
       ...(response.transcript.speakerIds ?? []),
@@ -313,8 +337,9 @@ export function TranscriptEditor({
   const pageCount = Math.max(1, Math.ceil(matches.length / TRANSCRIPT_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const visible = matches.slice(currentPage * TRANSCRIPT_PAGE_SIZE, (currentPage + 1) * TRANSCRIPT_PAGE_SIZE);
+  const passageEditing = editMode === "text" || editMode === "captions";
   const correctionHidden =
-    editMode === "text" && activePassage !== null && !visible.some((entry) => entry.id === activePassage);
+    passageEditing && activePassage !== null && !visible.some((entry) => entry.id === activePassage);
   const selectedCount = originals.filter((segment, position) => selected.has(passageId(segment, position))).length;
   const hiddenSelectedCount = selectedCount - visible.filter((entry) => selected.has(entry.id)).length;
   const range = selectedPassageRange(originals, selected);
@@ -356,9 +381,16 @@ export function TranscriptEditor({
       const field =
         lastMode.current === "speakers"
           ? (target ?? fields[0])?.querySelector("input")
-          : editorForm.current?.querySelector("textarea");
+          : lastMode.current === "captions"
+            ? editorForm.current?.querySelector<HTMLElement>(".transcript-caption-fields input")
+            : editorForm.current?.querySelector("textarea");
       (field ?? cancelButton.current)?.focus();
-    } else if (wasEditing.current) (lastMode.current === "speakers" ? speakersButton : editButton).current?.focus();
+    } else if (wasEditing.current && lastMode.current === "captions" && activePassage !== null)
+      // A save shows the first passages again, so the passage can be gone.
+      (
+        rows.current.get(activePassage)?.querySelector<HTMLButtonElement>(".transcript-row-menu") ?? editButton.current
+      )?.focus();
+    else if (wasEditing.current) (lastMode.current === "speakers" ? speakersButton : editButton).current?.focus();
     wasEditing.current = editing;
   }, [editMode, editorFocusRequest]);
   useEffect(() => {
@@ -421,11 +453,14 @@ export function TranscriptEditor({
       setSegments(originals.map((segment, index) => ({ ...segment, index: segment.index ?? index })));
       setNames({ ...savedNames });
       setRoles({ ...savedRoles });
+      setCaptionDrafts({});
       setAttested(false);
       setActivePassage(passage ?? visible[0]?.id ?? null);
       setError("");
       setConflict(false);
       setNotice("");
+    } else if (mode === "captions") {
+      setActivePassage(passage ?? activePassage);
     } else if (mode === "text") {
       // Text mode filters saved wording/assignments, which can differ from speaker-mode drafts.
       const textMatches = matchingPassages(originals, query, speakerFilter, names, roles);
@@ -476,25 +511,29 @@ export function TranscriptEditor({
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (blocked || !canEdit || !dirty || tooMany || conflict) return;
+    if (blocked || !canEdit || !dirty || tooMany || conflict || captionErrors) return;
     setSaving(true);
     setError("");
     try {
-      const saved = await onSave({
-        revision: response.transcript.editRevision ?? 0,
-        segments: changedSegments,
-        speakerNames: changedNames,
-        speakerRoles: changedRoles,
-      });
+      const revision = response.transcript.editRevision ?? 0;
+      const saved = await onSave(
+        editMode === "captions"
+          ? { revision, captions: changedCaptions.map(({ caption, draft }) => captionEdit(caption, draft)) }
+          : { revision, segments: changedSegments, speakerNames: changedNames, speakerRoles: changedRoles },
+      );
       if (!mounted.current) return;
       onSaved(saved);
       setEditMode(null);
       setNotice(
-        changedSegments.length
-          ? speakerChanges
-            ? "Passage corrections and speaker details saved."
-            : "Transcript corrections saved."
-          : "Speaker details saved for every passage, including passages not yet loaded.",
+        editMode === "captions"
+          ? captionApproved
+            ? "Caption changes saved. The earlier approval ended, so approve the captions again."
+            : "Caption changes saved."
+          : changedSegments.length
+            ? speakerChanges
+              ? "Passage corrections and speaker details saved."
+              : "Transcript corrections saved."
+            : "Speaker details saved for every passage, including passages not yet loaded.",
       );
     } catch (error) {
       if (!mounted.current) return;
@@ -688,6 +727,9 @@ export function TranscriptEditor({
           previousVisible.position === position - 1 &&
           previousVisible.segment.speaker === segment.speaker;
         const active = editMode === "text" && activePassage === id;
+        const captions = segment.captions ?? [];
+        const captionsOpen = editMode === "captions" && activePassage === id;
+        const captionChanges = captions.map(captionChangeSummary).filter(Boolean).join(" · ");
         const validClip = !!selectedPassageRange([segment], new Set([passageId(segment, 0)]));
         const clipAvailable = validClip && !!canSelectPassage?.(segment);
         const clipReason = !validClip
@@ -818,6 +860,14 @@ export function TranscriptEditor({
                 )}
                 {id === playingId ? <span className="transcript-playing-label">Current passage</span> : null}
                 {flags ? <span className="transcript-passage-flags">{flags}</span> : null}
+                {captionChanges && !captionsOpen ? (
+                  <p className="transcript-caption-changes">{captionChanges}</p>
+                ) : null}
+                {editMode === "captions" &&
+                activePassage !== id &&
+                changedCaptions.some(({ caption }) => caption.index === (segment.index ?? position)) ? (
+                  <span className="transcript-draft-flag">Unsaved caption changes</span>
+                ) : null}
                 {detailsPassage === id ? (
                   <div className="transcript-passage-details">
                     <p>{passageFacts(segment)}</p>
@@ -868,13 +918,20 @@ export function TranscriptEditor({
                   {
                     key: "edit",
                     label: `Edit passage ${position + 1}`,
-                    hidden: !canEdit || editMode === "speakers",
+                    hidden: !canEdit || editMode === "speakers" || editMode === "captions",
                     onSelect: () => begin("text", undefined, id),
+                  },
+                  {
+                    key: "captions",
+                    label: `Edit captions in passage ${position + 1}`,
+                    // Captions come from saved words, so they wait until corrections are saved.
+                    hidden: !canEdit || !captions.length || (editing && editMode !== "captions"),
+                    onSelect: () => begin("captions", undefined, id),
                   },
                   {
                     key: "rename",
                     label: `Rename ${name} (${speakerLabel(segment.speaker)})`,
-                    hidden: !canEdit || segment.speaker === "unknown",
+                    hidden: !canEdit || editMode === "captions" || segment.speaker === "unknown",
                     onSelect: () => begin("speakers", segment.speaker),
                   },
                   {
@@ -887,6 +944,27 @@ export function TranscriptEditor({
                   },
                 ]}
               />
+              {captionsOpen ? (
+                <div className="transcript-passage-captions">
+                  <p className="transcript-passage-facts">
+                    These settings change when and where a caption shows. To change its words, use Edit transcript. If
+                    the words change later, this passage gets new captions and these settings are lost.
+                  </p>
+                  {captions.map((caption) => (
+                    <TranscriptCaptionFields
+                      key={caption.cue}
+                      caption={caption}
+                      draft={captionDrafts[captionKey(caption)] ?? captionDraft(caption)}
+                      durationSeconds={response.transcript.durationSeconds}
+                      disabled={blocked}
+                      onSeek={onSeek}
+                      onChange={(draft) =>
+                        setCaptionDrafts((previous) => ({ ...previous, [captionKey(caption)]: draft }))
+                      }
+                    />
+                  ))}
+                </div>
+              ) : null}
             </li>
             {!editing
               ? timedComments
@@ -982,9 +1060,11 @@ export function TranscriptEditor({
       </p>
       {editing ? (
         <p>
-          {editMode === "speakers"
-            ? "Names and affiliations update every matching speaker label as you type. Save to apply them throughout the shared transcript."
-            : "Correct wording and speaker assignments. Timestamps stay unchanged. Save up to 100 changed passages at a time; edits stay with you between pages. Filters use saved wording and speaker assignments while you correct text."}
+          {editMode === "captions"
+            ? "Change when a caption shows, where it sits, or mark it as a sound. To change captions in another passage, open its menu. Save up to 100 changed captions at a time."
+            : editMode === "speakers"
+              ? "Names and affiliations update every matching speaker label as you type. Save to apply them throughout the shared transcript."
+              : "Correct wording and speaker assignments. Timestamps stay unchanged. Save up to 100 changed passages at a time; edits stay with you between pages. Filters use saved wording and speaker assignments while you correct text."}
         </p>
       ) : (
         <details className="transcript-help">
@@ -1129,7 +1209,7 @@ export function TranscriptEditor({
             ? "This transcript has no timed text for captions."
             : captionApproval
               ? "The captions changed after the last approval. Check them and approve this version before you download approved captions."
-              : "Check the captions, then approve this version. Approved captions download only while this exact version stays saved; saved corrections clear the approval."}
+              : "Check the captions, then approve this version. Approved captions download only while this exact version stays saved; saved corrections clear the approval. To move a caption, change its time or mark a sound, open the menu of its passage."}
         </p>
       )}
       {!editing && !captionApproved && canEdit && response.transcript.captionVersion ? (
@@ -1329,23 +1409,27 @@ export function TranscriptEditor({
                   ref={editButton}
                   action="edit"
                   accessibleName="Edit transcript"
-                  disabled={blocked}
+                  disabled={blocked || editMode === "captions"}
                   onClick={() => begin()}
                 />
                 <ActionControl
                   ref={speakersButton}
                   action="rename-speakers"
                   accessibleName="Rename speakers"
-                  disabled={blocked}
+                  disabled={blocked || editMode === "captions"}
                   onClick={() => begin("speakers")}
                 />
               </>
             ) : (
               <>
-                <Button ref={speakersButton} disabled={blocked} onClick={() => begin("speakers")}>
+                <Button
+                  ref={speakersButton}
+                  disabled={blocked || editMode === "captions"}
+                  onClick={() => begin("speakers")}
+                >
                   Rename speakers
                 </Button>
-                <Button ref={editButton} disabled={blocked} onClick={() => begin()}>
+                <Button ref={editButton} disabled={blocked || editMode === "captions"} onClick={() => begin()}>
                   Edit transcript
                 </Button>
               </>
@@ -1397,7 +1481,7 @@ export function TranscriptEditor({
         id={formId}
         ref={editorForm}
         className="transcript-editor"
-        aria-label={editing ? "Transcript corrections" : undefined}
+        aria-label={editMode === "captions" ? "Caption changes" : editing ? "Transcript corrections" : undefined}
         onSubmit={(event) => void save(event)}
       >
         {editMode === "speakers" ? (
@@ -1453,7 +1537,11 @@ export function TranscriptEditor({
       {editing ? (
         <div className="transcript-edit-actions">
           {tooMany ? (
-            <p role="alert">Save at most 100 changed passages at a time. Undo some passage changes before saving.</p>
+            <p role="alert">
+              {editMode === "captions"
+                ? "Save at most 100 changed captions at a time. Reset some captions before saving."
+                : "Save at most 100 changed passages at a time. Undo some passage changes before saving."}
+            </p>
           ) : null}
           {error ? (
             <InlineMessage tone="error" title="Transcript corrections need attention">
@@ -1464,7 +1552,7 @@ export function TranscriptEditor({
             {saving
               ? "Saving transcript corrections."
               : dirty
-                ? `Unsaved changes${changedSegments.length ? ` · ${changedSegments.length} changed passages` : ""}.`
+                ? `Unsaved changes${changedSegments.length ? ` · ${changedSegments.length} changed passages` : changedCaptions.length ? ` · ${changedCaptions.length} changed ${changedCaptions.length === 1 ? "caption" : "captions"}` : ""}.`
                 : "No unsaved changes."}
           </p>
           <div className="video-production-buttons">
@@ -1474,13 +1562,15 @@ export function TranscriptEditor({
               variant="primary"
               aria-busy={saving || undefined}
               aria-disabled={saving || undefined}
-              disabled={disabled || alignmentBusy || !canEdit || !dirty || tooMany || conflict}
+              disabled={disabled || alignmentBusy || !canEdit || !dirty || tooMany || conflict || captionErrors}
             >
               {saving
                 ? "Saving transcript"
-                : editMode === "speakers" && !changedSegments.length
-                  ? "Save speaker names"
-                  : "Save transcript"}
+                : editMode === "captions"
+                  ? "Save captions"
+                  : editMode === "speakers" && !changedSegments.length
+                    ? "Save speaker names"
+                    : "Save transcript"}
             </Button>
             <Button ref={cancelButton} disabled={blocked} onClick={() => cancel()}>
               Cancel edits
@@ -1538,7 +1628,7 @@ export function TranscriptEditor({
       ) : null}
       {pane ? resultsBar : null}
       {pane ? paneFooter : reviewTools}
-      {correctionReturnTarget && editMode === "text" && activePassage !== null
+      {correctionReturnTarget && passageEditing && activePassage !== null
         ? createPortal(
             <Button
               disabled={blocked}

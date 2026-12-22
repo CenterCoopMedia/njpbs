@@ -68,7 +68,8 @@ export function videoProductionMessage(
     | "download_avid"
     | "download_clip_transcript"
     | "download_caption_draft"
-    | "download_approved_captions",
+    | "download_approved_captions"
+    | "download_srt",
 ) {
   const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
   const detail = error instanceof Error ? error.message : "";
@@ -77,6 +78,13 @@ export function videoProductionMessage(
   if (error && typeof error === "object" && "name" in error && error.name === "RequestNotDispatchedError") {
     return securityCheckMessage(error) ?? "Browser verification failed. Reload Boardwalk, then try again.";
   }
+  // These refusals name the caption that the file cannot show.
+  if (
+    (operation === "download_clip_transcript" || operation === "download_srt") &&
+    status === 409 &&
+    /^Caption \d+ /.test(detail)
+  )
+    return detail;
   if (operation === "download_clip_transcript" && status === 409) {
     if (
       detail ===
@@ -766,7 +774,9 @@ export function useVideoProductionTools({
                   ? "download_premiere"
                   : format === "avid"
                     ? "download_avid"
-                    : undefined,
+                    : format === "srt"
+                      ? "download_srt"
+                      : undefined,
           ),
         );
     } finally {

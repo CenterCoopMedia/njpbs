@@ -1,4 +1,4 @@
-import type { TranscriptResponse, TranscriptSegment } from "../../lib/video-production";
+import type { TranscriptCaption, TranscriptResponse, TranscriptSegment } from "../../lib/video-production";
 
 // Synthetic 90-minute oral history. 115 of 180 passages are initially loaded.
 // The first rows deliberately mix fragments, turns, identities and timing flags.
@@ -16,7 +16,31 @@ const opening = [
   "There is a longer account in the volunteer notebook. It describes repairs to the roof, fundraising suppers, meetings with the ferry company and a winter when the walkway flooded. The volunteers disagreed about the dates. We kept both versions rather than treating the most confident voice as the only reliable witness.",
   "That is why the original timing and speaker assignments matter.",
 ];
-export const mediaTranscriptSegments: TranscriptSegment[] = Array.from({ length: 180 }, (_, index) => ({
+/** Captions of up to 14 words that share the time of the passage. The server times them by word. */
+function fixtureCaptions(segment: TranscriptSegment, index: number, first: number): TranscriptCaption[] {
+  const words = segment.text.trim().split(/\s+/);
+  const texts = Array.from({ length: Math.ceil(words.length / 14) }, (_, cue) => {
+    const part = words.slice(cue * 14, cue * 14 + 14);
+    return part.length > 7 ? `${part.slice(0, 7).join(" ")}\n${part.slice(7).join(" ")}` : part.join(" ");
+  });
+  const share = (segment.endSeconds - segment.startSeconds) / texts.length;
+  return texts.map((text, cue) => {
+    const startSeconds = Math.round((segment.startSeconds + cue * share) * 1000) / 1000;
+    const endSeconds = Math.round((segment.startSeconds + (cue + 1) * share) * 1000) / 1000;
+    return {
+      index,
+      cue,
+      number: first + cue,
+      text,
+      startSeconds,
+      endSeconds,
+      transcriptStartSeconds: startSeconds,
+      transcriptEndSeconds: endSeconds,
+    };
+  });
+}
+
+const passages: TranscriptSegment[] = Array.from({ length: 180 }, (_, index) => ({
   index,
   startSeconds: index === 1 ? 8.12 : index === 2 ? 8.3 : index < 12 ? (index === 0 ? 0 : index * 12) : index * 30,
   endSeconds:
@@ -53,6 +77,12 @@ export const mediaTranscriptSegments: TranscriptSegment[] = Array.from({ length:
   ...(index === 6 ? { overlappingSpeech: true } : {}),
   ...(index === 9 || index === 37 ? { speakerUncertain: true } : {}),
 }));
+let captionCount = 0;
+export const mediaTranscriptSegments: TranscriptSegment[] = passages.map((segment, index) => {
+  const captions = fixtureCaptions(segment, index, captionCount + 1);
+  captionCount += captions.length;
+  return { ...segment, captions };
+});
 
 export function mediaTranscriptFixture(loaded = 115): TranscriptResponse {
   return {
@@ -64,6 +94,7 @@ export function mediaTranscriptFixture(loaded = 115): TranscriptResponse {
       state: "ready",
       editRevision: 7,
       totalSegments: 180,
+      durationSeconds: 5400,
       captionVersion: "5".repeat(64),
       captionApproval: null,
       speakerIds: ["spk_0", "spk_1", "spk_2", "spk_3", "unknown"],
