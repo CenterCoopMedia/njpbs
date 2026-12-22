@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router";
 import { ActionGroup, DangerZone } from "../ui/ActionGroup";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import type { Token } from "../ui/TokenInput";
@@ -14,13 +13,12 @@ import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } fro
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
 import { mediaLabels } from "../../lib/media-labels";
-import { mediaVideosPath } from "../../lib/routes";
-import { videoTime } from "../../lib/video-production";
 import { useMediaFeedback, type MediaFeedback } from "../../lib/use-media-feedback";
 import { tagsToTokens, tokensToTags } from "../../lib/media-tags";
 import { MediaApprovals } from "./MediaApprovals";
 import { MediaFeedbackSections, type CommentTiming } from "./MediaFeedbackSections";
 import { ViewerTabs } from "./ViewerTabs";
+import { VideoClipSections } from "./VideoClipLinks";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./VideoDetailsInspector.css";
 import "./MediaViewerFrame.css";
@@ -368,7 +366,6 @@ export function VideoDetailsInspector({
     </div>
   );
   const viewingCopy = asset.viewingCopy;
-  const parent = asset.parentSource;
   const approvalVersions = asset.approvalVersions;
 
   const detailsFields = (
@@ -479,6 +476,7 @@ export function VideoDetailsInspector({
           />
         </InspectorSection>
       )}
+      <VideoClipSections key={`clips-${asset.sourceId}-${asset.id}`} asset={asset} getIdToken={getIdToken} />
       {/* The usage read needs the delete permission, the same as the delete dialog's list. */}
       {canDelete ? (
         <MediaUsageSection
@@ -509,22 +507,6 @@ export function VideoDetailsInspector({
             <dt>Original file size</dt>
             <dd>{formatVideoBytes(asset.sizeBytes)}</dd>
           </div>
-          {parent?.fileVersion && parent.inMs !== undefined && parent.outMs !== undefined ? (
-            <div>
-              <dt>Original range</dt>
-              <dd>
-                <Link
-                  to={`${mediaVideosPath(parent.sourceId)}?${new URLSearchParams({
-                    asset: parent.assetId,
-                    t: String(parent.inMs / 1000),
-                    file: parent.fileVersion,
-                  })}`}
-                >
-                  {videoTime(parent.inMs / 1000)} to {videoTime(parent.outMs / 1000)}
-                </Link>
-              </dd>
-            </div>
-          ) : null}
           {viewingCopy?.state === "ready" && viewingCopy.sizeBytes ? (
             <div>
               <dt>Web copy size</dt>
