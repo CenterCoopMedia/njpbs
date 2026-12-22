@@ -536,7 +536,7 @@ describe("cmsReplaceMediaBinary", () => {
       await log.ref.update({ at });
     };
     const changeTimes = new Set();
-    const first = { name: "studio-old.png", by: "Photo desk", from: "2026-08-01T12:00:00.000Z", restored: false };
+    const first = { name: "studio-old.png", by: "Photo desk", from: "2026-08-01T12:00:00.000Z", sizeBytes: 99, restored: false };
     expect((await listed()).body.files).toEqual([expect.objectContaining({ ...first, to: null, url: before.url, keptUntil: null, reusable: false })]);
 
     expect((await invoke(handler({ storage }).run)).statusCode).toBe(200);
@@ -545,7 +545,7 @@ describe("cmsReplaceMediaBinary", () => {
     expect(now).toMatchObject({ name: "studio-new.png", from: "2026-08-14T12:00:00.000Z", to: null, by: "Editor One", restored: false, url: expect.stringContaining(`/${NEW_HASH}.png`) });
     expect(old).toMatchObject({ ...first, to: "2026-08-14T12:00:00.000Z", url: before.url, keptUntil: "2026-09-13T12:00:00.000Z", reusable: true });
     // Object keys, hashes, accounts and addresses stay on the server.
-    expect(Object.keys(old).sort()).toEqual(["by", "from", "keptUntil", "name", "restored", "reusable", "sizeBytes", "to", "url"]);
+    expect(Object.keys(old).sort()).toEqual(["by", "from", "keptUntil", "name", "restored", "reusable", "sizeBytes", "to", "url", "usedAgain"]);
 
     const second = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
     expect((await invoke(handler({ storage, mintId: () => "second", upload: { buffer: second, mimeType: "image/png", originalName: "second.png" } }).run,
@@ -556,11 +556,11 @@ describe("cmsReplaceMediaBinary", () => {
     await setChangeTime("studio-new.png", "2026-08-16T12:00:00.000Z");
     // The new file is in use again, so its earlier use has no address of its own.
     let { files } = (await listed()).body;
-    expect(files.map(({ name, from, to, restored, url }) => [name, from, to, restored, Boolean(url)])).toEqual([
-      ["studio-new.png", "2026-08-16T12:00:00.000Z", null, true, true],
-      ["second.png", "2026-08-15T12:00:00.000Z", "2026-08-16T12:00:00.000Z", false, true],
-      ["studio-new.png", "2026-08-14T12:00:00.000Z", "2026-08-15T12:00:00.000Z", false, false],
-      ["studio-old.png", "2026-08-01T12:00:00.000Z", "2026-08-14T12:00:00.000Z", false, true]]);
+    expect(files.map(({ name, from, to, restored, usedAgain, url }) => [name, from, to, restored, usedAgain, Boolean(url)])).toEqual([
+      ["studio-new.png", "2026-08-16T12:00:00.000Z", null, true, false, true],
+      ["second.png", "2026-08-15T12:00:00.000Z", "2026-08-16T12:00:00.000Z", false, false, true],
+      ["studio-new.png", "2026-08-14T12:00:00.000Z", "2026-08-15T12:00:00.000Z", false, true, false],
+      ["studio-old.png", "2026-08-01T12:00:00.000Z", "2026-08-14T12:00:00.000Z", false, false, true]]);
 
     await db.doc(`mediaPurgeQueue/version:asset-one:${OLD_HASH}`).update({ state: "purged" });
     ({ files } = (await listed()).body);

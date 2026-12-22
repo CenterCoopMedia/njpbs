@@ -88,8 +88,9 @@ function ImageFileHistory({ asset, getIdToken, onUse, onReload, disabled }: Imag
           }))}
           icon="image"
           extra={(_, index) => {
-            const { name, url, to, keptUntil, reusable } = files[index];
+            const { name, url, to, usedAgain, keptUntil, reusable } = files[index];
             if (!to) return null;
+            if (usedAgain) return { note: "Used again later" };
             if (!url || !keptUntil) return { note: "No longer kept" };
             return {
               note: `Kept until ${day.format(new Date(keptUntil))}`,

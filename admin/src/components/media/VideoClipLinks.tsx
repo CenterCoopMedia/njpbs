@@ -8,6 +8,7 @@ import {
   type VideoClipLinks,
 } from "../../lib/source-media";
 import { formatMediaDuration } from "../../lib/media-format";
+import { videoTime } from "../../lib/video-production";
 import { Icon } from "../ui/Icon";
 import { InspectorSection } from "../ui/Inspector";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -69,7 +70,8 @@ function VideoRow({
           <Link to={to}>{link.name}</Link>
         </strong>
         {link.inMs !== undefined && link.outMs !== undefined ? (
-          <span>
+          // A clip can be shorter than a second, so the exact times stay in the tooltip.
+          <span title={`${videoTime(link.inMs / 1000)} to ${videoTime(link.outMs / 1000)}`}>
             {formatMediaDuration(link.inMs / 1000)} to {formatMediaDuration(link.outMs / 1000)}
           </span>
         ) : null}

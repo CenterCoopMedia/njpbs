@@ -1601,7 +1601,9 @@ export interface ImageFileUse {
   by: string | null;
   /** The image had shown this file before. */
   restored: boolean;
-  /** Null when the file is no longer stored. */
+  /** The image showed this file again later. That later use has the address. */
+  usedAgain: boolean;
+  /** Null when the file is no longer stored, or was used again later. */
   url: string | null;
   /** When the server deletes an earlier file. */
   keptUntil: string | null;

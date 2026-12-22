@@ -72,6 +72,7 @@ async function readImageFileHistory({ firestore, transaction, assetId, stored })
       to: index > 0 ? changes[index - 1].at : null,
       by: names.get(start ? start.actorUid : stored.createdBy) ?? null,
       restored: all.slice(index + 1).some(({ contentHash }) => contentHash === binary.contentHash),
+      usedAgain: all.slice(0, index).some(({ contentHash }) => contentHash === binary.contentHash),
       url: index === 0 ? stored.url : (file?.url ?? null),
       keptUntil: file?.keptUntil ?? null,
       // Putting a file back needs the name on its own record.

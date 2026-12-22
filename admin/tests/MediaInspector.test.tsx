@@ -298,12 +298,14 @@ it("lists the files of a replaced image and links to each stored one", async () 
   const earlierFiles = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({ error: "offline" }), { status: 400 }))
     .mockImplementation(async () => new Response(JSON.stringify({ success: true, files: [
-      { name: "council-new.jpg", sizeBytes: 4096, url: "https://media.example.org/new.jpg", by: "Editor One", restored: true,
+      { name: "council-new.jpg", sizeBytes: 4096, url: "https://media.example.org/new.jpg", by: "Editor One", restored: true, usedAgain: false,
         from: "2026-12-03T15:00:00.000Z", to: null, keptUntil: null, reusable: false },
-      { name: "council-old.jpg", sizeBytes: 2048, url: "https://media.example.org/old.jpg", by: "Photo desk", restored: false,
+      { name: "council-old.jpg", sizeBytes: 2048, url: "https://media.example.org/old.jpg", by: "Photo desk", restored: false, usedAgain: false,
         from: "2026-12-01T15:00:00.000Z", to: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z", reusable: true },
-      { name: "council-first.jpg", sizeBytes: null, url: null, by: null, restored: false,
-        from: "2026-10-01T15:00:00.000Z", to: "2026-12-01T15:00:00.000Z", keptUntil: null, reusable: false },
+      { name: "council-new.jpg", sizeBytes: 4096, url: null, by: "Photo desk", restored: false, usedAgain: true,
+        from: "2026-11-01T15:00:00.000Z", to: "2026-12-01T15:00:00.000Z", keptUntil: null, reusable: false },
+      { name: "council-first.jpg", sizeBytes: null, url: null, by: null, restored: false, usedAgain: false,
+        from: "2026-10-01T15:00:00.000Z", to: "2026-11-01T15:00:00.000Z", keptUntil: null, reusable: false },
     ] }), { status: 200, headers: { "Content-Type": "application/json" } }));
   // The details also read comments and approvals.
   const fetchFiles = vi.fn(async (url: string, init: RequestInit) =>
@@ -329,13 +331,16 @@ it("lists the files of a replaced image and links to each stored one", async () 
   expect(rows[1]).toHaveTextContent("In use Dec 1, 2026 to Dec 3, 2026");
   expect(rows[1]).toHaveTextContent("Added by Photo desk");
   expect(rows[1]).toHaveTextContent("Kept until Jan 2, 2027");
+  expect(rows[1]).toHaveTextContent("2.0 KB");
   expect(within(rows[2]!).queryByRole("link")).toBeNull();
-  expect(rows[2]).toHaveTextContent("No longer kept");
+  expect(rows[2]).toHaveTextContent("Used again later");
+  expect(within(rows[3]!).queryByRole("link")).toBeNull();
+  expect(rows[3]).toHaveTextContent("No longer kept");
   expect(earlierFiles).toHaveBeenCalledWith({ assetId: replaced.id, fileHistory: true });
 });
 
 it("puts an earlier file back into use after a question, and lists the files again", async () => {
-  const file = (name: string | null) => ({ name, sizeBytes: 2048, url: `https://media.example.org/${name}`, by: "Editor", restored: false,
+  const file = (name: string | null) => ({ name, sizeBytes: 2048, url: `https://media.example.org/${name}`, by: "Editor", restored: false, usedAgain: false,
     from: "2026-12-01T15:00:00.000Z", to: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z", reusable: true });
   let files = [file("old.jpg"), { ...file("older.jpg"), reusable: false }, file(null)];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
