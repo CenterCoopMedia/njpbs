@@ -49,6 +49,9 @@
 /post-templates*
   Cache-Control: private, no-store
 
+/spotlight-archive*
+  Cache-Control: private, no-store
+
 /publish-queue*
   Cache-Control: private, no-store
 
