@@ -66,7 +66,7 @@ function closeQuotes(text, quote, prime, open, close) {
 
 function plain(text) {
   let value = text.replaceAll("...", "…").replaceAll("``", "“").replaceAll("''", "”").replaceAll(" (tm)", " ™");
-  for (const word of COCKNEY) value = value.replaceAll(`'${word}`, `’${word.replace("'", "’")}`);
+  for (const word of COCKNEY) value = value.replaceAll(`'${word}`, `’${word.replaceAll("'", "’")}`);
   if (value.includes("'")) {
     value = closeQuotes(replaceAll(value, APOSTROPHES), "'", "′", OPEN_SINGLE, "’")
       .replaceAll(APOSTROPHE, "’")
