@@ -3,6 +3,8 @@
   width: 100%;
   max-height: min(28rem, calc(100dvh - var(--cms-space-8)));
   overflow: auto;
+  /* A focused action scrolls clear of the fixed title row. */
+  scroll-padding-top: calc(var(--cms-control-height) + 2 * var(--cms-space-2));
   border: var(--cms-border-width) solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
   background: var(--cms-surface);
@@ -26,6 +28,10 @@
 }
 
 .media-upload-tray-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--cms-surface);
   padding: var(--cms-space-2);
   border-bottom: var(--cms-border-width) solid var(--cms-line);
 }
@@ -84,7 +90,7 @@
   display: grid;
   gap: 0.25rem;
   min-width: 0;
-  flex-basis: 11rem;
+  flex-basis: 10rem;
 }
 
 .media-upload-tray-row + .media-upload-tray-row {
@@ -117,6 +123,7 @@
 }
 
 .media-upload-tray-actions {
+  gap: var(--cms-space-1);
   flex: none;
   margin-left: auto;
   flex-wrap: wrap;
