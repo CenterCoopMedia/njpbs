@@ -244,8 +244,8 @@ export function MediaCollectionsLibrary({
   }
   const [listAttempt, setListAttempt] = useState(0);
   const [listState, setListState] = useState<CollectionListState>({ status: "loading" });
-  const listStateRef = useRef(listState);
-  listStateRef.current = listState;
+  /** The next read refreshes the list on screen, so its cards stay until the answer arrives. */
+  const keepsList = useRef(false);
   const [listLoadingScope, setListLoadingScope] = useState<MediaCollectionListScope | "">("");
   const listMoreGeneration = useRef(0);
   const [listMoreError, setListMoreError] = useState("");
@@ -491,7 +491,9 @@ export function MediaCollectionsLibrary({
     if (collectionId || !pinsReady) return;
     const current = ++generation.current;
     setListLoadingScope("");
-    setListState({ status: "loading" });
+    const refreshes = keepsList.current;
+    keepsList.current = false;
+    setListState((previous) => (refreshes && previous.status === "ready" ? previous : { status: "loading" }));
     const pinnedIds = currentPinIds.current;
     void Promise.all(
       MEDIA_COLLECTION_LIST_SCOPES.map(async (scope) => {
@@ -943,23 +945,21 @@ export function MediaCollectionsLibrary({
       used = true;
       try {
         // The version check refuses a second restore, such as one from the recycle bin in another tab.
-        const result = await mutateMediaCollection(await getIdToken(), {
+        await mutateMediaCollection(await getIdToken(), {
           action: "restore",
           requestId: newRequestId(),
           collectionId: deleted.id,
           baseVersion: version,
         });
         if (!isCurrent()) return;
-        if (parentId)
-          setInside((previous) => ({
-            ...previous,
-            records: [...previous.records.filter((item) => item.id !== deleted.id), result.collection],
-          }));
-        else if (listStateRef.current.status !== "ready") setListAttempt((value) => value + 1);
-        else
-          setListState((previous) =>
-            previous.status === "ready" ? { ...previous, records: [...previous.records, result.collection] } : previous,
-          );
+        // The server decides which list holds it. A read that began before the restore must not win.
+        if (parentId) {
+          insideGeneration.current++;
+          void loadInside(parentId, undefined);
+        } else {
+          keepsList.current = true;
+          setListAttempt((value) => value + 1);
+        }
         chain.show(`${deleted.name} restored.`);
       } catch (error) {
         if (!isCurrent()) return;

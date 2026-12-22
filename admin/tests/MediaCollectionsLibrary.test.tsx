@@ -399,13 +399,60 @@ describe("MediaCollectionsLibrary", () => {
       expect(screen.getByRole("button", { name: "Open recycle bin" })).toBeVisible();
       expect(screen.queryByRole("button", { name: /^Election package/ })).toBeNull();
 
-      mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false,
-        collection: { ...withDeletion(4, "archived").collection, version: 3 } });
+      const restored = { ...withDeletion(4, "archived").collection, version: 3 };
+      mocks.mutate.mockImplementation(async () => {
+        mocks.list.mockImplementation(async (_token: string, { scope }: { scope: string }) => ({
+          success: true, collections: scope === "all_staff" ? [restored] : [], nextCursor: null, hasMore: false }));
+        return { success: true, changed: true, replayed: false, collection: restored };
+      });
       fireEvent.click(undo);
       expect(await screen.findByRole("button", { name: /^Election package/ })).toBeVisible();
       expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith("token-a",
         expect.objectContaining({ action: "restore", collectionId, baseVersion: 2 }));
       expect(screen.getAllByText("Election package restored.").length).toBeGreaterThan(0);
+    });
+
+    it("keeps an archived collection out of the active list after Undo", async () => {
+      mocks.listItems.mockResolvedValue(withDeletion(4, "archived"));
+      mocks.remove.mockResolvedValue({ success: true, changed: true, replayed: false, version: 2 });
+      mocks.list.mockResolvedValue({ success: true, collections: [], nextCursor: null, hasMore: false });
+      mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false,
+        collection: { ...withDeletion(4, "archived").collection, version: 3 } });
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "Delete collection" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete collection" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+      expect((await screen.findAllByText("Election package restored.")).length).toBeGreaterThan(0);
+      await act(async () => {});
+      expect(screen.queryByRole("button", { name: /^Election package/ })).toBeNull();
+    });
+
+    it("shows a nested collection again when its parent was still loading at Undo", async () => {
+      const parentId = "c".repeat(64);
+      const nested = { ...withDeletion(0).collection, parentId };
+      mocks.listItems.mockImplementation(async (_token: string, query: { collectionId: string }) =>
+        query.collectionId === parentId
+          ? { ...detail(), collection: { ...detail().collection, id: parentId, name: "Parent" }, path: [] }
+          : { ...detail(), collection: nested, path: [{ id: parentId, name: "Parent" }] });
+      const listPage = (collections: unknown[]) => ({ success: true, collections, nextCursor: null, hasMore: false });
+      let answerOldRead!: (page: unknown) => void;
+      let reads = 0;
+      mocks.list.mockImplementation((_token: string, query: { parentId?: string }) => {
+        if (query.parentId !== parentId) return Promise.resolve(listPage([]));
+        reads += 1;
+        return reads === 1 ? new Promise((resolve) => { answerOldRead = resolve; }) : Promise.resolve(listPage([nested]));
+      });
+      mocks.remove.mockResolvedValue({ success: true, changed: true, replayed: false, version: 2 });
+      mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false, collection: nested });
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "More collection actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Delete collection" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete collection" }));
+      await waitFor(() => expect(reads).toBe(1));
+      fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+      expect(await screen.findByRole("button", { name: /^Election package/ })).toBeVisible();
+      await act(async () => { answerOldRead(listPage([])); });
+      expect(screen.getByRole("button", { name: /^Election package/ })).toBeVisible();
     });
 
     it("points to the recycle bin when Undo cannot confirm the restore", async () => {
