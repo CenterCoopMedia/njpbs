@@ -5469,7 +5469,7 @@ export const SHOTS: Shot[] = [
     id: "reports-list",
     page: "/reports",
     title: "Reports — every status",
-    note: "One sample report for each state: the label, the four-part bar and one sentence. Check and close is the only solid label. Add ?delay=<ms> to watch the list arrive.",
+    note: "One sample report for each state: the label, the four-part bar and one sentence. A report whose work ended without a confirmed live fix has no bar. Check and close is the only solid label. Add ?delay=<ms> to watch the list arrive.",
     render: () => <ReportsGallery />,
   },
   {
