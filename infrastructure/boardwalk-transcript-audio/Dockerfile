@@ -42,9 +42,9 @@ RUN ffmpeg_sha="$(sha256sum /build/install/bin/ffmpeg | cut -d' ' -f1)" \
 
 FROM public.ecr.aws/lambda/python:3.15@sha256:cb07232b2c06ad9e488d0f14b1837fc4c86151e5d5b6f215c7c0eecfa58c4811
 
-# Repository release 2023.12.20261204 has the fixed glibc, gpgme, krb5-libs, sqlite-libs and rpm packages.
+# Repository release 2023.12.20261219 has the fixed glibc, gpgme, krb5-libs, libyaml, sqlite-libs and rpm packages.
 # The worker never runs pip. Its vendored msgpack, setuptools and urllib3 carry HIGH findings.
-RUN dnf upgrade -y --releasever=2023.12.20261204 && dnf clean all \
+RUN dnf upgrade -y --releasever=2023.12.20261219 && dnf clean all \
     && python3 -m pip uninstall --yes pip
 
 COPY --from=build /build/install/bin/ffmpeg /opt/bin/ffmpeg
