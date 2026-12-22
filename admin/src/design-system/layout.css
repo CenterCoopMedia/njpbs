@@ -62,7 +62,11 @@
   min-width: 0;
 }
 
-/* A title alone leaves room for its actions on the same line. */
+/* A title alone shares one line with its actions. */
+.layout-heading:not(:has(p)) {
+  align-items: center;
+}
+
 .layout-heading > :first-child:not(:has(p)) {
   flex-basis: auto;
 }

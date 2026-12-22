@@ -54,13 +54,11 @@
   font-weight: 400;
 }
 
+/* The folder tabs stand in the gap above the cards, so the cards start where other records do. */
 .media-collection-grid {
-  margin: 0;
+  margin: calc(-1 * var(--cms-space-2)) 0 0;
   padding: 0;
   list-style: none;
-}
-
-.media-collection-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
   gap: var(--cms-space-4);
@@ -78,6 +76,7 @@
   min-height: 9rem;
   margin-top: var(--cms-space-2);
   display: grid;
+  grid-template-columns: auto 1fr;
   align-content: start;
   gap: var(--cms-space-3);
   border: var(--border-width) solid var(--cms-line);
@@ -142,10 +141,26 @@
   outline-offset: 2px;
 }
 
+/* The badge stands beside the folder mark, so it takes no line of its own. */
+.media-collection-card > * {
+  grid-column: 1 / -1;
+}
+
+.media-collection-card > .media-collection-folder-mark {
+  grid-column: 1;
+}
+
 .media-collection-card-heading {
-  display: grid;
-  justify-items: start;
-  gap: var(--cms-space-2);
+  display: contents;
+}
+
+.media-collection-card-heading > strong {
+  grid-column: 1 / -1;
+}
+
+.media-collection-card-heading > .status-badge {
+  grid-area: 1 / 2;
+  align-self: center;
 }
 
 .media-collection-heading-actions {
@@ -169,15 +184,12 @@
 }
 
 .media-collection-access {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cms-space-1) var(--cms-space-2);
   font-size: var(--cms-font-sm);
 }
 
-.media-collection-detail-title .media-collection-access {
-  margin-top: var(--cms-space-2);
+.media-collection-access > .status-badge {
+  vertical-align: middle;
+  margin-inline-end: var(--cms-space-2);
 }
 
 .media-collection-items-heading {
