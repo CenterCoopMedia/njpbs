@@ -21,20 +21,29 @@ export function FileHistoryList({
   periods: FilePeriod[];
   icon: IconName;
   /** What staff can still do with a file, and until when. */
-  extra?: (period: FilePeriod) => { note: string; action: ReactNode } | null;
+  extra?: (period: FilePeriod, index: number) => { note: string; action?: ReactNode } | null;
 }) {
   return (
     <ol className="layout-records">
-      {periods.map((period) => {
-        const more = extra?.(period);
+      {periods.map((period, index) => {
+        const more = extra?.(period, index);
         const name = period.kind === "viewing_copy" ? "New viewing copy" : (period.name ?? "First file");
         return (
           <li key={period.key} className="layout-record">
             <span className="layout-record-mark" aria-hidden="true">
-              <Icon name={icon} />
+              {period.url && icon === "image" ? <img src={period.url} alt="" loading="lazy" /> : <Icon name={icon} />}
             </span>
             <div className="layout-record-facts">
-              <strong>{name}</strong>
+              <strong>
+                {period.url ? (
+                  <a href={period.url} target="_blank" rel="noreferrer">
+                    {name}
+                    <span className="sr-only">, opens in a new tab</span>
+                  </a>
+                ) : (
+                  name
+                )}
+              </strong>
               <span>
                 {periodTime(period)}
                 {period.sizeBytes ? ` · ${formatMediaBytes(period.sizeBytes).replace(" ", "\u00a0")}` : ""}
@@ -47,7 +56,7 @@ export function FileHistoryList({
               ) : null}
               {more ? <span>{more.note}</span> : null}
             </div>
-            {more ? <div className="layout-record-actions">{more.action}</div> : null}
+            {more?.action ? <div className="layout-record-actions">{more.action}</div> : null}
           </li>
         );
       })}

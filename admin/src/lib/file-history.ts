@@ -14,6 +14,18 @@ export interface FilePeriod {
   by: string | null;
   /** An earlier file that came back into use. */
   restored: boolean;
+  /** Where the file can be opened. */
+  url?: string | null;
+}
+
+/**
+ * The name of a replaced first file, which no entry records. A restore right after the first replacement
+ * put it back, and the server names the previous file while staff can restore it.
+ */
+function firstFileName(changes: VideoReplacementStatus["history"], previous: VideoReplacementStatus["previous"]) {
+  const [first, second] = changes.filter(({ scope }) => scope !== "viewing_copy").reverse();
+  if (second) return second.action === "rollback" ? second.originalName : null;
+  return first?.action === "replace" && previous?.scope !== "viewing_copy" ? (previous?.originalName ?? null) : null;
 }
 
 /**
@@ -22,7 +34,7 @@ export interface FilePeriod {
  * because a request alone puts nothing into use.
  */
 export function videoFilePeriods(
-  status: Pick<VideoReplacementStatus, "history" | "olderHistory" | "asset">,
+  status: Pick<VideoReplacementStatus, "history" | "olderHistory" | "asset" | "previous">,
   asset: Pick<SourceMediaAssetSummary, "createdAt" | "uploadedBy">,
 ): { periods: FilePeriod[]; older: boolean } {
   const changes = status.history.filter(({ action }) => action === "replace" || action === "rollback");
@@ -53,7 +65,7 @@ export function videoFilePeriods(
     periods.push({
       key: "first",
       kind: "file",
-      name: next ? null : status.asset.originalName,
+      name: next ? firstFileName(changes, status.previous) : status.asset.originalName,
       sizeBytes: next ? (next.previousSizeBytes ?? null) : status.asset.sizeBytes,
       from: older ? null : asset.createdAt,
       to: next?.at ?? null,

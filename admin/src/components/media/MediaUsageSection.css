@@ -6,14 +6,6 @@
   font-size: var(--cms-font-sm);
 }
 
-/* Starts at the height of one file and shows up to three before it scrolls. */
-.media-earlier-files {
-  --earlier-file-height: calc(3lh + 2 * var(--cms-space-1));
-  block-size: auto;
-  min-block-size: var(--earlier-file-height);
-  max-block-size: calc(3 * var(--earlier-file-height) + 2 * var(--cms-space-3));
-}
-
 .media-usage-list:focus-visible {
   outline: var(--cms-focus-outline);
   outline-offset: var(--cms-focus-ring-offset);
@@ -43,23 +35,4 @@
 
 .media-usage-list small {
   font-size: inherit;
-}
-
-/* The button is beside the name. The two lines of facts under it use the full width. */
-.media-earlier-files:has(li > button) {
-  --earlier-file-height: calc(var(--cms-control-compact-target) + 2lh + 2 * var(--cms-space-1));
-}
-
-.media-earlier-files li:has(> button) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--cms-space-2);
-}
-
-.media-earlier-files li > small {
-  grid-column: 1 / -1;
-}
-
-.media-earlier-files li > button {
-  grid-area: 1 / 2;
 }
