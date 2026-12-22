@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, Mock, patch
 import worker
 
 BROKER_TEMPLATE = worker.BROKER
+REAL_JOB_FITS = worker.job_fits
 
 
 
@@ -22,7 +23,7 @@ INPUT_HOST = "input.example.org"
 _broker_patch = patch.object(worker, "BROKER", "https://broker.fixture.test/")
 _host_patch = patch.object(worker, "INPUT_HOST", INPUT_HOST)
 _environment_patch = patch.dict(os.environ, {"BOARDWALK_INPUT_HOST": INPUT_HOST})
-_memory_patch = patch.object(worker, "available_gpu_memory", return_value=worker.JOB_MEMORY_BYTES)
+_memory_patch = patch.object(worker, "job_fits", return_value=True)
 
 
 def setUpModule():
@@ -304,7 +305,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
             clock[0] += seconds
             lease.check()  # The heartbeat thread checks at any time during the wait.
             checks.append(clock[0])
-        with patch.object(worker, 'available_gpu_memory', side_effect=[0, 0, 0, worker.JOB_MEMORY_BYTES]), \
+        with patch.object(worker, 'job_fits', side_effect=[False, False, False, True]), \
              patch.object(worker.time, 'monotonic', side_effect=lambda: clock[0]), \
              patch.object(lease.lost, 'wait', side_effect=pause), redirect_stdout(io.StringIO()):
             worker.wait_for_gpu_memory(lease)
@@ -320,6 +321,31 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
             with self.assertRaises(worker.JobTimedOut), lease.paused_budget():
                 self.fail('The wait started without time left')
         lease.broker.call.assert_not_called()
+
+    def test_claims_as_busy_when_other_work_fills_the_memory(self):
+        for fits, body in ((True, {}), (False, {'busy': True})):
+            broker = Mock()
+            broker.call.return_value = {'job': None}
+            with patch.object(worker, 'job_fits', return_value=fits):
+                worker.poll_jobs(broker, Mock(), once=True)
+            broker.call.assert_called_once_with('Claim', body)
+
+    def test_memory_limits_for_shared_and_separate_gpu_memory(self):
+        gib = 1024 ** 3
+        for system, gpu, shared, fits in (
+                (20 * gib, 20 * gib, True, True), (60 * gib, 19 * gib, True, False), (19 * gib, 60 * gib, True, False),
+                (10 * gib, 10 * gib, False, True), (40 * gib, 9 * gib, False, False), (9 * gib, 16 * gib, False, False)):
+            with self.subTest(system=system, gpu=gpu, shared=shared), \
+                 patch.object(worker, 'free_memory', return_value=(system, gpu, shared)):
+                self.assertEqual(REAL_JOB_FITS(), fits)
+
+    def test_reads_nvidia_memory_and_refuses_a_host_without_a_gpu(self):
+        with patch.object(worker.Path, 'glob', return_value=[]):
+            with patch.object(worker.subprocess, 'run', return_value=Mock(stdout='14565\n')):
+                self.assertEqual(worker.free_memory()[1:], (14565 * 1024 ** 2, False))
+            for failure in ({'side_effect': FileNotFoundError()}, {'return_value': Mock(stdout='')}):
+                with patch.object(worker.subprocess, 'run', **failure), self.assertRaisesRegex(ValueError, 'gpu_unavailable'):
+                    worker.free_memory()
 
     def test_child_out_of_gpu_memory_starts_again_and_other_errors_fail(self):
         for text in ('HIP out of memory. Tried to allocate 2 GiB', 'CUDA failed with error out of memory'):
