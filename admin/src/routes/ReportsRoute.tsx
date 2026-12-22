@@ -15,6 +15,7 @@ import {
   type BugReportProgress,
   type BugReportNudge,
   type BugReportRecord,
+  type BugReportStatus,
   type BugReportResolution,
   type BugReportSummary,
   type SharedBugReport,
@@ -447,7 +448,7 @@ function ResolutionView({ resolution }: { resolution: BugReportResolution }) {
   );
 }
 
-function WorkProgress({ progress }: { progress: BugReportProgress }) {
+function WorkProgress({ progress, status }: { progress: BugReportProgress; status: BugReportStatus }) {
   const outdated = ["stale", "unavailable"].includes(progress.syncState);
   return (
     <section aria-labelledby="report-progress-title">
@@ -457,6 +458,9 @@ function WorkProgress({ progress }: { progress: BugReportProgress }) {
         <strong>{progress.label}</strong>
       </p>
       <p>{progress.detail}</p>
+      {progress.active && ["resolved", "dismissed"].includes(status) ? (
+        <p>This report is closed as {REPORT_STATUS_LABELS[status].toLowerCase()}, but its linked work is open again.</p>
+      ) : null}
       {progress.phase === "live" ? (
         <p>Only the Boardwalk release is checked. If the fix is on the public site, look at the site too.</p>
       ) : null}
@@ -634,7 +638,7 @@ function ReportDetail({
         </InlineMessage>
       ) : null}
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-      {report.progress ? <WorkProgress progress={report.progress} /> : null}
+      {report.progress ? <WorkProgress progress={report.progress} status={report.status} /> : null}
       {!report.shared && onClose && !["resolved", "dismissed"].includes(report.status)
         ? (["resolve", "decline"] as const).map((action) => (
             <CloseReportForm

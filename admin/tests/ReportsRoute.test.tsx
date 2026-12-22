@@ -555,6 +555,12 @@ describe("report progress and freshness", () => {
     expect(screen.queryByText(/^Report status:/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /GitHub/ })).not.toBeInTheDocument();
   });
+  it("says that a report is closed when its linked work opens again", async () => {
+    const progress = { ...safeProgress, phase: "reopened" as const, label: "Being looked at", detail: "The linked work opened again." };
+    mocks.cmsGetBugReport.mockResolvedValue({ success: true, report: { ...report, status: "resolved", progress }, audit: [], canAdminister: true });
+    renderRoute("admin", `/reports/${ID}`);
+    expect(await screen.findByText("This report is closed as fixed, but its linked work is open again.")).toBeVisible();
+  });
   it("keeps the last report visible and marks a failed refresh as stale", async () => {
     renderRoute("editor", `/reports/${ID}`);
     expect(await screen.findByRole("heading", { name: "Update the homepage lead" })).toBeVisible();
