@@ -56,9 +56,10 @@ export function reportProgressStep({ phase, stage, pullRequests }: BugReportProg
   if (["ready_for_review", "changes_requested", "merged"].includes(phase)) return 3;
   if (phase === "live") return 4;
   const merged = pullRequests.filter((pull) => pull.merged);
-  const open = pullRequests.filter((pull) => pull.state === "open" && !pull.merged);
-  if (merged.length > 0) return open.length === 0 && merged.every((pull) => pull.live) ? 4 : 3;
-  if (open.some((pull) => !pull.draft)) return 3;
+  // A pull request that could not be read can still be open.
+  const unfinished = pullRequests.some((pull) => pull.state !== "closed" && !pull.merged);
+  if (merged.length > 0) return !unfinished && merged.every((pull) => pull.live) ? 4 : 3;
+  if (pullRequests.some((pull) => pull.state === "open" && !pull.draft)) return 3;
   return pullRequests.length > 0 ? 2 : 1;
 }
 

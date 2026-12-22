@@ -39,10 +39,10 @@ describe("report status in the list", () => {
     render(<ReportStatusSummary report={sample("resolved", 1)} />);
     expect(screen.getByRole("img", { name: "Step 1 of 4: Received" })).toBeInTheDocument();
   });
-  it("does not show live while another fix is open", () => {
+  it.each(["open", "unavailable"] as const)("does not show live while another fix is %s", (state) => {
     const report = sample("live");
     const [live] = report.progress!.pullRequests;
-    const pullRequests = [live, { ...live, number: 3, state: "open" as const, merged: false, live: false }];
+    const pullRequests = [live, { ...live, number: 3, state, merged: false, live: false }];
     render(<ReportStatusSummary report={{ ...report, progress: { ...report.progress!, phase: "blocked", pullRequests } }} />);
     expect(screen.getByRole("img", { name: "Step 3 of 4: Review" })).toBeInTheDocument();
   });
