@@ -114,6 +114,8 @@ export interface MediaUsageItem {
   collection:
     "cmsPages" | "cmsPosts" | "cmsSettings" | "cmsPostTemplates" | "cmsAuthorProfiles" | "cmsAuthorProfilesPublic";
   documentId: string;
+  /** The type of a cmsPosts record, which chooses its editor. */
+  recordType?: string;
   title: string;
   /** Compares the file at the content's last save with the library's file now. */
   fileVersion?: "current" | "earlier" | "unrecorded";

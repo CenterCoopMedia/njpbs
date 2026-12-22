@@ -4522,7 +4522,7 @@ describe("MediaRoute images grid", () => {
 
   it("links to a post in the recycle bin that still uses the image", async () => {
     mocks.usage.mockImplementation(async (_token: string, _id: string, state: string) => ({
-      items: state === "published" ? [] : [{ collection: "cmsPosts", documentId: "p1", title: "Old story", inRecycleBin: true }], page: 1, pageCount: 1,
+      items: state === "published" ? [] : [{ collection: "cmsPosts", documentId: "p1", title: "Old story", recordType: "post", inRecycleBin: true }], page: 1, pageCount: 1,
     }));
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });

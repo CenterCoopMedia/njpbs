@@ -33,12 +33,16 @@ describe("readMediaUsage", () => {
       items:
         state === "published"
           ? []
-          : [{ collection: "cmsPosts", documentId: "old", title: "Old story", inRecycleBin: true }],
+          : [
+              { collection: "cmsPosts", documentId: "old", recordType: "post", title: "Old story", inRecycleBin: true },
+              { collection: "cmsPosts", documentId: "fair", recordType: "event", title: "Fair", inRecycleBin: true },
+            ],
       page: 1,
       pageCount: 1,
     }));
     expect((await readMediaUsage("token", "photo", new AbortController().signal)).posts).toEqual([
       { title: "Old story", published: false, inRecycleBin: true, path: "/content/post/old/edit" },
+      { title: "Fair", published: false, inRecycleBin: true, path: "/content/event/fair/edit" },
     ]);
   });
 });

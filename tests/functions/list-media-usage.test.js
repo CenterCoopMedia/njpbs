@@ -409,6 +409,7 @@ describe("cmsListMediaUsage owner authorization", () => {
       "collection",
       "documentId",
       "fileVersion",
+      "recordType",
       "sourceVersion",
       "title",
     ]);
