@@ -50,6 +50,8 @@ export async function attachmentProblem({ firestore, reader, staged, receipt, so
   const { sourceStatus, parentPostId } = staged.record;
   if (sourceStatus === "publish") return null;
   if (sourceStatus !== "inherit") return "nonpublic-source";
+  // WordPress counts a file uploaded straight to its media library as published.
+  if (parentPostId === null) return null;
   if (!matches(parentPostId, POST_ID)) return "unverified-parent";
   const parentSource = { source: sourceRef.source, postId: parentPostId };
   const ref = archiveItemRef(firestore, parentSource.source, parentSource.postId);

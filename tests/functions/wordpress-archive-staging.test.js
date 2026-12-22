@@ -221,12 +221,14 @@ it("stages verified image and PDF originals by attachment identity and keeps rev
   const [document, duplicate, privateItem, missing, changed, unsupported] =
     ["70", "71", "72", "73", "74", "75"].map(postId => sourceRevision(attachment, {
       postId, sourceStatus: postId === "72" ? "private" : "inherit",
+      // WordPress counts a file with no parent as published.
+      ...(postId === "71" && { parentPostId: null }),
       ...(postId === "70" && { attachmentUrl: "https://example.org/uploads/schedule.pdf", title: "Service schedule" }),
     }));
   const publishedParent = await loadStory();
   const privateParent = sourceRevision(publishedParent, { postId: "76", sourceStatus: "private" });
   const inheritedPrivate = sourceRevision(attachment, { postId: "77", parentPostId: privateParent.postId });
-  const inheritedUnknown = sourceRevision(attachment, { postId: "78", parentPostId: null });
+  const inheritedUnknown = sourceRevision(attachment, { postId: "78", parentPostId: "79" });
   await writeArchive(file, publishedParent, privateParent, attachment, document, duplicate, privateItem, missing, changed,
     unsupported, inheritedPrivate, inheritedUnknown);
   await stageWordPressArchive({ firestore, file, apply: true });

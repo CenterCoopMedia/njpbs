@@ -122,9 +122,11 @@ node scripts/stage-wordpress-archive-media.mjs approved.json originals --project
 
 The report identifies missing originals, unsupported types, checksum or decode
 failures, private source attachments, and staging conflicts by source and
-attachment ID. An attachment that inherits its status needs a staged parent
-story from the same source whose WordPress status is published. An absent or
-unverified parent goes to review. Apply needs update permission on staged
+attachment ID. An attachment that inherits its status and has a parent
+needs that parent staged from the same source with a published WordPress
+status. A parent that is absent from staging or unverified goes to review. An
+attachment with no parent was uploaded straight to the WordPress media library,
+which WordPress counts as published. Apply needs update permission on staged
 attachments and read permission on the staging records and their creation
 receipts. It saves the verified checksum, filename,
 MIME type, byte size, image dimensions or PDF page count, and descriptive
@@ -174,7 +176,7 @@ node scripts/check-wordpress-archive-batch.mjs approved-batch.json --project "$A
 
 The command checks one read-only Firestore snapshot. Stories need published
 source status and a completed conversion. Attachments need a verified original
-and either published source status or a verified published parent. Success
+and either published source status, a verified published parent or no parent. Success
 prints one `batch-inputs-checked` row with the item counts and an input digest.
 The digest is stable across retries and manifest row reordering. If the check
 is interrupted, run the same manifest again. If an approved revision or version
