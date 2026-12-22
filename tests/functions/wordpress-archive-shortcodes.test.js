@@ -109,3 +109,14 @@ it("shows a link in place of a player that publishing refuses", () => {
   expect(JSON.stringify(blocks[0])).toContain('"text":"Podcast player (player.example.org)"');
   expect(JSON.stringify(blocks[0])).toContain('"href":"https://player.example.org/episode/7"');
 });
+
+it("keeps the text and the approved player around a frame that publishing refuses", () => {
+  const { blocks } = convert(story("1", {
+    html: '<!-- wp:html --><h3>Income by town</h3><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>' +
+      '<iframe src="https://maps.example.org/a"></iframe><p>Click a town.</p><script src="https://maps.example.org/a.js"></script><!-- /wp:html -->',
+  }));
+  expect(blocks.map(block => block.type)).toEqual(["prose", "embed", "prose"]);
+  expect(JSON.stringify(blocks[0])).toContain("Income by town");
+  expect(JSON.stringify(blocks[2])).toContain('"href":"https://maps.example.org/a"');
+  expect(JSON.stringify(blocks[2])).toContain("Click a town.");
+});
