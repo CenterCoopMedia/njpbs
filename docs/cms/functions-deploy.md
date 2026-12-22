@@ -210,7 +210,13 @@ The policy does not enforce age, current-file or publication-reference checks;
 the application transactions enforce those limits. This shared runtime identity
 can assume the cleanup role as well as the media roles.
 
-Deployment and activation require separate authorization. The cleanup role and
+`CMS_VIDEO_REPLACEMENT_ENABLED` shows **File versions** to staff, with file
+replacement, restore and new viewing copies. It does not turn on deletion. While
+cleanup is a dry run, every earlier file and viewing copy stays in storage and
+costs money, also after its 14 days for restore have ended. The first real cleanup
+then deletes all of them that are due.
+
+Deletion requires separate authorization. The cleanup role and
 replica bucket parameters default empty; cleanup defaults to dry run. An approved
 release must supply `CMS_VIDEO_REPLACEMENT_CLEANUP_ROLE_ARN` and
 `CMS_VIDEO_REPLACEMENT_REPLICA_BUCKET`, and set

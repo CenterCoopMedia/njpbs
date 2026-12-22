@@ -145,10 +145,9 @@ const cmsRequestVideoViewingCopy = cmsOnRequest(
     operation: "metadata",
     usesUploader: false,
     run: async ({ firestore, actor, source, request }) => {
-      // Each new copy leaves an old one for the cleanup to delete, so it needs the same activation as a new file.
       if (!videoReplacementRuntimeConfig().enabled) {
         throw new SourceMediaValidationError(
-          "New viewing copies are waiting for storage cleanup activation. The current video is unchanged.",
+          "New viewing copies are not turned on. The current video is unchanged.",
           503,
         );
       }

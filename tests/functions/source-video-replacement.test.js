@@ -935,7 +935,7 @@ it("leaves an existing cleanup lease and retry queue untouched through upload an
 });
 
 describe("review regressions for cleanup activation and queue fairness", () => {
-  it("dry-run rejects a replacement before touching the retained rollback or opening a multipart session", async () => {
+  it("rejects a replacement while the switch is off, before touching the retained rollback or opening a multipart session", async () => {
     await replace(); const before = (await replacementRef().get()).data(); const previous = await replacementRef().collection("versions").get();
     const starts = calls.filter(([kind]) => kind === "start").length;
     const current = (await assetRef().get()).data();
@@ -945,6 +945,36 @@ describe("review regressions for cleanup activation and queue fairness", () => {
     expect((await replacementRef().get()).data()).toEqual(before);
     expect((await previous.docs[0].ref.get()).data().state).toBe("retained");
     expect(calls.filter(([kind]) => kind === "start")).toHaveLength(starts);
+  });
+  it("accepts a replacement when the switch is on and the cleanup is a dry run", async () => {
+    const { videoReplacementRuntimeConfig } = (await import("../../functions/lib/media-source-runtime.js")).default;
+    expect(videoReplacementRuntimeConfig()).toMatchObject({ enabled: false, dryRun: true });
+    vi.stubEnv("CMS_VIDEO_REPLACEMENT_ENABLED", "true");
+    try {
+      expect(videoReplacementRuntimeConfig()).toMatchObject({ enabled: true, dryRun: true });
+      const current = (await assetRef().get()).data();
+      const response = await call("start", { sourceId: source.id, requestId: randomUUID(), originalName: "corrected.mp4", mimeType: "video/mp4",
+        sizeBytes: video.length, lastModified: 1234, replacement: { assetId, expectedVersion: current.version, confirmed: true } }, actor, true);
+      expect(response.statusCode).toBe(200);
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("replaces a video again after a dry run left its expired file in place", async () => {
+    await replace();
+    clock += 15 * 24 * 60 * 60 * 1000;
+    const tick = () => runtime.processReplacements({ firestore: db, source, now: clock, dryRun: true, log: { warn() {}, info() {} } });
+    await tick();
+    const versionIds = async () => (await replacementRef().collection("versions").get()).docs.map(({ id }) => id);
+    const [expired] = await versionIds();
+    const old = (await assetRef().get()).data();
+    const { current } = await replace();
+    expect(current.objectVersionId).not.toBe(old.objectVersionId);
+    await tick();
+    // Both earlier files are still stored, and only the last one can be restored.
+    expect(await versionIds()).toHaveLength(2);
+    expect(objects.has(old.objectKey)).toBe(true);
+    const status = await runtime.getReplacement({ firestore: db, request: { assetId, sourceId: source.id }, now: clock });
+    expect(status.previous.id).not.toBe(expired);
+    expect(status.previousCleanupPending).toBe(false);
   });
   it("ten protected due entries do not starve a later expired version", async () => {
     const current = (await assetRef().get()).data(), deleted = [];
