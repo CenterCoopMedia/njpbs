@@ -40,6 +40,7 @@ import { Icon } from "../ui/Icon";
 import type { MenuItem } from "../ui/Menu";
 import { OverflowToolbar, type OverflowToolbarItem } from "../ui/OverflowToolbar";
 import { Button } from "../ui/Primitives";
+import { SkeletonBlock } from "../ui/Skeleton";
 import { MediaDisplayPopover, type MediaDisplayConfiguration } from "./MediaDisplayPopover";
 import { MediaFilterChips, type MediaFilterChipModel, type MediaFilterEdit } from "./MediaFilterChips";
 import {
@@ -679,9 +680,7 @@ function MediaToolbarOwner({
         written = `${Math.round(height)}px`;
         host.style.setProperty("--media-chrome-height", written);
       }
-      const width = getComputedStyle(chrome).display === "contents" ? (rowBox?.width ?? 0) : box.width;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setNarrow(width > 0 && width < NARROW_TOOLBAR_REM * rem);
+      setNarrow(narrowChrome(chrome));
       const secondary = chrome.querySelector<HTMLElement>(".media-toolbar-secondary");
       const focused = document.activeElement;
       if (secondary && focused instanceof Element && secondary.contains(focused)) revealInlineFocus(secondary, focused);
@@ -991,6 +990,73 @@ function ConfiguredMediaToolbar(props: ConfiguredMediaToolbarProps) {
           return <MediaToolbarOwner {...props} />;
       }
   }
+}
+
+/** A chrome this narrow puts Filter and Sort on a line of their own, as on a phone. */
+function narrowChrome(chrome: HTMLElement): boolean {
+  // Short viewports give the chrome no box of its own, so its toolbar row is measured.
+  const measured =
+    getComputedStyle(chrome).display === "contents" ? chrome.querySelector(".ui-overflow-toolbar") : chrome;
+  const width = measured?.getBoundingClientRect().width ?? 0;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return width > 0 && width < NARROW_TOOLBAR_REM * rem;
+}
+
+/**
+ * The toolbar's loading shape, for a library that cannot mount its toolbar yet. It is laid out by the
+ * toolbar's own row, second line and styles, so the page below does not move when the toolbar comes.
+ */
+export function MediaToolbarShape() {
+  const phone = useMediaQuery("(max-width: 47.99rem)");
+  const [narrow, setNarrow] = useState(false);
+  const [chrome, setChrome] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!chrome) return;
+    const measure = () => setNarrow(narrowChrome(chrome));
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(chrome);
+    return () => observer.disconnect();
+  }, [chrome]);
+  const compact = phone || narrow;
+  const control = (width: string) => (
+    <SkeletonBlock width={width} height="var(--cms-control-standard-target)" radius="control" />
+  );
+  const filterAndSort = (
+    <>
+      {control("5rem")}
+      {control("13.75rem")}
+    </>
+  );
+  return (
+    <ControlSizingProvider size="standard">
+      <WorkspaceBrowseToolbar media>
+        <div
+          aria-hidden="true"
+          className={compact ? "media-chrome media-chrome-compact" : "media-chrome"}
+          data-skeleton=""
+          ref={setChrome}
+        >
+          <OverflowToolbar
+            className="media-library-toolbar"
+            items={[]}
+            label="Library controls"
+            leading={compact ? undefined : filterAndSort}
+            search={<span className="ui-overflow-toolbar-search">{control("100%")}</span>}
+            trailing={
+              <>
+                {control("4.5rem")}
+                {control("var(--cms-control-standard-target)")}
+                {control("4.25rem")}
+              </>
+            }
+          />
+          {compact ? <div className="media-toolbar-secondary">{filterAndSort}</div> : null}
+        </div>
+      </WorkspaceBrowseToolbar>
+    </ControlSizingProvider>
+  );
 }
 
 export function MediaToolbar(props: MediaToolbarProps | ConfiguredMediaToolbarProps) {

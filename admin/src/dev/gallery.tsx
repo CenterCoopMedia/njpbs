@@ -283,7 +283,8 @@ import { ShellLayout } from "../routes/ShellLayout";
 import { ShellProvider, type ShellData } from "../routes/ShellContext";
 import { MediaChooserSpecimen } from "./MediaChooserSpecimen";
 import type { RouteHandle } from "../routes/buildRoutes";
-import { MediaLibrarySurface } from "../routes/MediaRoute";
+import { AuthContext, type AuthContextValue } from "../context/AuthContext";
+import { MediaLibrarySurface, MediaRoute } from "../routes/MediaRoute";
 import { galleryMediaCorpusLoader } from "./media-corpus-fixture";
 import { MediaInspector } from "../components/media/MediaInspector";
 import { clearMediaSessionCache } from "../lib/media-session-cache";
@@ -2113,6 +2114,20 @@ const refuseNjDecidesBrandMutation = async () => {
 };
 
 const galleryToken = async () => "local-gallery-fixture";
+const galleryAuthUnavailable = async () => {
+  throw new Error("The gallery has no sign-in.");
+};
+const GALLERY_AUTH: AuthContextValue = {
+  state: { status: "signed-out" },
+  signIn: galleryAuthUnavailable,
+  signInWithEmail: galleryAuthUnavailable,
+  createAccount: galleryAuthUnavailable,
+  requestAccess: galleryAuthUnavailable,
+  resetPassword: galleryAuthUnavailable,
+  signOut: galleryAuthUnavailable,
+  getIdToken: galleryToken,
+};
+
 function ShellSpecimen({
   adminSettingsPanel,
   getIdToken,
@@ -2309,6 +2324,15 @@ function ShellSpecimen({
                   }}
                   getIdToken={async () => "local-gallery-fixture"}
                 />
+              ),
+              handle: { title: "Media library", description: "Browse private staff videos." } satisfies RouteHandle,
+            },
+            {
+              path: "media/*",
+              element: (
+                <AuthContext.Provider value={GALLERY_AUTH}>
+                  <MediaRoute />
+                </AuthContext.Provider>
               ),
               handle: { title: "Media library", description: "Browse private staff videos." } satisfies RouteHandle,
             },
@@ -3578,6 +3602,12 @@ export const SHOTS: Shot[] = [
     title: "Video library in the admin shell",
     note: "The real video toolbar and signed-in rail together for mobile navigation checks.",
     render: () => <ShellSpecimen initialEntry="/media/videos" />,
+  },
+  {
+    id: "shell-media-sources-loading",
+    title: "Media library while its video sources load",
+    note: "The whole media workspace in the shell. The toolbar's shape holds its row until the sources arrive, so nothing below moves. The visual spec answers the source and video lists.",
+    render: () => <ShellSpecimen initialEntry="/media/videos/video-library" />,
   },
   {
     id: "shell-plugins",

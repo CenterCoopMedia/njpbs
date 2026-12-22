@@ -21,7 +21,7 @@ import {
   type CursorPage,
 } from "../lib/use-cursor-paging";
 import { useMediaDisplay } from "../lib/use-media-display";
-import { MediaToolbar, type MediaToolbarHandle } from "../components/media/MediaToolbar";
+import { MediaToolbar, MediaToolbarShape, type MediaToolbarHandle } from "../components/media/MediaToolbar";
 import type { MediaDisplayPreferences } from "../lib/media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import { MediaLibraryResults } from "./MediaLibraryResults";
@@ -2265,6 +2265,13 @@ export function MediaRoute({
     videoActive: routedVideoHeld,
     onDiscardVideo: () => finishVideoUpload(),
   };
+  // These libraries put their toolbar in the shell's row, above this page. Its shape holds the row
+  // while the video sources or the library's page file load. A collection's own page has no toolbar
+  // before its files arrive.
+  const toolbarPending =
+    mediaRoute.kind === "videos" ||
+    mediaRoute.kind === "favorites" ||
+    (mediaRoute.kind === "collections" && mediaRoute.collectionId === null);
   const secondaryReloadBlocked = deferredGuardProps.videoActive || uploadWorkHeld;
   const workspaceContent = (
     <>
@@ -2294,6 +2301,7 @@ export function MediaRoute({
         <Suspense
           fallback={
             <>
+              {toolbarPending ? <MediaToolbarShape /> : null}
               <LoadingIndicator label="Loading media workspace" />
               <DeferredMediaTransferGuard {...deferredGuardProps} />
             </>
@@ -2349,8 +2357,11 @@ export function MediaRoute({
               routedVideoActive={routedVideoHeld}
               onDiscardVideo={() => finishVideoUpload()}
             />
-          ) : loading ? (
-            <LoadingIndicator label="Loading media sources" />
+          ) : videoPagePending ? (
+            <>
+              <MediaToolbarShape />
+              <LoadingIndicator label="Loading media sources" />
+            </>
           ) : !sourceError ? (
             <EmptyState
               title="No video sources available"

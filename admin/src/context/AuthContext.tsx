@@ -53,7 +53,7 @@ import {
 } from "../lib/session-ended";
 import { adminDestinationStorage, forgetDestination } from "../lib/route-memory";
 
-interface AuthContextValue {
+export interface AuthContextValue {
   state: AuthState;
   signIn: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
@@ -69,7 +69,8 @@ interface AuthContextValue {
   getIdToken: (forceRefresh?: boolean) => Promise<string>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+/** Exported for the design gallery, which has no sign-in. Pages read it through useAuth. */
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 function profileFromSnapshot(data: CmsUserDoc | undefined, user: User): CmsUserDoc | null {
   if (!data) return null;
