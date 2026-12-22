@@ -1,0 +1,49 @@
+.assigned-comments,
+.assigned-comments-list,
+.assigned-comment {
+  display: grid;
+  min-width: 0;
+}
+
+.assigned-comments {
+  gap: var(--cms-space-4);
+}
+
+.assigned-comments-list {
+  gap: var(--cms-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assigned-comment {
+  gap: var(--cms-space-1);
+  padding-block-end: var(--cms-space-4);
+  border-block-end: var(--cms-border-width) solid var(--cms-line);
+  overflow-wrap: anywhere;
+}
+
+.assigned-comment h3,
+.assigned-comment p,
+.assigned-comments-help {
+  margin: 0;
+}
+
+.assigned-comment h3 {
+  font-size: var(--cms-font-md);
+}
+
+.assigned-comment h3 a {
+  display: inline-block;
+  min-block-size: 24px;
+}
+
+.assigned-comment-text {
+  white-space: pre-wrap;
+}
+
+.assigned-comment-meta,
+.assigned-comments-help {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}

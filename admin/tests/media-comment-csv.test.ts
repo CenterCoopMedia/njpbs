@@ -21,7 +21,7 @@ describe("comment CSV format", () => {
     // Range end identifies the last frame's start, matching Boardwalk's visible timecode.
     expect(commentTimeLabel(first.time!)).toBe("1:00 (00:01:00;02) to 1:01 (00:01:01;02)");
     expect(csv).toContain('"00:01:00;02","60.06","00:01:01;02","61.061","José, 李","Check ""intro""\r\nThen audio.","Resolved","1","3","Earlier","No"');
-    expect(csv).toContain(`"00:01:00;02","60.06","00:01:01;02","61.061","Taylor","Confirmed","Resolved","0","1","Earlier","No","${reply.id}","${first.id}"\r\n`);
+    expect(csv).toContain(`"00:01:00;02","60.06","00:01:01;02","61.061","Taylor","Confirmed","Resolved","0","1","Earlier","No","${reply.id}","${first.id}","",""\r\n`);
     expect(csv).not.toContain("staff");
   });
 

@@ -995,13 +995,25 @@ describe("MediaRoute", () => {
     const strip = screen.getByRole("navigation", { name: "Media sources" });
     const links = within(strip).getAllByRole("link");
     expect(links.map(link => link.querySelector(".media-tab-label")?.textContent)).toEqual([
-      "Images", "Videos", "Audio", "Favorites", "Collections", "Recycle bin",
+      "Images", "Videos", "Audio", "Favorites", "Collections", "Assigned comments", "Recycle bin",
     ]);
     expect(within(strip).queryAllByRole("button")).toHaveLength(0);
     expect(links.filter(link => link.getAttribute("aria-current") === "page")).toEqual([links[0]]);
     expect(links.map(link => link.getAttribute("href"))).toEqual([
-      "/media/images", "/media/videos", "/media/voiceovers", "/media/favorites", "/media/collections", "/media/recycle-bin",
+      "/media/images", "/media/videos", "/media/voiceovers", "/media/favorites", "/media/collections", "/media/comments",
+      "/media/recycle-bin",
     ]);
+  });
+
+  it("opens the assigned comments list from its own tab", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      JSON.stringify({ success: true, assigned: [], nextCursor: null }),
+      { headers: { "Content-Type": "application/json" } },
+    )));
+    renderRoute("/media/comments");
+    expect(await screen.findByText("No comments are assigned to you")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Assigned comments" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("button", { name: /^Upload/ })).toBeNull();
   });
 
   it("keeps the image query when the current tab is activated", async () => {

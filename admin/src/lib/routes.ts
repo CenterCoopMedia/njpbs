@@ -34,6 +34,7 @@ export const ROUTE_PATHS = {
   mediaImages: "/media/images",
   mediaVideos: "/media/videos",
   mediaFavorites: "/media/favorites",
+  mediaComments: "/media/comments",
   mediaCollections: "/media/collections",
   mediaVoiceovers: "/media/voiceovers",
   mediaSubmissions: "/media/submissions",
@@ -142,6 +143,11 @@ export function mediaFavoritesPath(): string {
   return ROUTE_PATHS.mediaFavorites;
 }
 
+/** The comments assigned to the reader. */
+export function mediaCommentsPath(): string {
+  return ROUTE_PATHS.mediaComments;
+}
+
 export function mediaCollectionsPath(collectionId?: string): string {
   return collectionId === undefined
     ? ROUTE_PATHS.mediaCollections
@@ -176,6 +182,7 @@ export type MediaWorkspaceRoute =
   | { kind: "images" }
   | { kind: "videos"; sourceId: string | null }
   | { kind: "favorites" }
+  | { kind: "comments" }
   | { kind: "collections"; collectionId: string | null }
   | { kind: "voiceovers" }
   | { kind: "submissions" }
@@ -188,6 +195,7 @@ export function parseMediaWorkspacePath(pathname: string): MediaWorkspaceRoute {
   if (path === ROUTE_PATHS.mediaImages) return { kind: "images" };
   if (path === ROUTE_PATHS.mediaVideos) return { kind: "videos", sourceId: null };
   if (path === ROUTE_PATHS.mediaFavorites) return { kind: "favorites" };
+  if (path === ROUTE_PATHS.mediaComments) return { kind: "comments" };
   if (path === ROUTE_PATHS.mediaCollections) return { kind: "collections", collectionId: null };
   if (path === ROUTE_PATHS.mediaVoiceovers) return { kind: "voiceovers" };
   if (path === ROUTE_PATHS.mediaSubmissions) return { kind: "submissions" };

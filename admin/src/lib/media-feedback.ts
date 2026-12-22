@@ -77,6 +77,13 @@ export interface MediaCommentPerson {
   name: string;
 }
 
+export interface MediaCommentFile {
+  /** Null when the file was replaced before the comment was saved. */
+  name: string | null;
+  /** False when the item has a newer file. */
+  current: boolean;
+}
+
 export interface MediaComment {
   id: string;
   authorUid: string;
@@ -93,8 +100,14 @@ export interface MediaComment {
   mentionsYou?: boolean;
   resolvedAt?: string | null;
   resolvedBy?: MediaCommentPerson | null;
-  /** True when the reader may resolve or reopen this thread. Always false for a reply. */
+  /** True when the reader may resolve, reopen or assign this thread. Always false for a reply. */
   canResolve?: boolean;
+  /** The staff member who is asked to deal with this thread. */
+  assignee?: MediaCommentPerson | null;
+  assignedBy?: MediaCommentPerson | null;
+  assignedAt?: string | null;
+  /** The file the comment is about. Null when no file version was recorded with it. */
+  file?: MediaCommentFile | null;
   /** A first comment with at least one reply, including replies on pages not loaded yet. */
   hasReplies?: boolean;
 }
@@ -146,6 +159,25 @@ export function listMediaComments(
   );
 }
 
+/** An open thread assigned to the reader, with the item it belongs to. */
+export interface AssignedMediaComment {
+  ref: MediaAssetRef;
+  itemName: string;
+  itemKind: "image" | "document" | "audio" | "video";
+  comment: MediaComment;
+}
+
+/** The reader's own list, newest assignment first, across every item they can open. */
+export function listAssignedMediaComments(token: string, cursor?: string, signal?: AbortSignal) {
+  return postFunction<{ success: true; assigned: AssignedMediaComment[]; nextCursor: string | null }>(
+    "cmsListMediaComments",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, assigned: true, ...(cursor ? { cursor } : {}) },
+    {},
+    { signal, operation: "media-read" },
+  );
+}
+
 /** Complete filtered comments; the server commits the export audit before answering. */
 export async function exportMediaComments(
   token: string,
@@ -184,6 +216,16 @@ export type MediaCommentMutation =
       time?: MediaCommentTimeInput;
       parentId?: string;
       mentions?: string[];
+      /** The `approvalVersions.original` token of the file that was open. */
+      originalVersion?: string;
+    }
+  | {
+      ref: MediaAssetRef;
+      action: "assign";
+      requestId: string;
+      commentId: string;
+      baseVersion: number;
+      assignee: string | null;
     }
   | {
       ref: MediaAssetRef;

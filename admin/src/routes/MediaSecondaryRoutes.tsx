@@ -3,6 +3,7 @@ import type { MediaSourceSummary } from "../lib/source-media";
 import type { CmsUserDoc } from "../lib/principal";
 import { canUseMediaLibrary } from "../lib/access";
 import { useMediaCategories } from "../lib/use-media-categories";
+import { AssignedCommentsLibrary } from "./AssignedCommentsLibrary";
 import { MediaFavoritesLibrary } from "./MediaFavoritesLibrary";
 import { MediaCollectionsLibrary } from "./MediaCollectionsLibrary";
 import { SourceMediaLibrary } from "./SourceMediaLibrary";
@@ -14,6 +15,7 @@ interface ExitRiskProps {
 
 type MediaSecondarySurfaceProps =
   | { kind: "submissions" }
+  | { kind: "comments"; getIdToken: () => Promise<string> }
   | ({
       kind: "favorites";
       principal: Principal;
@@ -99,6 +101,7 @@ function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "so
 
 export function MediaSecondarySurface(props: MediaSecondarySurfaceProps) {
   if (props.kind === "submissions") return <UgcSubmissionsRoute />;
+  if (props.kind === "comments") return <AssignedCommentsLibrary getIdToken={props.getIdToken} />;
   if (props.kind === "favorites") return <FavoritesMediaRoute {...props} />;
   if (props.kind === "collections") return <CollectionsMediaRoute {...props} />;
   return <SourceMediaRoute {...props} />;

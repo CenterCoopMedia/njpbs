@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Assign a media comment to a colleague",
+  "body": "Choose Assign on a comment in the media library and pick a colleague. The comment then appears in their Assigned comments tab until someone marks it resolved. Each new comment also names the file it is about, and says so when a newer file has replaced it.",
+  "prs": []
+}

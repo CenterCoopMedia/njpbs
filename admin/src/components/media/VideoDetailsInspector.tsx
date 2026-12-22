@@ -150,6 +150,8 @@ export function VideoDetailsInspector({
   const ownFeedback = useMediaFeedback(
     { backend: "s3", sourceId: asset.sourceId, id: asset.id },
     sharedFeedback ? undefined : getIdToken,
+    asset.fileVersion,
+    asset.approvalVersions?.original,
   );
   const feedback = sharedFeedback ?? ownFeedback;
   const [ownContextView, setOwnContextView] = useState<VideoContextView>("details");

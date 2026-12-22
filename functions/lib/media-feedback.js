@@ -8,7 +8,7 @@ const {
   parseMediaAssetRef,
   storedMediaAssetRef,
 } = require("./media-asset-ref");
-const { sourceMediaFileVersion } = require("./source-media-contract");
+const { sourceMediaApprovalVersions, sourceMediaFileVersion } = require("./source-media-contract");
 
 const MEDIA_FEEDBACK_SCHEMA_VERSION = 1;
 const MEDIA_REVIEWS_COLLECTION = "mediaReviews";
@@ -28,7 +28,7 @@ const COMMENT_HAS_REPLIES_CODE = "media_comment_has_replies";
 // A comment can name up to ten staff members. Only their account IDs are stored.
 const MAX_COMMENT_MENTIONS = 10;
 const STAFF_UID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const COMMENT_ACTIONS = ["create", "edit", "delete", "resolve", "reopen"];
+const COMMENT_ACTIONS = ["create", "edit", "delete", "resolve", "reopen", "assign"];
 const MEDIA_APPROVAL_PURPOSES = ["editorial", "technical"];
 const MEDIA_APPROVAL_RENDITIONS = ["original", "viewingCopy"];
 
@@ -192,7 +192,52 @@ function encodeCommentCursor(ref, document) {
   ).toString("base64url");
 }
 
+const ASSIGNED_PATH_PATTERN = /^mediaComments\/[0-9a-f]{64}\/items\/[0-9a-f]{64}$/;
+
+function decodeAssignedCursor(value) {
+  try {
+    if (typeof value !== "string" || value.length > 1024) throw new Error("Invalid cursor");
+    const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+    if (
+      decoded?.v !== 1 ||
+      !Number.isSafeInteger(decoded.seconds) ||
+      decoded.seconds < 0 ||
+      decoded.seconds > MAX_TIMESTAMP_SECONDS ||
+      !Number.isSafeInteger(decoded.nanoseconds) ||
+      decoded.nanoseconds < 0 ||
+      decoded.nanoseconds > 999_999_999 ||
+      typeof decoded.path !== "string" ||
+      !ASSIGNED_PATH_PATTERN.test(decoded.path)
+    ) {
+      throw new Error("Invalid cursor fields");
+    }
+    return { seconds: decoded.seconds, nanoseconds: decoded.nanoseconds, path: decoded.path };
+  } catch {
+    throw new MediaFeedbackValidationError("Cursor is invalid");
+  }
+}
+
+function encodeAssignedCursor(document) {
+  const { seconds, nanoseconds } = document.data().assignedAt;
+  return Buffer.from(JSON.stringify({ v: 1, seconds, nanoseconds, path: document.ref.path }), "utf8").toString(
+    "base64url",
+  );
+}
+
 function parseListMediaCommentsRequest(value) {
+  // `assigned: true` asks for the reader's own list across every item, so it names no item.
+  if (plainObject(value) && value.assigned !== undefined) {
+    rejectUnknownFields(value, new Set(["schemaVersion", "assigned", "cursor"]));
+    requireSchemaVersion(value.schemaVersion);
+    if (value.assigned !== true) {
+      throw new MediaFeedbackValidationError("An assigned comments request is invalid");
+    }
+    return {
+      schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION,
+      assigned: true,
+      cursor: value.cursor === undefined ? null : decodeAssignedCursor(value.cursor),
+    };
+  }
   rejectUnknownFields(value, new Set(["schemaVersion", "ref", "cursor", "limit", "staff", "export"]));
   requireSchemaVersion(value.schemaVersion);
   const ref = parseFeedbackRef(value.ref);
@@ -267,6 +312,15 @@ function parseMentions(value) {
   return [...value];
 }
 
+// The file the person had open, as the `approvalVersions.original` token of the item.
+function parseOriginalVersion(value) {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !DOCUMENT_ID_PATTERN.test(value)) {
+    throw new MediaFeedbackValidationError("File version is invalid");
+  }
+  return value;
+}
+
 function parseMutateMediaCommentRequest(value) {
   rejectUnknownFields(
     value,
@@ -281,6 +335,8 @@ function parseMutateMediaCommentRequest(value) {
       "time",
       "parentId",
       "mentions",
+      "originalVersion",
+      "assignee",
     ]),
   );
   requireSchemaVersion(value.schemaVersion);
@@ -296,6 +352,9 @@ function parseMutateMediaCommentRequest(value) {
     action: value.action,
     requestId: value.requestId,
   };
+  if (value.action !== "assign" && value.assignee !== undefined) {
+    throw new MediaFeedbackValidationError("Only an assignment can name an assignee");
+  }
   if (value.action === "create") {
     if (value.commentId !== undefined || value.baseVersion !== undefined) {
       throw new MediaFeedbackValidationError("A new comment cannot include a comment id or base version");
@@ -314,7 +373,11 @@ function parseMutateMediaCommentRequest(value) {
       time: parseCommentTime(value.time),
       parentId,
       mentions: parseMentions(value.mentions),
+      originalVersion: parseOriginalVersion(value.originalVersion),
     };
+  }
+  if (value.originalVersion !== undefined) {
+    throw new MediaFeedbackValidationError("The file version of a comment cannot change after it is added");
   }
   if (value.time !== undefined) {
     throw new MediaFeedbackValidationError("A comment time cannot change after it is added");
@@ -333,8 +396,19 @@ function parseMutateMediaCommentRequest(value) {
       throw new MediaFeedbackValidationError(
         value.action === "delete"
           ? "A deleted comment cannot include text"
-          : "Resolving or reopening a thread cannot change its text",
+          : "Resolving, reopening or assigning a thread cannot change its text",
       );
+    }
+    if (value.action === "assign") {
+      if (value.assignee !== null && (typeof value.assignee !== "string" || !STAFF_UID_PATTERN.test(value.assignee))) {
+        throw new MediaFeedbackValidationError("Choose a staff member, or no one");
+      }
+      return {
+        ...request,
+        commentId: value.commentId,
+        baseVersion: value.baseVersion,
+        assignee: value.assignee,
+      };
     }
     return {
       ...request,
@@ -482,6 +556,38 @@ function timedCommentFields(asset, time) {
   };
 }
 
+/** The current file of an item, in the two forms a comment can be compared with. */
+function currentFile(ref, asset) {
+  return ref.backend === "r2"
+    ? { fileVersion: null, originalVersion: asset.approvalVersions?.original ?? null }
+    : {
+        fileVersion: sourceMediaFileVersion(asset.objectVersionId),
+        originalVersion: sourceMediaApprovalVersions(asset).original,
+      };
+}
+
+/**
+ * The file a new comment is about. The person states which file they had open. When it was
+ * replaced meanwhile, the comment still belongs to the earlier file, and its name is unknown.
+ */
+function commentFileFields(ref, asset, originalVersion) {
+  if (!originalVersion) return {};
+  const current = originalVersion === currentFile(ref, asset).originalVersion;
+  return { originalVersion, originalName: current ? (asset.originalName ?? null) : null };
+}
+
+function storedCommentFile(id, value) {
+  const originalVersion = value.originalVersion ?? null;
+  const originalName = value.originalName ?? null;
+  if (
+    (originalVersion !== null && (typeof originalVersion !== "string" || !DOCUMENT_ID_PATTERN.test(originalVersion))) ||
+    (originalName !== null && (typeof originalName !== "string" || originalVersion === null))
+  ) {
+    throw new Error(`Stored media comment ${id} file version is invalid`);
+  }
+  return { originalVersion, originalName };
+}
+
 function nullableInteger(value, min = 0) {
   return value === null || (Number.isSafeInteger(value) && value >= min);
 }
@@ -523,6 +629,9 @@ function storedThreadFields(id, value) {
   const resolvedAt = value.resolvedAt ?? null;
   const resolvedBy = value.resolvedBy ?? null;
   const replyCount = value.replyCount ?? 0;
+  const assigneeUid = value.assigneeUid ?? null;
+  const assignedBy = value.assignedBy ?? null;
+  const assignedAt = value.assignedAt ?? null;
   if (
     (parentId !== null && (typeof parentId !== "string" || !DOCUMENT_ID_PATTERN.test(parentId))) ||
     !Array.isArray(mentions) ||
@@ -534,12 +643,30 @@ function storedThreadFields(id, value) {
     (resolvedBy !== null && (typeof resolvedBy !== "string" || !STAFF_UID_PATTERN.test(resolvedBy))) ||
     !Number.isSafeInteger(replyCount) ||
     replyCount < 0 ||
-    // A reply has no time, no replies, and no resolve state of its own.
-    (parentId !== null && (value.startMs !== undefined || resolvedAt !== null || replyCount !== 0))
+    // A reply has no time, no replies, no resolve state and no assignee of its own.
+    (parentId !== null &&
+      (value.startMs !== undefined || resolvedAt !== null || replyCount !== 0 || assigneeUid !== null)) ||
+    (assigneeUid === null) !== (assignedBy === null) ||
+    (assigneeUid === null) !== (assignedAt === null) ||
+    (assigneeUid !== null &&
+      (typeof assigneeUid !== "string" ||
+        !STAFF_UID_PATTERN.test(assigneeUid) ||
+        typeof assignedBy !== "string" ||
+        !STAFF_UID_PATTERN.test(assignedBy) ||
+        !timestampIso(assignedAt)))
   ) {
     throw new Error(`Stored media comment ${id} thread fields are invalid`);
   }
-  return { parentId, mentions: [...mentions], resolvedAt, resolvedBy, replyCount };
+  return {
+    parentId,
+    mentions: [...mentions],
+    resolvedAt,
+    resolvedBy,
+    replyCount,
+    assigneeUid,
+    assignedBy,
+    assignedAt,
+  };
 }
 
 function storedMediaComment(id, ref, value) {
@@ -576,27 +703,28 @@ function storedMediaComment(id, ref, value) {
     updatedAt: value.updatedAt,
     createFingerprint: value.createFingerprint,
     time: storedCommentTime(id, value),
+    ...storedCommentFile(id, value),
     ...storedThreadFields(id, value),
   };
 }
 
 const FORMER_STAFF_NAME = "Former staff member";
 
-// `currentSourceVersion` is the current file version of the asset. Clients learn only whether
-// a comment was made on that version, not the storage version ID. `names` maps account IDs to
+/** The author, the uploader, a media manager and the assignee may resolve, reopen or assign a thread. */
+function mayManageThread(comment, uid, moderates) {
+  return comment.authorUid === uid || moderates || (comment.assigneeUid ?? null) === uid;
+}
+
+// `current` is the current file of the asset (see currentFile). Clients learn only whether a
+// comment was made on that file, not the storage version ID. `names` maps account IDs to
 // the names of active staff, read at request time; `moderates` says whether the reader uploaded
 // the item or manages its media. The reply count stays private.
-function commentProjection(
-  id,
-  comment,
-  actorUid,
-  currentSourceVersion = null,
-  { names = new Map(), moderates = false } = {},
-) {
+function commentProjection(id, comment, actorUid, current = null, { names = new Map(), moderates = false } = {}) {
   const { sourceVersion, ...time } = comment.time ?? {};
   const parentId = comment.parentId ?? null;
   const mentions = comment.mentions ?? [];
   const resolvedBy = comment.resolvedBy ?? null;
+  const assigneeUid = comment.assigneeUid ?? null;
   const person = (uid) => ({ uid, name: names.get(uid) ?? FORMER_STAFF_NAME });
   return {
     id,
@@ -612,11 +740,20 @@ function commentProjection(
     mentionsYou: mentions.includes(actorUid),
     resolvedAt: comment.resolvedAt ? timestampIso(comment.resolvedAt) : null,
     resolvedBy: resolvedBy === null ? null : person(resolvedBy),
-    canResolve: parentId === null && (comment.authorUid === actorUid || moderates),
+    canResolve: parentId === null && mayManageThread(comment, actorUid, moderates),
+    assignee: assigneeUid === null ? null : person(assigneeUid),
+    assignedBy: assigneeUid === null ? null : person(comment.assignedBy),
+    assignedAt: assigneeUid === null ? null : timestampIso(comment.assignedAt),
+    // Null for a comment saved before file versions were recorded.
+    file: comment.originalVersion
+      ? { name: comment.originalName, current: comment.originalVersion === current?.originalVersion }
+      : null,
     // The count stays private. A reader learns only whether any reply exists, so the client
     // does not offer Delete when replies sit on a page it has not loaded.
     hasReplies: parentId === null && (comment.replyCount ?? 0) > 0,
-    ...(comment.time ? { time: { ...time, currentVersion: sourceVersion === currentSourceVersion } } : {}),
+    ...(comment.time
+      ? { time: { ...time, currentVersion: sourceMediaFileVersion(sourceVersion) === current?.fileVersion } }
+      : {}),
   };
 }
 
@@ -641,7 +778,7 @@ function mediaCommentDocumentId(uid, requestId) {
 
 // Optional parts join the fingerprint only when present, so a plain comment keeps the same
 // fingerprint it had before replies and mentions existed.
-function commentCreateFingerprint(ref, text, time = null, parentId = null, mentions = []) {
+function commentCreateFingerprint(ref, text, time = null, parentId = null, mentions = [], originalVersion = null) {
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -650,6 +787,7 @@ function commentCreateFingerprint(ref, text, time = null, parentId = null, menti
         ...(time ? { time } : {}),
         ...(parentId ? { parentId } : {}),
         ...(mentions.length ? { mentions } : {}),
+        ...(originalVersion ? { originalVersion } : {}),
       }),
       "utf8",
     )
@@ -674,9 +812,13 @@ module.exports = {
   REQUESTS_COLLECTION,
   MediaFeedbackValidationError,
   commentCreateFingerprint,
+  commentFileFields,
   commentProjection,
+  currentFile,
   decodeCommentCursor,
+  encodeAssignedCursor,
   encodeCommentCursor,
+  mayManageThread,
   mediaCommentDocumentId,
   mediaCommentRequests,
   mediaComments,

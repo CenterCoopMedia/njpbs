@@ -1,5 +1,6 @@
 import {
   mediaCollectionsPath,
+  mediaCommentsPath,
   mediaFavoritesPath,
   mediaImagesPath,
   mediaVideosPath,
@@ -13,7 +14,7 @@ import {
 // click suppression, accessible names and scroll hints. Each tab is its own page; the strip
 // only links them.
 
-export type MediaTabIcon = "image" | "video" | "microphone" | "heart" | "folder" | "trash";
+export type MediaTabIcon = "image" | "video" | "microphone" | "heart" | "folder" | "flag" | "trash";
 
 export interface MediaTab {
   id: string;
@@ -37,12 +38,15 @@ export function mediaTabs({
   canUseImages,
   canReviewSubmissions = false,
   canUseRecycleBin = false,
+  showAssignedComments = false,
   sources,
   counts = {},
 }: {
   canUseImages: boolean;
   canReviewSubmissions?: boolean;
   canUseRecycleBin?: boolean;
+  /** The media workspace always shows this tab; dev specimens keep their own strip. */
+  showAssignedComments?: boolean;
   sources: readonly MediaTabSource[];
   counts?: Readonly<Record<string, number | undefined>>;
 }): MediaTab[] {
@@ -69,6 +73,9 @@ export function mediaTabs({
     { id: "voiceovers", label: "Audio", path: mediaVoiceoversPath(), icon: "microphone" },
     { id: "favorites", label: "Favorites", path: mediaFavoritesPath(), icon: "heart" },
     { id: "collections", label: "Collections", path: mediaCollectionsPath(), icon: "folder" },
+    ...(showAssignedComments
+      ? [{ id: "comments", label: "Assigned comments", path: mediaCommentsPath(), icon: "flag" as const }]
+      : []),
     ...(canUseRecycleBin
       ? [{ id: "recycle-bin", label: "Recycle bin", path: mediaRecycleBinPath(), icon: "trash" as const, end: true }]
       : []),

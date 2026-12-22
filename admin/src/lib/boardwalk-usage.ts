@@ -116,6 +116,7 @@ export function usageScreen(pathname: string): UsageScreen | null {
   if ((content.kind === "edit-record" || content.kind === "create-record") && content.type === "post")
     return "posts-editor";
   if (under(pathname, ROUTE_PATHS.mediaFavorites)) return "media-favorites";
+  if (pathname === ROUTE_PATHS.mediaComments) return "media-comments";
   if (under(pathname, ROUTE_PATHS.mediaCollections)) return "media-collections";
   if (under(pathname, ROUTE_PATHS.mediaSubmissions)) return "media-submissions";
   if (pathname === ROUTE_PATHS.mediaImages) return "images";

@@ -1,8 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import type { MediaAssetSummary, MediaFocalPoint } from "../../lib/functions";
 import { useHistoryLayer } from "../../lib/history-layers";
 import { mediaLabels } from "../../lib/media-labels";
 import { useMediaQuery } from "../ui/floating";
+import { LinkedCommentContext } from "../../lib/linked-comment";
 import { Sheet, type SheetSnap } from "../ui/Sheet";
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -255,7 +265,9 @@ export function ImageViewingSurface({
   const closeDetailsButton = useRef<HTMLButtonElement>(null);
   const returnToDetails = useRef(false);
   const invalidField = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null);
-  const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 780);
+  // A link to one comment opens Details at every width, because the comment is there.
+  const linkedComment = useContext(LinkedCommentContext);
+  const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 780 || linkedComment !== null);
   const [comparisonId, setComparisonId] = useState("");
   // Narrow widths (#1490): Details opens as a sheet over the photo instead of replacing it, and
   // Back or Escape closes the sheet first. The inspector stays in one tree at every width, so an
