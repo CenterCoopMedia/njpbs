@@ -39,7 +39,9 @@
 
 .story-cta-settings__list > li > .button:first-child {
   display: grid;
+  justify-content: stretch;
   gap: var(--space-1);
+  padding-block: var(--space-2);
   width: 100%;
   min-width: 0;
   white-space: normal;

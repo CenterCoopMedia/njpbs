@@ -60,7 +60,6 @@
   --media-card-pad: 10px;
   min-width: 0;
   gap: var(--cms-space-6);
-  padding: var(--cms-space-8);
   container: media-library / inline-size;
 }
 
@@ -165,14 +164,6 @@
 /* The pager and receipts share the grid's measured clearance from the floating dock. */
 .media-results:has(> .media-selection-dock) > :not(.media-selection-dock) :where(button, input, a, [tabindex]) {
   scroll-margin-bottom: calc(var(--media-selection-bar-height, 4rem) + var(--cms-space-4));
-}
-
-.content-area-studio:has(> .media-library) {
-  padding: var(--cms-space-8);
-}
-
-.content-area-studio > .media-library {
-  padding: 0;
 }
 
 /* Results, then the details inspector beside them. */
@@ -476,11 +467,6 @@
   min-width: 0;
   display: grid;
   gap: var(--cms-space-5);
-  padding: var(--cms-space-8);
-}
-
-.media-workspace > .favorite-media-library {
-  padding: 0;
 }
 
 .favorite-media-video-preview {
@@ -567,16 +553,6 @@
 }
 
 @media (max-width: 720px) {
-  .media-library,
-  .favorite-media-library,
-  .content-area-studio:has(> .media-library) {
-    padding: var(--cms-space-4);
-  }
-
-  .content-area-studio > .media-library {
-    padding: 0;
-  }
-
   .media-library .media-library-layout,
   .media-library .media-library-layout:has(> .ui-inspector:not([hidden])) {
     grid-template-columns: minmax(0, 1fr);

@@ -469,6 +469,15 @@
 .data-table.browse-table > tbody > .content-index-row > td {
   vertical-align: top;
 }
+/* A wide screen has room for the workflow status, the public status and the version on one line. */
+@media (min-width: 1536px) {
+  .browse-table .content-index-row .published-version-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cms-space-1) var(--cms-space-2);
+  }
+}
 
 .content-index-identity {
   --content-row-thumbnail-offset: 70px;

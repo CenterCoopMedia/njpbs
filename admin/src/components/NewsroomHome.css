@@ -6,10 +6,9 @@
 .newsroom-work-heading {
   display: flex;
   min-width: 0;
-  align-items: end;
+  align-items: start;
   justify-content: space-between;
   gap: min(var(--cms-space-4), 16px);
-  padding-block: var(--cms-space-2);
 }
 
 .newsroom-work-heading-copy {
@@ -203,6 +202,7 @@
 }
 
 .recent-work-list {
+  container-type: inline-size;
   display: grid;
   margin: 0;
   padding: 0;
@@ -276,6 +276,26 @@
   font-size: var(--cms-font-xs);
   line-height: var(--cms-line-copy);
   overflow-wrap: anywhere;
+}
+
+/* The workflow and public status share the date line, so a row is as tall as its picture. */
+@container (min-width: 600px) {
+  .recent-work-list li {
+    grid-template-columns: min(var(--cms-thumb-size), 52px) fit-content(24rem) minmax(0, 1fr);
+    gap: var(--cms-space-1) min(var(--cms-space-4), 16px);
+  }
+  .recent-work-list .content-row-thumbnail {
+    grid-row: span 2;
+  }
+  .recent-work-main {
+    display: contents;
+  }
+  .recent-work-main > :first-child {
+    grid-column: 2 / -1;
+  }
+  .recent-work-list .recent-work-states {
+    grid-column: 3;
+  }
 }
 
 .recent-work-skeleton-title {

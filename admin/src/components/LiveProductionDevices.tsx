@@ -151,7 +151,7 @@ export function LiveProductionDevices({ send }: { send: DeviceTransport }) {
       {notice && <InlineMessage tone="success">{notice}</InlineMessage>}
       <form
         ref={enrollmentForm}
-        className="admin-settings-form"
+        className="layout-form"
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
@@ -223,62 +223,59 @@ export function LiveProductionDevices({ send }: { send: DeviceTransport }) {
       )}
       {!loaded && !error && <p role="status">Loading devices…</p>}
       {loaded && !devices.length && <p>No studio devices are enrolled.</p>}
-      <ul className="media-category-list" aria-label="Studio devices">
+      <ul className="layout-records" aria-label="Studio devices">
         {devices.map((device) => {
           const status = deviceStatus(device);
           return (
-            <li key={device.id}>
-              <div className="media-category-summary">
-                <div>
-                  <div className="media-category-title">
-                    <strong>{device.name}</strong>
-                    <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-                  </div>
-                  <p className="muted">
-                    Device ID: <code>{device.id}</code>
-                    {device.sessionId && (
-                      <>
-                        {" "}
-                        · Session: <code>{device.sessionId}</code>
-                      </>
-                    )}
+            <li key={device.id} className="layout-record">
+              <div className="layout-record-facts">
+                <div className="media-category-title">
+                  <strong>{device.name}</strong>
+                  <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                </div>
+                <p className="muted">
+                  Device ID: <code>{device.id}</code>
+                </p>
+                {device.sessionId && (
+                  <p>
+                    Session: <code>{device.sessionId}</code>
                   </p>
-                  {(device.state === "expired" || device.state === "failed") && (
-                    <p>Revoke this device, then create a new pairing code to pair again.</p>
-                  )}
-                </div>
-                <div className="media-category-actions">
-                  {device.state !== "revoked" && (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      aria-label={`Revoke ${device.name}`}
-                      onClick={(event) => {
-                        revokeTrigger.current = event.currentTarget;
-                        setPairing(null);
-                        setDeleting(null);
-                        setRevoke(device);
-                      }}
-                    >
-                      Revoke
-                    </Button>
-                  )}
-                  {["revoked", "failed"].includes(device.state) && (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      aria-label={`Delete ${device.name}`}
-                      onClick={(event) => {
-                        revokeTrigger.current = event.currentTarget;
-                        setPairing(null);
-                        setRevoke(null);
-                        setDeleting(device);
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  )}
-                </div>
+                )}
+                {(device.state === "expired" || device.state === "failed") && (
+                  <p>Revoke this device, then create a new pairing code to pair again.</p>
+                )}
+              </div>
+              <div className="layout-record-actions">
+                {device.state !== "revoked" && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    aria-label={`Revoke ${device.name}`}
+                    onClick={(event) => {
+                      revokeTrigger.current = event.currentTarget;
+                      setPairing(null);
+                      setDeleting(null);
+                      setRevoke(device);
+                    }}
+                  >
+                    Revoke
+                  </Button>
+                )}
+                {["revoked", "failed"].includes(device.state) && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    aria-label={`Delete ${device.name}`}
+                    onClick={(event) => {
+                      revokeTrigger.current = event.currentTarget;
+                      setPairing(null);
+                      setRevoke(null);
+                      setDeleting(device);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                )}
               </div>
             </li>
           );

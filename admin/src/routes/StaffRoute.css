@@ -4,11 +4,6 @@
   gap: var(--cms-space-8);
 }
 
-.staff-access-route {
-  width: min(100%, var(--cms-page-width));
-  margin-inline: auto;
-}
-
 .staff-access-overview {
   display: grid;
   grid-template-columns: minmax(18rem, 0.75fr) minmax(32rem, 1.25fr);

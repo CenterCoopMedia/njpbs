@@ -1,6 +1,9 @@
 .settings-workspace {
+  --cms-editor-content-padding: var(--box-padding);
+  --cms-editor-gap: var(--group-gap);
   display: grid;
-  grid-template-columns: var(--cms-pane-outline-width) minmax(0, 1fr);
+  /* 8px less than other outlines, so the preview keeps its 19rem at 1280px beside 32rem of fields. */
+  grid-template-columns: calc(var(--cms-pane-outline-width) - 8px) minmax(0, 1fr);
   min-width: 0;
   border: 1px solid var(--cms-section-border);
   background: var(--cms-surface-workspace);
@@ -10,6 +13,9 @@
   min-width: 0;
   background: var(--cms-surface-outline);
   border-right: 1px solid var(--cms-section-border);
+}
+.settings-outline > .editor-frame-header {
+  padding: var(--cms-space-3) var(--cms-editor-content-padding);
 }
 .settings-search {
   display: block;
@@ -89,8 +95,15 @@
   box-shadow: none;
   gap: var(--cms-editor-gap);
 }
+/* A public panel has its padding inside its own sections. */
+.settings-workspace .admin-settings-panel:not(.settings-public-panel) {
+  padding: var(--cms-editor-content-padding);
+}
 .settings-workspace .panel-heading {
   padding: var(--cms-editor-content-padding) 0;
+}
+.settings-workspace .panel-heading > .button {
+  flex: none;
 }
 .settings-workspace .panel-heading h2 {
   margin: 0;
@@ -464,9 +477,7 @@
   overflow: hidden;
 }
 .content-area:has(.settings-workspace) {
-  max-width: none;
-  margin: 0;
-  padding: var(--cms-editor-content-padding);
+  padding-bottom: var(--page-margin);
   min-height: 0;
   overflow: hidden;
 }

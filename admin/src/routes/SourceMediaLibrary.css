@@ -1,12 +1,7 @@
-/* The shell's content area already applies the page gutter; a second padding here put about
-   70px of empty space above the tab strip. */
 .media-workspace {
   display: grid;
   gap: var(--cms-space-6);
   min-width: 0;
-}
-.media-workspace > .media-library {
-  padding: 0;
 }
 .source-media-library {
   display: grid;
