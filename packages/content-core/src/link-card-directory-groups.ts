@@ -55,6 +55,9 @@ export function groupLinkCardsByConsecutiveYear(
   return result;
 }
 
+/** A reader sees a shorter list whole, so a search box above it has no use. */
+const SEARCH_MIN_CARDS = 6;
+
 /** Render the same directory HTML for static Astro pages and runtime Contact. */
 export function renderLinkCardDirectory(groups: readonly RenderedContentGroup[]): string {
   const cards = groups.map((group, initialIndex) => {
@@ -78,7 +81,10 @@ export function renderLinkCardDirectory(groups: readonly RenderedContentGroup[])
   const sortControl = sortable
     ? `<label class="coverage-list__sort"><span>Sort ${noun}</span><select data-coverage-sort><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>`
     : "";
-  const controls = `<div class="coverage-list__controls" data-coverage-controls hidden><label class="coverage-list__search"><span>Search ${noun}</span><input type="search" autocomplete="off" placeholder="Search ${noun}" data-coverage-search-input></label>${sortControl}<p class="coverage-list__status" data-coverage-status role="status" aria-live="polite" aria-atomic="true">${cards.length} ${noun}</p></div>`;
+  const controls =
+    cards.length < SEARCH_MIN_CARDS
+      ? ""
+      : `<div class="coverage-list__controls" data-coverage-controls hidden><label class="coverage-list__search"><span>Search ${noun}</span><input type="search" autocomplete="off" placeholder="Search ${noun}" data-coverage-search-input></label>${sortControl}<p class="coverage-list__status" data-coverage-status role="status" aria-live="polite" aria-atomic="true">${cards.length} ${noun}</p></div>`;
   const renderedGroups = yearGroups
     .map(({ year, cards: yearCards }) => {
       const escapedYear = escapeHtml(year);
@@ -92,6 +98,8 @@ export function renderLinkCardDirectory(groups: readonly RenderedContentGroup[])
       return `<section class="coverage-list__group" data-coverage-group data-coverage-year="${escapedYear}">${heading}<ul class="coverage-list__grid" role="list">${entries}</ul></section>`;
     })
     .join("");
-  const empty = `<div class="coverage-list__empty" data-coverage-empty hidden><strong>No matching ${noun}</strong><p>Try a different search.</p></div>`;
+  const empty =
+    controls &&
+    `<div class="coverage-list__empty" data-coverage-empty hidden><strong>No matching ${noun}</strong><p>Try a different search.</p></div>`;
   return `<section class="link-card-directory coverage-list${sortable ? "" : " link-card-directory--search-only"}" data-coverage-list data-coverage-noun="${noun}">${controls}<div class="coverage-list__groups" data-coverage-groups>${renderedGroups}</div>${empty}</section>`;
 }

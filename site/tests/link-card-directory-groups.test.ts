@@ -72,7 +72,7 @@ describe("link card directory grouping", () => {
   });
 
   it("offers date sorting only when dates can change the order", () => {
-    const cards = [group("first", "link_card"), group("second", "link_card")];
+    const cards = ["first", "second", "third", "fourth", "fifth", "sixth"].map((id) => group(id, "link_card"));
     expect(renderLinkCardDirectory(cards)).not.toContain("data-coverage-sort");
 
     (cards[0].block as Extract<PageBlock, { type: "link_card" }>).data.date = "2026-09-17";
@@ -83,5 +83,6 @@ describe("link card directory grouping", () => {
 
     (cards[1].block as Extract<PageBlock, { type: "link_card" }>).data.date = "2025-09-23";
     expect(renderLinkCardDirectory(cards)).toContain("data-coverage-sort");
+    expect(renderLinkCardDirectory(cards.slice(0, 5))).not.toContain("data-coverage-controls");
   });
 });
