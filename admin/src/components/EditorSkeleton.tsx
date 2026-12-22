@@ -174,11 +174,14 @@ export function ContentLibraryToolbarShape({
   );
 }
 
-/** The library's create control: its menu button, or New post with its starting-point menu. */
+/**
+ * The library's create control: its menu button, or New post with its starting-point menu.
+ * It must be a direct child of the heading's actions, whose phone rule stacks them.
+ */
 function CreateControlShape({ postOnly }: { postOnly: boolean }) {
   return (
-    <div className={postOnly ? "post-start-choice" : "content-library-create"}>
-      <SkeletonBlock width={postOnly ? 107 : 102} height={BUTTON_HEIGHT} radius="control" />
+    <div className={postOnly ? "post-start-choice" : "content-library-create"} aria-hidden="true" data-skeleton="">
+      <SkeletonBlock style={{ minWidth: postOnly ? 107 : 102 }} height={BUTTON_HEIGHT} radius="control" />
       {postOnly ? <SkeletonBlock width={42} height={BUTTON_HEIGHT} radius="control" /> : null}
     </div>
   );
@@ -188,9 +191,7 @@ function CreateControlShape({ postOnly }: { postOnly: boolean }) {
 export function ContentLibraryCreateShape({ postOnly }: { postOnly: boolean }) {
   return (
     <WorkspaceActions>
-      <div aria-hidden="true" data-skeleton="">
-        <CreateControlShape postOnly={postOnly} />
-      </div>
+      <CreateControlShape postOnly={postOnly} />
     </WorkspaceActions>
   );
 }
@@ -220,12 +221,7 @@ export function ContentLibraryBodyShapes({
         >
           {/* The eight fixed views; saved views vary, so none is reserved. */}
           {[86, 176, 160, 90, 130, 135, 140, 135].map((width, index) => (
-            <SkeletonBlock
-              key={index}
-              style={{ minWidth: width }}
-              height="var(--cms-control-height)"
-              radius="control"
-            />
+            <SkeletonBlock key={index} style={{ minWidth: width }} height={BUTTON_HEIGHT} radius="control" />
           ))}
         </div>
       </div>

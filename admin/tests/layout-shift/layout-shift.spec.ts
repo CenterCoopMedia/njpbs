@@ -34,6 +34,9 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "guide-unsaved-changes": { role: "button", name: "Save and leave" },
   "lead-media-picker": { role: "radio", name: "Videos" },
   "lead-media-picker-videos": { role: "radio", name: "Images" },
+  // A quick view loads another set of rows; the heading's buttons come first on the page.
+  "loading-content-library": { role: "button", name: /^Assigned to me/ },
+  "loading-posts": { role: "button", name: /^Assigned to me/ },
   "media-collections": { role: "button", name: "New collection" },
   "media-collections-list": { role: "button", name: "Filter, 2 applied" },
   "media-collections-filter": { role: "button", name: "Status" },

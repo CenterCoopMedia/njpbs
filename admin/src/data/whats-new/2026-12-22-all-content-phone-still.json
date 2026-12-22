@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "All content no longer jumps down on a phone",
+  "body": "On a phone, the All content list moved down a little when its rows arrived. The Datasets and New content buttons now keep their places while the list loads.",
+  "prs": []
+}
