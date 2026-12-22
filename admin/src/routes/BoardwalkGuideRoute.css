@@ -198,10 +198,6 @@
   color: var(--guide-ink);
 }
 
-.admin-guide-prose {
-  max-width: 52rem;
-}
-
 .admin-guide-article > header {
   padding-bottom: var(--space-4);
   border-bottom: 2px solid var(--guide-heading);
@@ -218,7 +214,6 @@
 }
 
 .admin-guide-article > header p {
-  max-width: 52rem;
   margin: var(--space-3) 0 0;
   color: var(--guide-muted);
   font-size: clamp(1.05rem, 2vw, 1.2rem);
@@ -399,8 +394,12 @@
 }
 
 .admin-guide-prose img[aria-busy="true"] {
-  min-height: 12rem;
   background: var(--guide-soft);
+}
+
+/* An image with a stated size already holds its space. */
+.admin-guide-prose img[aria-busy="true"]:not([width][height]) {
+  min-height: 12rem;
 }
 
 .admin-guide-prose figcaption {
@@ -423,7 +422,6 @@
 }
 
 .admin-guide-index > section {
-  max-width: 52rem;
   margin-top: var(--space-5);
 }
 

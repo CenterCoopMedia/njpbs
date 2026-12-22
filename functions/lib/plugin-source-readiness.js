@@ -112,7 +112,8 @@ async function checkLockfile(input) {
   return Number.isSafeInteger(version) && version > 0 ? null : report(path, repair);
 }
 
-async function checkSample(input, manifest, dataset, schema) {
+/** One dataset's example feed at the commit, or a report of what to repair. */
+async function readSample(input, manifest, dataset, schema) {
   const path = `samples/${dataset.key}.json`;
   const file = await readFile(input, path, { limit: MAX_DATASET_BYTES, raw: true });
   if (file.missing)
@@ -133,7 +134,7 @@ async function checkSample(input, manifest, dataset, schema) {
       return report(path, `Fix data${error.instancePath}: ${error.message}.`);
     }
   }
-  return null;
+  return { feed };
 }
 
 async function readPluginSource(input, { checkBuildFiles = false } = {}) {
@@ -169,12 +170,12 @@ async function readPluginSource(input, { checkBuildFiles = false } = {}) {
         await Promise.all([
           checkPackage(input),
           checkLockfile(input),
-          ...datasets.map((dataset) => checkSample(input, manifest, dataset, schemas[dataset.key])),
+          ...datasets.map((dataset) => readSample(input, manifest, dataset, schemas[dataset.key])),
         ])
-      ).filter(Boolean)
+      ).filter((result) => result && !result.feed)
     : [];
 
   return { source: sourceProblems.length ? null : { manifest, schemas, icon }, sourceProblems, buildProblems };
 }
 
-module.exports = { readPluginSource };
+module.exports = { readPluginSource, readSample };

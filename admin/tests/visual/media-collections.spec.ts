@@ -143,6 +143,25 @@ for (const width of [1280, 390]) {
     await expectNoPageOverflow(page);
   });
 
+  test(`Keyboard sorts a collection and the next visit keeps the order at ${width}px`, async ({ page }) => {
+    await openCollectionSpecimen(page, "media-collections-detail", width);
+    const names = page.getByRole("grid", { name: "Collection media" }).getByRole("button", { name: /, (image|video|PDF)/ });
+    await expect(names.first()).toHaveAccessibleName(/^Statehouse newsroom still/);
+    const sort = page.getByRole("toolbar", { name: "Library controls" }).getByRole("button", { name: /^Sort/ });
+    await sort.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("radio", { name: "Date added" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("radio", { name: "Name" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "A–Z" })).toBeChecked();
+    await expect(names.first()).toHaveAccessibleName(/^Archive interview excerpt/);
+    await page.keyboard.press("Escape");
+    await expect(sort).toBeFocused();
+    await page.reload();
+    await expect(names.first()).toHaveAccessibleName(/^Archive interview excerpt/);
+  });
+
   test(`Collections detail keeps mixed controls and viewer bodies at ${width}px`, async ({ page }) => {
     await openCollectionSpecimen(page, "media-collections-detail", width);
     const grid = page.getByRole("grid", { name: "Collection media" });

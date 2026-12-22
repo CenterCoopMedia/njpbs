@@ -47,6 +47,9 @@ fieldset.dataset-fields {
   gap: var(--space-4);
   margin-bottom: var(--space-4);
 }
+.inline-message + .dataset-editor-heading {
+  margin-top: var(--space-4);
+}
 .dataset-owner-status {
   display: flex;
   gap: var(--space-3);
@@ -114,4 +117,8 @@ fieldset.dataset-fields {
   margin-top: var(--space-6);
   padding-top: var(--space-4);
   border-top: var(--border-width) solid var(--color-border);
+}
+
+.dataset-archive-action > section {
+  margin-top: var(--space-3);
 }

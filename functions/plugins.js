@@ -9,6 +9,7 @@ const { requirePrincipal } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { fingerprint } = require("./lib/dataset-release-approval");
+const { DATASET_COLLECTION } = require("./lib/datasets");
 const {
   GITHUB_LINK_HINT,
   PluginError: ContractError,
@@ -43,7 +44,7 @@ const {
   mutatePluginConnection,
 } = require("./lib/plugin-connections");
 const { pluginIconPath } = require("./lib/plugin-icon");
-const { readPluginSource } = require("./lib/plugin-source-readiness");
+const { readPluginSource, readSample } = require("./lib/plugin-source-readiness");
 const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } = require("./lib/plugin-releases");
 const {
   intakeDispatchAvailable,
@@ -88,6 +89,7 @@ const REQUEST_FIELDS = Object.freeze({
   enable: ["pluginId", "baseVersion"],
   disable: ["pluginId", "baseVersion"],
   remove: ["pluginId", "baseVersion"],
+  datasetSample: ["pluginId", "datasetKey"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
   approve: ["pluginId", "datasetKey", "pendingDigest", "baseVersion"],
   pause: ["pluginId", "datasetKey", "baseVersion"],
@@ -419,7 +421,32 @@ async function remove({ firestore, actor, request, now }) {
 
 // A plugin, its active version and its connections. Only the active version: the staff read of held
 // and failed versions belongs to the plugin page's later slice (docs/cms/plugins.md, item 7).
-async function readStatus({ firestore, transaction, plugin, version }) {
+/** The numbers a publisher compares before approval: the waiting feed's, and the ones the dataset shows now. */
+async function approvalFigures({ firestore, transaction, connection }) {
+  const waiting = connection.pendingData?.release;
+  if (!Array.isArray(waiting?.points)) return {};
+  const figures = ({ label, unit, value, period, points, source, releasedOn }) => ({
+    label,
+    unit,
+    value,
+    period,
+    points,
+    source,
+    releasedOn,
+  });
+  const datasetRef = firestore.doc(`${DATASET_COLLECTION}/${connection.config.datasetId}`);
+  const releaseId = (await transaction.get(datasetRef)).data()?.approvedReleaseId;
+  let current = null;
+  if (releaseId) {
+    const releaseRef = datasetRef.collection("releases").doc(releaseId);
+    const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
+    if (revision)
+      current = (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data()?.release;
+  }
+  return { pendingRelease: figures(waiting), currentRelease: current ? figures(current) : null };
+}
+
+async function readStatus({ firestore, transaction, plugin, version, withFigures = false }) {
   const connections = await transaction.get(
     firestore.collection(PLUGIN_CONNECTIONS).where("pluginId", "==", plugin.id).limit(50),
   );
@@ -433,36 +460,87 @@ async function readStatus({ firestore, transaction, plugin, version }) {
       iconDigest: version.iconDigest ?? null,
       schemaDigests: Object.fromEntries(Object.entries(version.schemas).map(([key, item]) => [key, item.digest])),
     },
-    connections: connections.docs.map((row) => view(row.data())),
+    connections: await Promise.all(
+      connections.docs.map(async (row) => ({
+        ...view(row.data()),
+        ...(withFigures ? await approvalFigures({ firestore, transaction, connection: row.data() }) : {}),
+      })),
+    ),
   };
+}
+
+/**
+ * The active version's own example of one dataset, for staff to check and save as a new Boardwalk
+ * dataset. It comes from the pinned commit and meets the pinned schema, so the dataset can connect.
+ */
+async function datasetSample({ firestore, actor, request, fetchImpl }) {
+  const { plugin, version } = await firestore.runTransaction(async (transaction) => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
+    return readInstall({ firestore, transaction, pluginId: request.pluginId });
+  });
+  if (!plugin) fail("This plugin is not installed.", 404);
+  const dataset = version.manifest.datasets.find((item) => item.key === request.datasetKey);
+  if (dataset?.kind !== "dataset-release") fail("This plugin has no example for this dataset.", 404);
+  const sample = await readSample(
+    { repository: plugin.repository, commit: version.commit, fetchImpl },
+    version.manifest,
+    dataset,
+    version.schemas[dataset.key],
+  );
+  if (!sample.feed)
+    fail(
+      `The plugin's example could not be used. ${sample.path}: ${sample.repair} You can create the dataset by hand.`,
+      409,
+    );
+  return { sample: { title: dataset.title, release: sample.feed.data } };
 }
 
 const PLUGIN_ACTIVITY_LIMIT = 6;
 const PLUGIN_ACTIVITY_PAGE = 20;
+// Each shown action and its sentence. `name` is the plugin version's own number, such as "version 1.2.0".
 const PLUGIN_ACTIVITY = Object.freeze({
-  "plugin.install": "Installed",
-  "plugin.enable": "Turned on",
-  "plugin.disable": "Turned off",
-  "plugin.remove": "Removed",
-  "plugin.connection.approve": "First feed approved",
-  "plugin.data.publish": "Feed published",
+  "plugin.install": () => "Installed",
+  "plugin.enable": () => "Turned on",
+  "plugin.disable": () => "Turned off",
+  "plugin.remove": () => "Removed",
+  "plugin.connection.approve": () => "First feed approved",
+  "plugin.data.publish": () => "Feed published",
+  "plugin.version.activate": (name) => `Updated to ${name}`,
+  "plugin.version.rollback": (name) => `Returned to ${name}`,
+  "plugin.version.review": (name, verdict) =>
+    verdict === "pass" ? `Code review passed for ${name}` : `Code review found a problem in ${name}`,
 });
+const ACTIVITY_FIELDS = ["action", "at", "target", "after.activeVersionId", "after.verdict"];
 
 async function readPluginActivity({ firestore, transaction, status }) {
   const { plugin, connections } = status;
   const audit = firestore.collection(AUDIT_COLLECTIONS.adminLogs);
+  // Reviews are logged on the version they read. A rebuild clears the version's own review, so this follows the
+  // log of every version from this repository. An id can be installed again from another repository.
+  const versions = await transaction.get(
+    firestore.collection(PLUGIN_VERSIONS).where("pluginId", "==", plugin.id).select("repositoryId"),
+  );
+  const ownVersions = versions.docs.filter((row) => row.data().repositoryId === plugin.repositoryId);
   const targets = [
     `${PLUGINS}/${plugin.id}`,
+    ...ownVersions.map((row) => row.ref.path),
     ...connections.map((row) => connectionRef(firestore, plugin.id, row.datasetKey).path),
   ];
   const shown = (docs) =>
     docs.flatMap((doc) => {
-      const { action, at } = doc.data();
-      return Object.hasOwn(PLUGIN_ACTIVITY, action) && typeof at === "string"
-        ? [{ id: doc.id, label: PLUGIN_ACTIVITY[action], at }]
-        : [];
+      const { action, at, target, after } = doc.data();
+      if (!Object.hasOwn(PLUGIN_ACTIVITY, action) || typeof at !== "string") return [];
+      // Updates before the current install belong to the install that was removed.
+      if (action.startsWith("plugin.version.") && at < plugin.installedAt) return [];
+      const versionPath =
+        action === "plugin.version.review"
+          ? target
+          : action.startsWith("plugin.version.")
+            ? `${PLUGIN_VERSIONS}/${after.activeVersionId}`
+            : null;
+      return [{ id: doc.id, action, at, versionPath, verdict: after?.verdict }];
     });
-  // The targets also log actions this list does not show (version changes, connect, pause). Each
+  // The targets also log actions this list does not show (builds, connect, pause). Each
   // target query reads on past them until it has a full list of shown rows or no rows are left.
   async function newestShown(query) {
     const rows = [];
@@ -480,7 +558,7 @@ async function readPluginActivity({ firestore, transaction, status }) {
         audit
           .where("target", "in", targets.slice(start, start + 30))
           .orderBy("at", "desc")
-          .select("action", "at"),
+          .select(...ACTIVITY_FIELDS),
       ),
     );
   }
@@ -492,14 +570,22 @@ async function readPluginActivity({ firestore, transaction, status }) {
           .where("action", "==", "plugin.data.publish")
           .orderBy("timestamp")
           .limitToLast(PLUGIN_ACTIVITY_LIMIT)
-          .select("action", "at"),
+          .select(...ACTIVITY_FIELDS),
       )
       .then((page) => shown(page.docs)),
   );
-  return (await Promise.all(reads))
+  // A passed review can turn its version on in the same moment. The update is the later step, so it comes first.
+  const updated = (row) => Number(row.action === "plugin.version.activate");
+  const rows = (await Promise.all(reads))
     .flat()
-    .sort((a, b) => b.at.localeCompare(a.at))
+    .sort((a, b) => b.at.localeCompare(a.at) || updated(b) - updated(a))
     .slice(0, PLUGIN_ACTIVITY_LIMIT);
+  return Promise.all(
+    rows.map(async ({ id, action, at, versionPath, verdict }) => {
+      const number = versionPath && (await transaction.get(firestore.doc(versionPath))).data()?.manifest?.version;
+      return { id, label: PLUGIN_ACTIVITY[action](number ? `version ${number}` : "another version", verdict), at };
+    }),
+  );
 }
 
 async function status({ firestore, actor, request }) {
@@ -507,7 +593,7 @@ async function status({ firestore, actor, request }) {
     await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
     const { plugin, version } = await readInstall({ firestore, transaction, pluginId: request.pluginId });
     if (!plugin) fail("This plugin is not installed.", 404);
-    const details = await readStatus({ firestore, transaction, plugin, version });
+    const details = await readStatus({ firestore, transaction, plugin, version, withFigures: true });
     return { ...details, activity: await readPluginActivity({ firestore, transaction, status: details }) };
   });
 }
@@ -1073,6 +1159,7 @@ const ACTIONS = {
   status,
   icon,
   screens,
+  datasetSample,
   preview,
   reviewInstall,
   checkInstall: reviewInstall,

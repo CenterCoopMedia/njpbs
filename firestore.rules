@@ -864,6 +864,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Each person reads and clears their own media alerts through the CMS API.
+    match /mediaAlerts/{document=**} {
+      allow read, write: if false;
+    }
+
     // The CMS API verifies asset access before reading or recording an approval.
     match /mediaApprovals/{document=**} {
       allow read, write: if false;

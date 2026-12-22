@@ -68,9 +68,12 @@ function ResolvedState({ comment }: { comment: MediaComment }) {
 
 /** The file a comment is about. A reply names its file only when it differs from the thread's file. */
 function CommentFile({ comment, thread }: { comment: MediaComment; thread: MediaComment | null }) {
-  const sameFile = comment.file?.current === thread?.file?.current && comment.file?.name === thread?.file?.name;
-  if (thread && (!comment.file || sameFile)) return null;
-  const label = commentFileLabel(comment);
+  if (thread && (!comment.file || comment.file.key === thread.file?.key)) return null;
+  const sameName = Boolean(comment.file?.name) && comment.file?.name === thread?.file?.name;
+  const label =
+    sameName && !comment.file?.current && !thread?.file?.current
+      ? `Another earlier file: ${comment.file?.name}`
+      : commentFileLabel(comment);
   return label ? <p className="media-feedback-comment-meta">{label}</p> : null;
 }
 
@@ -417,8 +420,10 @@ export function MediaFeedbackSections({
 
   // A link to one comment loads pages until it finds it, shows it past the filter, and focuses it.
   const { nextCursor, loadingMore, moreError, ready: commentsReady } = feedback.comments;
-  const linkedLoaded = Boolean(linkedComment && threads.some((thread) => thread.comment.id === linkedComment));
-  const linkedListed = shownThreads.some((thread) => thread.comment.id === linkedComment);
+  const holdsLinked = ({ comment, replies }: CommentThread) =>
+    comment.id === linkedComment || replies.some((reply) => reply.id === linkedComment);
+  const linkedLoaded = Boolean(linkedComment && threads.some(holdsLinked));
+  const linkedListed = shownThreads.some(holdsLinked);
   useEffect(() => {
     if (!linkedComment || linkedCommentShown.current || !commentsReady || loadingMore || moreError) return;
     if (!linkedLoaded) {

@@ -8,6 +8,13 @@ const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
 const { isApprovedActiveAccount } = require("./lib/active-account");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
+const {
+  clearMediaAlerts,
+  commentAlertRecipients,
+  readMediaAlerts,
+  saveAlertEmailChoice,
+  writeCommentAlerts,
+} = require("./lib/media-alerts");
 const { canonicalMediaAssetRef, mediaAssetRefDocumentId, storedMediaAssetRef } = require("./lib/media-asset-ref");
 const { isMediaSourceDenial, resolveMediaAssets } = require("./lib/media-asset-resolver");
 const { isAudioReadAdmitted, mayUseMedia } = require("./lib/media-access");
@@ -52,6 +59,7 @@ const {
   parseSaveMediaReviewRequest,
   passageFields,
   reviewProjection,
+  staffPerson,
   storedMediaComment,
   storedMediaReview,
   timedCommentFields,
@@ -723,8 +731,14 @@ function auditEntry(firestore, transaction, entry) {
   transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), entry);
 }
 
+/** The author, the assignee and everyone who replied. */
+async function threadPeople(transaction, comments, id, thread) {
+  const replies = await transaction.get(comments.where("parentId", "==", id).select("authorUid"));
+  return [thread.authorUid, thread.assigneeUid, ...replies.docs.map((document) => document.data().authorUid)];
+}
+
 /**
- * One comment change in one transaction with its audit entry. Returns the changed comment in
+ * One comment change in one transaction with its audit entry and its alerts. Returns the changed comment in
  * stored form (or null) so the caller can project it with current staff names.
  */
 async function commitCommentChange({ firestore, actor, target, request, authorName, nowFn, auditFn }) {
@@ -773,6 +787,19 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
         }),
       );
 
+    // The receipt ID names this change, so a repeated request writes no second alert.
+    const alert = (timestamp, people) =>
+      writeCommentAlerts({
+        firestore,
+        transaction,
+        recipients: commentAlertRecipients({ action, actorUid: actor.uid, ...people }),
+        eventId: receiptId,
+        target,
+        commentId,
+        actorUid: actor.uid,
+        timestamp,
+      });
+
     if (action === "create") {
       if (receiptSnapshot.exists) {
         assertCreateReceipt(receiptSnapshot.data(), target, actor, request, commentId);
@@ -795,6 +822,7 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
       const transcript = request.passage
         ? (await transaction.get(firestore.collection(TRANSCRIPT_JOBS).doc(request.passage.transcriptId))).data()
         : null;
+      const thread = parent ? await threadPeople(transaction, comments, request.parentId, parent) : [];
       const timestamp = nowFn();
       if (!timestampIso(timestamp)) throw new Error("The media comment timestamp is invalid");
       const created = newComment(target, actor, authorName, request, timestamp, {
@@ -806,6 +834,7 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
       transaction.create(receiptReference, createReceipt(target, actor, request, commentId, timestamp));
       // The parent keeps a private reply count, so a reply and a delete of its parent conflict.
       if (parent) transaction.update(parentReference, { replyCount: parent.replyCount + 1 });
+      alert(timestamp, { mentions, thread });
       audit(null, created);
       return result(storedMediaComment(commentId, target.ref, created));
     }
@@ -830,6 +859,7 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
       };
       transaction.update(reference, assignment);
       transaction.create(receiptReference, stateReceipt(target, actor, request, timestamp));
+      alert(timestamp, { assigneeUid: request.assignee });
       audit(current, { ...current, ...assignment });
       return result({ ...current, ...assignment });
     }
@@ -840,6 +870,7 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
         return result(current);
       }
       assertThreadStateChange(current, actor, target.moderates(targetSnapshot), request);
+      const thread = await threadPeople(transaction, comments, commentId, current);
       const timestamp = nowFn();
       if (!timestampIso(timestamp)) throw new Error("The media comment timestamp is invalid");
       const changed = {
@@ -854,6 +885,7 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
         version: changed.version,
       });
       transaction.create(receiptReference, stateReceipt(target, actor, request, timestamp));
+      alert(timestamp, { thread });
       audit(current, changed);
       return result(changed);
     }
@@ -903,6 +935,8 @@ async function commitCommentChange({ firestore, actor, target, request, authorNa
       updatedAt: edited.updatedAt,
       ...(request.mentions !== null ? { mentions: edited.mentions } : {}),
     });
+    // An edit alerts only the people it adds.
+    alert(timestamp, { mentions: mentions.filter((uid) => !current.mentions.includes(uid)) });
     audit(current, edited);
     return result(edited);
   });
@@ -1025,6 +1059,17 @@ function createCmsListMediaCommentsHandler(deps = {}) {
         res.status(200).json({ success: true, ...(await readAssignedComments({ ...runtime, actor, request })) });
         return;
       }
+      if (request.alerts) {
+        const actor = await requestActor(runtime, req);
+        const alerts = await readMediaAlerts({
+          ...runtime,
+          actor,
+          staffNamesFn: activeStaffNames,
+          personFn: staffPerson,
+        });
+        res.status(200).json({ success: true, ...alerts });
+        return;
+      }
       if (request.export) await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
       const { actor, target } = await actorAndTarget(runtime, req, request.ref);
       if (request.export) {
@@ -1053,6 +1098,18 @@ function createCmsMutateMediaCommentHandler(deps = {}) {
       if (!requirePost(req, res)) return;
       const request = parseMutateMediaCommentRequest(req.body);
       await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
+      if (request.clearAlerts) {
+        const actor = await requestActor(runtime, req);
+        await clearMediaAlerts({ ...runtime, actor, alertIds: request.clearAlerts });
+        res.status(200).json({ success: true });
+        return;
+      }
+      if (request.alertEmail !== undefined) {
+        const actor = await requestActor(runtime, req);
+        await saveAlertEmailChoice({ ...runtime, actor, email: request.alertEmail });
+        res.status(200).json({ success: true });
+        return;
+      }
       const { actor, target } = await actorAndTarget(runtime, req, request.ref);
       const authorName = request.action === "create" ? await verifiedStaffName(runtime.firestore, actor.uid) : null;
       const comment = await mutateMediaComment({

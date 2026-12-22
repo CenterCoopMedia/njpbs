@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link, useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { canApproveDatasets, canManageSettings } from "../lib/access";
@@ -30,9 +39,11 @@ import {
   type PluginPermission,
 } from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
+import { formatDatasetDate, formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
+import type { DatasetPoint, DatasetUnit } from "../../../packages/content-core/src/datasets";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
-import { contentPagesPath, datasetLibraryPath, pluginsPath } from "../lib/routes";
+import { contentPagesPath, datasetFromSamplePath, datasetLibraryPath, guidePath, pluginsPath } from "../lib/routes";
 import {
   Button,
   buttonClassName,
@@ -173,6 +184,8 @@ function usePluginIcons(api: PluginApi, plugins: PluginStatus[]) {
 interface Confirmation {
   title: string;
   body: string[];
+  /** Shown between the text and the buttons. */
+  content?: ReactNode;
   confirmLabel: string;
   busyLabel: string;
   reviseLabel?: string;
@@ -238,6 +251,7 @@ function ConfirmDialog({ confirmation, onClose }: { confirmation: Confirmation |
           {confirmation.body.map((line) => (
             <p key={line}>{line}</p>
           ))}
+          {confirmation.content}
           {error ? (
             <InlineMessage tone="error" title="Not saved">
               {error}
@@ -1280,7 +1294,83 @@ function DatasetSelect({
   );
 }
 
+function PluginGuideLink() {
+  return (
+    <Link className="plugins-guide-link" to={guidePath("plugins")}>
+      Read the plugin guide
+    </Link>
+  );
+}
+
 // ---- Detail view ----
+
+/** The waiting feed's numbers beside the published ones, newest first. */
+function FeedFigures({ connection }: { connection: PluginConnection }) {
+  const waiting = connection.pendingRelease;
+  if (!waiting) {
+    return <p>Boardwalk cannot show this feed's numbers. Ask the plugin's owner for them before you approve.</p>;
+  }
+  const current = connection.currentRelease;
+  const published = new Map(current?.points.map((point) => [point.period, point]));
+  const shown = (point: DatasetPoint | undefined, unit: DatasetUnit) =>
+    !point ? "Not published" : point.value === null ? "Missing" : formatDatasetValue(point.value, unit);
+  const rows = [...waiting.points].reverse().map((point) => {
+    const value = shown(point, waiting.unit);
+    const before = current ? shown(published.get(point.period), current.unit) : "";
+    return { period: point.period, value, before, changed: Boolean(current) && value !== before };
+  });
+  const changed = rows.filter((row) => row.changed).length;
+  const waitingPeriods = new Set(waiting.points.map((point) => point.period));
+  const dropped = current?.points.filter((point) => !waitingPeriods.has(point.period)).length ?? 0;
+  return (
+    <div className="plugins-feed">
+      <dl className="plugins-facts">
+        <dt>Main number</dt>
+        <dd>
+          <strong>{formatDatasetValue(waiting.value, waiting.unit)}</strong>
+          {current ? ` (published now: ${formatDatasetValue(current.value, current.unit)})` : ""}
+        </dd>
+        <dt>Period</dt>
+        <dd>{waiting.period.label}</dd>
+        <dt>Source</dt>
+        <dd>
+          <a href={waiting.source.url} target="_blank" rel="noreferrer">
+            {waiting.source.publisher}: {waiting.source.title}
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </dd>
+        <dt>Released</dt>
+        <dd>{formatDatasetDate(waiting.releasedOn)}</dd>
+      </dl>
+      {current ? (
+        <p>
+          {changed === 0 ? "No number" : changed === 1 ? "1 number" : `${changed} numbers`} in the table{" "}
+          {changed > 1 ? "differ" : "differs"} from the published release.
+          {dropped ? ` ${dropped} published ${dropped === 1 ? "date is" : "dates are"} not in this feed.` : ""}
+        </p>
+      ) : null}
+      <table className="plugins-feed-table">
+        <caption className="sr-only">Numbers in the waiting feed</caption>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Waiting feed</th>
+            {current ? <th scope="col">Published now</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.period}>
+              <th scope="row">{formatDatasetDate(row.period)}</th>
+              <td>{row.changed ? <strong>{row.value}</strong> : row.value}</td>
+              {current ? <td>{row.before}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 interface DetailProps {
   api: PluginApi;
@@ -1292,6 +1382,8 @@ interface DetailProps {
   datasets: DatasetsState;
   ask: (confirmation: Confirmation) => void;
   refresh: () => void;
+  /** True while the plugin's own status is being read. */
+  refreshing: boolean;
 }
 
 function ConnectionRow({
@@ -1306,6 +1398,7 @@ function ConnectionRow({
   datasets,
   ask,
   refresh,
+  refreshing,
 }: Omit<DetailProps, "admin" | "iconUrl" | "askAdmin"> & {
   datasetKey: string;
   title: string;
@@ -1436,10 +1529,22 @@ function ConnectionRow({
       {canAct && !removed && (!connection || changing) ? (
         <div className="plugins-connect">
           <p>
-            Choose an approved Boardwalk dataset that will show {title}. If you need one, create it in Datasets. Save
-            the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to
+            Choose an approved Boardwalk dataset that will show {title}.{" "}
+            {dataFigure
+              ? "If you need one, select Create from example. Boardwalk fills in a new dataset with the plugin's example data for you to check."
+              : "If you need one, create it in Datasets."}{" "}
+            Save the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to
             connect it.
           </p>
+          {dataFigure ? (
+            <Link
+              className={buttonClassName("secondary")}
+              to={datasetFromSamplePath(pluginId, datasetKey)}
+              aria-label={`Create from example for ${title}`}
+            >
+              Create from example
+            </Link>
+          ) : null}
           <Link
             className={buttonClassName("secondary")}
             to={datasetLibraryPath()}
@@ -1477,12 +1582,14 @@ function ConnectionRow({
           {awaitsApproval(connection) && !removed ? (
             <Button
               variant="primary"
+              disabled={refreshing && connection.pendingRelease === undefined}
               onClick={() =>
                 ask({
                   title: `Approve the waiting feed for ${title}?`,
                   body: [
                     `It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`,
                   ],
+                  content: <FeedFigures connection={connection} />,
                   confirmLabel: "Approve and publish",
                   busyLabel: "Publishing",
                   run: async () => {
@@ -1552,7 +1659,6 @@ function PluginDetail({
   onRemoved,
 }: DetailProps & {
   headingRef: RefObject<HTMLHeadingElement>;
-  refreshing: boolean;
   /** Reads the status again and, for settings managers, checks GitHub for a newer release. */
   checkForUpdates: () => void;
   /** The update check, for settings managers; null for staff who do not manage plugins. */
@@ -1606,10 +1712,13 @@ function PluginDetail({
   }
   return (
     <article className="plugins-detail" aria-labelledby="plugin-detail-title">
-      <Link className="plugins-back" to={pluginsPath()}>
-        <Icon name="arrow-left" />
-        All plugins
-      </Link>
+      <div className="plugins-detail-links">
+        <Link className="plugins-back" to={pluginsPath()}>
+          <Icon name="arrow-left" />
+          All plugins
+        </Link>
+        <PluginGuideLink />
+      </div>
       <Panel className="plugins-detail-head">
         <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="detail" />
         <div className="plugins-detail-title">
@@ -1663,6 +1772,7 @@ function PluginDetail({
                     datasets={datasets}
                     ask={ask}
                     refresh={refresh}
+                    refreshing={refreshing}
                   />
                 ))}
                 {removed.map((connection) => (
@@ -1678,6 +1788,7 @@ function PluginDetail({
                     datasets={datasets}
                     ask={ask}
                     refresh={refresh}
+                    refreshing={refreshing}
                   />
                 ))}
               </ul>
@@ -2131,6 +2242,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
                   ? `${plugins.length}${nextCursor ? "+" : ""} installed · ${plugins.filter((item) => item.plugin.enabled).length} on · Last feed ${dateLabel(lastFeed)}`
                   : "Loading plugin totals"}
               </p>
+              <PluginGuideLink />
             </div>
             <LibraryAction
               admin={admin}
