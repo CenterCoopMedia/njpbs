@@ -105,6 +105,24 @@ describe('local transcript worker leases and fallback',()=>{
     expect(s.get()).toMatchObject({ phase: 'needs_reconciliation', active: false });
     expect(s.get().cleanupWriterSettlement).toBeUndefined();
   });
+  it('keeps a local-only request queued while the worker is away',async()=>{
+    const s=store();Object.assign(s.get(),{requestedProvider:'local',processingStage:'queued'});
+    expect(await worker.routeLocalFallback({...s,now:now+86400000,fallbackEnabled:true})).toBe(false);
+    expect(s.get()).toMatchObject({provider:'local',phase:'pending',active:true,processingStage:'queued'});
+    expect((await worker.claimLocalJob({...s,now:now+86400000})).id).toBe(id);
+  });
+  it('queues a local-only request again when the worker stops during it, up to the failure limit',async()=>{
+    const s=store();s.get().requestedProvider='local';let at=now;
+    for(const count of [1,2]) {
+      const old=(await worker.claimLocalJob({...s,now:at})).localLeaseToken;at+=120001;
+      expect(await worker.routeLocalFallback({...s,now:at,fallbackEnabled:true})).toBe(false);
+      expect(s.get()).toMatchObject({provider:'local',phase:'pending',active:true,processingStage:'queued',localFailureCount:count});
+      await expect(worker.heartbeatLocalJob({...s,now:at,request:{jobId:id,leaseToken:old,stage:'diarizing'}})).rejects.toMatchObject({status:409});
+    }
+    await worker.claimLocalJob({...s,now:at});
+    expect(await worker.routeLocalFallback({...s,now:at+120001,fallbackEnabled:true})).toBe(false);
+    expect(s.get()).toMatchObject({provider:'local',phase:'needs_reconciliation',active:false,errorCode:'local_worker_unavailable'});
+  });
   it('bounds normalized transcript times, speaker IDs, fields and empty silence',()=>{
     const s=store();expect(worker.validateSegments([],s.get())).toEqual([]);
     for(const patch of [{endSeconds:Infinity},{endSeconds:61},{startSeconds:-1},{speaker:'spk_99'},{text:'bad\u0000'},{url:'https://evil.invalid'}]) {

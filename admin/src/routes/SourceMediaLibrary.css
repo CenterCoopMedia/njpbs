@@ -354,8 +354,10 @@
   border-bottom: var(--cms-border-width) solid var(--cms-line);
   background: var(--cms-surface-context);
 }
+/* A tall window gives its extra height to the player. 33.75rem keeps the toolbars, the seek bar and
+   "Create a clip" in view, and the upper limit keeps the player pinned (usePinnedPreview). */
 .video-viewer-preview {
-  --video-player-max-height: 42dvh;
+  --video-player-max-height: clamp(42dvh, 100dvh - 33.75rem, 54dvh);
 }
 /* Short screens (iPad landscape): a smaller pinned player leaves room for the column's work. */
 @media (max-height: 820px) {

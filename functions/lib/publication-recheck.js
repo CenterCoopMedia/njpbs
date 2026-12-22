@@ -21,7 +21,7 @@ const {
 
 const PAGE = "page-no-build-v1",
   POST = "post-no-build-v1";
-const PROOF_FAILED_MESSAGE = "The public check still failed. Try Check again later or contact a Site owner.";
+const PROOF_FAILED_MESSAGE = "The public check still failed. Try Check again later or contact an Owner.";
 
 function failedMessage(queue) {
   return queue.changes?.[0]?.operation === "withdraw"

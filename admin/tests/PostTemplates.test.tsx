@@ -210,7 +210,7 @@ describe("Post template selection and management", () => {
     const duplicate = screen.getByRole("button", { name: "Duplicate custom HTML 1" });
     if (allowed) expect(duplicate).toBeEnabled();
     else expect(duplicate).toBeDisabled();
-    if (!allowed) expect(screen.getByText(/Only Editors, Managers and Site owners can change custom HTML/)).toBeInTheDocument();
+    if (!allowed) expect(screen.getByText(/Only Publishers, Admins and Owners can change custom HTML/)).toBeInTheDocument();
   });
 
   it("keeps the blank start and exposes a keyboard-dismissible template choice", () => {

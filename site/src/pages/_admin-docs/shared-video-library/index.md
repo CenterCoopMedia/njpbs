@@ -514,6 +514,7 @@ current server configuration:
   When fallback is enabled and local processing cannot complete, the station
   ElevenLabs key is tried before Amazon Transcribe. If fallback is disabled, an
   administrator must check a request that local processing cannot complete.
+  A new attempt that uses only local processing stays queued while the station machine is off.
 - **ElevenLabs first:** when local processing is off, the station key is tried
   first and Amazon Transcribe remains the final provider. Paid recognition
   charges can apply.
@@ -677,7 +678,7 @@ shows the saved staff display name when known. Otherwise, **Requester account**
 shows the saved account ID. Fields with no saved value are hidden. For free local
 requests, open **Paid backup details** to see a possible paid estimate.
 
-For an active node-gpu-b request, the panel can also show download, audio preparation,
+For an active local request, the panel can also show download, audio preparation,
 Whisper transcription, timestamp alignment, speaker separation, or result saving.
 These are reported stages, not estimates of how much work remains. Once a request
 uses Amazon Transcribe, the panel shows its cloud status and the fallback reason.
@@ -831,7 +832,7 @@ Every saved passage must have reviewed word timing for the current transcript
 revision. The server checks the whole transcript, including passages not loaded
 in the browser. If text edits removed timing, first check the corrected words
 against the audio and mark the transcript reviewed. Then use **Align corrected
-words**. Boardwalk estimates word times on the private node-gpu-b worker; this does
+words**. Boardwalk estimates word times on the private local worker; this does
 not start ElevenLabs, Amazon Transcribe or another paid provider.
 
 For a long transcript, use **Continue word alignment** after each private batch.

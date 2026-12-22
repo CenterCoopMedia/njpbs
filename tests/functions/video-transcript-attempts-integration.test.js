@@ -364,7 +364,8 @@ it.each(["offline", "failed"])("never routes an initial explicit local request t
     await localWorker.failLocalJob({ firestore, source, now: now + 1, fallbackEnabled: true,
       request: { jobId: job.id, leaseToken: claimed.localLeaseToken, errorCode: "local_processing_failed" } });
   }
-  expect((await jobRef.get()).data()).toMatchObject({ provider: "local", requestedProvider: "local", phase: "needs_reconciliation", active: false });
+  expect((await jobRef.get()).data()).toMatchObject({ provider: "local", requestedProvider: "local",
+    ...(failure === "offline" ? { phase: "pending", active: true } : { phase: "needs_reconciliation", active: false }) });
   expect((await jobRef.get()).data().paidFallbackState).toBeUndefined();
   expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).get()).size).toBe(1);
   expect((await firestore.collection("mediaSourceTranscriptFreeRetryLimits").get()).size).toBe(0);

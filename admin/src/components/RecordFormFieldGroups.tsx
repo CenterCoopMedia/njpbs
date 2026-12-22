@@ -203,8 +203,8 @@ export function renderRecordSectionFieldset({
   errors,
 }: RecordSectionFieldsetOptions): ReactNode {
   const sectionHelp = sectionIsEditable
-    ? "Choose the area this content belongs to. Existing area grants can limit access to it."
-    : "This is the record's saved area. Existing area grants can limit access to it.";
+    ? "Choose the area this content belongs to. It groups content for staff and does not limit access."
+    : "This is the record's saved area. It groups content for staff and does not limit access.";
   if (!sectionField) return null;
   const sectionContent = (
     <>

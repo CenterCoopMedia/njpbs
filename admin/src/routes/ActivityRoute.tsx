@@ -45,7 +45,7 @@ const ACTION_LABELS: Record<string, string> = {
   "onboarding.invite_queue": "Onboarding invitation queued",
   "onboarding.invite_retry": "Onboarding invitation retried",
   "onboarding.plan_save": "Onboarding plan saved",
-  "roles.bootstrap": "Site owner bootstrapped",
+  "roles.bootstrap": "First Owner set up",
   "roles.grant": "Role granted",
   "roles.provision": "Staff access provisioned",
   "roles.revoke": "Role revoked",

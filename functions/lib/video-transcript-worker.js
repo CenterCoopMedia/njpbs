@@ -391,6 +391,30 @@ async function completeLocalJob(args) {
     },
   });
 }
+/** A local-only request has no other provider, so it waits in the queue until the worker returns. */
+function waitForLocalWorker(tx, ref, job, now) {
+  if (!job.localLeaseToken) return true;
+  // The worker stopped during the job. Count that, so a job that always stops it cannot repeat forever.
+  const localFailureCount = (job.localFailureCount ?? 0) + 1;
+  if (localFailureCount >= MAX_LOCAL_FAILURES) return false;
+  tx.update(
+    ref,
+    processingChanges(
+      job,
+      {
+        phase: "pending",
+        processingStage: "queued",
+        localLeaseToken: null,
+        localLeaseUntil: 0,
+        localStage: null,
+        localProcessedSeconds: null,
+        localFailureCount,
+      },
+      now,
+    ),
+  );
+  return true;
+}
 async function routeLocalFallback({
   firestore,
   ref,
@@ -403,7 +427,6 @@ async function routeLocalFallback({
     const job = (await tx.get(ref)).data();
     if (!job?.active || job.provider !== "local")
       return Boolean(job?.active && (job.provider === undefined || job.provider === "amazon-transcribe"));
-    if (job.requestedProvider === "local") fallbackEnabled = false;
     const slot = (await tx.get(slotRef(firestore))).data();
     const asset = (await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId))).data();
     if (!sourceMatches(asset, job, source)) {
@@ -419,6 +442,10 @@ async function routeLocalFallback({
       (slot?.lastSeenAt > now - LEASE_MS || Date.parse(job.localQueuedAt ?? job.createdAt) > now - LEASE_MS)
     )
       return false;
+    if (job.requestedProvider === "local") {
+      if (waitForLocalWorker(tx, ref, job, now)) return false;
+      fallbackEnabled = false;
+    }
     if (!fallbackEnabled) releaseLocalQueue(tx, firestore, job);
     tx.update(ref, fallbackChanges(job, "local_worker_unavailable", now, fallbackEnabled));
     return fallbackEnabled;

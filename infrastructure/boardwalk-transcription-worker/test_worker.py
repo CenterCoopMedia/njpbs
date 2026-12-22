@@ -22,15 +22,18 @@ INPUT_HOST = "input.example.org"
 _broker_patch = patch.object(worker, "BROKER", "https://broker.fixture.test/")
 _host_patch = patch.object(worker, "INPUT_HOST", INPUT_HOST)
 _environment_patch = patch.dict(os.environ, {"BOARDWALK_INPUT_HOST": INPUT_HOST})
+_memory_patch = patch.object(worker, "available_gpu_memory", return_value=worker.JOB_MEMORY_BYTES)
 
 
 def setUpModule():
     _environment_patch.start()
     _host_patch.start()
     _broker_patch.start()
+    _memory_patch.start()
 
 
 def tearDownModule():
+    _memory_patch.stop()
     _broker_patch.stop()
     _host_patch.stop()
     _environment_patch.stop()
@@ -292,6 +295,55 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
         self.assertEqual(set(settings), {'languageCode', 'maxSpeakers', 'durationSeconds'})
         receive.close.assert_called_once()
 
+    def test_busy_gpu_holds_the_job_and_pauses_its_time_budget(self):
+        clock = [1000.0]
+        state = {}
+        lease = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state=state)
+        checks = []
+        def pause(seconds):
+            clock[0] += seconds
+            lease.check()  # The heartbeat thread checks at any time during the wait.
+            checks.append(clock[0])
+        with patch.object(worker, 'available_gpu_memory', side_effect=[0, 0, 0, worker.JOB_MEMORY_BYTES]), \
+             patch.object(worker.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(lease.lost, 'wait', side_effect=pause), redirect_stdout(io.StringIO()):
+            worker.wait_for_gpu_memory(lease)
+            self.assertEqual(checks, [1005, 1010])
+            recovered = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state=state)
+            for current in (lease, recovered):
+                current.check()
+            clock[0] += 2
+            for current in (lease, recovered):
+                with self.assertRaises(worker.JobTimedOut):
+                    current.check()
+            # A used-up budget cannot start another wait.
+            with self.assertRaises(worker.JobTimedOut), lease.paused_budget():
+                self.fail('The wait started without time left')
+        lease.broker.call.assert_not_called()
+
+    def test_child_out_of_gpu_memory_starts_again_and_other_errors_fail(self):
+        for text in ('HIP out of memory. Tried to allocate 2 GiB', 'CUDA failed with error out of memory'):
+            for child, function in ((worker.inference_child, 'transcribe'), (worker.alignment_child, 'align_passages')):
+                connection = Mock()
+                arguments = (connection, 'input', {}, None, None)[:5 if function == 'transcribe' else 4]
+                with self.subTest(text=text, function=function), patch.object(worker, function, side_effect=RuntimeError(text)):
+                    child(*arguments)
+                connection.send.assert_called_once_with(('memory', None))
+        connection = Mock()
+        with patch.object(worker, 'transcribe', side_effect=RuntimeError('HIP error: invalid device')):
+            worker.inference_child(connection, 'input', {}, None, None)
+        connection.send.assert_called_once_with(('error', 'local_processing_failed'))
+        with patch.object(worker, 'supervise_child', side_effect=[None, []]) as child, redirect_stdout(io.StringIO()):
+            self.assertEqual(worker.transcribe_in_process('input', fixture(), Mock(), 'asr', 'diarizer'), [])
+        self.assertEqual(child.call_count, 2)
+
+    def test_cache_hash_does_not_depend_on_file_name_case_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ('config.json', 'README.md', 'vocab.json'):
+                Path(directory, name).write_text(name)
+            # The value that Windows, which orders names without regard to case, gives for these files.
+            self.assertEqual(worker.directory_sha256(directory), '4d70f61781758e25f67d4f40cf18999704428f61c26d93f9d0181380b07e9213')
+
     def test_real_child_result_survives_finalizing_heartbeat_after_exit(self):
         context = RealChildContext(final_stage_child)
         lease = Mock()
@@ -493,7 +545,7 @@ class JobLogTests(unittest.TestCase):
         self.assertEqual(worker.configured_input_host('input.example.org'), 'input.example.org')
         with tempfile.TemporaryDirectory() as directory, patch.object(worker, 'INPUT_HOST', ''), \
              patch.object(worker, 'lock_worker') as lock, patch.object(worker, 'read_token') as token, \
-             patch.object(worker.sys, 'argv', ['worker.py', '--token-stdin', '--work-dir', directory,
+             patch.object(worker.sys, 'argv', ['worker.py', '--work-dir', directory,
                                                '--asr-model', directory, '--diarization-model', directory]):
             with self.assertRaisesRegex(ValueError, '^worker_input_host_unconfigured$'):
                 worker.main()

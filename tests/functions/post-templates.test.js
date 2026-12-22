@@ -186,7 +186,7 @@ describe("Post template trusted persistence", () => {
       const result = await api(captureRequest({ mode }), contributor);
 
       expect(result.statusCode, JSON.stringify(result.body)).toBe(403);
-      expect(result.body.error).toBe("Only editors and admins can add or change custom HTML.");
+      expect(result.body.error).toBe("Only Publishers, Admins and Owners can add or change custom HTML.");
       expect((await db.collection("cmsPostTemplates").get()).empty).toBe(true);
       expect((await db.collectionGroup("requests").get()).empty).toBe(true);
       expect((await db.collectionGroup("mediaUsage").get()).empty).toBe(true);

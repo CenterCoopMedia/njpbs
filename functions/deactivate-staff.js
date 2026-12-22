@@ -131,7 +131,7 @@ async function deactivateProfile({
           snapshot.id !== targetUid && administrativeRoleFromUserDoc(snapshot.data(), tiersActive) === "super_admin",
       );
       if (otherActiveSuperAdmins.length === 0) {
-        throw new StaffDeactivationError(409, "Cannot remove the last active super admin");
+        throw new StaffDeactivationError(409, "Cannot remove the last active Owner");
       }
     }
 
