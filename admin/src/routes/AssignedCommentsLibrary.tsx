@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { listAssignedMediaComments, type AssignedMediaComment } from "../lib/media-feedback";
-import { commentFileLabel, commentTime } from "../lib/media-comment-labels";
+import { commentFileLabel, commentTime, passageChangedLabel } from "../lib/media-comment-labels";
 import { commentTimeLabel } from "../lib/media-comment-time";
 import { mediaCommentLink } from "../lib/media-permalink";
 import { mediaImagesPath, mediaVideosPath, mediaVoiceoversPath } from "../lib/routes";
@@ -28,6 +28,7 @@ function AssignedComment({ row }: { row: AssignedMediaComment }) {
     comment.time ? commentTimeLabel(comment.time) : null,
     commentFileLabel(comment),
   ].filter(Boolean);
+  const passageChanged = passageChangedLabel(comment);
   return (
     <li className="assigned-comment">
       <h3>
@@ -42,6 +43,7 @@ function AssignedComment({ row }: { row: AssignedMediaComment }) {
           {comment.passage.quote}
         </blockquote>
       ) : null}
+      {passageChanged ? <p className="assigned-comment-meta">{passageChanged}</p> : null}
       <p className="assigned-comment-text">{comment.text}</p>
       <p className="assigned-comment-meta">
         {comment.authorName} · {commentTime(comment.createdAt)}

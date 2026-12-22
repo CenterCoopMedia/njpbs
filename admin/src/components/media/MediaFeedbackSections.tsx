@@ -33,7 +33,7 @@ import {
 } from "../../lib/media-comment-threads";
 import type { MediaFeedback } from "../../lib/use-media-feedback";
 import { CommentAssignee, CommentAssignmentForm } from "./CommentAssignment";
-import { commentFileLabel, commentTime } from "../../lib/media-comment-labels";
+import { commentFileLabel, commentTime, passageChangedLabel } from "../../lib/media-comment-labels";
 import { MentionTextarea } from "./MentionTextarea";
 import "./MediaFeedbackSections.css";
 
@@ -187,17 +187,15 @@ function CommentTime({ comment, timing }: { comment: MediaComment; timing?: Comm
 }
 
 function CommentPassage({ comment }: { comment: MediaComment }) {
-  const { passage, time } = comment;
+  const { passage } = comment;
   if (!passage) return null;
+  const changed = passageChangedLabel(comment);
   return (
     <>
       <blockquote className="media-feedback-quote" aria-label="Transcript passage">
         {passage.quote}
       </blockquote>
-      {/* When the file was replaced, the file line already says that the comment is about an earlier one. */}
-      {!passage.current && time?.currentVersion ? (
-        <p className="media-feedback-comment-meta">The transcript changed after this comment.</p>
-      ) : null}
+      {changed ? <p className="media-feedback-comment-meta">{changed}</p> : null}
     </>
   );
 }
