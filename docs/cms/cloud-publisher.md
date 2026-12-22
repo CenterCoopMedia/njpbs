@@ -166,7 +166,9 @@ publishing while it runs. The command runs drift, checkout, image, cms, site, up
 publisher, wake, check, drift-after and, on production, promote. `cms` deploys
 Functions, the preview renderer, the CMS API and Admin through
 `scripts/deploy-cms.mjs`. `site` stages on the active control
-(`stage-cms-publication-cloud-release.sh --apply-runner`). Runner staging
+(`stage-cms-publication-cloud-release.sh --apply-runner`). For development, that
+script first runs `scripts/render-development-config.mjs`, so its environment
+needs the `CMS_DEV_*` settings. Runner staging
 reserves the next generation, so media lifecycle actions wait from here until
 the switch. It keeps its complete build in the runner's local release directory
 and writes no R2 checkpoint and no release request; after a stop, the same
