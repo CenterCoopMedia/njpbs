@@ -30,7 +30,13 @@ function delivery(text: BannerText = { templateId: 'name_title', name: "JULIE O'
       expectedObservationSequence: 1, action: 'take', snapshot: { bannerId: 'banner', sessionId: mapping.sessionId,
         version: sequence, mappingVersion: 1, text } } };
 }
-const client = () => new VmixClient(simulator.port);
+// The production deadline (1500 ms per request) is a LAN budget, and a
+// loaded CI runner can spend it on one local request: execute() then reports
+// outcome_unknown and a later check sees the wrong state (njpbs #1813). The
+// shared client waits for the simulator, bounded by the test's own timeout;
+// 'aborts a request at its deadline' pins the deadline itself.
+const NO_REQUEST_DEADLINE_MS = 60 * 60 * 1000;
+const client = () => new VmixClient(simulator.port, NO_REQUEST_DEADLINE_MS);
 const backend = () => ({ begin: async () => beforeBegin(), fence: async () => { beforeFence(); return { allowed: true, fences }; } });
 
 beforeEach(async () => {
@@ -166,7 +172,7 @@ describe('vMix HTTP boundary', () => {
     expect(simulator.calls.map(call => call.Function)).toEqual(['SetText']);
   });
   it('reports manual TD changes and server-receipt staleness honestly', async () => {
-    await executor.execute(delivery(), 0);
+    expect((await executor.execute(delivery(), 0)).outcome).toBe('succeeded');
     simulator.texts['simulation-name-title']['TextBlock1.Text'] = 'TD edit';
     const observation = await executor.observe(1);
     expect(observation).toMatchObject({ source: 'manual', correlation: null });
@@ -186,14 +192,14 @@ describe('vMix HTTP boundary', () => {
     expect((await executor.execute(item, 0)).outcome).toBe('failed'); expect(simulator.calls).toEqual([]);
   });
   it('correlates a managed Clear only after the native overlay is empty', async () => {
-    await executor.execute(delivery(), 0); await executor.observe(1);
+    expect((await executor.execute(delivery(), 0)).outcome).toBe('succeeded'); await executor.observe(1);
     const item: any = delivery(undefined, 2); delete item.command.snapshot; item.command.action = 'clear'; item.command.target = { kind: 'managed_overlay' };
     expect((await executor.execute(item, 0)).outcome).toBe('succeeded');
     expect(await executor.observe(1)).toMatchObject({ state: 'clear', source: 'boardwalk', correlation: { commandId: 'command-2' } });
     expect(simulator.calls.at(-1)).toEqual({ Function: 'OverlayInput1Out' });
   });
   it('updates live text only by a deliberate correlated command, with no transition', async () => {
-    await executor.execute(delivery(), 0); const expectedLive = await executor.observe(1);
+    expect((await executor.execute(delivery(), 0)).outcome).toBe('succeeded'); const expectedLive = await executor.observe(1);
     const item: any = delivery({ templateId: 'name_title', name: 'Next name', title: 'Next title' }, 2); item.command.action = 'update_text';
     item.command.expectedLive = expectedLive; item.command.expectedObservationSequence = expectedLive.sequence;
     expect((await executor.execute(item, 0)).outcome).toBe('succeeded');
@@ -264,7 +270,7 @@ describe('outbound device protocol', () => {
     finally { rmSync(other, { recursive: true, force: true }); }
   });
   it('drops command correlation after a connection gap before fresh reconciliation', async () => {
-    await executor.execute(delivery(), 0); executor.disconnect();
+    expect((await executor.execute(delivery(), 0)).outcome).toBe('succeeded'); executor.disconnect();
     expect(await executor.observe(1)).toMatchObject({ state: 'on_air', source: 'manual', correlation: null });
   });
 });
@@ -285,7 +291,7 @@ describe('review regressions and current device API', () => {
     expect(simulator.state.overlay).toBe('');
   });
   it('reports a partially changed live title as uncertain when the remaining write expires', async () => {
-    await executor.execute(delivery({ templateId: 'name_title', name: 'Old name', title: 'Old title' }), 0);
+    expect((await executor.execute(delivery({ templateId: 'name_title', name: 'Old name', title: 'Old title' }), 0)).outcome).toBe('succeeded');
     const expectedLive = await executor.observe(1);
     beforeFence = () => { if (simulator.calls.length === 4) now = 15000; };
     const item: any = delivery({ templateId: 'name_title', name: 'New name', title: 'New title' }, 2); item.command.action = 'update_text';
@@ -304,7 +310,7 @@ describe('review regressions and current device API', () => {
     expect((await executor.execute(second, 0)).outcome).toBe('superseded'); expect(simulator.calls).toEqual([]);
   });
   it('drops a previous generation correlation on a new native sample', async () => {
-    await executor.execute(delivery(), 0);
+    expect((await executor.execute(delivery(), 0)).outcome).toBe('succeeded');
     expect(await executor.observe(2)).toMatchObject({ source: 'manual', correlation: null, sessionGeneration: 2 });
   });
   it('persists the server scan cursor so terminal commands cannot starve later pages', () => {
@@ -318,7 +324,7 @@ describe('review regressions and current device API', () => {
 
 describe('Clear supersession and shutdown', () => {
   it('keeps the current banner correlation when a queued Take is superseded before any native call', async () => {
-    await executor.execute(delivery(), 0); await executor.observe(1);
+    expect((await executor.execute(delivery(), 0)).outcome).toBe('succeeded'); await executor.observe(1);
     const queued: any = delivery({ templateId: 'name_title', name: 'Next name', title: 'Next title' }, 2);
     queued.command.snapshot.bannerId = 'next-banner'; fences.clearGeneration = 1;
     const clear: any = delivery(undefined, 3); delete clear.command.snapshot;
@@ -335,6 +341,16 @@ describe('Clear supersession and shutdown', () => {
     const shutdown = new AbortController(); shutdown.abort();
     const vmix = new VmixClient(simulator.port, 1500, undefined, shutdown.signal);
     await expect(vmix.read(mapping)).rejects.toThrow(); expect(simulator.calls).toEqual([]);
+  });
+  it('aborts a request at its deadline', async () => {
+    // The stub answers only by rejecting once the request's signal aborts, so
+    // the deadline is the only way out, however slow the runner is.
+    let aborted = false;
+    vi.stubGlobal('fetch', (_url: URL, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal!.addEventListener('abort', () => { aborted = true; reject(init.signal!.reason); }, { once: true });
+    }));
+    await expect(new VmixClient(simulator.port, 20).read(mapping)).rejects.toThrow();
+    expect(aborted).toBe(true);
   });
   it('releases both locks when stopped during connection backoff', async () => {
     const deviceId = 'shutdown-' + randomUUID();
@@ -417,7 +433,7 @@ describe('explicit managed Overlay 1 Clear', () => {
     expect(await executor.observe(1)).toMatchObject({ state: 'unknown', source: 'unknown', correlation: null });
   });
   it('records Boardwalk provenance before removing an observed banner', async () => {
-    await executor.execute(delivery(), 0); await executor.observe(1);
+    expect((await executor.execute(delivery(), 0)).outcome).toBe('succeeded'); await executor.observe(1);
     const item = clear() as any; item.command.id = 'clear-2'; item.command.requestId = 'clear-request-2'; item.command.sequence = 2;
     const result = await executor.execute(item, 0);
     expect(result.clear?.before).toMatchObject({ state: 'on_air', source: 'boardwalk', inputKey: 'simulation-name-title' });
