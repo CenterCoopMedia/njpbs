@@ -91,3 +91,42 @@ it("uses the public YouTube copy of a video, then the PBS player, and leaves out
     .toBe("https://player.pbs.org/widget/partnerplayer/300/");
   expect(importExclusion(video({}))).toBe("no-playable-video");
 });
+
+it("reads the first row of a table head as its column names", () => {
+  const { blocks, report } = convert(story("1", {
+    html: "<table><thead><tr><td>Household</td><td>Income</td></tr></thead><tbody><tr><td>1</td><td>$1,775</td></tr></tbody></table>",
+  }));
+  expect(report.issues).toEqual([]);
+  expect(blocks[0]).toMatchObject({ type: "data_table", data: { csv: '"Household","Income"\n"1","$1,775"' } });
+});
+
+it("shows a link in place of a player that publishing refuses", () => {
+  const { blocks, report } = convert(story("1", {
+    postType: "podcast", html: "<p>Notes.</p>", meta: { podcast_iframe_url: "https://player.example.org/episode/7" },
+  }));
+  expect(report.issues.map(issue => issue.code)).toEqual(["unreviewed_embed"]);
+  expect(blocks.map(block => block.type)).toEqual(["prose"]);
+  expect(JSON.stringify(blocks[0])).toContain('"text":"Podcast player (player.example.org)"');
+  expect(JSON.stringify(blocks[0])).toContain('"href":"https://player.example.org/episode/7"');
+});
+
+it("shows a link in place of an Infogram script", () => {
+  const { blocks, report } = convert(story("1", {
+    html: '<!-- wp:html --><div class="infogram-embed" data-id="ab-12" data-type="interactive" data-title="Towns"></div>' +
+      '<script>!function(e){var d="InfogramEmbeds";e("https://e.infogram.com/js/dist/embed-loader-min.js")}(document);</script><!-- /wp:html -->',
+  }));
+  expect(report.issues.map(issue => issue.code)).toEqual(["unreviewed_embed"]);
+  expect(JSON.stringify(blocks)).toContain('"text":"Towns (e.infogram.com)"');
+  expect(JSON.stringify(blocks)).toContain('"href":"https://e.infogram.com/ab-12?src=embed"');
+});
+
+it("keeps the text and the approved player around a frame that publishing refuses", () => {
+  const { blocks } = convert(story("1", {
+    html: '<!-- wp:html --><h3>Income by town</h3><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>' +
+      '<iframe src="https://maps.example.org/a"></iframe><p>Click a town.</p><script src="https://maps.example.org/a.js"></script><!-- /wp:html -->',
+  }));
+  expect(blocks.map(block => block.type)).toEqual(["prose", "embed", "prose"]);
+  expect(JSON.stringify(blocks[0])).toContain("Income by town");
+  expect(JSON.stringify(blocks[2])).toContain('"href":"https://maps.example.org/a"');
+  expect(JSON.stringify(blocks[2])).toContain("Click a town.");
+});

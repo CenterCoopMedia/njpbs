@@ -5,6 +5,7 @@ const { parseFragment } = require("parse5");
 const { isDataTableData } = require("./lib/data-table");
 const { validateSection } = require("./lib/editor-section-contract");
 const { embedPlayer, xVideoLink } = require("./lib/embed-player");
+const { publishedBlockResourceError } = require("./lib/published-resource-check");
 const { escapeHtml, safeHref } = require("./lib/safe-href");
 
 const MAX_HTML = 512_000;
@@ -131,6 +132,14 @@ function enforceTreeLimit(fragment) {
     return ++count <= 10_000 && depth <= 50 && children(node).every((child) => visit(child, depth + 1));
   }
   return visit(fragment, 0);
+}
+
+const publishRefuses = (data) => publishedBlockResourceError([{ type: "html", visible: true, data }]);
+
+/** A link in place of a frame or audio file that publishing refuses. */
+function playerLink(href, title) {
+  const text = `${title} (${new URL(href).hostname})`;
+  return { type: "paragraph", content: [{ type: "text", text, marks: [{ type: "link", attrs: { href } }] }] };
 }
 
 /** Convert one WXR story body. Report fields are identifiers, fixed codes and offsets. */
@@ -292,14 +301,16 @@ function convertWordPressStory({
     const canUseUrl = url && attr(node, "srcdoc") === undefined;
     const player = canUseUrl && embedPlayer(url, false);
     if (player) return [block("embed", { url: player.src }, node)];
-    // Another provider's frame keeps working inside the sandboxed custom HTML block. A frame
-    // of the source site repeats the link beside it.
+    // Another provider's frame keeps working inside the sandboxed custom HTML block when
+    // publishing accepts its host. A frame of the source site repeats the link beside it.
     if (canUseUrl && node.tagName === "iframe" && new URL(url).host !== new URL(permalink).host) {
       const src = escapeHtml(url.replace(/^http:/, "https:"));
       const title = attr(node, "title")?.trim().slice(0, 200) || "Embedded content";
       const height = /^\d{2,4}$/.test(attr(node, "height") ?? "") ? attr(node, "height") : "450";
       const html = `<iframe src="${src}" width="100%" height="${height}" style="border:0" title="${escapeHtml(title)}"></iframe>`;
-      return [block("html", { html, title }, node)];
+      if (!publishRefuses({ html, title })) return [block("html", { html, title }, node)];
+      flag("unreviewed_embed", node.sourceCodeLocation);
+      return [playerLink(url, title)];
     }
     flag("unsupported_embed", node.sourceCodeLocation);
     const post = canUseUrl && xVideoLink(url);
@@ -316,7 +327,7 @@ function convertWordPressStory({
     const cells = rows.map((row) => children(row).filter((cell) => ["th", "td"].includes(cell.tagName)));
     const simple =
       cells[0]?.length &&
-      cells[0].every((cell) => cell.tagName === "th") &&
+      (rows[0].parentNode.tagName === "thead" || cells[0].every((cell) => cell.tagName === "th")) &&
       !direct.some(isHidden) &&
       !rows.some(isHidden) &&
       cells.every((row, index) =>
@@ -413,6 +424,19 @@ function convertWordPressStory({
             : "unsupported_block";
     flag(code, node.sourceCodeLocation);
   }
+  /** The text of markup that publishing refuses, with a link for each refused frame. */
+  function refusedInsert(source, location) {
+    flag("unreviewed_embed", location);
+    // The markup cannot name another insert.
+    const markup = parseFragment(source.replaceAll("<!--archive-block:", "<!--"));
+    if (!enforceTreeLimit(markup)) return [];
+    const place = (node) => {
+      node.sourceCodeLocation = location;
+      children(node).forEach(place);
+    };
+    place(markup);
+    return paragraphs(children(markup).flatMap((node) => convert(node)));
+  }
   function convert(node, marks = [], literal = false) {
     const location = node.sourceCodeLocation;
     const tag = node.tagName;
@@ -426,6 +450,7 @@ function convertWordPressStory({
     }
     if (node.nodeName === "#comment") {
       const insert = inserts[/^archive-block:(\d+)$/.exec(node.data)?.[1]];
+      if (insert?.type === "html" && publishRefuses(insert.data)) return refusedInsert(insert.data.html, location);
       if (insert) return [block(insert.type, { ...insert.data }, node)];
       comment(node);
       return [];
@@ -444,7 +469,11 @@ function convertWordPressStory({
     if (tag === "iframe") return embed(node, attr(node, "src"));
     if (tag === "audio" || tag === "video" || tag === "source") {
       flag("unsupported_media", location);
-      return [];
+      const sources = [node, ...children(node).filter((child) => child.tagName === "source")].map((item) =>
+        resolveHref(attr(item, "src")),
+      );
+      const file = sources.find((href) => /^https?:/.test(href));
+      return file && tag !== "source" ? [playerLink(file, tag === "audio" ? "Listen" : "Watch")] : [];
     }
     if (tag === "table") return table(node);
     if (tag === "figure" && hasClass(node, "wp-block-gallery")) return paragraphs(gallery(figure(node, marks)));
@@ -523,7 +552,7 @@ function convertWordPressStory({
   }
   let prose = [];
   function flush() {
-    if (prose.length) add("prose", { content: { type: "doc", content: prose } });
+    if (prose.some((piece) => plainText([piece]).trim())) add("prose", { content: { type: "doc", content: prose } });
     prose = [];
   }
   function urlLine(line) {

@@ -59,6 +59,20 @@ export function storyVideoUrl({ meta }) {
   return /^\d+$/.test(pbs ?? "") ? `https://player.pbs.org/widget/partnerplayer/${pbs}/` : null;
 }
 
+/** Infogram's script shows an empty box in the sandboxed HTML block. Its frame shows the same chart. */
+function infogramFrames(html) {
+  return html.replace(
+    /<div class="infogram-embed"([^>]*)>\s*<\/div>\s*(?:<script>[^<]*InfogramEmbeds[\s\S]*?<\/script>)?/g,
+    (match, attributes) => {
+      const id = /data-id="([\w-]+)"/.exec(attributes)?.[1];
+      const title = /data-title="([^"]*)"/.exec(attributes)?.[1] || "Infogram chart";
+      return id
+        ? `<iframe src="https://e.infogram.com/${id}?src=embed" height="550" title="${title}"></iframe>`
+        : match;
+    },
+  );
+}
+
 /**
  * @param story An interchange story row.
  * @param lookup Finds other rows: `story(postId)`, `attachment(postId)`, `byGuid(guid)`
@@ -99,7 +113,7 @@ export function storyBodyHtml(story, lookup) {
       ? `<a href="${escape(target.permalink)}">${target.title}</a>`
       : null;
 
-  let html = story.html
+  let html = infogramFrames(story.html)
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )
@@ -143,7 +157,7 @@ export function storyBodyHtml(story, lookup) {
     return insert("link_card", { title: title || plainHtml(target.title), url: target.permalink });
   });
   html = replaceShortcode(html, "custom_html", false, ({ id }) =>
-    customHtml(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? ""),
+    customHtml(infogramFrames(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? "")),
   );
   html = replaceShortcode(html, "wnet-cove|cove", false, ({ id, episodemediaid = id }) => {
     if (!/^\d+$/.test(episodemediaid ?? "")) return null;
