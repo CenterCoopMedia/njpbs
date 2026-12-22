@@ -108,8 +108,8 @@
   position: sticky;
   top: 0;
   z-index: var(--cms-z-sticky);
-  padding: 10px 18px;
-  margin-inline: -18px;
+  padding: 10px var(--page-margin);
+  margin-inline: calc(-1 * var(--page-margin));
   background: linear-gradient(110deg, #f3f8fd, #edf4fa);
   border-bottom: 1px solid var(--live-line);
 }
@@ -1160,7 +1160,7 @@
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - 64px);
-  padding: 0 18px;
+  padding-block: 0;
 }
 .live-workspace--boardwalk {
   --live-chrome-height: 64px;
@@ -1170,7 +1170,9 @@
 html[data-live-studio] body {
   background: #e4edf5;
 }
+/* The studio view fills a monitor, so its margin is smaller than on the other pages. */
 .live-studio {
+  --page-margin: 16px;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -1180,44 +1182,19 @@ html[data-live-studio] body {
 .live-studio .live-workspace {
   flex: 1 1 auto;
   min-height: calc(100dvh - env(safe-area-inset-top, 0px));
-  padding: 0 18px;
+  padding: 0 var(--page-margin);
 }
 .live-workspace .live-bar {
-  margin-inline: -18px;
+  margin-inline: calc(-1 * var(--page-margin));
 }
 @media (min-width: 56.25rem) and (orientation: landscape) {
-  .live-studio .live-workspace {
-    padding-right: 16px;
-  }
-  .live-studio :is(.live-top, .live-bar) {
-    margin-right: -16px;
-  }
   .live-studio .live-top {
-    padding-right: 16px;
     gap: 12px;
   }
 }
-@media (min-width: 44rem) and (orientation: portrait) {
-  .live-studio .live-workspace {
-    padding-inline: 14px;
-  }
-  .live-studio :is(.live-top, .live-bar) {
-    margin-inline: -14px;
-  }
-  .live-studio .live-top {
-    padding-inline: 14px;
-  }
-}
 @media (max-width: 43.999rem) {
-  .app-shell[data-live-production] .content-area,
-  .live-studio .live-workspace {
-    padding-inline: 12px;
-  }
-  .live-workspace :is(.live-top, .live-bar) {
-    margin-inline: -12px;
-  }
-  .live-top {
-    padding-inline: 12px;
+  .live-studio {
+    --page-margin: 12px;
   }
 }
 

@@ -237,7 +237,7 @@
 }
 .block-editor .block-editor-command-bar {
   gap: var(--space-2);
-  padding: var(--space-2) 0;
+  padding: var(--space-2) var(--box-padding);
   justify-content: flex-start;
 }
 .block-editor .block-editor-command-actions {

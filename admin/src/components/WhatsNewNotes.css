@@ -21,6 +21,7 @@
 
 .whats-new-notes li {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
 }
 
@@ -45,7 +46,6 @@
 
 .whats-new-note-body {
   margin: 0;
-  max-width: 65ch;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-copy);

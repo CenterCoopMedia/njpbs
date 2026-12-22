@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Editors and the changelog use the space better",
+  "body": "In the program, event, sponsor and newsletter editors, the header and the fields now start on the same line. Post templates stand side by side on a wide screen, and so do the notes in the What's new changelog.",
+  "prs": []
+}

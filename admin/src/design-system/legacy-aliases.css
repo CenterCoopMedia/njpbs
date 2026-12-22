@@ -70,8 +70,6 @@
   --tracking-heading: var(--cms-tracking);
   --layout-sidebar: var(--cms-sidebar-width);
   --layout-sidebar-collapsed: var(--cms-sidebar-collapsed);
-  --layout-content: var(--cms-page-width);
-  --layout-reading: var(--cms-reading-width);
   --layout-settings: var(--cms-inspector-width);
   --target-comfortable: var(--cms-control-height);
   --workspace-header-height: var(--cms-header-height);

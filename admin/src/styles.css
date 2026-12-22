@@ -1187,11 +1187,6 @@
   padding: var(--page-margin) var(--page-margin) var(--cms-space-12);
 }
 
-.account-settings {
-  max-width: 48rem;
-  margin: var(--space-4);
-}
-
 .account-settings-panel {
   padding: var(--space-6);
 }
@@ -2598,15 +2593,6 @@
   flex: 0 0 auto;
   align-items: center;
   gap: var(--space-2);
-}
-
-.editor-form-region {
-  max-width: var(--layout-reading);
-  margin-top: var(--studio-gap, var(--space-5));
-}
-
-.editor-form-region-wide {
-  max-width: none;
 }
 
 .record-list,
@@ -4244,12 +4230,6 @@
 
 .editor-bento-zone[data-zone="side"] .block-editor-layout[data-outline-collapsed="true"] {
   grid-template-columns: minmax(0, 1fr);
-}
-
-.block-editor-canvas {
-  display: grid;
-  gap: var(--studio-gap, var(--space-4));
-  min-width: 0;
 }
 
 .block-outline {
@@ -6588,10 +6568,6 @@
     padding: var(--space-5);
   }
 
-  .content-area-studio .editor-canvas {
-    padding: 0;
-  }
-
   .editor-bento-card-header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -7516,26 +7492,6 @@
   pointer-events: none;
 }
 
-.content-area-studio {
-  padding: 0;
-}
-
-.editor-form-region,
-.editor-form-region-wide {
-  margin-top: 0;
-  padding: var(--space-2);
-}
-
-.editor-form-region {
-  max-width: var(--layout-reading);
-  margin-inline: auto;
-}
-
-.editor-form-region-wide {
-  max-width: none;
-  margin-inline: 0;
-}
-
 .pages-directory,
 .record-list,
 .record-editor,
@@ -8006,7 +7962,7 @@
   border: 0;
   border-bottom: var(--border-width) solid var(--color-border);
   border-radius: 0;
-  padding: var(--space-1) 0;
+  padding: var(--space-1) var(--box-padding);
   background: var(--color-surface);
   box-shadow: none;
 }
@@ -8126,11 +8082,6 @@
   padding: var(--space-1);
 }
 
-.block-editor-canvas {
-  width: min(100%, var(--layout-reading));
-  justify-self: center;
-}
-
 .block-outline-controls .action-control-text.button {
   width: auto;
 }
@@ -8155,7 +8106,6 @@
   padding-inline: var(--space-1);
 }
 
-.block-editor-canvas,
 .block-list,
 .block-list > li {
   gap: var(--space-2);
@@ -8453,7 +8403,6 @@
   .editor-bento-zone,
   .editor-bento-card,
   .block-editor-layout,
-  .block-editor-canvas,
   .block-list,
   .block-list > li {
     min-width: 0;
@@ -9437,7 +9386,6 @@
 }
 
 .route-page-intro p {
-  max-width: var(--layout-reading);
   margin: 0;
   color: var(--color-text-muted);
 }
@@ -9686,9 +9634,7 @@
 .route-error-panel {
   display: grid;
   gap: var(--space-6);
-  width: min(100%, var(--layout-reading));
-  margin-inline: auto;
-  padding: var(--space-8);
+  padding: var(--box-padding);
 }
 
 .not-found-panel h2,
@@ -9701,7 +9647,6 @@
 
 .not-found-panel > p,
 .route-error-panel > p:not(.route-error-detail) {
-  max-width: 42rem;
   margin: 0;
   color: var(--color-text-muted);
   line-height: var(--line-height-copy);
@@ -9788,11 +9733,6 @@
   .admin-settings-group,
   .account-settings-panel,
   .nav-preferences,
-  .not-found-panel,
-  .route-error-panel {
-    padding: var(--space-4);
-  }
-
   .report-detail-head {
     align-items: flex-start;
   }

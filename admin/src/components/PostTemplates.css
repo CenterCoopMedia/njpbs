@@ -82,6 +82,7 @@
 }
 .post-template-list {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
   gap: var(--space-3);
   list-style: none;
   padding: 0;
@@ -89,6 +90,7 @@
 }
 .post-template-card {
   display: grid;
+  align-content: start;
   gap: var(--space-3);
   padding: var(--space-4);
   border: var(--border-width) solid var(--color-border);
@@ -107,8 +109,10 @@
 .post-template-card .toolbar {
   flex-wrap: wrap;
 }
-.post-template-editor-fields {
-  max-width: 46rem;
+/* The name and the presentation share a line on a wide screen. */
+.post-template-editor-fields > .post-template-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
 }
 .post-template-editor-fields fieldset {
   min-width: 0;
