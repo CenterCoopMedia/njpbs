@@ -39,9 +39,15 @@ export function CommentRecord({
       </div>
       {clear ? (
         <div className="layout-record-actions">
-          <Button variant="ghost" aria-disabled={clear.pending} aria-label={clear.label} onClick={clear.onClear}>
+          <Button
+            variant="ghost"
+            aria-disabled={clear.pending}
+            aria-label={clear.label}
+            title="Clear"
+            onClick={clear.onClear}
+          >
             <Icon name="check" />
-            Clear
+            <span className="media-comment-clear-label">Clear</span>
           </Button>
         </div>
       ) : null}

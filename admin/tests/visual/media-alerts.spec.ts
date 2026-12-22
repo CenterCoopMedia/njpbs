@@ -42,7 +42,7 @@ for (const width of [1920, 1280, 390]) {
     }
     else expect(assignedBox.y).toBeGreaterThan(alertsBox.y + alertsBox.height);
 
-    const clearMark = assigned.getByRole("button", { name: /^Clear the New mark: Riley Chen assigned you a comment/ });
+    const clearMark = assigned.getByRole("button", { name: /^Clear the New mark: Riley Chen assigned you this/ });
     expect((await clearMark.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     await clearMark.press("Enter");
     await expect(assigned.getByRole("button")).toHaveCount(0);

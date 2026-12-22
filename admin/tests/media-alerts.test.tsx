@@ -36,10 +36,10 @@ describe("media alerts", () => {
     const { clearAlerts } = show([
       alert(1, { kind: "assignment" }), alert(2, { kind: "reply" }), alert(3, { kind: "resolved" }), alert(4, { kind: "reopened" }),
     ]);
-    const link = await screen.findByRole("link", { name: "Jody Example assigned you a comment" });
+    const link = await screen.findByRole("link", { name: "Jody Example assigned you this" });
     expect(link).toHaveAttribute("href", `/media/images?asset=item-1&comment=${id(101)}`);
-    expect(screen.getByRole("link", { name: "Jody Example replied in a thread you are part of" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Jody Example marked your thread resolved" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Jody Example replied" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Jody Example resolved your thread" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Jody Example reopened your thread" })).toBeVisible();
     fireEvent.click(link);
     await waitFor(() => expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1)]));
@@ -91,7 +91,7 @@ describe("media alerts", () => {
   it("names a shared collection and opens it", async () => {
     show([{ id: id(1), kind: "collection_shared", collectionId: "pinelands", itemName: "Pinelands fire",
       by: { uid: "sam-o", name: "Sam Ortiz" }, createdAt: "2026-10-05T14:00:00.000Z" }]);
-    const link = await screen.findByRole("link", { name: "Sam Ortiz shared a collection with you" });
+    const link = await screen.findByRole("link", { name: "Sam Ortiz shared a collection" });
     expect(link).toHaveAttribute("href", "/media/collections/pinelands");
     expect(link.closest("li")).toHaveTextContent("Pinelands fire");
   });
@@ -111,7 +111,7 @@ describe("media alerts", () => {
     expect(row.querySelector("img")).toHaveAttribute("src", "https://example.org/small.jpg");
     expect(screen.getAllByText("Words 1")).toHaveLength(1);
     expect(within(screen.getByRole("region", { name: "New for you" })).getAllByRole("listitem")).toHaveLength(1);
-    const button = within(row).getByRole("button", { name: "Clear the New mark: Jody Example reopened your thread. Jody Example assigned you a comment, Item 1" });
+    const button = within(row).getByRole("button", { name: "Clear the New mark: Jody Example reopened your thread. Jody Example assigned you this, Item 1" });
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(within(row).queryByRole("button")).toBeNull());
@@ -119,6 +119,21 @@ describe("media alerts", () => {
     expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1), id(3)]);
     expect(row).not.toHaveTextContent("New");
     expect(within(row).getByRole("link")).toHaveFocus();
+  });
+
+  it("says that older alerts wait when every new one is a mark in the assigned list", async () => {
+    const assigned = { ref: { backend: "r2", id: "item-1" }, itemName: "Item 1", itemKind: "image", itemThumbnail: null,
+      comment: { id: id(101), authorUid: "jody-e", authorName: "Jody Example", text: "Words 1", version: 1,
+        createdAt: "2026-10-05T14:00:00.000Z", updatedAt: "2026-10-05T14:00:00.000Z", canEdit: false, canResolve: true,
+        parentId: null, resolvedAt: null, assignee: null, file: null } } as AssignedMediaComment;
+    const { clearAlerts, loadAlerts } = show([alert(1)], true, [assigned]);
+    const section = await screen.findByRole("region", { name: "New for you" });
+    expect(section).toHaveTextContent("Older alerts appear here after you clear these.");
+    expect(within(section).queryByRole("list")).toBeNull();
+    loadAlerts.mockResolvedValueOnce({ success: true, alerts: [alert(2)], more: false });
+    fireEvent.click(within(section).getByRole("button", { name: "Clear all" }));
+    expect(await screen.findByText("Words 2")).toBeVisible();
+    expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1)]);
   });
 
   it("gives email the same address as the admin link", () => {

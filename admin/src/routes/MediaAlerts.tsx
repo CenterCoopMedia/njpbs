@@ -8,12 +8,12 @@ import { commentTime } from "../lib/media-comment-labels";
 import type { MediaAlert } from "../lib/media-feedback";
 
 const ALERT_TEXT: Record<MediaAlert["kind"], string> = {
-  assignment: "assigned you a comment",
+  assignment: "assigned you this",
   mention: "mentioned you",
-  reply: "replied in a thread you are part of",
-  resolved: "marked your thread resolved",
+  reply: "replied",
+  resolved: "resolved your thread",
   reopened: "reopened your thread",
-  collection_shared: "shared a collection with you",
+  collection_shared: "shared a collection",
 };
 
 export function mediaAlertText(alert: MediaAlert): string {
@@ -26,13 +26,17 @@ export function mediaAlertLink(alert: MediaAlert): string {
     : itemCommentLink(alert.ref, alert.itemKind, alert.commentId);
 }
 
-/** The reader's media alerts. An alert leaves the list when they open it or clear it. */
+/**
+ * The reader's media alerts. An alert leaves the list when they open it or clear it. `alerts` can be
+ * empty while older ones wait: then every alert read so far is a New mark in the assigned list.
+ */
 export function MediaAlerts({
   alerts,
   more,
   heading,
   clearing,
   onClear,
+  onClearAll,
   onOpen,
 }: {
   alerts: MediaAlert[];
@@ -40,6 +44,8 @@ export function MediaAlerts({
   heading: RefObject<HTMLHeadingElement>;
   clearing: boolean;
   onClear: (ids: string[]) => void;
+  /** Clears these alerts and the New marks. */
+  onClearAll: () => void;
   onOpen: (ids: string[]) => void;
 }) {
   return (
@@ -53,33 +59,35 @@ export function MediaAlerts({
           pending={clearing}
           pendingAnnouncement="Clearing media alerts."
           pendingLabel="Clearing…"
-          onClick={() => onClear(alerts.map(({ id }) => id))}
+          onClick={onClearAll}
         />
       </div>
-      <ul className="layout-records">
-        {alerts.map((alert) => (
-          <CommentRecord
-            key={alert.id}
-            icon={alert.kind === "collection_shared" ? "folder" : ITEM_ICONS[alert.itemKind]}
-            thumbnail={alert.kind === "collection_shared" ? null : alert.itemThumbnail}
-            title={
-              <Link to={mediaAlertLink(alert)} onClick={() => onOpen([alert.id])}>
-                {mediaAlertText(alert)}
-              </Link>
-            }
-            clear={{
-              label: `Clear: ${mediaAlertText(alert)}, ${alert.itemName}`,
-              pending: clearing,
-              onClear: () => onClear([alert.id]),
-            }}
-          >
-            {alert.kind === "collection_shared" ? null : <p className="media-comment-text">{alert.text}</p>}
-            <p>
-              {alert.itemName} · <span className="media-comment-time">{commentTime(alert.createdAt)}</span>
-            </p>
-          </CommentRecord>
-        ))}
-      </ul>
+      {alerts.length > 0 ? (
+        <ul className="layout-records">
+          {alerts.map((alert) => (
+            <CommentRecord
+              key={alert.id}
+              icon={alert.kind === "collection_shared" ? "folder" : ITEM_ICONS[alert.itemKind]}
+              thumbnail={alert.kind === "collection_shared" ? null : alert.itemThumbnail}
+              title={
+                <Link to={mediaAlertLink(alert)} onClick={() => onOpen([alert.id])}>
+                  {mediaAlertText(alert)}
+                </Link>
+              }
+              clear={{
+                label: `Clear: ${mediaAlertText(alert)}, ${alert.itemName}`,
+                pending: clearing,
+                onClear: () => onClear([alert.id]),
+              }}
+            >
+              {alert.kind === "collection_shared" ? null : <p className="media-comment-text">{alert.text}</p>}
+              <p>
+                {alert.itemName} · <span className="media-comment-time">{commentTime(alert.createdAt)}</span>
+              </p>
+            </CommentRecord>
+          ))}
+        </ul>
+      ) : null}
       {more ? <p>Older alerts appear here after you clear these.</p> : null}
     </section>
   );

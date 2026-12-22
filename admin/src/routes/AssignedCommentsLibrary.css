@@ -1,17 +1,47 @@
-/* New alerts and assigned comments stand side by side when each gets a readable row. */
+/* New alerts and assigned comments stand side by side. A list on its own fills the width with two columns. */
 .media-comments-columns {
-  --record-width: 40rem;
+  --record-width: 30rem;
 
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cms-space-6);
-  min-width: 0;
+}
+
+.media-comments-columns.side-by-side {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+}
+
+.media-comments-columns > .layout-section {
+  container-type: inline-size;
+}
+
+/* Rows are closer than the standard, so that more comments fit on one screen. */
+.media-comments-columns .layout-records {
+  --group-gap: var(--cms-space-2);
+  --box-padding: var(--cms-space-3);
+}
+
+/* In a narrow list the button shows its icon only, and the comment gets the space. */
+@container (max-width: 40rem) {
+  .media-comment-clear-label {
+    display: none;
+  }
+}
+
+@container (max-width: 30rem) {
+  .media-comments-columns .media-comment-text {
+    -webkit-line-clamp: 1;
+  }
 }
 
 /* Both headings are as tall as the one with a button, so the two lists start on one line. */
 .layout-heading.media-comments-heading {
   align-items: center;
   min-block-size: 36px;
+}
+
+.media-comments-heading > :first-child {
+  flex-basis: auto;
 }
 
 .media-comments-heading h2 {
@@ -31,7 +61,7 @@
   overflow: hidden;
   white-space: pre-wrap;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 
 .media-comment-time {

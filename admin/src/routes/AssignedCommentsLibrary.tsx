@@ -30,7 +30,7 @@ function AssignedComment({
   /** The reader's new alerts about this comment. The row marks itself as new and says why. */
   alerts: MediaAlert[];
   clearing: boolean;
-  onClear: (ids: string[]) => void;
+  onClear: (ids: string[], focusId?: string) => void;
   onOpen: (ids: string[]) => void;
 }) {
   const { comment, itemName, itemKind } = row;
@@ -64,7 +64,7 @@ function AssignedComment({
           ? {
               label: `Clear the New mark: ${reasons}, ${itemName}`,
               pending: clearing,
-              onClear: () => onClear(alertIds),
+              onClear: () => onClear(alertIds, assignedLinkId(comment.id)),
             }
           : undefined
       }
@@ -168,14 +168,13 @@ export function AssignedCommentsLibrary({
       // The alert is still in the list and can be cleared there.
     }
   }
-  async function clear(ids: string[]) {
+  async function clear(ids: string[], focusId = "") {
     if (clearing) return;
     setClearFailed(false);
     setClearing(true);
     try {
       await clearAlerts(await getIdToken(), ids);
-      const cleared = alertState.alerts.find(({ id }) => id === ids[0]);
-      focusAfterClear.current = cleared && "commentId" in cleared ? assignedLinkId(cleared.commentId) : "";
+      focusAfterClear.current = focusId;
       setAlertState((previous) => ({ ...previous, alerts: previous.alerts.filter(({ id }) => !ids.includes(id)) }));
       if (alertState.more && !alertRequest.current?.signal.aborted) await readAlerts();
     } catch {
@@ -204,9 +203,12 @@ export function AssignedCommentsLibrary({
   const others = alertState.alerts.filter((alert) => !isAssigned(alert));
   const about = (commentId: string) =>
     alertState.alerts.filter((alert) => "commentId" in alert && alert.commentId === commentId);
+  // The list of alerts also says that older ones wait, so it stays while there are any.
+  const showAlerts = others.length > 0 || (alertState.more && alertState.alerts.length > 0);
+  const bothLists = showAlerts && (rows.length > 0 || nextCursor !== null || status !== "ready");
   const clearProps = {
     clearing,
-    onClear: (ids: string[]) => void clear(ids),
+    onClear: (ids: string[], focusId?: string) => void clear(ids, focusId),
     onOpen: (ids: string[]) => void clearOpened(ids),
   };
   return (
@@ -217,9 +219,15 @@ export function AssignedCommentsLibrary({
         </InlineMessage>
       ) : null}
       {clearFailed ? <InlineMessage tone="error">The alerts could not be cleared. Try again.</InlineMessage> : null}
-      <div className="media-comments-columns">
-        {others.length > 0 ? (
-          <MediaAlerts alerts={others} more={alertState.more} heading={alertsHeading} {...clearProps} />
+      <div className={bothLists ? "media-comments-columns side-by-side" : "media-comments-columns"}>
+        {showAlerts ? (
+          <MediaAlerts
+            alerts={others}
+            more={alertState.more}
+            heading={alertsHeading}
+            onClearAll={() => void clear(alertState.alerts.map(({ id }) => id))}
+            {...clearProps}
+          />
         ) : null}
         <section
           className="layout-section"
