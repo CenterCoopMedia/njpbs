@@ -776,12 +776,13 @@ export function MediaCollectionsLibrary({
   // Someone else may have moved the destination while the move dialog was open, so the server
   // answers where the collection is now. Only the path changes here: an upload can finish during
   // this read, and its newer item count must stay. The move is already done, so nothing waits.
+  // Saving details keeps the collection in its place, so only another move makes this answer old.
   async function refreshPath(token: string, moved: MediaCollectionSummary, isCurrent: () => boolean) {
     const page = await listMediaCollectionItems(token, { collectionId: moved.id, limit: 1 }).catch(() => undefined);
     const path = page?.path;
     if (!path || !isCurrent()) return;
     setDetailState((previous) =>
-      previous.status === "ready" && previous.page.collection.version === moved.version
+      previous.status === "ready" && (previous.page.collection.parentId ?? null) === (moved.parentId ?? null)
         ? { ...previous, page: { ...previous.page, path } }
         : previous,
     );

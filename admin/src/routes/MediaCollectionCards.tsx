@@ -76,9 +76,9 @@ export function MediaCollectionCards({
               <CollectionAudienceBadge collection={item} />
             </span>
             {item.description ? <span className="media-collection-card-description">{item.description}</span> : null}
-            {item.itemCount || (item.itemCount === 0 && item.description) ? (
+            {item.itemCount !== undefined ? (
               <span>
-                {item.itemCount} {item.itemCount === 1 ? "item" : "items"}
+                {item.itemCount === 0 ? "Empty" : `${item.itemCount} ${item.itemCount === 1 ? "item" : "items"}`}
               </span>
             ) : null}
           </button>

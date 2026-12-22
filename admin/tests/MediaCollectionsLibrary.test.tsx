@@ -325,6 +325,7 @@ describe("MediaCollectionsLibrary", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/media/collections/${collectionId}`));
     expect(await screen.findByRole("heading", { name: "Second collection" })).toBeVisible();
     expect(screen.queryByRole("form")).toBeNull();
+    expect(await openDetails()).toHaveValue("Second collection");
   });
 
   it("shows the details in the header and puts the files before any form", async () => {
@@ -1067,14 +1068,14 @@ describe("uploads that finish while the collection is open", () => {
       expect(router.state.location.search).toBe("?scope=all_staff");
     });
 
-    it("leaves out an empty description and count on a card, and keeps a real count", async () => {
+    it("says a card is empty, leaves out a missing description and keeps a real count", async () => {
       mocks.list.mockResolvedValue(listPage([
-        { ...folder("2", "Empty", collectionId), description: "", itemCount: 0 },
+        { ...folder("2", "Debates", collectionId), description: "", itemCount: 0 },
         { ...folder("3", "Filled", collectionId), description: "", itemCount: 5 },
       ]));
       renderLibrary(`/media/collections/${collectionId}`);
       const inside = await screen.findByRole("region", { name: "Collections inside" });
-      expect(within(inside).getByRole("button", { name: /^Empty/ })).toHaveTextContent(/^EmptyAll staff$/);
+      expect(within(inside).getByRole("button", { name: /^Debates/ })).toHaveTextContent(/^DebatesAll staffEmpty$/);
       expect(within(inside).getByRole("button", { name: /^Filled/ })).toHaveTextContent(/^FilledAll staff5 items$/);
     });
 
@@ -1190,6 +1191,29 @@ describe("uploads that finish while the collection is open", () => {
       expect(within(path).getByRole("button", { name: "Past years" })).toBeVisible();
       expect(screen.getByLabelText("Name")).toHaveValue("Unsaved name");
       expect(mocks.listItems).toHaveBeenCalledWith("token-a", { collectionId, limit: 1 });
+    });
+
+    it("shows the path from the server when details are saved before it arrives", async () => {
+      serveLevels({ null: [folder("4", "Archive")] });
+      let finishPath!: (page: unknown) => void;
+      mocks.listItems.mockResolvedValueOnce(nestedDetail())
+        .mockImplementationOnce(() => new Promise((resolve) => { finishPath = resolve; }));
+      const saved = (version: number, name: string) => ({ success: true, changed: true, replayed: false,
+        collection: { ...detail(version).collection, name, parentId: id("4") } });
+      mocks.mutate.mockResolvedValueOnce(saved(2, "Election package")).mockResolvedValueOnce(saved(3, "Renamed"));
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "Move" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move Election package" });
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Archive" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move here" }));
+      await waitFor(() => expect(finishPath).toBeDefined());
+      fireEvent.change(await openDetails(), { target: { value: "Renamed" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
+      expect(await screen.findByRole("heading", { name: "Renamed" })).toBeVisible();
+      await act(async () => finishPath({ ...nestedDetail(),
+        path: [{ id: id("6"), name: "Past years" }, { id: id("4"), name: "Archive" }] }));
+      const path = screen.getByRole("navigation", { name: "Collection path" });
+      expect(within(path).getByRole("button", { name: "Past years" })).toBeVisible();
     });
 
     it("lets the person leave while the page reads its path after a move", async () => {
