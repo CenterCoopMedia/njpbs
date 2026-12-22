@@ -23,7 +23,7 @@ const {
   mintablePostSlugRoot,
   postRoutePath,
 } = require("../../functions/lib/post-slug-contract.js");
-const { isPostLeadMedia } = require("../../functions/lib/post-lead-media.js");
+const { ARCHIVE_LEAD_MIN_WIDTH, isPostLeadMedia } = require("../../functions/lib/post-lead-media.js");
 const { DOCUMENT_SIZE_BUDGET_BYTES, firestoreDocumentBytes } = require("../../functions/lib/document-size.js");
 import { fitsFirestoreDepth } from "../stage-wordpress-archive.mjs";
 
@@ -288,6 +288,32 @@ export function linkIndex({ stories, slugs, media }) {
 /** The headline as WordPress shows it. */
 const storyTitle = (story) => termLabel(wordpressTypography(story.title));
 
+const letters = (text) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+const nodeText = (node) => node.text ?? (node.content ?? []).map(nodeText).join("");
+
+/** Many photo records hold a file label ("essayHighlands", "Lobbying 2016 table") as their caption. */
+function isFileLabel(caption, { title, attachmentUrl }) {
+  const file = attachmentUrl
+    .split("/")
+    .pop()
+    .replace(/\.\w+$/, "");
+  return (
+    [title, file].some((name) => letters(name) === letters(caption)) &&
+    /^\p{Ll}|_|(?:^|\s)\d/u.test(caption) &&
+    !/[,;]/.test(caption)
+  );
+}
+
+/** The blocks without their first line of text when it only repeats one of the given lines. */
+function withoutRepeatedLine(blocks, lines) {
+  const [first, ...rest] = blocks;
+  const [line, ...others] = (first?.type === "prose" && first.data.content?.content) || [];
+  const text = line && letters(nodeText(line));
+  if (!text || !lines.some((repeated) => letters(repeated) === text)) return blocks;
+  if (!others.length) return rest;
+  return [{ ...first, data: { ...first.data, content: { ...first.data.content, content: others } } }, ...rest];
+}
+
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
 export function convertStory(story, { source, lookup, media, links, names }) {
   const options = {
@@ -307,7 +333,7 @@ export function convertStory(story, { source, lookup, media, links, names }) {
     imageAsset: (url) => (url ? options.mediaByUrl.get(url) : undefined),
     author: (login) => lookup.author(login, names && bylineName(names, login)),
   });
-  const { blocks, report } = converter.convertWordPressStory({
+  const { blocks: converted, report } = converter.convertWordPressStory({
     ...options,
     html,
     inserts: inserts.map(({ type, data }) => {
@@ -316,6 +342,8 @@ export function convertStory(story, { source, lookup, media, links, names }) {
       return { type, data: { ...data, cards: data.cards.map((card) => ({ ...card, href: address(card.href) })) } };
     }),
   });
+  const ordered = (list) => list.map((block, order) => ({ ...block, order }));
+  const blocks = ordered(withoutRepeatedLine(converted, [storyTitle(story)]));
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;
   const image = featured?.kind === "image" ? featured : null;
@@ -328,17 +356,25 @@ export function convertStory(story, { source, lookup, media, links, names }) {
   if (!image) return { blocks, report, leadMedia: null };
   // WordPress stories often repeat the featured photo in the body, with its caption. The
   // Post shows that photo once, as the lead. A lead has no link, so a linked photo stays.
-  const repeated = blocks.find(({ type, data }) => type === "image" && data.assetId === image.assetId && !data.href);
-  const shown = repeated ? repeated.data : { caption: termLabel(wordpressTypography(image.description)) };
-  const alt = (shown.alt || termLabel(image.altText)).slice(0, LEAD_ALT_MAX);
-  const caption = (shown.caption ?? "").slice(0, LEAD_CAPTION_MAX);
+  // The page leaves a small lead out, so its copy in the body stays too.
+  const wide = !(image.width < ARCHIVE_LEAD_MIN_WIDTH);
+  const isLead = ({ type, data }) => type === "image" && data.assetId === image.assetId && !data.href;
+  const repeated = wide ? blocks.find(isLead) : undefined;
+  const recorded = termLabel(wordpressTypography(image.description));
+  const body = blocks.filter((block) => block !== repeated);
+  const text = wide
+    ? withoutRepeatedLine(body, [recorded, image.credit, `${recorded} ${image.credit}`].filter(letters))
+    : body;
+  const useRecorded = (!repeated || text !== body) && !isFileLabel(recorded, attachment);
+  const alt = (repeated?.data.alt || termLabel(image.altText)).slice(0, LEAD_ALT_MAX);
+  const caption = (repeated?.data.caption || (useRecorded ? recorded : "")).slice(0, LEAD_CAPTION_MAX);
   const lead = {
     kind: "image",
     data: { assetId: image.assetId, alt, ...(alt ? {} : { altDecorative: true }), ...(caption ? { caption } : {}) },
   };
   if (!isPostLeadMedia(lead, false)) return { blocks, report, leadMedia: null };
   return {
-    blocks: blocks.filter((block) => block !== repeated).map((block, order) => ({ ...block, order })),
+    blocks: ordered(text),
     report,
     leadMedia: lead,
   };
