@@ -221,6 +221,7 @@ export function DatasetLibraryDialog({
     setBusy(true);
     setEditing(Boolean(selectedId || loadSample));
     setRecord(null);
+    setDiscardedDrafts(null);
     setError("");
     setNotice("");
     setUseCount(0);
@@ -256,6 +257,7 @@ export function DatasetLibraryDialog({
             setCursor(result.nextCursor);
             setEditing(false);
             setRecord(null);
+            setDiscardedDrafts(null);
             setDirty(false);
           });
     void request
@@ -302,6 +304,7 @@ export function DatasetLibraryDialog({
       setCursor(result.nextCursor);
       setEditing(false);
       setRecord(null);
+      setDiscardedDrafts(null);
       setDirty(false);
       setDiscard(null);
       setUseCount(0);
@@ -516,6 +519,7 @@ export function DatasetLibraryDialog({
                 disabled={busy}
                 onClick={() => {
                   setRecord(null);
+                  setDiscardedDrafts(null);
                   setTitle("");
                   setRelease(emptyDatasetRelease());
                   setUseCount(0);

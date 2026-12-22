@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
-import ConnectedDatasetLibrary from "../src/components/DatasetLibraryDialog";
+import ConnectedDatasetLibrary, { DatasetLibraryDialog } from "../src/components/DatasetLibraryDialog";
+import { datasetApi } from "../src/lib/datasets";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import templateFeed from "../../tests/fixtures/plugins/electricity-feed.json";
 
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({ post: vi.fn(), getIdToken: async () => "token"
 vi.mock("../src/lib/functions", async (original) => ({ ...(await original<object>()), postFunction: mocks.post }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: mocks.getIdToken }) }));
 
+const api = datasetApi(mocks.getIdToken);
 const actions = () => mocks.post.mock.calls.map(([, , body]) => body.action);
 function open() {
   const router = createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
@@ -94,6 +96,26 @@ it.each(["approved", "draft"])("shows a discarded draft to read only while the d
   expect(screen.getByLabelText("Dataset title")).toHaveValue("Electricity rates");
   expect(screen.getByRole("button", { name: "Discarded drafts" })).toHaveFocus();
   expect(actions()).toEqual(["get", "discardedDrafts", "discardedDraft"]);
+});
+
+it("starts a new dataset with an open form after a discarded draft was shown", async () => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
+    approvedReleaseId: "release-1", discardedDraftCount: 1, version: 6, state: "approved", archived: false, canEdit: true, canApprove: false };
+  mocks.post.mockImplementation(async (_name, _token, body) => body.action === "list" ? { datasets: [dataset], nextCursor: null }
+    : body.action === "discardedDrafts"
+      ? { drafts: [{ version: 5, label: "Rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00.000Z", discardedByName: "Sam Editor" }], nextBefore: null }
+      : body.action === "discardedDraft" ? { title: "Old title", release: templateFeed.data }
+        : { dataset, useCount: 0, affectedUseCount: 0, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <DatasetLibraryDialog api={api} principal={publisher} onClose={() => {}} /> }])} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit dataset" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Discarded drafts" }));
+  fireEvent.click(await screen.findByRole("button", { name: "View this draft" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Back to datasets" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Back to datasets" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New dataset" }));
+  expect(await screen.findByLabelText("Dataset title")).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeInTheDocument();
+  expect(screen.queryByText(/The fields below show a discarded draft/)).toBeNull();
 });
 
 it("discards a dataset that was never approved, and lets an approver bring it back", async () => {
