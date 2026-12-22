@@ -147,70 +147,57 @@ Changing media metadata does not publish a review or staff comment.
 <p>The NJ PBS logo and &quot;Find and check images and documents&quot;. The opening includes a screen preview, duration and step count.</p>
 <p>Outcome: &quot;You find a station image, check its rights and credit, and save it for later.&quot;</p>
 <p><strong>Overview: Start from Home and the rail</strong></p>
-<p>Station images and documents live in Media library, under Content in the rail.</p>
+<p>The Media library opens on Images, which holds station images and documents.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Media library&quot; and &quot;Images, documents and video all live there.&quot; The pointer clicks it, and the next page opens.</li>
+<li>A callout says &quot;Select Media library&quot; and &quot;Images, videos, audio and collections all live there.&quot; The pointer clicks it, and the next page opens.</li>
 </ul>
-<p>Remember:</p>
-<ul>
-<li>Then choose the Images and documents tab</li>
-</ul>
-<p><strong>Step 1 of 6: Search for the asset you need</strong></p>
-<p>Search names, descriptions, alt text and tags before you think about uploading.</p>
+<p><strong>Step 1 of 6: Search for the item you need</strong></p>
+<p>Search checks names, descriptions, alt text and tags.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Type a subject, program or filename&quot; and &quot;Results update as you type.&quot; The pointer clicks it and types &quot;spotlight&quot;. The result callout says &quot;The count confirms a match&quot;.</li>
+<li>A callout says &quot;Type a subject, program or file name&quot; and &quot;Results update as you type.&quot; The pointer clicks it and types &quot;spotlight&quot;. The result callout says &quot;The count confirms a match&quot;.</li>
 </ul>
-<p><strong>Step 2 of 6: Filter by type or category</strong></p>
-<p>Filters narrow a long list. Each one you add appears as a chip under the toolbar.</p>
+<p><strong>Step 2 of 6: Filter by type</strong></p>
+<p>Filters shorten a long list. Each one shows as a chip under the toolbar.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
 <li>A callout says &quot;Open Filter&quot;. The pointer clicks it.</li>
 <li>A callout says &quot;Choose Type&quot;. The pointer clicks it.</li>
-<li>A callout says &quot;Check Images&quot; and &quot;A chip for it appears under the toolbar.&quot; The pointer clicks it.</li>
+<li>A callout says &quot;Check Images&quot;. The pointer clicks it. The result callout says &quot;Filter counts what you chose&quot; and &quot;To remove one, select the x on its chip.&quot;</li>
 </ul>
-<p>Remember:</p>
-<ul>
-<li>Select a chip's x to undo it</li>
-</ul>
-<p><strong>Step 3 of 6: Open the asset</strong></p>
-<p>Open the asset to see its preview, file facts and details before you use it.</p>
+<p><strong>Step 3 of 6: Open the image</strong></p>
+<p>Opening it shows a large preview and every detail. Your search and filter stay.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select the card&quot; and &quot;Details open beside the results. Search and filters stay.&quot; The pointer clicks it. The result callout says &quot;Asset details open here&quot;.</li>
+<li>A callout says &quot;Select the card&quot;. The pointer clicks it. The result callout says &quot;The details open beside the preview&quot;.</li>
 </ul>
 <p><strong>Step 4 of 6: Check the license and credit</strong></p>
 <p>An image that looks right is not cleared until its license and credit say so.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;License: may NJ PBS use it?&quot; and &quot;If empty or unclear, ask first.&quot;</li>
+<li>A callout says &quot;License: may NJ PBS use it?&quot; and &quot;If it is empty or unclear, ask first.&quot;</li>
 <li>A callout says &quot;Credit names the source&quot;.</li>
 </ul>
 <p>Remember:</p>
 <ul>
 <li>Fix weak details, then Save details</li>
 </ul>
-<p><strong>Step 5 of 6: Save it for later</strong></p>
-<p>Hearts and collections keep useful assets close without copying or publishing them.</p>
+<p><strong>Step 5 of 6: Save it to your favorites</strong></p>
+<p>Your favorites are your own list. Saving one does not copy or publish the file.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Save it from the results&quot;.</li>
-<li>A callout says &quot;Select the heart&quot; and &quot;Saves it to Favorites.&quot; The pointer clicks it.</li>
-<li>A callout says &quot;Or select it for a collection&quot; and &quot;Then Add to collection saves a link, not a copy.&quot; The pointer clicks it.</li>
+<li>A callout says &quot;Select the heart&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Close the image&quot;. The pointer clicks it. The result callout says &quot;Find it again under Favorites&quot;.</li>
 </ul>
 <p><strong>Step 6 of 6: Upload only new files</strong></p>
 <p>When search finds nothing, add the file with its rights and details ready.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Drop files or use the file picker&quot; and &quot;Then add name, license, credit and tags.&quot;</li>
-</ul>
-<p>Remember:</p>
-<ul>
-<li>Up to 20 files, 25 MB each</li>
+<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Choose files, or drop them here&quot; and &quot;Add a title, credit, license and tags, then select Start upload.&quot;</li>
 </ul>
 <p><strong>Tip: Search before you upload</strong></p>
-<p>A duplicate upload reuses the existing file, and the details you entered are not saved.</p>
+<p>A second copy reuses the file already here, and the details you entered are not saved.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <p>Remember:</p>
 <ul>
@@ -220,10 +207,10 @@ Changing media metadata does not publish a review or staff comment.
 <p>&quot;Recap&quot;. Result pictures and confirmation marks accompany these points:</p>
 <ol>
 <li>Search before anything else</li>
-<li>Filter with chips</li>
-<li>Open the asset</li>
+<li>Filter by type</li>
+<li>Open the image</li>
 <li>Check license and credit</li>
-<li>Heart or collect it</li>
+<li>Heart to save it</li>
 <li>Upload only new files</li>
 </ol>
 <p><strong>End</strong></p>
@@ -480,6 +467,15 @@ you choose Listen. Open the item to find Voiceover facts directly below Preview.
 
 ## Organize a media collection
 
+<figure class="admin-docs-video">
+<video controls preload="none" playsinline width="1280" height="720" poster="/guide-content/videos/media-collection.jpg" aria-label="Build a collection for a production" src="/guide-content/videos/media-collection.mp4">
+<track kind="chapters" src="/guide-content/videos/media-collection.vtt" srclang="en" label="Chapters" default></track>
+</video>
+<figcaption>Build a collection for a production. <a href="/guide/video-tutorials#build-a-collection-for-a-production">Open this video in the tutorial list</a>.</figcaption>
+</figure>
+
+<p>Transcript: Build a collection for a production. <a href="/guide/video-tutorials#build-a-collection-for-a-production">Read the full transcript in the tutorial list</a>.</p>
+
 Use the corner **Pin** toggle to keep a collection near the top. It is separate
 from the card that opens the collection. **New collection** is the primary
 action; **Upload** stays available in the workspace.
@@ -661,24 +657,16 @@ reader should know about it. They are not interchangeable.
 Only upload when the media does not already exist and your role permits asset
 management.
 
-Select **Upload** in the toolbar. The upload sheet holds file intake and
-details. Drop files on its Files area, into the Images results, or use its file
-picker. **Upload** waits while asset details have unsaved changes; save or
-discard them first. A tray at the lower right shows active work and completed
-receipts. Closing the sheet keeps an active upload in the tray; it does not
-stop the transfer. Use the tray's **Stop** or **Cancel** action if you need to
-stop it. A browser reload does not recover selected local image files.
+Select **Upload** in the toolbar, or drag files over the results. The **Upload
+media** dialog is the same on every Media library tab. It takes videos, images,
+PDFs and WAV audio, and each file goes to its own tab. To add every file to one
+collection, choose it under **Collection for every file**. Each row then says
+where the file will go. See [Audio](/guide/voiceover-library/) for the WAV
+formats that Boardwalk supports and the 10 MiB limit.
 
-You can choose a video in the same control. Boardwalk stays on this page and
-starts that video in **Videos**. When the video is ready, a
-notice names that library and offers to open it. The Images upload sheet accepts
-images and PDFs. Choose WAV files from **Audio**. The Audio upload sheet accepts
-WAV files and directs other library types to Images. See
-[Audio](/guide/voiceover-library/) for supported PCM formats and the 10 MiB limit.
-Favorites and Collections have a general **Upload media** control. It sends
-images, PDFs, and WAV files to their library and does not switch tabs. Files
-that a control does not accept are named in the intake message; accepted files
-continue.
+Select **Start upload** when the details are ready. The dialog closes, and the
+upload tray shows the progress. Use the tray's **Stop** action to stop an active
+upload. A browser reload does not recover selected image files.
 
 Before upload:
 
@@ -690,11 +678,10 @@ Before upload:
 6. Prepare the title, description, alternative text, credit, license note, and
    tags when you know them.
 
-For two or more selected files, select **Upload all files** to start the batch
-with the current details. The CMS uploads each file in order. You can still
-upload one file at a time. Staff with media management access can add or change
-optional details in the media library after upload. Confirm usage rights before
-upload, and select an authorized primary category for each file.
+**Start upload** sends every file that is ready. Its button shows how many. A
+row that needs attention says why; fix or remove that file, because it is not
+uploaded. Staff with media management access can add or change optional details
+in the media library after upload. Confirm usage rights before upload, and select an authorized primary category for each file.
 
 If the file is already in the media library, the CMS uses the existing file
 and marks the upload as done. A warning names the existing file. The title,

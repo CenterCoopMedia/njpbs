@@ -12,6 +12,12 @@
     "heading": "Open the media library"
   },
   {
+    "id": "media-collection",
+    "title": "Build a collection for a production",
+    "page": "metadata-and-media",
+    "heading": "Organize a media collection"
+  },
+  {
     "id": "post-editor",
     "title": "Write, save, and publish a post",
     "page": "pages-posts-and-library",
