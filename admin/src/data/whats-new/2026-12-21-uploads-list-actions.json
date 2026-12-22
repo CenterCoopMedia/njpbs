@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "The Uploads list takes less space",
+  "body": "The title and the collapse button stay in view while you scroll the list. Open, Clear and Move to the recycle bin are now icons in the same order on every line. Point at an icon to read its name.",
+  "prs": []
+}
