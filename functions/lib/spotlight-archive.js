@@ -8,6 +8,7 @@
 
 const { readPublishedPost } = require("../published-post-reader");
 const { collectWorkingMediaUsage, prepareMediaUsageWrite } = require("./media-usage");
+const { hasCapability } = require("./rbac");
 
 const STORIES = "spotlightArchiveStories";
 const INDEX = "spotlightArchiveIndex";
@@ -17,6 +18,9 @@ const PAGE_SIZE = 50;
 const STORY_ID = /^wp-[a-z0-9][a-z0-9._-]{0,63}-\d{1,20}$/;
 
 const spotlightArchiveEnabled = () => process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
+
+const maySearchArchive = (principal) =>
+  hasCapability(principal, "content.view") || hasCapability(principal, "content.create");
 
 const fold = (text) =>
   text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"').toLowerCase();
@@ -194,6 +198,7 @@ module.exports = {
   draftFromArchive,
   indexDocuments,
   indexRow,
+  maySearchArchive,
   moveToPosts,
   readArchiveStory,
   searchArchive,
