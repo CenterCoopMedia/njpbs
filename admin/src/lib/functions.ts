@@ -1584,6 +1584,27 @@ export function cmsListMediaUsage(
   return postFunction("cmsListMediaUsage", idToken, { scope: "active", assetId, state, page }, {}, { signal });
 }
 
+/** An earlier file of a replaced image. The server keeps it until `keptUntil`, then deletes it. */
+export interface EarlierMediaFile {
+  /** Null when the record of the file no longer names it. */
+  name: string | null;
+  sizeBytes: number | null;
+  url: string;
+  replacedAt: string;
+  keptUntil: string;
+}
+
+/** The earlier files of a replaced image that are still stored, newest first. */
+export function listEarlierMediaFiles(idToken: string, assetId: string, signal: AbortSignal) {
+  return postFunction<{ success: true; files: EarlierMediaFile[] }>(
+    "cmsListMediaUsage",
+    idToken,
+    { assetId, earlierFiles: true },
+    {},
+    { signal },
+  );
+}
+
 export async function cmsRestoreMedia(idToken: string, asset: Pick<BinnedMediaAsset, "id" | "etag">) {
   const result = await invalidateAfterWrite(
     postFunction<{
