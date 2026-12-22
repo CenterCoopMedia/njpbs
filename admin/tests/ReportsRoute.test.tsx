@@ -536,7 +536,7 @@ describe("ReportsRoute", () => {
     expect(screen.getAllByText(/Follow-up approved and requested/)).toHaveLength(2);
   });
   it("holds the open report for the first list only", async () => {
-    let finish = (_value: unknown) => {};
+    let finish: (value: unknown) => void = () => undefined;
     mocks.cmsListBugReports.mockImplementation(
       () =>
         new Promise((resolve) => {
