@@ -1,6 +1,6 @@
 # Boardwalk plugin author guide
 
-**Status: Dec. 4, 2026.** Boardwalk has a Plugins page, a data connection path, and host intake with version review and approval. Sealed staff screens and embeds remain in development. The host contract and its reasons are in [docs/cms/plugins.md](../cms/plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. The host assigns two values, `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
+**Status: Dec. 22, 2026.** Boardwalk has a Plugins page, a data connection path, host intake with version review and approval, and sealed staff screens (since v2.16.0). A screen needs an approved host build, and production does not take build requests yet. Embeds remain in development. The host contract and its reasons are in [docs/cms/plugins.md](../cms/plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. The host assigns two values, `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
 
 This guide is for people and coding agents who build a plugin for Boardwalk, the NJ PBS staff CMS (content management system) at admin.njpbs.org. You can follow it without access to the Boardwalk source code.
 
