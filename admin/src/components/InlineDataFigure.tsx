@@ -212,6 +212,19 @@ export function InlineDataFigure({
           <p>The dataset owns the value, chart text, source values and method.</p>
         </div>
       ) : null}
+      {/* Above the values: their late arrival then moves no button. */}
+      <div className="dataset-figure-actions button-row">
+        <Button disabled={readOnly || loading || !supportsFigure(connectedApi)} onClick={() => setPickerOpen(true)}>
+          {datasetId ? "Change dataset" : "Choose dataset"}
+        </Button>
+        <Button
+          ref={libraryTrigger}
+          disabled={readOnly || loading || !supportsFigure(connectedApi) || !principal}
+          onClick={() => setLibraryOpen(true)}
+        >
+          {datasetId ? "Edit dataset" : "Create or edit datasets"}
+        </Button>
+      </div>
       {loading ? <p role="status">Loading approved dataset values…</p> : null}
       {error ? (
         <div className="dataset-figure-message dataset-figure-message--error" role="alert">
@@ -260,18 +273,6 @@ export function InlineDataFigure({
           </dl>
         </div>
       ) : null}
-      <div className="dataset-figure-actions button-row">
-        <Button disabled={readOnly || loading || !supportsFigure(connectedApi)} onClick={() => setPickerOpen(true)}>
-          {datasetId ? "Change dataset" : "Choose dataset"}
-        </Button>
-        <Button
-          ref={libraryTrigger}
-          disabled={readOnly || loading || !supportsFigure(connectedApi) || !principal}
-          onClick={() => setLibraryOpen(true)}
-        >
-          {datasetId ? "Edit dataset" : "Create or edit datasets"}
-        </Button>
-      </div>
       {ready ? (
         <>
           <div className="dataset-figure-options">
