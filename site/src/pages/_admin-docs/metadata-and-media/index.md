@@ -678,9 +678,10 @@ Before upload:
 6. Prepare the title, description, alternative text, credit, license note, and
    tags when you know them.
 
-**Start upload** sends every file in the list. Staff with media management
-access can add or change optional details in the media library after upload. Confirm usage rights before
-upload, and select an authorized primary category for each file.
+**Start upload** sends every file that is ready. Its button shows how many. A
+row that needs attention says why; fix or remove that file, because it is not
+uploaded. Staff with media management access can add or change optional details
+in the media library after upload. Confirm usage rights before upload, and select an authorized primary category for each file.
 
 If the file is already in the media library, the CMS uses the existing file
 and marks the upload as done. A warning names the existing file. The title,
