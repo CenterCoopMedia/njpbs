@@ -96,9 +96,9 @@ The list starts with stories published on Sept. 1, 2026. Older stories on njpbs.
 
 ## Download a dataset
 
-Some figures on njpbs.org have a download of the numbers behind them. CSV opens in
-a spreadsheet. JSON is for software. Both files hold the same release and need no
-key. The rules in this section apply only to dataset downloads.
+NJ PBS offers some of the numbers behind its figures as downloads. CSV opens in a
+spreadsheet. JSON is for software. Both files hold the same release and need no key.
+The rules in this section apply only to dataset downloads.
 
 The addresses below work for each dataset when NJ PBS allows downloads of it.
 
@@ -118,6 +118,9 @@ The link holds the dataset's id and the release's id:
 | `/api/v1/datasets/<dataset id>/<release id>.csv?revision=<n>` | One release as it was at that revision. Use this address to cite or check a number. |
 
 Change `.csv` to `.json` for the JSON file. There is no public list of datasets.
+To try the addresses, use New Jersey's average residential electricity price:
+[CSV](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.csv) or
+[JSON](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.json).
 
 ### Read the CSV
 
@@ -148,6 +151,12 @@ Name the original source first, then NJ PBS. The file has every part except the 
 
 > Source publisher, "source title," period covered. Data file from NJ PBS, revision
 > number, downloaded on date. License.
+
+For example:
+
+> U.S. Energy Information Administration, "Electric Power Monthly, table 5.6.A,"
+> September 2026. [Data file from NJ PBS](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/ec8c7b80-dacb-48b6-8337-106047b41dc0.csv?revision=1),
+> revision 1, downloaded on Dec. 21, 2026. Public domain (U.S. EIA).
 
 Follow the license in the file, and include the credit if the file has one. Link to
 the address with `?revision=`, so other people can check the same numbers.
