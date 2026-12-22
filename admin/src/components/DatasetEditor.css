@@ -120,5 +120,6 @@ fieldset.dataset-fields {
 }
 
 .dataset-archive-action > section {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
+  scroll-margin-block: var(--space-4);
 }
