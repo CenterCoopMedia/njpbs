@@ -177,7 +177,7 @@ describe("ReportsRoute", () => {
     await screen.findByRole("heading", { name: "Reporter emails to check" });
     expect(screen.getByText(/Report received confirmation, .*: Not delivered/)).toBeInTheDocument();
     // Two failed updates with the same status are told apart by when each change happened.
-    const statusButtons = screen.getAllByRole("button", { name: /^Send again: Status update \(Resolved\), / });
+    const statusButtons = screen.getAllByRole("button", { name: /^Send again: Status update \(Fixed\), / });
     expect(new Set(statusButtons.map((button) => button.getAttribute("aria-label"))).size).toBe(2);
     fireEvent.click(screen.getByRole("button", { name: /^Send again: Report received confirmation, / }));
     const queued = await screen.findByText(/^Report received confirmation, .* queued to send again\.$/);
@@ -289,7 +289,7 @@ describe("ReportsRoute", () => {
     expect(screen.getAllByText(/Follow-up approved and requested/)).toHaveLength(2);
   });
   it("offers shared All reports after the gate and keeps other staff's detail private", async () => {
-    const progress = { phase: "merged" as const, label: "Merged; live verification pending", detail: "Live verification is pending.", active: true,
+    const progress = { phase: "merged" as const, label: "Waiting to go live", detail: "The fix is finished. It is not confirmed live yet.", active: true,
       updatedAt: report.createdAt, lastSyncedAt: report.createdAt, syncState: "current" as const, issues: [], pullRequests: [], deployment: "unverified" as const };
     const shared = { shared: true, id: ID, severity: "minor", status: "open", createdAt: report.createdAt,
       tryingToDo: "Content editing report", happened: "", progress };
@@ -301,8 +301,10 @@ describe("ReportsRoute", () => {
     expect(screen.queryByRole("button", { name: "Show private screenshot" })).not.toBeInTheDocument();
     expect(screen.queryByText(report.reporter.email!)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Observed facts" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("list", { name: "Report progress" })).toHaveLength(2);
-    expect(screen.getAllByText("Fix released").every((label) => label.closest("li")?.dataset.state === "ahead")).toBe(true);
+    // The full steps are on the report page only. The row has the short bar.
+    expect(screen.getAllByRole("list", { name: "Report progress" })).toHaveLength(1);
+    expect(screen.getAllByRole("img", { name: "Step 3 of 4: Review" })).toHaveLength(1);
+    expect(screen.getByText("Fixed").closest("li")).toHaveAttribute("data-state", "ahead");
     fireEvent.click(screen.getByRole("button", { name: "All reports" }));
     await waitFor(() => expect(mocks.cmsListBugReports).toHaveBeenCalledWith("id-token", "all"));
     expect(mocks.cmsGetBugReportEvidence).not.toHaveBeenCalled();
@@ -531,8 +533,8 @@ describe("ReportsRoute", () => {
 
 
 const safeProgress = {
-  phase: "merged", label: "Merged; live verification pending",
-  detail: "The code change is merged. The live fix has not been verified.",
+  phase: "merged", label: "Waiting to go live",
+  detail: "The fix is finished. It is not confirmed live yet.",
   active: true, updatedAt: report.updatedAt, lastSyncedAt: report.updatedAt,
   syncState: "current", issues: [{ number: 2835, state: "closed" }],
   pullRequests: [{ number: 2845, state: "closed", draft: false, merged: true, live: false, reviewState: "approved", checksState: "success" }],
@@ -546,8 +548,11 @@ describe("report progress and freshness", () => {
     renderRoute("editor", `/reports/${ID}`);
     expect(await screen.findByRole("heading", { name: "Work progress" })).toBeVisible();
     expect(within(screen.getByRole("status")).getByText(safeProgress.label)).toBeVisible();
-    expect(screen.getByText(safeProgress.detail)).toBeVisible();
-    expect(screen.getByText("Report status: Open")).toBeVisible();
+    const page = within(screen.getByRole("article"));
+    expect(page.getByText(safeProgress.detail)).toBeVisible();
+    // The page and the list show one status in the same words.
+    expect(page.getByRole("banner", { hidden: true }).textContent).toContain(safeProgress.label);
+    expect(screen.queryByText(/^Report status:/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /GitHub/ })).not.toBeInTheDocument();
   });
   it("keeps the last report visible and marks a failed refresh as stale", async () => {

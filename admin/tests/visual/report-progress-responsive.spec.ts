@@ -15,7 +15,7 @@ const report: BugReportRecord = {
   correlationIds: [], status: "open", acknowledgedAt: null, assignedAt: null, resolvedAt: null, dismissedAt: null,
   version: 3, createdAt: at, updatedAt: at,
   actionableResolution: { immediateSafeAction: "", likelyCause: { certainty: "unknown", summary: "" }, recommendedResolution: [], verification: "", fallback: "", needsAdminInput: "", missingEvidence: [] },
-  progress: { phase: "merged", label: "Merged; live verification pending", detail: "The code change is merged. The live fix has not been verified.",
+  progress: { phase: "merged", label: "Waiting to go live", detail: "The fix is finished. It is not confirmed live yet.",
     active: true, updatedAt: at, lastSyncedAt: at, syncState: "current", issues: [{ number: 2835, state: "closed" }],
     pullRequests: [{ number: 2845, state: "closed", draft: false, merged: true, live: false, reviewState: "approved", checksState: "success" }], deployment: "unverified" },
 };
@@ -55,9 +55,8 @@ for (const width of [390, 1280]) {
     }));
     await page.goto("/report-progress-fixture.html");
     await expect(page.getByRole("heading", { name: "Work progress" })).toBeVisible();
-    await expect(page.getByText("Report status: Open")).toBeVisible();
-    await expect(page.getByRole("status").getByText("Merged; live verification pending", { exact: true })).toBeVisible();
-    await expect(page.getByText("The code change is merged. The live fix has not been verified.")).toBeVisible();
+    await expect(page.getByRole("status").getByText("Waiting to go live", { exact: true })).toBeVisible();
+    await expect(page.getByRole("article").getByText("The fix is finished. It is not confirmed live yet.")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const evidence = resolve("test-results/report-progress-evidence");

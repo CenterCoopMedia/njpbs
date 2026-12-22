@@ -1,0 +1,54 @@
+import { createRequire } from "node:module";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { ReportStatusSummary } from "../src/components/ReportStatus";
+import { GALLERY_REPORTS } from "../src/dev/report-fixtures";
+import { REPORT_STATUS_LABELS } from "../src/lib/report-progress";
+import type { BugReportProgress } from "../src/lib/functions";
+
+const { LABELS, STATUS_LABELS } = createRequire(import.meta.url)("../../functions/lib/bug-report-progress.js") as {
+  LABELS: Record<BugReportProgress["phase"], [string, string]>;
+  STATUS_LABELS: Record<string, string>;
+};
+const PARTS = ["Received", "Fixing", "Review", "Live"];
+const sample = (phase: string, index = 0) => GALLERY_REPORTS.filter((report) => report.progress!.phase === phase)[index];
+
+describe("report status in the list", () => {
+  it("uses the server's words, with a sample for every state", () => {
+    expect(REPORT_STATUS_LABELS).toEqual(STATUS_LABELS);
+    expect(new Set(GALLERY_REPORTS.map((report) => report.progress!.phase))).toEqual(new Set(Object.keys(LABELS)));
+    for (const { progress } of GALLERY_REPORTS) {
+      expect(progress!.label).toBe(LABELS[progress!.phase][0]);
+      if (!["resolved", "needs_attention"].includes(progress!.phase)) expect(progress!.detail).toBe(LABELS[progress!.phase][1]);
+    }
+  });
+  it.each([
+    ["received", 1, "new"], ["acknowledged", 1, "working"], ["queued", 1, "working"], ["reopened", 1, "working"],
+    ["in_progress", 2, "working"], ["ready_for_review", 3, "working"], ["merged", 3, "working"],
+    ["changes_requested", 3, "stuck"], ["checks_failed", 3, "stuck"], ["blocked", 1, "stuck"], ["needs_attention", 1, "stuck"],
+    ["live", 4, "action"], ["closed", 1, "action"], ["resolved", 4, "fixed"],
+  ])("shows %s with %i confirmed parts", (phase, step, tone) => {
+    const { container } = render(<ReportStatusSummary report={sample(phase)} />);
+    const bar = screen.getByRole("img", { name: `Step ${step} of 4: ${PARTS[step - 1]}` });
+    expect(bar.querySelectorAll("[data-filled]")).toHaveLength(step);
+    expect(container.firstElementChild).toHaveAttribute("data-report-tone", tone);
+    expect(screen.getByText(LABELS[phase as BugReportProgress["phase"]][0])).toBeVisible();
+    expect(screen.getByText(sample(phase).progress!.detail)).toBeVisible();
+  });
+  it("does not show review or live for a report that closed without a merged fix", () => {
+    render(<ReportStatusSummary report={sample("resolved", 1)} />);
+    expect(screen.getByRole("img", { name: "Step 1 of 4: Received" })).toBeInTheDocument();
+  });
+  it("does not count a draft with a failed check as a review", () => {
+    const report = sample("checks_failed");
+    const progress = report.progress!;
+    render(<ReportStatusSummary report={{ ...report, progress: { ...progress, pullRequests: progress.pullRequests.map((pull) => ({ ...pull, draft: true })) } }} />);
+    expect(screen.getByRole("img", { name: "Step 2 of 4: Fixing" })).toBeInTheDocument();
+  });
+  it("has no bar for a declined report or a report without a progress record", () => {
+    render(<><ReportStatusSummary report={sample("dismissed")} /><ReportStatusSummary report={{ status: "open" }} /></>);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText("Declined")).toBeVisible();
+    expect(screen.getByText("New")).toBeVisible();
+  });
+});

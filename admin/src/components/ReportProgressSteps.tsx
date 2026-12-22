@@ -1,28 +1,39 @@
 import type { BugReportProgress } from "../lib/functions";
+import { reportProgressStep, reportStatusView } from "../lib/report-progress";
 
+const STEP_LABELS = ["New", "Being looked at", "Being fixed", "Fix in review", "Check and close", "Fixed"];
+// The step where each phase stands. A stuck report stands at the last step its record confirms.
+const PHASE_STEPS: Partial<Record<BugReportProgress["phase"], number>> = {
+  received: 0,
+  acknowledged: 1,
+  queued: 1,
+  reopened: 1,
+  merged: 4,
+  live: 4,
+  closed: 4,
+  resolved: 5,
+  dismissed: 5,
+};
+
+/** The full steps on the report page. The Reports list shows the short bar in ReportStatus. */
 export function ReportProgressSteps({ progress }: { progress: BugReportProgress }) {
-  const phase = progress.phase;
-  const closed = ["resolved", "dismissed"].includes(phase);
-  const review = ["ready_for_review", "changes_requested", "checks_failed"].includes(phase);
-  const fixing = progress.stage === "fixing" || (phase === "in_progress" && progress.pullRequests.length > 0);
-  const live = phase === "live";
-  const current = closed ? 5 : phase === "merged" || live ? 4 : review ? 3 : fixing ? 2 : phase === "received" ? 0 : 1;
-  const blocked = ["blocked", "needs_attention", "changes_requested", "checks_failed", "closed"].includes(phase);
-  const labels = ["Received", "Investigating", "Fix in progress", "Fix in review", "Live verification", "Fix released"];
-  labels[current] = progress.label;
+  const confirmed = reportProgressStep(progress);
+  const current = PHASE_STEPS[progress.phase] ?? confirmed;
+  const { tone } = reportStatusView({ status: "open", progress });
+  const labels = STEP_LABELS.map((label, index) => (index === current ? progress.label : label));
   return (
-    <ol className="report-progress-steps" aria-label="Report progress">
+    <ol className="report-progress-steps" aria-label="Report progress" data-report-tone={tone}>
       {labels.map((label, index) => {
-        // Terminal administrative closure is not evidence that earlier engineering
-        // stages happened, nor that a deployment was verified.
+        // A closed report is not evidence that earlier work happened, so an earlier step is
+        // complete only when the record confirms it.
         const state =
           index === current
-            ? blocked
+            ? tone === "stuck"
               ? "blocked"
-              : closed || live
+              : tone === "fixed" || tone === "declined"
                 ? "done"
                 : "current"
-            : index === 0
+            : index === 0 || (index < current && confirmed > 1 && index <= confirmed)
               ? "done"
               : "ahead";
         const description =
@@ -31,7 +42,7 @@ export function ReportProgressSteps({ progress }: { progress: BugReportProgress 
             : state === "current"
               ? "Underway"
               : state === "blocked"
-                ? "Needs attention"
+                ? "Stuck"
                 : "Not confirmed";
         return (
           <li key={index} data-state={state} aria-current={index === current ? "step" : undefined}>

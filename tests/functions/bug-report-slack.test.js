@@ -78,7 +78,7 @@ describe("private-safe report cards", () => {
     const payload = buildSlackCard(report, { config, userId: member.id, now: NOW });
     const progress = progressContract.reportProgress(report, { now: new Date(NOW) });
     expect(payload.text).toContain(progress.label);
-    expect(payload.text).toContain("live fix has not been verified");
+    expect(payload.text).toContain("not confirmed live yet");
     expect(payload.text).not.toContain("PRIVATE_SENTINEL");
   });
   it("does not interpolate unsafe report IDs or member IDs", () => {

@@ -282,6 +282,8 @@ import { pageCompositionSeed } from "../../../packages/content-core/src/page-com
 import { parseBlocks, type RichTextDoc } from "../../../packages/content-core/src/content-model";
 import { ShellLayout } from "../routes/ShellLayout";
 import { ShellProvider, type ShellData } from "../routes/ShellContext";
+import { ReportsRoute } from "../routes/ReportsRoute";
+import { GALLERY_REPORTS } from "./report-fixtures";
 import { MediaChooserSpecimen } from "./MediaChooserSpecimen";
 import type { RouteHandle } from "../routes/buildRoutes";
 import { AuthContext, type AuthContextValue } from "../context/AuthContext";
@@ -1880,7 +1882,9 @@ function BrowsingFamilyShellSpecimen({ page }: { page?: string }) {
           ? `/media/${mediaTab}`
           : family === "queue"
             ? "/publish-queue"
-            : "/content";
+            : family === "reports"
+              ? "/reports"
+              : "/content";
   const title =
     family === "directory"
       ? "Site pages"
@@ -1892,11 +1896,15 @@ function BrowsingFamilyShellSpecimen({ page }: { page?: string }) {
           ? "All content"
           : family === "media"
             ? "Media library"
-            : "Publish activity";
+            : family === "reports"
+              ? "Reports"
+              : "Publish activity";
   const [router] = useState(() => {
     const element =
       family === "media" ? (
         <BrowsingShellMedia tab={mediaTab.split("/")[0]} />
+      ) : family === "reports" ? (
+        <SampleReports />
       ) : family === "queue" ? (
         <QueueSurface
           publishItems={QUEUE_ITEMS}
@@ -1948,7 +1956,12 @@ function BrowsingFamilyShellSpecimen({ page }: { page?: string }) {
           children: [
             {
               // The list of collections and each collection link to each other.
-              path: family === "media" ? `media/${mediaTab.split("/")[0]}/*` : path.slice(1),
+              path:
+                family === "media"
+                  ? `media/${mediaTab.split("/")[0]}/*`
+                  : family === "reports"
+                    ? "reports/*"
+                    : path.slice(1),
               element,
               handle: { title, description: "Local browsing and workflow fixture." } satisfies RouteHandle,
             },
@@ -2105,6 +2118,7 @@ const PAGE_FAMILIES: Partial<Record<string, string>> = {
   media: "media",
   "publish-queue": "queue",
   content: "library",
+  reports: "reports",
 };
 function browsingFamily(page: string | undefined, query: URLSearchParams) {
   if (!page) return { family: query.get("family") ?? "directory", mediaTab: query.get("tab") ?? "images" };
@@ -2711,6 +2725,33 @@ async function loadGalleryUsage(): Promise<MediaUsageSummary> {
     ],
     more: false,
   };
+}
+
+const CLOSED_REPORT_ID = GALLERY_REPORTS.find((report) => report.progress?.phase === "closed")!.id;
+
+/** The Reports page over sample reports, one for each state. */
+function SampleReports() {
+  const getIdToken = useGalleryMediaTransport();
+  const [shell] = useState<ShellData>(() => ({
+    principal: superAdmin,
+    user: { uid: "gallery", email: "editor@example.org", displayName: "Sample editor" },
+    userDoc: null,
+    signOut: () => {},
+    getIdToken,
+  }));
+  return (
+    <ShellProvider value={shell}>
+      <ReportsRoute />
+    </ShellProvider>
+  );
+}
+
+function ReportsGallery({ path = "/reports" }: { path?: string }) {
+  return (
+    <MemoryRouter initialEntries={[path]}>
+      <SampleReports />
+    </MemoryRouter>
+  );
 }
 
 function MediaLibraryGallery({
@@ -5235,6 +5276,20 @@ export const SHOTS: Shot[] = [
     title: "Publish queue — empty",
     note: "The state every new install starts in, and the one nobody designs.",
     render: () => <QueueList items={[]} />,
+  },
+  {
+    id: "reports-list",
+    page: "/reports",
+    title: "Reports — every status",
+    note: "One sample report for each state: the label, the four-part bar and one sentence. Check and close is the only solid label. Add ?delay=<ms> to watch the list arrive.",
+    render: () => <ReportsGallery />,
+  },
+  {
+    id: "reports-page",
+    page: `/reports/${CLOSED_REPORT_ID}`,
+    title: "Reports — one report",
+    note: "A report whose work ended without a merged fix. The full steps use the same words as the list and mark only what the record confirms.",
+    render: () => <ReportsGallery path={`/reports/${CLOSED_REPORT_ID}`} />,
   },
   {
     id: "users",

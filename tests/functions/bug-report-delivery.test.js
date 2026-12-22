@@ -290,6 +290,19 @@ describe("bug report delivery presentation", () => {
     expect(email.html).not.toContain("<version 8>");
   });
 
+  it.each([
+    ["open", "New", "is now open."],
+    ["acknowledged", "Being looked at", "is now being looked at."],
+    ["in_progress", "Being fixed", "is now being fixed."],
+    ["blocked", "Stuck", "is now stuck."],
+    ["resolved", "Fixed", "is now resolved."],
+    ["dismissed", "Declined", "is now declined."],
+  ])("names the %s status with the words of the Reports page", (status, label, sentence) => {
+    const email = delivery.renderBugReportEmail(report({ status }), "report_status_changed");
+    expect(email.text).toContain(`\nStatus: ${label}\n`);
+    expect(email.text).toContain(sentence);
+  });
+
   it("omits default and incomplete resolution fields", () => {
     const defaultEmail = delivery.renderBugReportEmail(
       report({ category: "bug", status: "resolved" }),

@@ -282,21 +282,21 @@ describe("public fix pull requests on a report filed in the private tracker", ()
     expect(next).toMatchObject({ status: "acknowledged", ...identityFields(FIX) });
     expect(next.links.pullRequestNumbers).toEqual([734]);
     expect(next.links.pullRequests.map((row) => row.url)).toEqual([`https://github.com/${FIX.repository}/pull/734`]);
-    expect(view).toMatchObject({ phase: "ready_for_review", stage: "review", label: "Fix ready for review" });
+    expect(view).toMatchObject({ phase: "ready_for_review", stage: "review", label: "Fix in review" });
   });
   it("shows a merged fix that production does not contain as awaiting live verification", async () => {
     const { next, view, api } = await sync({ pulls: { 734: merged }, compare: "diverged" });
     expect(next.links.pullRequests[0]).toMatchObject({ merged: true, mergeCommitSha: MERGE });
     expect(next.links.pullRequests[0].live).toBeUndefined();
     expect(api.requests).toContainEqual({ method: "GET", path: `/repos/${FIX.repository}/compare/${MERGE}...${RELEASE}` });
-    expect(view).toMatchObject({ phase: "merged", stage: "awaiting_live", label: "Merged; live verification pending",
+    expect(view).toMatchObject({ phase: "merged", stage: "awaiting_live", label: "Waiting to go live",
       deployment: "unverified" });
   });
   it.each(["ahead", "identical"])("marks a merged fix live when production is %s of its merge commit", async (compare) => {
     const { next, view } = await sync({ pulls: { 734: merged }, compare });
     expect(next.status).toBe("acknowledged");
     expect(next.links.pullRequests[0]).toMatchObject({ live: true, liveRevisions: [RELEASE] });
-    expect(view).toMatchObject({ phase: "live", stage: "live", label: "Live in Boardwalk", deployment: "verified", active: true });
+    expect(view).toMatchObject({ phase: "live", stage: "live", label: "Check and close", deployment: "verified", active: true });
     expect((await db.collection("bugReportDeliveryOutbox").get()).docs.every((doc) => doc.data().channel !== "email")).toBe(true);
   });
   it("waits for the Functions release when only the live Admin build contains the fix", async () => {
@@ -304,7 +304,7 @@ describe("public fix pull requests on a report filed in the private tracker", ()
     const { next, view } = await sync({ pulls: { 734: merged }, compare: { [admin]: "ahead", [RELEASE]: "behind" } },
       { servedRevisions: async () => [admin, RELEASE] });
     expect(next.links.pullRequests[0].live).toBeUndefined();
-    expect(view).toMatchObject({ phase: "merged", label: "Merged; live verification pending" });
+    expect(view).toMatchObject({ phase: "merged", label: "Waiting to go live" });
   });
   it("keeps a verified fix live without another comparison", async () => {
     const { next } = await sync({ pulls: { 734: merged }, compare: "ahead" });
@@ -327,7 +327,7 @@ describe("public fix pull requests on a report filed in the private tracker", ()
     expect(later.links.pullRequests[0].live).toBeUndefined();
     expect(api.requests).toContainEqual({ method: "GET", path: `/repos/${FIX.repository}/compare/${MERGE}...${rollback}` });
     expect(contract.reportForReporter(later, "editor-1").progress)
-      .toMatchObject({ phase: "merged", label: "Merged; live verification pending" });
+      .toMatchObject({ phase: "merged", label: "Waiting to go live" });
   });
   it("shows a verified fix as pending when the new revision cannot be compared", async () => {
     const { next } = await sync({ pulls: { 734: merged }, compare: "ahead" });
@@ -365,7 +365,7 @@ describe("public fix pull requests on a report filed in the private tracker", ()
     });
   it("leaves live verification pending when the production revision cannot be read", async () => {
     const { view } = await sync({ pulls: { 734: merged } }, { servedRevisions: async () => { throw new Error("offline"); } });
-    expect(view).toMatchObject({ phase: "merged", label: "Merged; live verification pending" });
+    expect(view).toMatchObject({ phase: "merged", label: "Waiting to go live" });
   });
   it("keeps a manually linked private pull request in its namespace", async () => {
     const stored = relayReport();

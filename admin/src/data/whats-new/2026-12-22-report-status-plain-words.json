@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Report status is easier to read",
+  "body": "Each row in Reports now has one plain label, a small bar with four parts and one sentence. \"Check and close\" means that the work has ended and an administrator must confirm the result. The page of a report keeps the full list of steps, and status emails use the same labels.",
+  "prs": []
+}

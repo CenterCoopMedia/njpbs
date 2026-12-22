@@ -33,7 +33,7 @@ describe("staff-safe report progress", () => {
   it.each(["open", "acknowledged"])("keeps %s shared progress detail neutral about who filed it", (status) => {
     const shared = contract.reportForStaff(report({ status }));
     expect(shared.progress.detail).not.toMatch(/your report/i);
-    expect(shared.progress.detail).toContain("The report");
+    expect(shared.progress.detail).toBe(status === "open" ? "Waiting for a first look." : "A person is looking into it.");
   });
   it("does not restart the no-progress clock for identical syncs or notifications", () => {
     const before = report({ createdAt: "2026-10-01T16:00:00.000Z", progressChangedAt: "2026-10-02T16:00:00.000Z" });
@@ -51,7 +51,7 @@ describe("staff-safe report progress", () => {
   it("does not turn a merged fix or a successful deployment entry into a live resolution", () => {
     const result = read(report({ links: { githubIssues: [issue("closed")], pullRequests: [pull({ state: "closed", merged: true, deploymentState: "success" })] } }));
     expect(result).toMatchObject({ phase: "merged", deployment: "unverified", active: true });
-    expect(result.detail).toMatch(/live.*not.*verified/i);
+    expect(result.detail).toMatch(/not confirmed live/i);
   });
   describe("public fix pull requests after the relay issue closes", () => {
     // Labels come from the staff label table, so a renamed phase fails here.
@@ -62,24 +62,24 @@ describe("staff-safe report progress", () => {
       links: { githubIssueNumbers: [2835], githubIssues: [issue("closed")], pullRequestNumbers: pulls.map((row) => row.number),
         discoveredPullRequestNumbers: pulls.map((row) => row.number), pullRequests: pulls } });
     it.each([
-      ["open draft", [publicFix()], "in_progress", "fixing", "In progress"],
-      ["open, in review", [publicFix({ draft: false, checksState: "success" })], "ready_for_review", "review", "Fix ready for review"],
-      ["merged, not live", [publicFix({ state: "closed", merged: true })], "merged", "awaiting_live", "Merged; live verification pending"],
-      ["merged and live", [publicFix({ state: "closed", merged: true, live: true, liveRevisions: ["f".repeat(40)] })], "live", "live", "Live in Boardwalk"],
+      ["open draft", [publicFix()], "in_progress", "fixing", "Being fixed"],
+      ["open, in review", [publicFix({ draft: false, checksState: "success" })], "ready_for_review", "review", "Fix in review"],
+      ["merged, not live", [publicFix({ state: "closed", merged: true })], "merged", "awaiting_live", "Waiting to go live"],
+      ["merged and live", [publicFix({ state: "closed", merged: true, live: true, liveRevisions: ["f".repeat(40)] })], "live", "live", "Check and close"],
       ["one of two merged fixes live", [publicFix({ state: "closed", merged: true, live: true }),
         publicFix({ number: 737, url: "https://github.com/example-owner/public-code/pull/737", state: "closed", merged: true })],
-      "merged", "awaiting_live", "Merged; live verification pending"],
+      "merged", "awaiting_live", "Waiting to go live"],
     ])("shows a %s public fix instead of closed engineering work", (_name, pulls, phase, stage, label) => {
       const result = read(relayClosed(pulls));
       expect(result).toMatchObject({ phase, stage, label, active: true });
       expect(result.deployment).toBe(phase === "live" ? "verified" : "unverified");
-      expect(result.label).not.toBe("Engineering work closed");
+      expect(result.detail).not.toBe(progress.LABELS.closed[1]);
     });
-    it("leaves the report unresolved and keeps Fix released for an administrator", () => {
+    it("leaves the report unresolved and asks for a check before it closes", () => {
       const record = relayClosed([publicFix({ state: "closed", merged: true, live: true })]);
       const result = read(record);
       expect(record.status).toBe("acknowledged");
-      expect(result.detail).toMatch(/administrator/i);
+      expect(result.detail).toBe("The fix is live in Boardwalk. Confirm that it works, then resolve.");
       expect(read({ ...record, status: "resolved", resolvedAt: at }).phase).toBe("resolved");
     });
     it("ignores a live flag on a pull request that is not merged", () => {
@@ -198,6 +198,27 @@ describe("freshness and unavailable links", () => {
     const result = read(report({ links: { githubIssues: [{ ...issue("closed"), unavailable: true }], pullRequests: [] } }));
     expect(result).toMatchObject({ phase: "needs_attention", syncState: "unavailable", issues: [{ number: 2835, state: "unavailable" }] });
   });
+});
+
+
+it("asks for a check, and not for help, when the linked work is closed", () => {
+  const result = read(report({ links: { githubIssues: [issue("closed")], pullRequests: [] } }));
+  expect(result).toMatchObject({ label: "Check and close", detail: "Work has ended. Confirm that it works, then resolve." });
+});
+
+it("gives the date of a resolved report in New Jersey time", () => {
+  expect(read(report({ status: "resolved", resolvedAt: "2026-10-08T02:00:00.000Z" })))
+    .toMatchObject({ label: "Fixed", detail: "Resolved Oct 7, 2026." });
+  expect(read(report({ status: "resolved" })).detail).toBe("Resolved.");
+});
+
+it.each([
+  ["a link that cannot be read", { links: { githubIssues: [{ ...issue(), unavailable: true }] } }, "A linked issue or fix could not be read."],
+  ["a fix closed without a merge", { links: { pullRequests: [pull({ state: "closed" })] } }, "The proposed fix was closed and not used."],
+  ["a failed automatic fix", { githubDelivery: { fixStatus: "failed" } }, "The automatic fix did not finish."],
+  ["an investigation without a fix", { githubDelivery: { fixStatus: "investigation_only" } }, "The investigation ended without a fix."],
+])("gives the reason a report is stuck: %s", (_name, overrides, detail) => {
+  expect(read(report(overrides))).toMatchObject({ phase: "needs_attention", label: "Stuck", detail });
 });
 
 

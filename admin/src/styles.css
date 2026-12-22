@@ -9454,6 +9454,22 @@
     grid-column: 1 / -1;
   }
 
+  /* The title and the status chip need no label above them. */
+  .reports-table:not(.reports-issue-table) td:is([data-label="Report"], [data-label="Status"])::before {
+    content: none;
+  }
+
+  /* The status takes the full width under the title. Severity and the date share the last line. */
+  .reports-table:not(.reports-issue-table) td[data-label="Status"] {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+
+  .reports-table:not(.reports-issue-table) td:is([data-label="Severity"], [data-label="Created"]) {
+    order: 2;
+    grid-column: auto;
+  }
+
   .reports-table .report-row-blocker {
     border-left: 4px solid var(--color-danger);
   }
@@ -9640,8 +9656,8 @@
   border-color: var(--color-success);
 }
 .report-progress-steps [data-state="current"] .report-progress-dot {
-  background: var(--color-warning);
-  border-color: var(--color-warning);
+  background: var(--report-tone);
+  border-color: var(--report-tone);
 }
 .report-progress-steps [data-state="blocked"] .report-progress-dot {
   background: var(--color-danger);
@@ -9650,6 +9666,63 @@
 .report-progress-steps [aria-current="step"] {
   font-weight: 700;
 }
-.reports-table .report-progress-steps {
-  flex-direction: column;
+
+/* The status cell of a Reports row: chip, four-part bar and one sentence. Each tone sets one
+   color for the chip text and the filled parts, and the label always says the same in words. */
+@container reports-list (min-width: 40.01rem) {
+  .reports-table:not(.reports-issue-table) td {
+    padding-block: 10px;
+  }
+}
+.report-status,
+.report-progress-steps {
+  --report-tone: var(--cms-brand);
+  min-width: 0;
+}
+:is(.report-status, .report-progress-steps)[data-report-tone="new"] {
+  --report-tone: var(--cms-warning);
+}
+:is(.report-status, .report-progress-steps)[data-report-tone="stuck"] {
+  --report-tone: var(--cms-danger);
+}
+:is(.report-status, .report-progress-steps)[data-report-tone="fixed"] {
+  --report-tone: var(--cms-positive);
+}
+.status-badge.report-status-chip {
+  font-weight: 700;
+}
+.status-badge.report-status-chip[data-report-tone="action"] {
+  background: var(--cms-brand);
+  color: var(--cms-surface);
+}
+.report-status-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  max-width: 180px;
+  margin-top: 7px;
+}
+.report-status-bar > span {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--cms-line);
+}
+.report-status-bar > [data-filled="true"] {
+  background: var(--report-tone);
+}
+.report-status-sentence {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+@media (forced-colors: active) {
+  .report-status-bar > span {
+    border: 1px solid CanvasText;
+  }
+  .report-status-bar > [data-filled="true"] {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }

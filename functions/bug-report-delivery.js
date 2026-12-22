@@ -22,7 +22,7 @@ const {
   shouldEmailBugReport,
 } = require("./lib/bug-report-contract");
 const { resolutionEmailLines } = require("./lib/bug-report-email-resolution");
-const { reportProgress } = require("./lib/bug-report-progress");
+const { STATUS_LABELS, reportProgress } = require("./lib/bug-report-progress");
 const { decideNudge, nudgeHistoryPatch } = require("./lib/bug-report-nudge");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 const { BugReportTriageError, commitAdminAction } = require("./bug-report-triage");
@@ -137,8 +137,11 @@ function reporterReportName(category) {
   return "problem report";
 }
 
+// The status inside a sentence. "Your report is now new" and "your question is
+// now fixed" do not read well, so an open or resolved report keeps its own word.
 function reporterStatusName(status) {
-  if (status === "dismissed") return "declined";
+  if (!["open", "resolved"].includes(status) && Object.hasOwn(STATUS_LABELS, status))
+    return STATUS_LABELS[status].toLowerCase();
   return String(status ?? "").replaceAll("_", " ");
 }
 
@@ -467,7 +470,7 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
     ...(!native && Object.hasOwn(severityLabels, record.severity)
       ? [{ label: "Severity", value: severityLabels[record.severity] }]
       : []),
-    { label: "Status", value: statusName },
+    { label: "Status", value: Object.hasOwn(STATUS_LABELS, record.status) ? STATUS_LABELS[record.status] : statusName },
     { label: "What happens next", value: nextSteps },
   ];
   const lines = [
