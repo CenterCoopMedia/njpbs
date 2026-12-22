@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "new",
+  "title": "Create a plugin's dataset from its example",
+  "body": "When you connect a plugin, select Create from example. Boardwalk fills in a new dataset with the plugin's example data. Check the values against their source, save the draft, then request review as usual.",
+  "prs": []
+}

@@ -487,9 +487,13 @@ commit stays, with the reason on the plugin page, and publishes when a staff
 retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
 
 To connect a dataset, open the enabled plugin and choose the Boardwalk dataset
-that will show those values. If you need a dataset, select **Open datasets**,
-create one, save the draft, select **Request review** and approve its first
-release. In **Plugins**, reopen the plugin and select **Connect**. Ask the plugin owner to send the first feed. When the connection
+that will show those values. If you need a dataset, select **Create from
+example**. Boardwalk reads the active version's `samples/<dataset key>.json` at
+its pinned commit, checks it against the pinned schema and fills in a new
+dataset. Nothing is saved until staff check the values and save the draft. Then
+select **Request review** and approve its first release. To type a dataset by
+hand, select **Open datasets**. In **Plugins**, reopen the plugin and select
+**Connect**. Ask the plugin owner to send the first feed. When the connection
 shows that it reached Boardwalk, select **Approve**, then **Approve and publish**.
 Later valid feeds publish while the connection remains on.
 

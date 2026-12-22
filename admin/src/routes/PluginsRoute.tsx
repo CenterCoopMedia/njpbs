@@ -32,7 +32,7 @@ import {
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
-import { contentPagesPath, datasetLibraryPath, pluginsPath } from "../lib/routes";
+import { contentPagesPath, datasetFromSamplePath, datasetLibraryPath, pluginsPath } from "../lib/routes";
 import {
   Button,
   buttonClassName,
@@ -1436,10 +1436,22 @@ function ConnectionRow({
       {canAct && !removed && (!connection || changing) ? (
         <div className="plugins-connect">
           <p>
-            Choose an approved Boardwalk dataset that will show {title}. If you need one, create it in Datasets. Save
-            the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to
+            Choose an approved Boardwalk dataset that will show {title}.{" "}
+            {dataFigure
+              ? "If you need one, select Create from example. Boardwalk fills in a new dataset with the plugin's example data for you to check."
+              : "If you need one, create it in Datasets."}{" "}
+            Save the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to
             connect it.
           </p>
+          {dataFigure ? (
+            <Link
+              className={buttonClassName("secondary")}
+              to={datasetFromSamplePath(pluginId, datasetKey)}
+              aria-label={`Create from example for ${title}`}
+            >
+              Create from example
+            </Link>
+          ) : null}
           <Link
             className={buttonClassName("secondary")}
             to={datasetLibraryPath()}

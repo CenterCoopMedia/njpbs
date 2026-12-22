@@ -16,6 +16,8 @@ import {
   type DatasetRefreshSummary,
   type DatasetUse,
 } from "../lib/datasets";
+import { pluginApi, type PluginDatasetSample } from "../lib/plugins";
+import { DATASET_DIALOG_PARAMS } from "../lib/routes";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, TextInput } from "./ui/Primitives";
@@ -26,6 +28,7 @@ export function DatasetLibraryDialog({
   api,
   principal,
   selectedId,
+  loadSample,
   onClose,
   onBack,
   onSelect,
@@ -35,6 +38,8 @@ export function DatasetLibraryDialog({
   api: DatasetApi;
   principal: Principal;
   selectedId?: string;
+  /** Opens a new, unsaved dataset filled in from a plugin's example. */
+  loadSample?: () => Promise<PluginDatasetSample>;
   onClose: () => void;
   onSelect?: (id: string) => void;
   onBack?: () => void;
@@ -44,7 +49,8 @@ export function DatasetLibraryDialog({
   const [records, setRecords] = useState<DatasetSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [record, setRecord] = useState<DatasetRecord | null>(null);
-  const [editing, setEditing] = useState(Boolean(selectedId));
+  const [editing, setEditing] = useState(Boolean(selectedId || loadSample));
+  const [sampleReads, setSampleReads] = useState(0);
   const [release, setRelease] = useState<DatasetRelease>(emptyDatasetRelease);
   const [title, setTitle] = useState("");
   const [useCount, setUseCount] = useState(0);
@@ -181,7 +187,7 @@ export function DatasetLibraryDialog({
     }
     let current = true;
     setBusy(true);
-    setEditing(Boolean(selectedId));
+    setEditing(Boolean(selectedId || loadSample));
     setRecord(null);
     setError("");
     setNotice("");
@@ -201,17 +207,30 @@ export function DatasetLibraryDialog({
             if (current) setRefresh(nextRefresh);
           }
         })
-      : api.list().then((result) => {
-          if (!current) return;
-          setRecords(result.datasets);
-          setCursor(result.nextCursor);
-          setEditing(false);
-          setRecord(null);
-          setDirty(false);
-        });
+      : loadSample
+        ? loadSample().then((sample) => {
+            if (!current) return;
+            setTitle(sample.title);
+            setRelease({ ...sample.release, changeKind: "new_release" });
+            setDraftStarted(true);
+            setDirty(true);
+            setNotice(
+              "Filled in from the plugin's example. Nothing is saved yet. Check every value against its source, then save the draft.",
+            );
+          })
+        : api.list().then((result) => {
+            if (!current) return;
+            setRecords(result.datasets);
+            setCursor(result.nextCursor);
+            setEditing(false);
+            setRecord(null);
+            setDirty(false);
+          });
     void request
       .catch((error) => {
-        if (current) setError(error instanceof Error ? error.message : "Datasets could not be loaded.");
+        if (!current) return;
+        setError(error instanceof Error ? error.message : "Datasets could not be loaded.");
+        if (loadSample && !selectedId) setEditing(false);
       })
       .finally(() => {
         if (current) setBusy(false);
@@ -219,7 +238,7 @@ export function DatasetLibraryDialog({
     return () => {
       current = false;
     };
-  }, [api, selectedId]);
+  }, [api, selectedId, loadSample, sampleReads]);
   useEffect(() => {
     if (!dirty) return;
     const prevent = (event: BeforeUnloadEvent) => {
@@ -412,7 +431,7 @@ export function DatasetLibraryDialog({
         ) : null}
         {busy && !editing ? <p role="status">Loading datasets…</p> : null}
         {error && !editing ? (
-          <Button disabled={busy} onClick={() => void list()}>
+          <Button disabled={busy} onClick={() => (loadSample ? setSampleReads((reads) => reads + 1) : void list())}>
             Try again
           </Button>
         ) : null}
@@ -481,7 +500,7 @@ export function DatasetLibraryDialog({
               </Button>
             ) : null}
           </div>
-        ) : !selectedId || record ? (
+        ) : loadSample && !selectedId && !record && !draftStarted ? null : !selectedId || record ? (
           <>
             <div className="dataset-editor-heading">
               <div className="button-row">
@@ -784,6 +803,16 @@ export default function ConnectedDatasetLibrary({ principal }: { principal: Prin
   const { getIdToken } = useAuth();
   const api = useMemo(() => datasetApi(getIdToken), [getIdToken]);
   const [params, setParams] = useSearchParams();
+  const pluginId = params.get("samplePlugin");
+  const datasetKey = params.get("sampleDataset");
+  const loadSample = useMemo(
+    () => (pluginId && datasetKey ? () => pluginApi(getIdToken).datasetSample({ pluginId, datasetKey }) : undefined),
+    [getIdToken, pluginId, datasetKey],
+  );
+  const leaveSample = (next: URLSearchParams) => {
+    next.delete("samplePlugin");
+    next.delete("sampleDataset");
+  };
   return (
     <DatasetLibraryDialog
       api={api}
@@ -792,25 +821,27 @@ export default function ConnectedDatasetLibrary({ principal }: { principal: Prin
       onOpenRecord={(id) =>
         setParams((current) => {
           const next = new URLSearchParams(current);
+          leaveSample(next);
           next.set("dataset", id);
           return next;
         })
       }
       selectedId={params.get("dataset") ?? undefined}
+      loadSample={loadSample}
       onClose={() => {
         setParams((current) => {
           const next = new URLSearchParams(current);
-          next.delete("panel");
-          next.delete("dataset");
+          for (const name of DATASET_DIALOG_PARAMS) next.delete(name);
           return next;
         });
       }}
       onBack={
-        params.has("dataset")
+        params.has("dataset") || loadSample
           ? () =>
               setParams((current) => {
                 const next = new URLSearchParams(current);
                 next.delete("dataset");
+                leaveSample(next);
                 return next;
               })
           : undefined
