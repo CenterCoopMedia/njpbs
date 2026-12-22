@@ -459,10 +459,13 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
 
 1. Ask a Boardwalk publisher to create and approve the dataset the plugin
    will update, or identify an approved dataset for it. Its approved release
-   must pass your plugin's schema, so send the publisher your sample feed to
-   copy from. For the starter, that includes the **Source series** and both
-   **Reviewed comparisons**, which the dataset form does not require. Ask the
-   admin to install and turn on the plugin in the same Boardwalk environment.
+   must pass your plugin's schema. Ask the admin to install and turn on the
+   plugin in the same Boardwalk environment first. The publisher can then open
+   the plugin and select **Create from example** under **Data connections**.
+   Boardwalk fills in a new dataset from `samples/<dataset key>.json` at the
+   installed commit, so keep real, sourced values in that file. The publisher
+   checks the values, saves the draft, selects **Request review** and approves
+   it.
 2. In Boardwalk, open the plugin. Under **Data connections**, choose that
    approved Boardwalk dataset for the plugin dataset and select **Connect**.
    If the dataset does not match, Boardwalk lists the fields to check. Correct

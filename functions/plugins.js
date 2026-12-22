@@ -43,7 +43,7 @@ const {
   mutatePluginConnection,
 } = require("./lib/plugin-connections");
 const { pluginIconPath } = require("./lib/plugin-icon");
-const { readPluginSource } = require("./lib/plugin-source-readiness");
+const { readPluginSource, readSample } = require("./lib/plugin-source-readiness");
 const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } = require("./lib/plugin-releases");
 const {
   intakeDispatchAvailable,
@@ -88,6 +88,7 @@ const REQUEST_FIELDS = Object.freeze({
   enable: ["pluginId", "baseVersion"],
   disable: ["pluginId", "baseVersion"],
   remove: ["pluginId", "baseVersion"],
+  datasetSample: ["pluginId", "datasetKey"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
   approve: ["pluginId", "datasetKey", "pendingDigest", "baseVersion"],
   pause: ["pluginId", "datasetKey", "baseVersion"],
@@ -435,6 +436,32 @@ async function readStatus({ firestore, transaction, plugin, version }) {
     },
     connections: connections.docs.map((row) => view(row.data())),
   };
+}
+
+/**
+ * The active version's own example of one dataset, for staff to check and save as a new Boardwalk
+ * dataset. It comes from the pinned commit and meets the pinned schema, so the dataset can connect.
+ */
+async function datasetSample({ firestore, actor, request, fetchImpl }) {
+  const { plugin, version } = await firestore.runTransaction(async (transaction) => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
+    return readInstall({ firestore, transaction, pluginId: request.pluginId });
+  });
+  if (!plugin) fail("This plugin is not installed.", 404);
+  const dataset = version.manifest.datasets.find((item) => item.key === request.datasetKey);
+  if (dataset?.kind !== "dataset-release") fail("This plugin has no example for this dataset.", 404);
+  const sample = await readSample(
+    { repository: plugin.repository, commit: version.commit, fetchImpl },
+    version.manifest,
+    dataset,
+    version.schemas[dataset.key],
+  );
+  if (!sample.feed)
+    fail(
+      `The plugin's example could not be used. ${sample.path}: ${sample.repair} You can create the dataset by hand.`,
+      409,
+    );
+  return { sample: { title: dataset.title, release: sample.feed.data } };
 }
 
 const PLUGIN_ACTIVITY_LIMIT = 6;
@@ -1073,6 +1100,7 @@ const ACTIONS = {
   status,
   icon,
   screens,
+  datasetSample,
   preview,
   reviewInstall,
   checkInstall: reviewInstall,

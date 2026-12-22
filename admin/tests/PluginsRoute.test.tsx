@@ -506,6 +506,8 @@ it("guides a publisher through dataset setup and the first feed", async () => {
   serve([status(true, [])]);
   const view = renderAt("/plugins?plugin=data-hub");
   expect(await screen.findByRole("link", { name: /^Open datasets for / })).toHaveAttribute("href", "/content/library?panel=datasets");
+  expect(screen.getByRole("link", { name: /^Create from example for / }))
+    .toHaveAttribute("href", "/content/library?panel=datasets&samplePlugin=data-hub&sampleDataset=electricity");
   expect(screen.getByText(/Choose an approved Boardwalk dataset that will show Electricity rates/)).toBeVisible();
   view.unmount();
 
