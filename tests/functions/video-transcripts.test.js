@@ -212,7 +212,7 @@ describe('transcript identity, authorization and durable claims',()=>{
     const store=await queued();const now=Date.now();store.rows.delete(`${jobs.TRANSCRIPT_JOBS}/${store.job.id}`);
     for(let i=0;i<7;i++)store.rows.set(`${jobs.TRANSCRIPT_JOBS}/a${i}`,{...store.job,id:`a${i}`,provider:'local',localQueuedAt:new Date(now).toISOString()});
     store.rows.set(`${jobs.TRANSCRIPT_JOBS}/m-paid`,{...store.job,id:'m-paid',provider:'amazon-transcribe',phase:'running',startIntentAt:new Date(now).toISOString()});
-    store.rows.set(`${jobs.TRANSCRIPT_JOBS}/z-expired`,{...store.job,id:'z-expired',provider:'local',phase:'running',localLeaseToken:'expired',localLeaseUntil:now-1});
+    store.rows.set(`${jobs.TRANSCRIPT_JOBS}/z-expired`,{...store.job,id:'z-expired',provider:'local',phase:'running',localLeaseToken:'expired',localLeaseUntil:now-1,localFailureCount:2});
     const calls=[];const args={firestore:store.firestore,config:{...config,localEnabled:true,fallbackEnabled:true},now:()=>now,processor:{process:async(job,save)=>{calls.push(job.id);await save({active:false,phase:'ready'});}}};
     await handlers.processTranscriptTick(args);
     expect(calls).toEqual(['m-paid']);

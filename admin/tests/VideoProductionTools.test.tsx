@@ -586,7 +586,6 @@ describe("controlled request errors", () => {
   });
   it.each([
     ["request_transcript", 409, "Prepare the viewing copy before transcribing", "Reopen the video"],
-    ["request_transcript", 409, "Paid transcription supports videos of one hour or less. Ask an administrator about local processing for longer videos", "one hour or less"],
     ["request_transcript", 429, "The station has 500 queued or running local transcripts. Wait for a transcript to finish, then try again", "500 local transcripts queued or running"],
     ["request_clip", 409, "Choose a range within a ready web viewing copy", "select the range again"],
     ["request_clip", 429, "Wait for your current clip export to finish", "active clip export"],

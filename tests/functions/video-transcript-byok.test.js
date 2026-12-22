@@ -358,7 +358,7 @@ describe("BYOK admission and safe discovery", () => {
   it("enforces rounded audio reservation budget", async () => {
     const args = setup();
     const refs = api.budgetRefs(args.firestore, actor.uid, "2026-09-15");
-    args.rows.set(refs.requester.path, { consumedAudioSeconds: 3541 });
+    args.rows.set(refs.requester.path, { consumedAudioSeconds: 14341 });
     await expect(api.admit(args)).rejects.toMatchObject({ status: 429 });
   });
   it("returns safe key availability with feature disabled", async () => {

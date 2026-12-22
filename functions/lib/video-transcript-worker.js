@@ -14,13 +14,28 @@ const JOBS = "mediaSourceTranscriptJobs";
 const WORKERS = "mediaTranscriptWorkers";
 const WORKER_ID = "node-gpu-b";
 const LOCAL_ENGINE = "faster-whisper-large-v3-pyannote-community-1-v1";
+const PRIMARY_WORKER = Object.freeze({ id: WORKER_ID, rank: 0 });
 const LEASE_MS = 120_000;
+// A restart of one machine, or of the relay in front of all of them, takes a few minutes.
+const WORKER_AWAY_MS = 5 * 60_000;
 const MAX_LOCAL_FAILURES = 3;
 const STAGES = new Set(["downloading", "preparing", "transcribing", "aligning", "diarizing", "finalizing"]);
 const FAILURES = new Set(["local_processing_failed", "local_model_unavailable", "local_input_failed"]);
 const invalid = (message = "Worker request is invalid", status = 400) => Object.assign(new Error(message), { status });
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
-const slotRef = (firestore) => firestore.collection(WORKERS).doc(WORKER_ID);
+const slotRef = (firestore, workerId = WORKER_ID) => firestore.collection(WORKERS).doc(workerId);
+/** Each worker owns one slot. Its rank says who takes a job first when more than one worker is free. */
+function setSlot(tx, firestore, worker, fields) {
+  tx.set(slotRef(firestore, worker.id), { kind: null, jobId: null, leaseUntil: 0, ...fields, rank: worker.rank });
+}
+async function readSlots(tx, firestore) {
+  return (await tx.get(firestore.collection(WORKERS).limit(20))).docs.map((doc) => ({ ...doc.data(), id: doc.id }));
+}
+const triedOut = (job) => (job.localFailureCount ?? 0) >= MAX_LOCAL_FAILURES;
+const canTry = (job, workerId) => !triedOut(job) && !(job.localFailedWorkers ?? []).includes(workerId);
+const seenSince = (slot, time) => slot.lastSeenAt > time;
+const someWorkerCanTry = (slots, job, now) =>
+  slots.some((slot) => seenSince(slot, now - WORKER_AWAY_MS) && canTry(job, slot.id));
 
 function originalMatches(asset, job, source) {
   return (
@@ -58,18 +73,18 @@ function transcriptOnCurrentCopy(asset, job, source) {
   const { objectKey, objectVersionId, sizeBytes } = asset.rendition.web;
   return { ...job, input: { ...job.input, objectKey, objectVersionId, sizeBytes } };
 }
-function validLease(job, request, now) {
+function validLease(job, request, worker, now) {
   return (
     job?.active &&
     job.provider === "local" &&
-    job.workerId === WORKER_ID &&
+    job.workerId === worker.id &&
     job.localLeaseToken === request.leaseToken &&
     job.localLeaseUntil > now
   );
 }
 function parseWorkerRequest(operation, body) {
   const fields = {
-    claim: [],
+    claim: ["busy"],
     heartbeat: ["jobId", "leaseToken", "stage", "processedSeconds"],
     complete: ["jobId", "leaseToken", "engineRevision", "segments"],
     fail: ["jobId", "leaseToken", "errorCode"],
@@ -82,7 +97,10 @@ function parseWorkerRequest(operation, body) {
     Object.keys(body).some((key) => !fields.includes(key))
   )
     throw invalid();
-  if (operation === "claim") return {};
+  if (operation === "claim") {
+    if (body.busy !== undefined && typeof body.busy !== "boolean") throw invalid();
+    return { busy: body.busy === true };
+  }
   if (
     typeof body.jobId !== "string" ||
     !/^[a-f0-9]{64}$/.test(body.jobId) ||
@@ -190,21 +208,41 @@ function validateWords(segment) {
   }
   return segment.words.length;
 }
-async function claimLocalJob({ firestore, source, audioRequired = false, now = Date.now() }) {
+async function claimLocalJob({
+  firestore,
+  source,
+  worker = PRIMARY_WORKER,
+  request = {},
+  audioRequired = false,
+  now = Date.now(),
+}) {
   const candidates = await firestore
     .collection(JOBS)
     .where("active", "==", true)
     .where("provider", "==", "local")
     .orderBy("createdAt", "asc")
-    .limit(5)
+    .limit(10)
     .get();
   return firestore.runTransaction(async (tx) => {
-    const slot = (await tx.get(slotRef(firestore))).data();
+    const slots = await readSlots(tx, firestore);
+    const slot = slots.find(({ id }) => id === worker.id);
     if (slot?.jobId && slot.leaseUntil > now && slot.kind && slot.kind !== "transcription") return null;
-    const refs =
-      slot?.jobId && slot.leaseUntil > now
-        ? [firestore.collection(JOBS).doc(slot.jobId)]
-        : candidates.docs.map((doc) => doc.ref);
+    const leased = Boolean(slot?.jobId && slot.leaseUntil > now);
+    if (request.busy && !leased) {
+      // Other work fills this machine. It stays known as alive, and another worker takes the job.
+      setSlot(tx, firestore, worker, { lastSeenAt: now, busy: true });
+      return null;
+    }
+    const betterWorkerIsFree = (job) =>
+      slots.some(
+        (other) =>
+          other.rank < worker.rank &&
+          seenSince(other, now - LEASE_MS) &&
+          !other.busy &&
+          !(other.jobId && other.leaseUntil > now) &&
+          canTry(job, other.id),
+      );
+    const refs = leased ? [firestore.collection(JOBS).doc(slot.jobId)] : candidates.docs.map((doc) => doc.ref);
     const records = [];
     for (const ref of refs) {
       const job = (await tx.get(ref)).data();
@@ -222,16 +260,20 @@ async function claimLocalJob({ firestore, source, audioRequired = false, now = D
       if (audioRequired && !job.audioInput) break;
       // A lost claim response may be recovered, but an expired lease is never revived.
       if (job.localLeaseToken) {
-        if (job.localLeaseUntil > now && job.workerId === WORKER_ID && slot?.jobId === job.id) claimed = job;
-        break;
+        if (job.localLeaseUntil > now && job.workerId === worker.id && slot?.jobId === job.id) {
+          claimed = job;
+          break;
+        }
+        continue;
       }
+      if (!canTry(job, worker.id) || betterWorkerIsFree(job)) continue;
       const leaseToken = randomUUID();
       const changes = processingChanges(
         job,
         {
           phase: "running",
           processingStage: "preparing",
-          workerId: WORKER_ID,
+          workerId: worker.id,
           ...(job.audioInput ? { audioReadLeaseUntil: now + LEASE_MS } : {}),
           localLeaseToken: leaseToken,
           localAttemptId: tokenHash(leaseToken),
@@ -244,7 +286,7 @@ async function claimLocalJob({ firestore, source, audioRequired = false, now = D
       claimed = { ...job, ...changes };
       break;
     }
-    tx.set(slotRef(firestore), {
+    setSlot(tx, firestore, worker, {
       kind: claimed ? "transcription" : null,
       lastSeenAt: now,
       jobId: claimed?.id ?? null,
@@ -253,17 +295,17 @@ async function claimLocalJob({ firestore, source, audioRequired = false, now = D
     return claimed;
   });
 }
-async function withLocalLease({ firestore, source, request, now = Date.now(), mutate }) {
+async function withLocalLease({ firestore, source, worker = PRIMARY_WORKER, request, now = Date.now(), mutate }) {
   return firestore.runTransaction(async (tx) => {
     const ref = firestore.collection(JOBS).doc(request.jobId);
     const job = (await tx.get(ref)).data();
     const asset = job ? (await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId))).data() : null;
-    const slot = (await tx.get(slotRef(firestore))).data();
+    const slot = (await tx.get(slotRef(firestore, worker.id))).data();
     if (!job || !sourceMatches(asset, job, source)) throw invalid("Video is no longer available", 409);
     if (job.phase === "ready" && job.completedLocalLeaseHash === tokenHash(request.leaseToken))
       return { job, completed: true };
     if (
-      !validLease(job, request, now) ||
+      !validLease(job, request, worker, now) ||
       slot?.jobId !== job.id ||
       slot.leaseUntil <= now ||
       (slot.kind !== undefined && slot.kind !== "transcription")
@@ -296,7 +338,7 @@ async function heartbeatLocalJob(args) {
         now,
       );
       tx.update(ref, changes);
-      tx.set(slotRef(args.firestore), {
+      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, {
         kind: "transcription",
         lastSeenAt: now,
         jobId: job.id,
@@ -326,17 +368,42 @@ function fallbackChanges(job, reason, now, enabled) {
     now,
   );
 }
+/** The job waits for a local worker again. */
+function localRetryChanges(job, changes, now) {
+  return processingChanges(
+    job,
+    {
+      phase: "pending",
+      processingStage: "queued",
+      localLeaseToken: null,
+      localLeaseUntil: 0,
+      localStage: null,
+      localProcessedSeconds: null,
+      ...changes,
+    },
+    now,
+  );
+}
+/** The next free worker tries a failed job. Paid providers come after the last one. */
 async function failLocalJob(args) {
+  const worker = args.worker ?? PRIMARY_WORKER;
   return withLocalLease({
     ...args,
-    mutate: ({ tx, ref, job, now }) => {
-      const localFailureCount = (job.localFailureCount ?? 0) + 1;
-      const fallback =
-        args.fallbackEnabled && job.requestedProvider !== "local" && localFailureCount < MAX_LOCAL_FAILURES;
+    mutate: async ({ tx, ref, job, now }) => {
+      const attempts = {
+        localFailureCount: (job.localFailureCount ?? 0) + 1,
+        localFailedWorkers: [...new Set([...(job.localFailedWorkers ?? []), worker.id])],
+      };
+      if (someWorkerCanTry(await readSlots(tx, args.firestore), { ...job, ...attempts }, now)) {
+        tx.update(ref, localRetryChanges(job, attempts, now));
+        setSlot(tx, args.firestore, worker, { lastSeenAt: now });
+        return { fallback: false, retry: true };
+      }
+      const fallback = args.fallbackEnabled && job.requestedProvider !== "local";
       if (!fallback) releaseLocalQueue(tx, args.firestore, job);
       tx.update(ref, {
         ...fallbackChanges(job, args.request.errorCode, now, fallback),
-        localFailureCount,
+        ...attempts,
         ...(!fallback
           ? {
               localAttemptId: tokenHash(job.localLeaseToken),
@@ -344,14 +411,14 @@ async function failLocalJob(args) {
                 provider: "local",
                 jobId: job.id,
                 attemptId: tokenHash(job.localLeaseToken),
-                workerId: WORKER_ID,
+                workerId: worker.id,
                 status: "FAILED",
                 at: new Date(now).toISOString(),
               },
             }
           : {}),
       });
-      tx.set(slotRef(args.firestore), { kind: null, lastSeenAt: now, jobId: null, leaseUntil: 0 });
+      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, { lastSeenAt: now });
       return { fallback };
     },
   });
@@ -386,34 +453,15 @@ async function completeLocalJob(args) {
         ),
       );
       enqueueVideoSearchShard(tx, args.firestore, job.assetId, job.sourceId);
-      tx.set(slotRef(args.firestore), { kind: null, lastSeenAt: now, jobId: null, leaseUntil: 0 });
+      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, { lastSeenAt: now });
       return { completed: true };
     },
   });
 }
-/** A local-only request has no other provider, so it waits in the queue until the worker returns. */
-function waitForLocalWorker(tx, ref, job, now) {
-  if (!job.localLeaseToken) return true;
-  // The worker stopped during the job. Count that, so a job that always stops it cannot repeat forever.
+/** The worker stopped during the job. Count that, so a job that always stops a worker cannot repeat forever. */
+function returnToLocalQueue(tx, ref, job, now) {
   const localFailureCount = (job.localFailureCount ?? 0) + 1;
-  if (localFailureCount >= MAX_LOCAL_FAILURES) return false;
-  tx.update(
-    ref,
-    processingChanges(
-      job,
-      {
-        phase: "pending",
-        processingStage: "queued",
-        localLeaseToken: null,
-        localLeaseUntil: 0,
-        localStage: null,
-        localProcessedSeconds: null,
-        localFailureCount,
-      },
-      now,
-    ),
-  );
-  return true;
+  tx.update(ref, localRetryChanges(job, { localFailureCount }, now));
 }
 async function routeLocalFallback({
   firestore,
@@ -427,7 +475,7 @@ async function routeLocalFallback({
     const job = (await tx.get(ref)).data();
     if (!job?.active || job.provider !== "local")
       return Boolean(job?.active && (job.provider === undefined || job.provider === "amazon-transcribe"));
-    const slot = (await tx.get(slotRef(firestore))).data();
+    const slots = await readSlots(tx, firestore);
     const asset = (await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId))).data();
     if (!sourceMatches(asset, job, source)) {
       releaseLocalQueue(tx, firestore, job);
@@ -437,17 +485,23 @@ async function routeLocalFallback({
     // Preparation has a separate bounded lease. It is not a GPU outage.
     if (audioRequired && !job.audioInput && !job.localLeaseToken) return false;
     if (job.localLeaseToken && job.localLeaseUntil > now) return false;
-    if (
-      !job.localLeaseToken &&
-      (slot?.lastSeenAt > now - LEASE_MS || Date.parse(job.localQueuedAt ?? job.createdAt) > now - LEASE_MS)
-    )
-      return false;
-    if (job.requestedProvider === "local") {
-      if (waitForLocalWorker(tx, ref, job, now)) return false;
-      fallbackEnabled = false;
+    if (job.localLeaseToken) {
+      if ((job.localFailureCount ?? 0) + 1 < MAX_LOCAL_FAILURES) {
+        returnToLocalQueue(tx, ref, job, now);
+        return false;
+      }
+    } else {
+      if (someWorkerCanTry(slots, job, now)) return false;
+      if (Date.parse(job.localQueuedAt ?? job.createdAt) > now - WORKER_AWAY_MS) return false;
+      // A local-only request has no other provider, so it waits in the queue until a worker returns.
+      if (!triedOut(job) && job.requestedProvider === "local") return false;
     }
+    if (job.requestedProvider === "local") fallbackEnabled = false;
     if (!fallbackEnabled) releaseLocalQueue(tx, firestore, job);
-    tx.update(ref, fallbackChanges(job, "local_worker_unavailable", now, fallbackEnabled));
+    tx.update(ref, {
+      ...fallbackChanges(job, "local_worker_unavailable", now, fallbackEnabled),
+      ...(job.localLeaseToken ? { localFailureCount: MAX_LOCAL_FAILURES } : {}),
+    });
     return fallbackEnabled;
   });
 }
@@ -455,8 +509,12 @@ module.exports = {
   JOBS,
   WORKERS,
   WORKER_ID,
+  PRIMARY_WORKER,
   LOCAL_ENGINE,
   LEASE_MS,
+  WORKER_AWAY_MS,
+  slotRef,
+  setSlot,
   sourceMatches,
   savedSourceMatches,
   transcriptOnCurrentCopy,

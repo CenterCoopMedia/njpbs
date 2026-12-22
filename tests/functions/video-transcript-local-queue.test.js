@@ -197,25 +197,25 @@ describe('free local transcript queue', () => {
     expect((await worker.claimLocalJob({ firestore, source, now: now + 300001 })).id).toBe(fresh.id);
   });
 
-  it.each([60, 7200])('requires attention after three actual local failures for %s-second audio', async duration => {
+  it.each([60, 7200])('moves %s-second audio to the paid backup after the last free failure, and waits there for room', async duration => {
     await seed('broken', duration);
     const job = (await enqueue('broken')).job;
-    await paid.budgetRefs(firestore, actor.uid, '2026-10-20').requester.set({ consumedSubmissions: 5 });
+    const { requester } = paid.budgetRefs(firestore, actor.uid, '2026-10-20');
+    await requester.set({ consumedSubmissions: 5 });
     for (let attempt = 0; attempt < 3; attempt++) {
       const at = now + 1000 + attempt * 600000;
       const claimed = await worker.claimLocalJob({ firestore, source, now: at });
       expect(claimed.id).toBe(job.id);
-      const result = await worker.failLocalJob({ firestore, source, now: at + 1, fallbackEnabled: true,
-        request: { jobId: job.id, leaseToken: claimed.localLeaseToken, errorCode: 'local_input_failed' } });
-      if (attempt < 2) {
-        expect(result.fallback).toBe(true);
-        expect(await amazon(job.id, at + 2)).toBeNull();
-        expect((await jobRef(job.id).get()).data()).toMatchObject({ active: true, phase: 'pending', provider: 'local' });
-      } else expect(result.fallback).toBe(false);
+      expect(await worker.failLocalJob({ firestore, source, now: at + 1, fallbackEnabled: true,
+        request: { jobId: job.id, leaseToken: claimed.localLeaseToken, errorCode: 'local_input_failed' } })).toEqual({ fallback: true });
+      expect(await amazon(job.id, at + 2)).toBeNull();
+      expect((await jobRef(job.id).get()).data()).toMatchObject({ active: true, phase: 'pending', provider: 'local', localFailureCount: attempt + 1 });
     }
-    expect((await jobRef(job.id).get()).data()).toMatchObject({ active: false, phase: 'needs_reconciliation',
-      localFailureCount: 3, errorCode: 'local_input_failed' });
-    expect((await queueRef.get()).data().activeIds).not.toContain(job.id);
+    // No free worker takes it a fourth time. It goes to the paid provider when there is room.
+    const later = now + 1000 + 3 * 600000;
+    expect(await worker.claimLocalJob({ firestore, source, now: later })).toBeNull();
+    await requester.set({ consumedSubmissions: 0 });
+    expect(await amazon(job.id, later + 300000)).toMatchObject({ provider: 'amazon-transcribe' });
   });
 
   it('waits for the oldest video audio before claiming a later ready video', async () => {
@@ -247,17 +247,11 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     expect((await firestore.collection(jobs.TRANSCRIPT_LIMITS).doc('day-2026-10-20').get()).data().count).toBe(1);
   });
 
-  it('keeps two-hour videos local and rejects an impossible paid-only request before taking a slot', async () => {
+  it('gives a two-hour video the paid backup', async () => {
     await seed('long-local', 7200); await seed('long-paid', 7200);
     const local = (await enqueue('long-local')).job;
-    expect(await amazon(local.id)).toBeNull();
-    expect((await jobRef(local.id).get()).data()).toMatchObject({ provider: 'local', active: true, phase: 'pending' });
-    await expect(enqueue('long-paid', { localEnabled: false })).rejects.toMatchObject({ status: 409,
-      message: expect.stringContaining('one hour or less') });
-    // A pre-deploy paid-only pending record must also stop holding the old active slot.
-    await jobRef(local.id).update({ provider: 'amazon-transcribe', localQueueSlot: false, fallbackAt: null });
-    expect(await jobs.claimTranscript(firestore, jobRef(local.id), source, now)).toBeNull();
-    expect((await jobRef(local.id).get()).data()).toMatchObject({ active: false, phase: 'failed' });
+    expect(await amazon(local.id)).toMatchObject({ provider: 'amazon-transcribe', amazonBudgetReservation: { audioSeconds: 7200 } });
+    expect((await enqueue('long-paid', { localEnabled: false })).job.provider).toBe('amazon-transcribe');
   });
 
   it('keeps one outstanding paid request and at most five daily submissions per person', async () => {
@@ -300,7 +294,7 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     await seed('audio');
     const job = (await enqueue('audio')).job;
     const refs = paid.budgetRefs(firestore, actor.uid, '2026-10-20');
-    await refs[scope].set({ consumedAudioSeconds: scope === 'requester' ? 3600 : 14400 });
+    await refs[scope].set({ consumedAudioSeconds: scope === 'requester' ? 14400 : 36000 });
     expect(await amazon(job.id)).toBeNull();
     expect((await jobRef(job.id).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending' });
   });
@@ -327,15 +321,15 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
   });
 
   it('shows why paid-only work waits after the shared audio budget is used', async () => {
-    await seed('paid-wait', 2400);
+    await seed('paid-wait', 7200);
     const job = (await enqueue('paid-wait', { localEnabled: false })).job;
     const refs = paid.budgetRefs(firestore, actor.uid, '2026-10-20');
-    await refs.requester.set({ consumedSubmissions: 1, consumedAudioSeconds: 2400 });
+    await refs.requester.set({ consumedSubmissions: 1, consumedAudioSeconds: 7201 });
     expect(await jobs.claimTranscript(firestore, jobRef(job.id), source, now)).toBeNull();
     const saved = (await jobRef(job.id).get()).data();
     expect(saved).toMatchObject({ active: true, phase: 'pending', errorCode: 'paid_budget_unavailable' });
     expect(contract.transcriptSummary(saved).processing.statusCode).toBe('paid_budget_unavailable');
-    expect((await refs.requester.get()).data().consumedAudioSeconds).toBe(2400);
+    expect((await refs.requester.get()).data().consumedAudioSeconds).toBe(7201);
   });
 
   it('shows the billing stop on paid-only work without consuming budget', async () => {
@@ -385,5 +379,80 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     const settled = (await jobRef(job.id).get()).data();
     expect(settled).toMatchObject({ active: false, phase: 'needs_reconciliation', errorCode: 'byok_admission_invalid' });
     expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).where('provider', '==', 'elevenlabs').get()).size).toBe(0);
+  });
+});
+
+describe('three free workers', () => {
+  const first = { id: 'node-first', rank: 1 }, second = { id: 'node-second', rank: 2 }, third = { id: 'node-third', rank: 3 };
+  const claim = (who, at, request) => worker.claimLocalJob({ firestore, source, worker: who, now: at, request });
+  const fail = (who, job, at) => worker.failLocalJob({ firestore, source, worker: who, now: at, fallbackEnabled: true,
+    request: { jobId: job.id, leaseToken: job.localLeaseToken, errorCode: 'local_processing_failed' } });
+  const complete = (who, job, at) => worker.completeLocalJob({ firestore, source, worker: who, now: at, clock: () => at,
+    request: { jobId: job.id, leaseToken: job.localLeaseToken, engineRevision: worker.LOCAL_ENGINE,
+      segments: [{ startSeconds: 0, endSeconds: 1, speaker: 'spk_0', text: 'Test.' }] },
+    assertBillingEnabled: async () => {}, writeExports: async () => ({ txt: 'output-v1' }) });
+  const route = (id, at) => worker.routeLocalFallback({ firestore, source, ref: jobRef(id), fallbackEnabled: true, now: at });
+  const stored = async id => (await jobRef(id).get()).data();
+
+  it('spreads a queue over the workers, and one worker holds each job', async () => {
+    const ids = [];
+    for (const name of ['a', 'b', 'c', 'd']) { await seed(name); ids.push((await enqueue(name, { now: now + ids.length })).job.id); }
+    const claims = await Promise.all([first, second, third].map(who => claim(who, now + 1000)));
+    const retries = await Promise.all([first, second, third].map((who, i) => claims[i] ?? claim(who, now + 2000)));
+    expect(new Set(retries.map(job => job.id)).size).toBe(3);
+    expect(retries.map(job => job.id).sort()).toEqual(ids.slice(0, 3).sort());
+    await expect(worker.heartbeatLocalJob({ firestore, source, worker: second, now: now + 3000,
+      request: { jobId: retries[0].id, leaseToken: retries[0].localLeaseToken, stage: 'diarizing' } })).rejects.toMatchObject({ status: 409 });
+    for (const [i, who] of [first, second, third].entries()) await complete(who, retries[i], now + 4000);
+    expect((await claim(third, now + 200000)).id).toBe(ids[3]);
+  });
+
+  it('leaves a job to a better worker that is free, and takes it when that worker is busy or away', async () => {
+    await claim(first, now); await seed('a'); await seed('b');
+    const a = (await enqueue('a')).job, b = (await enqueue('b', { now: now + 1 })).job;
+    expect(await claim(second, now + 1000)).toBeNull();
+    expect((await claim(first, now + 2000)).id).toBe(a.id);
+    expect((await claim(second, now + 3000)).id).toBe(b.id);
+    await complete(second, await stored(b.id), now + 4000); await complete(first, await stored(a.id), now + 4000);
+    await seed('c'); const c = (await enqueue('c', { now: now + 5000 })).job;
+    expect(await claim(first, now + 6000, { busy: true })).toBeNull();
+    expect((await claim(second, now + 7000)).id).toBe(c.id);
+    await complete(second, await stored(c.id), now + 8000);
+    await seed('d'); const d = (await enqueue('d', { now: now + 9000 })).job;
+    expect((await claim(third, now + 200000)).id).toBe(d.id);
+  });
+
+  it('gives a failed job to every free worker that is alive before a paid provider', async () => {
+    await seed('a'); const { id } = (await enqueue('a')).job;
+    for (const who of [first, second, third]) await claim(who, now, { busy: true });
+    const one = await claim(first, now + 1000);
+    expect(await fail(first, one, now + 2000)).toEqual({ fallback: false, retry: true });
+    expect(await stored(id)).toMatchObject({ provider: 'local', phase: 'pending', localFailureCount: 1, localFailedWorkers: ['node-first'] });
+    expect(await claim(first, now + 3000)).toBeNull();
+    const two = await claim(second, now + 4000);
+    expect(await fail(second, two, now + 5000)).toEqual({ fallback: false, retry: true });
+    const three = await claim(third, now + 6000);
+    expect(await fail(third, three, now + 7000)).toEqual({ fallback: true });
+    expect(await stored(id)).toMatchObject({ provider: 'amazon-transcribe', active: true, localFailureCount: 3 });
+  });
+
+  it('moves a job from a worker that stopped to the next one, not to a paid provider', async () => {
+    await seed('a'); const { id } = (await enqueue('a')).job;
+    await claim(second, now, { busy: true });
+    const lost = await claim(first, now + 1000);
+    expect(await route(id, now + 122000)).toBe(false);
+    expect(await stored(id)).toMatchObject({ provider: 'local', phase: 'pending', localLeaseToken: null, localFailureCount: 1 });
+    expect((await claim(second, now + 123000)).id).toBe(id);
+    await expect(complete(first, lost, now + 124000)).rejects.toMatchObject({ status: 409 });
+    await complete(second, await stored(id), now + 125000);
+    expect(await stored(id)).toMatchObject({ phase: 'ready', workerId: 'node-second' });
+  });
+
+  it('uses a paid provider only when every free worker is away', async () => {
+    await seed('a'); const { id } = (await enqueue('a')).job;
+    await claim(first, now, { busy: true }); await claim(third, now + 200000, { busy: true });
+    expect(await route(id, now + 499000)).toBe(false);
+    expect(await route(id, now + 501000)).toBe(true);
+    expect(await stored(id)).toMatchObject({ provider: 'amazon-transcribe', fallbackReason: 'local_worker_unavailable' });
   });
 });

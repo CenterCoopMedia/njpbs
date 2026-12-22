@@ -150,7 +150,9 @@ old value until then, and ordinary requests would wait for a worker that is gone
 The worker needs its own development credential. The Firestore document
 `system/videoTranscriptionWorkerAuth` in the development project holds
 `enabled`, `workerId` and `tokenSha256`; the 48-character token stays in the
-credential store. Render the worker with the development CMS API gateway origin as
+credential store. More workers go in the same document's `workers` list, each with its
+own `workerId`, `tokenSha256`, `enabled` and `rank`. Among free workers, the lowest
+rank takes a job first. Render the worker with the development CMS API gateway origin as
 `CMS_PRODUCTION_API_ORIGIN`; the Functions refuse a call that does not come through
 the gateway. Start the worker by hand with
 `infrastructure/boardwalk-transcription-worker/relay.py`, request a local-only

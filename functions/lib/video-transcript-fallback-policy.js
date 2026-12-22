@@ -1,7 +1,9 @@
 "use strict";
 
 const PAID_FALLBACK_POLICY = "local-elevenlabs-amazon-v1";
-const REQUESTER_DAILY_AUDIO_SECONDS = 3600;
+// Paid audio in one UTC day. One video is at most two hours, so every video fits.
+const REQUESTER_DAILY_AUDIO_SECONDS = 4 * 3600;
+const STATION_DAILY_AUDIO_SECONDS = 10 * 3600;
 
 // A failed request is not necessarily an unsubmitted request. Only these
 // terminal receipts establish a safe boundary for another paid provider.
@@ -25,4 +27,9 @@ function paidFallbackDecision(job) {
   return "reconcile";
 }
 
-module.exports = { PAID_FALLBACK_POLICY, REQUESTER_DAILY_AUDIO_SECONDS, paidFallbackDecision };
+module.exports = {
+  PAID_FALLBACK_POLICY,
+  REQUESTER_DAILY_AUDIO_SECONDS,
+  STATION_DAILY_AUDIO_SECONDS,
+  paidFallbackDecision,
+};

@@ -1,12 +1,12 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
-const { REQUESTER_DAILY_AUDIO_SECONDS } = require("./video-transcript-fallback-policy");
+const { REQUESTER_DAILY_AUDIO_SECONDS, STATION_DAILY_AUDIO_SECONDS } = require("./video-transcript-fallback-policy");
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const LIMITS = {
   requester: { submissions: 5, audioSeconds: REQUESTER_DAILY_AUDIO_SECONDS, outstanding: 1 },
-  global: { submissions: 20, audioSeconds: 14400 },
+  global: { submissions: 20, audioSeconds: STATION_DAILY_AUDIO_SECONDS },
 };
 
 function budgetRefs(firestore, uid, day) {

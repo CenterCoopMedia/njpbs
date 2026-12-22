@@ -7,7 +7,13 @@ const { SourceMediaValidationError } = require("./source-media-contract");
 const { assertTranscriptAuthority } = require("./media-sources");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
 const { alignmentRequest, validateAlignmentCompletion } = require("./video-transcript-alignment");
-const { savedSourceMatches, transcriptOnCurrentCopy, WORKERS, WORKER_ID } = require("./video-transcript-worker");
+const {
+  savedSourceMatches,
+  transcriptOnCurrentCopy,
+  PRIMARY_WORKER,
+  slotRef,
+  setSlot,
+} = require("./video-transcript-worker");
 const { transcriptSegmentsVersion } = require("./video-transcript-processor");
 
 const ALIGNMENT_JOBS = "mediaSourceTranscriptAlignmentJobs";
@@ -21,7 +27,6 @@ const FAILURES = new Set(["alignment_processing_failed", "alignment_model_unavai
 const STAGES = new Set(["downloading", "aligning", "finalizing"]);
 const invalid = (message = "Alignment worker request is invalid", status = 400) =>
   Object.assign(new Error(message), { status });
-const slotRef = (firestore) => firestore.collection(WORKERS).doc(WORKER_ID);
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
 const ENGINE_FIELDS = ["adapterRevision", "modelRepository", "modelRevision", "cacheSha256"];
 const PUBLIC_STATES = new Set([
@@ -337,7 +342,7 @@ function validLease(alignment, request, slot, now) {
   );
 }
 
-async function claimAlignmentJob({ firestore, source, config, now = Date.now() }) {
+async function claimAlignmentJob({ firestore, source, config, worker = PRIMARY_WORKER, now = Date.now() }) {
   const candidates = await firestore
     .collection(ALIGNMENT_JOBS)
     .where("active", "==", true)
@@ -345,8 +350,7 @@ async function claimAlignmentJob({ firestore, source, config, now = Date.now() }
     .limit(5)
     .get();
   return firestore.runTransaction(async (tx) => {
-    const slotReference = slotRef(firestore);
-    const slot = (await tx.get(slotReference)).data();
+    const slot = (await tx.get(slotRef(firestore, worker.id))).data();
     if (slot?.jobId && slot.leaseUntil > now && slot.kind !== "alignment") return null;
     const refs =
       slot?.jobId && slot.leaseUntil > now
@@ -400,6 +404,9 @@ async function claimAlignmentJob({ firestore, source, config, now = Date.now() }
       ) {
         return { alignment, transcript: readable };
       }
+      // Another worker holds this one.
+      if (alignment.leaseToken && alignment.leaseUntil > now && (alignment.workerId ?? PRIMARY_WORKER.id) !== worker.id)
+        continue;
       if ((alignment.attempt ?? 0) >= MAX_ATTEMPTS) {
         const at = new Date(now).toISOString();
         tx.update(ref, {
@@ -416,6 +423,7 @@ async function claimAlignmentJob({ firestore, source, config, now = Date.now() }
       }
       const changes = {
         phase: "running",
+        workerId: worker.id,
         leaseToken: randomUUID(),
         leaseUntil: now + LEASE_MS,
         ...(alignment.audioInput ? { audioReadLeaseUntil: now + LEASE_MS } : {}),
@@ -426,7 +434,7 @@ async function claimAlignmentJob({ firestore, source, config, now = Date.now() }
       tx.update(ref, changes);
       if (transcript.alignmentRequestId === alignment.id)
         tx.update(transcriptRef, { alignmentState: "processing", alignmentUpdatedAt: changes.updatedAt });
-      tx.set(slotReference, {
+      setSlot(tx, firestore, worker, {
         kind: "alignment",
         jobId: alignment.id,
         leaseUntil: changes.leaseUntil,
@@ -435,13 +443,13 @@ async function claimAlignmentJob({ firestore, source, config, now = Date.now() }
       return { alignment: { ...alignment, ...changes }, transcript: readable };
     }
     if (slot?.kind === "alignment") {
-      tx.set(slotReference, { kind: null, jobId: null, leaseUntil: 0, lastSeenAt: now });
+      setSlot(tx, firestore, worker, { lastSeenAt: now });
     }
     return null;
   });
 }
 
-async function withAlignmentLease({ firestore, source, request, now = Date.now(), mutate }) {
+async function withAlignmentLease({ firestore, source, worker = PRIMARY_WORKER, request, now = Date.now(), mutate }) {
   return firestore.runTransaction(async (tx) => {
     const ref = firestore.collection(ALIGNMENT_JOBS).doc(request.jobId);
     const alignment = (await tx.get(ref)).data();
@@ -453,7 +461,7 @@ async function withAlignmentLease({ firestore, source, request, now = Date.now()
       ? (await tx.get(firestore.collection("mediaSourceAssets").doc(transcript.assetId))).data()
       : null;
     const readable = transcriptOnCurrentCopy(asset, transcript, source);
-    const slot = (await tx.get(slotRef(firestore))).data();
+    const slot = (await tx.get(slotRef(firestore, worker.id))).data();
     if (alignment?.phase === "complete" && alignment.completedLeaseHash === tokenHash(request.leaseToken)) {
       return { alignment, transcript, completed: true };
     }
@@ -483,7 +491,12 @@ async function heartbeatAlignmentJob(args) {
       });
       if (transcript.alignmentRequestId === alignment.id)
         tx.update(transcriptRef, { alignmentState: "processing", alignmentUpdatedAt: updatedAt });
-      tx.set(slotRef(args.firestore), { kind: "alignment", jobId: alignment.id, leaseUntil, lastSeenAt: now });
+      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, {
+        kind: "alignment",
+        jobId: alignment.id,
+        leaseUntil,
+        lastSeenAt: now,
+      });
       return { leaseUntil };
     },
   });
@@ -497,7 +510,7 @@ async function finishAlignment(args, { phase, state, errorCode }) {
       tx.update(ref, { active: false, phase, errorCode, leaseToken: null, leaseUntil: 0, updatedAt });
       if (transcript.alignmentRequestId === alignment.id)
         tx.update(transcriptRef, { alignmentState: state, alignmentUpdatedAt: updatedAt });
-      tx.set(slotRef(args.firestore), { kind: null, jobId: null, leaseUntil: 0, lastSeenAt: now });
+      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, { lastSeenAt: now });
       return { completed: true, available: false };
     },
   });
@@ -587,7 +600,7 @@ async function completeAlignmentJob(args) {
             : {}),
         });
       enqueueVideoSearchShard(tx, args.firestore, transcript.assetId, transcript.sourceId);
-      tx.set(slotRef(args.firestore), { kind: null, jobId: null, leaseUntil: 0, lastSeenAt: now });
+      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, { lastSeenAt: now });
       return { completed: true, available: false, remainingPassages: remaining.missingCount };
     },
   });
@@ -612,7 +625,8 @@ async function cancelAlignment({ firestore, source, job, request, actor, now = D
     }
     const ref = firestore.collection(ALIGNMENT_JOBS).doc(request.requestId);
     const alignment = (await tx.get(ref)).data();
-    const slot = (await tx.get(slotRef(firestore))).data();
+    const holder = slotRef(firestore, alignment?.workerId);
+    const slot = (await tx.get(holder)).data();
     if (!alignment || alignment.transcriptId !== current.id)
       throw new SourceMediaValidationError("Transcript alignment was not found", 404);
     if (["complete", "unavailable", "cancelled", "stale", "needs_reconciliation"].includes(alignment.phase)) {
@@ -630,7 +644,7 @@ async function cancelAlignment({ firestore, source, job, request, actor, now = D
     tx.update(transcriptRef, { alignmentState: "cancelled", alignmentUpdatedAt: at });
     enqueueVideoSearchShard(tx, firestore, current.assetId, current.sourceId);
     if (slot?.kind === "alignment" && slot.jobId === alignment.id) {
-      tx.set(slotRef(firestore), { kind: null, jobId: null, leaseUntil: 0, lastSeenAt: now });
+      tx.update(holder, { kind: null, jobId: null, leaseUntil: 0 });
     }
     tx.create(
       firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),

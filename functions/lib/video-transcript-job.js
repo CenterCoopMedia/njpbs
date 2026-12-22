@@ -19,7 +19,7 @@ const {
   ADAPTER_REVISION: BYOK_REVISION,
   AUDIO_ADAPTER_REVISION,
 } = require("./video-transcript-byok-job");
-const { LOCAL_ENGINE, sourceMatches, savedSourceMatches, WORKERS, WORKER_ID } = require("./video-transcript-worker");
+const { LOCAL_ENGINE, sourceMatches, savedSourceMatches, slotRef } = require("./video-transcript-worker");
 const { ALIGNMENT_JOBS } = require("./video-transcript-alignment-job");
 const { PAID_FALLBACK_POLICY, paidFallbackDecision } = require("./video-transcript-fallback-policy");
 const {
@@ -28,7 +28,7 @@ const {
   releaseLocalQueue,
   requeueLocalFallback,
 } = require("./video-transcript-local-queue");
-const { admitAmazon, LIMITS: PAID_LIMITS } = require("./video-transcript-paid-budget");
+const { admitAmazon } = require("./video-transcript-paid-budget");
 const {
   transcriptAttempt,
   readAttemptSlot,
@@ -283,12 +283,6 @@ async function requestTranscript({
       freeRetryLimits = await readFreeRetryLimits(tx, firestore, request.newAttemptOf, actor.uid, day);
     }
     const input = transcriptInput(asset);
-    if (!useLocal && Math.ceil(input.durationSeconds) > PAID_LIMITS.requester.audioSeconds) {
-      throw new SourceMediaValidationError(
-        "Paid transcription supports videos of one hour or less. Ask an administrator about local processing for longer videos",
-        409,
-      );
-    }
     const localIds = useLocal ? await readLocalQueue(tx, firestore) : null;
     let actorCount = 0,
       globalCount = 0,
@@ -694,8 +688,8 @@ async function commitTranscriptEdit({
           : null;
       const alignment = alignmentRef ? (await tx.get(alignmentRef)).data() : null;
       if (alignment?.active && alignment.transcriptId === current.id) {
-        const slotRef = firestore.collection(WORKERS).doc(WORKER_ID);
-        const slot = (await tx.get(slotRef)).data();
+        const holder = slotRef(firestore, alignment.workerId);
+        const slot = (await tx.get(holder)).data();
         tx.update(alignmentRef, {
           active: false,
           phase: "stale",
@@ -705,7 +699,7 @@ async function commitTranscriptEdit({
           updatedAt: at,
         });
         if (slot?.kind === "alignment" && slot.jobId === alignmentRef.id) {
-          tx.set(slotRef, { kind: null, jobId: null, leaseUntil: 0, lastSeenAt: Date.parse(at) });
+          tx.update(holder, { kind: null, jobId: null, leaseUntil: 0 });
         }
       }
       Object.assign(changes, {
@@ -827,32 +821,10 @@ async function claimTranscript(firestore, ref, source, now = Date.now()) {
     if (!amazonBudgetReservation || amazonBudgetReservation.blocked) {
       const requeued = await requeueLocalFallback(tx, firestore, ref, job, now);
       if (requeued) return null;
-      if (
-        !job.localQueueSlot &&
-        !job.fallbackAt &&
-        !job.startIntentAt &&
-        Math.ceil(job.durationSeconds) > PAID_LIMITS.requester.audioSeconds
-      ) {
-        tx.update(
-          ref,
-          processingChanges(
-            job,
-            { active: false, phase: "failed", errorCode: "processing_failed", leaseUntil: 0 },
-            now,
-          ),
-        );
-      } else {
-        tx.update(
-          ref,
-          processingChanges(
-            job,
-            {
-              errorCode: amazonBudgetReservation?.blocked ?? "paid_budget_unavailable",
-            },
-            now,
-          ),
-        );
-      }
+      tx.update(
+        ref,
+        processingChanges(job, { errorCode: amazonBudgetReservation?.blocked ?? "paid_budget_unavailable" }, now),
+      );
       return null;
     }
     tx.update(ref, { leaseOwner, leaseUntil: now + LEASE_MS, amazonBudgetReservation });
