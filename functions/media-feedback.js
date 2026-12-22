@@ -16,7 +16,7 @@ const {
   writeCommentAlerts,
 } = require("./lib/media-alerts");
 const { canonicalMediaAssetRef, mediaAssetRefDocumentId, storedMediaAssetRef } = require("./lib/media-asset-ref");
-const { isMediaSourceDenial, resolveMediaAssets } = require("./lib/media-asset-resolver");
+const { isMediaSourceDenial, mediaItemFacts, resolveMediaAssets } = require("./lib/media-asset-resolver");
 const { isAudioReadAdmitted, mayUseMedia } = require("./lib/media-access");
 const { readMediaApprovals, recordMediaApproval } = require("./lib/media-approvals");
 const { mediaAssetSummary } = require("./lib/media-library");
@@ -438,8 +438,7 @@ async function readAssignedComments({
       };
       comments.push({
         ref,
-        itemName: item.name,
-        itemKind: ref.backend === "s3" ? "video" : item.kind,
+        ...mediaItemFacts(ref, item),
         comment: commentProjection(id, comment, actor.uid, current, { names, revisions }),
       });
     }

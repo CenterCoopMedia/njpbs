@@ -185,6 +185,8 @@ export interface AssignedMediaComment {
   ref: MediaAssetRef;
   itemName: string;
   itemKind: "image" | "document" | "audio" | "video";
+  /** A small copy of an image. Other kinds show their type icon. */
+  itemThumbnail: string | null;
   comment: MediaComment;
 }
 
@@ -205,6 +207,8 @@ export type MediaAlert = { id: string; itemName: string; by: MediaCommentPerson;
       kind: "assignment" | "mention" | "reply" | "resolved" | "reopened";
       ref: MediaAssetRef;
       itemKind: "image" | "document" | "audio" | "video";
+      /** A small copy of an image. Other kinds show their type icon. */
+      itemThumbnail: string | null;
       commentId: string;
       text: string;
     }

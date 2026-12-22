@@ -136,6 +136,12 @@ for (const width of [1280, 390]) {
     await expect(dialog.getByText("No collections inside.")).toBeVisible();
     await expectNoPageOverflow(page);
     await move.press("Enter");
+    // This move changes who has access, so the dialog lists the people first.
+    await expect(dialog.getByRole("list", { name: "Access changes" })).toBeVisible();
+    await expectNoPageOverflow(page);
+    const confirm = dialog.getByRole("button", { name: "Move and change access", exact: true });
+    await confirm.focus();
+    await confirm.press("Enter");
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
     await expect(path.getByRole("button", { name: "New reporting package" })).toBeVisible();

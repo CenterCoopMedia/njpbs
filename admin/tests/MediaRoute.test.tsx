@@ -996,7 +996,7 @@ describe("MediaRoute", () => {
     const strip = screen.getByRole("navigation", { name: "Media sources" });
     const links = within(strip).getAllByRole("link");
     expect(links.map(link => link.querySelector(".media-tab-label")?.textContent)).toEqual([
-      "Images", "Videos", "Audio", "Favorites", "Collections", "Assigned comments", "Recycle bin",
+      "Images", "Videos", "Audio", "Favorites", "Collections", "Comments", "Recycle bin",
     ]);
     expect(within(strip).queryAllByRole("button")).toHaveLength(0);
     expect(links.filter(link => link.getAttribute("aria-current") === "page")).toEqual([links[0]]);
@@ -1013,7 +1013,7 @@ describe("MediaRoute", () => {
     )));
     renderRoute("/media/comments");
     expect(await screen.findByText("No comments are assigned to you")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Assigned comments" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Comments" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("button", { name: /^Upload/ })).toBeNull();
   });
 
@@ -4518,6 +4518,19 @@ describe("MediaRoute images grid", () => {
     expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
     expect(dialog).not.toHaveTextContent("recycle bin");
+  });
+
+  it("links to a post in the recycle bin that still uses the image", async () => {
+    mocks.usage.mockImplementation(async (_token: string, _id: string, state: string) => ({
+      items: state === "published" ? [] : [{ collection: "cmsPosts", documentId: "p1", title: "Old story", recordType: "post", inRecycleBin: true }], page: 1, pageCount: 1,
+    }));
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    deleteFromCard();
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
+    expect(await within(dialog).findByRole("listitem")).toHaveTextContent("Old story (in the recycle bin, so restore it first)");
+    expect(within(dialog).getByRole("link", { name: "Old story" })).toHaveAttribute("href", "/content/post/p1/edit");
+    expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
   it("shows only the general text when the usage read fails, and still deletes", async () => {

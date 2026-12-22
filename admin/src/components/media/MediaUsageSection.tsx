@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { logDeleteUsageError } from "../../lib/media-delete";
 import { InspectorSection } from "../ui/Inspector";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -67,8 +68,10 @@ function MediaUsageList({ noun, load }: MediaUsageSectionProps) {
             const note = versionNote(post);
             return (
               <li key={`${post.title}-${index}`}>
-                <span>{post.title}</span>
-                <small>{post.published ? "Published" : "Not published"}</small>
+                <span>{post.path ? <Link to={post.path}>{post.title}</Link> : post.title}</span>
+                <small>
+                  {post.inRecycleBin ? "In the recycle bin" : post.published ? "Published" : "Not published"}
+                </small>
                 {note ? <small>{note}</small> : null}
               </li>
             );

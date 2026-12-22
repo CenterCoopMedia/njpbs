@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { CommentRecord, ITEM_ICONS } from "../components/media/CommentRecord";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import {
@@ -12,12 +13,26 @@ import {
 import { itemCommentLink } from "../lib/comment-link";
 import { commentFileLabel, commentTime, passageChangedLabel } from "../lib/media-comment-labels";
 import { commentTimeLabel } from "../lib/media-comment-time";
-import { MediaAlerts } from "./MediaAlerts";
+import { ClearAllAlerts, MediaAlerts, mediaAlertText } from "./MediaAlerts";
 import "./AssignedCommentsLibrary.css";
 
 const KIND_LABELS = { image: "Image", document: "PDF", audio: "Audio", video: "Video" } as const;
+const assignedLinkId = (commentId: string) => `assigned-comment-${commentId}`;
 
-function AssignedComment({ row }: { row: AssignedMediaComment }) {
+function AssignedComment({
+  row,
+  alerts,
+  clearing,
+  onClear,
+  onOpen,
+}: {
+  row: AssignedMediaComment;
+  /** The reader's new alerts about this comment. The row marks itself as new and says why. */
+  alerts: MediaAlert[];
+  clearing: boolean;
+  onClear: (ids: string[], focusId?: string) => void;
+  onOpen: (ids: string[]) => void;
+}) {
   const { comment, itemName, itemKind } = row;
   const facts = [
     KIND_LABELS[itemKind],
@@ -25,27 +40,51 @@ function AssignedComment({ row }: { row: AssignedMediaComment }) {
     commentFileLabel(comment),
   ].filter(Boolean);
   const passageChanged = passageChangedLabel(comment);
+  const alertIds = alerts.map(({ id }) => id);
+  const reasons = alerts.map(mediaAlertText).join(". ");
+  // The row already says who assigned the comment.
+  const shownReasons = alerts.filter(({ kind }) => kind !== "assignment").map(mediaAlertText);
   return (
-    <li className="assigned-comment">
-      <h3>
-        <Link to={itemCommentLink(row.ref, itemKind, comment.id)}>
+    <CommentRecord
+      icon={ITEM_ICONS[itemKind]}
+      thumbnail={row.itemThumbnail}
+      isNew={alerts.length > 0}
+      title={
+        <Link
+          id={assignedLinkId(comment.id)}
+          to={itemCommentLink(row.ref, itemKind, comment.id)}
+          onClick={() => alerts.length > 0 && onOpen(alertIds)}
+        >
           {itemName}
           <span className="sr-only">, open the comment by {comment.authorName}</span>
         </Link>
-      </h3>
-      <p className="assigned-comment-meta">{facts.join(" · ")}</p>
+      }
+      clear={
+        alerts.length > 0
+          ? {
+              label: `Clear the New mark: ${reasons}, ${itemName}`,
+              pending: clearing,
+              onClear: () => onClear(alertIds, assignedLinkId(comment.id)),
+            }
+          : undefined
+      }
+    >
+      {shownReasons.length > 0 ? <p>{shownReasons.join(". ")}</p> : null}
       {comment.passage ? (
-        <blockquote className="assigned-comment-quote" aria-label="Transcript passage">
+        <blockquote className="media-comment-quote" aria-label="Transcript passage">
           {comment.passage.quote}
         </blockquote>
       ) : null}
-      {passageChanged ? <p className="assigned-comment-meta">{passageChanged}</p> : null}
-      <p className="assigned-comment-text">{comment.text}</p>
-      <p className="assigned-comment-meta">
-        {comment.authorName} · {commentTime(comment.createdAt)}
-        {comment.assignedBy ? ` · Assigned by ${comment.assignedBy.name}` : ""}
+      {passageChanged ? <p>{passageChanged}</p> : null}
+      <p className="media-comment-text">{comment.text}</p>
+      <p>{facts.join(" · ")}</p>
+      <p>
+        {comment.authorName} · <span className="media-comment-time">{commentTime(comment.createdAt)}</span>
+        {comment.assignedBy && comment.assignedBy.uid !== comment.authorUid
+          ? ` · Assigned by ${comment.assignedBy.name}`
+          : ""}
       </p>
-    </li>
+    </CommentRecord>
   );
 }
 
@@ -70,6 +109,7 @@ export function AssignedCommentsLibrary({
   clearAlerts?: typeof clearMediaAlerts;
 }) {
   const [state, setState] = useState<ListState>({ status: "loading", rows: [], nextCursor: null });
+  const [assignedRead, setAssignedRead] = useState(false);
   const request = useRef<AbortController>();
   // A page can hold no rows and still have a next page, so a failed page keeps its own cursor.
   const failedCursor = useRef<string>();
@@ -92,6 +132,7 @@ export function AssignedCommentsLibrary({
       failedCursor.current = cursor;
       setState((previous) => ({ ...previous, status: "error" }));
     }
+    setAssignedRead(true);
   }
 
   const [alertState, setAlertState] = useState<AlertState>({ status: "loading", alerts: [], more: false });
@@ -109,26 +150,38 @@ export function AssignedCommentsLibrary({
   }
   const alertsHeading = useRef<HTMLHeadingElement>(null);
   const assignedSection = useRef<HTMLElement>(null);
-  const focusAfterClear = useRef(false);
-  // The button that cleared an alert is gone, so focus moves to the list that is left.
+  const [clearing, setClearing] = useState(false);
+  const [clearFailed, setClearFailed] = useState(false);
+  const focusAfterClear = useRef<string>();
+  // The button that cleared an alert is gone. Focus moves to its assigned comment, or to the list that is left.
   useEffect(() => {
-    if (!focusAfterClear.current) return;
-    focusAfterClear.current = false;
-    (alertsHeading.current ?? assignedSection.current)?.focus();
+    if (focusAfterClear.current === undefined) return;
+    const row = document.getElementById(focusAfterClear.current);
+    focusAfterClear.current = undefined;
+    (row ?? alertsHeading.current ?? assignedSection.current)?.focus();
   }, [alertState.alerts]);
   /** The comment opens at once. If the request fails, the alert stays for the next visit. */
-  async function clearOpened(id: string) {
+  async function clearOpened(ids: string[]) {
     try {
-      await clearAlerts(await getIdToken(), [id]);
+      await clearAlerts(await getIdToken(), ids);
     } catch {
       // The alert is still in the list and can be cleared there.
     }
   }
-  async function clear(ids: string[]) {
-    await clearAlerts(await getIdToken(), ids);
-    focusAfterClear.current = true;
-    setAlertState((previous) => ({ ...previous, alerts: previous.alerts.filter(({ id }) => !ids.includes(id)) }));
-    if (alertState.more && !alertRequest.current?.signal.aborted) await readAlerts();
+  async function clear(ids: string[], focusId = "") {
+    if (clearing) return;
+    setClearFailed(false);
+    setClearing(true);
+    try {
+      await clearAlerts(await getIdToken(), ids);
+      focusAfterClear.current = focusId;
+      setAlertState((previous) => ({ ...previous, alerts: previous.alerts.filter(({ id }) => !ids.includes(id)) }));
+      if (alertState.more && !alertRequest.current?.signal.aborted) await readAlerts();
+    } catch {
+      setClearFailed(true);
+    } finally {
+      setClearing(false);
+    }
   }
 
   useEffect(() => {
@@ -143,58 +196,79 @@ export function AssignedCommentsLibrary({
   }, []);
 
   const { status, rows, nextCursor } = state;
-  // The alerts sit above the assigned list, so the page waits for them. Nothing moves down later.
-  if (alertState.status === "loading") return <LoadingIndicator label="Loading comments" />;
-  const assigned = (
-    <section className="assigned-comments" aria-label="Assigned comments" ref={assignedSection} tabIndex={-1}>
-      {alertState.alerts.length > 0 ? <h2>Assigned to you</h2> : null}
-      <p className="assigned-comments-help">
-        Open comments that you or a colleague assigned to you. A comment leaves this list when its thread is resolved.
-      </p>
-      {rows.length > 0 ? (
-        <ul className="assigned-comments-list">
-          {rows.map((row) => (
-            <AssignedComment key={row.comment.id} row={row} />
-          ))}
-        </ul>
-      ) : null}
-      {status === "error" ? (
-        <InlineMessage tone="error" title="Assigned comments could not be loaded">
-          <Button onClick={() => void load(failedCursor.current)}>Try again</Button>
-        </InlineMessage>
-      ) : status === "loading" && rows.length === 0 ? (
-        <LoadingIndicator label="Loading assigned comments" />
-      ) : rows.length === 0 && !nextCursor ? (
-        <EmptyState
-          title="No comments are assigned to you"
-          description="Open a file in the media library and choose Assign on a comment to give it to a colleague."
-        />
-      ) : nextCursor ? (
-        <div>
-          <Button aria-disabled={status === "loading"} onClick={() => status === "ready" && void load(nextCursor)}>
-            {status === "loading" ? "Loading more comments" : "Load more comments"}
-          </Button>
-        </div>
-      ) : null}
-    </section>
-  );
+  // An alert about a comment in the assigned list marks its row there, so both lists are read before either shows.
+  if (alertState.status === "loading" || !assignedRead) return <LoadingIndicator label="Loading comments" />;
+  const assignedIds = new Set(rows.map((row) => row.comment.id));
+  const isAssigned = (alert: MediaAlert) => "commentId" in alert && assignedIds.has(alert.commentId);
+  const others = alertState.alerts.filter((alert) => !isAssigned(alert));
+  const about = (commentId: string) =>
+    alertState.alerts.filter((alert) => "commentId" in alert && alert.commentId === commentId);
+  // The list of alerts also says that older ones wait, so it stays while there are any.
+  const showAlerts = others.length > 0 || (alertState.more && alertState.alerts.length > 0);
+  const bothLists = showAlerts && (rows.length > 0 || nextCursor !== null || status !== "ready");
+  const clearAll = () => void clear(alertState.alerts.map(({ id }) => id));
+  const clearProps = {
+    clearing,
+    onClear: (ids: string[], focusId?: string) => void clear(ids, focusId),
+    onOpen: (ids: string[]) => void clearOpened(ids),
+  };
   return (
-    <div className="media-alerts-page">
+    <div className="layout-page">
       {alertState.status === "error" ? (
         <InlineMessage tone="error" title="Media alerts could not be loaded">
           <Button onClick={() => void readAlerts()}>Load alerts again</Button>
         </InlineMessage>
       ) : null}
-      {alertState.alerts.length > 0 ? (
-        <MediaAlerts
-          alerts={alertState.alerts}
-          more={alertState.more}
-          heading={alertsHeading}
-          onClear={clear}
-          onOpen={(id) => void clearOpened(id)}
-        />
-      ) : null}
-      {assigned}
+      {clearFailed ? <InlineMessage tone="error">The alerts could not be cleared. Try again.</InlineMessage> : null}
+      <div className={bothLists ? "media-comments-columns side-by-side" : "media-comments-columns"}>
+        {showAlerts ? (
+          <MediaAlerts
+            alerts={others}
+            more={alertState.more}
+            heading={alertsHeading}
+            onClearAll={clearAll}
+            {...clearProps}
+          />
+        ) : null}
+        <section
+          className="layout-section"
+          aria-labelledby="assigned-comments-heading"
+          ref={assignedSection}
+          tabIndex={-1}
+        >
+          <div className="layout-heading media-comments-heading">
+            <h2 id="assigned-comments-heading">Assigned to you</h2>
+            {!showAlerts && alertState.alerts.length > 0 ? (
+              <ClearAllAlerts clearing={clearing} onClearAll={clearAll} />
+            ) : null}
+          </div>
+          {rows.length > 0 ? (
+            <ul className="layout-records">
+              {rows.map((row) => (
+                <AssignedComment key={row.comment.id} row={row} alerts={about(row.comment.id)} {...clearProps} />
+              ))}
+            </ul>
+          ) : null}
+          {status === "error" ? (
+            <InlineMessage tone="error" title="Assigned comments could not be loaded">
+              <Button onClick={() => void load(failedCursor.current)}>Try again</Button>
+            </InlineMessage>
+          ) : status === "loading" && rows.length === 0 ? (
+            <LoadingIndicator label="Loading assigned comments" />
+          ) : rows.length === 0 && !nextCursor ? (
+            <EmptyState
+              title="No comments are assigned to you"
+              description="Open a file in the media library and choose Assign on a comment to give it to a colleague."
+            />
+          ) : nextCursor ? (
+            <div>
+              <Button aria-disabled={status === "loading"} onClick={() => status === "ready" && void load(nextCursor)}>
+                {status === "loading" ? "Loading more comments" : "Load more comments"}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      </div>
     </div>
   );
 }

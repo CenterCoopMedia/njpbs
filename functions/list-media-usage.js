@@ -166,8 +166,14 @@ function usageRow(owner, stored, query, deployment, currentOriginal) {
     collection: owner.collection,
     documentId: owner.documentId,
     title: typeof label === "string" ? label.slice(0, 200) : owner.documentId,
+    // cmsPosts also holds events, programs and other records, and each type has its own editor.
+    ...(owner.collection === "cmsPosts" && typeof stored.type === "string" ? { recordType: stored.type } : {}),
     sourceVersion: usage.sourceVersion,
     ...savedFile(usage, query.assetId, currentOriginal),
+    // Archived is the status of a post or page in the recycle bin.
+    ...((owner.collection === "cmsPosts" || owner.collection === "cmsPages") && stored.status === "archived"
+      ? { inRecycleBin: true }
+      : {}),
   };
 }
 

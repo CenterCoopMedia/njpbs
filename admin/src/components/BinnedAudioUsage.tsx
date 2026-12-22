@@ -1,19 +1,10 @@
 import { useEffect, useId, useState } from "react";
 import { Link } from "react-router";
-import { isPublicPageId } from "../../../packages/content-core/src/public-pages";
 import { cmsListBinnedAudioUsage } from "../lib/functions";
-import type { BinnedMediaAsset, MediaUsageItem, MediaUsagePage, MediaUsageState } from "../lib/functions-media-types";
-import { adminSettingsPath, editPagePath, editRecordPath, postTemplatesPath } from "../lib/routes";
+import type { BinnedMediaAsset, MediaUsagePage, MediaUsageState } from "../lib/functions-media-types";
+import { mediaUsagePath } from "../lib/media-usage-path";
 import { Button, InlineMessage, Select } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
-
-function usagePath({ collection, documentId }: MediaUsageItem): string | undefined {
-  if (collection === "cmsPosts") return editRecordPath("post", documentId);
-  if (collection === "cmsPages" && isPublicPageId(documentId)) return editPagePath(documentId);
-  if (collection === "cmsPostTemplates") return postTemplatesPath(documentId);
-  if (collection === "cmsSettings") return adminSettingsPath();
-  return undefined;
-}
 
 export function BinnedAudioUsage({
   asset,
@@ -91,7 +82,7 @@ export function BinnedAudioUsage({
             ) : result.items.length ? (
               <ul aria-label="Indexed usage">
                 {result.items.map((row) => {
-                  const path = usagePath(row);
+                  const path = mediaUsagePath(row);
                   return (
                     <li key={`${row.collection}/${row.documentId}`}>
                       {path ? <Link to={path}>{row.title}</Link> : row.title}

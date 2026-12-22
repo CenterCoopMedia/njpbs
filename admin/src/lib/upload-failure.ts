@@ -21,7 +21,8 @@ export function uploadFailureMessage(error: unknown, fallback: string): string {
 
 /** No answer, or the server stopped while it worked: the file may or may not have been saved. */
 export function uploadUnanswered(error: unknown): boolean {
-  if (error instanceof HttpError) return [408, 500, 502, 503, 504].includes(error.status);
+  // Every 5xx, also the 520 to 524 of the network in front of the server.
+  if (error instanceof HttpError) return error.status === 408 || error.status >= 500;
   return connectionFailed(error) || (error instanceof Error && error.name !== "Error" && error.name !== "AbortError");
 }
 

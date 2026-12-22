@@ -215,6 +215,29 @@ const GALLERY_STAFF = [
   { uid: "gallery-staff-4", name: "Sam Ortiz" },
 ];
 
+const GALLERY_INHERITED_GRANTS = [
+  {
+    ...GALLERY_STAFF[1],
+    active: true,
+    permission: "organize",
+    from: { id: GALLERY_COLLECTION_ID, name: GALLERY_COLLECTION.name },
+  },
+  {
+    ...GALLERY_STAFF[2],
+    active: true,
+    permission: "view",
+    from: { id: GALLERY_COLLECTION_ID, name: GALLERY_COLLECTION.name },
+  },
+];
+const GALLERY_ACCESS_CHANGE = {
+  key: "a".repeat(64),
+  changes: [
+    { ...GALLERY_STAFF[0], before: null, after: "view" },
+    { ...GALLERY_STAFF[1], before: "organize", after: null },
+    { ...GALLERY_STAFF[2], before: "view", after: "organize" },
+  ],
+};
+
 function galleryCollectionPath(
   collections: readonly MediaCollectionSummary[],
   collection: MediaCollectionSummary,
@@ -506,6 +529,7 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
     ref: { backend: "s3", sourceId: "archive", id: GALLERY_COLLECTION_VIDEO.id },
     itemName: GALLERY_COLLECTION_VIDEO.name,
     itemKind: "video",
+    itemThumbnail: null,
     comment: {
       ...GALLERY_ASSIGNED_COMMENT,
       file: { name: "archive-interview.mov", current: true, key: "e".repeat(16) },
@@ -515,6 +539,7 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
     ref: { backend: "r2", id: GALLERY_COLLECTION_IMAGE.id },
     itemName: GALLERY_COLLECTION_IMAGE.name,
     itemKind: "image",
+    itemThumbnail: GALLERY_COLLECTION_IMAGE.url,
     comment: {
       ...GALLERY_ASSIGNED_COMMENT,
       id: "d".repeat(64),
@@ -524,17 +549,40 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
   },
 ];
 
-const GALLERY_MEDIA_ALERTS: MediaAlert[] = GALLERY_ASSIGNED_COMMENTS.map((row, index) => ({
-  id: String(index + 1).repeat(64),
-  kind: index === 0 ? "assignment" : "reply",
+const [GALLERY_ASSIGNED_VIDEO, GALLERY_ASSIGNED_IMAGE] = GALLERY_ASSIGNED_COMMENTS;
+const galleryAlert = (row: AssignedMediaComment, kind: "assignment" | "mention" | "reply" | "resolved", n: number) => ({
+  id: String(n).repeat(64),
+  kind,
   ref: row.ref,
   itemName: row.itemName,
   itemKind: row.itemKind,
-  commentId: row.comment.id,
+  itemThumbnail: row.itemThumbnail,
+  commentId: kind === "assignment" ? row.comment.id : String(n).repeat(64),
   text: row.comment.text,
   by: GALLERY_COMMENT_STAFF[1],
   createdAt: row.comment.assignedAt ?? row.comment.createdAt,
-}));
+});
+// The first alert is about a comment in the assigned list, so that list marks it as new.
+const GALLERY_MEDIA_ALERTS: MediaAlert[] = [
+  galleryAlert(GALLERY_ASSIGNED_VIDEO, "assignment", 1),
+  {
+    ...galleryAlert(GALLERY_ASSIGNED_IMAGE, "reply", 2),
+    text: "The new crop is in the library. Please check the left edge.",
+  },
+  {
+    ...galleryAlert(GALLERY_ASSIGNED_VIDEO, "mention", 3),
+    text: "@Alex Rivera can you confirm the spelling in this title?",
+  },
+  {
+    id: "4".repeat(64),
+    kind: "collection_shared",
+    collectionId: "gallery-shared",
+    itemName: "Pinelands fire coverage",
+    by: GALLERY_COMMENT_STAFF[1],
+    createdAt: "2026-10-04T14:00:00.000Z",
+  },
+  { ...galleryAlert(GALLERY_ASSIGNED_IMAGE, "resolved", 5), text: "Use the wide version on the homepage." },
+];
 
 export function useGalleryMediaTransport(): () => Promise<string> {
   const [transport] = useState(() => {
@@ -993,7 +1041,9 @@ export function useGalleryMediaTransport(): () => Promise<string> {
             (collection) =>
               collection.lifecycle === request.lifecycle &&
               (request.scope === undefined || collectionListScope(collection) === request.scope) &&
-              (request.parentId === undefined || collection.parentId === request.parentId),
+              (request.parentId === undefined ||
+                (request.scope === "shared" && request.parentId === null) ||
+                collection.parentId === request.parentId),
           ),
           nextCursor: null,
           hasMore: false,
@@ -1003,6 +1053,16 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       if (endpoint === "cmsMutateMediaCollection" && request.action === "move") {
         const collection = collections.find((item) => item.id === request.collectionId);
         if (!collection) return galleryJsonResponse({ error: "Media collection not found" }, 404);
+        if (request.parentId === "5".repeat(64) && request.accessKey !== GALLERY_ACCESS_CHANGE.key) {
+          return galleryJsonResponse(
+            {
+              error: "This move changes who can open the collection.",
+              code: "media_collection_access_change",
+              access: GALLERY_ACCESS_CHANGE,
+            },
+            409,
+          );
+        }
         const moved = {
           ...collection,
           parentId: request.parentId as string | null,
@@ -1032,6 +1092,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           replayed: false,
           collection: saved,
           sharing: grants,
+          inherited: collection.parentId ? GALLERY_INHERITED_GRANTS : [],
         });
       }
       if (endpoint === "cmsListMediaCollectionItems" && request.staff) {
@@ -1041,6 +1102,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           version: collection?.version ?? 1,
           ownerName: "Casey Morgan",
           sharing: grants,
+          inherited: collection?.parentId ? GALLERY_INHERITED_GRANTS : [],
           staff: GALLERY_STAFF,
         });
       }
