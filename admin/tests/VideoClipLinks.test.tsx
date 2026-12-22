@@ -54,3 +54,20 @@ it("says when the original left the library, and loads again after a failure", a
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByText("The original video is no longer in the library.")).toBeInTheDocument());
 });
+
+it("adds a clip that staff save while the list is open, and keeps the list on screen until then", async () => {
+  const first = { id: "clip-1", name: "Opening", inMs: 1000, outMs: 6000, earlierFile: false };
+  let finish!: (value: VideoClipLinks) => void;
+  vi.mocked(listVideoClipLinks).mockResolvedValueOnce(answer({ clips: [first] }))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const view = (savedClips: number) =>
+    <MemoryRouter><VideoClipSections asset={asset} getIdToken={async () => "token"} savedClips={savedClips} /></MemoryRouter>;
+  const { rerender } = render(view(0));
+  fireEvent.click(screen.getByRole("button", { name: "Saved clips" }));
+  await screen.findByRole("link", { name: "Opening" });
+  rerender(view(1));
+  await waitFor(() => expect(listVideoClipLinks).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole("link", { name: "Opening" })).toBeInTheDocument();
+  finish(answer({ clips: [first, { ...first, id: "clip-2", name: "Vote" }] }));
+  expect(await screen.findByRole("link", { name: "Vote" })).toBeInTheDocument();
+});

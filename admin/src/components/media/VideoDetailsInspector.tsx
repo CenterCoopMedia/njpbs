@@ -111,6 +111,7 @@ export function VideoDetailsInspector({
   preserveVideoSearchCache,
   pageTags = [],
   recentTags = [],
+  savedClips,
 }: {
   asset: SourceMediaAssetSummary;
   canDelete: boolean;
@@ -144,6 +145,8 @@ export function VideoDetailsInspector({
   preserveVideoSearchCache?: boolean;
   pageTags?: readonly string[];
   recentTags?: readonly string[];
+  /** How many clips staff saved from this video since it opened. */
+  savedClips?: number;
 }) {
   const ownFeedback = useMediaFeedback(
     { backend: "s3", sourceId: asset.sourceId, id: asset.id },
@@ -476,7 +479,12 @@ export function VideoDetailsInspector({
           />
         </InspectorSection>
       )}
-      <VideoClipSections key={`clips-${asset.sourceId}-${asset.id}`} asset={asset} getIdToken={getIdToken} />
+      <VideoClipSections
+        key={`clips-${asset.sourceId}-${asset.id}`}
+        asset={asset}
+        getIdToken={getIdToken}
+        savedClips={savedClips}
+      />
       {/* The usage read needs the delete permission, the same as the delete dialog's list. */}
       {canDelete ? (
         <MediaUsageSection

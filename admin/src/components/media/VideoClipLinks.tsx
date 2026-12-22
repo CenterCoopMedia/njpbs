@@ -16,16 +16,21 @@ import "./VideoClipLinks.css";
 interface VideoClipLinksProps {
   asset: SourceMediaAssetSummary;
   getIdToken: () => Promise<string>;
+  /** Changes when staff save another clip, so an open list reads again. */
+  savedClips?: number;
 }
 
 type Links = VideoClipLinks | "loading" | "failed";
 
-function useClipLinks({ asset, getIdToken }: VideoClipLinksProps) {
+function useClipLinks({ asset, getIdToken, savedClips }: VideoClipLinksProps) {
   const [attempt, setAttempt] = useState(0);
   const [links, setLinks] = useState<Links>("loading");
+  const [reading, setReading] = useState(true);
   useEffect(() => {
     const controller = new AbortController();
-    setLinks("loading");
+    // A list on screen stays until its new one arrives.
+    setLinks((previous) => (typeof previous === "object" ? previous : "loading"));
+    setReading(true);
     void (async () => {
       try {
         const result = await listVideoClipLinks(await getIdToken(), asset.sourceId, asset.id, controller.signal);
@@ -33,12 +38,13 @@ function useClipLinks({ asset, getIdToken }: VideoClipLinksProps) {
       } catch {
         if (!controller.signal.aborted) setLinks("failed");
       }
+      if (!controller.signal.aborted) setReading(false);
     })();
     return () => controller.abort();
     // The token reader may be a new function on each render. The links belong to the video's file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asset.sourceId, asset.id, asset.fileVersion, attempt]);
-  return { links, retry: () => setAttempt((value) => value + 1) };
+  }, [asset.sourceId, asset.id, asset.fileVersion, savedClips, attempt]);
+  return { links, reading, retry: () => setAttempt((value) => value + 1) };
 }
 
 function VideoRow({
@@ -73,9 +79,9 @@ function VideoRow({
   );
 }
 
-function ClipLinkList({ asset, getIdToken, show }: VideoClipLinksProps & { show: "original" | "clips" }) {
-  const { links, retry } = useClipLinks({ asset, getIdToken });
-  const base = mediaVideosPath(asset.sourceId);
+function ClipLinkList({ show, ...props }: VideoClipLinksProps & { show: "original" | "clips" }) {
+  const { links, reading, retry } = useClipLinks(props);
+  const base = mediaVideosPath(props.asset.sourceId);
   let content;
   if (links === "loading") {
     content = <p>{show === "original" ? "Loading the original video…" : "Loading saved clips…"}</p>;
@@ -132,7 +138,7 @@ function ClipLinkList({ asset, getIdToken, show }: VideoClipLinksProps & { show:
       className="video-clip-links"
       role="region"
       aria-label={show === "original" ? "Original of this clip" : "Clips saved from this video"}
-      aria-busy={links === "loading"}
+      aria-busy={reading}
       tabIndex={0}
     >
       {content}

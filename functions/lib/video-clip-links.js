@@ -41,6 +41,7 @@ async function readVideoClipLinks(firestore, source, assetId) {
     parentId ? videos.doc(parentId).get() : null,
     videos
       .where("parentSource.assetId", "==", asset.id)
+      .where("lifecycle", "==", "active")
       .limit(MAX_LISTED_CLIPS + 1)
       .get(),
   ]);

@@ -338,6 +338,7 @@ export function VideoViewerBody({
 }: VideoViewerBodyProps) {
   const [correctionReturnTarget, setCorrectionReturnTarget] = useState<HTMLDivElement | null>(null);
   const linkedComment = useContext(LinkedCommentContext);
+  const [savedClips, setSavedClips] = useState(0);
   const [contextView, setContextView] = useState<VideoContextView>(linkedComment ? "comments" : "details");
   const workspaceId = useId();
   const contextId = `${workspaceId}-context`;
@@ -579,7 +580,10 @@ export function VideoViewerBody({
     onTranscriptRequested,
     onTranscriptObserved,
     onTranscriptReady,
-    onClipRegistered,
+    onClipRegistered: () => {
+      setSavedClips((count) => count + 1);
+      onClipRegistered?.();
+    },
   });
   const position = useRef(initialSeek);
   const pendingInitialSeek = useRef<number | null>(initialSeek > 0 ? initialSeek : null);
@@ -1195,6 +1199,7 @@ export function VideoViewerBody({
       onSaveSuccess={onSaveSuccess}
       pageTags={pageTags}
       recentTags={recentTags}
+      savedClips={savedClips}
     />
   );
   return (

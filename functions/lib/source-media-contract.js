@@ -10,6 +10,7 @@ const { METADATA_BOUND_FIELDS, parseMetadataBounds } = require("./media-browse-m
  * @typedef {MediaMetadataBounds & {
  *   sourceId: string,
  *   tagsOnly?: true,
+ *   clipLinks?: true,
  *   pendingIds?: string[],
  *   assetId?: string,
  *   posters?: boolean,

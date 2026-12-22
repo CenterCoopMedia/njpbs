@@ -75,6 +75,12 @@ it("says when a video has more clips than the list holds", async () => {
   const { body } = await linksOf("parent");
   expect(body.clips).toHaveLength(links.MAX_LISTED_CLIPS);
   expect(body.more).toBe(true);
+
+  // Clips in the recycle bin take no place in the list.
+  await Promise.all(Array.from({ length: links.MAX_LISTED_CLIPS }, (_, index) => db.doc(`mediaSourceAssets/clip-${index}`).update({ lifecycle: "tombstoned" })));
+  const kept = (await linksOf("parent")).body;
+  expect(kept.clips.map(({ id }) => id)).toEqual([`clip-${links.MAX_LISTED_CLIPS}`]);
+  expect(kept.more).toBe(false);
 });
 
 it("checks access first and refuses list options beside the clip links", async () => {
