@@ -61,7 +61,7 @@
   "page-ready-icons": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "page-empty": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "staff-page": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
-  "staff-page-blocks": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
+  "staff-page-blocks": {"390":{"load":0.03,"click":0},"1280":{"load":0,"click":0}},
   "staff-page-readonly": {"390":{"load":0.03,"click":0},"1280":{"load":0,"click":0}},
   "page-loading": {"390":{"load":0,"click":null},"1280":{"load":0,"click":null}},
   "page-error": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},

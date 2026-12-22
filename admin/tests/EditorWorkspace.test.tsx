@@ -1356,6 +1356,63 @@ describe("EditorWorkspace lifecycle actions", () => {
     );
   });
 
+  it("shows the stored publication time on a scheduled post", async () => {
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          loadRecord={async () => ({
+            status: "ready",
+            record: {
+              id: "post-1",
+              type: "post",
+              title: "Station update",
+              date: "2026-10-13",
+              tags: [],
+              slug: "station-update",
+              previousSlugs: [],
+              locale: "en",
+              status: "scheduled",
+              version: 4,
+              publishAt: "2026-10-17T14:00:00.000Z",
+            },
+          })}
+          principal={admin}
+          publishContent={vi.fn()}
+          scheduleContent={vi.fn()}
+          surface={{ kind: "record", record: "post", id: "post-1" }}
+          transitionContent={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const notice = await screen.findByText(/Cancel scheduled publication to change the time/);
+    expect(notice).toBeVisible();
+    expect(notice).toHaveTextContent("Oct 17, 2026, 10:00 AM EDT");
+  });
+
+  it("shows the stored publication time on a scheduled page", async () => {
+    render(
+      <EditorWorkspace
+        loadPage={async () => ({
+          blocks: [],
+          metadata: { title: "Watch" },
+          status: "scheduled",
+          version: 4,
+          publishAt: "2026-10-17T14:00:00.000Z",
+        })}
+        principal={admin}
+        publishContent={vi.fn()}
+        scheduleContent={vi.fn()}
+        surface={{ kind: "page", pageId: "watch", section: "programLanding" }}
+        transitionContent={vi.fn()}
+      />,
+    );
+
+    const [notice] = await screen.findAllByText(/Cancel scheduled publication to change the time/);
+    expect(notice).toBeVisible();
+    expect(notice).toHaveTextContent("Oct 17, 2026, 10:00 AM EDT");
+  });
+
   it("shows card approval guidance without routed Sponsor publication", async () => {
     const publishContent = vi.fn(async () => ({
       document: { id: "spo-1", status: "published", version: 4 },
