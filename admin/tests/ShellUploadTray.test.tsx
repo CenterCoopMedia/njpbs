@@ -55,11 +55,11 @@ function startClosedBatch() {
   return owner;
 }
 
-function renderShell(onExit = vi.fn(), editor = false) {
+function renderShell(onExit = vi.fn(), editor = false, canOpenRecycleBin = false) {
   const router = createMemoryRouter([
     {
       path: "*",
-      element: <ExitGuardProvider>{editor ? <DirtyEditor /> : null}<SignOut onExit={onExit} /><ShellUploadTray /></ExitGuardProvider>,
+      element: <ExitGuardProvider>{editor ? <DirtyEditor /> : null}<SignOut onExit={onExit} /><ShellUploadTray canOpenRecycleBin={canOpenRecycleBin} /></ExitGuardProvider>,
     },
   ], { initialEntries: ["/content"] });
   render(<RouterProvider router={router} />);
@@ -140,6 +140,24 @@ describe("ShellUploadTray", () => {
     // The router and dialog store outlive this test's shell; the next test must not inherit them.
     resetUploadRouter();
     closeUploadDialog();
+  });
+
+  it.each([true, false])("opens the recycle bin for a file whose copy may be there (media manager: %s)", async (manager) => {
+    setViewport(false);
+    const router = renderShell(vi.fn(), false, manager);
+    const owner = startClosedBatch();
+    act(() => updateUploadRow(owner, "c", { status: "failed", message: "It may be in the recycle bin.", binned: { show: "images", asset: "gone" } }));
+    expect(await screen.findByRole("button", { name: "Remove dock.jpg" })).toBeVisible();
+    const open = screen.queryByRole("button", { name: "Open recycle bin for dock.jpg" });
+    if (!manager) {
+      expect(open).toBeNull();
+      return;
+    }
+    fireEvent.click(open!);
+    expect(router.state.location.pathname + router.state.location.search).toBe("/media/recycle-bin?show=images&asset=gone");
+    // Sending the file again takes the offer away.
+    act(() => updateUploadRow(owner, "c", { status: "uploading", message: undefined }));
+    expect(screen.queryByRole("button", { name: "Open recycle bin for dock.jpg" })).toBeNull();
   });
 
   it("names both losses at sign-out and offers no save that would still stop the upload", () => {

@@ -46,6 +46,8 @@ export interface UploadTrayRow {
   /** Shows the action as text, for one that deletes the file. Without it, the action is an icon. */
   clearText?: string;
   onViewAsset?: () => void;
+  /** The file was not uploaded because its copy may be in the recycle bin. */
+  onOpenRecycleBin?: () => void;
   onRecycle?: () => void;
   recycleDisabled?: boolean;
 }
@@ -146,6 +148,7 @@ function UploadTrayRowView({
       row.onCancel ||
       row.onClear ||
       row.onViewAsset ||
+      row.onOpenRecycleBin ||
       row.onRecycle ? (
         <div className="media-upload-tray-actions">
           {row.onStop ? (
@@ -179,6 +182,11 @@ function UploadTrayRowView({
           {row.onCancel ? (
             <Button aria-label={`Cancel ${row.name}`} disabled={row.cancelDisabled} onClick={() => run(row.onCancel!)}>
               Cancel
+            </Button>
+          ) : null}
+          {row.onOpenRecycleBin ? (
+            <Button aria-label={`Open recycle bin for ${row.name}`} onClick={() => run(row.onOpenRecycleBin!)}>
+              Open recycle bin
             </Button>
           ) : null}
           {row.onViewAsset ? (

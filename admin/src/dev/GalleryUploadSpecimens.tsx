@@ -150,7 +150,6 @@ export function MediaUploadDialogGallery({
           caller={undefined}
           openCollection={{ collection: GALLERY_OPEN_COLLECTION }}
           categories={categories}
-          canOpenRecycleBin={false}
           canUploadCategory={(category) => canUploadMedia(principal, category)}
           defaultCategory={authorizedMediaUploadCategory(principal, categories) ?? ""}
           getIdToken={getIdToken}
@@ -221,7 +220,6 @@ function GalleryUploadDialog({
         caller={caller}
         openCollection={openCollection}
         categories={GALLERY_MEDIA_CATEGORIES}
-        canOpenRecycleBin={false}
         canUploadCategory={(category) => canUploadMedia(principal, category)}
         defaultCategory={authorizedMediaUploadCategory(principal, GALLERY_MEDIA_CATEGORIES) ?? ""}
         getIdToken={getIdToken}

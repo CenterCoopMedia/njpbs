@@ -20,6 +20,12 @@ export function ShellUploadTrayView({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const closingDetails = (action: (() => void) | undefined) =>
+    action &&
+    (() => {
+      setDetailsOpen(false);
+      action();
+    });
   return (
     <>
       <UploadTray
@@ -47,17 +53,11 @@ export function ShellUploadTrayView({
           label="Uploads"
           note={note}
           onRetryAll={onRetryAll}
-          rows={rows.map((row) =>
-            row.onViewAsset
-              ? {
-                  ...row,
-                  onViewAsset: () => {
-                    setDetailsOpen(false);
-                    row.onViewAsset!();
-                  },
-                }
-              : row,
-          )}
+          rows={rows.map((row) => ({
+            ...row,
+            onViewAsset: closingDetails(row.onViewAsset),
+            onOpenRecycleBin: closingDetails(row.onOpenRecycleBin),
+          }))}
         />
       </Inspector>
     </>

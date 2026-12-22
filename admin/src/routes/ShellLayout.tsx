@@ -1436,7 +1436,7 @@ function ShellLayoutContents() {
                             <Outlet />
                           </PluginMenuContext.Provider>
                         </HistoryLayersProvider>
-                        <ShellUploadTray />
+                        <ShellUploadTray canOpenRecycleBin={hasCapability(principal, "media.manage")} />
                         <ShellUploadDialog />
                       </main>
                       <EditorWorkspacePane pane="details" />

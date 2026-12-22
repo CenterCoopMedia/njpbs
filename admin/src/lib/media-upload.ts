@@ -122,6 +122,32 @@ export const HIDDEN_DUPLICATE_MESSAGE =
   "This file is already in the media library, in a category you cannot open. " +
   "Ask an editor who can open that category to use the existing file.";
 
+export interface BinnedDuplicate {
+  show: "images" | "audio";
+  asset: string;
+}
+
+/** The recycle bin row that may hold the file's copy, when an upload was refused for that reason. */
+export function binnedDuplicate(error: unknown): BinnedDuplicate | undefined {
+  return error instanceof HttpError ? (error.data.binnedDuplicate as BinnedDuplicate | undefined) : undefined;
+}
+
+/** The server named a copy that the library does not list, so staff most likely deleted it. */
+function deletedDuplicateError(file: File, asset: string): HttpError {
+  if (file.type === "application/pdf") {
+    return new HttpError(
+      409,
+      "This PDF was uploaded before and may have been deleted. A deleted PDF cannot be restored. " +
+        "Export the document as a new PDF, then upload that file.",
+    );
+  }
+  return new HttpError(
+    409,
+    "This file was uploaded before and may be in the recycle bin. Restore it there, or ask a media manager to restore it.",
+    { binnedDuplicate: { show: file.type.startsWith("audio/") ? "audio" : "images", asset } },
+  );
+}
+
 /**
  * Upload one file, and turn a duplicate into reuse of the existing file. When the
  * server discloses the existing asset and the caller can read it, the upload
@@ -178,9 +204,10 @@ async function uploadOnce(
     const assetId = duplicateUploadAssetId(error);
     if (!assetId) throw error;
     const asset = await cmsListMedia(idToken, { assetIds: [assetId] }, signal)
-      .then((response) => response.records.find((record) => record.id === assetId))
+      .then((response) => response.records.find((record) => record.id === assetId) ?? null)
       .catch(() => undefined);
     if (signal.aborted) throw new Error("The upload was canceled.");
+    if (asset === null) throw deletedDuplicateError(file, assetId);
     if (!asset) throw error;
     if (unanswered.has(file) && hasDetails(asset, metadata)) return { success: true, asset };
     return { success: true, asset, reusedDuplicate: true };

@@ -7,7 +7,7 @@ import {
   AUDIO_UPLOAD_MIME_TYPE,
   IMAGE_UPLOAD_MIME_TYPES,
   MAX_MEDIA_UPLOAD_BATCH_FILES,
-  duplicateUploadAssetId,
+  binnedDuplicate,
   normalizeMediaTags,
   validateMediaUploadFile,
 } from "../../lib/media-upload";
@@ -109,7 +109,6 @@ interface MediaUploadQueueItem {
   error: string | null;
   /** The file failed on its way to the server, so the same file and details can be sent again. */
   sendAgain?: boolean;
-  duplicateAssetId?: string | null;
   asset: MediaAssetSummary | null;
   /** The file was already in the library, and its existing asset was used. */
   reused: boolean;
@@ -785,7 +784,6 @@ export function useMediaUploadQueue({
               status: "failed" as const,
               error: validationError,
               sendAgain: false,
-              duplicateAssetId: null,
             }
           : candidate,
       );
@@ -797,15 +795,13 @@ export function useMediaUploadQueue({
     }
 
     const uploadingQueue = queue.map((candidate, candidateIndex) =>
-      candidateIndex === index
-        ? { ...candidate, status: "uploading" as const, error: null, duplicateAssetId: null }
-        : candidate,
+      candidateIndex === index ? { ...candidate, status: "uploading" as const, error: null } : candidate,
     );
     setItems(uploadingQueue);
     const controller = new AbortController();
     activeController.current = controller;
     setUploadController(owner, controller);
-    updateUploadRow(owner, item.id, { status: "uploading", message: undefined });
+    updateUploadRow(owner, item.id, { status: "uploading", message: undefined, binned: undefined });
     try {
       const response = await uploadMedia(item.file, prepared.metadata, controller.signal, (message) =>
         updateUploadRow(owner, item.id, { message }),
@@ -852,12 +848,11 @@ export function useMediaUploadQueue({
               status: "failed" as const,
               error: message,
               sendAgain,
-              duplicateAssetId: candidate.file?.type.startsWith("image/") ? duplicateUploadAssetId(uploadError) : null,
             }
           : candidate,
       );
       setItems(failedQueue);
-      updateUploadRow(owner, item.id, { status: "failed", message });
+      updateUploadRow(owner, item.id, { status: "failed", message, binned: binnedDuplicate(uploadError) });
       void noteUploadFailure(item.file, message, needsChanges);
       keepIfClosed(item, sendAgain);
       return { queue: failedQueue, stopped: controller.signal.aborted };

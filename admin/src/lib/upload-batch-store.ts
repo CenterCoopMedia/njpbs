@@ -1,4 +1,5 @@
 import type { MediaAssetSummary } from "./functions";
+import type { BinnedDuplicate } from "./media-upload";
 import { dropUploadFile, onKeptUploadsChange, releaseKeptUploads, uploadFileKept } from "./upload-file-store";
 
 // Library uploads keep running after the upload form that started them closes, so staff can
@@ -61,6 +62,8 @@ export interface UploadBatchRow {
   /** Set once the file uploaded, when staff chose a collection for it. */
   placement?: UploadPlacement;
   savedBeforeStop?: SavedBeforeStop;
+  /** The upload was refused because its copy may be in the recycle bin. */
+  binned?: BinnedDuplicate;
 }
 
 export interface UploadBatchQueueRow {

@@ -234,7 +234,6 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
         openCollection={openCollection.state}
         caller={caller}
         categories={categoryRegistry.categories}
-        canOpenRecycleBin={hasCapability(principal, "media.manage")}
         canUploadCategory={(category) => canUploadMedia(principal, category)}
         defaultCategory={authorizedMediaUploadCategory(principal, categoryRegistry.categories) ?? ""}
         getIdToken={getIdToken}
@@ -303,7 +302,6 @@ export function UploadDialogBody({
   caller,
   openCollection,
   categories,
-  canOpenRecycleBin,
   canUploadCategory,
   defaultCategory,
   getIdToken,
@@ -316,7 +314,6 @@ export function UploadDialogBody({
   /** The collection page this was opened from: new files start with its collection. */
   openCollection?: { collection?: UploadCollection; note?: string };
   categories: readonly MediaCategoryDefinition[];
-  canOpenRecycleBin: boolean;
   canUploadCategory: (category: string) => boolean;
   defaultCategory: string;
   getIdToken: () => Promise<string>;
@@ -947,7 +944,6 @@ export function UploadDialogBody({
               collections={collections}
               categories={categories}
               canUploadCategory={canUploadCategory}
-              canOpenRecycleBin={canOpenRecycleBin}
             />
           ) : (
             <p className="upload-dialog-hint upload-dialog-empty">Choose files to add their details.</p>
@@ -1478,13 +1474,11 @@ function LibraryDetails({
   collections,
   categories,
   canUploadCategory,
-  canOpenRecycleBin,
 }: {
   library: MediaUploadQueue;
   collections: CollectionChoices;
   categories: readonly MediaCategoryDefinition[];
   canUploadCategory: (category: string) => boolean;
-  canOpenRecycleBin: boolean;
 }) {
   const current = library.current!;
   const file = current.file!;
@@ -1658,13 +1652,6 @@ function LibraryDetails({
       {current.error ? (
         <InlineMessage tone="error" title="Not uploaded">
           {current.error}
-          {current.duplicateAssetId ? (
-            <p>
-              {canOpenRecycleBin
-                ? "The matching image may be in the recycle bin. Restore it from the Media library's recycle bin."
-                : "The matching image may be in the recycle bin. Ask a media manager to restore it."}
-            </p>
-          ) : null}
         </InlineMessage>
       ) : null}
     </>
