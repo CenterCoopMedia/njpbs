@@ -293,3 +293,37 @@ describe("MediaInspector save receipts", () => {
     expect(onSaveReceipt).not.toHaveBeenCalled();
   });
 });
+
+it("lists the earlier files of a replaced image and links to each", async () => {
+  const earlierFiles = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: "offline" }), { status: 400 }))
+    .mockImplementation(async () => new Response(JSON.stringify({ success: true, files: [
+      { name: "council-old.jpg", sizeBytes: 2048, url: "https://media.example.org/old.jpg",
+        replacedAt: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z" },
+      { name: null, sizeBytes: null, url: "https://media.example.org/older.jpg",
+        replacedAt: "2026-12-01T15:00:00.000Z", keptUntil: "2026-12-31T15:00:00.000Z" },
+    ] }), { status: 200, headers: { "Content-Type": "application/json" } }));
+  // The details also read comments and approvals.
+  const fetchFiles = vi.fn(async (url: string, _init: RequestInit) =>
+    String(url).endsWith("cmsListMediaUsage") ? earlierFiles() : new Response("{}", { status: 200 }));
+  vi.stubGlobal("fetch", fetchFiles);
+  const replaced = { ...commonProps.asset, fileReplacedAt: "2026-12-03T15:00:00.000Z" };
+  const getIdToken = async () => "staff-token";
+  const view = render(<MediaInspector {...commonProps} docked getIdToken={getIdToken} />);
+  expect(screen.queryByRole("button", { name: "Earlier files" })).toBeNull();
+  view.rerender(<MediaInspector {...commonProps} canEdit={false} asset={replaced} docked getIdToken={getIdToken} />);
+  expect(screen.queryByRole("button", { name: "Earlier files" })).toBeNull();
+  view.rerender(<MediaInspector {...commonProps} asset={replaced} docked getIdToken={getIdToken} />);
+  const asked = () => fetchFiles.mock.calls.filter(([url]) => String(url).endsWith("cmsListMediaUsage"));
+  expect(asked()).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Earlier files" }));
+  const list = screen.getByRole("region", { name: "Earlier files of this image" });
+  fireEvent.click(await within(list).findByRole("button", { name: "Try again" }));
+  const rows = await within(list).findAllByRole("listitem");
+  expect(within(rows[0]!).getByRole("link", { name: "council-old.jpg, opens in a new tab" }))
+    .toHaveAttribute("href", "https://media.example.org/old.jpg");
+  expect(rows[0]).toHaveTextContent("Replaced Dec 3, 2026 · 2 KB");
+  expect(rows[0]).toHaveTextContent("Kept until Jan 2, 2027");
+  expect(within(rows[1]!).getByRole("link", { name: "Earlier file, opens in a new tab" })).toBeVisible();
+  expect(JSON.parse(String(asked()[0]![1].body))).toEqual({ assetId: replaced.id, earlierFiles: true });
+});

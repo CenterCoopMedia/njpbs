@@ -21,6 +21,7 @@ import { InfoTooltip } from "../ui/InfoTooltip";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import { DangerZone } from "../ui/ActionGroup";
 import { DeleteMediaDialog, type MediaUsageSummary } from "./DeleteMediaDialog";
+import { EarlierFilesSection } from "./EarlierFilesSection";
 import { MediaUsageSection } from "./MediaUsageSection";
 import { deleteFailureMessage, deleteKindFor, logDeleteUsageError } from "../../lib/media-delete";
 import { mediaLabels } from "../../lib/media-labels";
@@ -956,6 +957,13 @@ function MediaInspectorContent({
               key={`usage-${asset.id}-${approvalVersions?.original ?? ""}`}
               noun={asset.kind === "audio" ? "audio file" : asset.kind}
               load={(signal) => loadDeleteUsage(asset, signal)}
+            />
+          ) : null}
+          {canEdit && getIdToken && asset.kind === "image" && asset.fileReplacedAt ? (
+            <EarlierFilesSection
+              key={`earlier-${asset.id}-${asset.fileReplacedAt}`}
+              assetId={asset.id}
+              getIdToken={getIdToken}
             />
           ) : null}
           <MediaFeedbackSections
