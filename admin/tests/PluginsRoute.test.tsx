@@ -225,6 +225,27 @@ describe("plugin library", () => {
     expect(calls("enable")[0][2]).toEqual({ action: "enable", pluginId: "data-hub", baseVersion: 4 });
   });
 
+  it("says why a first install's screens do not open, and opens the rest of the activity on request", async () => {
+    const first = status(true, [connection({ pendingCommit: null })]);
+    first.activeVersion = { ...first.activeVersion, built: false, manifest: { ...first.activeVersion.manifest, permissions: ["datasets:connect", "screens"],
+      screens: [{ id: "review", title: "Review rates", entry: "screens/review.html" }] } } as PluginStatus["activeVersion"];
+    const activity = [{ id: "a", label: "Updated to version 1.2.0", at: "2026-12-03T12:00:00Z" }, { id: "b", label: "Installed", at: "2026-12-03T10:00:00Z" }];
+    serve([first], { ...first, activity });
+    const view = renderAt("/plugins?plugin=data-hub");
+    expect(await screen.findByText("Screens do not open yet")).toBeInTheDocument();
+    const all = await screen.findByRole("button", { name: "Show all 2" });
+    expect(all).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(all);
+    expect(screen.getByRole("button", { name: "Show the newest" })).toHaveAttribute("aria-expanded", "true");
+    view.unmount();
+
+    const built = { ...first, activeVersion: { ...first.activeVersion, built: true } };
+    serve([built], built);
+    renderAt("/plugins?plugin=data-hub");
+    expect(await screen.findByText(/Screens seen by/)).toBeInTheDocument();
+    expect(screen.queryByText("Screens do not open yet")).toBeNull();
+  });
+
   it("shows the waiting numbers beside the published ones before approval", async () => {
     mocks.admin = false;
     const figures = { label: "Residential price", unit: "cents_kwh" as const, value: 17.1, period: { label: "September 2026", start: "2026-08-01", end: "2026-09-30" },

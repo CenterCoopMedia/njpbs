@@ -1815,7 +1815,16 @@ function PluginDetail({
               </ul>
             ) : null}
             {manifest.permissions.includes("screens") ? (
-              <p>Screens seen by {audienceLabel(plugin.screenAudience)}.</p>
+              <>
+                <p>Screens seen by {audienceLabel(plugin.screenAudience)}.</p>
+                {activeVersion.built === false && manifest.screens?.length ? (
+                  <InlineMessage tone="info" title="Screens do not open yet">
+                    Boardwalk opens screens only from a version that it built and reviewed, and a first install has not
+                    been through that step. They open after the plugin's owner publishes a new version and an admin
+                    installs the update.
+                  </InlineMessage>
+                ) : null}
+              </>
             ) : null}
           </Panel>
           {/* Above Software: opening its technical details then moves nothing below it. */}
@@ -1833,7 +1842,13 @@ function PluginDetail({
             <h3>Software</h3>
             <p>Version {manifest.version}</p>
             {update ? <UpdateSlot check={update} review={reviewUpdate} /> : null}
-            <Button variant="ghost" disabled={refreshing} aria-busy={refreshing} onClick={checkForUpdates}>
+            <Button
+              className="plugins-refresh"
+              variant="ghost"
+              disabled={refreshing}
+              aria-busy={refreshing}
+              onClick={checkForUpdates}
+            >
               <Icon name="refresh" />
               {admin ? "Check for updates" : "Refresh status"}
             </Button>
@@ -1955,9 +1970,18 @@ function PluginActivity({ status }: { status: PluginStatus }) {
   const events = status.activity?.length
     ? status.activity
     : [{ id: "installed", label: "Installed", at: status.plugin.installedAt }];
+  const [all, setAll] = useState(false);
   return (
-    <Panel className="plugins-section">
-      <h3>Recent activity</h3>
+    <Panel className={`plugins-section plugins-activity-panel${all ? " plugins-activity-all" : ""}`}>
+      <div className="plugins-activity-head">
+        <h3>Recent activity</h3>
+        {/* One column shows the newest row until staff ask for the rest, so late rows move nothing below. */}
+        {events.length > 1 ? (
+          <Button variant="ghost" aria-expanded={all} onClick={() => setAll((value) => !value)}>
+            {all ? "Show the newest" : `Show all ${events.length}`}
+          </Button>
+        ) : null}
+      </div>
       {events.length ? (
         <ol className="plugins-activity">
           {events.map((event) => (

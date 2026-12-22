@@ -338,6 +338,8 @@ describe("plugin host data path", () => {
     const { activity, ...summary } = status.body;
     expect({ success: true, ...listed.body.plugins[0] }).toEqual(summary);
     expect(activity).toHaveLength(6);
+    // This version was installed from GitHub and never went through the host build.
+    expect(summary.activeVersion.built).toBe(false);
     expect(listed.body.plugins[0].connections[0]).toHaveProperty("holdKind");
   });
 });
