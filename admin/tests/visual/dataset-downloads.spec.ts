@@ -24,9 +24,8 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
         };
         return route.fulfill({ json: { success: true, ...(answers[action] ?? { nextCursor: null, datasets: [dataset] }) } });
       });
-      await page.goto("/gallery.html?embed=shell-plugins-publisher");
-      await page.getByRole("link", { name: /NJ electricity/ }).click();
-      await page.getByRole("link", { name: "New Jersey electricity" }).first().click();
+      await page.goto("/gallery.html?embed=shell-plugins-datasets");
+      await page.getByRole("button", { name: "Edit dataset" }).click();
       const section = page.getByText("Public downloads", { exact: true });
       await section.scrollIntoViewIfNeeded();
       await measureShift(page);

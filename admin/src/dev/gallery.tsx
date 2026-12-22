@@ -2301,7 +2301,7 @@ function ShellSpecimen({
               } satisfies RouteHandle,
             },
             {
-              path: "content/library",
+              path: "datasets",
               element: (
                 <AuthContext.Provider value={GALLERY_AUTH}>
                   <DatasetLibraryDialog principal={publisher} />
@@ -3657,6 +3657,12 @@ export const SHOTS: Shot[] = [
     title: "Admin shell — plugins for a publisher",
     note: "A publisher approves, pauses and resumes connections but neither installs nor switches a plugin.",
     render: () => <ShellSpecimen initialEntry="/plugins" principal={publisher} surface={{ kind: "page-list" }} />,
+  },
+  {
+    id: "shell-plugins-datasets",
+    title: "Admin shell — datasets",
+    note: "The Datasets window as a publisher sees it. The visual spec answers cmsDatasets.",
+    render: () => <ShellSpecimen initialEntry="/datasets" principal={publisher} surface={{ kind: "page-list" }} />,
   },
   {
     id: "shell-plugin-screen",
