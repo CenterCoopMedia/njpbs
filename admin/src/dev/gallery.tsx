@@ -3505,18 +3505,6 @@ export const SHOTS: Shot[] = [
     render: () => <BootstrapView stage="admission" />,
   },
   {
-    id: "first-load-empty-list",
-    title: "First load — Sponsors, an empty list",
-    note: FIRST_LOAD_NOTE,
-    render: () => renderFirstLoad("empty-list"),
-  },
-  {
-    id: "first-load-pages",
-    title: "First load — Site pages",
-    note: FIRST_LOAD_NOTE,
-    render: () => renderFirstLoad("pages"),
-  },
-  {
     id: "first-load-queue",
     title: "First load — Publish activity",
     note: FIRST_LOAD_NOTE,

@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 import { MemoryRouter } from "react-router";
-import type { Principal } from "../../../packages/content-core/src/rbac";
-import { ContentBrowseWorkspace } from "../components/ContentBrowseWorkspace";
 import { CuezTransferWorkspace } from "../components/cuez-transfer-workspace";
 import type { QueueItem } from "../components/QueueList";
 import { QueueSurface } from "../components/QueueSurface";
@@ -10,9 +8,8 @@ import type { CuezApi } from "../lib/cuez-transfers";
 import { BoardwalkUsageSurface } from "../routes/BoardwalkUsageRoute";
 import { createCuezFixtureApi } from "./cuez-fixtures";
 
-export type FirstLoadPage = "empty-list" | "pages" | "queue" | "storydesk" | "usage";
+export type FirstLoadPage = "queue" | "storydesk" | "usage";
 
-const owner: Principal = { id: "gallery", grants: [{ role: "super_admin" }] };
 const both = <T,>(value: T) => ({ newsroom: value, product: value });
 const repeat = { items: 0, repeats: 0, repeatedItems: 0 };
 const friction: UsageFriction = { transitions: 0, backForth: 0, pairs: [], publish: repeat, preview: repeat };
@@ -85,7 +82,6 @@ export function FirstLoadSpecimen({
     const ready = createCuezFixtureApi();
     return {
       ...ready,
-      status: delayed(ready.status),
       resources: delayed(async (kind) => ({
         items: Array.from({ length: 25 }, (_, index) => ({
           resource: { kind, id: `sample-item-${index}` },
@@ -97,47 +93,14 @@ export function FirstLoadSpecimen({
     };
   });
   const [loadUsage] = useState(() => delayed(async (days: number) => usage(days)));
-  const [listRecords] = useState(() => delayed(async () => ({ records: [], page: 1, pageCount: 1, total: 0 })));
-  const [loadPages] = useState(() =>
-    delayed(async () => [
-      {
-        id: "home",
-        title: "Home",
-        path: "/",
-        section: "station",
-        status: "published",
-        published: true,
-        version: 2,
-        contentVersion: 2,
-        publishedSourceVersion: 2,
-        publishedContentVersion: 2,
-      },
-    ]),
-  );
   return (
-    <MemoryRouter initialEntries={[page === "empty-list" ? "/content/sponsor" : "/content"]}>
+    <MemoryRouter>
       {page === "storydesk" ? (
         <CuezTransferWorkspace api={api} />
       ) : page === "usage" ? (
         <BoardwalkUsageSurface load={loadUsage} />
-      ) : page === "queue" ? (
-        <QueueFirstLoad jobs={jobs} delayed={delayed} />
       ) : (
-        <ContentBrowseWorkspace
-          principal={owner}
-          surface={page === "pages" ? { kind: "page-list" } : { kind: "record-list", record: "sponsor" }}
-          listRecords={listRecords}
-          pageDirectoryApi={
-            page === "pages"
-              ? {
-                  sections: [{ id: "station", label: "Station" }],
-                  canCreate: true,
-                  create: () => new Promise(() => {}),
-                  load: loadPages,
-                }
-              : undefined
-          }
-        />
+        <QueueFirstLoad jobs={jobs} delayed={delayed} />
       )}
     </MemoryRouter>
   );
