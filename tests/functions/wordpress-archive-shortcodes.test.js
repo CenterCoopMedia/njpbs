@@ -91,3 +91,21 @@ it("uses the public YouTube copy of a video, then the PBS player, and leaves out
     .toBe("https://player.pbs.org/widget/partnerplayer/300/");
   expect(importExclusion(video({}))).toBe("no-playable-video");
 });
+
+it("reads the first row of a table head as its column names", () => {
+  const { blocks, report } = convert(story("1", {
+    html: "<table><thead><tr><td>Household</td><td>Income</td></tr></thead><tbody><tr><td>1</td><td>$1,775</td></tr></tbody></table>",
+  }));
+  expect(report.issues).toEqual([]);
+  expect(blocks[0]).toMatchObject({ type: "data_table", data: { csv: '"Household","Income"\n"1","$1,775"' } });
+});
+
+it("shows a link in place of a player that publishing refuses", () => {
+  const { blocks, report } = convert(story("1", {
+    postType: "podcast", html: "<p>Notes.</p>", meta: { podcast_iframe_url: "https://player.example.org/episode/7" },
+  }));
+  expect(report.issues.map(issue => issue.code)).toEqual(["unreviewed_embed"]);
+  expect(blocks.map(block => block.type)).toEqual(["prose"]);
+  expect(JSON.stringify(blocks[0])).toContain('"text":"Podcast player (player.example.org)"');
+  expect(JSON.stringify(blocks[0])).toContain('"href":"https://player.example.org/episode/7"');
+});

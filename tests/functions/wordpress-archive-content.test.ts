@@ -72,9 +72,9 @@ it("reports lossy or unsupported source regions while keeping safe text and link
   expect(rendered).toContain('<strong><a href="https://archive.example.org/formula/">the formula</a></strong>');
   expect(rendered).toContain('<a href="https://x.com/harbor/status/123456789">View post on X</a>');
   expect(rendered).toContain("<p>Last line of the story.</p>");
-  // Another provider's frame stays, inside the sandboxed HTML block.
-  expect(rendered.match(/<iframe[^>]*>/g)).toEqual([expect.stringMatching(/sandbox=.*unapproved\.example\.org/)]);
-  expect(rendered).not.toMatch(/<script|<img|private-content|Watch video on X|\[gallery ids/);
+  // A frame from a provider that publishing refuses becomes a link.
+  expect(rendered).toContain('<a href="https://unapproved.example.org/interactive">');
+  expect(rendered).not.toMatch(/<iframe|<script|<img|private-content|Watch video on X|\[gallery ids/);
 });
 
 it("preserves classic paragraphs inside quotes, attributed paragraphs and list items", () => {

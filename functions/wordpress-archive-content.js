@@ -5,6 +5,7 @@ const { parseFragment } = require("parse5");
 const { isDataTableData } = require("./lib/data-table");
 const { validateSection } = require("./lib/editor-section-contract");
 const { embedPlayer, xVideoLink } = require("./lib/embed-player");
+const { publishedBlockResourceError } = require("./lib/published-resource-check");
 const { escapeHtml, safeHref } = require("./lib/safe-href");
 
 const MAX_HTML = 512_000;
@@ -131,6 +132,18 @@ function enforceTreeLimit(fragment) {
     return ++count <= 10_000 && depth <= 50 && children(node).every((child) => visit(child, depth + 1));
   }
   return visit(fragment, 0);
+}
+
+/** A link to the first frame or audio file in markup from a provider that Boardwalk does not publish. */
+function providerLink({ html, title }) {
+  const find = (node) => {
+    const source = ["iframe", "audio", "source"].includes(node.tagName) && safeHref(attr(node, "src"));
+    return source || children(node).reduce((found, child) => found || find(child), null);
+  };
+  const href = find(parseFragment(html));
+  if (!/^https?:/.test(href ?? "")) return null;
+  const text = `${title} (${new URL(href).hostname})`;
+  return { type: "paragraph", content: [{ type: "text", text, marks: [{ type: "link", attrs: { href } }] }] };
 }
 
 /** Convert one WXR story body. Report fields are identifiers, fixed codes and offsets. */
@@ -316,7 +329,7 @@ function convertWordPressStory({
     const cells = rows.map((row) => children(row).filter((cell) => ["th", "td"].includes(cell.tagName)));
     const simple =
       cells[0]?.length &&
-      cells[0].every((cell) => cell.tagName === "th") &&
+      (rows[0].parentNode.tagName === "thead" || cells[0].every((cell) => cell.tagName === "th")) &&
       !direct.some(isHidden) &&
       !rows.some(isHidden) &&
       cells.every((row, index) =>
@@ -523,7 +536,7 @@ function convertWordPressStory({
   }
   let prose = [];
   function flush() {
-    if (prose.length) add("prose", { content: { type: "doc", content: prose } });
+    if (prose.some((piece) => plainText([piece]).trim())) add("prose", { content: { type: "doc", content: prose } });
     prose = [];
   }
   function urlLine(line) {
@@ -586,7 +599,14 @@ function convertWordPressStory({
   }
   const content = paragraphs(children(fragment).flatMap((node) => convert(node)));
   for (const piece of classicStory ? content.flatMap(classicEmbeds) : content) {
-    if (piece.blockType) {
+    if (
+      piece.blockType === "html" &&
+      publishedBlockResourceError([{ type: "html", visible: true, data: piece.data }])
+    ) {
+      flag("unreviewed_embed", piece.location);
+      const link = providerLink(piece.data);
+      if (link) prose.push(link);
+    } else if (piece.blockType) {
       flush();
       add(piece.blockType, piece.data);
     } else prose.push(piece);
