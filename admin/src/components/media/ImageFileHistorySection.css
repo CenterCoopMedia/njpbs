@@ -19,3 +19,8 @@
 .image-file-history > p {
   margin: 0;
 }
+
+/* The image panel is narrower than a page, so the facts stay beside the picture at a smaller width. */
+.image-file-history .layout-record-facts {
+  flex-basis: 9rem;
+}
