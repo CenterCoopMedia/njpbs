@@ -212,6 +212,11 @@ it("does not claim a fix when an administrator starts work without one", () => {
   expect(read(report({ githubDelivery: { fixStatus: "running" } }))).toMatchObject({ stage: "fixing", label: "Being fixed" });
 });
 
+it("does not say that work ended while a linked fix is not read yet", () => {
+  expect(read(report({ links: { githubIssues: [issue("closed")], pullRequestNumbers: [2845], pullRequests: [] } })))
+    .toMatchObject({ phase: "in_progress", stage: "fixing", label: "Being fixed", syncState: "pending" });
+});
+
 it("gives the date of a resolved report in New Jersey time", () => {
   expect(read(report({ status: "resolved", resolvedAt: "2026-10-08T02:00:00.000Z" })))
     .toMatchObject({ label: "Fixed", detail: "Resolved Oct 7, 2026." });

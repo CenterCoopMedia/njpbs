@@ -203,8 +203,10 @@ function reportProgress(record, { now = new Date() } = {}) {
   } else if (delivery.fixStatus === "running") phase = "in_progress";
   else if (delivery.fixStatus === "pending") phase = "queued";
   else if (reopened) phase = "reopened";
-  else if (issues.length && issues.every((issue) => issue.state === "closed")) phase = "closed";
-  else if (
+  else if (issues.length && issues.every((issue) => issue.state === "closed")) {
+    // A linked fix that is not read yet can still be open, so the work has not ended.
+    phase = pendingPull ? "in_progress" : "closed";
+  } else if (
     pullRequests.length &&
     !pendingPull &&
     pullRequests.every((pull) => pull.state === "closed" && !pull.merged)
@@ -219,7 +221,8 @@ function reportProgress(record, { now = new Date() } = {}) {
   } else if (record?.status === "in_progress") phase = "in_progress";
   else if (record?.status === "acknowledged") phase = "acknowledged";
   const fixing =
-    phase === "in_progress" && (pullRequests.length > 0 || ["running", "draft_pr_open"].includes(delivery.fixStatus));
+    phase === "in_progress" &&
+    (pendingPull || pullRequests.length > 0 || ["running", "draft_pr_open"].includes(delivery.fixStatus));
   // An administrator can start work before a fix exists.
   const looking = phase === "in_progress" && !fixing;
   if (looking) reason = "Work on this report has started.";

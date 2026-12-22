@@ -19,13 +19,14 @@ const PHASE_STEPS: Partial<Record<BugReportProgress["phase"], number>> = {
 export function ReportProgressSteps({ progress }: { progress: BugReportProgress }) {
   const confirmed = reportProgressStep(progress);
   const current = PHASE_STEPS[progress.phase] ?? confirmed;
+  const reviewed = progress.pullRequests.some((pull) => pull.reviewState === "approved");
   const { tone } = reportStatusView({ status: "open", progress });
   const labels = STEP_LABELS.map((label, index) => (index === current ? progress.label : label));
   return (
     <ol className="report-progress-steps" aria-label="Report progress" data-report-tone={tone}>
       {labels.map((label, index) => {
         // A closed report is not evidence that earlier work happened, so an earlier step is
-        // complete only when the record confirms it.
+        // complete only when the record confirms it. A merge does not prove a review.
         const state =
           index === current
             ? tone === "stuck"
@@ -33,7 +34,7 @@ export function ReportProgressSteps({ progress }: { progress: BugReportProgress 
               : tone === "fixed" || tone === "declined"
                 ? "done"
                 : "current"
-            : index === 0 || (index < current && confirmed > 1 && index <= confirmed)
+            : index === 0 || (index < current && confirmed > 1 && index <= confirmed && (index !== 3 || reviewed))
               ? "done"
               : "ahead";
         const description =

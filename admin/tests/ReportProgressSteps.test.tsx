@@ -20,6 +20,11 @@ describe("evidence-based progress sequence", () => {
     expect(step("Fix in review")).toHaveAttribute("data-state", "done");
     expect(step("Fixed")).toHaveAttribute("data-state", "ahead");
   });
+  it("does not claim a review for a fix merged without one", () => {
+    render(<ReportProgressSteps progress={{ ...base, phase: "merged", label: "Waiting to go live", pullRequests: [{ ...merged, reviewState: "none" }] }} />);
+    expect(step("Being fixed")).toHaveAttribute("data-state", "done");
+    expect(step("Fix in review")).toHaveAttribute("data-state", "ahead");
+  });
   it("asks for a check when the fix is live and leaves the last step to an administrator", () => {
     render(<ReportProgressSteps progress={{ ...base, phase: "live", label: "Check and close", pullRequests: [{ ...merged, live: true }] }} />);
     expect(step("Check and close")).toHaveAttribute("data-state", "current");
