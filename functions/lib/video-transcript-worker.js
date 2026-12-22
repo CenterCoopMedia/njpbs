@@ -222,8 +222,10 @@ async function claimLocalJob({
     .where("active", "==", true)
     .where("provider", "==", "local")
     .orderBy("createdAt", "asc")
-    .limit(10)
+    .limit(100)
     .get();
+  // Jobs that wait for the paid service must not hide the jobs behind them.
+  const claimable = candidates.docs.filter((doc) => canTry(doc.data(), worker.id)).slice(0, 10);
   return firestore.runTransaction(async (tx) => {
     const slots = await readSlots(tx, firestore);
     const slot = slots.find(({ id }) => id === worker.id);
@@ -243,7 +245,7 @@ async function claimLocalJob({
           !(other.jobId && other.leaseUntil > now) &&
           canTry(job, other.id),
       );
-    const refs = leased ? [firestore.collection(JOBS).doc(slot.jobId)] : candidates.docs.map((doc) => doc.ref);
+    const refs = leased ? [firestore.collection(JOBS).doc(slot.jobId)] : claimable.map((doc) => doc.ref);
     const records = [];
     for (const ref of refs) {
       const job = (await tx.get(ref)).data();

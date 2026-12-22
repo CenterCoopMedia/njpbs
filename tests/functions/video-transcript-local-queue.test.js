@@ -457,6 +457,17 @@ describe('three free workers', () => {
     expect((await claim(first, now + 150000)).id).toBe(id);
   });
 
+  it('gives a fresh job to a worker behind jobs that wait for the paid service', async () => {
+    for (let i = 0; i < 12; i++) {
+      await seed(`waiting-${i}`);
+      const { job } = await enqueue(`waiting-${i}`, { now: now + i });
+      await jobRef(job.id).update({ localFailureCount: 3 });
+    }
+    await seed('fresh');
+    const fresh = await enqueue('fresh', { now: now + 20 });
+    expect((await worker.claimLocalJob({ firestore, source, now: now + 1000 })).id).toBe(fresh.job.id);
+  });
+
   it('uses a paid provider only when every free worker is away', async () => {
     await seed('a'); const { id } = (await enqueue('a')).job;
     await claim(first, now, { busy: true }); await claim(third, now + 200000, { busy: true });
