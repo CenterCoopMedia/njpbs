@@ -381,6 +381,7 @@ describe("MediaCollectionsLibrary", () => {
 
     it("deletes an archived collection, says how many items stay and restores it with Undo", async () => {
       mocks.listItems.mockResolvedValue(withDeletion(4, "archived"));
+      mocks.list.mockResolvedValue({ success: true, collections: [], nextCursor: null, hasMore: false });
       mocks.remove.mockResolvedValue({ success: true, changed: true, replayed: false, version: 2 });
       const { router } = renderLibrary(`/media/collections/${collectionId}?show=archived&scope=all_staff`);
       fireEvent.click(await screen.findByRole("button", { name: "Delete collection" }));
@@ -388,7 +389,6 @@ describe("MediaCollectionsLibrary", () => {
       expect(within(dialog).getByText("This collection has 4 items. All of them stay in the media library.")).toBeVisible();
       expect(within(dialog).getByText(/nobody can open it, and its link says that it was deleted/)).toBeVisible();
       expect(mocks.remove).not.toHaveBeenCalled();
-      mocks.list.mockResolvedValue({ success: true, collections: [], nextCursor: null, hasMore: false });
       fireEvent.click(within(dialog).getByRole("button", { name: "Delete collection" }));
 
       const undo = await screen.findByRole("button", { name: "Undo" });
