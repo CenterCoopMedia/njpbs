@@ -527,30 +527,44 @@ describe("cmsReplaceMediaBinary", () => {
         { method: "POST", headers: { "content-type": "application/json" }, body }, res);
       return res;
     };
-    const first = { name: before.originalName, by: "Photo desk", from: "2026-08-01T12:00:00.000Z", restored: false };
+    // The audit log stamps the real time, so each change gets a fixed one here.
+    const setChangeTime = async (originalName, at) => {
+      const logs = await db.collection("admin_logs").where("target", "==", "media_assets/asset-one").get();
+      const [log, ...others] = logs.docs.filter((document) => document.data().after.originalName === originalName && !changeTimes.has(document.id));
+      expect(others).toEqual([]);
+      changeTimes.add(log.id);
+      await log.ref.update({ at });
+    };
+    const changeTimes = new Set();
+    const first = { name: "studio-old.png", by: "Photo desk", from: "2026-08-01T12:00:00.000Z", restored: false };
     expect((await listed()).body.files).toEqual([expect.objectContaining({ ...first, to: null, url: before.url, keptUntil: null, reusable: false })]);
 
     expect((await invoke(handler({ storage }).run)).statusCode).toBe(200);
+    await setChangeTime("studio-new.png", "2026-08-14T12:00:00.000Z");
     const [now, old] = (await listed()).body.files;
-    expect(now).toMatchObject({ to: null, by: "Editor One", restored: false, url: expect.stringContaining(`/${NEW_HASH}.png`) });
-    expect(old).toMatchObject({ ...first, to: now.from, url: before.url, keptUntil: "2026-09-13T12:00:00.000Z", reusable: true });
+    expect(now).toMatchObject({ name: "studio-new.png", from: "2026-08-14T12:00:00.000Z", to: null, by: "Editor One", restored: false, url: expect.stringContaining(`/${NEW_HASH}.png`) });
+    expect(old).toMatchObject({ ...first, to: "2026-08-14T12:00:00.000Z", url: before.url, keptUntil: "2026-09-13T12:00:00.000Z", reusable: true });
     // Object keys, hashes, accounts and addresses stay on the server.
     expect(Object.keys(old).sort()).toEqual(["by", "from", "keptUntil", "name", "restored", "reusable", "sizeBytes", "to", "url"]);
 
     const second = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
     expect((await invoke(handler({ storage, mintId: () => "second", upload: { buffer: second, mimeType: "image/png", originalName: "second.png" } }).run,
       makeReq({ etag: formatMediaEtag("asset-one", 3) }))).statusCode).toBe(200);
+    await setChangeTime("second.png", "2026-08-15T12:00:00.000Z");
     expect((await invoke(handler({ storage, mintId: () => "third" }).run,
       makeReq({ etag: formatMediaEtag("asset-one", 4) }))).statusCode).toBe(200);
+    await setChangeTime("studio-new.png", "2026-08-16T12:00:00.000Z");
     // The new file is in use again, so its earlier use has no address of its own.
     let { files } = (await listed()).body;
-    expect(files.map(({ name, restored, url }) => [name, restored, Boolean(url)])).toEqual([
-      [now.name, true, true], ["second.png", false, true], [now.name, false, false], [before.originalName, false, true]]);
-    expect(files.map(({ to }) => to)).toEqual([null, ...files.slice(0, 3).map(({ from }) => from)]);
+    expect(files.map(({ name, from, to, restored, url }) => [name, from, to, restored, Boolean(url)])).toEqual([
+      ["studio-new.png", "2026-08-16T12:00:00.000Z", null, true, true],
+      ["second.png", "2026-08-15T12:00:00.000Z", "2026-08-16T12:00:00.000Z", false, true],
+      ["studio-new.png", "2026-08-14T12:00:00.000Z", "2026-08-15T12:00:00.000Z", false, false],
+      ["studio-old.png", "2026-08-01T12:00:00.000Z", "2026-08-14T12:00:00.000Z", false, true]]);
 
     await db.doc(`mediaPurgeQueue/version:asset-one:${OLD_HASH}`).update({ state: "purged" });
     ({ files } = (await listed()).body);
-    expect(files.at(-1)).toMatchObject({ name: before.originalName, url: null, keptUntil: null, reusable: false });
+    expect(files.at(-1)).toMatchObject({ name: "studio-old.png", url: null, keptUntil: null, reusable: false });
 
     expect((await listed(actor([]))).statusCode).toBe(403);
     expect((await listed(actor(), { assetId: "missing", fileHistory: true })).statusCode).toBe(403);

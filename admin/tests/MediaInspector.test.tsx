@@ -335,9 +335,9 @@ it("lists the files of a replaced image and links to each stored one", async () 
 });
 
 it("puts an earlier file back into use after a question, and lists the files again", async () => {
-  const file = (name: string) => ({ name, sizeBytes: 2048, url: `https://media.example.org/${name}`, by: "Editor", restored: false,
+  const file = (name: string | null) => ({ name, sizeBytes: 2048, url: `https://media.example.org/${name}`, by: "Editor", restored: false,
     from: "2026-12-01T15:00:00.000Z", to: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z", reusable: true });
-  let files = [file("old.jpg"), { ...file("older.jpg"), reusable: false }];
+  let files = [file("old.jpg"), { ...file("older.jpg"), reusable: false }, file(null)];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
     JSON.stringify(String(url).endsWith("cmsListMediaUsage") ? { success: true, files } : {}),
     { status: 200, headers: { "Content-Type": "application/json" } })));
@@ -353,7 +353,8 @@ it("puts an earlier file back into use after a question, and lists the files aga
   fireEvent.click(screen.getByRole("button", { name: "File history" }));
   const list = screen.getByRole("region", { name: "Files of this image" });
   const use = await within(list).findByRole("button", { name: "Use old.jpg again" });
-  // A file with an incomplete record can only be opened.
+  // A file with an incomplete record, or with no name, can only be opened.
+  expect(within(list).getByRole("link", { name: "Unnamed file, opens in a new tab" })).toBeVisible();
   expect(within(list).getAllByRole("button")).toHaveLength(1);
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "A draft" } });
   expect(use).toBeDisabled();

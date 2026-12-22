@@ -80,7 +80,12 @@ function ImageFileHistory({ asset, getIdToken, onUse, onReload, disabled }: Imag
         </InlineMessage>
       ) : (
         <FileHistoryList
-          periods={files.map((file, index) => ({ ...file, key: `${file.from}-${index}`, kind: "file" }))}
+          periods={files.map((file, index) => ({
+            ...file,
+            name: file.name ?? "Unnamed file",
+            key: `${file.from}-${index}`,
+            kind: "file",
+          }))}
           icon="image"
           extra={(_, index) => {
             const { name, url, to, keptUntil, reusable } = files[index];
