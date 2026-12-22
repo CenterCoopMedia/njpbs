@@ -466,30 +466,50 @@ async function datasetSample({ firestore, actor, request, fetchImpl }) {
 
 const PLUGIN_ACTIVITY_LIMIT = 6;
 const PLUGIN_ACTIVITY_PAGE = 20;
+// Each shown action and its sentence. `name` is the plugin version's own number, such as "version 1.2.0".
 const PLUGIN_ACTIVITY = Object.freeze({
-  "plugin.install": "Installed",
-  "plugin.enable": "Turned on",
-  "plugin.disable": "Turned off",
-  "plugin.remove": "Removed",
-  "plugin.connection.approve": "First feed approved",
-  "plugin.data.publish": "Feed published",
+  "plugin.install": () => "Installed",
+  "plugin.enable": () => "Turned on",
+  "plugin.disable": () => "Turned off",
+  "plugin.remove": () => "Removed",
+  "plugin.connection.approve": () => "First feed approved",
+  "plugin.data.publish": () => "Feed published",
+  "plugin.version.activate": (name) => `Updated to ${name}`,
+  "plugin.version.rollback": (name) => `Returned to ${name}`,
+  "plugin.version.review": (name, verdict) =>
+    verdict === "pass" ? `Code review passed for ${name}` : `Code review found a problem in ${name}`,
 });
+const ACTIVITY_FIELDS = ["action", "at", "target", "after.activeVersionId", "after.verdict"];
 
 async function readPluginActivity({ firestore, transaction, status }) {
   const { plugin, connections } = status;
   const audit = firestore.collection(AUDIT_COLLECTIONS.adminLogs);
+  // Reviews are logged on the version they read. A rebuild clears the version's own review, so this follows the
+  // log of every version from this repository. An id can be installed again from another repository.
+  const versions = await transaction.get(
+    firestore.collection(PLUGIN_VERSIONS).where("pluginId", "==", plugin.id).select("repositoryId"),
+  );
+  const ownVersions = versions.docs.filter((row) => row.data().repositoryId === plugin.repositoryId);
   const targets = [
     `${PLUGINS}/${plugin.id}`,
+    ...ownVersions.map((row) => row.ref.path),
     ...connections.map((row) => connectionRef(firestore, plugin.id, row.datasetKey).path),
   ];
   const shown = (docs) =>
     docs.flatMap((doc) => {
-      const { action, at } = doc.data();
-      return Object.hasOwn(PLUGIN_ACTIVITY, action) && typeof at === "string"
-        ? [{ id: doc.id, label: PLUGIN_ACTIVITY[action], at }]
-        : [];
+      const { action, at, target, after } = doc.data();
+      if (!Object.hasOwn(PLUGIN_ACTIVITY, action) || typeof at !== "string") return [];
+      // Updates before the current install belong to the install that was removed.
+      if (action.startsWith("plugin.version.") && at < plugin.installedAt) return [];
+      const versionPath =
+        action === "plugin.version.review"
+          ? target
+          : action.startsWith("plugin.version.")
+            ? `${PLUGIN_VERSIONS}/${after.activeVersionId}`
+            : null;
+      return [{ id: doc.id, action, at, versionPath, verdict: after?.verdict }];
     });
-  // The targets also log actions this list does not show (version changes, connect, pause). Each
+  // The targets also log actions this list does not show (builds, connect, pause). Each
   // target query reads on past them until it has a full list of shown rows or no rows are left.
   async function newestShown(query) {
     const rows = [];
@@ -507,7 +527,7 @@ async function readPluginActivity({ firestore, transaction, status }) {
         audit
           .where("target", "in", targets.slice(start, start + 30))
           .orderBy("at", "desc")
-          .select("action", "at"),
+          .select(...ACTIVITY_FIELDS),
       ),
     );
   }
@@ -519,14 +539,22 @@ async function readPluginActivity({ firestore, transaction, status }) {
           .where("action", "==", "plugin.data.publish")
           .orderBy("timestamp")
           .limitToLast(PLUGIN_ACTIVITY_LIMIT)
-          .select("action", "at"),
+          .select(...ACTIVITY_FIELDS),
       )
       .then((page) => shown(page.docs)),
   );
-  return (await Promise.all(reads))
+  // A passed review can turn its version on in the same moment. The update is the later step, so it comes first.
+  const updated = (row) => Number(row.action === "plugin.version.activate");
+  const rows = (await Promise.all(reads))
     .flat()
-    .sort((a, b) => b.at.localeCompare(a.at))
+    .sort((a, b) => b.at.localeCompare(a.at) || updated(b) - updated(a))
     .slice(0, PLUGIN_ACTIVITY_LIMIT);
+  return Promise.all(
+    rows.map(async ({ id, action, at, versionPath, verdict }) => {
+      const number = versionPath && (await transaction.get(firestore.doc(versionPath))).data()?.manifest?.version;
+      return { id, label: PLUGIN_ACTIVITY[action](number ? `version ${number}` : "another version", verdict), at };
+    }),
+  );
 }
 
 async function status({ firestore, actor, request }) {
