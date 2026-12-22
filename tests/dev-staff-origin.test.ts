@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import devWorker from "../workers/src/staff-site-dev-worker";
+import { admitReleaseIngress, ingressRateRefusal } from "../workers/src/public-release-rate-control";
 
 const originEnv = {
   DEV_ACCESS_AUDIENCE: "fixture-audience",
@@ -19,7 +20,44 @@ const authenticated = (path: string, method = "GET") => new Request(`https://dev
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+/** Node's Request drops `cf`. The Workers runtime keeps it from the init or from the request it copies. */
+class EdgeRequest extends Request {
+  readonly cf?: unknown;
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, init);
+    this.cf = (init as { cf?: unknown } | undefined)?.cf ?? (input as { cf?: unknown }).cf;
+  }
+}
+
 describe("isolated dev public Worker origin", () => {
+  it.each([
+    ["Cloudflare's address", { "cf-connecting-ip": "203.0.113.9" }, { country: "US" }, 200, "203.0.113.9"],
+    ["only forwarded addresses", {}, { country: "US" }, 503, null],
+    ["an address without Cloudflare's request data", { "cf-connecting-ip": "203.0.113.9" }, undefined, 503, null],
+  ])("answers a dataset file request with %s", async (_name, address, cf, status, admitted) => {
+    vi.stubGlobal("Request", EdgeRequest);
+    const consumeReleaseViewer = vi.fn<(ip: string, budgetMs: number) => Promise<{ status: 200 }>>(async () => ({ status: 200 }));
+    const names: string[][] = [];
+    vi.spyOn(originEnv.DEV_PUBLIC, "fetch").mockImplementation(async (sent) => {
+      names.push([...(sent as Request).headers.keys()]);
+      try {
+        await admitReleaseIngress(sent as Request, { consumeReleaseViewer }, performance.now() + 1_000);
+        return new Response("file");
+      } catch (error) {
+        return ingressRateRefusal(error);
+      }
+    });
+    const viewer = new EdgeRequest("https://dev-public.example.org/api/v1/datasets/schools/latest.csv", {
+      headers: { cookie: "__Host-njpbs-staff=dev-session", "x-forwarded-for": "198.51.100.1",
+        "x-real-ip": "198.51.100.2", "true-client-ip": "198.51.100.3", ...address },
+      cf,
+    } as RequestInit);
+    const result = await devWorker.fetch(viewer as Parameters<typeof devWorker.fetch>[0], originEnv);
+    expect(result.status).toBe(status);
+    expect(consumeReleaseViewer.mock.calls.map(([ip]) => ip)).toEqual(admitted ? [admitted] : []);
+    expect(names).toEqual([admitted ? ["cf-connecting-ip"] : []]);
+  });
+
   it.each(["GET", "HEAD"])("uses the private service binding for %s staff reads", async method => {
     const network = vi.fn(async (_sent: Request) => new Response(null, { status: 404 }));
     const internet = vi.fn(() => { throw new Error("No public origin permitted"); });
