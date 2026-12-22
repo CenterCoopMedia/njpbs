@@ -170,8 +170,8 @@ it("embeds or reports a provider URL alone on a line inside a multi-line classic
   expect(renderBlock(checkEditableBlocks(post.blocks)[0])).toBe("<p>The mayor replied:</p>"
     + '<p><a href="https://x.com/harbor/status/123456789">View post on X</a></p>');
 
-  // Only blank lines that touch the embed go; every other break stays.
-  const spaced = convert("<p><br>Before<br><br>After<br><br>https://vimeo.com/123456789<br><br>Next<br><br></p>");
+  // Only blank lines that touch the embed go. Two or more breaks start a paragraph.
+  const spaced = convert("<p><br>Before<br><br><br>After<br><br>https://vimeo.com/123456789<br><br>Next<br><br></p>");
   expect(checkEditableBlocks(spaced.blocks).map(block => renderBlock(block))).toEqual([
     "<p><br>Before</p><p>After</p>",
     expect.stringContaining("player.vimeo.com"),
