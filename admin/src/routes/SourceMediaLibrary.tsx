@@ -109,8 +109,10 @@ import {
   commentFrameRate,
   frameAtPresentationTime,
   frameAtSeconds,
+  passageTimeDraft,
   seekSecondsForFrame,
   type CommentTimeDraft,
+  type PickedPassage,
 } from "../lib/media-comment-time";
 import { QuickLook } from "../components/media/QuickLook";
 import { quickLookPoster } from "../lib/media-quick-look";
@@ -511,6 +513,9 @@ export function VideoViewerBody({
   const [pickedDraft, setPickedDraft] = useState<(CommentTimeDraft & { key: string }) | null>(null);
   const timeDraft = pickedDraft?.key === timingKey ? pickedDraft : null;
   const setTimeDraft = (draft: CommentTimeDraft | null) => setPickedDraft(draft && { ...draft, key: timingKey });
+  // The server checks a time against the web copy's measured duration, so timing waits for it.
+  // Timing does not depend on the signed preview link, so a draft stays while the link renews.
+  const canTime = asset.viewingCopy?.state === "ready" && Boolean(asset.viewingCopy.durationSeconds);
   const [commentTimeMessage, setCommentTimeMessage] = useState("");
   const [activeCommentId, setActiveCommentId] = useState<string>();
   const [composerRequest, setComposerRequest] = useState(0);
@@ -535,6 +540,10 @@ export function VideoViewerBody({
       requestAnimationFrame(() =>
         document.getElementById(`media-comment-${comment.id}`)?.focus({ preventScroll: true }),
       );
+    },
+    onCommentPassage: feedback.enabled && canTime && asset.fileVersion ? commentOnPassage : undefined,
+    onTranscriptChanged: () => {
+      if (feedback.comments.comments.some((comment) => comment.passage)) feedback.reloadComments();
     },
     commentsAction: (
       <>
@@ -792,6 +801,20 @@ export function VideoViewerBody({
     return nearShown ? frameAtPresentationTime(shown, commentRate) : frameAtSeconds(video.currentTime, commentRate);
   }
 
+  function commentOnPassage(passage: PickedPassage) {
+    const draft = passageTimeDraft(passage, commentRate, asset.viewingCopy?.durationSeconds ?? 0);
+    // A passage that cannot be used also ends an earlier choice, so the comment never quotes the wrong one.
+    setTimeDraft(draft);
+    setCommentTimeMessage(draft ? "" : "This passage starts after the end of the video, so it cannot take a comment.");
+    selectContextView("comments");
+    // At narrow widths the new comment field is in the Details sheet.
+    if (sheetsActive) openSheet("details", { focus: false });
+    setComposerRequest((value) => value + 1);
+  }
+
+  /** Another time ends the link to the passage, and the message says so. */
+  const passageRemoved = timeDraft?.passage ? "The transcript passage was removed because you set another time." : "";
+
   function openComment(comment: MediaComment) {
     const video = player.current;
     const time = comment.time;
@@ -814,9 +837,6 @@ export function VideoViewerBody({
     setCommentTimeMessage("The video changed, so the comment time was removed. Set the time again.");
   }, [pickedDraft, timingKey]);
 
-  // The server checks a time against the web copy's measured duration, so timing waits for it.
-  // Timing does not depend on the signed preview link, so a draft stays while the link renews.
-  const canTime = asset.viewingCopy?.state === "ready" && Boolean(asset.viewingCopy.durationSeconds);
   const commentTiming: CommentTiming | undefined =
     feedback.enabled && canTime && asset.fileVersion
       ? {
@@ -832,14 +852,14 @@ export function VideoViewerBody({
             const point = currentCommentPoint();
             if (point === null) return;
             setTimeDraft({ start: point, end: null });
-            setCommentTimeMessage("");
+            setCommentTimeMessage(passageRemoved);
             setComposerRequest((value) => value + 1);
           },
           onSetIn: () => {
             const point = currentCommentPoint();
             if (point === null) return;
             setTimeDraft({ start: point, end: timeDraft?.end != null && timeDraft.end > point ? timeDraft.end : null });
-            setCommentTimeMessage("");
+            setCommentTimeMessage(passageRemoved);
           },
           onSetOut: () => {
             const point = currentCommentPoint();
@@ -850,7 +870,7 @@ export function VideoViewerBody({
               return;
             }
             setTimeDraft({ start, end: point });
-            setCommentTimeMessage("");
+            setCommentTimeMessage(passageRemoved);
           },
           onClear: () => {
             setTimeDraft(null);

@@ -214,6 +214,20 @@ describe("assigned comments list", () => {
     expect(load.mock.calls.map((call) => call[1])).toEqual([undefined, "next", "next"]);
   });
 
+  it("shows the transcript passage of a comment and says when the transcript changed", async () => {
+    const time = { startMs: 1000, endMs: null, startFrame: null, endFrame: null, rateNum: null, rateDen: null, currentVersion: true };
+    const withPassage = (n: number, current: boolean) => {
+      const row = assigned(n, "video");
+      return { ...row, comment: { ...row.comment, time, passage: { transcriptId: VERSION, index: 4, quote: `Words ${n}.`, current } } };
+    };
+    show(vi.fn().mockResolvedValue({
+      success: true, assigned: [withPassage(1, false), withPassage(2, true)], nextCursor: null,
+    }) as never);
+    const item = async (n: number) => (await screen.findByText(`Words ${n}.`)).closest("li")!;
+    expect(await item(1)).toHaveTextContent("The transcript changed after this comment.");
+    expect(await item(2)).not.toHaveTextContent("The transcript changed");
+  });
+
   it("explains an empty list", async () => {
     show(vi.fn().mockResolvedValue({ success: true, assigned: [], nextCursor: null }) as never);
     expect(await screen.findByText("No comments are assigned to you")).toBeVisible();

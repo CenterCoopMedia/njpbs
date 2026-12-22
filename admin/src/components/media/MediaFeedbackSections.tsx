@@ -33,7 +33,7 @@ import {
 } from "../../lib/media-comment-threads";
 import type { MediaFeedback } from "../../lib/use-media-feedback";
 import { CommentAssignee, CommentAssignmentForm } from "./CommentAssignment";
-import { commentFileLabel, commentTime } from "../../lib/media-comment-labels";
+import { commentFileLabel, commentTime, passageChangedLabel } from "../../lib/media-comment-labels";
 import { MentionTextarea } from "./MentionTextarea";
 import "./MediaFeedbackSections.css";
 
@@ -183,6 +183,20 @@ function CommentTime({ comment, timing }: { comment: MediaComment; timing?: Comm
     </div>
   ) : (
     <p className="media-feedback-comment-meta">{label}</p>
+  );
+}
+
+function CommentPassage({ comment }: { comment: MediaComment }) {
+  const { passage } = comment;
+  if (!passage) return null;
+  const changed = passageChangedLabel(comment);
+  return (
+    <>
+      <blockquote className="media-feedback-quote" aria-label="Transcript passage">
+        {passage.quote}
+      </blockquote>
+      {changed ? <p className="media-feedback-comment-meta">{changed}</p> : null}
+    </>
   );
 }
 
@@ -438,7 +452,7 @@ export function MediaFeedbackSections({
   async function addComment() {
     const time = timing?.draft ? draftCommentInput(timing.draft, timing.rate, timing.fileVersion) : undefined;
     const mentions = mentionsInText(newComment, newMentions).map((person) => person.uid);
-    const created = await feedback.createComment(newComment, time, mentions);
+    const created = await feedback.createComment(newComment, time, mentions, timing?.draft?.passage);
     if (typeof created === "string") {
       setThreadNotice("");
       setFocusRequest({
@@ -534,6 +548,7 @@ export function MediaFeedbackSections({
       <>
         <CommentMeta comment={comment} />
         {thread ? <CommentTime comment={comment} timing={timing} /> : null}
+        <CommentPassage comment={comment} />
         <CommentFile comment={comment} thread={parent} />
         {thread ? <CommentAssignee comment={comment} /> : null}
         {thread ? <ResolvedState comment={comment} /> : null}
@@ -1077,7 +1092,7 @@ export function MediaFeedbackSections({
                 </Button>
                 {timing.draft ? (
                   <Button disabled={commentsDisabled} onClick={timing.onClear}>
-                    Remove time
+                    {timing.draft.passage ? "Remove passage and time" : "Remove time"}
                   </Button>
                 ) : null}
               </div>
@@ -1089,6 +1104,11 @@ export function MediaFeedbackSections({
                 {timing.rate ? "" : " Frame numbers are not available for this video, so times use milliseconds."}
               </p>
             </div>
+          ) : null}
+          {timing?.draft?.passage ? (
+            <blockquote className="media-feedback-quote" aria-label="Transcript passage for the new comment">
+              {timing.draft.passage.quote}
+            </blockquote>
           ) : null}
           <MentionTextarea
             id={composerId}

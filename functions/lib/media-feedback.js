@@ -27,6 +27,8 @@ const COMMENT_TIME_CHANGED_CODE = "media_comment_time_changed";
 const COMMENT_HAS_REPLIES_CODE = "media_comment_has_replies";
 // A comment can name up to ten staff members. Only their account IDs are stored.
 const MAX_COMMENT_MENTIONS = 10;
+const MAX_PASSAGE_QUOTE_CHARACTERS = 500;
+const MAX_TRANSCRIPT_PASSAGES = 200_000;
 const STAFF_UID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const COMMENT_ACTIONS = ["create", "edit", "delete", "resolve", "reopen", "assign"];
 const MEDIA_APPROVAL_PURPOSES = ["editorial", "technical"];
@@ -312,6 +314,33 @@ function parseMentions(value) {
   return [...value];
 }
 
+/**
+ * The transcript passage a comment is about, in the transcript version the person had open. The
+ * quote holds the words as that person read them, because an earlier version is not kept.
+ */
+function parsePassage(value) {
+  if (value === undefined) return null;
+  rejectUnknownFields(value, new Set(["transcriptId", "revision", "index", "quote"]), "Transcript passage");
+  if (
+    typeof value.transcriptId !== "string" ||
+    !DOCUMENT_ID_PATTERN.test(value.transcriptId) ||
+    !Number.isSafeInteger(value.revision) ||
+    value.revision < 0 ||
+    !Number.isSafeInteger(value.index) ||
+    value.index < 0 ||
+    value.index >= MAX_TRANSCRIPT_PASSAGES
+  ) {
+    throw new MediaFeedbackValidationError("Transcript passage is invalid");
+  }
+  const quote = normalizeText(value.quote, "Transcript passage", { empty: false });
+  if (Array.from(quote).length > MAX_PASSAGE_QUOTE_CHARACTERS) {
+    throw new MediaFeedbackValidationError(
+      `A transcript quote must be ${MAX_PASSAGE_QUOTE_CHARACTERS} characters or fewer`,
+    );
+  }
+  return { transcriptId: value.transcriptId, revision: value.revision, index: value.index, quote };
+}
+
 // The file the person had open, as the `approvalVersions.original` token of the item.
 function parseOriginalVersion(value) {
   if (value === undefined) return null;
@@ -333,6 +362,7 @@ function parseMutateMediaCommentRequest(value) {
       "baseVersion",
       "text",
       "time",
+      "passage",
       "parentId",
       "mentions",
       "originalVersion",
@@ -367,10 +397,15 @@ function parseMutateMediaCommentRequest(value) {
     if (parentId !== null && value.time !== undefined) {
       throw new MediaFeedbackValidationError("A reply cannot have its own time");
     }
+    // The time places a passage comment in the player, so a passage needs one. A reply has neither.
+    if (value.passage !== undefined && value.time === undefined) {
+      throw new MediaFeedbackValidationError("A comment on a transcript passage needs the time of the passage");
+    }
     return {
       ...request,
       text: normalizeText(value.text, "Comment", { empty: false }),
       time: parseCommentTime(value.time),
+      passage: parsePassage(value.passage),
       parentId,
       mentions: parseMentions(value.mentions),
       originalVersion: parseOriginalVersion(value.originalVersion),
@@ -381,6 +416,9 @@ function parseMutateMediaCommentRequest(value) {
   }
   if (value.time !== undefined) {
     throw new MediaFeedbackValidationError("A comment time cannot change after it is added");
+  }
+  if (value.passage !== undefined) {
+    throw new MediaFeedbackValidationError("The transcript passage of a comment cannot change after it is added");
   }
   if (value.parentId !== undefined) {
     throw new MediaFeedbackValidationError("A comment cannot move to another thread");
@@ -556,6 +594,40 @@ function timedCommentFields(asset, time) {
   };
 }
 
+/**
+ * The transcript must belong to the open video, and the stated version must have existed. A
+ * correction saved after the person opened the transcript does not stop the comment: it stays
+ * with the version that was open.
+ */
+function passageFields(asset, passage, transcript) {
+  if (!passage) return {};
+  if (
+    transcript?.phase !== "ready" ||
+    transcript.assetId !== asset.id ||
+    transcript.sourceId !== asset.sourceId ||
+    transcript.sourceObjectVersionId !== asset.objectVersionId ||
+    passage.revision > (transcript.editRevision ?? 0) ||
+    passage.index >= (transcript.totalSegments ?? 0)
+  ) {
+    throw new MediaFeedbackValidationError(
+      "This transcript is no longer available for this video. Reload the transcript and choose the passage again",
+      409,
+      COMMENT_TIME_CHANGED_CODE,
+    );
+  }
+  return { passage };
+}
+
+function storedPassage(id, value) {
+  if (value.passage === undefined) return null;
+  try {
+    if (value.startMs === undefined) throw new Error("no time");
+    return parsePassage(value.passage);
+  } catch {
+    throw new Error(`Stored media comment ${id} transcript passage is invalid`);
+  }
+}
+
 /** The current file of an item, in the two forms a comment can be compared with. */
 function currentFile(ref, asset) {
   return ref.backend === "r2"
@@ -703,6 +775,7 @@ function storedMediaComment(id, ref, value) {
     updatedAt: value.updatedAt,
     createFingerprint: value.createFingerprint,
     time: storedCommentTime(id, value),
+    passage: storedPassage(id, value),
     ...storedCommentFile(id, value),
     ...storedThreadFields(id, value),
   };
@@ -718,14 +791,22 @@ function mayManageThread(comment, uid, moderates) {
 // `current` is the current file of the asset (see currentFile). Clients learn only whether a
 // comment was made on that file, not the storage version ID. `names` maps account IDs to
 // the names of active staff, read at request time; `moderates` says whether the reader uploaded
-// the item or manages its media. The reply count stays private.
-function commentProjection(id, comment, actorUid, current = null, { names = new Map(), moderates = false } = {}) {
+// the item or manages its media; `revisions` maps transcript IDs to their saved version. The reply count stays private.
+function commentProjection(
+  id,
+  comment,
+  actorUid,
+  current = null,
+  { names = new Map(), moderates = false, revisions = new Map() } = {},
+) {
   const { sourceVersion, ...time } = comment.time ?? {};
   const parentId = comment.parentId ?? null;
   const mentions = comment.mentions ?? [];
   const resolvedBy = comment.resolvedBy ?? null;
   const assigneeUid = comment.assigneeUid ?? null;
   const person = (uid) => ({ uid, name: names.get(uid) ?? FORMER_STAFF_NAME });
+  const onOpenFile = Boolean(comment.time) && sourceMediaFileVersion(sourceVersion) === current?.fileVersion;
+  const { passage } = comment;
   return {
     id,
     authorUid: comment.authorUid,
@@ -751,8 +832,16 @@ function commentProjection(id, comment, actorUid, current = null, { names = new 
     // The count stays private. A reader learns only whether any reply exists, so the client
     // does not offer Delete when replies sit on a page it has not loaded.
     hasReplies: parentId === null && (comment.replyCount ?? 0) > 0,
-    ...(comment.time
-      ? { time: { ...time, currentVersion: sourceMediaFileVersion(sourceVersion) === current?.fileVersion } }
+    ...(comment.time ? { time: { ...time, currentVersion: onOpenFile } } : {}),
+    ...(passage
+      ? {
+          passage: {
+            transcriptId: passage.transcriptId,
+            index: passage.index,
+            quote: passage.quote,
+            current: onOpenFile && revisions.get(passage.transcriptId) === passage.revision,
+          },
+        }
       : {}),
   };
 }
@@ -778,13 +867,18 @@ function mediaCommentDocumentId(uid, requestId) {
 
 // Optional parts join the fingerprint only when present, so a plain comment keeps the same
 // fingerprint it had before replies and mentions existed.
-function commentCreateFingerprint(ref, text, time = null, parentId = null, mentions = [], originalVersion = null) {
+function commentCreateFingerprint(
+  ref,
+  text,
+  { time = null, passage = null, parentId = null, mentions = [], originalVersion = null } = {},
+) {
   return createHash("sha256")
     .update(
       JSON.stringify({
         ref: canonicalMediaAssetRef(ref),
         text,
         ...(time ? { time } : {}),
+        ...(passage ? { passage } : {}),
         ...(parentId ? { parentId } : {}),
         ...(mentions.length ? { mentions } : {}),
         ...(originalVersion ? { originalVersion } : {}),
@@ -828,6 +922,7 @@ module.exports = {
   parseListMediaCommentsRequest,
   parseMutateMediaCommentRequest,
   parseSaveMediaReviewRequest,
+  passageFields,
   reviewProjection,
   storedMediaComment,
   storedMediaReview,

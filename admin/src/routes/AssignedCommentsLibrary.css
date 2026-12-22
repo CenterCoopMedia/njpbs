@@ -38,6 +38,14 @@
   min-block-size: 24px;
 }
 
+.assigned-comment-quote {
+  margin: 0;
+  padding-inline-start: var(--cms-space-2);
+  border-inline-start: 2px solid var(--cms-line);
+  color: var(--cms-ink-secondary);
+  white-space: pre-line;
+}
+
 .assigned-comment-text {
   white-space: pre-wrap;
 }

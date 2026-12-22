@@ -191,6 +191,34 @@ describe("long transcript workspace", () => {
     expect(screen.getByRole("button", { name: "Discard edits and reload" })).toBeEnabled();
     expect(screen.queryByText("private detail")).not.toBeInTheDocument();
   });
+  it("starts a comment from the saved words of a passage, also for read-only staff", () => {
+    const onCommentPassage = vi.fn();
+    setup(fixture(60), { canEdit: false, onCommentPassage });
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(within(row("Passage 52")).getByRole("button", { name: "Passage 52 actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Comment on passage 52" }));
+    expect(onCommentPassage).toHaveBeenCalledWith({
+      transcriptId: "saved", revision: 3, index: 51, quote: "Passage text 52", startSeconds: 1530, endSeconds: 1540,
+    });
+  });
+  it("reports closed corrections before it asks for a reload", async () => {
+    const calls: string[] = [];
+    const { props } = setup(fixture(2), { onSave: vi.fn().mockRejectedValue(new HttpError(409, "Transcript changed")),
+      onEditingChange: vi.fn((editing: boolean) => calls.push(`editing ${editing}`)), onReload: vi.fn(() => calls.push("reload")) });
+    fireEvent.click(screen.getByRole("button", { name: "Edit transcript" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Passage 1" }), { target: { value: "Mine" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits and reload" }));
+    expect(calls.slice(0, 2)).toEqual(["editing false", "reload"]);
+    expect(props.onReload).toHaveBeenCalledTimes(1);
+  });
+  it("offers no passage comment while corrections are unsaved", () => {
+    setup(fixture(4), { onCommentPassage: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: "Edit transcript" }));
+    fireEvent.click(within(row("Passage 2")).getByRole("button", { name: "Passage 2 actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Comment on passage 2" })).not.toBeInTheDocument();
+  });
   it("retains selection across pages and filters, and hands off one explicitly continuous range", () => {
     const { props } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Select passages" }));
@@ -480,6 +508,24 @@ describe("playback transcript sidebar", () => {
     expect(item).toHaveFocus();
     expect(row("Passage 1")).toBeInTheDocument();
     expect(screen.queryByRole("listitem", { name: /^Passage 51:/ })).not.toBeInTheDocument();
+  });
+  it("shows the earlier words of a comment when its passage was corrected", () => {
+    const comment = { id: "passage", authorUid: "a", authorName: "Editor Alex", text: "Check the name.", version: 1,
+      createdAt: "2026-10-26", updatedAt: "2026-10-26", canEdit: false,
+      passage: { transcriptId: "saved", index: 1, quote: "The words before the correction", current: false },
+      time: { startFrame: null, endFrame: null, rateNum: null, rateDen: null, startMs: 30000, endMs: 40000, currentVersion: true } };
+    const { rerender, props } = setup(fixture(4), { commentThreads: [{ comment, replies: [] }] });
+    const thread = () => screen.getByText("Check the name.", { selector: "summary span" }).closest("li")!;
+    expect(within(thread()).getByText(/Transcript changed/)).toBeInTheDocument();
+    expect(thread()).toHaveTextContent("The words before the correction");
+    rerender(<TranscriptEditor {...props} commentThreads={[
+      { comment: { ...comment, passage: { ...comment.passage, current: true } }, replies: [] }]} />);
+    expect(thread()).not.toHaveTextContent(/Transcript changed|before the correction/);
+    // Another transcript of the same video can hold other words at this time.
+    rerender(<TranscriptEditor {...props} commentThreads={[
+      { comment: { ...comment, passage: { ...comment.passage, transcriptId: "first", current: true } }, replies: [] }]} />);
+    expect(thread()).toHaveTextContent("in another transcript of this video");
+    expect(thread()).toHaveTextContent("The words before the correction");
   });
   it("clears current state during silence and keeps timed threads expandable", () => {
     const comment = { id: "point", authorUid: "a", authorName: "Editor Alex", text: "Check this cut and its full context.", version: 1,

@@ -344,9 +344,9 @@ describe("comment thread contract", () => {
       .update(JSON.stringify({ ref: "r2:asset-1", text: "Same" }), "utf8")
       .digest("hex");
     expect(contract.commentCreateFingerprint(ASSET_REF, "Same")).toBe(plain);
-    expect(contract.commentCreateFingerprint(ASSET_REF, "Same", null, null, [])).toBe(plain);
-    expect(contract.commentCreateFingerprint(ASSET_REF, "Same", null, PARENT)).not.toBe(plain);
-    expect(contract.commentCreateFingerprint(ASSET_REF, "Same", null, null, ["staff-1"])).not.toBe(plain);
+    expect(contract.commentCreateFingerprint(ASSET_REF, "Same", { time: null, passage: null, parentId: null, mentions: [] })).toBe(plain);
+    expect(contract.commentCreateFingerprint(ASSET_REF, "Same", { parentId: PARENT })).not.toBe(plain);
+    expect(contract.commentCreateFingerprint(ASSET_REF, "Same", { mentions: ["staff-1"] })).not.toBe(plain);
   });
 });
 
@@ -1124,6 +1124,95 @@ describe("media feedback API", () => {
 
   const mutateSource = (body) => invoke(createCmsMutateMediaCommentHandler, {
     schemaVersion: 1, ref: SOURCE_REF, requestId: randomUUID(), ...body,
+  });
+
+  describe("comments on a transcript passage", () => {
+    const TRANSCRIPT = "d".repeat(64);
+    const passage = (fields = {}) => ({ transcriptId: TRANSCRIPT, revision: 2, index: 4, quote: "We open at nine.", ...fields });
+    const comment = (fields = {}) => ({
+      action: "create", text: "Check this quote", time: { startMs: 1_000, endMs: 4_000, fileVersion: STORED_FILE },
+      passage: passage(), ...fields,
+    });
+    const listSource = async () => (await invoke(createCmsListMediaCommentsHandler, { schemaVersion: 1, ref: SOURCE_REF })).body.comments;
+    beforeEach(async () => {
+      const asset = storedSourceAsset();
+      await db.doc("mediaSourceAssets/video-1").set({ ...asset, rendition: readyRendition(asset, null) });
+      await db.doc(`mediaSourceTranscriptJobs/${TRANSCRIPT}`).set({
+        id: TRANSCRIPT, phase: "ready", assetId: "video-1", sourceId: "video-library",
+        sourceObjectVersionId: asset.objectVersionId, editRevision: 2, totalSegments: 10,
+      });
+    });
+
+    it("keeps the words and the transcript version after the transcript is corrected", async () => {
+      const created = await mutateSource(comment());
+      expect(created.statusCode, JSON.stringify(created.body)).toBe(200);
+      expect(created.body.comment.passage).toEqual({
+        transcriptId: TRANSCRIPT, index: 4, quote: "We open at nine.", current: true,
+      });
+      await db.doc(`mediaSourceTranscriptJobs/${TRANSCRIPT}`).update({ editRevision: 3 });
+      const [listed] = await listSource();
+      expect(listed.passage).toMatchObject({ quote: "We open at nine.", current: false });
+      const stored = await contract.mediaComments(db, SOURCE_REF).doc(created.body.comment.id).get();
+      expect(stored.data().passage).toEqual(passage());
+      const audits = JSON.stringify((await db.collection("admin_logs").get()).docs.map((row) => row.data()));
+      expect(audits).not.toContain("We open at nine.");
+    });
+
+    it("saves a comment on the version that was open when a colleague corrected it meanwhile", async () => {
+      await db.doc(`mediaSourceTranscriptJobs/${TRANSCRIPT}`).update({ editRevision: 3 });
+      const created = await mutateSource(comment());
+      expect(created.statusCode, JSON.stringify(created.body)).toBe(200);
+      expect(created.body.comment.passage.current).toBe(false);
+    });
+
+    it("replays the same request and refuses it for another passage", async () => {
+      const requestId = randomUUID();
+      const first = await mutateSource(comment({ requestId }));
+      const again = await mutateSource(comment({ requestId }));
+      expect(again.body.comment.id).toBe(first.body.comment.id);
+      expect(await listSource()).toHaveLength(1);
+      const other = await mutateSource(comment({ requestId, passage: passage({ index: 5 }) }));
+      expect(other.statusCode).toBe(409);
+    });
+
+    it.each([
+      ["another video", { assetId: "video-2" }],
+      ["another source", { sourceId: "other-library" }],
+      ["an earlier file", { sourceObjectVersionId: "older" }],
+      ["an unfinished transcript", { phase: "running" }],
+      ["a version that never existed", { editRevision: 1 }],
+      ["a passage past the end", { totalSegments: 4 }],
+    ])("refuses %s and saves nothing", async (_label, change) => {
+      await db.doc(`mediaSourceTranscriptJobs/${TRANSCRIPT}`).update(change);
+      const refused = await mutateSource(comment());
+      expect(refused.statusCode).toBe(409);
+      expect(refused.body.error).toContain("Reload the transcript");
+      expect(await listSource()).toEqual([]);
+    });
+
+    it("refuses a transcript that does not exist, a passage with no time and a passage on a reply", async () => {
+      expect((await mutateSource(comment({ passage: passage({ transcriptId: "e".repeat(64) }) }))).statusCode).toBe(409);
+      expect((await mutateSource(comment({ time: undefined }))).statusCode).toBe(400);
+      const parent = await mutateSource(comment());
+      expect((await mutateSource(comment({ parentId: parent.body.comment.id }))).statusCode).toBe(400);
+      expect((await mutateSource({ action: "create", text: "Reply", parentId: parent.body.comment.id, passage: passage() })).statusCode).toBe(400);
+    });
+
+    it.each([
+      { transcriptId: "short" }, { revision: -1 }, { index: 1.5 }, { quote: " " }, { quote: "a".repeat(501) }, { extra: true },
+    ])("refuses the malformed passage %j", async (fields) => {
+      expect((await mutateSource(comment({ passage: passage(fields) }))).statusCode).toBe(400);
+    });
+
+    it("keeps the passage through an edit and carries it into the export", async () => {
+      const created = await mutateSource(comment());
+      const edited = await mutateSource({
+        action: "edit", commentId: created.body.comment.id, baseVersion: 1, text: "Quote is right",
+      });
+      expect(edited.body.comment).toMatchObject({ text: "Quote is right", passage: { quote: "We open at nine.", current: true } });
+      const exported = await invoke(createCmsListMediaCommentsHandler, { schemaVersion: 1, ref: SOURCE_REF, export: "all" });
+      expect(exported.body.comments[0].passage).toMatchObject({ index: 4, current: true });
+    });
   });
 
   it("stores a frame range on the current file version and keeps it on that version", async () => {
