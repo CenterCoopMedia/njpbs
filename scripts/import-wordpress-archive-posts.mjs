@@ -35,6 +35,7 @@ const {
   prepareMediaUsageWrite,
 } = require("../functions/lib/media-usage.js");
 
+const { STORIES: ARCHIVE_STORIES } = require("../functions/lib/spotlight-archive.js");
 const RECORDS = "wordpressArchivePosts";
 const MAX_BYLINE_MAP_BYTES = 1024 * 1024;
 const { postSlugCandidate } = postSlugContract;
@@ -95,14 +96,16 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup) {
 }
 
 /**
- * Each story's slug: the one its Post holds, else the first free one. Slugs are settled
+ * Each story's slug: the one its Post or archive story holds, else the first free one. Slugs are settled
  * before any Post is written, so links between stories in one run point to final addresses.
  */
 async function planSlugs(firestore, source, stories) {
   const owners = new Map();
   const current = new Map();
-  const posts = await firestore.collection("cmsPosts").select("slug", "previousSlugs").get();
-  for (const doc of posts.docs) {
+  const [archived, posts] = await Promise.all(
+    [ARCHIVE_STORIES, "cmsPosts"].map((name) => firestore.collection(name).select("slug", "previousSlugs").get()),
+  );
+  for (const doc of [...archived.docs, ...posts.docs]) {
     const { slug, previousSlugs = [] } = doc.data();
     current.set(doc.id, slug);
     for (const held of [slug, ...previousSlugs]) owners.set(held, doc.id);

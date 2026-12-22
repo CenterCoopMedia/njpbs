@@ -61,6 +61,9 @@ export const adminRouteModules = {
   pluginScreen: page(() => import("./PluginScreenRoute")),
 };
 
+// Outside the preload map: the route exists on development only (#1395).
+export const loadSpotlightArchiveRoute = page(() => import("./SpotlightArchiveRoute"));
+
 export interface InitialRoutePreloaders {
   accountSettings: () => Promise<unknown>;
   accountProfile: () => Promise<unknown>;

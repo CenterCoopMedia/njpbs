@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+// Load NJ Spotlight stories into the archive collection, which readers can open and staff
+// can search without a Post for each story. Preview by default; --apply writes. A rerun
+// replaces the same documents. Stories that are already Posts stay out.
+
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { deleteApp, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { archiveContext, loadBylineMap } from "./import-wordpress-archive-posts.mjs";
+import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
+import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
+import {
+  IMPORT_ACTOR,
+  archiveDraft,
+  archivePostId,
+  assertDevArchiveProject,
+  importExclusion,
+} from "./lib/wordpress-archive-posts.mjs";
+
+const require = createRequire(import.meta.url);
+const { INDEX, STORIES, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
+const { createPublishedSnapshot } = require("../functions/lib/publish-snapshot.js");
+const { blockContentError } = require("../functions/lib/block-content-validation.js");
+const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions/lib/media-usage.js");
+
+/** The archive documents for one story, or the reason that it needs review. */
+export function archiveStory(story, context) {
+  const now = new Date().toISOString();
+  const { error, post, record } = archiveDraft(story, { ...context, slug: context.slugs.get(story.postId), now });
+  if (error) return { error };
+  if (blockContentError(post.blocks, { complete: true })) return { error: "invalid-blocks" };
+  const publishedAt = story.postDateUtc?.replace("Z", ".000Z") ?? now;
+  let published;
+  let usage;
+  try {
+    published = createPublishedSnapshot({
+      collection: "cmsPosts",
+      document: post,
+      publishedAt,
+      publishedBy: IMPORT_ACTOR,
+    });
+    usage = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: published });
+  } catch {
+    return { error: "invalid-snapshot" };
+  }
+  return {
+    story: { slug: post.slug, published, record, importedAt: now },
+    // Media tools read these rows, so a photo that the archive shows cannot be removed.
+    usage: mediaUsageDocument({ state: "published", sourceVersion: 1, usage }),
+  };
+}
+
+export async function importSpotlightArchive({
+  firestore,
+  file,
+  apply = false,
+  extraBylines = null,
+  only = null,
+  report = async () => {},
+}) {
+  const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
+  const context = await archiveContext({ firestore, file, extraBylines, only });
+  const counts = { archived: 0, alreadyPosts: 0, review: {} };
+  const writes = [];
+  const writer = apply ? firestore.bulkWriter() : null;
+  for (const story of context.stories) {
+    if (importExclusion(story, only)) continue;
+    const id = archivePostId(context.source, story.postId);
+    if (posts.has(id)) {
+      counts.alreadyPosts++;
+      continue;
+    }
+    const built = archiveStory(story, context);
+    if (built.error) {
+      counts.review[built.error] = (counts.review[built.error] ?? 0) + 1;
+      await report({ postId: story.postId, action: "review", reason: built.error });
+      continue;
+    }
+    counts.archived++;
+    if (writer) {
+      const ref = firestore.doc(`${STORIES}/${id}`);
+      writes.push(writer.set(ref, built.story), writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
+    }
+  }
+  if (writer) {
+    // A write that fails before the close must not stop Node as an unhandled rejection.
+    const stored = Promise.all(writes);
+    stored.catch(() => {});
+    await writer.close();
+    await stored;
+    // Stories from earlier runs stay searchable.
+    const all = await firestore.collection(STORIES).select("published.metadata").get();
+    const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
+    const state = firestore.doc(`${INDEX}/state`);
+    const revision = randomUUID();
+    const earlier = (await state.collection("parts").select().get()).docs;
+    // One write for each part: the whole archive is near the size limit of one request.
+    const parts = indexDocuments(rows);
+    for (const part of parts)
+      await state
+        .collection("parts")
+        .doc(`${revision}-${part.part}`)
+        .set({ ...part, revision });
+    await state.set({ revision, parts: parts.length, stories: rows.length });
+    for (const doc of earlier) await doc.ref.delete();
+  }
+  const summary = { phase: apply ? "apply-complete" : "plan-complete", ...counts };
+  await report(summary);
+  return summary;
+}
+
+async function main() {
+  let app;
+  try {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      options: {
+        project: { type: "string" },
+        "byline-map": { type: "string" },
+        post: { type: "string", multiple: true },
+        apply: { type: "boolean", default: false },
+      },
+    });
+    if (positionals.length !== 1 || !values.project) {
+      throw new ArchiveInputError(
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--post <id>]... [--apply]",
+      );
+    }
+    assertDevArchiveProject(values.project);
+    app = initializeApp(await firebaseOptions(values.project), "spotlight-archive");
+    await importSpotlightArchive({
+      firestore: getFirestore(app),
+      file: positionals[0],
+      apply: values.apply,
+      extraBylines: values["byline-map"] ? await loadBylineMap(values["byline-map"]) : null,
+      only: values.post ? new Set(values.post) : null,
+      report: writeArchiveReportRow,
+    });
+  } catch (error) {
+    console.error(error instanceof ArchiveInputError ? error.message : `Archive load stopped: ${error.message}`);
+    process.exitCode = 1;
+  } finally {
+    if (app) await deleteApp(app);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();

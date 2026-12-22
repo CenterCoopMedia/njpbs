@@ -1,0 +1,193 @@
+"use strict";
+
+// The NJ Spotlight archive: stories that readers can open and staff can find, kept out of
+// `cmsPosts` because Boardwalk and the public build read every Post. "Edit" copies a story
+// into Posts at the same address. The Post then serves that address once it is published.
+//
+// Development only until management approves the move (#1395).
+
+const { readPublishedPost } = require("../published-post-reader");
+const { collectWorkingMediaUsage, prepareMediaUsageWrite } = require("./media-usage");
+
+const STORIES = "spotlightArchiveStories";
+const INDEX = "spotlightArchiveIndex";
+const IMPORT_RECORDS = "wordpressArchivePosts";
+const INDEX_ROWS = 2_000;
+const PAGE_SIZE = 50;
+const STORY_ID = /^wp-[a-z0-9][a-z0-9._-]{0,63}-\d{1,20}$/;
+
+const spotlightArchiveEnabled = () => process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
+
+const fold = (text) =>
+  text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"').toLowerCase();
+
+const bylineText = (credits = []) => credits.map(({ name }) => name).join(", ");
+
+/** One search row: id, title, date, byline and address. */
+const indexRow = (id, { metadata }) => [id, metadata.title, metadata.date, bylineText(metadata.credits), metadata.slug];
+
+/** The documents that hold the search rows, newest story first. */
+function indexDocuments(rows) {
+  const sorted = [...rows].sort((a, b) => b[2].localeCompare(a[2]) || a[0].localeCompare(b[0]));
+  const parts = [];
+  for (let start = 0; start < sorted.length; start += INDEX_ROWS)
+    parts.push({ part: parts.length, rows: JSON.stringify(sorted.slice(start, start + INDEX_ROWS)) });
+  return parts;
+}
+
+let cached = null;
+async function indexRows(firestore) {
+  const state = (await firestore.doc(`${INDEX}/state`).get()).data();
+  if (!state) return [];
+  if (cached?.revision !== state.revision) {
+    const found = await firestore.collection(`${INDEX}/state/parts`).where("revision", "==", state.revision).get();
+    const parts = found.docs.map((doc) => doc.data()).sort((a, b) => a.part - b.part);
+    // An import that finished between the two reads removed these parts.
+    if (parts.length !== state.parts) throw new ArchiveError(503, "The archive is being updated. Try again.");
+    const rows = parts.flatMap((part) => JSON.parse(part.rows));
+    cached = { revision: state.revision, rows: rows.map((row) => ({ row, text: fold(`${row[1]} ${row[3]}`) })) };
+  }
+  return cached.rows;
+}
+
+/** Every word must be in the title or the byline. Dates are inclusive calendar days. */
+async function searchArchive(firestore, { query = "", from = "", to = "", page = 1 }) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const found = (await indexRows(firestore)).filter(
+    ({ row, text }) => (!from || row[2] >= from) && (!to || row[2] <= to) && words.every((word) => text.includes(word)),
+  );
+  const shown = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(({ row }) => row);
+  const posts = shown.length
+    ? await firestore.getAll(...shown.map(([id]) => firestore.doc(`cmsPosts/${id}`)), { fieldMask: ["status"] })
+    : [];
+  return {
+    total: found.length,
+    page,
+    pageSize: PAGE_SIZE,
+    stories: shown.map(([id, title, date, byline, slug], index) => ({
+      id,
+      title,
+      date,
+      byline,
+      slug,
+      inPosts: posts[index].exists,
+    })),
+  };
+}
+
+/** The draft that staff edit: the story's fields and blocks as readers see them now. */
+function draftFromArchive(id, { published }, { now, actor }) {
+  return {
+    ...published.metadata,
+    id,
+    status: "draft",
+    version: 1,
+    contentVersion: 1,
+    previousSlugs: [],
+    publishAt: now,
+    createdAt: now,
+    createdBy: actor,
+    updatedAt: now,
+    updatedBy: actor,
+    // Staff choose the section, as for other imported drafts.
+    unassignedDraft: true,
+    blocks: published.blocks,
+  };
+}
+
+/** True when an archive story other than `id` holds this slug, so a new Post must not take it. */
+async function archiveHoldsSlug(tx, firestore, slug, id) {
+  if (!spotlightArchiveEnabled()) return false;
+  const found = await tx.get(firestore.collection(STORIES).where("slug", "==", slug).limit(2));
+  return found.docs.some((doc) => doc.id !== id);
+}
+
+class ArchiveError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function slugOwner(tx, firestore, slug, id) {
+  const posts = firestore.collection("cmsPosts");
+  const [current, previous] = await Promise.all([
+    tx.get(posts.where("slug", "==", slug).limit(2)),
+    tx.get(posts.where("previousSlugs", "array-contains", slug).limit(2)),
+  ]);
+  return [...current.docs, ...previous.docs].find((doc) => doc.id !== id);
+}
+
+/** Copy one story into Posts. A second call returns the Post that the first one made. */
+async function moveToPosts(firestore, id, user, { now = new Date().toISOString(), history, log }) {
+  if (!STORY_ID.test(id ?? "")) throw new ArchiveError(400, "Choose an archive story.");
+  const postRef = firestore.doc(`cmsPosts/${id}`);
+  return firestore.runTransaction(async (tx) => {
+    const [story, post] = await tx.getAll(firestore.doc(`${STORIES}/${id}`), postRef);
+    if (post.exists) return { id, created: false };
+    if (!story.exists) throw new ArchiveError(404, "This story is not in the archive.");
+    const draft = draftFromArchive(id, story.data(), { now, actor: user.uid });
+    if (await slugOwner(tx, firestore, draft.slug, id))
+      throw new ArchiveError(409, "Another Post uses this story's address. Change that Post's URL slug first.");
+    const usage = await prepareMediaUsageWrite({
+      firestore,
+      transaction: tx,
+      collection: "cmsPosts",
+      documentId: id,
+      state: "working",
+      sourceVersion: 1,
+      usage: collectWorkingMediaUsage({ collection: "cmsPosts", document: draft }),
+    });
+    tx.create(postRef, draft);
+    tx.set(usage.ref, usage.document);
+    tx.set(firestore.doc(`${IMPORT_RECORDS}/${id}`), story.data().record);
+    tx.create(firestore.collection("cmsVersionHistory").doc(), history(draft));
+    tx.create(firestore.collection("admin_logs").doc(), log(draft));
+    return { id, created: true };
+  });
+}
+
+/**
+ * The archive story at a slug as a published Post read, or null. Once staff publish the Post
+ * made from a story, that Post alone decides what readers see, also after it is unpublished.
+ */
+async function readArchiveStory(firestore, slug, now = new Date()) {
+  const found = await firestore.collection(STORIES).where("slug", "==", slug).limit(2).get();
+  if (found.size > 1) throw new Error("Two archive stories have the same address");
+  if (found.empty) return null;
+  const [doc] = found.docs;
+  if ((await firestore.doc(`cmsPosts/${doc.id}`).get()).data()?.firstPublishedAt) return null;
+  try {
+    const read = await readPublishedPost({
+      firestore,
+      slug,
+      now,
+      documentId: doc.id,
+      nextDocument: {
+        status: "published",
+        publiclyVisible: true,
+        deleted: false,
+        version: 1,
+        published: doc.data().published,
+      },
+    });
+    return read.kind === "published-post" ? read : null;
+  } catch (error) {
+    if (error.readerCode === "reader_ambiguous_route") return null;
+    throw error;
+  }
+}
+
+module.exports = {
+  ArchiveError,
+  INDEX,
+  STORIES,
+  archiveHoldsSlug,
+  draftFromArchive,
+  indexDocuments,
+  indexRow,
+  moveToPosts,
+  readArchiveStory,
+  searchArchive,
+  spotlightArchiveEnabled,
+};

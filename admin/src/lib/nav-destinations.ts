@@ -16,6 +16,7 @@ import {
   canViewPublishActivity,
   canViewUsers,
   isGuideOnly,
+  spotlightArchiveEnabled,
 } from "./access";
 import type { OrganizableDestination } from "./navigation-preferences";
 import {
@@ -38,6 +39,7 @@ import {
   reportsPath,
   recordListPath,
   liveProductionPath,
+  spotlightArchivePath,
   staffAccessPath,
   stripTrailingSlash,
   voiceoversPath,
@@ -140,6 +142,12 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
         label: "Add new post",
         to: createRecordPath("post"),
         visible: (principal) => hasCapability(principal, "content.create"),
+      },
+      {
+        id: "spotlight-archive",
+        label: "NJ Spotlight archive",
+        to: spotlightArchivePath(),
+        visible: spotlightArchiveEnabled,
       },
     ],
   },

@@ -91,6 +91,7 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { db } = require("./lib/firebase");
 const { requireCurrentPrincipalInTransaction, requirePrincipal } = require("./lib/auth");
 const { can, hasCapability } = require("./lib/rbac");
+const { archiveHoldsSlug } = require("./lib/spotlight-archive");
 const {
   SPANISH_EDITION_REVIEW_REQUIRED,
   spanishPostEditionId,
@@ -535,7 +536,8 @@ async function uniqueRecordSlug(tx, firestore, base, spanishEdition = false) {
     const canonicalQuery = firestore.collection("cmsPosts").where("slug", "==", candidate).limit(1);
     const redirectQuery = firestore.collection("cmsPosts").where("previousSlugs", "array-contains", candidate).limit(1);
     const [canonicalSnapshot, redirectSnapshot] = await Promise.all([tx.get(canonicalQuery), tx.get(redirectQuery)]);
-    if (canonicalSnapshot.empty && redirectSnapshot.empty) return candidate;
+    if (canonicalSnapshot.empty && redirectSnapshot.empty && !(await archiveHoldsSlug(tx, firestore, candidate)))
+      return candidate;
     suffix += 1;
   }
   throw new SaveRejection(503, "A unique record route could not be reserved");
@@ -569,7 +571,10 @@ async function requestedRoute(tx, firestore, collection, id, base, slug, baseVer
     tx.get(refs.where("slug", "==", slug)),
     tx.get(refs.where("previousSlugs", "array-contains", slug)),
   ]);
-  if (snapshots.some((snapshot) => snapshot.docs.some((doc) => doc.id !== id))) {
+  if (
+    snapshots.some((snapshot) => snapshot.docs.some((doc) => doc.id !== id)) ||
+    (!page && (await archiveHoldsSlug(tx, firestore, slug, id)))
+  ) {
     throw new SaveRejection(400, "This URL is already used by other content. Choose another slug.");
   }
   const previousSlugs = [

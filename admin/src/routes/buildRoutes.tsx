@@ -1,11 +1,12 @@
 import { liveProductionEnabled } from "../lib/live-production-access";
+import { spotlightArchiveEnabled } from "../lib/access";
 import { Navigate, type RouteObject } from "react-router";
 import { ShellLayout } from "./ShellLayout";
 import { RouteErrorBoundary } from "./RouteError";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { bootstrapPhase } from "../lib/bootstrap-phases";
 import { dashboardPath, ROUTE_PATHS } from "../lib/routes";
-import { adminRouteModules } from "./routeModules";
+import { adminRouteModules, loadSpotlightArchiveRoute } from "./routeModules";
 
 // A route's title and header description, read by the shell to fill the page heading and its
 // supporting line, and the title by the focus manager to announce the destination on navigation
@@ -187,6 +188,19 @@ export function buildRoutes(): RouteObject[] {
                     handle: {
                       title: "Live production",
                       description: "Prepare banners and deliberately control Overlay 1.",
+                    } satisfies RouteHandle,
+                  },
+                ]
+              : []),
+            ...(spotlightArchiveEnabled()
+              ? [
+                  {
+                    path: segment(ROUTE_PATHS.spotlightArchive),
+                    lazy: async () => ({ Component: (await loadSpotlightArchiveRoute()).SpotlightArchiveRoute }),
+                    hydrateFallbackElement: <RouteLoading />,
+                    handle: {
+                      title: "NJ Spotlight archive",
+                      description: "Find an NJ Spotlight News story and move it into Posts to edit it.",
                     } satisfies RouteHandle,
                   },
                 ]

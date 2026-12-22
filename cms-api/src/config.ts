@@ -196,6 +196,7 @@ export const ENDPOINTS = Object.freeze({
   cmsScanMediaUsage: { contentType: "json", maxBytes: 4 * KIB, rateClass: "lifecycle" },
   cmsBulkArchiveContent: { contentType: "json", maxBytes: 64 * KIB, rateClass: "lifecycle" },
   cmsAssignContent: { contentType: "json", maxBytes: 16 * KIB, rateClass: "mutation" },
+  cmsSpotlightArchive: { contentType: "json", maxBytes: 4 * KIB, rateClass: "read" },
   cmsListAudit: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },
   cmsGetNewsroomBanner: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },
   cmsVoiceoverReview: {

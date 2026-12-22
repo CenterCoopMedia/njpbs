@@ -224,7 +224,8 @@ export function operationCategoryForEndpoint(endpoint: string): OperationCategor
   if (endpoint === "cmsSaveContent" || endpoint === "cmsBulkArchiveContent" || endpoint === "cmsPostTemplates")
     return "content-write";
   if (endpoint === "cmsAssignContent") return "content-write";
-  if (endpoint === "cmsListContent" || endpoint === "cmsListAudit") return "content-list";
+  if (endpoint === "cmsListContent" || endpoint === "cmsListAudit" || endpoint === "cmsSpotlightArchive")
+    return "content-list";
   // Classify the endpoint names sent by the transport. A drift test checks
   // those names against the real requests.
   if (endpoint === "cmsGetContent" || endpoint === "cmsPreview" || endpoint === "cmsPreviewStatus")
