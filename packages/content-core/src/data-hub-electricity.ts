@@ -25,6 +25,7 @@ interface Published {
   approvedOn: string;
   credit: string;
   license?: string;
+  nextReleaseOn?: string;
   downloads?: { csv: string; json: string };
 }
 export interface HubElectricityMetric {
@@ -157,10 +158,12 @@ export function applyHubElectricity(
   const metric = hubElectricityMetric(base, projection, pair, downloadOrigin);
   const index = seed.metrics.indexOf(base);
   seed.metrics[index] = metric;
-  // The frozen projection carries no next review date. The compiled one holds until the source publishes again.
-  seed.releaseCalendar = seed.releaseCalendar.filter(
-    (row: { dataset: string; date: string }) => row.dataset !== "electricity" || row.date > release.releasedOn,
-  );
+  // The release's own next date comes first. Without one, the compiled date holds until the source publishes again.
+  seed.releaseCalendar = seed.releaseCalendar.flatMap((row: { dataset: string; date: string }) => {
+    if (row.dataset !== "electricity") return [row];
+    const date = release.nextReleaseOn || row.date;
+    return date > release.releasedOn ? [{ ...row, date }] : [];
+  });
   const payload = JSON.stringify(seed).replace(/</g, "\\u003c");
   const released = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
@@ -220,13 +223,15 @@ function hubElectricityMetric(
   const kept = Object.fromEntries(
     Object.entries(base).filter(
       ([field]) =>
-        (field !== "nextCheck" && field !== "nextReleaseLabel") || String(base.nextCheck) > release.releasedOn,
+        (field !== "nextCheck" && field !== "nextReleaseLabel") ||
+        (!release.nextReleaseOn && String(base.nextCheck) > release.releasedOn),
     ),
   );
   return {
     ...kept,
     id: "electricity",
     title: String(base.title),
+    ...(release.nextReleaseOn ? { nextCheck: release.nextReleaseOn, nextCheckLabel: "Next release" } : {}),
     checked: release.verifiedOn,
     released: release.releasedOn,
     value: now.nj,
@@ -289,6 +294,7 @@ function hubElectricityMetric(
         month: "2-digit",
         day: "2-digit",
       }).format(new Date(projection.approvedAt)),
+      ...(release.nextReleaseOn ? { nextReleaseOn: release.nextReleaseOn } : {}),
       ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}),
       ...(datasetReleaseDownloadable(release.reuse)
         ? {

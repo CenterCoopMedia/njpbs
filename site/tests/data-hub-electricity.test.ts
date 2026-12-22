@@ -212,6 +212,12 @@ describe("Data Hub electricity price from an approved dataset release", () => {
     expect(await csv(applyHubElectricity(reader, figure), "electricity")).toContain(
       `,"Average price <per> kWh. ${DEFINITION}","Example <credit>"\r\n`,
     );
+    const planned = await csv(
+      applyHubElectricity(reader, { ...figure, release: { ...figure.release, nextReleaseOn: "2027-05-25" } }),
+      "electricity",
+    );
+    expect(planned).toContain(',"credit","next_release_on"\r\n');
+    expect(planned.match(/,"2027-05-25"\r\n/g)).toHaveLength(4);
     const licensed = await csv(
       applyHubElectricity(reader, {
         ...figure,
@@ -439,6 +445,18 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     expect(readHubElectricity(published)!.nextCheck).toBeUndefined();
     expect(dates(published)).toEqual([]);
     expect(card(published)).not.toMatch(/Next review:|Date pending/);
+    const figure = projection();
+    const planned = applyHubElectricity(reader, {
+      ...figure,
+      release: { ...figure.release, nextReleaseOn: "2027-05-25" },
+    });
+    expect(dates(planned)).toEqual([{ ...dates(reader)[0], date: "2027-05-25" }]);
+    expect(card(planned)).toContain("Next release: May 25, 2027");
+    const early = applyHubElectricity(reader, {
+      ...figure,
+      release: { ...figure.release, releasedOn: compiled.released, nextReleaseOn: "2027-01-05" },
+    });
+    expect(JSON.stringify(readHubElectricity(early))).not.toContain(compiled.nextReleaseLabel);
   });
 
   it("changes the notes guidance only on a page with a connected release", () => {

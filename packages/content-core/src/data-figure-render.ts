@@ -176,6 +176,7 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
       "source",
       "releasedOn",
       "verifiedOn",
+      "nextReleaseOn",
       "changeKind",
       "changeNote",
       "reuse",
@@ -195,6 +196,7 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
     !isDate(value.releasedOn) ||
     !isDate(value.verifiedOn) ||
     value.verifiedOn < value.releasedOn ||
+    (value.nextReleaseOn !== undefined && (!isDate(value.nextReleaseOn) || value.nextReleaseOn <= value.releasedOn)) ||
     (value.changeKind !== "new_release" && value.changeKind !== "correction") ||
     !isText(value.changeNote, 2_000, value.changeKind === "correction") ||
     !Array.isArray(value.points) ||
@@ -528,6 +530,9 @@ export function renderDataFigure(
     release.changeKind === "correction"
       ? `<span>Corrected ${escapeHtml(formatDatasetDate(projection.approvedAt))}: ${escapeHtml(release.changeNote)}</span>`
       : "";
+  const nextRelease = release.nextReleaseOn
+    ? `<span>Next release expected ${escapeHtml(formatDatasetDate(release.nextReleaseOn))}</span>`
+    : "";
   const creditNote = release.reuse.note.trim();
   const creditLabel = /^credits?\b/i.test(creditNote) ? "" : "<strong>Credit:</strong> ";
   const credit = creditNote ? `<p class="cms-data-figure__credit">${creditLabel}${escapeHtml(creditNote)}</p>` : "";
@@ -548,6 +553,6 @@ export function renderDataFigure(
     `<figcaption><p class="cms-data-figure__source"><strong>Source:</strong> ${renderSource(release.source)}</p>` +
     `<p><strong>Headline coverage:</strong> ${escapeHtml(formatDatasetCoverage(release.period))}</p>` +
     `<p class="cms-data-figure__dates"><span>Released ${escapeHtml(formatDatasetDate(release.releasedOn))}</span>` +
-    `<span>Verified ${escapeHtml(formatDatasetDate(release.verifiedOn))}</span><span>Revision ${projection.revision}</span>${correction}</p>${credit}${downloads}</figcaption></figure>`
+    `<span>Verified ${escapeHtml(formatDatasetDate(release.verifiedOn))}</span><span>Revision ${projection.revision}</span>${nextRelease}${correction}</p>${credit}${downloads}</figcaption></figure>`
   );
 }

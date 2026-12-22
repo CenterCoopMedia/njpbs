@@ -94,10 +94,11 @@ function approvedRevision(approved, { datasetId, releaseId, revision }) {
     release: approved.release,
   };
 }
-/** The public projection of an approved revision: no permission evidence and no review date. */
+/** The public projection of an approved revision: no permission evidence and no review date. The next release date is public. */
 function publicProjection(approved) {
   const release = { ...approved.release };
   delete release.nextReviewOn;
+  if (!release.nextReleaseOn) delete release.nextReleaseOn;
   const reuse = approved.release.reuse;
   return {
     ...approved,

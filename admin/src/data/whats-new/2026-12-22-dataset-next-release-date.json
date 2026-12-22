@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Tell readers when a dataset's next numbers are due",
+  "body": "The dataset form has a new optional field, Next release date. When you set it, readers see the date on the figure and in the CSV and JSON files. Next review stays private. When you start the next release, the field is empty, so you choose a new date.",
+  "prs": []
+}
