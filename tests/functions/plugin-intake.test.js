@@ -263,7 +263,15 @@ describe("plugin host intake", () => {
     await send(failing);
     const rejected = await call({ action: "reviewResult", result: await resultFor(failing, { verdict: "fail", blockingFindings: 2 }) }, reviewer);
     expect(rejected.body).toMatchObject({ activated: false, reason: "The code review found a blocking problem." });
-    expect(await activity()).toContain("Code review found a problem in version 1.0.1");
+    // Newer builds that failed their checks do not hide the review, and a version with no manifest has a plain name.
+    const unread = Array.from({ length: 7 }, () => db.doc(`cmsPluginVersions/${PLUGIN}-${commit()}`));
+    await Promise.all(unread.map(ref => ref.set({ pluginId: PLUGIN, manifest: null, review: null, pinnedAt: "2099-01-01T00:00:00Z" })));
+    const nameless = await db.collection("admin_logs").add({ action: "plugin.version.activate", target: `cmsPlugins/${PLUGIN}`,
+      after: { activeVersionId: unread[0].id }, at: "2099-01-01T00:00:00Z" });
+    const rows = await activity();
+    expect(rows[0]).toBe("Updated to another version");
+    expect(rows).toContain("Code review found a problem in version 1.0.1");
+    await Promise.all([nameless, ...unread].map(ref => ref.delete()));
 
     const late = commit();
     const bytes = archive({ value: 4.3 });

@@ -484,18 +484,18 @@ const ACTIVITY_FIELDS = ["action", "at", "target", "after.activeVersionId", "aft
 async function readPluginActivity({ firestore, transaction, status }) {
   const { plugin, connections } = status;
   const audit = firestore.collection(AUDIT_COLLECTIONS.adminLogs);
-  // Reviews are logged on the version they read. A review follows its build, so the newest versions hold the newest reviews.
+  // Reviews are logged on the version they read. A failed build has no review, so build order does not find
+  // the newest reviews. A plugin has few versions, so this reads each one's review time and needs no index.
   const versions = await transaction.get(
-    firestore
-      .collection(PLUGIN_VERSIONS)
-      .where("pluginId", "==", plugin.id)
-      .orderBy("pinnedAt", "desc")
-      .limit(PLUGIN_ACTIVITY_LIMIT)
-      .select(),
+    firestore.collection(PLUGIN_VERSIONS).where("pluginId", "==", plugin.id).select("review.at"),
   );
+  const reviewed = versions.docs
+    .filter((row) => row.data().review?.at)
+    .sort((a, b) => b.data().review.at.localeCompare(a.data().review.at))
+    .slice(0, PLUGIN_ACTIVITY_LIMIT);
   const targets = [
     `${PLUGINS}/${plugin.id}`,
-    ...versions.docs.map((row) => row.ref.path),
+    ...reviewed.map((row) => row.ref.path),
     ...connections.map((row) => connectionRef(firestore, plugin.id, row.datasetKey).path),
   ];
   const shown = (docs) =>
@@ -552,7 +552,7 @@ async function readPluginActivity({ firestore, transaction, status }) {
     .slice(0, PLUGIN_ACTIVITY_LIMIT);
   return Promise.all(
     rows.map(async ({ id, action, at, versionPath, verdict }) => {
-      const number = versionPath && (await transaction.get(firestore.doc(versionPath))).data()?.manifest.version;
+      const number = versionPath && (await transaction.get(firestore.doc(versionPath))).data()?.manifest?.version;
       return { id, label: PLUGIN_ACTIVITY[action](number ? `version ${number}` : "another version", verdict), at };
     }),
   );

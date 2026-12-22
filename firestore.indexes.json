@@ -9,14 +9,6 @@
       ]
     },
     {
-      "collectionGroup": "cmsPluginVersions",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "pluginId", "order": "ASCENDING" },
-        { "fieldPath": "pinnedAt", "order": "DESCENDING" }
-      ]
-    },
-    {
       "collectionGroup": "cmsPublishQueue",
       "queryScope": "COLLECTION",
       "fields": [
