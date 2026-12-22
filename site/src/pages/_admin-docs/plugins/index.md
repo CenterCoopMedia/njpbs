@@ -166,11 +166,11 @@ post in the editor. Select **Add**, **Data figure**, then **Choose dataset**.
 
 Check the **Version** choice before you publish:
 
-- **Use the latest approved release** keeps the figure current. **Place on a page**
-  selects this for you.
+- **Use the latest approved release** keeps the figure current. Boardwalk
+  selects this for a new figure.
 - **Keep this reporting release** keeps the same reporting period after later
   releases. A correction to that release still changes the figure. Use it when a
-  story reports on one period. **Choose dataset** selects this for you.
+  story reports on one period. A figure keeps this choice when you change its dataset.
 
 ## What happens after an update
 
