@@ -3,7 +3,7 @@ import { Content } from "../../../../docs/public-api.md";
 import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro";
 
 const title = "NJ PBS public read API";
-const description = "Read NJ PBS stories, programs and feeds as JSON or RSS.";
+const description = "Read NJ PBS stories, programs and feeds as JSON or RSS, and download datasets as CSV or JSON.";
 ---
 
 <PublicSiteLayout {title} {description} canonicalPath="/api/" preview={false} noindex={false}>
@@ -25,8 +25,8 @@ const description = "Read NJ PBS stories, programs and feeds as JSON or RSS.";
   /* Fixed layout keeps each column's width while the rows stream in on a slow
      connection. Auto layout widened the first column when a longer row arrived,
      and the rows already painted moved (#1667). The shares are the widths auto
-     layout gave the three tables of docs/public-api.md, in order, at 1280 and
-     1440 px, padding included. */
+     layout gave the first three tables of docs/public-api.md, in order, at 1280
+     and 1440 px, padding included. The last table lists statuses, as the third does. */
   .api-reference :global(table) {
     inline-size: 100%;
     border-collapse: collapse;
@@ -48,7 +48,8 @@ const description = "Read NJ PBS stories, programs and feeds as JSON or RSS.";
       inline-size: 15.5%;
     }
 
-    .api-reference :global(table:nth-of-type(3) th:first-child) {
+    .api-reference :global(table:nth-of-type(3) th:first-child),
+    .api-reference :global(table:nth-of-type(5) th:first-child) {
       inline-size: 19.08%;
     }
   }

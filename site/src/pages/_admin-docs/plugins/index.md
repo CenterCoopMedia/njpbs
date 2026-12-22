@@ -217,5 +217,11 @@ An admin can also select **Remove plugin**. Its published numbers stay on the si
 
 ## Share the data
 
-No dataset has an open public download yet. A download needs an approved release
-that allows export and has a public license.
+Readers, reporters and partners can download some datasets as a spreadsheet file
+(CSV) or a JSON file. Send them to
+[Download a dataset](https://njpbs.org/api/#download-a-dataset), which explains
+the addresses, the dates and how to cite the data.
+
+A dataset has a download only when its approved release has **Export rights** set to
+**allowed** and a **Public download license**. Set both in **Edit dataset**. For a
+dataset that a plugin updates, ask the plugin's owner to set them in the feed.
