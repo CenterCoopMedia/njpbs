@@ -77,6 +77,10 @@ export function DatasetLibraryDialog({
   const [releaseCursor, setReleaseCursor] = useState<string | null>(null);
   // "waiting" holds the rows until the list arrives. "viewing" replaces them with the draft's notice.
   const [discardedDrafts, setDiscardedDrafts] = useState<DiscardedDatasetDraft[] | "waiting" | "viewing" | null>(null);
+  const [discardedBefore, setDiscardedBefore] = useState<number | null>(null);
+  const discardedNotice = useRef<HTMLDivElement>(null);
+  const discardedTrigger = useRef<HTMLButtonElement>(null);
+  const returnToDiscarded = useRef(false);
   const discardReturnFocus = useRef<{ element: HTMLElement; fallback: "close" | "back" | null } | null>(null);
   const createdRecordAddress = useRef<string | null>(null);
   const savedRecordAddress = useRef<string | null>(null);
@@ -112,8 +116,19 @@ export function DatasetLibraryDialog({
     !dirty &&
     (discardArchives ? record.canDiscard : record.canEdit && ["draft", "review"].includes(record.state)),
   );
+  // Each step replaces the button that had focus, so focus moves to what took its place.
+  useEffect(() => {
+    if (viewingDiscarded) discardedNotice.current?.focus();
+    else if (returnToDiscarded.current && !busy) {
+      returnToDiscarded.current = false;
+      discardedTrigger.current?.focus();
+    }
+  }, [viewingDiscarded, busy]);
   const canChange =
-    canEdit && (!record || record.state !== "approved" || draftStarted) && (!selectedId || Boolean(record));
+    canEdit &&
+    !viewingDiscarded &&
+    (!record || record.state !== "approved" || draftStarted) &&
+    (!selectedId || Boolean(record));
   useEffect(() => {
     if (editing || busy || !returnToRecord.current) return;
     library.current?.querySelector<HTMLElement>(`[data-dataset-open="${CSS.escape(returnToRecord.current)}"]`)?.focus();
@@ -338,7 +353,9 @@ export function DatasetLibraryDialog({
     setReleaseCursor(null);
     setDiscardedDrafts("waiting");
     const listed = await run(async () => {
-      setDiscardedDrafts((await api.discardedDrafts(record.id)).drafts);
+      const result = await api.discardedDrafts(record.id);
+      setDiscardedDrafts(result.drafts);
+      setDiscardedBefore(result.nextBefore);
     }, "discardedDrafts");
     if (!listed) setDiscardedDrafts(null);
   }
@@ -347,9 +364,18 @@ export function DatasetLibraryDialog({
     if (!record) return;
     setDiscardedDrafts("viewing");
     const shown = await run(async () => {
-      setRelease((await api.discardedDraft(record.id, draftVersion)).release);
+      const draft = await api.discardedDraft(record.id, draftVersion);
+      setTitle(draft.title);
+      setRelease(draft.release);
     }, "discardedDrafts");
-    if (!shown) setDiscardedDrafts(null);
+    if (!shown) leaveDiscardedDraft();
+  }
+  function leaveDiscardedDraft() {
+    if (!record) return;
+    setTitle(record.title);
+    setRelease(record.workingRelease);
+    setDiscardedDrafts(null);
+    returnToDiscarded.current = true;
   }
   async function transition(action: "discard" | "restore" | "review" | "approve" | "archive") {
     if (!record || dirty) return;
@@ -391,6 +417,11 @@ export function DatasetLibraryDialog({
       );
     }, action);
   }
+  const discardedDraftsButton = record?.discardedDraftCount ? (
+    <Button ref={discardedTrigger} disabled={busy} onClick={() => void listDiscardedDrafts()}>
+      Discarded drafts
+    </Button>
+  ) : null;
   return (
     <ControlSizingProvider size="standard">
       <ComponentEditorDialog
@@ -740,32 +771,27 @@ export function DatasetLibraryDialog({
                 >
                   Correct a reporting release
                 </Button>
-                {record.discardedDraftCount ? (
-                  <Button disabled={busy} onClick={() => void listDiscardedDrafts()}>
-                    Discarded drafts
-                  </Button>
-                ) : null}
+                {discardedDraftsButton}
               </div>
             ) : null}
+            {record && record.state !== "approved" && !dirty && !viewingDiscarded && discardedDraftsButton ? (
+              <div className="button-row dataset-release-actions">{discardedDraftsButton}</div>
+            ) : null}
             {viewingDiscarded ? (
-              <InlineMessage tone="info">
-                <p>The fields below show a discarded draft. You can read it, but not change it.</p>
-                <div className="button-row">
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      setRelease(record!.workingRelease);
-                      setDiscardedDrafts(null);
-                    }}
-                  >
-                    Back to the approved release
-                  </Button>
-                </div>
-              </InlineMessage>
-            ) : discardedDrafts ? (
+              <div ref={discardedNotice} tabIndex={-1} className="dataset-discarded-notice">
+                <InlineMessage tone="info">
+                  <p>The fields below show a discarded draft. You can read it, but not change it.</p>
+                  <div className="button-row">
+                    <Button disabled={busy} onClick={leaveDiscardedDraft}>
+                      Back to the current version
+                    </Button>
+                  </div>
+                </InlineMessage>
+              </div>
+            ) : discardedDrafts && !dirty ? (
               <ul className="dataset-library-list" aria-label="Discarded drafts">
                 {discardedDrafts === "waiting"
-                  ? Array.from({ length: Math.min(record?.discardedDraftCount ?? 0, 50) }, (_, index) => (
+                  ? Array.from({ length: Math.min(record?.discardedDraftCount ?? 0, 20) }, (_, index) => (
                       <li key={index} aria-hidden="true">
                         <span className="dataset-discarded-draft">
                           <SkeletonText width="8rem" />
@@ -791,6 +817,20 @@ export function DatasetLibraryDialog({
                       </li>
                     ))}
               </ul>
+            ) : null}
+            {Array.isArray(discardedDrafts) && discardedBefore && !dirty ? (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await api.discardedDrafts(record!.id, discardedBefore);
+                    setDiscardedDrafts([...discardedDrafts, ...result.drafts]);
+                    setDiscardedBefore(result.nextBefore);
+                  }, "discardedDrafts")
+                }
+              >
+                Load more discarded drafts
+              </Button>
             ) : null}
             {releases.length ? (
               <ul className="dataset-library-list">

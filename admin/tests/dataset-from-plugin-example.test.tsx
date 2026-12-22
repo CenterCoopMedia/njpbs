@@ -69,13 +69,13 @@ it("discards a draft after a confirmation and returns to the approved release", 
   expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
 });
 
-it("shows a discarded draft to read only, then the approved release again", async () => {
+it.each(["approved", "draft"])("shows a discarded draft to read only while the dataset is %s, then the current version again", async (state) => {
   const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
-    approvedReleaseId: "release-1", discardedDraftCount: 1, version: 6, state: "approved", archived: false, canEdit: true, canApprove: false };
+    approvedReleaseId: "release-1", discardedDraftCount: 1, version: 6, state, archived: false, canEdit: true, canApprove: false };
   mocks.post.mockImplementation(async (_name, _token, body) => body.action === "discardedDrafts"
-    ? { drafts: [{ version: 5, label: "Residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00.000Z", discardedByName: "Sam Editor" }] }
+    ? { drafts: [{ version: 5, label: "Residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00.000Z", discardedByName: "Sam Editor" }], nextBefore: null }
     : body.action === "discardedDraft"
-      ? { release: { ...templateFeed.data, label: "Started by mistake" } }
+      ? { title: "Old title", release: { ...templateFeed.data, label: "Started by mistake" } }
       : { dataset, useCount: 0, affectedUseCount: 0, uses: [] });
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
     initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
@@ -84,11 +84,15 @@ it("shows a discarded draft to read only, then the approved release again", asyn
   expect(screen.getByText("November 2026")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "View this draft" }));
   expect(await screen.findByDisplayValue("Started by mistake")).toBeDisabled();
+  expect(screen.getByLabelText("Dataset title")).toHaveValue("Old title");
+  const back = await screen.findByRole("button", { name: "Back to the current version" });
+  expect(document.activeElement).toContainElement(back);
   expect(mocks.post.mock.calls.find(([, , body]) => body.action === "discardedDraft")![2]).toEqual({ action: "discardedDraft", id: "rates", draftVersion: 5 });
   expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "Back to the approved release" }));
+  fireEvent.click(back);
   expect(screen.queryByDisplayValue("Started by mistake")).toBeNull();
-  expect(screen.getByRole("button", { name: "Start next reporting release" })).toBeEnabled();
+  expect(screen.getByLabelText("Dataset title")).toHaveValue("Electricity rates");
+  expect(screen.getByRole("button", { name: "Discarded drafts" })).toHaveFocus();
   expect(actions()).toEqual(["get", "discardedDrafts", "discardedDraft"]);
 });
 

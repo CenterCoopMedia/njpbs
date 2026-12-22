@@ -43,8 +43,8 @@ export interface DatasetApi {
     nextCursor?: string | null;
   }>;
   release(id: string, releaseId: string): Promise<{ release: DatasetRelease }>;
-  discardedDrafts(id: string): Promise<{ drafts: DiscardedDatasetDraft[] }>;
-  discardedDraft(id: string, draftVersion: number): Promise<{ release: DatasetRelease }>;
+  discardedDrafts(id: string, before?: number): Promise<{ drafts: DiscardedDatasetDraft[]; nextBefore: number | null }>;
+  discardedDraft(id: string, draftVersion: number): Promise<{ title: string; release: DatasetRelease }>;
   owners(cursor?: string): Promise<{ owners: { uid: string; name: string }[]; nextCursor: string | null }>;
   assign(input: {
     id: string;
@@ -87,7 +87,7 @@ export function datasetApi(getToken: () => Promise<string>): DatasetApi {
     get: (id) => request({ action: "get", id }),
     releases: (id, cursor) => request({ action: "releases", id, ...(cursor ? { cursor } : {}) }),
     release: (id, releaseId) => request({ action: "release", id, releaseId }),
-    discardedDrafts: (id) => request({ action: "discardedDrafts", id }),
+    discardedDrafts: (id, before) => request({ action: "discardedDrafts", id, ...(before ? { before } : {}) }),
     discardedDraft: (id, draftVersion) => request({ action: "discardedDraft", id, draftVersion }),
     owners: (cursor) => request({ action: "owners", ...(cursor ? { cursor } : {}) }),
     assign: (input) => request({ action: "assign", ...input }, true),

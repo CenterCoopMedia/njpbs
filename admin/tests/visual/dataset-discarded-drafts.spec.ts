@@ -20,8 +20,8 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
         discardedDrafts: { drafts: [
           { version: 5, label: "Average residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00Z", discardedByName: "Sample Editor" },
           { version: 3, label: "Average residential rate", period: "October 2026", discardedAt: "2026-12-02T15:00:00Z", discardedByName: "Sample Editor" },
-        ] },
-        discardedDraft: { release: { ...release("Public domain"), label: "November rates, started by mistake" } },
+        ], nextBefore: null },
+        discardedDraft: { title: "New Jersey electricity", release: { ...release("Public domain"), label: "November rates, started by mistake" } },
       };
       return route.fulfill({ json: { success: true, ...(answers[action] ?? { nextCursor: null, datasets: [dataset] }) } });
     });

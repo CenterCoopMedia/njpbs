@@ -115,7 +115,7 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     const history = await call({ action: "discardedDrafts", id: record.id }, contributor);
     expect(history.body.drafts).toEqual([{ version: record.version, label: "Started by mistake", period: datasetRelease().period.label, discardedAt: expect.any(String), discardedByName: expect.any(String) }]);
     const kept = await call({ action: "discardedDraft", id: record.id, draftVersion: record.version }, contributor);
-    expect(kept.body).toMatchObject({ release: record.workingRelease });
+    expect(kept.body).toMatchObject({ title: record.title, release: record.workingRelease });
     expect((await call({ action: "discardedDraft", id: record.id, draftVersion: 999 }, contributor)).status).toBe(404);
     expect((await call({ action: "discardedDraft", id: record.id, draftVersion: "1" }, contributor)).status).toBe(400);
     expect((await call({ action: "discardedDrafts", id: record.id }, staff)).status).toBe(403);
@@ -124,6 +124,14 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     next = (await transition(next, "discard", contributor)).body.dataset;
     expect(next.discardedDraftCount).toBe(2);
     expect((await call({ action: "discardedDrafts", id: record.id }, contributor)).body.drafts.map(draft => draft.label)).toEqual(["Second mistake", "Started by mistake"]);
+    // Older drafts are on the next page.
+    const drafts = db.collection(`cmsDatasets/${record.id}/discardedDrafts`), stored = (await drafts.doc(String(record.version)).get()).data();
+    await Promise.all(Array.from({ length: 20 }, (_, index) => drafts.doc(String(100 + index)).set({ ...stored, version: 100 + index })));
+    const first = (await call({ action: "discardedDrafts", id: record.id }, contributor)).body;
+    expect(first.drafts.map(draft => draft.version)).toEqual(Array.from({ length: 20 }, (_, index) => 119 - index));
+    const older = (await call({ action: "discardedDrafts", id: record.id, before: first.nextBefore }, contributor)).body;
+    expect(older).toMatchObject({ drafts: [{ label: "Second mistake" }, { label: "Started by mistake" }], nextBefore: null });
+    expect((await call({ action: "discardedDrafts", id: record.id, before: "x" }, contributor)).status).toBe(400);
   });
   it("lets only the creator discard a dataset that was never approved, and an approver bring it back", async () => {
     let record = await save(datasetRelease(), contributor);

@@ -22,8 +22,7 @@ const {
 } = require("./lib/datasets");
 
 const MUTATION_ACTIONS = Object.freeze(["assign", "save", "discard", "restore", "review", "approve", "archive"]);
-// The editor lists the most recent discarded drafts. Older ones stay stored.
-const DISCARDED_DRAFTS_SHOWN = 50;
+const DISCARDED_DRAFTS_PAGE = 20;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (message, status = 400) => {
   throw new DatasetError(message, status);
@@ -73,7 +72,7 @@ function parseRequest(body) {
     get: ["action", "id"],
     releases: ["action", "id", "cursor"],
     release: ["action", "id", "releaseId"],
-    discardedDrafts: ["action", "id"],
+    discardedDrafts: ["action", "id", "before"],
     discardedDraft: ["action", "id", "draftVersion"],
     figure: ["action", "id", "version"],
     refresh: ["action", "id"],
@@ -100,6 +99,12 @@ function parseRequest(body) {
   if (body.action === "releases" && body.cursor !== undefined && !validDatasetId(body.cursor))
     fail("Choose a valid reporting-release page.");
   if (body.action === "release" && !validDatasetId(body.releaseId)) fail("Choose a valid reporting release.");
+  if (
+    body.action === "discardedDrafts" &&
+    body.before !== undefined &&
+    (!Number.isSafeInteger(body.before) || body.before < 1)
+  )
+    fail("Choose a valid page of discarded drafts.");
   if (body.action === "discardedDraft" && (!Number.isSafeInteger(body.draftVersion) || body.draftVersion < 1))
     fail("Choose a valid discarded draft.");
   if (
@@ -419,26 +424,25 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
             return { release: revision.release };
           }
           if (request.action === "discardedDrafts") {
-            const drafts = await transaction.get(
-              ref
-                .collection("discardedDrafts")
-                .orderBy("version", "desc")
-                .select("version", "release.label", "release.period.label", "discardedAt", "discardedByName")
-                .limit(DISCARDED_DRAFTS_SHOWN),
-            );
-            return {
-              drafts: drafts.docs.map((row) => {
-                const { version, release, discardedAt, discardedByName } = row.data();
-                return { version, label: release.label, period: release.period.label, discardedAt, discardedByName };
-              }),
-            };
+            let query = ref
+              .collection("discardedDrafts")
+              .orderBy("version", "desc")
+              .select("version", "release.label", "release.period.label", "discardedAt", "discardedByName")
+              .limit(DISCARDED_DRAFTS_PAGE + 1);
+            if (request.before) query = query.startAfter(request.before);
+            const rows = await transaction.get(query);
+            const drafts = rows.docs.slice(0, DISCARDED_DRAFTS_PAGE).map((row) => {
+              const { version, release, discardedAt, discardedByName } = row.data();
+              return { version, label: release.label, period: release.period.label, discardedAt, discardedByName };
+            });
+            return { drafts, nextBefore: rows.size > DISCARDED_DRAFTS_PAGE ? drafts.at(-1).version : null };
           }
           if (request.action === "discardedDraft") {
             const draft = (
               await transaction.get(ref.collection("discardedDrafts").doc(String(request.draftVersion)))
             ).data();
             if (!draft) fail("This discarded draft is unavailable.", 404);
-            return { release: draft.release };
+            return { title: draft.title, release: draft.release };
           }
           if (request.action === "releases") {
             let query = ref.collection("releases").orderBy("__name__").limit(101);
