@@ -71,7 +71,7 @@ Three videos show the Media library as it is now: "Find, upload, and organize sh
 <li>A callout says &quot;Close the video&quot;. The pointer clicks it.</li>
 <li>A callout says &quot;Select Upload&quot;. The pointer clicks it.</li>
 <li>A callout says &quot;Pick the collection&quot;. The pointer opens the list and chooses &quot;Budget week&quot;.</li>
-<li>A callout says &quot;Choose your files&quot;. Select the upload control and choose the local practice file &quot;housing-forum.mp4&quot; in the file picker. The operating-system picker is omitted from the video. The result callout says &quot;Shows where the file will go&quot;.</li>
+<li>A callout says &quot;Choose your files&quot;. Select the upload control and choose the local practice file &quot;housing-forum.mp4&quot; in the file picker. The operating-system picker is omitted from the video. The result callout says &quot;This is where the file will go&quot; and &quot;Check its details, then select Start upload.&quot;</li>
 </ul>
 <p><strong>Tip: A new upload needs rights review</strong></p>
 <p>Rights review says Needs review until someone records the rights. Nothing here publishes a video.</p>
@@ -158,7 +158,7 @@ Written steps: [Videos](/guide/shared-video-library#open-videos).
 <p>When search finds nothing, add the file with its rights and details ready.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Choose files, or drop them here&quot; and &quot;Then add a title, credit, license and tags.&quot;</li>
+<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Choose files, or drop them here&quot; and &quot;Add a title, credit, license and tags, then select Start upload.&quot;</li>
 </ul>
 <p><strong>Tip: Search before you upload</strong></p>
 <p>A second copy reuses the file already here, and the details you entered are not saved.</p>
@@ -255,7 +255,8 @@ Written steps: [Metadata and media](/guide/metadata-and-media#open-the-media-lib
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
 <li>A callout says &quot;Select Done&quot;. The pointer clicks it.</li>
-<li>A callout says &quot;Copy a link to send&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Open Copy link&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Select Copy&quot;. The pointer clicks it. The result callout says &quot;The link is ready to paste&quot;.</li>
 <li>A callout says &quot;Pin it&quot;. The pointer clicks it. The result callout says &quot;Pinned for you only&quot;.</li>
 </ul>
 <p><strong>Tip: A link does not share a collection</strong></p>

@@ -194,7 +194,7 @@ Changing media metadata does not publish a review or staff comment.
 <p>When search finds nothing, add the file with its rights and details ready.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Choose files, or drop them here&quot; and &quot;Then add a title, credit, license and tags.&quot;</li>
+<li>A callout says &quot;Select Upload&quot;. The pointer clicks it. The result callout says &quot;Choose files, or drop them here&quot; and &quot;Add a title, credit, license and tags, then select Start upload.&quot;</li>
 </ul>
 <p><strong>Tip: Search before you upload</strong></p>
 <p>A second copy reuses the file already here, and the details you entered are not saved.</p>
