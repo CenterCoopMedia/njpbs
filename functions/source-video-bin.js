@@ -179,7 +179,14 @@ function workingVideoSelections(block) {
   return block.data.steps.flatMap((step) => (step?.video && typeof step.video === "object" ? [step.video] : []));
 }
 
-function contentUsage(snapshot, actor, source, assetId) {
+/** The public URL of the video's current web copy, or null when there is no such copy to compare. */
+function currentPublicUrl(asset, publicRecord) {
+  const web = asset?.rendition?.state === "ready" ? asset.rendition.web : null;
+  if (!web || !publicRecord || publicRecord.revoked === true) return { known: false };
+  return { known: true, url: publicRecord.webVersionId === web.objectVersionId ? publicRecord.media?.url : null };
+}
+
+function contentUsage(snapshot, actor, source, assetId, current) {
   const stored = snapshot.data();
   if (stored.deleted === true) return [];
   const collection = snapshot.ref.parent.id;
@@ -193,11 +200,21 @@ function contentUsage(snapshot, actor, source, assetId) {
   ]
     .flatMap(workingVideoSelections)
     .some((data) => data?.sourceId === source.id && data.assetId === assetId);
-  const published = publicCopies(stored).some((copy) => copy.assetId === assetId);
+  const copies = publicCopies(stored).filter((copy) => copy.assetId === assetId);
+  const published = copies.length > 0;
   if (!working && !published) return [];
   const title =
     typeof stored.title === "string" && stored.title.trim() ? stored.title.trim().slice(0, 200) : documentId;
-  return [{ collection, documentId, title, working, published }];
+  // Drafts name only the video, so they always show its current copy. A published record holds the
+  // exact copy that readers get.
+  const webCopy = !published
+    ? {}
+    : !current.known
+      ? { webCopy: "unrecorded" }
+      : copies.some((copy) => copy.url.endsWith(".mp4") && copy.url !== current.url)
+        ? { webCopy: "earlier" }
+        : { webCopy: "current" };
+  return [{ collection, documentId, title, working, published, ...webCopy }];
 }
 
 /** An active video in this source, so the delete dialog can name its posts before a delete. */
@@ -216,7 +233,10 @@ async function readVideoUsage({ actor, firestore, request, source }) {
   }
   const assetRef = firestore.collection("mediaSourceAssets").doc(request.assetId);
   return runReadOnlyTransaction(firestore, async (transaction) => {
-    const asset = await transaction.get(assetRef);
+    const [asset, publicRecord] = await Promise.all([
+      transaction.get(assetRef),
+      transaction.get(firestore.collection("cmsPublicVideos").doc(request.assetId)),
+    ]);
     if (!binnedAsset(asset, source) && !activeAsset(asset, source)) {
       throw problem(404, "This video is no longer in the recycle bin.");
     }
@@ -245,6 +265,10 @@ async function readVideoUsage({ actor, firestore, request, source }) {
         "published.metadata.liveBlog",
         "published.previousVideoCopies",
       );
+    const current = currentPublicUrl(
+      parseSourceMediaAsset(asset.id, { ...asset.data(), lifecycle: "active" }),
+      publicRecord.data(),
+    );
     const { docs } = await transaction.get(query.limit(USAGE_BATCH_SIZE + 1));
     const page = docs.slice(0, USAGE_BATCH_SIZE);
     const followingCollection = USAGE_COLLECTIONS[USAGE_COLLECTIONS.indexOf(request.collection) + 1];
@@ -252,7 +276,7 @@ async function readVideoUsage({ actor, firestore, request, source }) {
     const moreInCollection = docs.length > USAGE_BATCH_SIZE;
     const incomplete = moreInCollection && nextOffset >= USAGE_SCAN_LIMIT;
     return {
-      items: page.flatMap((snapshot) => contentUsage(snapshot, actor, source, request.assetId)),
+      items: page.flatMap((snapshot) => contentUsage(snapshot, actor, source, request.assetId, current)),
       // A continuation never discloses an unauthorized content document ID.
       nextCursor:
         moreInCollection && !incomplete

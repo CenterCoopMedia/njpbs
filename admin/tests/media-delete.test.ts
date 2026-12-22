@@ -1,8 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readVideoUsage, VIDEO_USAGE_PAGES } from "../src/lib/media-delete";
+import { cmsListMediaUsage } from "../src/lib/functions";
+import type { MediaUsagePage } from "../src/lib/functions-media-types";
+import { readMediaUsage, readVideoUsage, VIDEO_USAGE_PAGES } from "../src/lib/media-delete";
 import { listBinnedVideoUsage } from "../src/lib/source-media";
 
 vi.mock("../src/lib/source-media", () => ({ listBinnedVideoUsage: vi.fn() }));
+vi.mock("../src/lib/functions", async (original) => ({
+  ...(await original<typeof import("../src/lib/functions")>()),
+  cmsListMediaUsage: vi.fn(),
+}));
+
+describe("readMediaUsage", () => {
+  it("keeps the earlier file of a draft whose published copy is listed first", async () => {
+    const item = (documentId: string) => ({ collection: "cmsPosts" as const, documentId, title: documentId });
+    const page = (items: MediaUsagePage["items"]) => ({ items, page: 1, pageCount: 1 });
+    vi.mocked(cmsListMediaUsage).mockImplementation(async (_token, _asset, state) =>
+      state === "published"
+        ? page([{ ...item("both"), fileVersion: "unrecorded" }])
+        : page([
+            { ...item("both"), fileVersion: "earlier", savedFileName: "first.jpg" },
+            { ...item("draft"), fileVersion: "current" },
+          ]),
+    );
+    expect(await readMediaUsage("token", "photo", new AbortController().signal)).toEqual({
+      posts: [{ title: "both", published: true, earlierFile: "first.jpg" }, { title: "draft", published: false }],
+      more: false,
+    });
+  });
+});
 
 const use = (documentId: string, published = false) => ({
   collection: "cmsPosts" as const,
@@ -34,6 +59,18 @@ describe("readVideoUsage", () => {
       posts: [{ title: "page", published: true }],
       more: true,
     });
+  });
+
+  it("marks a post whose readers still get an earlier web copy", async () => {
+    vi.mocked(listBinnedVideoUsage).mockResolvedValueOnce({
+      items: [{ ...use("old", true), webCopy: "earlier" }, { ...use("new", true), webCopy: "current" }],
+      nextCursor: null,
+      incomplete: false,
+    });
+    expect((await readVideoUsage("token", "video-library", "video-1", new AbortController().signal)).posts).toEqual([
+      { title: "old", published: true, earlierWebCopy: true },
+      { title: "new", published: true },
+    ]);
   });
 
   it("names an untitled post and keeps one row per document, published when any copy is", async () => {

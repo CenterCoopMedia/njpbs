@@ -618,6 +618,7 @@ function replacementRecord(stored, claim, nowIso) {
     version: stored.version + 1,
     updatedAt: nowIso,
     updatedBy: claim.recordSeed.actor.uid,
+    fileReplacedAt: nowIso,
   };
   // The library focal point marks a spot in the old picture, so a new file starts from center
   // (#1490). Posts keep the crops they copied.

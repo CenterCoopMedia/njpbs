@@ -290,6 +290,13 @@ describe("choosing an image", () => {
     expect(await screen.findByText("Selected: Second")).toBeTruthy();
   });
 
+  it("names the file behind the choice and when it replaced an earlier one", async () => {
+    stubVideoPages([]);
+    const replaced = { ...(image("two", "Second") as object), originalName: "second-v2.jpg", fileReplacedAt: "2026-12-20T17:00:00.000Z" };
+    render(imageChooser(loader([replaced]), vi.fn(), "two"));
+    expect(await screen.findByText("· second-v2.jpg · file replaced Dec 20, 2026")).toBeTruthy();
+  });
+
   it("uploads through the shared upload dialog and selects the first upload in a fresh list", async () => {
     stubVideoPages([]);
     const fresh = image("fresh", "Fresh upload");

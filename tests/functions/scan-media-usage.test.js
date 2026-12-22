@@ -530,6 +530,35 @@ describe("scanMediaUsage owner repair", () => {
     expect(await documents("admin_logs")).toHaveLength(1);
   });
 
+  it("keeps recorded file versions and never records the current file as the one last saved", async () => {
+    await Promise.all([
+      db.collection("cmsPages").doc("home").set(page()),
+      seedAsset("working-image"),
+      seedAsset("hidden-image"),
+      seedAsset("published-image"),
+    ]);
+    // The library holds a newer file than the one recorded at the last save.
+    await Promise.all(["working-image", "hidden-image"].map((id) =>
+      db.collection("media_assets").doc(id).update({
+        source: "upload", kind: "image", originalName: `${id}.png`, contentHash: "b".repeat(64),
+      })));
+    const working = db.collection("cmsPages/home/mediaUsage").doc("working");
+    const saved = { "working-image": { original: "a".repeat(64), originalName: "first.png" } };
+    const { firestore } = instrumentedFirestore();
+    const input = {
+      firestore, collection: "cmsPages", documentId: "home", actorUid: "operator-1", adminLogEntryFn: testAuditEntry,
+    };
+    await working.set({
+      state: "working", sourceVersion: 7, assetIds: ["working-image"], occurrenceCount: 1, assetVersions: saved,
+    });
+    expect(await repairMediaUsageOwner(input)).toMatchObject({ status: "repaired" });
+    expect((await working.get()).data()).toMatchObject({
+      sourceVersion: 8, assetIds: ["hidden-image", "working-image"], assetVersions: saved,
+    });
+    expect((await working.get()).data().assetVersions).toEqual(saved);
+    expect(await repairMediaUsageOwner(input)).toMatchObject({ status: "unchanged" });
+  });
+
   it("rolls back both usage states when the atomic audit receipt cannot be built", async () => {
     await Promise.all([
       db.collection("cmsPages").doc("home").set(page()),

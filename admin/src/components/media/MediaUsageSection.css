@@ -1,0 +1,38 @@
+.media-usage-list {
+  block-size: 9lh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
+
+.media-usage-list:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: var(--cms-focus-ring-offset);
+}
+
+.media-usage-list p,
+.media-usage-list ul {
+  margin: 0;
+  padding: 0;
+}
+
+.media-usage-list ul {
+  display: grid;
+  gap: var(--cms-space-3);
+  list-style: none;
+}
+
+.media-usage-list li {
+  display: grid;
+  gap: var(--cms-space-1);
+  overflow-wrap: anywhere;
+}
+
+.media-usage-list li > span {
+  color: var(--cms-ink);
+}
+
+.media-usage-list small {
+  font-size: inherit;
+}

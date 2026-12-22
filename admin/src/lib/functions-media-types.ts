@@ -81,6 +81,8 @@ export interface MediaAssetSummary {
   updatedAt: string | null;
   updatedBy: string | null;
   match?: MediaSearchMatch;
+  /** When a replacement last put a new file behind this id. Absent when none is recorded. */
+  fileReplacedAt?: string;
 }
 
 export interface ListMediaRequest extends MediaMetadataBounds {
@@ -113,6 +115,10 @@ export interface MediaUsageItem {
     "cmsPages" | "cmsPosts" | "cmsSettings" | "cmsPostTemplates" | "cmsAuthorProfiles" | "cmsAuthorProfilesPublic";
   documentId: string;
   title: string;
+  /** Compares the file at the content's last save with the library's file now. */
+  fileVersion?: "current" | "earlier" | "unrecorded";
+  /** The filename at the last save, present only with an earlier version. */
+  savedFileName?: string;
 }
 
 export interface MediaUsagePage {

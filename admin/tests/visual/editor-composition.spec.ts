@@ -239,7 +239,7 @@ test("header crop, lead image and byline retain independent canonical owners", a
   const picker = page.getByRole("dialog", { name: "Choose lead media", exact: true });
   // A card click selects; the footer button confirms the choice.
   await picker.locator(".media-chooser-grid").getByRole("button", { name: /^Story image, image,/ }).click();
-  await expect(picker.locator(".media-chooser-selected")).toHaveText("Selected: Story image");
+  await expect(picker.locator(".media-chooser-selected")).toHaveText("Selected: Story image · study-photo.webp");
   await picker.getByRole("button", { name: "Use as lead media", exact: true }).click();
   await expect(picker).toHaveCount(0);
   await page.locator('[data-image-role="heroBackgroundImage"] summary').click();

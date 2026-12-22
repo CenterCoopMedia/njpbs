@@ -1,6 +1,11 @@
 // Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import mediaUsage from "../../functions/lib/media-usage.js";
+import mediaContract from "../../functions/lib/media-contract.js";
+import mediaLibrary from "../../functions/lib/media-library.js";
+
+const { mediaProjection } = mediaContract;
+const { mediaApprovalVersions } = mediaLibrary;
 
 const {
   MAX_MEDIA_OCCURRENCES,
@@ -389,6 +394,42 @@ describe("CMS media usage", () => {
         occurrenceCount: 1,
       },
     });
+  });
+
+  it("records each asset's file version once, whatever the number of uses, and none for a built-in file", async () => {
+    const stored = (id, overrides = {}) => ({
+      id, lifecycle: "active", source: "upload", kind: "image", originalName: `${id}.png`,
+      url: `https://media.njpbs.org/cms-media/news/${id}/hash.png`, altText: null,
+      mimeType: "image/png", width: 1600, height: 900, contentHash: "a".repeat(64), ...overrides,
+    });
+    const assets = { photo: stored("photo"), seed: stored("seed", { source: "site_seed" }) };
+    const prepare = (records) => prepareMediaUsageWrite({
+      firestore: { collection: (collection) => ({ doc: (id) => ({ path: `${collection}/${id}` }) }) },
+      transaction: {
+        get: async ({ path }) => {
+          const [collection, id] = path.split("/");
+          if (collection === "media_assets") return { exists: true, data: () => records[id] };
+          if (collection === "media_assets_public") return { exists: true, data: () => mediaProjection(records[id]) };
+          return { exists: false, data: () => undefined };
+        },
+      },
+      collection: "cmsPosts", documentId: "story", state: "working", sourceVersion: 1,
+      usage: collectWorkingMediaUsage({ collection: "cmsPosts", document: {
+        type: "post", blocks: [image("photo"), image("photo"), image("seed")],
+      } }),
+    });
+    const { document } = await prepare(assets);
+    expect(document).toEqual({
+      state: "working", sourceVersion: 1, assetIds: ["photo", "seed"], occurrenceCount: 3,
+      assetVersions: { photo: {
+        original: mediaApprovalVersions("photo", assets.photo).original, originalName: "photo.png",
+      } },
+    });
+    // A changed title keeps the version. A changed file does not.
+    const renamed = await prepare({ ...assets, photo: { ...assets.photo, name: "New title", version: 9 } });
+    expect(renamed.document.assetVersions).toEqual(document.assetVersions);
+    const replaced = await prepare({ ...assets, photo: { ...assets.photo, contentHash: "b".repeat(64) } });
+    expect(replaced.document.assetVersions.photo.original).not.toBe(document.assetVersions.photo.original);
   });
 
   it("prepares working and published states with one read per unioned asset triplet", async () => {

@@ -321,6 +321,7 @@ import { ControlPresentationProvider } from "../context/ControlPresentationConte
 import { SuccessNoticeProvider } from "../components/ui/SuccessNoticeRegion";
 import { ContentQuickActionsBoundary, type ContentQuickActionsApi } from "../context/ContentQuickActionsContext";
 import { CONTROL_PRESENTATIONS, type ControlPresentation } from "../lib/control-presentation";
+import type { MediaUsageSummary } from "../components/media/DeleteMediaDialog";
 import type { GallerySpecimen } from "../lib/visual-specimens";
 import { normalizeGeneratedIds } from "../lib/visual-id-normalization";
 import type { EditorField, RecordKind, SectionId } from "../../../packages/content-core/src/editor-admin";
@@ -2627,6 +2628,24 @@ function ContentLibraryGallery({ delayed = false, posts = false }: { delayed?: b
   );
 }
 
+/** Under the layout-shift check the list arrives late, as it does on a slow connection. */
+async function loadGalleryUsage(): Promise<MediaUsageSummary> {
+  const delay = Number(new URLSearchParams(window.location.search).get("delay"));
+  if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+  return {
+    posts: [
+      { title: "Shore towns brace for winter storms", published: true },
+      {
+        title: "Council weighs a new library branch",
+        published: false,
+        earlierFile: "newark-library-first-crop.jpg",
+      },
+      { title: "Local news", published: false },
+    ],
+    more: false,
+  };
+}
+
 function MediaLibraryGallery({
   initialEntry = "/media/images",
   loadMedia = loadEditorGalleryMedia,
@@ -2659,6 +2678,7 @@ function MediaLibraryGallery({
                 deleteMedia={deleteGalleryMedia}
                 loadMedia={loadMedia}
                 loadCorpus={galleryMediaCorpusLoader(loadMedia)}
+                loadDeleteUsage={loadGalleryUsage}
                 saveMetadata={saveGalleryMedia}
               />
               {overlay}

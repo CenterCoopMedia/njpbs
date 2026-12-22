@@ -194,6 +194,8 @@ export interface BinnedVideoUsagePage {
     title: string;
     working: boolean;
     published: boolean;
+    /** Compares the copy readers get with the video's current web copy. Present when published. */
+    webCopy?: "current" | "earlier" | "unrecorded";
   }[];
   nextCursor: string | null;
   incomplete: boolean;
