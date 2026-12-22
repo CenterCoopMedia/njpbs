@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "A replaced video gets its transcript even when the station's worker is away",
+  "body": "When you replace the file of a video that has a transcript, Boardwalk makes a new transcript with the same settings. The station's own worker does it first. If that worker is not available, the paid service makes the transcript, the same as for other videos.",
+  "requires": "video-replacement",
+  "prs": []
+}

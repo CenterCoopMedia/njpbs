@@ -42,7 +42,7 @@ const MEDIA_CACHE_PURGE_TOKEN = defineSecret("CMS_MEDIA_CACHE_PURGE_TOKEN");
 
 const { videoReplacementRuntimeConfig } = require("./lib/media-source-runtime");
 const REPLICA_REGION = "us-west-2";
-const LOCAL_TRANSCRIPTION_UNAVAILABLE = "replacement_local_transcription_unavailable";
+const TRANSCRIPTION_UNAVAILABLE = "replacement_transcription_unavailable";
 const CLEANUP_RETRY_CODES = new Set([
   "video_cleanup_configuration_missing",
   "video_cleanup_replication_pending",
@@ -211,7 +211,7 @@ async function preparePublicCopy({ firestore, asset, source, actorUid, config = 
 }
 
 async function queueReplacementTranscript({ firestore, source, record, config }) {
-  if (!config.enabled || !config.localEnabled) throw Error(LOCAL_TRANSCRIPTION_UNAVAILABLE);
+  if (!config.enabled) throw Error(TRANSCRIPTION_UNAVAILABLE);
   const user = (await firestore.collection("users").doc(record.actor.uid).get()).data();
   const principal = await require("./lib/principal").registeredPrincipalFromUserDoc(firestore, record.actor.uid, user);
   await require("./lib/media-sources").authorizeMediaSource({
@@ -227,12 +227,11 @@ async function queueReplacementTranscript({ firestore, source, record, config })
       sourceId: source.id,
       assetId: record.assetId,
       ...record.transcriptSettings,
-      // Nobody asked for this transcript, so it must never move to a paid provider.
-      provider: "local",
     }),
     actor: { ...record.actor, displayName: record.actor.name, principal },
-    localEnabled: true,
-    paidFallbackEnabled: false,
+    // The same path as a staff request: the station's own worker first, then the paid backup.
+    localEnabled: config.localEnabled,
+    paidFallbackEnabled: true,
   });
 }
 
@@ -332,7 +331,7 @@ async function processReplacement({
       await ref.update({ transcriptPending: false, transcriptError: null });
     } catch (error) {
       await ref.update({ transcriptError: "transcription_waiting" });
-      const known = Number.isInteger(error?.status) || error?.message === LOCAL_TRANSCRIPTION_UNAVAILABLE;
+      const known = Number.isInteger(error?.status) || error?.message === TRANSCRIPTION_UNAVAILABLE;
       log.warn("Replacement transcription waiting", {
         assetId: ref.id,
         reason: known ? error.message : "transcript_request_failed",
