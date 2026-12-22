@@ -1,6 +1,6 @@
 .newsroom-home {
   display: grid;
-  gap: min(var(--cms-workspace-section-gap), 28px);
+  gap: var(--group-gap);
 }
 
 .newsroom-work-heading {
@@ -137,7 +137,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(19rem, var(--cms-inspector-width));
   align-items: start;
-  gap: min(var(--cms-space-6), 24px);
+  gap: var(--group-gap);
 }
 
 .recent-work-panel,
@@ -377,7 +377,7 @@
 .newsroom-side-stack {
   display: grid;
   min-width: 0;
-  gap: min(var(--cms-space-6), 24px);
+  gap: var(--group-gap);
 }
 
 .newsroom-next-links {
