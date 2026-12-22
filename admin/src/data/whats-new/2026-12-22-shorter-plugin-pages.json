@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Shorter plugin pages",
+  "body": "A plugin's page now names each dataset with a held feed or a feed that needs approval. Select the name to go to its connection. On a phone, each label and its value share a line, and About this plugin opens the publishing, access and software details. Dates no longer show seconds.",
+  "prs": []
+}

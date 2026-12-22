@@ -277,7 +277,7 @@ describe("plugin library", () => {
     renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     expect(within(detail).queryByRole("switch")).toBeNull();
-    const rates = within(detail).getByText("Electricity rates").closest("li")!;
+    const rates = within(detail).getByText("Electricity rates", { selector: "strong" }).closest("li")!;
     expect(await within(rates).findByRole("link", { name: "Utility rates" }))
       .toHaveAttribute("href", "/content/library?panel=datasets&dataset=rates");
     expect(within(rates).getByText(/12 data points/)).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe("plugin library", () => {
     expect(calls("approve")[0][2]).toEqual({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 3, pendingDigest: "f".repeat(64) });
 
     // A dataset a newer version dropped stays listed, held, with its pause.
-    const gas = within(detail).getByText("gas").closest("li")!;
+    const gas = within(detail).getByText("gas", { selector: "strong" }).closest("li")!;
     expect(within(gas).getByText(/no longer offers this dataset/)).toBeInTheDocument();
     expect(within(gas).getByText(/The source is not answering\. It clears when Boardwalk next reads a feed/)).toBeInTheDocument();
     fireEvent.click(within(gas).getByRole("button", { name: "Pause" }));
@@ -314,7 +314,10 @@ describe("plugin library", () => {
     expect(await within(gas).findByText("Paused")).toBeInTheDocument();
     expect(within(gas).queryByText(/Pause the connection to free its place/)).toBeNull();
     expect(within(gas).queryByText(/The source is not answering/)).toBeNull();
-    expect(within(detail).getByText("Needs approval.")).toBeInTheDocument();
+    const waiting = within(detail).getByText("Needs approval.").closest("p")!;
+    expect(waiting).toHaveTextContent("Needs approval. Select Approve to publish the waiting feed for Electricity rates.");
+    fireEvent.click(within(waiting).getByRole("link", { name: "Electricity rates" }));
+    expect(document.activeElement).toBe(rates);
   });
 
   it("tells an unconnected plugin from a working one, and shows an approval that waits beside a held connection", async () => {
@@ -336,9 +339,30 @@ describe("plugin library", () => {
     expect(card("Held only").queryByText("Needs approval")).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: /Both/ }));
     const detail = await screen.findByRole("article", { name: "Both" });
-    expect(within(detail).getByText(/Another connection has a feed that needs approval\./)).toBeInTheDocument();
+    const strip = within(detail).getByText(/^\s*Boardwalk is holding/, { selector: "p" });
+    expect(strip).toHaveTextContent("Held. Boardwalk is holding a feed for gas. A feed needs approval for Electricity rates.");
+    fireEvent.click(within(strip).getByRole("link", { name: "gas" }));
+    expect(document.activeElement).toHaveTextContent("The source is not answering.");
+    fireEvent.click(within(strip).getByRole("link", { name: "Electricity rates" }));
+    expect(within(document.activeElement as HTMLElement).getByRole("button", { name: "Approve" })).toBeInTheDocument();
     expect(within(detail).getByText(/^Plugin owner: NJ Spotlight News\. Contact on GitHub:/)).toBeInTheDocument();
     expect(within(detail).getByRole("link", { name: /^example-maintainer/ })).toHaveAttribute("href", "https://github.com/example-maintainer");
+  });
+
+  it("shows AP dates without seconds, and the year only when it is not this year", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 22, 12) });
+    try {
+      const at = (...parts: [number, number, number, number, number, number]) => new Date(...parts).toISOString();
+      serve([status(true, [connection({ pendingCommit: null, pendingGeneratedAt: null,
+        lastSourceSuccessAt: at(2026, 11, 3, 10, 10, 42), lastCheckAt: at(2026, 5, 9, 0, 5, 0), lastGoodAt: at(2025, 8, 30, 12, 0, 0) })])]);
+      renderAt("/plugins?plugin=data-hub");
+      const detail = await screen.findByRole("article");
+      expect(within(detail).getByText("Dec. 3, 10:10 AM")).toBeInTheDocument();
+      expect(within(detail).getByText("June 9, 12:05 AM")).toBeInTheDocument();
+      expect(within(detail).getByText("Sept. 30, 2025, 12:00 PM")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reconnects the same dataset only when an update changed the data format", async () => {
@@ -656,7 +680,8 @@ describe("plugin updates", () => {
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     fireEvent.click(await within(detail).findByRole("button", { name: "Review update" }));
     const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
-    expect(await within(dialog).findByText(/waits for its code review\. This is the source on GitHub, for reading only/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/waits for its code review\.$/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/This is the source on GitHub, for reading only/)).toBeInTheDocument();
     expect(within(dialog).getByText("This release is a prerelease.")).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
     expect(calls("applyUpdate")).toHaveLength(0);

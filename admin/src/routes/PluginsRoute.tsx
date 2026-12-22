@@ -44,6 +44,7 @@ import {
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { formatDatasetDate, formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
 import type { DatasetPoint, DatasetUnit } from "../../../packages/content-core/src/datasets";
+import { AP_MONTHS } from "../../../packages/content-core/src/editorial-date-format";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
 import { contentPagesPath, datasetFromSamplePath, datasetLibraryPath, guidePath, pluginsPath } from "../lib/routes";
@@ -69,7 +70,14 @@ import "./PluginsRoute.css";
 // detail view with what the plugin is, what it can do, the pinned version and its data connections.
 
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : "Plugins are unavailable. Try again.");
-const dateLabel = (value: string | null | undefined) => (value ? new Date(value).toLocaleString() : "None yet");
+/** "Dec. 3, 10:10 AM" in the reader's own time zone, with the year when it is not this year. */
+function dateLabel(value: string | null | undefined): string {
+  if (!value) return "None yet";
+  const at = new Date(value);
+  const year = at.getFullYear() === new Date().getFullYear() ? "" : `, ${at.getFullYear()}`;
+  const time = `${at.getHours() % 12 || 12}:${String(at.getMinutes()).padStart(2, "0")} ${at.getHours() < 12 ? "AM" : "PM"}`;
+  return `${AP_MONTHS[at.getMonth()]} ${at.getDate()}${year}, ${time}`;
+}
 /** Who sees a plugin's screens, from the install record's lowest access level; a record without a known level says so. */
 const audienceLabel = (tier: AccessTier | undefined) =>
   !tier || !Object.hasOwn(ACCESS_TIER_TEXT, tier)
@@ -97,7 +105,8 @@ const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; d
     Held: {
       tone: "failed",
       icon: "info",
-      detail: "Check the connection below for the reason Boardwalk is holding a feed.",
+      // The plugin's page names each held or waiting connection instead (StatusText).
+      detail: "Boardwalk is holding a feed.",
     },
     "Needs approval": { tone: "pending", icon: "eye", detail: "Select Approve on the waiting feed to publish it." },
     "Not connected": {
@@ -132,6 +141,53 @@ function overviewState(status: PluginStatus): OverviewState {
 /** Held comes first in the plugin's state, so an approval that waits on another connection needs its own mention. */
 const heldWithApproval = (status: PluginStatus) =>
   pluginState(status) === "Held" && status.connections.some(awaitsApproval);
+
+const connectionRowId = (datasetKey: string) => `plugin-connection-${datasetKey}`;
+
+/** Links to connection rows on this page. The address stays the same, so Back still leaves the plugin. */
+function ConnectionLinks({ status, connections }: { status: PluginStatus; connections: PluginConnection[] }) {
+  return connections.map(({ datasetKey }, index) => (
+    <Fragment key={datasetKey}>
+      {index === 0 ? "" : index === connections.length - 1 ? " and " : ", "}
+      <a
+        href={`#${connectionRowId(datasetKey)}`}
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById(connectionRowId(datasetKey))?.focus();
+        }}
+      >
+        {status.activeVersion.manifest.datasets.find((dataset) => dataset.key === datasetKey)?.title ?? datasetKey}
+      </a>
+    </Fragment>
+  ));
+}
+
+/** The sentence beside the plugin's state. A hold and a waiting approval link to their connections. */
+function StatusText({ status, state, admin }: { status: PluginStatus; state: OverviewState; admin: boolean }) {
+  const waiting = status.connections.filter(awaitsApproval);
+  if (state === "Needs approval")
+    return (
+      <>
+        Select Approve to publish the waiting {waiting.length === 1 ? "feed" : "feeds"} for{" "}
+        <ConnectionLinks status={status} connections={waiting} />.
+      </>
+    );
+  if (state !== "Held") return (!admin && PLUGIN_STATES[state].staffDetail) || PLUGIN_STATES[state].detail;
+  const held = status.connections.filter((connection) => connectionState(connection) === "Held");
+  return (
+    <>
+      Boardwalk is holding {held.length === 1 ? "a feed" : "feeds"} for{" "}
+      <ConnectionLinks status={status} connections={held} />.
+      {waiting.length ? (
+        <>
+          {" "}
+          {waiting.length === 1 ? "A feed needs" : "Feeds need"} approval for{" "}
+          <ConnectionLinks status={status} connections={waiting} />.
+        </>
+      ) : null}
+    </>
+  );
+}
 
 function latestDate(dates: Array<string | null>): string {
   return dates.reduce<string>((latest, at) => (at && at > latest ? at : latest), "");
@@ -754,6 +810,9 @@ const INTAKE_RUN_WORDS: Record<PluginIntakeRun["state"], string> = {
   notFound: "Boardwalk found no recent run for this request. You can start the build again.",
 };
 
+const longest = (words: Record<string, string>) =>
+  Object.values(words).reduce((most, text) => (text.length > most.length ? text : most), "");
+
 /**
  * The review of the one release the check announced. A build that passed Boardwalk's checks and
  * review shows the files Boardwalk stored and can be installed by its digest; otherwise the GitHub
@@ -870,25 +929,31 @@ function UpdateDialog({
                 </p>
               ) : (
                 <InlineMessage tone="warning" title="Not ready to install">
-                  {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none} This
-                  is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks and code review
-                  before the update can be installed.
+                  <span className="plugins-steady-text" data-longest={longest(BUILD_WAIT_WORDS)}>
+                    <span>
+                      {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none}
+                    </span>
+                  </span>
+                  This is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks and code
+                  review before the update can be installed.
                 </InlineMessage>
               )}
               <PreviewFacts preview={review.preview} />
               {review.build.state !== "ready" && !activeVersion ? (
                 <section aria-labelledby="plugins-intake-status">
                   <h3 id="plugins-intake-status">Trusted build</h3>
-                  <p className="plugins-intake-status" role="status">
-                    {checkingBuild
-                      ? "Checking the trusted build"
-                      : review.run
-                        ? INTAKE_RUN_WORDS[review.run.state]
-                        : review.canStartBuild
-                          ? "Boardwalk will build the exact release shown here."
-                          : review.build.state === "none"
-                            ? "Ask the Boardwalk release owner to set up trusted builds."
-                            : ""}
+                  <p className="plugins-steady-text" data-longest={longest(INTAKE_RUN_WORDS)} role="status">
+                    <span>
+                      {checkingBuild
+                        ? "Checking the trusted build"
+                        : review.run
+                          ? INTAKE_RUN_WORDS[review.run.state]
+                          : review.canStartBuild
+                            ? "Boardwalk will build the exact release shown here."
+                            : review.build.state === "none"
+                              ? "Ask the Boardwalk release owner to set up trusted builds."
+                              : ""}
+                    </span>
                   </p>
                   <div className="plugins-build-controls">
                     <Button disabled={busy || !review.canStartBuild} onClick={() => void checkBuild(true)}>
@@ -1477,7 +1542,7 @@ function ConnectionRow({
   const canConnect = canAct && status.plugin.enabled && !removed;
   const figureDatasetId = dataFigure && connection?.lastGoodAt ? connection.config?.datasetId : undefined;
   return (
-    <li className="plugins-connection">
+    <li className="plugins-connection" id={connectionRowId(datasetKey)} tabIndex={-1}>
       <div className="plugins-connection-head">
         <div className="plugins-connection-route">
           <div>
@@ -1508,36 +1573,114 @@ function ConnectionRow({
         </p>
       ) : null}
       {connection ? (
-        <dl className="plugins-facts plugins-connection-facts">
-          <div>
-            <dt>Latest feed</dt>
-            <dd>
-              {dateLabel(connection.pendingGeneratedAt ?? connection.lastSourceSuccessAt)}
-              {connection.pendingCommit ? (
-                <details className="plugins-disclosure">
-                  <summary>
-                    <Icon name="chevron-down" />
-                    Feed details
-                  </summary>
-                  {connection.pendingPointCount !== null ? (
-                    <p>
-                      {connection.pendingPointCount} data point{connection.pendingPointCount === 1 ? "" : "s"}
-                    </p>
-                  ) : null}
-                  <span className="plugins-code">{connection.pendingCommit}</span>
-                </details>
+        <div className="plugins-connection-row">
+          <dl className="plugins-facts plugins-connection-facts">
+            <div>
+              <dt>Latest feed</dt>
+              <dd>
+                {dateLabel(connection.pendingGeneratedAt ?? connection.lastSourceSuccessAt)}
+                {connection.pendingCommit ? (
+                  <details className="plugins-disclosure">
+                    <summary>
+                      <Icon name="chevron-down" />
+                      Feed details
+                    </summary>
+                    {connection.pendingPointCount !== null ? (
+                      <p>
+                        {connection.pendingPointCount} data point{connection.pendingPointCount === 1 ? "" : "s"}
+                      </p>
+                    ) : null}
+                    <span className="plugins-code">{connection.pendingCommit}</span>
+                  </details>
+                ) : null}
+              </dd>
+            </div>
+            <div>
+              <dt>Last checked</dt>
+              <dd>{dateLabel(connection.lastCheckAt)}</dd>
+            </div>
+            <div>
+              <dt>Last published</dt>
+              <dd>{dateLabel(connection.lastGoodAt)}</dd>
+            </div>
+          </dl>
+          {canAct ? (
+            <div className="plugins-actions">
+              {reconnect && canConnect ? (
+                <Button variant="primary" onClick={connectAgain}>
+                  Reconnect
+                </Button>
               ) : null}
-            </dd>
-          </div>
-          <div>
-            <dt>Last checked</dt>
-            <dd>{dateLabel(connection.lastCheckAt)}</dd>
-          </div>
-          <div>
-            <dt>Last published</dt>
-            <dd>{dateLabel(connection.lastGoodAt)}</dd>
-          </div>
-        </dl>
+              {figureDatasetId ? (
+                <Link
+                  className={buttonClassName("secondary")}
+                  to={contentPagesPath(figureDatasetId)}
+                  aria-label={`Place on a page for ${title}`}
+                >
+                  Place on a page
+                </Link>
+              ) : null}
+              {awaitsApproval(connection) && !removed ? (
+                <Button
+                  variant="primary"
+                  disabled={refreshing && connection.pendingRelease === undefined}
+                  onClick={() =>
+                    ask({
+                      title: `Approve the waiting feed for ${title}?`,
+                      body: [
+                        `It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`,
+                      ],
+                      content: <FeedFigures connection={connection} />,
+                      confirmLabel: "Approve and publish",
+                      busyLabel: "Publishing",
+                      run: async () => {
+                        await api.connection({
+                          action: "approve",
+                          pluginId,
+                          datasetKey,
+                          baseVersion,
+                          pendingDigest: connection.pendingDigest ?? "",
+                        });
+                        refresh();
+                      },
+                    })
+                  }
+                >
+                  <Icon name="check" />
+                  Approve
+                </Button>
+              ) : null}
+              {connection.paused ? (
+                !removed ? (
+                  <Button
+                    onClick={() =>
+                      ask({
+                        title: `Resume ${title}?`,
+                        body: [
+                          "New feeds can publish again. A feed sent while it was paused waits for the next check.",
+                        ],
+                        confirmLabel: "Resume",
+                        busyLabel: "Resuming",
+                        run: async () => {
+                          await api.connection({ action: "resume", pluginId, datasetKey, baseVersion });
+                          refresh();
+                        },
+                      })
+                    }
+                  >
+                    <Icon name="play" />
+                    Resume
+                  </Button>
+                ) : null
+              ) : (
+                <Button disabled={busy} onClick={() => void pause()}>
+                  <Icon name="pause" />
+                  {busy ? "Pausing" : "Pause"}
+                </Button>
+              )}
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {connection?.lastHoldReason && state === "Held" ? (
         <InlineMessage tone="warning" title="Held">
@@ -1597,80 +1740,6 @@ function ConnectionRow({
           ) : null}
         </div>
       ) : null}
-      {canAct && connection ? (
-        <div className="plugins-actions">
-          {reconnect && canConnect ? (
-            <Button variant="primary" onClick={connectAgain}>
-              Reconnect
-            </Button>
-          ) : null}
-          {figureDatasetId ? (
-            <Link
-              className={buttonClassName("secondary")}
-              to={contentPagesPath(figureDatasetId)}
-              aria-label={`Place on a page for ${title}`}
-            >
-              Place on a page
-            </Link>
-          ) : null}
-          {awaitsApproval(connection) && !removed ? (
-            <Button
-              variant="primary"
-              disabled={refreshing && connection.pendingRelease === undefined}
-              onClick={() =>
-                ask({
-                  title: `Approve the waiting feed for ${title}?`,
-                  body: [
-                    `It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`,
-                  ],
-                  content: <FeedFigures connection={connection} />,
-                  confirmLabel: "Approve and publish",
-                  busyLabel: "Publishing",
-                  run: async () => {
-                    await api.connection({
-                      action: "approve",
-                      pluginId,
-                      datasetKey,
-                      baseVersion,
-                      pendingDigest: connection.pendingDigest ?? "",
-                    });
-                    refresh();
-                  },
-                })
-              }
-            >
-              <Icon name="check" />
-              Approve
-            </Button>
-          ) : null}
-          {connection.paused ? (
-            !removed ? (
-              <Button
-                onClick={() =>
-                  ask({
-                    title: `Resume ${title}?`,
-                    body: ["New feeds can publish again. A feed sent while it was paused waits for the next check."],
-                    confirmLabel: "Resume",
-                    busyLabel: "Resuming",
-                    run: async () => {
-                      await api.connection({ action: "resume", pluginId, datasetKey, baseVersion });
-                      refresh();
-                    },
-                  })
-                }
-              >
-                <Icon name="play" />
-                Resume
-              </Button>
-            ) : null
-          ) : (
-            <Button disabled={busy} onClick={() => void pause()}>
-              <Icon name="pause" />
-              {busy ? "Pausing" : "Pause"}
-            </Button>
-          )}
-        </div>
-      ) : null}
     </li>
   );
 }
@@ -1702,6 +1771,7 @@ function PluginDetail({
   onRemoved: (pluginId: string) => void;
 }) {
   const { plugin, activeVersion, connections } = status;
+  const [about, setAbout] = useState(false);
   const manifest = activeVersion.manifest;
   const state = overviewState(status);
   const offered = manifest.datasets.filter((dataset) => dataset.kind === "dataset-release");
@@ -1794,8 +1864,7 @@ function PluginDetail({
         {/* A new state brings a new sentence, so the old one is replaced, not moved to make room for its label. */}
         <p key={state}>
           {state !== "On" && (state !== "Off" || !admin) ? <strong>{state}. </strong> : null}
-          {(!admin && PLUGIN_STATES[state].staffDetail) || PLUGIN_STATES[state].detail}
-          {heldWithApproval(status) ? " Another connection has a feed that needs approval." : ""}
+          <StatusText status={status} state={state} admin={admin} />
         </p>
       </div>
       <div className="plugins-detail-body">
@@ -1844,7 +1913,15 @@ function PluginDetail({
           </Panel>
           <PluginActivity status={status} />
         </div>
-        <aside className="plugins-detail-side">
+        <aside className={`plugins-detail-side${about ? " plugins-about-open" : ""}`}>
+          {/* One column keeps these panels closed under this button; two columns show them and hide it. */}
+          <Button className="plugins-about-toggle" aria-expanded={about} onClick={() => setAbout((value) => !value)}>
+            About this plugin
+            <span>
+              {update?.status === "done" && update.update.state === "available" ? "1 update available" : null}
+              <Icon name="chevron-down" />
+            </span>
+          </Button>
           <Panel className="plugins-section">
             <h3>Publishing</h3>
             <p>

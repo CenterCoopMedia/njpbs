@@ -1,7 +1,6 @@
 .plugins-page {
   display: grid;
   gap: var(--cms-space-6);
-  padding: var(--cms-space-8);
   min-width: 0;
 }
 
@@ -235,6 +234,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--cms-space-4);
+  /* The links keep a full target; their text, not its empty box, starts at the page margin. */
+  margin-block: calc(-1 * var(--cms-space-3));
 }
 
 .plugins-guide-link {
@@ -368,7 +369,7 @@
 
 .plugins-detail-body {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  grid-template-columns: minmax(0, 1fr) 18rem;
   gap: var(--cms-space-5);
   align-items: start;
 }
@@ -378,6 +379,15 @@
   display: grid;
   gap: var(--cms-space-5);
   min-width: 0;
+}
+
+.plugins-about-toggle {
+  display: none;
+}
+
+.plugins-connection:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: 2px;
 }
 
 .plugins-section {
@@ -432,6 +442,19 @@
   display: grid;
   gap: var(--cms-space-1);
   min-width: 0;
+}
+
+/* The actions stand beside the facts when both fit, and drop under them when they do not. */
+.plugins-connection-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--cms-space-3) var(--cms-space-4);
+}
+
+.plugins-connection-row > .plugins-facts {
+  flex: 1 1 22rem;
 }
 
 .plugins-facts.plugins-connection-facts {
@@ -690,8 +713,20 @@
   min-height: 1lh;
 }
 
-.plugins-intake-status {
-  min-block-size: 2lh;
+/* Holds the height of the longest message it can show, so a new build state moves nothing below it. */
+.plugins-steady-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plugins-steady-text > span,
+.plugins-steady-text::after {
+  grid-area: 1 / 1;
+}
+
+.plugins-steady-text::after {
+  content: attr(data-longest);
+  visibility: hidden;
 }
 
 .plugins-build-link {
@@ -764,6 +799,27 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .plugins-about-toggle,
+  .plugins-about-toggle > span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cms-space-2);
+  }
+
+  .plugins-about-toggle {
+    width: 100%;
+    min-block-size: 2.75rem;
+  }
+
+  .plugins-about-open > .plugins-about-toggle svg {
+    transform: rotate(180deg);
+  }
+
+  .plugins-detail-side:not(.plugins-about-open) > .plugins-section {
+    display: none;
+  }
+
   .plugins-activity-head {
     min-block-size: 2.75rem;
   }
@@ -793,10 +849,6 @@
 }
 
 @media (max-width: 47.99rem) {
-  .plugins-page {
-    padding: var(--cms-space-4);
-  }
-
   /* The time sits under the label, so a closed row keeps one height and its label has the full width. */
   .plugins-activity-panel li {
     flex-direction: column;
@@ -812,15 +864,27 @@
     display: none;
   }
 
-  /* A phone stacks each label over its value. */
-  .plugins-facts,
-  .plugins-facts.plugins-connection-facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--cms-space-1);
+  /* A phone keeps each label and its value on one line. */
+  .plugins-connection-route,
+  .plugins-connection-route > div {
+    width: 100%;
   }
 
-  .plugins-facts dd + dt,
-  .plugins-facts > div + div dt {
-    margin-top: var(--cms-space-2);
+  .plugins-connection-route {
+    gap: var(--cms-space-2);
+  }
+
+  .plugins-connection-route > div,
+  .plugins-facts:not(.plugins-facts-stacked) {
+    grid-template-columns: 8rem minmax(0, 1fr);
+    gap: var(--cms-space-2) var(--cms-space-3);
+  }
+
+  .plugins-facts.plugins-connection-facts > div {
+    display: contents;
+  }
+
+  .plugins-connection-row > .plugins-facts {
+    flex-basis: 100%;
   }
 }
