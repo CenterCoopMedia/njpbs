@@ -56,22 +56,18 @@ describe("coverage list directory", () => {
   });
 
   it("keeps search active when undated link cards have no sort control", () => {
-    document.body.innerHTML = renderLinkCardDirectory([
-      {
-        block: { id: "one", type: "link_card", order: 0, visible: true, data: { title: "First link", url: "/first" } },
-        html: "",
-      },
-      {
+    document.body.innerHTML = renderLinkCardDirectory(
+      ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"].map((name, order) => ({
         block: {
-          id: "two",
+          id: name,
           type: "link_card",
-          order: 1,
+          order,
           visible: true,
-          data: { title: "Second link", url: "/second" },
+          data: { title: `${name} link`, url: `/${name}` },
         },
         html: "",
-      },
-    ]);
+      })),
+    );
     const element = root();
     expect(element.querySelector("[data-coverage-sort]")).toBeNull();
     setupCoverageListDirectory(element);
