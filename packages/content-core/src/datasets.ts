@@ -90,10 +90,15 @@ export interface DatasetRecord {
   workingRelease: DatasetRelease;
   workingReleaseId: string;
   approvedReleaseId: string | null;
+  discardedDraftCount?: number;
   updatedAt: string;
   updatedBy: string;
   canEdit: boolean;
   canApprove: boolean;
+  /** Discarding a dataset that was never approved archives it. */
+  canDiscard?: boolean;
+  /** An approver can bring back an archived dataset that was never approved. */
+  canRestore?: boolean;
   refreshJobId?: string;
   refreshStatus?: "preparing" | "pending" | "partial" | "success";
 }

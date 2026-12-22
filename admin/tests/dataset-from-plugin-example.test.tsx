@@ -69,6 +69,48 @@ it("discards a draft after a confirmation and returns to the approved release", 
   expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
 });
 
+it("shows a discarded draft to read only, then the approved release again", async () => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
+    approvedReleaseId: "release-1", discardedDraftCount: 1, version: 6, state: "approved", archived: false, canEdit: true, canApprove: false };
+  mocks.post.mockImplementation(async (_name, _token, body) => body.action === "discardedDrafts"
+    ? { drafts: [{ version: 5, label: "Residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00.000Z", discardedByName: "Sam Editor" }] }
+    : body.action === "discardedDraft"
+      ? { release: { ...templateFeed.data, label: "Started by mistake" } }
+      : { dataset, useCount: 0, affectedUseCount: 0, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Discarded drafts" }));
+  expect(await screen.findByText("Discarded Dec 22, 2026 by Sam Editor")).toBeVisible();
+  expect(screen.getByText("November 2026")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "View this draft" }));
+  expect(await screen.findByDisplayValue("Started by mistake")).toBeDisabled();
+  expect(mocks.post.mock.calls.find(([, , body]) => body.action === "discardedDraft")![2]).toEqual({ action: "discardedDraft", id: "rates", draftVersion: 5 });
+  expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Back to the approved release" }));
+  expect(screen.queryByDisplayValue("Started by mistake")).toBeNull();
+  expect(screen.getByRole("button", { name: "Start next reporting release" })).toBeEnabled();
+  expect(actions()).toEqual(["get", "discardedDrafts", "discardedDraft"]);
+});
+
+it("discards a dataset that was never approved, and lets an approver bring it back", async () => {
+  const draft = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
+    approvedReleaseId: null, version: 1, state: "draft", archived: false, canEdit: true, canApprove: false, canDiscard: true };
+  const archived = { ...draft, version: 2, archived: true, canEdit: false, canDiscard: false, canRestore: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => body.action === "discard" ? { dataset: archived }
+    : body.action === "restore" ? { dataset: { ...draft, version: 3, canDiscard: false } }
+      : { dataset: draft, useCount: 0, affectedUseCount: 0, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Discard dataset" }));
+  expect(screen.getByRole("region", { name: "Discard dataset confirmation" })).toHaveTextContent("It was never approved, so no public figure changes.");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm discard" }));
+  expect(await screen.findByText("Dataset discarded. A publisher or an admin can bring it back.")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Bring back this dataset" }));
+  expect(await screen.findByText("The dataset is back as a draft.")).toBeVisible();
+  // The person who brought it back did not create it.
+  expect(screen.queryByRole("button", { name: "Discard dataset" })).toBeNull();
+});
+
 it("starts the next release without the last release's planned date", async () => {
   const last = { ...templateFeed.data, nextReleaseOn: "2027-01-26" };
   const dataset = { id: "rates", title: "Electricity rates", workingRelease: last, workingReleaseId: "release-1",

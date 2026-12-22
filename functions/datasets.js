@@ -21,12 +21,17 @@ const {
   validateDatasetRelease,
 } = require("./lib/datasets");
 
-const MUTATION_ACTIONS = Object.freeze(["assign", "save", "discard", "review", "approve", "archive"]);
+const MUTATION_ACTIONS = Object.freeze(["assign", "save", "discard", "restore", "review", "approve", "archive"]);
+// The editor lists the most recent discarded drafts. Older ones stay stored.
+const DISCARDED_DRAFTS_SHOWN = 50;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (message, status = 400) => {
   throw new DatasetError(message, status);
 };
 const resource = (record) => ({ ownerId: record.ownerUid, unassignedDraft: true });
+/** Drafts from before this field name their creator only while their first save is also the last one. */
+const createdBy = (record) => record.createdBy ?? (record.version === 1 ? record.updatedBy : null);
+const neverApproved = (record) => !record.approvedReleaseId && ["draft", "review"].includes(record.state);
 function summary(id, record, principal) {
   return {
     id,
@@ -40,6 +45,12 @@ function summary(id, record, principal) {
     updatedAt: record.updatedAt,
     canEdit: !record.archived && canEditContent(principal, resource(record)),
     canApprove: !record.archived && can(principal, "datasets.approve", {}),
+    canDiscard:
+      !record.archived &&
+      ["draft", "review"].includes(record.state) &&
+      canEditContent(principal, resource(record)) &&
+      (Boolean(record.approvedReleaseId) || createdBy(record) === principal.id),
+    canRestore: record.archived && neverApproved(record) && can(principal, "datasets.approve", {}),
   };
 }
 async function staffPrincipal(firestore, transaction, actor) {
@@ -62,6 +73,8 @@ function parseRequest(body) {
     get: ["action", "id"],
     releases: ["action", "id", "cursor"],
     release: ["action", "id", "releaseId"],
+    discardedDrafts: ["action", "id"],
+    discardedDraft: ["action", "id", "draftVersion"],
     figure: ["action", "id", "version"],
     refresh: ["action", "id"],
     retry: ["action", "id"],
@@ -69,6 +82,7 @@ function parseRequest(body) {
     assign: ["action", "id", "baseVersion", "requestId", "ownerUid"],
     save: ["action", "id", "baseVersion", "requestId", "title", "release", "releaseId"],
     discard: ["action", "id", "baseVersion", "requestId"],
+    restore: ["action", "id", "baseVersion", "requestId"],
     review: ["action", "id", "baseVersion", "requestId"],
     approve: ["action", "id", "baseVersion", "requestId", "expectedUseCount"],
     archive: ["action", "id", "baseVersion", "requestId", "expectedUseCount"],
@@ -86,7 +100,14 @@ function parseRequest(body) {
   if (body.action === "releases" && body.cursor !== undefined && !validDatasetId(body.cursor))
     fail("Choose a valid reporting-release page.");
   if (body.action === "release" && !validDatasetId(body.releaseId)) fail("Choose a valid reporting release.");
-  if (["get", "releases", "release", "figure", "refresh", "retry"].includes(body.action)) return body;
+  if (body.action === "discardedDraft" && (!Number.isSafeInteger(body.draftVersion) || body.draftVersion < 1))
+    fail("Choose a valid discarded draft.");
+  if (
+    ["get", "releases", "release", "discardedDrafts", "discardedDraft", "figure", "refresh", "retry"].includes(
+      body.action,
+    )
+  )
+    return body;
   if (!validDatasetId(body.requestId) || body.requestId.length < 16) fail("Use a unique request id.");
   if (body.id !== undefined && (!Number.isSafeInteger(body.baseVersion) || body.baseVersion < 1))
     fail("Reload the dataset before changing it.");
@@ -122,7 +143,7 @@ async function mutateDataset(firestore, actor, request) {
     if (before && !canEditContent(principal, resource(before))) fail("You cannot change this dataset.", 403);
     if (request.action === "assign" && !can(principal, "content.edit.any", {}))
       fail("Global editorial access is required to change an owner.", 403);
-    if (["approve", "archive"].includes(request.action) && !can(principal, "datasets.approve", {}))
+    if (["approve", "archive", "restore"].includes(request.action) && !can(principal, "datasets.approve", {}))
       fail("Dataset approval permission is required.", 403);
     const receipt = (await transaction.get(receiptRef)).data();
     if (receipt) {
@@ -135,13 +156,18 @@ async function mutateDataset(firestore, actor, request) {
       if (refresh?.status !== "success")
         fail("Complete the current dataset refresh before another approval or archive.", 409);
     }
-    if (before?.archived) fail("This dataset is archived. Its history is retained.", 409);
+    if (request.action === "restore" ? !before.archived : before?.archived)
+      fail(
+        before.archived ? "This dataset is archived. Its history is retained." : "This dataset is not archived.",
+        409,
+      );
     if (before && (request.id === undefined || before.version !== request.baseVersion))
       fail("This dataset changed. Reload it before saving.", 409);
     let after = {
       ...before,
       title: before?.title ?? request.title.trim(),
       ownerUid: before?.ownerUid ?? actor.uid,
+      createdBy: before ? createdBy(before) : actor.uid,
       ownerName: before?.ownerName ?? principal.displayName,
       version: (before?.version ?? 0) + 1,
       archived: false,
@@ -187,9 +213,20 @@ async function mutateDataset(firestore, actor, request) {
         workingReleaseId: releaseId ?? randomUUID(),
       };
     }
-    if (request.action === "discard") {
+    if (request.action === "restore") {
+      if (!neverApproved(before)) fail("Only a dataset that was never approved can come back.", 409);
+      after.state = "draft";
+    }
+    // Nothing public uses a dataset that was never approved, so its creator can archive it without an approver.
+    if (request.action === "discard" && neverApproved(before)) {
+      if (createdBy(before) !== actor.uid)
+        fail(
+          "Only the person who created this dataset can discard it. Ask a publisher or an admin to archive it.",
+          403,
+        );
+      after.archived = true;
+    } else if (request.action === "discard") {
       if (!["draft", "review"].includes(before.state)) fail("This dataset has no draft to discard.", 409);
-      if (!before.approvedReleaseId) fail("This dataset has no approved release to return to.", 409);
       // The working copy goes back to the approved release. Releases, figures and refresh jobs do not change.
       const releaseRef = ref.collection("releases").doc(before.approvedReleaseId);
       const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
@@ -197,9 +234,21 @@ async function mutateDataset(firestore, actor, request) {
         ? (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data()?.release
         : null;
       if (!approved) fail("The approved release is unavailable.", 409);
+      // The draft moves to the dataset's private history in the same write.
+      transaction.create(ref.collection("discardedDrafts").doc(String(before.version)), {
+        version: before.version,
+        state: before.state,
+        title: before.title,
+        release: before.workingRelease,
+        releaseId: before.workingReleaseId,
+        discardedBy: actor.uid,
+        discardedByName: principal.displayName,
+        discardedAt: after.updatedAt,
+      });
       after = {
         ...after,
         state: "approved",
+        discardedDraftCount: (before.discardedDraftCount ?? 0) + 1,
         workingRelease: approved,
         workingReleaseId: before.approvedReleaseId,
       };
@@ -267,7 +316,7 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
         fail("The dataset request is too large.", 413);
       const request = parseRequest(req.body);
       let result;
-      if (["list", "get", "releases", "release", "owners", "figure", "refresh", "retry"].includes(request.action)) {
+      if (!MUTATION_ACTIONS.includes(request.action)) {
         result = await firestore.runTransaction(async (transaction) => {
           const principal = await staffPrincipal(firestore, transaction, actor);
           const datasets = firestore.collection(DATASET_COLLECTION);
@@ -368,6 +417,28 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
             )
               fail("This reporting release needs repair.", 409);
             return { release: revision.release };
+          }
+          if (request.action === "discardedDrafts") {
+            const drafts = await transaction.get(
+              ref
+                .collection("discardedDrafts")
+                .orderBy("version", "desc")
+                .select("version", "release.label", "release.period.label", "discardedAt", "discardedByName")
+                .limit(DISCARDED_DRAFTS_SHOWN),
+            );
+            return {
+              drafts: drafts.docs.map((row) => {
+                const { version, release, discardedAt, discardedByName } = row.data();
+                return { version, label: release.label, period: release.period.label, discardedAt, discardedByName };
+              }),
+            };
+          }
+          if (request.action === "discardedDraft") {
+            const draft = (
+              await transaction.get(ref.collection("discardedDrafts").doc(String(request.draftVersion)))
+            ).data();
+            if (!draft) fail("This discarded draft is unavailable.", 404);
+            return { release: draft.release };
           }
           if (request.action === "releases") {
             let query = ref.collection("releases").orderBy("__name__").limit(101);

@@ -102,7 +102,13 @@ review.
 6. Select **Request review**, then tell a publisher.
 
 If you started a draft by mistake, open the dataset and select **Discard draft**, then
-**Confirm discard**. The dataset goes back to its approved release.
+**Confirm discard**. The dataset goes back to its approved release. To read the
+draft later, select **Discarded drafts**, then **View this draft**. You cannot get it back.
+
+If you created a dataset that was never approved, you can select **Discard dataset**.
+Boardwalk archives it with its values. Only a publisher or an admin can bring it back,
+with **Bring back this dataset**. If somebody else created the dataset, ask a publisher
+or an admin to archive it.
 
 An unfinished draft stops a connected plugin from updating the same dataset. The
 plugin shows **Held** until the draft is approved or discarded.

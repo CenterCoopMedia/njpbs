@@ -109,6 +109,13 @@ fieldset.dataset-fields {
   overflow-wrap: anywhere;
   min-width: 0;
 }
+.dataset-library-list li > .dataset-discarded-draft {
+  display: grid;
+  flex: 1 1 14rem;
+}
+.inline-message + .dataset-fields {
+  margin-top: var(--space-4);
+}
 .dataset-fields details > summary {
   cursor: pointer;
   padding-block: var(--space-3);

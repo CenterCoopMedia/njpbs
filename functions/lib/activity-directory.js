@@ -91,6 +91,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "dataset.assign": "Dataset assignment changed",
   "dataset.save": "Dataset saved",
   "dataset.discard": "Dataset draft discarded",
+  "dataset.restore": "Discarded dataset brought back",
   "dataset.review": "Dataset sent for review",
   "dataset.approve": "Dataset approved",
   "dataset.archive": "Dataset archived",
