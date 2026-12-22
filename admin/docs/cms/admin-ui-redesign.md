@@ -50,6 +50,27 @@ The signed-in shell maps the four-pixel spacing scale to one shared density cont
 
 The same aliases control the page directory, content lists and All content, editor cards, publish queue, staff access, activity, tables, messages, panels, and empty states. A surface-specific rule can change layout, but it must not invent another density scale.
 
+### Page layout
+
+`src/design-system/layout.css` holds one layout standard for every Boardwalk page (#1731). A page names a part and sets no margin of its own. The numbers are pixels.
+
+| | 390 px wide | 1280 px wide | 1920 px wide |
+| --- | --- | --- | --- |
+| Page margin, all sides | 16 | 24 | 24 |
+| Between sections | 32 | 32 | 32 |
+| Inside a section, and between records | 16 | 16 | 16 |
+| Inside a record card | 16 | 16 | 16 |
+
+- Page frame: the header, the toolbar and the content share one left edge and one right edge. The content has no maximum width.
+- Section (`layout-section`): a heading with its actions, then its content.
+- Record (`layout-records`, `layout-record`): one card holds the picture, the facts and the actions. Cards form as many columns as fit.
+- Form group (`layout-form`): fields and their button in one box, side by side when they fit.
+- Empty state: the shared `EmptyState`, as wide as the content it stands in for.
+
+Compact and Loose change the space inside parts. They never change the page margin.
+
+Take page pictures in the app frame: open the design gallery, or add `&frame=shell` to the embed address of a page specimen.
+
 ## Primitives
 
 `src/components/ui/Primitives.tsx` supplies the shared composition layer:

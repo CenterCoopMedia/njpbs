@@ -1,0 +1,157 @@
+/* The Boardwalk layout standard (#1731). Five shared parts set the space on every page, so a page
+   names a part and adds no margin of its own.
+
+   Page frame     One margin on all four sides. The header, the toolbar and the content start on it.
+   Section        A heading with its content. The space between sections is twice the space inside.
+   Record         A file, clip, person or device: picture, facts and actions together in one box.
+   Form group     Fields in a box. They stand side by side when the box is wide enough.
+   Empty state    The shared EmptyState, as wide as the content it stands in for.
+
+   Compact density makes the space inside parts smaller. It never removes the page margin. */
+:root {
+  --page-margin: var(--cms-space-4);
+  --section-gap: var(--cms-space-8);
+  --group-gap: var(--cms-space-4);
+  --item-gap: var(--cms-space-1);
+  --box-padding: var(--cms-space-4);
+}
+
+@media (min-width: 721px) {
+  :root {
+    --page-margin: var(--cms-space-6);
+  }
+}
+
+.app-shell[data-density="compact"] {
+  --section-gap: var(--cms-space-5);
+  --group-gap: var(--cms-space-2);
+  --box-padding: var(--cms-space-3);
+}
+
+.app-shell[data-density="loose"] {
+  --section-gap: var(--cms-space-10);
+  --group-gap: var(--cms-space-5);
+  --box-padding: var(--cms-space-5);
+}
+
+.layout-page {
+  display: grid;
+  align-content: start;
+  gap: var(--section-gap);
+  min-width: 0;
+}
+
+.layout-section {
+  display: grid;
+  align-content: start;
+  gap: var(--group-gap);
+  min-width: 0;
+}
+
+/* A title with its explanation, and the actions that belong to it. */
+.layout-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cms-space-3) var(--cms-space-6);
+}
+
+.layout-heading > :first-child {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.layout-heading p {
+  margin: var(--item-gap) 0 0;
+  color: var(--cms-ink-secondary);
+}
+
+/* A text-only button at the start of a row: its label, not its invisible box, meets the margin. */
+.layout-flush.button {
+  margin-inline-start: calc(-1 * var(--cms-space-3));
+}
+
+.layout-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--record-width, 22rem)), 1fr));
+  gap: var(--group-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.layout-record,
+.layout-record.button.button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-3) var(--cms-space-4);
+  min-width: 0;
+  padding: var(--box-padding);
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface-content);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.layout-record-mark {
+  display: grid;
+  flex: none;
+  overflow: hidden;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--cms-radius-control);
+  background: var(--cms-brand-soft);
+  color: var(--cms-brand);
+}
+
+.layout-record-mark > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The actions move under the facts when the facts would get less than 12rem. */
+.layout-record-facts {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--item-gap);
+  min-width: 0;
+}
+
+.layout-record-facts > * {
+  margin: 0;
+}
+
+.layout-record-facts > :not(strong, :first-child) {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-control);
+  font-weight: 400;
+}
+
+.layout-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cms-space-2);
+}
+
+.layout-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--group-gap);
+  min-width: 0;
+  padding: var(--cms-space-5);
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface-content);
+}
+
+.layout-form > label {
+  flex: 1 1 18rem;
+  min-width: 0;
+}

@@ -1866,11 +1866,10 @@ function PagesBrowseSpecimen() {
 
 // Five real browse owners in the actual shell, with local list data. Isolated state
 // specimens below still make failure/permission states independently reproducible.
-function BrowsingFamilyShellSpecimen() {
+function BrowsingFamilyShellSpecimen({ page }: { page?: string }) {
   const query = new URLSearchParams(window.location.search);
-  const family = query.get("family") ?? "directory";
+  const { family, mediaTab } = browsingFamily(page, query);
   const recordKind = query.get("recordKind") === "event" ? "event" : "sponsor";
-  const mediaTab = query.get("tab") ?? "images";
   const path =
     family === "library"
       ? "/content/library"
@@ -1954,7 +1953,7 @@ function BrowsingFamilyShellSpecimen() {
           ],
         },
       ],
-      { initialEntries: [path] },
+      { initialEntries: [page ?? path] },
     );
   });
   const principal = family === "media" ? editor : superAdmin;
@@ -2097,6 +2096,18 @@ function PublicBannerSettingsRouteSpecimen({ panel }: { panel: ReactNode }) {
       <PublicWebsiteSettingsSection>{panel}</PublicWebsiteSettingsSection>
     </AdminSettingsFrame>
   );
+}
+
+/** The browsing family of a page specimen, by the first part of its Boardwalk address. */
+const PAGE_FAMILIES: Partial<Record<string, string>> = {
+  media: "media",
+  "publish-queue": "queue",
+  content: "library",
+};
+function browsingFamily(page: string | undefined, query: URLSearchParams) {
+  if (!page) return { family: query.get("family") ?? "directory", mediaTab: query.get("tab") ?? "images" };
+  const [, section, ...rest] = page.split("?")[0].split("/");
+  return { family: PAGE_FAMILIES[section] ?? "directory", mediaTab: rest.join("/") };
 }
 
 const LazyNjDecidesBrandSpecimen = lazyPage(() =>
@@ -4481,6 +4492,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "content-library",
+    page: "/content/library",
     title: "Content studio — All content",
     note: "The All content surface at /content/library: shareable URL filters, distinct Assigned to me and My recent edits queues, status counts, saved views, server-selected paging, and version-guarded current-page bulk archive with explicit partial outcomes.",
     render: () => <ContentLibraryGallery />,
@@ -4537,18 +4549,21 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "video-library",
+    page: "/media/videos",
     title: "Video library",
     note: "Private source browser on the shared media grid: video tiles with lazy posters, the selection bar, card menus with the uploader filter, and hover cards. The View select's Compact list shows the same page as shared list rows, with the same selection, menus and hover cards. Local browser checks supply synthetic API responses; this specimen has no staff credentials and stays uncaptured.",
     render: () => <SourceMediaLibraryGallery />,
   },
   {
     id: "audio-library",
+    page: "/media/voiceovers",
     title: "Audio library",
     note: "The shared Audio grid and inspector with staff WAV upload, private voiceover playback, private review details, staff comments, and shared favorites. Browser-local API fixtures only; no production data or writes.",
     render: () => <AudioLibraryGallery />,
   },
   {
     id: "media-library",
+    page: "/media/images",
     title: "Media library — compact asset browser",
     note: "The images page: the sticky toolbar (Filter, Sort, search, Display, More and Upload), URL-backed chips, a closed Related results disclosure at the top of the results, site-wide media asset cards with Display's card fields, one result bar after the grid, and the selected asset inspector with version-guarded edits.",
     render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />,
@@ -4569,6 +4584,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-favorites",
+    page: "/media/favorites",
     title: "Media library — favorites",
     note: "A deterministic mixed page of images, documents and private videos, including an unavailable reference. Local records only.",
     render: () => <MediaFavoritesGallery />,
@@ -4617,6 +4633,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-collections",
+    page: "/media/collections",
     title: "Media library — collections",
     note: "Private and all-staff media packages from the local collection fixture. This specimen has no staff credentials or live records.",
     isolateDocument: true,
@@ -4624,6 +4641,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-collections-list",
+    page: "/media/collections?show=archived&scope=all_staff",
     title: "Media library — collections list filters",
     note: "The deterministic archived list has Status and Scope chips applied. Status selects the loaded lifecycle; Scope filters the two loaded scope pages. Local records only.",
     isolateDocument: true,
@@ -4631,6 +4649,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-collections-detail",
+    page: `/media/collections/${GALLERY_COLLECTION_ID}`,
     title: "Media library — mixed collection detail",
     note: "One shared collection contains a local image, private video, PDF and unavailable reference in the shared grid. Local records only.",
     isolateDocument: true,
@@ -4638,6 +4657,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-collections-nested",
+    page: `/media/collections/${GALLERY_NESTED_COLLECTION_ID}`,
     title: "Media library — collection inside another",
     note: "The path leads back to each collection above. New collection inside and Move act on the open collection. Local records only.",
     isolateDocument: true,
@@ -4652,6 +4672,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-collection-shared-link",
+    page: `/media/collections/${"6".repeat(64)}`,
     title: "Open a collection shared with view access",
     note: "A shared link shows the recipient's access and a saved video range.",
     isolateDocument: true,
@@ -4692,12 +4713,14 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "media-browsing",
+    page: "/media/images",
     title: "Media library — browsing",
     note: "The real unselected library under the images toolbar: search, Filter with counts on its options, Sort, Display, the shared tile grid and one result bar after it, with only the assets visible to the news-scoped editor. Each tile has a selection mark, Favorite, Add to collection and More, a right-click menu with the same items, and hover facts after a 600 ms pause. Selecting shows the floating selection bar. Uncaptured: the favorites call and the meaning-search model are not deterministic in CI.",
     render: () => <MediaLibraryGallery />,
   },
   {
     id: "media-filtered",
+    page: "/media/images?kind=image&category=news",
     title: "Media library — filtered with chips",
     note: "The images page with Type and Category applied from the URL, so the chip row and the Filter count show under the toolbar. Uncaptured; the media-filter responsive spec checks its geometry.",
     render: () => <MediaLibraryGallery initialEntry="/media/images?kind=image&category=news" />,
@@ -5166,6 +5189,7 @@ export const SHOTS: Shot[] = [
   },
   {
     id: "queue",
+    page: "/publish-queue",
     title: "Publish queue — populated",
     note: "Every status the list knows: success, publishing, failed, pending.",
     render: () => <QueueList items={QUEUE_ITEMS} />,
@@ -5672,7 +5696,7 @@ export function Gallery({ specimens = SHOTS }: { specimens?: readonly Shot[] } =
             <p>{shot.note}</p>
           </div>
           <div className="gx-frame__body" style={shot.width ? { maxWidth: `${shot.width}px` } : undefined}>
-            {shot.width || shot.isolateDocument ? (
+            {shot.width || shot.isolateDocument || shot.page ? (
               <EmbeddedSpecimen shot={shot} />
             ) : (
               <ShadowScope>{shot.render()}</ShadowScope>
@@ -5688,10 +5712,12 @@ export function GalleryRoot() {
   const embeddedShot = readEmbeddedShot();
   if (!embeddedShot) return <Gallery />;
   const presentation = readEmbeddedPresentation();
+  const inShell = embeddedShot.page && new URLSearchParams(window.location.search).get("frame") === "shell";
+  const specimen = inShell ? <BrowsingFamilyShellSpecimen page={embeddedShot.page} /> : embeddedShot.render();
   return presentation ? (
-    <ControlPresentationProvider value={presentation}>{embeddedShot.render()}</ControlPresentationProvider>
+    <ControlPresentationProvider value={presentation}>{specimen}</ControlPresentationProvider>
   ) : (
-    embeddedShot.render()
+    specimen
   );
 }
 
