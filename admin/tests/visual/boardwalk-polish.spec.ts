@@ -18,6 +18,8 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route("https://**/*", route => route.abort());
 });
+// A late font or image request must not outlive the page that its handler answers.
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: "wait" }); });
 
 for (const width of [1280, 390]) {
   test(`editor return navigation stays reachable at ${width}px`, async ({ page }) => {
