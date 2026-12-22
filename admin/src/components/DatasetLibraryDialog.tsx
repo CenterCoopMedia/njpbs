@@ -19,6 +19,7 @@ import {
 import { pluginApi, type PluginDatasetSample } from "../lib/plugins";
 import { DATASET_DIALOG_PARAMS } from "../lib/routes";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
+import { DatasetDownloads } from "./DatasetDownloads";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, TextInput } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
@@ -660,6 +661,8 @@ export function DatasetLibraryDialog({
                 </ul>
               </details>
             ) : null}
+            {/* A new approval or a different record starts the check again. */}
+            {record ? <DatasetDownloads key={`${record.id}:${record.version}`} api={api} record={record} /> : null}
             {record?.state === "approved" && !dirty ? (
               <div className="button-row">
                 <Button
