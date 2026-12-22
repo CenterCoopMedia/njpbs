@@ -2365,14 +2365,7 @@ export function SourceMediaLibrary({
           void getIdToken()
             // The delete advanced the version by one; restore checks that version, so a second
             // Undo or a restore from another tab gets a conflict instead of a second write.
-            .then((token) =>
-              restoreBinnedVideo(token, source.id, {
-                id: asset.id,
-                name: asset.name,
-                version: asset.version + 1,
-                deletedAt: "",
-              }),
-            )
+            .then((token) => restoreBinnedVideo(token, source.id, { id: asset.id, version: asset.version + 1 }))
             .then((response) => {
               if (!chain.isCurrent() || currentUserId.current !== requestUser) return;
               refresh();

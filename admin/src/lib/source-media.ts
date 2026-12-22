@@ -180,6 +180,8 @@ export interface BinnedVideo {
   name: string;
   version: number;
   deletedAt: string;
+  /** Null when the record does not say who deleted the video. */
+  deletedByName: string | null;
 }
 
 export interface BinnedVideoPage {
@@ -234,7 +236,7 @@ export function listBinnedVideoUsage(
 export function restoreBinnedVideo(
   token: string,
   sourceId: string,
-  { id: assetId, version: expectedVersion }: BinnedVideo,
+  { id: assetId, version: expectedVersion }: Pick<BinnedVideo, "id" | "version">,
 ) {
   return postFunction<{ originalState?: "archived" | "restoring"; viewingCopyUnavailable?: boolean }>(
     "cmsSourceVideoBin",

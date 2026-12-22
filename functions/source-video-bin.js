@@ -12,6 +12,8 @@ const { db } = require("./lib/firebase");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { liveBlogVideoBlocks } = require("./lib/live-blog");
 const { runtimeAwsConfig, runtimeRegistry } = require("./lib/media-source-runtime");
+const { hasCapability } = require("./lib/rbac");
+const { staffNames } = require("./lib/source-media-uploader");
 const { authorizeMediaSource, objectKeyWithinSource } = require("./lib/media-sources");
 const { contentPlace } = require("./lib/media-usage");
 const { leadVideoBlocks } = require("./lib/post-lead-media");
@@ -70,7 +72,7 @@ function binnedAsset(snapshot, source) {
   return parseSourceMediaAsset(snapshot.id, { ...stored, lifecycle: "active" });
 }
 
-async function listBinnedVideos({ firestore, source, request }) {
+async function listBinnedVideos({ firestore, source, request, actor }) {
   let query = firestore
     .collection("mediaSourceAssets")
     .where("sourceId", "==", source.id)
@@ -81,10 +83,27 @@ async function listBinnedVideos({ firestore, source, request }) {
   const { docs } = await query.limit(BIN_PAGE_SIZE + 1).get();
   const page = docs.slice(0, BIN_PAGE_SIZE);
   const last = docs.length > BIN_PAGE_SIZE ? page.at(-1) : undefined;
+  // Only staff who may see the staff list get a name, as in the bin for images.
+  const names = hasCapability(actor.principal, "users.view")
+    ? await staffNames(
+        firestore,
+        page.map((snapshot) => snapshot.data().deletedBy),
+      )
+    : new Map();
   return {
     records: page.flatMap((snapshot) => {
       const asset = binnedAsset(snapshot, source);
-      return asset ? [{ id: asset.id, name: asset.name, version: asset.version, deletedAt: asset.updatedAtSort }] : [];
+      if (!asset) return [];
+      const { deletedBy } = snapshot.data();
+      return [
+        {
+          id: asset.id,
+          name: asset.name,
+          version: asset.version,
+          deletedAt: asset.updatedAtSort,
+          deletedByName: deletedBy ? (names.get(deletedBy) ?? "A staff member") : null,
+        },
+      ];
     }),
     nextCursor: last
       ? encodeCursor({

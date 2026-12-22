@@ -189,8 +189,39 @@ describe("source video recycle bin", () => {
     const body = { ...requestSource, action: "list" };
     expect((await call(body, { firestore })).body).toEqual({ success: true, nextCursor: null, records: [{
       id: "fixture-video", name: "County meeting.mp4", version: 2, deletedAt: "2026-09-14T16:00:00.000Z",
+      deletedByName: "A staff member",
     }] });
     expect((await call(body, { firestore, requirePrincipal: async () => actor() })).statusCode).toBe(403);
+  });
+
+  it("names the person who deleted a video", async () => {
+    const { firestore, rows, original } = binFixture();
+    const body = { ...requestSource, action: "list" };
+    const deletedByName = async deps =>
+      (await call(body, { firestore, ...deps })).body.records.map(record => record.deletedByName);
+    firestore.getAll = vi.fn(async (...refs) => refs.map(ref => ({ id: ref.id, exists: true,
+      data: () => ({ displayName: " Pat Editor ", email: "pat@example.org" }) })));
+    const named = await call(body, { firestore });
+    expect(named.body.records[0].deletedByName).toBe("Pat Editor");
+    expect(JSON.stringify(named.body)).not.toMatch(/fixture-editor|example\.org/);
+
+    firestore.getAll = vi.fn(async refs => [{ id: refs.id, exists: false, data: () => undefined }]);
+    expect(await deletedByName()).toEqual(["A staff member"]);
+    firestore.getAll = vi.fn(async () => { throw new Error("The staff list is unavailable."); });
+    expect(await deletedByName()).toEqual(["A staff member"]);
+
+    rows.set(key, { ...original, deletedBy: undefined });
+    expect(await deletedByName()).toEqual([null]);
+  });
+
+  it("keeps staff names from a reader who may delete videos but not see the staff list", async () => {
+    const { firestore } = binFixture();
+    firestore.getAll = vi.fn();
+    const res = await call({ ...requestSource, action: "list" }, {
+      firestore, authorize: async () => {}, requirePrincipal: async () => actor(),
+    });
+    expect(res.body.records[0].deletedByName).toBe("A staff member");
+    expect(firestore.getAll).not.toHaveBeenCalled();
   });
 
   // A scroll story step can hold a video (#1490): the delete dialog must not call it unused.

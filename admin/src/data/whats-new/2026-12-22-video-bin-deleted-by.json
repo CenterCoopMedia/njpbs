@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "The recycle bin names the person who deleted a video",
+  "body": "Open the recycle bin in the media library. The Deleted by column now shows a name for videos, as it does for images and audio. It used to say Not recorded for every video.",
+  "prs": []
+}
