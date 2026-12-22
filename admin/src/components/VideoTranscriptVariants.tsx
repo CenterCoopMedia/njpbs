@@ -257,7 +257,8 @@ export function VideoTranscriptVariants({
   async function request(paidRescue = false) {
     if (busyRef.current || (paidRescue ? paidRescueBlocked : blocked || (elevenlabs && (!credential || !scope))))
       return;
-    const useElevenlabs = elevenlabs && !paidRescue;
+    const sendsPaid = paidRescue || paid;
+    const sendsElevenlabs = elevenlabs && !paidRescue;
     busyRef.current = true;
     setRequestBusy(true);
     setRequestError("");
@@ -268,7 +269,7 @@ export function VideoTranscriptVariants({
       const selectedSettings = { languageCode, maxSpeakers };
       // Keep one key across transport retries; another staff action gets a fresh attempt.
       const attempt = terminal ? { newAttemptOf: currentTranscript!.id!, attemptKey: crypto.randomUUID() } : undefined;
-      const response = useElevenlabs
+      const response = sendsElevenlabs
         ? await requestByokVideoTranscript(
             token,
             identity,
@@ -278,7 +279,7 @@ export function VideoTranscriptVariants({
             attempt,
           )
         : await requestVideoTranscript(token, identity, selectedSettings, {
-            provider: paidRescue || paid ? "amazon-transcribe" : "local",
+            provider: sendsPaid ? "amazon-transcribe" : "local",
             ...attempt!,
           });
       if (!mounted.current || current !== generation.current) return;
@@ -297,7 +298,7 @@ export function VideoTranscriptVariants({
           error instanceof Error &&
             error.message === "Another transcript request is processing for this video. Check saved transcripts"
             ? error.message
-            : elevenlabs
+            : sendsElevenlabs
               ? "The key or viewing copy changed. Reload options and reopen the video before another request."
               : "The viewing copy or earlier request changed. Reload options and reopen the video before another request.",
         );
@@ -321,20 +322,20 @@ export function VideoTranscriptVariants({
         );
       } else if (status === 403)
         setRequestError(
-          paid
+          sendsPaid
             ? "This paid request is not available for your account. Ask a CMS administrator for help."
             : "This transcript request is not available for your account. Ask a CMS administrator for help.",
         );
       else if (status === 503)
         setRequestError(
-          paid
+          sendsPaid
             ? "Paid transcription is unavailable. Check the saved list before making another request."
             : "Local transcription is unavailable. Check the saved list before making another request.",
         );
       else {
         setUncertain(true);
         setRequestError(
-          paid
+          sendsPaid
             ? "The request could not be confirmed. Check the saved transcript list and ask an administrator to check before another paid request."
             : "The request could not be confirmed. Close and reopen the video, then check the saved transcript list before trying again.",
         );

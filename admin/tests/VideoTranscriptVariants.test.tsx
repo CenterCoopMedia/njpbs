@@ -267,3 +267,18 @@ it("blocks the paid button when the daily paid limit is used", async () => {
   await paid();
   expect(screen.getByRole("button", { name: "Use the paid service" })).toBeDisabled();
 });
+it.each([
+  [503, "Paid transcription is unavailable. Check the saved list before making another request."],
+  [500, "The request could not be confirmed. Check the saved transcript list and ask an administrator to check before another paid request."],
+])("explains a failed paid button request as a paid request (%s)", async (status, message) => {
+  const original = vi.mocked(postFunction).getMockImplementation()!;
+  vi.mocked(postFunction).mockImplementation(async (...args) => {
+    if (args[0] === "cmsRequestVideoTranscript") throw Object.assign(new Error("Request failed"), { status });
+    return original(...args);
+  });
+  render(<VideoTranscriptVariants {...props} currentTranscript={freeFailure("failed")} requestPolicy={localPolicy} />);
+  const button = await screen.findByRole("button", { name: "Use the paid service" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await act(async () => { fireEvent.click(button); });
+  expect(screen.getByText(message)).toBeInTheDocument();
+});
