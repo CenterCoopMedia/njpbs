@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type { AnalyticsDays, AnalyticsReport } from "../../../packages/content-core/src/analytics";
 import { useAuth } from "../context/AuthContext";
@@ -17,11 +17,14 @@ function Skeleton({
   onDaysChange,
   fixedPeriod,
   loading,
+  notice,
 }: {
   days: AnalyticsDays;
   onDaysChange: (days: AnalyticsDays) => void;
   fixedPeriod: boolean;
   loading: boolean;
+  /** The failed first load. It takes the place of the loading shapes, under the reporting period. */
+  notice: ReactNode;
 }) {
   return (
     <div className="bw-analytics">
@@ -49,6 +52,7 @@ function Skeleton({
           </div>
         )}
       </div>
+      {notice}
       {loading && (
         <>
           <p role="status">Loading analytics…</p>
@@ -121,21 +125,20 @@ export function AnalyticsSurface({
   }, [days, refresh, load]);
   // This guard hides an old window immediately, before the request effect runs.
   const visible = report?.days === days ? report : null;
+  const notice = error && (
+    <div role="alert" className="bw-notice">
+      <strong>Analytics could not be loaded.</strong> {error}
+      {visible && <p>Showing the last successfully loaded report for this same period.</p>}
+      <button className="bw-button" onClick={() => setRefresh((value) => value + 1)}>
+        Retry
+      </button>
+    </div>
+  );
   return (
     <>
-      {error && (
-        <div className="bw-analytics">
-          <div role="alert" className="bw-notice">
-            <strong>Analytics could not be loaded.</strong> {error}
-            {visible && <p>Showing the last successfully loaded report for this same period.</p>}
-            <button className="bw-button" onClick={() => setRefresh((value) => value + 1)}>
-              Retry
-            </button>
-          </div>
-        </div>
-      )}
+      {visible && notice && <div className="bw-analytics">{notice}</div>}
       {!visible && (pending || error) && (
-        <Skeleton days={days} onDaysChange={setDays} fixedPeriod={fixedPeriod} loading={pending} />
+        <Skeleton days={days} onDaysChange={setDays} fixedPeriod={fixedPeriod} loading={pending} notice={notice} />
       )}
       {visible && (
         <AnalyticsDashboard

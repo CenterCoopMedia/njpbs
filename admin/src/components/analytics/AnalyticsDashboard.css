@@ -277,6 +277,9 @@
   border-radius: 4px;
   font-size: 13px;
 }
+.bw-notice > .bw-button {
+  margin-inline-start: var(--space-3);
+}
 .bw-analytics .bw-insights {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
