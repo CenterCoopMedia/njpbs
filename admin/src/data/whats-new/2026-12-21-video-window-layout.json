@@ -2,6 +2,6 @@
   "date": "2026-12-21",
   "kind": "improved",
   "title": "More room for the video and its transcript",
-  "body": "In the video window, the player now has the shape of the video, and the empty strip before the transcript is gone. The player size, wide column and transcript buttons are icons on one row; point at one to read its name. The player's keys are behind the help button beside the seek bar. To make a clip, open Create a clip under the player. To make a broadcast copy, open 29.97 fps copy.",
+  "body": "In the video window, the player now has the shape of the video and grows with a tall window, and the empty strip before the transcript is gone. The player size, wide column and transcript buttons are icons on one row; point at one to read its name. The player's keys are behind the help button beside the seek bar. To make a clip, open Create a clip under the player. To make a broadcast copy, open 29.97 fps copy.",
   "prs": []
 }
