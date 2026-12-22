@@ -522,6 +522,8 @@ export function MediaCollectionsLibrary({
   const [rereading, setRereading] = useState<"" | "added" | "all">("");
   const shownOrder = detailState.status === "ready" ? detailState.order : undefined;
   const orderChanged = Boolean(shownOrder && !sameCollectionItemOrder(shownOrder, itemOrder));
+  const viewerOpenRef = useRef(viewerOpen);
+  viewerOpenRef.current = viewerOpen;
   const removing = useRef(false);
   removing.current = Boolean(removePending);
   useEffect(() => {
@@ -546,7 +548,13 @@ export function MediaCollectionsLibrary({
         const held = shown.page.collection;
         const { version, membershipVersion } = read.page.collection;
         // A change that ran during this read makes the answer old: it can still list a removed item. Read again.
-        if (removing.current || membershipVersion < held.membershipVersion || version < held.version) {
+        // Replacing the pages can also drop the file of a viewer that opened meanwhile, with its unsaved work.
+        if (
+          removing.current ||
+          (readsAll && viewerOpenRef.current) ||
+          membershipVersion < held.membershipVersion ||
+          version < held.version
+        ) {
           shownAdditions.current = -1;
           return;
         }

@@ -1042,6 +1042,26 @@ describe("item order", () => {
     expect(saved()).toEqual({ sort: "type", direction: "asc" });
   });
 
+  it("keeps a file open that was opened while the new order loaded, and sorts after it closes", async () => {
+    mocks.listItems.mockResolvedValueOnce(page(["Shore", "Pier"]));
+    const { router } = renderLibrary(`/media/collections/${collectionId}`);
+    await screen.findByText("Shore");
+    let answer!: (value: MediaCollectionItemPage) => void;
+    mocks.listItems.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await chooseSort("Name");
+    await waitFor(() => expect(queries()).toHaveLength(2));
+    await act(async () => { await router.navigate(`/media/collections/${collectionId}?asset=r2%3Ashore`); });
+    expect(await screen.findByRole("dialog", { name: "Shore" })).toBeVisible();
+    await act(async () => answer(page(["Pier"])));
+    expect(screen.getByRole("dialog", { name: "Shore" })).toBeVisible();
+    expect(queries()).toHaveLength(2);
+    mocks.listItems.mockResolvedValueOnce(page(["Pier"]));
+    await act(async () => { await router.navigate(`/media/collections/${collectionId}`); });
+    await waitFor(() => expect(shownNames()).toEqual(["Pier"]));
+    expect(queries()).toHaveLength(3);
+    expect(saved()).toEqual({ sort: "name", direction: "asc" });
+  });
+
   it("keeps Sort on a page that has only subclips", async () => {
     const subclips = [{
       ref: { backend: "subclip" as const, id: "one" }, addedAt: "2026-12-19T12:00:00Z", available: false as const,
