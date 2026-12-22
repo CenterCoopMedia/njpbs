@@ -22,6 +22,7 @@ import transcriptJobs from "../../functions/lib/video-transcript-job.js";
 import transcriptHandlers from "../../functions/video-transcripts.js";
 import transcriptProcessor from "../../functions/lib/video-transcript-processor.js";
 import transcriptWorker from "../../functions/lib/video-transcript-worker.js";
+import paidFallback from "../../functions/lib/video-transcript-paid-fallback.js";
 import transcriptContract from "../../functions/lib/video-transcript-contract.js";
 import byok from "../../functions/lib/video-transcript-byok-job.js";
 import paidBudget from "../../functions/lib/video-transcript-paid-budget.js";
@@ -38,7 +39,7 @@ const video = readFileSync(new URL("../../infrastructure/boardwalk-transcription
 const checksum = createHash("sha256").update(video).digest("base64");
 const composite = `${createHash("sha256").update(Buffer.from(checksum, "base64")).digest("base64")}-1`;
 const source = { id: "video-library", access: "active_staff", prefix: "shared/", writable: true, bucket: "fixture-originals", expectedBucketOwner: "123456789012" };
-const actor = { uid: "replacement-editor", email: "editor@example.test", displayName: "Editor", principal: { id: "replacement-editor", grants: [{ role: "admin" }] } };
+const actor = { uid: "replacement-editor", email: "editor@example.test", displayName: "Editor", authTime: 1_700_000_000, principal: { id: "replacement-editor", grants: [{ role: "admin" }] } };
 const startTime = Date.parse("2026-11-03T14:20:00Z");
 let clock, assetId, objects, calls, completeHook;
 const assetRef = () => db.doc(`mediaSourceAssets/${assetId}`);
@@ -1539,7 +1540,7 @@ describe("replacement publication authorization", () => {
     expect((await replacementRef().get()).data()).toMatchObject({ state: "complete", transcriptPending: false });
     expect(await jobsFor(current.objectVersionId)).toEqual([]);
   });
-  it("makes the new file's transcript locally, with the settings of the transcript it replaces", async () => {
+  it("makes the new file's transcript on the free worker first, with the paid backup and the settings of the transcript it replaces", async () => {
     const before = (await assetRef().get()).data();
     const { job } = await transcriptJobs.requestTranscript({ firestore: db, source, actor, now: clock, localEnabled: true,
       request: transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId, languageCode: "es-US", maxSpeakers: 3 }) });
@@ -1553,17 +1554,21 @@ describe("replacement publication authorization", () => {
     expect((await replacementRef().get()).data()).toMatchObject({ transcriptPending: true, transcriptSettings: { languageCode: "es-US", maxSpeakers: 3 } });
 
     const warn = vi.fn();
-    await queueTranscript({ enabled: true, localEnabled: false }, { warn });
-    expect(warn).toHaveBeenCalledWith("Replacement transcription waiting", { assetId, reason: "replacement_local_transcription_unavailable" });
+    await queueTranscript({ enabled: false, localEnabled: true }, { warn });
+    expect(warn).toHaveBeenCalledWith("Replacement transcription waiting", { assetId, reason: "replacement_transcription_unavailable" });
     expect(await jobsFor(current.objectVersionId)).toEqual([]);
 
     await queueTranscript({ enabled: true, localEnabled: true });
     expect(await jobsFor(current.objectVersionId)).toEqual([expect.objectContaining({
-      provider: "local", requestedProvider: "local", languageCode: "es-US", maxSpeakers: 3 })]);
+      provider: "local", processingPolicy: "local-elevenlabs-amazon-v1", requestedAuthTime: actor.authTime, languageCode: "es-US", maxSpeakers: 3 })]);
     const [queued] = await jobsFor(current.objectVersionId);
     const queuedRef = db.doc(`mediaSourceTranscriptJobs/${queued.id}`);
-    expect(await transcriptWorker.routeLocalFallback({ firestore: db, ref: queuedRef, source, fallbackEnabled: true, now: Date.parse(queued.createdAt) + 2 * 86_400_000 })).toBe(false);
-    expect((await queuedRef.get()).data()).toMatchObject({ provider: "local", active: true, phase: "pending" });
+    expect(await transcriptWorker.routeLocalFallback({ firestore: db, ref: queuedRef, source, fallbackEnabled: true, now: Date.parse(queued.createdAt) + 3 * 60_000 })).toBe(true);
+    expect((await queuedRef.get()).data()).toMatchObject({ provider: "amazon-transcribe", paidFallbackState: "pending", active: true });
+    // No station key is saved here, so the paid route goes to Amazon. A job without a sign-in time would stop instead.
+    expect(await paidFallback.routePaidFallback({ firestore: db, ref: queuedRef, source, settings: { enabled: true, amazonFallbackEnabled: true },
+      admit: vi.fn(), now: Date.parse(queued.createdAt) + 3 * 60_000 })).toBe(true);
+    expect((await queuedRef.get()).data()).toMatchObject({ paidFallbackState: "amazon", active: true, phase: "pending" });
     expect((await replacementRef().get()).data()).toMatchObject({ transcriptPending: false, transcriptError: null });
   });
   it("clears the replaced file's waiting transcript when the previous file returns", async () => {
