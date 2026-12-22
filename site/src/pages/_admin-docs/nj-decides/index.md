@@ -5,7 +5,7 @@ description: "Set the election brand, schedule the banner, prepare the hub Page,
 
 Use this walkthrough to prepare NJ Decides 2026 coverage before election night
 and keep results current during the count. Your existing permissions control
-which settings, review and publishing actions you can use. Ask a Manager when
+which settings, review and publishing actions you can use. Ask an Admin when
 an action is unavailable.
 
 ## Prepare in this order

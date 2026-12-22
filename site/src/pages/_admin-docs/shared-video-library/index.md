@@ -577,8 +577,7 @@ below the transcript and clip sections. Saving a key does not start a provider r
 key choice and consent, and the service must be enabled.
 
 - **Your private key** belongs to your account.
-- **Station default key** is visible only to Managers with global settings
-  access. Station-funded transcripts belong to the station video library.
+- **Station default key** is visible only to Admins and Owners. Station-funded transcripts belong to the station video library.
 - Enter the ElevenLabs key and select **Save key** or **Replace key**. The field
   clears when submitted; saved keys are never displayed or returned.
 - **Configured · unverified** means a key is stored. It does not confirm that the
