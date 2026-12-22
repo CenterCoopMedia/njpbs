@@ -53,8 +53,10 @@ export function assertDevelopmentPublicWorkerConfig(config: WorkerConfig, target
   return config;
 }
 
-// Dev runs the production Worker program from the production config. Only
-// the Worker name, data bindings and routes change; nothing else is dev-only.
+// Dev runs the production Worker program from the production config. Only the
+// Worker name, data bindings, routes and the media host change. A Worker has no
+// build environment in process.env, so the bundle needs the name as a define;
+// without it, instant Posts refuse photos from the dev media host.
 export async function developmentPublicWorkerConfig({
   root,
   target,
@@ -92,6 +94,7 @@ export async function developmentPublicWorkerConfig({
       ],
       version_metadata: { binding: "CF_VERSION_METADATA" },
       vars: { ...config.vars, PUBLICATION_ENVIRONMENT: "development" },
+      define: { __CMS_BROWSER_DEPLOYMENT_ENVIRONMENT__: JSON.stringify(expected.environment) },
     },
     expected,
   );
