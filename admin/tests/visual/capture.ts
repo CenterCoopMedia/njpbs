@@ -2,7 +2,7 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 import { createHash } from "node:crypto";
 import type { VisualSpecimenPair } from "../../src/lib/visual-specimens";
 import { visualSpecimenUrl } from "../../src/lib/visual-specimens";
-import { answerMediaFrame, type MediaFrameState } from "./media-frame-fixtures";
+import { answerMediaFrame, answerPaidTranscript, type MediaFrameState } from "./media-frame-fixtures";
 import { answerPlugins } from "./plugin-fixtures";
 
 export const GALLERY_PATH = "/gallery.html";
@@ -182,6 +182,7 @@ export async function routeGalleryFixtures(page: Page, id: string,
     body: "", headers: { "x-njpbs-content-source": "committed-fallback" },
   }));
   if (id.startsWith("shell-plugins")) await answerPlugins(page, delay);
+  if (id === "transcript-paid-button") await answerPaidTranscript(page, delay);
   if (id === "media-refinement-frame") await answerMediaFrame(page, mediaFrame, delay);
   else {
     await page.route("**/cmsSourceMediaOriginal", route => route.fulfill({ json: {

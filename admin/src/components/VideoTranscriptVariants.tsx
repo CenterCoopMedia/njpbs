@@ -80,6 +80,7 @@ export function VideoTranscriptVariants({
   const [requestBusy, setRequestBusy] = useState(false);
   const [requestError, setRequestError] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [paidSent, setPaidSent] = useState(false);
   const [provider, setProvider] = useState<"local" | "amazon-transcribe" | "elevenlabs">("local");
   const terminal =
     !!currentTranscript?.id &&
@@ -252,8 +253,10 @@ export function VideoTranscriptVariants({
     currentTranscript.processing?.provider === "local-whisper" &&
     !!requestPolicy?.enabled &&
     requestPolicy.fallbackEnabled;
+  // The notice stays while the paid request waits, so nothing below it moves.
+  const paidWaiting = paidSent && activeRequest;
   const paidRescueBlocked =
-    disabled || requestBusy || listBusy || !!listError || uncertain || (!!budget && !budgetAvailable);
+    paidWaiting || disabled || requestBusy || listBusy || !!listError || uncertain || (!!budget && !budgetAvailable);
   async function request(paidRescue = false) {
     if (busyRef.current || (paidRescue ? paidRescueBlocked : blocked || (elevenlabs && (!credential || !scope))))
       return;
@@ -286,6 +289,7 @@ export function VideoTranscriptVariants({
       if (!response.transcript?.id) throw new Error("Paid result identity is unavailable");
       setConfirmed(false);
       setPaidOpen(false);
+      setPaidSent(paidRescue);
       onRequested(response);
       setReload((value) => value + 1);
     } catch (error) {
@@ -360,14 +364,18 @@ export function VideoTranscriptVariants({
   );
   return (
     <section aria-label="Transcription choices">
-      {freeRequestFailed ? (
+      {freeRequestFailed || paidWaiting ? (
         <div>
           <p>
             The free transcript did not finish. Amazon Transcribe can make it for about{" "}
             {transcriptionChargeLabel(estimateAwsTranscriptionCharge(duration) ?? 0)}, charged to the station.
           </p>
           <Button variant="primary" disabled={paidRescueBlocked} onClick={() => void request(true)}>
-            {requestBusy ? "Sending transcript request" : "Use the paid service"}
+            {paidWaiting
+              ? "Sent to the paid service"
+              : requestBusy
+                ? "Sending transcript request"
+                : "Use the paid service"}
           </Button>
           {!paidOpen && requestError ? <InlineMessage tone="error">{requestError}</InlineMessage> : null}
         </div>
@@ -400,13 +408,17 @@ export function VideoTranscriptVariants({
         </Select>
       </label>
       <p>Choose an existing result to read, correct or download it. This does not start transcription.</p>
-      {listBusy ? <p role="status">Checking saved transcript choices.</p> : null}
+      {listBusy ? (
+        <span className="sr-only" role="status">
+          Checking saved transcript choices.
+        </span>
+      ) : null}
       {listError ? <InlineMessage tone="error">{listError}</InlineMessage> : null}
       <Button
         disabled={disabled || requestBusy || listBusy || optionsBusy}
         onClick={() => setReload((value) => value + 1)}
       >
-        Reload transcription options
+        {listBusy ? "Checking saved transcripts" : "Reload transcription options"}
       </Button>
       {cursor ? (
         <Button disabled={disabled || requestBusy || listBusy} onClick={() => void loadMore()}>
