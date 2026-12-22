@@ -249,12 +249,12 @@ Written steps: [Metadata and media](/guide/metadata-and-media#open-the-media-lib
 <ul>
 <li>A callout says &quot;Choose Can organize&quot;. The pointer opens the list and chooses &quot;Can organize&quot;.</li>
 <li>A callout says &quot;Select Share&quot;. The pointer clicks it. The result callout says &quot;Sam now has the collection&quot;.</li>
-<li>A callout says &quot;Select Done&quot;. The pointer clicks it.</li>
 </ul>
 <p><strong>Step 7 of 7: Copy the link and pin it</strong></p>
 <p>The link opens for people who already have access. A pin keeps the collection close for you.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
+<li>A callout says &quot;Select Done&quot;. The pointer clicks it.</li>
 <li>A callout says &quot;Copy a link to send&quot;. The pointer clicks it.</li>
 <li>A callout says &quot;Pin it&quot;. The pointer clicks it. The result callout says &quot;Pinned for you only&quot;.</li>
 </ul>
