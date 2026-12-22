@@ -25,6 +25,7 @@ interface Published {
   approvedOn: string;
   credit: string;
   license?: string;
+  nextReleaseOn?: string;
   downloads?: { csv: string; json: string };
 }
 export interface HubElectricityMetric {
@@ -292,6 +293,7 @@ function hubElectricityMetric(
         month: "2-digit",
         day: "2-digit",
       }).format(new Date(projection.approvedAt)),
+      ...(release.nextReleaseOn ? { nextReleaseOn: release.nextReleaseOn } : {}),
       ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}),
       ...(datasetReleaseDownloadable(release.reuse)
         ? {

@@ -212,6 +212,12 @@ describe("Data Hub electricity price from an approved dataset release", () => {
     expect(await csv(applyHubElectricity(reader, figure), "electricity")).toContain(
       `,"Average price <per> kWh. ${DEFINITION}","Example <credit>"\r\n`,
     );
+    const planned = await csv(
+      applyHubElectricity(reader, { ...figure, release: { ...figure.release, nextReleaseOn: "2027-05-25" } }),
+      "electricity",
+    );
+    expect(planned).toContain(',"credit","next_release_on"\r\n');
+    expect(planned.match(/,"2027-05-25"\r\n/g)).toHaveLength(4);
     const licensed = await csv(
       applyHubElectricity(reader, {
         ...figure,
