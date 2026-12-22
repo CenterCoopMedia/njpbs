@@ -46,3 +46,25 @@ it("shows why an example cannot be used and reads it again on request", async ()
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(actions()).toEqual(["datasetSample", "datasetSample"]));
 });
+
+it("discards a draft after a confirmation and returns to the approved release", async () => {
+  const draft = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, label: "Started by mistake" },
+    workingReleaseId: "release-2", approvedReleaseId: "release-1", version: 5, state: "draft", archived: false, canEdit: true, canApprove: false };
+  mocks.post.mockImplementation(async (_name, _token, body) => body.action === "discard"
+    ? { dataset: { ...draft, workingRelease: templateFeed.data, workingReleaseId: "release-1", version: 6, state: "approved" } }
+    : { dataset: draft, useCount: 2, affectedUseCount: 2, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  const discard = await screen.findByRole("button", { name: "Discard draft" });
+  fireEvent.click(discard);
+  expect(screen.getByRole("region", { name: "Discard draft confirmation" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(discard).toHaveFocus();
+  expect(actions()).not.toContain("discard");
+  fireEvent.click(discard);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm discard" }));
+  expect(await screen.findByText("Draft discarded. The dataset shows its approved release again.")).toBeVisible();
+  expect(mocks.post.mock.calls.find(([, , body]) => body.action === "discard")![2])
+    .toMatchObject({ id: "rates", baseVersion: 5, requestId: expect.any(String) });
+  expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
+});

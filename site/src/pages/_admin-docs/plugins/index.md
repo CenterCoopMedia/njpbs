@@ -67,7 +67,7 @@ The **Plugins** page shows one status for each plugin.
 Two messages can appear beside a dataset under **Data connections**:
 
 - **Held** gives the reason. If staff have a draft or review open on the same
-  dataset, finish it and have it approved. If the message says to connect the dataset
+  dataset, have it approved or discard it. If the message says to connect the dataset
   again, a publisher selects **Change dataset**, chooses the same dataset and confirms.
   Then the publisher approves the next feed.
 - **Last feed failed** means that the newest update did not pass Boardwalk's
@@ -99,8 +99,11 @@ review.
 5. Select **Save draft**.
 6. Select **Request review**, then tell a publisher.
 
+If you started a draft by mistake, open the dataset and select **Discard draft**, then
+**Confirm discard**. The dataset goes back to its approved release.
+
 An unfinished draft stops a connected plugin from updating the same dataset. The
-plugin shows **Held** until the draft is approved.
+plugin shows **Held** until the draft is approved or discarded.
 
 ## Approve a release
 
