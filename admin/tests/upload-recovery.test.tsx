@@ -138,8 +138,15 @@ describe("Stop during an upload", () => {
 
     // The file changed after it was saved, so the delete uses its current version.
     const current = { ...(saved as object), etag: "v2" } as never;
-    vi.mocked(cmsListMedia).mockResolvedValue({ records: [current] } as never);
+    vi.mocked(cmsListMedia)
+      .mockResolvedValueOnce({ records: [] } as never)
+      .mockResolvedValue({ records: [current] } as never);
     vi.mocked(cmsDeleteMedia).mockRejectedValueOnce(new Error("This file is in use.")).mockResolvedValueOnce({} as never);
+    // A list without the file proves nothing, so the row keeps the file and the action.
+    fireEvent.click(screen.getByRole("button", { name: "Move dock.jpg to the recycle bin" }));
+    expect((await screen.findAllByText(/not moved to the recycle bin. Boardwalk could not read the file/))[0]).toBeVisible();
+    expect(cmsDeleteMedia).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Open dock.jpg" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Move dock.jpg to the recycle bin" }));
     expect(
       (await screen.findAllByText("Already saved, and not moved to the recycle bin. This file is in use."))[0],

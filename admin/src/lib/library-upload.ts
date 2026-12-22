@@ -93,7 +93,9 @@ async function recycle(getIdToken: () => Promise<string>, asset: MediaAssetSumma
   // The file can have changed since it was saved: its thumbnails are made after that.
   const { records } = await cmsListMedia(token, { assetIds: [asset.id] });
   const latest = records.find((record) => record.id === asset.id);
-  if (latest) await cmsDeleteMedia(token, latest);
+  // The list leaves out a file that it could not read, so a missing file proves nothing.
+  if (!latest) throw new Error("Boardwalk could not read the file. Try again, or look for it in the library.");
+  await cmsDeleteMedia(token, latest);
 }
 
 /** What the Uploads list says about a file that ended without an asset. */
