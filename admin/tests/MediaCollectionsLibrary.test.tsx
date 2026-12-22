@@ -412,6 +412,41 @@ describe("MediaCollectionsLibrary", () => {
       expect(screen.getAllByText("Election package restored.").length).toBeGreaterThan(0);
     });
 
+    it("never draws a deleted collection in the list it was opened from", async () => {
+      const page = withDeletion(0);
+      let deleted = false;
+      mocks.listItems.mockResolvedValue(page);
+      mocks.list.mockImplementation(async (_token: string, query: { scope: string; parentId?: string }) => ({ success: true,
+        collections: !deleted && !query.parentId && query.scope === "all_staff" ? [page.collection] : [], nextCursor: null, hasMore: false }));
+      mocks.remove.mockImplementation(async () => {
+        deleted = true;
+        return { success: true, changed: true, replayed: false, version: 2 };
+      });
+      renderLibrary();
+      fireEvent.click(await screen.findByRole("button", { name: /^Election package/ }));
+      await waitFor(() => expect(document.getElementById("media-collection-title")).toBeInTheDocument());
+      fireEvent.click(await screen.findByRole("button", { name: "More collection actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Delete collection" }));
+      const listDraws: number[] = [];
+      const observer = new MutationObserver(() => {
+        if (!document.getElementById("media-collection-title"))
+          listDraws.push(screen.queryAllByRole("button", { name: /^Election package/ }).length);
+      });
+      observer.observe(document.body, { subtree: true, childList: true });
+      // React draws each state on its own here, as it does in a browser.
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+      try {
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Delete collection" }).click();
+        await vi.waitFor(() => expect(mocks.list.mock.calls.filter(([, query]) => !query.parentId)).toHaveLength(6));
+        await new Promise((resolve) => setTimeout(resolve));
+      } finally {
+        vi.unstubAllGlobals();
+        observer.disconnect();
+      }
+      expect(listDraws.length).toBeGreaterThan(0);
+      expect(Math.max(...listDraws)).toBe(0);
+    });
+
     it("keeps an archived collection out of the active list after Undo", async () => {
       mocks.listItems.mockResolvedValue(withDeletion(4, "archived"));
       mocks.remove.mockResolvedValue({ success: true, changed: true, replayed: false, version: 2 });

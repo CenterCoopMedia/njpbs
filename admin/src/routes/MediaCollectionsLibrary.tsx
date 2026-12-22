@@ -505,7 +505,12 @@ export function MediaCollectionsLibrary({
   }
 
   useEffect(() => {
-    if (collectionId || !pinsReady) return;
+    if (collectionId) {
+      // The open collection can be deleted, archived or moved, so its old list must not show on return.
+      setListState({ status: "loading" });
+      return;
+    }
+    if (!pinsReady) return;
     const current = ++generation.current;
     setListLoadingScope("");
     const refreshes = keepsList.current;
