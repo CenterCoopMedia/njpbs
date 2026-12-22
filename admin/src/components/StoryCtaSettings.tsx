@@ -303,14 +303,20 @@ function SampleStoryPreview({ rules }: { rules: readonly StoryCtaRule[] }) {
         </div>
       ) : null}
       {resolutions.length ? (
-        <div className="story-cta-settings__preview-status" aria-label="Newsletter preview sources">
+        <div
+          className="story-cta-settings__preview-status"
+          aria-label="Newsletter preview sources"
+          aria-busy={loading || undefined}
+        >
           {resolutions.map((item) =>
             item.status === "ready" ? (
               <p key={item.id} role="status">
                 <strong>{item.title}:</strong>{" "}
-                {item.projection === "approved"
-                  ? "Approved projection shown."
-                  : "Draft projection shown. Public stories use an approved newsletter card."}
+                {loading
+                  ? "Checking the latest newsletters…"
+                  : item.projection === "approved"
+                    ? "Approved projection shown."
+                    : "Draft projection shown. Public stories use an approved newsletter card."}
               </p>
             ) : (
               <p key={item.id} role={item.status === "error" ? "alert" : "status"}>
