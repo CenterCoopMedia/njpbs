@@ -89,7 +89,7 @@ export function ContentBrowseWorkspace({
               </WorkspaceActions>
             ) : null}
             <Panel className="editor-canvas content-browse-panel" aria-labelledby="page-title">
-              <div className="editor-form-region editor-form-region-wide content-browse-region">
+              <div className="editor-form-region content-browse-region">
                 {surface.kind === "page-list" ? (
                   <PagesDirectory api={pageDirectoryApi} persistentEditorDirty={persistentEditorDirty} />
                 ) : surface.kind === "library" || surface.record === "post" ? (

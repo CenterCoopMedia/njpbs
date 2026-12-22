@@ -429,13 +429,7 @@ export function ContentStudioSkeleton({
   const recordHeadings = eventList ? EVENT_RECORD_LIST_HEADINGS : RECORD_LIST_HEADINGS;
   const panel = (
     <Panel className={browse ? "editor-canvas content-browse-panel" : "editor-canvas"}>
-      <div
-        className={
-          browse
-            ? "editor-form-region editor-form-region-wide content-browse-region"
-            : "editor-form-region editor-form-region-wide"
-        }
-      >
+      <div className={browse ? "editor-form-region content-browse-region" : "editor-form-region"}>
         {surface?.kind === "page-list" ? (
           <PagesDirectoryTableShapes />
         ) : usesContentLibrary(surface) ? (

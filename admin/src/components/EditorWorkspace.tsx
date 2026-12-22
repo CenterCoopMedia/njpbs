@@ -3798,8 +3798,8 @@ function EditorWorkspaceContent({
             <div
               className={
                 surface.kind === "page-list" || surface.kind === "record-list" || surface.kind === "library"
-                  ? "editor-form-region editor-form-region-wide content-browse-region"
-                  : "editor-form-region editor-form-region-wide"
+                  ? "editor-form-region content-browse-region"
+                  : "editor-form-region"
               }
             >
               {editorLockCanGateActiveEditor && editorLock.checking ? (

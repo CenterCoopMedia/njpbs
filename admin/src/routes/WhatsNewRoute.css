@@ -1,7 +1,11 @@
 .whats-new-archive {
-  max-width: var(--layout-reading);
-  margin-inline: auto;
   overflow-wrap: anywhere;
+}
+
+/* Notes run across and then down, so a wide screen shows a full month. */
+.whats-new-archive section > ul {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: var(--group-gap) var(--page-margin);
 }
 
 .whats-new-archive .whats-new-month {
