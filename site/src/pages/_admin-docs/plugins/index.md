@@ -53,29 +53,31 @@ not see it, ask an admin to check the plugin.
 
 ## What each status means
 
-The **Plugins** page shows one status for each plugin.
+The **Plugins** page shows the status of each plugin. **Needs approval** appears
+under **Held** when one dataset is held and new numbers wait for another.
 
 | Status | What it means | What to do |
 | --- | --- | --- |
 | Off | Boardwalk takes no updates from the plugin, and its screens are closed. Published numbers stay on the site. | Ask an admin to turn it on if you need it. |
 | Waiting for first feed | The plugin is connected to a dataset and has not sent any numbers yet. | Ask the plugin's owner to send the first feed. |
 | Needs approval | New numbers have arrived and are not public yet. | A publisher checks them and selects **Approve**. |
-| On | The plugin is on, and nothing needs your attention. | If it has no connection yet, a publisher connects it to a dataset. |
+| Not connected | The plugin is on, but no dataset takes its numbers. | A publisher opens the plugin and connects a dataset. |
+| On | The plugin is on, and nothing needs your attention. | Nothing. |
 | Held | Boardwalk cannot publish an update now. The last approved numbers stay on the site. | Open the plugin and read the reason under **Data connections**. |
 | Paused | A publisher stopped the updates. The last approved numbers stay on the site. | A publisher selects **Resume** when updates can start again. |
 
 Two messages can appear beside a dataset under **Data connections**:
 
 - **Held** gives the reason. If staff have a draft or review open on the same
-  dataset, have it approved or discard it. If the message says to connect the dataset
-  again, a publisher selects **Change dataset**, chooses the same dataset and confirms.
-  Then the publisher approves the next feed.
+  dataset, have it approved or discard it. If the message says to reconnect the
+  dataset, a publisher selects **Reconnect** and confirms. Then the publisher approves
+  the next feed.
 - **Last feed failed** means that the newest update did not pass Boardwalk's
   checks. Send the message to the plugin's owner. It clears when a good update
   arrives.
 
-To reach the plugin's owner, select the GitHub link under the plugin's name. If
-you do not know the person, ask an admin.
+The plugin's owner and GitHub contacts are under the plugin's name. If you do not
+know them, ask an admin.
 
 ## Update a dataset
 

@@ -552,6 +552,22 @@ class JobLogTests(unittest.TestCase):
             lock.assert_not_called()
             token.assert_not_called()
 
+    def test_refuses_to_start_without_the_private_r2_host_and_bucket(self):
+        host, bucket = 'a' * 32 + '.r2.cloudflarestorage.com', 'private-video'
+        worker.configured_private_r2(host, bucket)
+        for values in (('', bucket), ('input.example.org', bucket), ('https://' + host, bucket), (host + ' ', bucket),
+                       (host, ''), (host, 'Private_Video')):
+            with self.subTest(values=values), tempfile.TemporaryDirectory() as directory, \
+                 patch.object(worker, 'PRIVATE_R2_INPUT_HOST', values[0]), \
+                 patch.object(worker, 'PRIVATE_R2_INPUT_BUCKET', values[1]), \
+                 patch.object(worker, 'lock_worker') as lock, patch.object(worker, 'read_token') as token, \
+                 patch.object(worker.sys, 'argv', ['worker.py', '--work-dir', directory,
+                                                   '--asr-model', directory, '--diarization-model', directory]):
+                with self.assertRaisesRegex(ValueError, '^worker_private_r2_unconfigured$'):
+                    worker.main()
+                lock.assert_not_called()
+                token.assert_not_called()
+
 
 class BrokerConfigurationTests(unittest.TestCase):
     def test_requires_a_resolved_origin_before_constructing_http_or_reading_a_token(self):

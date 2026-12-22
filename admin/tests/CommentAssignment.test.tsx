@@ -188,8 +188,8 @@ describe("assigned comments list", () => {
   const assigned = (n: number, itemKind: "audio" | "image" | "video") => ({
     ref: itemKind === "video" ? { backend: "s3" as const, sourceId: "video-library", id: `item-${n}` }
       : { backend: "r2" as const, id: `item-${n}` },
-    itemName: `Item ${n}`, itemKind,
-    comment: comment(n, { assignee: WALTER, assignedBy: JODY, file: { name: "old.jpg", current: false, key: "file-101" } }),
+    itemName: `Item ${n}`, itemKind, itemThumbnail: null,
+    comment: comment(n, { assignee: WALTER, assignedBy: n === 1 ? WALTER : JODY, file: { name: "old.jpg", current: false, key: "file-101" } }),
   });
   const show = (loadAssigned: never) => render(
     <MemoryRouter><AssignedCommentsLibrary getIdToken={getIdToken} loadAssigned={loadAssigned}
@@ -204,7 +204,9 @@ describe("assigned comments list", () => {
     show(load as never);
     const first = (await screen.findByText("Comment 1")).closest("li")!;
     expect(first).toHaveTextContent("Video · Earlier file: old.jpg");
-    expect(first).toHaveTextContent("Assigned by Jody Example");
+    expect(first).toHaveTextContent("Assigned by Walter Casey");
+    // The author assigned the second one, so the row names them once.
+    expect(screen.getByText("Comment 2").closest("li")).not.toHaveTextContent("Assigned by");
     expect(within(first).getByRole("link")).toHaveAttribute("href",
       `/media/videos/video-library?asset=item-1&comment=${id(1)}`);
     fireEvent.click(screen.getByRole("button", { name: "Load more comments" }));

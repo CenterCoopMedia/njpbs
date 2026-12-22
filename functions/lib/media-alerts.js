@@ -6,7 +6,7 @@
 
 const { canUseCollections } = require("./media-access");
 const { canonicalMediaAssetRef, storedMediaAssetRef } = require("./media-asset-ref");
-const { resolveMediaAssets } = require("./media-asset-resolver");
+const { mediaItemFacts, resolveMediaAssets } = require("./media-asset-resolver");
 const { collectionPermission, storedCollection } = require("./media-collections");
 const { mediaAlertPath } = require("./media-alert-link");
 const { mediaComments, storedMediaComment, timestampIso } = require("./media-feedback");
@@ -120,8 +120,7 @@ async function openAlerts({ firestore, actor, alerts, registryFn, authorizeFn })
     if (!item || !targets[index].exists) return null;
     return {
       ...alert,
-      itemName: item.name,
-      itemKind: alert.ref.backend === "s3" ? "video" : item.kind,
+      ...mediaItemFacts(alert.ref, item),
       text: storedMediaComment(alert.commentId, alert.ref, targets[index].data()).text,
     };
   });

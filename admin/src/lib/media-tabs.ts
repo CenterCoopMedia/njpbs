@@ -74,7 +74,7 @@ export function mediaTabs({
     { id: "favorites", label: "Favorites", path: mediaFavoritesPath(), icon: "heart" },
     { id: "collections", label: "Collections", path: mediaCollectionsPath(), icon: "folder" },
     ...(showAssignedComments
-      ? [{ id: "comments", label: "Assigned comments", path: mediaCommentsPath(), icon: "flag" as const }]
+      ? [{ id: "comments", label: "Comments", path: mediaCommentsPath(), icon: "flag" as const }]
       : []),
     ...(canUseRecycleBin
       ? [{ id: "recycle-bin", label: "Recycle bin", path: mediaRecycleBinPath(), icon: "trash" as const, end: true }]

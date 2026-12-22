@@ -10,14 +10,14 @@ The relay's `argv` connects straight to the GPU host over the tailnet, with no i
 
 ```json
 ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
- "<gpu-host>", "exec systemd-run --user --scope --quiet -p MemoryMax=12G -p MemorySwapMax=0 env BOARDWALK_INPUT_HOST=<storage-host> <python> <worker.py> --stop-on-stdin-close <model and work-dir arguments>"]
+ "<gpu-host>", "exec systemd-run --user --scope --quiet -p MemoryMax=12G -p MemorySwapMax=0 env BOARDWALK_INPUT_HOST=<storage-host> BOARDWALK_PRIVATE_R2_INPUT_HOST=<private-r2-host> BOARDWALK_PRIVATE_R2_INPUT_BUCKET=<private-r2-bucket> <python> <worker.py> --stop-on-stdin-close <model and work-dir arguments>"]
 ```
 
 The relay is a user service that starts at boot and starts again 60 seconds after a lost connection, so the worker returns by itself after the GPU host restarts. The GPU host needs `loginctl enable-linger` for its user and opens no network port. `MemoryMax` limits system memory only; it does not count GPU memory, which the worker limits itself.
 
 `ServerAliveInterval` ends only the SSH connection when the link stops answering; the relay then exits and its supervisor starts a new relay. A worker started with `--stop-on-stdin-close` that finds the lock held writes its request id to `worker.takeover` in the work directory and waits for the lock. The holder sees another worker's id, stops through its normal shutdown path and releases the lock. The newest request wins: a waiting worker whose id was replaced exits with `worker_takeover_superseded`. A worker without `--stop-on-stdin-close` refuses a held lock with `worker_lock_held`.
 
-Set `BOARDWALK_INPUT_HOST` in the worker's environment, for example in the relay's `argv`. It is the host name of the storage that holds the input files, without `https://`. The worker refuses to start without it (`worker_input_host_unconfigured`), because it would then refuse every job whose file is in S3. `BOARDWALK_PRIVATE_R2_INPUT_HOST` alone is not enough.
+Set `BOARDWALK_INPUT_HOST` in the worker's environment, for example in the relay's `argv`. It is the host name of the storage that holds the input files, without `https://`. The worker refuses to start without it (`worker_input_host_unconfigured`), because it would then refuse every job whose file is in S3. Set `BOARDWALK_PRIVATE_R2_INPUT_HOST` and `BOARDWALK_PRIVATE_R2_INPUT_BUCKET` too. They name the private R2 storage of the environment that the worker serves, and neither has a default. Without a valid value for both, the worker refuses to start (`worker_private_r2_unconfigured`), because it would then refuse every job whose file is in private R2.
 
 Startup failures print `Worker startup failed: <code>`, for example `worker_lock_held`, `alignment_model_unavailable` or `worker_broker_unconfigured`. Unexpected errors print `worker_startup_error <exception type>`. The worker never prints the exception message, because it can hold credential data.
 

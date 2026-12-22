@@ -530,6 +530,7 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
     ref: { backend: "s3", sourceId: "archive", id: GALLERY_COLLECTION_VIDEO.id },
     itemName: GALLERY_COLLECTION_VIDEO.name,
     itemKind: "video",
+    itemThumbnail: null,
     comment: {
       ...GALLERY_ASSIGNED_COMMENT,
       file: { name: "archive-interview.mov", current: true, key: "e".repeat(16) },
@@ -539,6 +540,7 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
     ref: { backend: "r2", id: GALLERY_COLLECTION_IMAGE.id },
     itemName: GALLERY_COLLECTION_IMAGE.name,
     itemKind: "image",
+    itemThumbnail: GALLERY_COLLECTION_IMAGE.url,
     comment: {
       ...GALLERY_ASSIGNED_COMMENT,
       id: "d".repeat(64),
@@ -548,17 +550,40 @@ const GALLERY_ASSIGNED_COMMENTS: AssignedMediaComment[] = [
   },
 ];
 
-const GALLERY_MEDIA_ALERTS: MediaAlert[] = GALLERY_ASSIGNED_COMMENTS.map((row, index) => ({
-  id: String(index + 1).repeat(64),
-  kind: index === 0 ? "assignment" : "reply",
+const [GALLERY_ASSIGNED_VIDEO, GALLERY_ASSIGNED_IMAGE] = GALLERY_ASSIGNED_COMMENTS;
+const galleryAlert = (row: AssignedMediaComment, kind: "assignment" | "mention" | "reply" | "resolved", n: number) => ({
+  id: String(n).repeat(64),
+  kind,
   ref: row.ref,
   itemName: row.itemName,
   itemKind: row.itemKind,
-  commentId: row.comment.id,
+  itemThumbnail: row.itemThumbnail,
+  commentId: kind === "assignment" ? row.comment.id : String(n).repeat(64),
   text: row.comment.text,
   by: GALLERY_COMMENT_STAFF[1],
   createdAt: row.comment.assignedAt ?? row.comment.createdAt,
-}));
+});
+// The first alert is about a comment in the assigned list, so that list marks it as new.
+const GALLERY_MEDIA_ALERTS: MediaAlert[] = [
+  galleryAlert(GALLERY_ASSIGNED_VIDEO, "assignment", 1),
+  {
+    ...galleryAlert(GALLERY_ASSIGNED_IMAGE, "reply", 2),
+    text: "The new crop is in the library. Please check the left edge.",
+  },
+  {
+    ...galleryAlert(GALLERY_ASSIGNED_VIDEO, "mention", 3),
+    text: "@Alex Rivera can you confirm the spelling in this title?",
+  },
+  {
+    id: "4".repeat(64),
+    kind: "collection_shared",
+    collectionId: "gallery-shared",
+    itemName: "Pinelands fire coverage",
+    by: GALLERY_COMMENT_STAFF[1],
+    createdAt: "2026-10-04T14:00:00.000Z",
+  },
+  { ...galleryAlert(GALLERY_ASSIGNED_IMAGE, "resolved", 5), text: "Use the wide version on the homepage." },
+];
 
 export function useGalleryMediaTransport(): () => Promise<string> {
   const [transport] = useState(() => {

@@ -15,7 +15,7 @@ const status = (id: string, name: string, enabled: boolean, connections: object[
     installedAt: "2026-12-03T14:00:00Z", updatedAt: "2026-12-03T14:00:00Z" },
   activeVersion: { id: `${id}-${COMMIT}`, commit: COMMIT, manifestDigest: "9b".repeat(32), iconDigest,
     schemaDigests: { rates: "e7".repeat(32), outages: "3d".repeat(32) },
-    manifest: { name, version: "1.4.0", permissions: ["datasets:read", "datasets:connect", "embeds"], datasets: [
+    manifest: { name, version: "1.4.0", maintainers: ["example-maintainer"], permissions: ["datasets:read", "datasets:connect", "embeds"], datasets: [
       { key: "rates", title: "Residential electricity rates", kind: "dataset-release", schema: "schemas/rates.json" },
       { key: "outages", title: "Monthly outage minutes", kind: "dataset-release", schema: "schemas/outages.json" },
     ], ...branding } },
@@ -60,7 +60,7 @@ export async function answerPlugins(page: Page, delay = 0) {
   const iconData = { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") };
   const preview = { pluginId: "coastal-figures", repository: REPOSITORY, repositoryId: 77, commit: COMMIT, installed: false,
     manifestDigest: "9b".repeat(32), schemaDigests: { figures: "e7".repeat(32) }, icon: iconData,
-    manifest: { name: "Coastal figures", version: "2.0.0", publisher: "Example newsroom",
+    manifest: { name: "Coastal figures", version: "2.0.0", publisher: "Example newsroom", maintainers: ["example-maintainer"],
       description: "Coastal figures with sources.",
       permissions: ["datasets:read", "datasets:connect", "screens", "embeds"],
       datasets: [{ key: "figures", title: "Figures with sources", kind: "dataset-release", schema: "schemas/figures.json" }] } };
