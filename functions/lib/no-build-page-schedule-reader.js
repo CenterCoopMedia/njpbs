@@ -148,25 +148,14 @@ async function readScheduleSelectionInTransaction({ firestore, transaction, rend
     deploymentId: release.deploymentId,
   };
 }
-async function readPageScheduleAuthorityInTransaction({ firestore, transaction, rendererSha, qualifiedCode, target }) {
-  const selection = await readScheduleSelectionInTransaction({
-    firestore,
-    transaction,
-    rendererSha,
-    reference: qualifiedCode.reference,
-    target,
-  });
-  const current = selection.context,
-    publication = qualifiedCode.publication;
+/** The fresh selection with the immutable CODE it names. */
+function pageScheduleAuthority(selection, code) {
+  const { context, deploymentId } = selection;
   return {
-    contextRevision: current.revision,
-    contextDigest: publicContextDigest(current.revision),
-    code: {
-      ...publication,
-      deploymentId: selection.deploymentId,
-      contextDigest: createHash("sha256").update(JSON.stringify(qualifiedCode.publicContext)).digest("hex"),
-    },
-    inputs: current.externalInputs,
+    contextRevision: context.revision,
+    contextDigest: publicContextDigest(context.revision),
+    code: { ...code.qualifiedCode.publication, deploymentId, contextDigest: code.contextDigest },
+    inputs: context.externalInputs,
     // Full private selection is compared after IO; the packet adapter projects
     // only its explicit public receipt fields and never exposes these rows.
     selection,
@@ -195,7 +184,7 @@ function captureData(capture, target, rendererSha) {
   data.signal.throwIfAborted();
   return data;
 }
-const capturedCodeGeneration = (capture) => captures.get(capture)?.qualifiedCode.publication.generation;
+const capturedCodeGeneration = (capture) => captures.get(capture)?.code.qualifiedCode.publication.generation;
 async function capturePageSchedule({
   firestore,
   target,
@@ -231,31 +220,32 @@ async function capturePageSchedule({
       }),
     );
   const selection = await readSelection(reference);
-  const read = (qualifiedCode) =>
-    runReadOnlyTransaction(firestore, (transaction) =>
-      readPageScheduleAuthorityInTransaction({
-        firestore,
-        transaction,
-        rendererSha,
-        qualifiedCode,
-        target,
-      }),
-    );
-  const data = await withinDeadline(deadline - now(), () =>
-    readCachedPageSchedule({
+  const inputs = selection.context.externalInputs;
+  // The two immutable parts have their own keys. A new packet reads only the packet, and a
+  // publication that changes neither part reads nothing: the full context record is no key.
+  const { code, packet } = await withinDeadline(deadline - now(), async () => {
+    const code = await readCachedPageSchedule({
       firestore,
-      identity: digest({ target: target.environment, reference, selection }),
+      identity: digest({ target: target.environment, reference }),
+      byteSize: (value) => value.qualifiedCode.reference.manifest.byteLength,
       load: async () => {
         const qualifiedCode = await currentCode(readCurrentCodeContext);
-        const authority = await read(qualifiedCode);
-        if (
-          !isDeepStrictEqual(qualifiedCode.reference, reference) ||
-          !isDeepStrictEqual(authority.selection, selection)
-        )
+        if (!isDeepStrictEqual(qualifiedCode.reference, reference))
           refuse("The Page schedule source moved before packet IO.");
+        return {
+          qualifiedCode,
+          contextDigest: createHash("sha256").update(JSON.stringify(qualifiedCode.publicContext)).digest("hex"),
+        };
+      },
+    });
+    const packet = await readCachedPageSchedule({
+      firestore,
+      identity: digest({ target: target.environment, reference, inputs }),
+      byteSize: (value) => Buffer.byteLength(JSON.stringify(value.schedule)) + value.json.length + value.pdf.length,
+      load: async () => {
         const storage = require("./post-background-storage").createPostBackgroundStorage(target.backgroundBucket);
         const packet = await require("./home-retained-sources").readPageSchedulePacket({
-          authority,
+          authority: pageScheduleAuthority(selection, code),
           storage: {
             get: (key, options) => storage.get(key, { ...options, signal: AbortSignal.any([signal, options.signal]) }),
             put: () => {
@@ -263,14 +253,13 @@ async function capturePageSchedule({
             },
           },
         });
-        const afterCode = await currentCode(readCurrentCodeContext);
-        if (!isDeepStrictEqual(afterCode, qualifiedCode) || !isDeepStrictEqual(await read(afterCode), authority))
-          refuse("The Page schedule authority moved after packet IO.");
         signal.throwIfAborted();
-        return { qualifiedCode, authority, packet };
+        return packet;
       },
-    }),
-  );
+    });
+    return { code, packet };
+  });
+  // The bytes are sealed by the reference and the inputs. This check after IO covers both.
   const afterReference = await readCurrentCodeContext.readReference();
   if (
     !isDeepStrictEqual(afterReference, reference) ||
@@ -279,20 +268,37 @@ async function capturePageSchedule({
     refuse("The Page schedule authority moved after cache reuse.");
   signal.throwIfAborted();
   const capture = Object.freeze({});
-  captures.set(capture, { target, rendererSha, ...data, deadline, now, signal });
+  const authority = pageScheduleAuthority(selection, code);
+  // A stored packet can carry the receipt of an earlier context revision.
+  const receipt = {
+    ...packet.schedule.receipt,
+    contextRevision: authority.contextRevision,
+    contextDigest: authority.contextDigest,
+    code: authority.code,
+  };
+  captures.set(capture, {
+    target,
+    rendererSha,
+    code,
+    packet: { ...packet, schedule: { ...packet.schedule, receipt } },
+    authority,
+    deadline,
+    now,
+    signal,
+  });
   return capture;
 }
 async function readCapturedPageScheduleInTransaction({ firestore, transaction, target, rendererSha, capture }) {
   target = pagePublicationTarget({ firestore, target });
   const data = captureData(capture, target, rendererSha);
-  const current = await readPageScheduleAuthorityInTransaction({
+  const current = await readScheduleSelectionInTransaction({
     firestore,
     transaction,
-    target,
     rendererSha: data.rendererSha,
-    qualifiedCode: data.qualifiedCode,
+    reference: data.code.qualifiedCode.reference,
+    target,
   });
-  if (!isDeepStrictEqual(current, data.authority)) refuse("The captured Page schedule selection moved.");
+  if (!isDeepStrictEqual(current, data.authority.selection)) refuse("The captured Page schedule selection moved.");
   return structuredClone(data.packet.schedule);
 }
 async function readPageScheduleInputsInTransaction({ firestore, transaction, target, rendererSha, scheduleCapture }) {
@@ -348,7 +354,7 @@ function assertPageScheduleCapture({ firestore, target, rendererSha, capture }) 
  * selected authority. The opaque capture and private selection stay local. */
 function pageScheduleCaptureIdentity({ firestore, target, rendererSha, capture }) {
   const data = captureData(capture, pagePublicationTarget({ firestore, target }), rendererSha);
-  return digest({ reference: data.qualifiedCode.reference, authority: data.authority });
+  return digest({ reference: data.code.qualifiedCode.reference, authority: data.authority });
 }
 module.exports = {
   capturedCodeGeneration,
@@ -357,7 +363,6 @@ module.exports = {
   PageScheduleCaptureRequired,
   createPageCurrentCodeContextReader,
   isPageScheduleExportPath,
-  readPageScheduleAuthorityInTransaction,
   capturePageSchedule,
   pageScheduleCaptureIdentity,
   readCapturedPageScheduleInTransaction,

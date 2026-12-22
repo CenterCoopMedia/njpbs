@@ -2004,6 +2004,142 @@ describe("media collection service", () => {
       });
     });
 
+    describe("the recycle bin", () => {
+      const viewer = (uid = "voiceover-collector") => actor(uid, true, [{ role: "staff" }]);
+      const outcome = ({ statusCode, body }) => [statusCode, body.code];
+      const addFile = async (id) =>
+        expect((await setItems({ collectionId: id, requestId: randomUUID(), baseMembershipVersion: 1, present: true,
+          refs: [{ backend: "r2", id: "asset-1" }] })).statusCode).toBe(200);
+      const bin = async (scope = "all_staff", by = actor(), extra = {}) => {
+        const result = await list({ scope, lifecycle: "deleted", ...extra }, by);
+        expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
+        return result.body;
+      };
+
+      it("deletes an archived collection, keeps every file and brings it back as it was", async () => {
+        const made = await create();
+        await addFile(made.id);
+        const shared = await setSharing(made, "staff-2", "organize");
+        expect(shared.body.collection.deletion).toEqual({ itemCount: 1 });
+        expect((await listItems({ collectionId: made.id }, actor("staff-2"))).body.collection).not.toHaveProperty("deletion");
+        const files = async () => (await db.collection("media_assets").get()).docs.map((doc) => doc.data());
+        const before = await files();
+
+        expect(outcome(await change("delete", made.id))).toEqual([409, "media_collection_has_items"]);
+        expect((await change("archive", made.id)).statusCode).toBe(200);
+        const archived = await stored(made.id);
+        const items = (await collectionState(made.id)).items;
+        const request = { action: "delete", requestId: randomUUID(), collectionId: made.id, baseVersion: archived.version };
+        const deleted = await mutate(request);
+        expect(deleted.body).toEqual({ success: true, changed: true, replayed: false, version: archived.version + 1 });
+        expect((await mutate(request)).body).toMatchObject({ changed: true, replayed: true });
+        expect(await files()).toEqual(before);
+        expect((await collectionState(made.id)).items).toEqual(items);
+
+        // Nobody can open, change or fill it, and it is in no list but the bin of its owner.
+        const opened = await listItems({ collectionId: made.id });
+        expect([...outcome(opened), opened.body.canRestore]).toEqual([404, "media_collection_deleted", true]);
+        const colleague = await listItems({ collectionId: made.id }, actor("staff-2"));
+        expect([...outcome(colleague), colleague.body.canRestore]).toEqual([404, "media_collection_deleted", false]);
+        expect(outcome(await listItems({ collectionId: made.id }, viewer()))).toEqual([404, undefined]);
+        for (const refused of [
+          await change("update", made.id, { name: "New" }), await change("archive", made.id),
+          await make("Inside", made.id, { scope: "private" }), await change("restore", made.id, {}, actor("staff-2")),
+          await setItems({ collectionId: made.id, requestId: randomUUID(), baseMembershipVersion: 2, present: false,
+            refs: [{ backend: "r2", id: "asset-1" }] }),
+        ]) expect(refused.statusCode).toBe(404);
+        for (const lifecycle of ["active", "archived"]) {
+          expect((await list({ scope: "private", lifecycle, pinnedIds: [made.id] })).body)
+            .toMatchObject({ collections: [], pinnedCollections: [] });
+          expect((await list({ scope: "shared", lifecycle }, actor("staff-2"))).body.collections).toEqual([]);
+        }
+        expect((await bin("private")).collections).toEqual([{
+          id: made.id, scope: "private", name: made.name, version: archived.version + 1, itemCount: 1,
+          deletedAt: expect.any(String), deletedByName: "A staff member",
+        }]);
+        expect((await bin("private", actor("staff-2"))).collections).toEqual([]);
+
+        const restored = await change("restore", made.id);
+        expect(restored.body.collection).toMatchObject({ lifecycle: "archived", itemCount: 1, shared: true });
+        const after = await stored(made.id);
+        expect({ ...after, version: 0, updatedAt: 0 }).toEqual({ ...archived, version: 0, updatedAt: 0 });
+        expect((await listItems({ collectionId: made.id }, actor("staff-2"))).statusCode).toBe(200);
+        const audits = (await db.collection("admin_logs").where("target.documentId", "==", made.id).get()).docs
+          .map((doc) => doc.data()).filter(({ action }) => /delete|restore/.test(action));
+        expect(audits.map(({ action, before: from, after: to }) => [action, from.lifecycle, to.lifecycle])).toEqual(
+          expect.arrayContaining([
+            ["media_collection_delete", "archived", "deleted"], ["media_collection_restore", "deleted", "archived"],
+          ]));
+      });
+
+      it("deletes an empty active collection and restores it active", async () => {
+        const made = await create();
+        expect((await change("delete", made.id)).statusCode).toBe(200);
+        expect((await change("restore", made.id)).body.collection.lifecycle).toBe("active");
+        expect(await stored(made.id)).not.toHaveProperty("deletedFrom");
+      });
+
+      it("never deletes or hides a collection that is inside, archived ones too", async () => {
+        const [parent, child] = await chain(2);
+        expect(outcome(await change("delete", parent.id))).toEqual([409, "media_collection_not_empty"]);
+        await change("archive", child.id);
+        await change("archive", parent.id);
+        expect(outcome(await change("delete", parent.id))).toEqual([409, "media_collection_not_empty"]);
+
+        expect((await change("delete", child.id)).statusCode).toBe(200);
+        expect((await change("delete", parent.id)).statusCode).toBe(200);
+        // The place of the child is in the bin, so the parent comes back first.
+        expect(outcome(await change("restore", child.id))).toEqual([409, "media_collection_parent_archived"]);
+        expect((await change("restore", parent.id)).body.collection.lifecycle).toBe("archived");
+        expect((await change("restore", child.id)).body.collection)
+          .toMatchObject({ lifecycle: "archived", parentId: parent.id });
+      });
+
+      it("refuses one of a delete and a new collection inside that run together", async () => {
+        const parent = await made("Raced");
+        const results = await Promise.all([change("delete", parent.id), make("Inside", parent.id)]);
+        expect(results.filter(({ statusCode }) => statusCode === 200)).toHaveLength(1);
+      });
+
+      it("does not restore over a used name", async () => {
+        const parent = await made("Parent");
+        const first = await made("Shore", parent.id);
+        expect((await change("delete", first.id)).statusCode).toBe(200);
+        await made("shore", parent.id);
+        expect(outcome(await change("restore", first.id))).toEqual([409, "media_collection_name_taken"]);
+      });
+
+      it("lets only the owner, the creator or a media manager delete, and shows each the same bin", async () => {
+        const mine = await create();
+        await setSharing(mine, "staff-2", "manage_sharing");
+        expect(outcome(await change("delete", mine.id, {}, actor("staff-2"))))
+          .toEqual([403, "media_collection_delete_denied"]);
+
+        const byViewer = await made("By a viewer", undefined, { by: viewer() });
+        const byOwner = await made("By a manager");
+        expect(byViewer.deletion).toEqual({ itemCount: 0 });
+        expect(outcome(await change("delete", byOwner.id, {}, viewer()))).toEqual([403, "media_collection_delete_denied"]);
+        expect((await change("delete", byViewer.id, {}, viewer())).statusCode).toBe(200);
+        expect((await change("delete", byOwner.id)).statusCode).toBe(200);
+        const ids = async (by) => (await bin("all_staff", by)).collections.map(({ id }) => id);
+        expect(await ids(viewer())).toEqual([byViewer.id]);
+        expect(await ids(viewer("voiceover-collector-2"))).toEqual([]);
+        expect(await ids(actor("staff-2"))).toEqual([byOwner.id, byViewer.id]);
+        expect(outcome(await change("restore", byOwner.id, {}, viewer()))).toEqual([404, undefined]);
+        expect((await change("restore", byViewer.id, {}, actor("staff-2"))).statusCode).toBe(200);
+      });
+
+      it("pages the bin and refuses a request that it cannot answer", async () => {
+        for (const name of ["One", "Two", "Three"]) await change("delete", (await made(name)).id);
+        const first = await bin("all_staff", actor(), { limit: 2 });
+        const second = await bin("all_staff", actor(), { limit: 2, cursor: first.nextCursor });
+        expect([...first.collections, ...second.collections].map(({ name }) => name)).toEqual(["Three", "Two", "One"]);
+        expect([first.hasMore, second.hasMore]).toEqual([true, false]);
+        for (const body of [{ scope: "shared" }, { scope: "private", parentId: null }, { scope: "private", pinnedIds: [] }])
+          expect((await list({ ...body, lifecycle: "deleted" })).statusCode).toBe(400);
+      });
+    });
+
     it("pages the top level and one parent without repeats and lists all without a parent filter", async () => {
       const parent = await made("Parent");
       const inside = [];

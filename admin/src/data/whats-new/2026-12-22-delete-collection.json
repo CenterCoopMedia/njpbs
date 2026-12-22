@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Delete a collection you no longer need",
+  "body": "Open an empty or archived collection in the media library and choose Delete collection. The files stay in the library, and the message says how many the collection has. The collection goes to the recycle bin, where you can restore it with its files and sharing.",
+  "prs": []
+}

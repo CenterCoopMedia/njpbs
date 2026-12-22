@@ -4,6 +4,10 @@ The worker polls the configured broker for bounded transcription work. Source in
 
 Run the adjacent focused tests before changing a template or worker. Deployment needs separate authorization and configured credentials.
 
+## Several workers
+
+Each GPU host runs one worker. `boardwalk-transcription-relay@.service` is a template: `boardwalk-transcription-relay@<name>` reads `<name>.json`, so one relay host can serve them all. Each worker needs its own token. Boardwalk finds the worker by its token in `system/videoTranscriptionWorkerAuth`, and gives each one its own lease slot and rank. The free worker with the lowest rank takes a job first. A failed or lost job goes to the next free worker, and a paid provider starts only when no free worker can take it. A worker counts as away after 5 minutes without contact.
+
 ## Relay link
 
 The relay's `argv` connects straight to the GPU host over the tailnet, with no intermediate SSH hop. A hop makes transcription depend on a third host: if that host restarts, its connection dies without closing the worker's stdin, and the orphaned worker keeps the work-directory lock (#1463). Use this shape, with the operator's host alias and worker path:
@@ -13,7 +17,7 @@ The relay's `argv` connects straight to the GPU host over the tailnet, with no i
  "<gpu-host>", "exec systemd-run --user --scope --quiet -p MemoryMax=12G -p MemorySwapMax=0 env BOARDWALK_INPUT_HOST=<storage-host> BOARDWALK_PRIVATE_R2_INPUT_HOST=<private-r2-host> BOARDWALK_PRIVATE_R2_INPUT_BUCKET=<private-r2-bucket> <python> <worker.py> --stop-on-stdin-close <model and work-dir arguments>"]
 ```
 
-The relay is a user service that starts at boot and starts again 60 seconds after a lost connection, so the worker returns by itself after the GPU host restarts. The GPU host needs `loginctl enable-linger` for its user and opens no network port. `MemoryMax` limits system memory only; it does not count GPU memory, which the worker limits itself.
+The relay is a user service that starts at boot and starts again 15 seconds after a lost connection, so the worker returns by itself after the GPU host restarts. The GPU host needs `loginctl enable-linger` for its user and opens no network port. `MemoryMax` limits system memory only; it does not count GPU memory, which the worker limits itself.
 
 `ServerAliveInterval` ends only the SSH connection when the link stops answering; the relay then exits and its supervisor starts a new relay. A worker started with `--stop-on-stdin-close` that finds the lock held writes its request id to `worker.takeover` in the work directory and waits for the lock. The holder sees another worker's id, stops through its normal shutdown path and releases the lock. The newest request wins: a waiting worker whose id was replaced exits with `worker_takeover_superseded`. A worker without `--stop-on-stdin-close` refuses a held lock with `worker_lock_held`.
 
@@ -36,14 +40,14 @@ The job's Firestore record says in `localInputStorage` which copy Boardwalk gave
 
 ## GPU memory
 
-The worker needs an AMD GPU that shares memory with the CPU. When other work leaves less than 20 GiB free, the worker keeps the job, renews its lease, and waits. It logs `Worker waits for GPU memory` once. If another job takes the memory during a run, the worker logs `Worker ran out of GPU memory; starting the job again` and repeats the job. The wait does not use the job's time budget. The repeated runs do, so a job that never fits fails in the end.
+The worker needs one AMD GPU that shares memory with the CPU, or one NVIDIA GPU with 16 GB. A job needs 20 GiB of free shared memory, or 10 GiB of free NVIDIA memory and 10 GiB of free system memory. When other work leaves less, an idle worker reports that it is busy and Boardwalk gives the job to another worker. A worker that already holds a job keeps it, renews its lease, and waits. It logs `Worker waits for GPU memory` once. If another job takes the memory during a run, the worker logs `Worker ran out of GPU memory; starting the job again` and repeats the job. The wait does not use the job's time budget. The repeated runs do, so a job that never fits fails in the end.
 
 ## Install
 
-`install.sh` builds a separate Python 3.12 environment from `requirements.txt`, where every package has a version and a checksum, and adds the AMD build of CTranslate2 from its GitHub release. PyTorch brings the ROCm libraries. The host needs only the AMD kernel driver and a user in the `render` and `video` groups.
+`install.sh` builds a separate Python 3.12 environment from a list where every package has a version and a checksum. For AMD it uses `requirements.txt` and adds the AMD build of CTranslate2 from its GitHub release. For NVIDIA it uses `requirements-nvidia.txt`. PyTorch brings the ROCm or CUDA libraries. An AMD host needs only the kernel driver and a user in the `render` and `video` groups. An NVIDIA host needs only the driver, and can be the Linux guest of a Windows machine.
 
 ```bash
-./install.sh <new directory>
+./install.sh <new directory> <amd|nvidia>
 ```
 
 To change a package, edit `requirements.in` and compile the list again:
@@ -54,6 +58,8 @@ uv pip compile requirements.in --override overrides.txt --generate-hashes \
   --index https://download.pytorch.org/whl/rocm7.2 --index-strategy unsafe-best-match \
   --emit-index-url -o requirements.txt
 ```
+
+For NVIDIA, use `requirements-nvidia.in`, `overrides-nvidia.txt`, the index `https://download.pytorch.org/whl/cu126` and the output `requirements-nvidia.txt`. Keep the versions of both lists equal.
 
 `pip check` names gradio as missing. That is expected: `overrides.txt` gives the reason.
 

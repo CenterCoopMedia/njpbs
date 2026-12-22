@@ -1,7 +1,7 @@
-// The media recycle bin: one list for deleted images, videos and audio, newest first.
+// The media recycle bin: one list for deleted images, videos, audio and collections, newest first.
 // Each type keeps its own server endpoint and retention. Images are removed 30 days after
-// deletion; videos and audio stay until someone restores them. Restore uses the same
-// version checks as before (the image etag, the video version), so a second click or a
+// deletion; the other types stay until someone restores them. Restore uses the same
+// version checks as before (the image etag, the video or collection version), so a second click or a
 // restore by someone else fails on the server and the bin reloads to show the current state.
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -12,6 +12,13 @@ import {
   HttpError,
   type BinnedMediaAsset,
 } from "../../lib/functions";
+import {
+  COLLECTION_BADGE_LABELS,
+  listBinnedCollections,
+  mutateMediaCollection,
+  type BinnedMediaCollection,
+  type MediaCollectionScope,
+} from "../../lib/media-collections";
 import { mediaDisplayUrl } from "../../lib/media-image";
 import { setMediaSourceCount } from "../../lib/media-session-cache";
 import { mediaUsagePath } from "../../lib/media-usage-path";
@@ -41,12 +48,16 @@ export interface RecycleBinVideoSource {
 
 type BinRow =
   | { key: string; kind: "image" | "audio"; name: string; deletedAt: string; asset: BinnedMediaAsset }
-  | { key: string; kind: "video"; name: string; deletedAt: string; asset: BinnedVideo; source: RecycleBinVideoSource };
+  | { key: string; kind: "video"; name: string; deletedAt: string; asset: BinnedVideo; source: RecycleBinVideoSource }
+  | { key: string; kind: "collection"; name: string; deletedAt: string; asset: BinnedMediaCollection };
 
-type StreamNext = { kind: "audio"; page: number } | { kind: "video"; source: RecycleBinVideoSource; cursor: string };
+type StreamNext =
+  | { kind: "audio"; page: number }
+  | { kind: "collection"; scope: MediaCollectionScope; cursor?: string }
+  | { kind: "video"; source: RecycleBinVideoSource; cursor: string };
 
 interface Stream {
-  /** "image", "audio" or "video:<source id>". */
+  /** "image", "audio", "video:<source id>" or "collection:<scope>". */
   id: string;
   kind: BinRow["kind"];
   rows: BinRow[];
@@ -56,7 +67,8 @@ interface Stream {
 }
 
 function streamIdOf(row: BinRow) {
-  return row.kind === "video" ? `video:${row.source.id}` : row.kind;
+  if (row.kind === "video") return `video:${row.source.id}`;
+  return row.kind === "collection" ? `collection:${row.asset.scope}` : row.kind;
 }
 
 const IMAGE_PAGE_SIZE = 100;
@@ -99,6 +111,20 @@ async function loadNext(token: string, next: StreamNext, signal: AbortSignal): P
       next: response.page < response.pageCount ? { kind: "audio", page: response.page + 1 } : null,
     };
   }
+  if (next.kind === "collection") {
+    const { scope, cursor } = next;
+    const response = await listBinnedCollections(token, { scope, cursor }, signal);
+    return {
+      rows: response.collections.map((asset) => ({
+        key: `collection:${asset.id}`,
+        kind: "collection",
+        name: asset.name,
+        deletedAt: asset.deletedAt,
+        asset,
+      })),
+      next: response.nextCursor ? { ...next, cursor: response.nextCursor } : null,
+    };
+  }
   const response = await listBinnedVideos(token, next.source.id, next.cursor || undefined, signal);
   return {
     rows: response.records.map((asset) => videoRow(next.source, asset)),
@@ -133,6 +159,13 @@ export function deletedOnText(value: string): string {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) return "Unknown";
   return `${newsroomDay(date)}, ${newsroomTime(date)}`;
+}
+
+const THUMB_ICONS = { video: "video", audio: "microphone", collection: "folder" } as const;
+
+/** A collection is not used anywhere, so its row says what happened to its files. */
+function keptItemsText(count: number): string {
+  return count === 0 ? "No items" : `${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"} in the library`;
 }
 
 // The stacked phone row shows the date only, so the time sits in its own span.
@@ -258,12 +291,17 @@ const FILTER_LABELS: Record<RecycleBinFilter, string> = {
   videos: "Videos",
   images: "Images",
   audio: "Audio",
+  collections: "Collections",
 };
 const FILTER_KIND: Record<Exclude<RecycleBinFilter, "all">, BinRow["kind"]> = {
   videos: "video",
   images: "image",
   audio: "audio",
+  collections: "collection",
 };
+
+/** Collections reach the bin in two lists: the account's own, and the ones for all staff that it may delete. */
+const COLLECTION_SCOPES = ["private", "all_staff"] as const;
 
 export function RecycleBin({
   getIdToken,
@@ -284,6 +322,7 @@ export function RecycleBin({
     const kinds: RecycleBinFilter[] = ["all"];
     if (videoSources?.length) kinds.push("videos");
     if (canManageImages) kinds.push("images", "audio");
+    kinds.push("collections");
     return kinds;
   }, [canManageImages, videoSources]);
   const requested = searchParams.get("show") as RecycleBinFilter | null;
@@ -403,11 +442,24 @@ export function RecycleBin({
             }),
           });
         }
+        for (const scope of COLLECTION_SCOPES) {
+          const id = `collection:${scope}`;
+          parts.push({
+            id,
+            label: "Collections",
+            kind: "collection",
+            load: async () => ({
+              id,
+              kind: "collection",
+              ...(await loadPages(token, { kind: "collection", scope }, pagesRead(id), signal)),
+            }),
+          });
+        }
         const settled = await Promise.allSettled(parts.map((part) => part.load()));
         if (signal.aborted) return;
         const loaded = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
         const failed = parts.filter((_, index) => settled[index]!.status === "rejected");
-        if (parts.length > 0 && loaded.length === 0) {
+        if (loaded.length === 0) {
           const first = settled.find((result) => result.status === "rejected") as PromiseRejectedResult;
           throw first.reason;
         }
@@ -580,6 +632,16 @@ export function RecycleBin({
                 : "") +
             (viewingCopyUnavailable ? " The viewing copy is unavailable because processing stopped." : ""),
         );
+      } else if (row.kind === "collection") {
+        const { collection } = await mutateMediaCollection(token, {
+          action: "restore",
+          requestId: globalThis.crypto.randomUUID().replaceAll("-", ""),
+          collectionId: row.asset.id,
+          baseVersion: row.asset.version,
+        });
+        setSuccess(
+          `Restored “${row.name}” to ${collection.lifecycle === "archived" ? "archived collections" : "Collections"}.`,
+        );
       } else {
         await cmsRestoreMedia(token, row.asset);
         setSuccess(`Restored “${row.name}” to ${row.kind === "audio" ? "Audio" : "Images"}.`);
@@ -688,8 +750,8 @@ export function RecycleBin({
         </span>
         <span className="recycle-bin-hint">
           {canManageImages
-            ? "Images are removed for good 30 days after they were deleted. Videos and audio stay until restored."
-            : "Videos stay here until someone restores them."}
+            ? "Images are removed for good 30 days after they were deleted. Everything else stays until restored."
+            : "Items stay here until someone restores them."}
         </span>
       </p>
       <div aria-live="polite">
@@ -713,7 +775,7 @@ export function RecycleBin({
         <>
           {failedParts.length ? (
             <InlineMessage tone="warning" title="Part of the recycle bin could not be loaded">
-              {failedParts.map((part) => part.label).join(", ")} did not load.
+              {[...new Set(failedParts.map((part) => part.label))].join(", ")} did not load.
               {rows.length ? " The other items are shown." : ""}{" "}
               <Button size="compact" onClick={() => setRevision((value) => value + 1)}>
                 Try again
@@ -756,7 +818,8 @@ export function RecycleBin({
                 <tbody>
                   {rows.map((row) => {
                     const isTarget = targetId !== null && row.asset.id === targetId;
-                    const restorable = row.kind === "video" || row.asset.lifecycle === "tombstoned";
+                    const restorable =
+                      row.kind === "video" || row.kind === "collection" || row.asset.lifecycle === "tombstoned";
                     const busy = restoring.has(row.key);
                     const removal = removalText(row, now);
                     return (
@@ -779,7 +842,7 @@ export function RecycleBin({
                                 />
                               ) : (
                                 <span className="recycle-bin-thumb" aria-hidden="true">
-                                  <Icon name={row.kind === "video" ? "video" : "microphone"} />
+                                  <Icon name={THUMB_ICONS[row.kind]} />
                                 </span>
                               )}
                               <span>
@@ -789,7 +852,9 @@ export function RecycleBin({
                                     ? row.source.label === "Videos"
                                       ? "Video"
                                       : `Video · ${row.source.label}`
-                                    : `${row.kind === "audio" ? "Audio" : "Image"} · ${categoryLabel(row.asset.category)}`}
+                                    : row.kind === "collection"
+                                      ? `Collection · ${COLLECTION_BADGE_LABELS[row.asset.scope]}`
+                                      : `${row.kind === "audio" ? "Audio" : "Image"} · ${categoryLabel(row.asset.category)}`}
                                 </span>
                               </span>
                             </span>
@@ -797,7 +862,9 @@ export function RecycleBin({
                           <td className="recycle-bin-wide">
                             {row.kind === "video"
                               ? (row.asset.deletedByName ?? "Not recorded")
-                              : row.asset.tombstonedByName?.trim() || "A staff member"}
+                              : row.kind === "collection"
+                                ? row.asset.deletedByName
+                                : row.asset.tombstonedByName?.trim() || "A staff member"}
                           </td>
                           <td className="recycle-bin-deleted">
                             <span className="recycle-bin-stack-label">Deleted </span>
@@ -812,6 +879,8 @@ export function RecycleBin({
                               <VideoUsage source={row.source} asset={row.asset} getIdToken={getIdToken} />
                             ) : row.kind === "audio" ? (
                               <BinnedAudioUsage asset={row.asset} getIdToken={getIdToken} />
+                            ) : row.kind === "collection" ? (
+                              <span className="recycle-bin-hint">{keptItemsText(row.asset.itemCount)}</span>
                             ) : (
                               <span className="recycle-bin-hint">Checked before removal</span>
                             )}

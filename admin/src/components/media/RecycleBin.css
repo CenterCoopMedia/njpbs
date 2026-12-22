@@ -21,6 +21,18 @@
   margin-left: auto;
 }
 
+/* On phones the types share one full row by the width of their names, so the last one stays inside the page margin. */
+@media (max-width: 30rem) {
+  .recycle-bin-toolbar .ui-segmented {
+    grid-auto-columns: auto;
+    width: 100%;
+  }
+
+  .recycle-bin-toolbar .ui-segmented .ui-segmented-face {
+    padding-inline: var(--cms-space-1);
+  }
+}
+
 .recycle-bin-result {
   display: flex;
   flex-wrap: wrap;

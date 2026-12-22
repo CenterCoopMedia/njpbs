@@ -11,7 +11,9 @@ from numbers import Real
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -36,6 +38,9 @@ MIN_WORD_DURATION_SECONDS = 0.01
 # Measured peak on a 37 minute recording: 7.8 GiB of GPU memory and 7 GB of system memory.
 JOB_MEMORY_BYTES = 20 * 1024 ** 3
 TORCH_MEMORY_BYTES = 12 * 1024 ** 3
+# A separate GPU has its own memory, so the peak above counts once for each kind, with room to spare.
+NVIDIA_MEMORY_BYTES = 10 * 1024 ** 3
+SYSTEM_MEMORY_BYTES = 10 * 1024 ** 3
 COMPLETION_ERROR_CATEGORIES = {
     'Worker request is invalid': 'worker_request_invalid',
     'Transcript result is invalid': 'transcript_result_invalid',
@@ -448,26 +453,41 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
     return segments
 
 
-def available_gpu_memory():
-    """Free bytes for a job. The CPU and GPU share one memory, so both counts limit it."""
-    # torch.cuda.mem_get_info() does not count memory that ordinary processes use.
+def free_memory():
+    """Free bytes as (system, GPU, whether both share one memory)."""
+    # torch.cuda.mem_get_info() needs a GPU context, and on AMD it does not count what ordinary processes use.
     system = next(int(line.split()[1]) * 1024 for line in Path('/proc/meminfo').read_text().splitlines()
                   if line.startswith('MemAvailable:'))
-    gpu = [int((device / 'mem_info_gtt_total').read_text()) - int((device / 'mem_info_gtt_used').read_text())
-           for device in Path('/sys/class/drm').glob('card[0-9]/device') if (device / 'mem_info_gtt_total').is_file()]
-    if not gpu:
-        raise ValueError('gpu_unavailable')
-    return min(system, *gpu)
+    shared = [int((device / 'mem_info_gtt_total').read_text()) - int((device / 'mem_info_gtt_used').read_text())
+              for device in Path('/sys/class/drm').glob('card[0-9]/device') if (device / 'mem_info_gtt_total').is_file()]
+    if shared:
+        return system, min(shared), True
+    # Windows gives its Linux guest this path, which an SSH command does not have in PATH.
+    command = shutil.which('nvidia-smi') or '/usr/lib/wsl/lib/nvidia-smi'
+    try:
+        output = subprocess.run([command, '--query-gpu=memory.free', '--format=csv,noheader,nounits'],
+                                capture_output=True, text=True, timeout=20, check=True).stdout
+        return system, min(int(line) for line in output.split()) * 1024 ** 2, False
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise ValueError('gpu_unavailable') from None
+
+
+def job_fits():
+    """Whether other work leaves enough memory for a job."""
+    system, gpu, shared = free_memory()
+    if shared:
+        return min(system, gpu) >= JOB_MEMORY_BYTES
+    return gpu >= NVIDIA_MEMORY_BYTES and system >= SYSTEM_MEMORY_BYTES
 
 
 def wait_for_gpu_memory(lease):
     """Hold the job while other work fills the memory. The wait does not use the job's time budget."""
-    if available_gpu_memory() >= JOB_MEMORY_BYTES:
+    if job_fits():
         return
     # Keep the current stage: the broker accepts different stages for each kind of job.
     print('Worker waits for GPU memory', flush=True)
     with lease.paused_budget():
-        while available_gpu_memory() < JOB_MEMORY_BYTES:
+        while not job_fits():
             lease.lost.wait(5)
             lease.check()
     print('Worker has GPU memory', flush=True)
@@ -844,7 +864,8 @@ def poll_jobs(broker, args, once=False, stop=STOP):
     idle_delay = 30
     while not stop.is_set():
         try:
-            response = broker.call('Claim', {})
+            # A busy machine says that it is alive and leaves the job to another worker.
+            response = broker.call('Claim', {} if job_fits() else {'busy': True})
             if response.get('job'):
                 idle_delay = 30
                 # A recovered lease retains its original watchdog budget, even
@@ -896,7 +917,7 @@ def main():
             raise ValueError('alignment_model_unavailable')
     configured_input_host(INPUT_HOST)
     configured_private_r2(PRIVATE_R2_INPUT_HOST, PRIVATE_R2_INPUT_BUCKET)
-    available_gpu_memory()  # Refuse to start on a host without the GPU.
+    free_memory()  # Refuse to start on a host without the GPU.
     args.work_dir.mkdir(parents=True, exist_ok=True)
     worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
     threading.Thread(target=watch_takeover, args=(args.work_dir, request_id), daemon=True).start()

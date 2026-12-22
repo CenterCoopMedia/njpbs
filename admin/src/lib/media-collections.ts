@@ -70,6 +70,19 @@ export interface MediaCollectionSummary {
   updatedAt: string | null;
   /** Only the owner of a private collection receives its count. */
   itemCount?: number;
+  /** Present when the account may delete the collection. The files it counts stay in the library. */
+  deletion?: { itemCount: number };
+}
+
+/** A deleted collection in the recycle bin. Its files, sharing and pins are kept for a restore. */
+export interface BinnedMediaCollection {
+  id: string;
+  scope: MediaCollectionScope;
+  name: string;
+  version: number;
+  itemCount: number;
+  deletedAt: string;
+  deletedByName: string;
 }
 
 export interface MediaCollectionGrant {
@@ -160,6 +173,13 @@ export function collectionPlaceLabel(
   if (!collection.parentId) return null;
   const parent = records.find((record) => record.id === collection.parentId);
   return parent ? `Inside ${parent.name}` : "Inside another collection";
+}
+
+/** Who can bring back a deleted collection, or null when the error is about something else. */
+export function deletedCollection(error: unknown): { canRestore: boolean } | null {
+  return error instanceof HttpError && error.data.code === "media_collection_deleted"
+    ? { canRestore: error.data.canRestore === true }
+    : null;
 }
 
 /** True when someone else changed the collection first. A refusal with its own code explains itself. */
@@ -297,6 +317,21 @@ export function listMediaCollections(
   return postFunction<MediaCollectionPage>("cmsListMediaCollections", token, query);
 }
 
+/** The deleted collections that the account may restore, newest first. */
+export function listBinnedCollections(
+  token: string | null,
+  query: { scope: MediaCollectionScope; cursor?: string },
+  signal?: AbortSignal,
+) {
+  return postFunction<{ success: true; collections: BinnedMediaCollection[]; nextCursor: string | null }>(
+    "cmsListMediaCollections",
+    token,
+    { ...query, lifecycle: "deleted", limit: 30 },
+    {},
+    { signal },
+  );
+}
+
 export function listMediaCollectionItems(
   token: string | null,
   query: { collectionId: string } & (
@@ -336,6 +371,20 @@ export function mutateMediaCollection(token: string | null, request: MediaCollec
     sharing?: MediaCollectionGrant[];
     inherited?: MediaCollectionInheritedGrant[];
   }>("cmsMutateMediaCollection", token, request, {}, { appCheck: true });
+}
+
+/** Moves the collection to the recycle bin. No file changes. The version is the one a restore needs. */
+export function deleteMediaCollection(
+  token: string | null,
+  request: { requestId: string; collectionId: string; baseVersion: number },
+) {
+  return postFunction<{ success: true; changed: boolean; replayed: boolean; version: number }>(
+    "cmsMutateMediaCollection",
+    token,
+    { action: "delete", ...request },
+    {},
+    { appCheck: true },
+  );
 }
 
 export function setMediaCollectionItems(

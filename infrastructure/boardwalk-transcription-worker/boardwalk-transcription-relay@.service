@@ -1,14 +1,14 @@
 [Unit]
-Description=Boardwalk transcription worker relay
+Description=Boardwalk transcription worker relay to %i
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 %h/.local/lib/boardwalk-transcription-worker/relay.py --config %h/.config/boardwalk-transcription-worker/relay.json
+ExecStart=/usr/bin/python3 %h/.local/lib/boardwalk-transcription-worker/relay.py --config %h/.config/boardwalk-transcription-worker/%i.json
 Restart=on-failure
-RestartSec=60
+RestartSec=15
 TimeoutStopSec=70
 KillMode=mixed
 UMask=0077

@@ -16,19 +16,10 @@ function drop(key) {
 function oldestSettled() {
   return [...entries].find(([, entry]) => entry.settled)?.[0];
 }
-function byteSize(value) {
-  return (
-    Buffer.byteLength(JSON.stringify(value.qualifiedCode)) +
-    Buffer.byteLength(JSON.stringify(value.authority)) +
-    Buffer.byteLength(JSON.stringify(value.packet.schedule)) +
-    value.packet.json.length +
-    value.packet.pdf.length
-  );
-}
 
 /** Only immutable verified data is retained. Callers must qualify fresh
  * authority on both sides and seal their own original request deadline. */
-async function readCachedPageSchedule({ firestore, identity, load }) {
+async function readCachedPageSchedule({ firestore, identity, load, byteSize }) {
   if (!scopes.has(firestore)) scopes.set(firestore, ++nextScope);
   const key = `${scopes.get(firestore)}:${identity}`;
   let entry = entries.get(key);
