@@ -16,7 +16,9 @@
   gap: 0.5rem;
 }
 .coverage-labels-settings__list button {
+  justify-content: start;
   width: 100%;
+  padding-block: var(--space-2);
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: start;
