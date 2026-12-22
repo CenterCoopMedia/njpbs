@@ -1238,7 +1238,7 @@
 .workspace-editor-document-bar .workspace-document-bar {
   display: flex;
   min-height: 58px;
-  padding: 10px 20px 9px;
+  padding: 10px var(--page-margin) 9px;
   align-items: center;
   gap: 16px;
   border-bottom: 1px solid var(--cms-section-header-border);
@@ -1338,9 +1338,6 @@
   font-size: inherit;
   font-weight: inherit;
 }
-.app-shell[data-browsing-workspace] .content-area {
-  padding: 24px 26px 48px;
-}
 .app-shell[data-browsing-workspace] .content-area :where([tabindex], button, input, select, textarea, a) {
   scroll-margin-top: calc(var(--workspace-header-height, 0px) + 12px);
 }
@@ -1353,7 +1350,7 @@
   align-items: center;
   gap: 5px;
   min-height: 46px;
-  padding: 4px 20px;
+  padding: 4px var(--page-margin);
   border-bottom: 1px solid var(--cms-boundary-chrome);
 }
 .workspace-editing-bar.workspace-browse-toolbar {
@@ -1382,12 +1379,12 @@
 .workspace-browse-main > :not(.media-chrome) {
   width: 100%;
   margin: 0;
-  padding: 4px 20px;
+  padding: 4px var(--page-margin);
   min-height: 46px;
 }
 .workspace-browse-main > .button {
   width: auto;
-  margin: 4px 20px;
+  margin: 4px var(--page-margin);
   padding: 0 11px;
   min-height: var(--cms-control-standard-target);
 }
@@ -1455,7 +1452,7 @@
    including when a secondary media panel mounts after its Upload chooser. */
 .workspace-browse-trailing > .media-workspace-upload {
   width: auto;
-  padding: 4px 20px 4px 0;
+  padding: 4px var(--page-margin) 4px 0;
   min-height: 46px;
 }
 .workspace-browse-toolbar .media-workspace-upload-button {
@@ -1486,11 +1483,8 @@
   }
 }
 @media (max-width: 619px) {
-  .workspace-browse-main > :not(.media-chrome) {
-    padding-inline: 12px;
-  }
   .workspace-browse-trailing > .media-workspace-upload {
-    padding-inline: 0 12px;
+    padding-inline: 0 var(--page-margin);
   }
   .workspace-browse-toolbar .content-library-actions {
     flex-wrap: wrap;
@@ -1660,14 +1654,13 @@
   .workspace-header .editor-menu-trigger {
     display: inline-flex;
     flex: 0 0 auto;
-    margin-inline-start: -6px;
+    margin-inline-start: -10px;
   }
   /* The actions sit on the bar's second row here, so the overflow panel starts lower. */
   .workspace-editor-document-bar .workspace-more-panel:not([hidden]) {
     max-height: calc(100dvh - 136px);
   }
   .workspace-editor-document-bar .workspace-document-bar {
-    padding: 10px 12px 9px;
     gap: 4px;
     flex-wrap: wrap;
   }
@@ -1683,8 +1676,15 @@
     flex: 0 1 auto;
     min-width: 0;
   }
+  /* The icons, not their boxes, meet the page margin, so all the editor tools fit one row. */
   .workspace-editing-bar {
     padding: 4px 12px;
+  }
+  .app-shell[data-editor-kind] .workspace-document-bar {
+    padding-inline: 12px;
+  }
+  .app-shell[data-editor-kind] .editor-menu-trigger {
+    margin-inline-start: -6px;
   }
   .app-shell[data-editor-kind] .content-area {
     padding: 20px 14px 48px;
@@ -1707,9 +1707,6 @@
   }
   .editor-workspace-find .workspace-finder-trigger :is(span, kbd) {
     display: none;
-  }
-  .app-shell[data-browsing-workspace] .content-area {
-    padding: 20px 14px 48px;
   }
   .app-shell[data-browsing-workspace] .workspace-title {
     font-size: 16px;

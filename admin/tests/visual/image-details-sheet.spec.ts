@@ -22,6 +22,8 @@ for (const id of ["image-viewer", "media-favorites-viewer-image", "media-collect
     // From the viewer header, Escape closes the sheet first; the next Escape asks about the draft.
     await opener.click();
     await expect(name).toHaveValue("A sheet draft");
+    // The sheet takes focus one frame after it opens. Only then can focus move to the viewer header.
+    await expect(sheet.getByRole("heading", { name: "Image details", exact: true })).toBeFocused();
     await viewer.locator(".component-editor-dialog-header h2").first().focus();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();

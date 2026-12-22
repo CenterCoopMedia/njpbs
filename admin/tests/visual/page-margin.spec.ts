@@ -1,0 +1,49 @@
+import { expect, test } from "./fixtures";
+
+// Page text and controls once touched the edge of the work area on some pages, because each page
+// set its own margin (#1731). The standard is in src/design-system/layout.css. Remove this check
+// when a lint rule or the build refuses a page margin outside that file.
+const PAGES = ["shell-home", "content-library", "queue", "media-browsing", "media-favorites", "audio-library", "media-collections", "media-collections-detail"];
+
+for (const [width, margin] of [[390, 16], [1920, 24]]) {
+  for (const id of PAGES) {
+    test(`${id} keeps the page margin at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/gallery.html?embed=${id}&frame=shell`);
+      await expect(page.locator(".content-area :is(h1, h2, button, a)").first()).toBeVisible();
+      const gaps = await page.locator(".content-area").evaluate((area) => {
+        const frame = area.getBoundingClientRect();
+        const boxes = [...area.querySelectorAll(":is(h1, h2, h3, p, a, button, input, img, table):not(.sr-only, .sr-only *)")]
+          .filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+          // Text that scrolls sideways in its own box, or floats over the page, has no page margin.
+          .filter((element) => {
+            for (let parent: Element | null = element; parent && parent !== area; parent = parent.parentElement) {
+              const { position, overflowX } = getComputedStyle(parent);
+              if (position === "fixed" || (parent !== element && overflowX !== "visible")) return false;
+            }
+            return true;
+          })
+          // A button without a visible box meets the margin with its label.
+          .map((element) => {
+            const { left, right, width, height } = element.getBoundingClientRect();
+            const { backgroundColor, borderLeftWidth, paddingLeft, paddingRight } = getComputedStyle(element);
+            const open = element.matches("button") && backgroundColor === "rgba(0, 0, 0, 0)";
+            const border = parseFloat(borderLeftWidth);
+            return {
+              left: open ? left + border + parseFloat(paddingLeft) : left,
+              right: open ? right - border - parseFloat(paddingRight) : right,
+              width,
+              height,
+            };
+          })
+          .filter((box) => box.width > 1 && box.height > 1);
+        return {
+          left: Math.min(...boxes.map((box) => box.left)) - frame.left,
+          right: frame.right - Math.max(...boxes.map((box) => box.right)),
+        };
+      });
+      expect(gaps.left).toBeGreaterThanOrEqual(margin - 0.5);
+      expect(gaps.right).toBeGreaterThanOrEqual(margin - 0.5);
+    });
+  }
+}

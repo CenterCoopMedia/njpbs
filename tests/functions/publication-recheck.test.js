@@ -223,7 +223,7 @@ it("keeps an exhausted Post proof failed without offering a publication that is 
   const before = (await recordRef().get()).data();
   expect(await invoke(handler({ fetchPublic: async () => { throw new Error("Unavailable"); } }), { queueId }))
     .toMatchObject({ code: 200, body: { outcome: "failed",
-      message: "The public check still failed. Try Check again later or contact a Site owner. Reason: Public Post check failed (Error)" } });
+      message: "The public check still failed. Try Check again later or contact an Owner. Reason: Public Post check failed (Error)" } });
   expect((await queueRef().get()).data()).toMatchObject({ status: "success", postProof: { status: "failed", attempts: 4, nextAttemptAt: null } });
   expect((await recordRef().get()).data()).toEqual(before);
   expect((await summary()).body.recoveryCount).toBe(1);

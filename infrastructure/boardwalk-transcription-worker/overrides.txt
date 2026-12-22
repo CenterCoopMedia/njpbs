@@ -1,0 +1,5 @@
+# qwen-asr needs gradio only for its demo, which the worker never starts. gradio holds
+# back pillow and brings orjson, which has open advisories without a fix.
+gradio ; python_version < '3'
+# install.sh installs the AMD build with its own checksum.
+ctranslate2 ; python_version < '3'

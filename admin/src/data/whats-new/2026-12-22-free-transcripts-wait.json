@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Free transcripts wait for the local worker",
+  "body": "A free local transcript now stays in the queue when the station's transcription computer is off, and starts when it returns. Before, it changed to Needs attention after a few minutes. Automatic requests still move to a paid service.",
+  "prs": []
+}

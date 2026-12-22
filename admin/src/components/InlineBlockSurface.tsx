@@ -2572,7 +2572,7 @@ function InlineHtml({ block, hasError, onChange }: Pick<BlockSurfaceProps, "bloc
     return (
       <div className="inline-block-surface inline-html">
         <p>
-          Only Editors, Managers and Site owners can change custom HTML. You can still move, hide, or remove this block.
+          Only Publishers, Admins and Owners can change custom HTML. You can still move, hide, or remove this block.
         </p>
       </div>
     );

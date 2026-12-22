@@ -119,6 +119,7 @@
 }
 
 .dataset-figure-preview {
+  container-type: inline-size;
   min-width: 0;
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-surface);
@@ -131,6 +132,15 @@
   --color-focus-ring: var(--color-focus);
   --color-data-hub-chart-axis: var(--color-border-strong);
   --color-data-hub-line-highlight: var(--color-brand);
+}
+
+/* The public figure sizes its number from the window. The preview sits in a narrow panel, so it uses the panel's width. */
+.dataset-figure-preview .cms-data-figure {
+  margin: 0;
+}
+
+.dataset-figure-preview .cms-data-figure__value {
+  font-size: clamp(1.25rem, 12cqi, 4rem);
 }
 
 .dataset-picker-dialog {

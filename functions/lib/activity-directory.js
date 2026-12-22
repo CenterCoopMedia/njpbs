@@ -204,7 +204,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   // Accounts and access.
   "auth.login": "Signed in",
   "auth.login.refused": "Sign-in refused",
-  "roles.bootstrap": "Super admin bootstrapped",
+  "roles.bootstrap": "First Owner set up",
   "roles.grant": "Role granted",
   "roles.provision": "Staff access provisioned",
   "roles.revoke": "Role revoked",

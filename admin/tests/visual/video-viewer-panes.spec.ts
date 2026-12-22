@@ -672,6 +672,23 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
   });
 }
 
+test("a tall window gives its extra height to the player and keeps Create a clip in view", async ({ page }) => {
+  await openMediaRefinement(page, 1920);
+  const player = page.locator(".video-viewer-preview video");
+  const size = async (height: number) => {
+    await page.setViewportSize({ width: 1920, height });
+    await settle(page);
+    return (await player.boundingBox())!;
+  };
+  const low = await size(900);
+  const tall = await size(1080);
+  expect(tall.height).toBeGreaterThan(low.height * 1.3);
+  expect(await page.locator(".video-viewer-preview").getAttribute("data-unpinned")).toBeNull();
+  await expect(page.getByText("Create a clip", { exact: true })).toBeInViewport({ ratio: 1 });
+  // The sample's web copy is 640 pixels wide.
+  expect((await size(2160)).width).toBeLessThanOrEqual(960);
+});
+
 test("player size and wide column change the layout without restarting the video, and are remembered", async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem("layout-test-cleared")) return;

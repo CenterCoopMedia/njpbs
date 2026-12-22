@@ -263,10 +263,10 @@ for (const tab of ["images", "voiceovers"]) {
     if (await search.count()) await search.fill("fixture draft");
     for (const width of [1440, 390, 1280]) {
       await page.setViewportSize({ width, height: 800 });
-      await expect(chrome).toHaveCSS("padding-left", width === 390 ? "12px" : "20px");
+      await expect(chrome).toHaveCSS("padding-left", width === 390 ? "16px" : "24px");
       await expect(chrome).toHaveCSS("box-shadow", "none");
       await expect(chrome).toHaveCSS("backdrop-filter", "none");
-      expect((await toolbar.boundingBox())!.x - (await chrome.boundingBox())!.x).toBe(width === 390 ? 12 : 20);
+      expect((await toolbar.boundingBox())!.x - (await chrome.boundingBox())!.x).toBe(width === 390 ? 16 : 24);
       if (width === 390) await expect(chrome).toHaveClass(/media-chrome-compact/);
       else await expect(chrome).not.toHaveClass(/media-chrome-compact/);
       if (await search.count()) await expect(search).toHaveValue("fixture draft");

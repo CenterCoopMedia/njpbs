@@ -167,7 +167,7 @@ function lineSeed(id, label, category, project, source, vendor) {
           ? "Enter a cost only if a paid analytics product is billed. GA4 alone is not a guessed amount."
           : id === "elevenlabs"
             ? "Tagged cms because the station uses ElevenLabs for transcription. Split the line if agent use should be separate."
-            : "Amount stays blank until a super admin enters it.";
+            : "Amount stays blank until an Owner enters it.";
   return Object.freeze({
     id,
     label,

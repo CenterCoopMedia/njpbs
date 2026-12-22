@@ -1,7 +1,11 @@
 /* The box takes the video's own shape, so no dark bars show beside it. The seek bar keeps a usable
    width under a portrait video. */
 .source-video-surface {
-  --video-fit-width: calc(var(--video-player-max-height, 60dvh) * var(--video-aspect-ratio, 1.7778));
+  /* A small video grows to one and a half times its own width at most, so it stays sharp. */
+  --video-fit-width: min(
+    calc(var(--video-player-max-height, 60dvh) * var(--video-aspect-ratio, 1.7778)),
+    calc(var(--video-copy-width, 100vw) * 1.5)
+  );
   position: relative;
   min-width: 0;
   width: min(100%, max(20rem, var(--video-fit-width)));

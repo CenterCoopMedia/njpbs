@@ -220,7 +220,7 @@ async function prepareSaveBlocks({
     if (contentError) throw new SaveRejection(400, contentError);
     outBlocks = parsed.blocks;
     if (!can(currentPrincipal, "content.publish", writeResource) && changesCustomHtml(stored?.blocks, outBlocks)) {
-      throw new SaveRejection(403, "Only editors and admins can add or change custom HTML.");
+      throw new SaveRejection(403, "Only Publishers, Admins and Owners can add or change custom HTML.");
     }
     if (conversionFingerprint !== null) {
       const homeError = homeCompositionError(docId, conversionTarget, outBlocks, {

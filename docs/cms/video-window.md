@@ -17,7 +17,9 @@ Two columns, side by side when both fit:
   status and more), **Download**, bookmarks, favorite, **Copy link**, **Close**.
 - **Watch & details**, on the left: the player, **Clip, broadcast copy and
   exports**, and the **Details**, **Comments** and **Your review** tabs. The
-  help button beside the seek bar lists the player's keys.
+  help button beside the seek bar lists the player's keys. In a tall window
+  the player is larger, and **Create a clip** stays in view. A small video grows
+  to one and a half times its own width at most.
 - **Transcript**, on the right: the transcript, or the form that requests one.
 
 At narrow widths, the player and the transcript share one scroll. **Clip**,

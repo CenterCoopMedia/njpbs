@@ -1,5 +1,7 @@
 """Single-job private transcription worker. Broker credential arrives on stdin."""
 import argparse
+from contextlib import contextmanager
+import fcntl
 import gc
 import hashlib
 import json
@@ -31,6 +33,9 @@ MAX_BYTES = 2_000_000_000
 MAX_RESULT = 16 * 1024 * 1024
 MAX_COMPLETION_ERROR = 4096
 MIN_WORD_DURATION_SECONDS = 0.01
+# Measured peak on a 37 minute recording: 7.8 GiB of GPU memory and 7 GB of system memory.
+JOB_MEMORY_BYTES = 20 * 1024 ** 3
+TORCH_MEMORY_BYTES = 12 * 1024 ** 3
 COMPLETION_ERROR_CATEGORIES = {
     'Worker request is invalid': 'worker_request_invalid',
     'Transcript result is invalid': 'transcript_result_invalid',
@@ -149,7 +154,9 @@ def validate_alignment_job(job, args):
 def directory_sha256(directory):
     """Hash file names and bytes so a configured offline cache is exact."""
     digest = hashlib.sha256()
-    files = sorted(path for path in Path(directory).rglob('*') if path.is_file())
+    # Boardwalk's expected hash uses this order, without regard to case.
+    files = sorted((path for path in Path(directory).rglob('*') if path.is_file()),
+                   key=lambda path: path.relative_to(directory).as_posix().lower())
     if not files:
         raise ValueError('alignment_model_unavailable')
     for path in files:
@@ -257,7 +264,7 @@ class Broker:
 
 
 class Lease:
-    def __init__(self, broker, job, deadline=None):
+    def __init__(self, broker, job, deadline=None, attempt_state=None):
         self.broker = broker
         self.identity = {'jobId': job['id'], 'leaseToken': job['leaseToken']}
         if job.get('kind') == 'alignment':
@@ -265,15 +272,38 @@ class Lease:
         self.stage = 'downloading'
         # A hung model must not renew the lease forever.
         self.deadline = resume_attempt(job)[1] if deadline is None else deadline
+        # The attempt keeps its paused time, so a recovered lease has the same budget.
+        self.attempt_state = {} if attempt_state is None else attempt_state
+        self.budget_lock = threading.Lock()
         self.lost = threading.Event()
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.heartbeat, daemon=True)
 
+    @contextmanager
+    def paused_budget(self):
+        """Stop the attempt's clock for the heartbeat thread and the main thread together."""
+        started = time.monotonic()
+        with self.budget_lock:
+            if self.out_of_time():
+                raise JobTimedOut("local_processing_failed")
+            self.attempt_state['paused'] = True
+        try:
+            yield
+        finally:
+            with self.budget_lock:
+                self.attempt_state['waited'] = self.attempt_state.get('waited', 0) + time.monotonic() - started
+                self.attempt_state['paused'] = False
+
+    def out_of_time(self):
+        return (not self.attempt_state.get('paused')
+                and time.monotonic() >= self.deadline + self.attempt_state.get('waited', 0))
+
     def check(self):
         if STOP.is_set() or self.lost.is_set():
             raise LeaseLost()
-        if time.monotonic() >= self.deadline:
-            raise JobTimedOut("local_processing_failed")
+        with self.budget_lock:
+            if self.out_of_time():
+                raise JobTimedOut("local_processing_failed")
 
     def checkpoint(self, stage):
         self.check()
@@ -411,23 +441,45 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
     return segments
 
 
-def load_transcription_cuda(torch):
-    # CTranslate2 uses CUDA 12 cuBLAS alongside Torch's CUDA 13 runtime.
-    # Keep both library sets inside the worker's installed environment.
-    import ctypes
-    from importlib.resources import files
-    cublas = files('nvidia.cublas')
-    nvrtc = files('nvidia.cuda_nvrtc')
-    if os.name == 'nt':
-        directories = [cublas / 'bin', nvrtc / 'bin', Path(torch.__file__).parent / 'lib']
-        os.environ['PATH'] = os.pathsep.join(map(str, directories)) + os.pathsep + os.environ.get('PATH', '')
-    else:
-        for library in [cublas / 'lib/libcublasLt.so.12', cublas / 'lib/libcublas.so.12', nvrtc / 'lib/libnvrtc.so.12']:
-            ctypes.CDLL(str(library), mode=ctypes.RTLD_GLOBAL)
+def available_gpu_memory():
+    """Free bytes for a job. The CPU and GPU share one memory, so both counts limit it."""
+    # torch.cuda.mem_get_info() does not count memory that ordinary processes use.
+    system = next(int(line.split()[1]) * 1024 for line in Path('/proc/meminfo').read_text().splitlines()
+                  if line.startswith('MemAvailable:'))
+    gpu = [int((device / 'mem_info_gtt_total').read_text()) - int((device / 'mem_info_gtt_used').read_text())
+           for device in Path('/sys/class/drm').glob('card[0-9]/device') if (device / 'mem_info_gtt_total').is_file()]
+    if not gpu:
+        raise ValueError('gpu_unavailable')
+    return min(system, *gpu)
+
+
+def wait_for_gpu_memory(lease):
+    """Hold the job while other work fills the memory. The wait does not use the job's time budget."""
+    if available_gpu_memory() >= JOB_MEMORY_BYTES:
+        return
+    # Keep the current stage: the broker accepts different stages for each kind of job.
+    print('Worker waits for GPU memory', flush=True)
+    with lease.paused_budget():
+        while available_gpu_memory() < JOB_MEMORY_BYTES:
+            lease.lost.wait(5)
+            lease.check()
+    print('Worker has GPU memory', flush=True)
+
+
+def out_of_gpu_memory(error):
+    # PyTorch and CTranslate2 raise different types with the same words.
+    return isinstance(error, RuntimeError) and 'out of memory' in str(error).lower()
+
+
+def limit_torch_memory(torch):
+    # The service's memory limit does not count GPU memory.
+    _, total = torch.cuda.mem_get_info()
+    torch.cuda.set_per_process_memory_fraction(min(1.0, TORCH_MEMORY_BYTES / total))
 
 
 def transcribe(path, job, lease, asr_path, diarization_path):
     # Imports are lazy so protocol tests do not need a GPU or model installation.
+    # Import torch before faster_whisper: CTranslate2 uses the ROCm libraries that torch loads.
     os.environ['HF_HUB_OFFLINE'] = '1'
     os.environ['PYANNOTE_METRICS_ENABLED'] = '0'
     import torch
@@ -436,15 +488,13 @@ def transcribe(path, job, lease, asr_path, diarization_path):
     with av.open(str(path)) as container:
         if not container.streams.audio:
             return []
-    load_transcription_cuda(torch)
     from faster_whisper import WhisperModel
     from faster_whisper.audio import decode_audio
     from pyannote.audio import Pipeline
+    # ROCm uses PyTorch's and CTranslate2's 'cuda' device name.
     if not torch.cuda.is_available():
         raise ValueError('local_model_unavailable')
-    free, _ = torch.cuda.mem_get_info()
-    if free < 6 * 1024 ** 3:
-        raise ValueError('local_model_unavailable')
+    limit_torch_memory(torch)
     torch.set_num_threads(4)
     lease.checkpoint('transcribing')
     audio = decode_audio(str(path), sampling_rate=16000)
@@ -469,6 +519,10 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         return []
     lease.checkpoint('diarizing')
     pipeline = Pipeline.from_pretrained(str(diarization_path))
+    # MIOpen compiles LSTM dropout from a header that the PyTorch wheel lacks. Dropout does nothing at inference.
+    for module in pipeline._segmentation.model.modules():
+        if isinstance(module, torch.nn.LSTM):
+            module.dropout = 0.0
     try:
         pipeline.to(torch.device('cuda'))
         output = pipeline({'waveform': torch.from_numpy(audio).unsqueeze(0), 'sample_rate': 16000},
@@ -516,6 +570,7 @@ def normalized_alignment_items(passage, result, model_tokens):
 
 
 def decode_alignment_audio(path):
+    import torch  # noqa: F401 - loads the ROCm libraries that faster_whisper needs.
     from faster_whisper.audio import decode_audio
     audio = decode_audio(str(path), sampling_rate=16000)
     if getattr(audio, 'ndim', None) != 1 or str(getattr(audio, 'dtype', '')) != 'float32':
@@ -529,9 +584,7 @@ def align_passages(path, job, lease, model_path):
     from qwen_asr import Qwen3ForcedAligner
     if not torch.cuda.is_available():
         raise ValueError('alignment_model_unavailable')
-    free, _ = torch.cuda.mem_get_info()
-    if free < 4 * 1024 ** 3:
-        raise ValueError('alignment_model_unavailable')
+    limit_torch_memory(torch)
     torch.set_num_threads(4)
     lease.checkpoint('aligning')
     audio = decode_alignment_audio(path)
@@ -575,8 +628,8 @@ def inference_child(connection, path, settings, asr_path, diarization_path):
     try:
         segments = transcribe(path, settings, Progress(), asr_path, diarization_path)
         connection.send(('result', segments))
-    except Exception:
-        connection.send(('error', 'local_processing_failed'))
+    except Exception as error:
+        connection.send(('memory', None) if out_of_gpu_memory(error) else ('error', 'local_processing_failed'))
     finally:
         connection.close()
 
@@ -594,45 +647,20 @@ def alignment_child(connection, path, settings, model_path):
         code = str(error) if isinstance(error, ValueError) else ''
         if code not in ('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed'):
             code = 'alignment_processing_failed'
-        connection.send(('error', code))
+        connection.send(('memory', None) if out_of_gpu_memory(error) else ('error', code))
     finally:
         connection.close()
 
 
-def start_inference_process(process):
-    if os.name != 'nt':
-        process.start()
-        return
-    import ctypes
-    from ctypes import wintypes
-    import msvcrt
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.GetStdHandle.argtypes = [wintypes.DWORD]
-    kernel.GetStdHandle.restype = wintypes.HANDLE
-    kernel.SetStdHandle.argtypes = [wintypes.DWORD, wintypes.HANDLE]
-    kernel.SetStdHandle.restype = wintypes.BOOL
-    stdin = kernel.GetStdHandle(-10)
-    # Windows child startup closes inherited stdin. Keep the SSH control pipe
-    # out of the child so that only a real relay disconnect stops the worker.
-    with open(os.devnull, 'rb') as empty:
-        if not kernel.SetStdHandle(-10, msvcrt.get_osfhandle(empty.fileno())):
-            raise ctypes.WinError()
-        try:
-            process.start()
-        finally:
-            if not kernel.SetStdHandle(-10, stdin):
-                raise ctypes.WinError()
-
-
-def transcribe_in_process(path, job, lease, asr_path, diarization_path):
+def supervise_child(target, arguments, lease, failure):
+    """Run one inference child. Return its result, or None when the GPU memory ran out."""
     # The child receives no broker credential or lease token. Its GPU process can
     # be stopped if the lease expires, the model hangs, or the worker shuts down.
     context = multiprocessing.get_context('spawn')
     receive, send = context.Pipe(duplex=False)
-    settings = {key: job[key] for key in ('languageCode', 'maxSpeakers', 'durationSeconds')}
-    process = context.Process(target=inference_child, args=(send, path, settings, asr_path, diarization_path))
+    process = context.Process(target=target, args=(send, *arguments))
     try:
-        start_inference_process(process)
+        process.start()
         send.close()
         while True:
             lease.check()
@@ -640,18 +668,20 @@ def transcribe_in_process(path, job, lease, asr_path, diarization_path):
                 try:
                     kind, value = receive.recv()
                 except (EOFError, OSError):
-                    raise ValueError("local_processing_failed") from None
+                    raise ValueError(failure) from None
                 if kind == 'stage':
                     lease.checkpoint(value)
                 elif kind == 'result':
                     lease.check()
                     return value
+                elif kind == 'memory':
+                    return None
                 else:
-                    raise ValueError('local_processing_failed')
+                    raise ValueError(value)
             # A synchronous stage heartbeat can outlast the child. Drain its
             # queued result before treating process exit as a failure.
             if not process.is_alive() and not receive.poll():
-                raise ValueError('local_processing_failed')
+                raise ValueError(failure)
     finally:
         send.close()
         if process.pid is not None:
@@ -662,43 +692,27 @@ def transcribe_in_process(path, job, lease, asr_path, diarization_path):
                 process.kill()
                 process.join(timeout=5)
         receive.close()
+
+
+def run_inference(target, arguments, lease, failure):
+    """Wait for GPU memory, and start again if another job takes it. The job's time budget ends the retries."""
+    while True:
+        wait_for_gpu_memory(lease)
+        result = supervise_child(target, arguments, lease, failure)
+        if result is not None:
+            return result
+        print('Worker ran out of GPU memory; starting the job again', flush=True)
+
+
+def transcribe_in_process(path, job, lease, asr_path, diarization_path):
+    settings = {key: job[key] for key in ('languageCode', 'maxSpeakers', 'durationSeconds')}
+    return run_inference(inference_child, (path, settings, asr_path, diarization_path), lease, 'local_processing_failed')
 
 
 def align_in_process(path, job, lease, model_path):
-    context = multiprocessing.get_context('spawn')
-    receive, send = context.Pipe(duplex=False)
     settings = {key: job[key] for key in ('id', 'kind', 'engine', 'languageCode',
                                           'durationSeconds', 'passages')}
-    process = context.Process(target=alignment_child, args=(send, path, settings, model_path))
-    try:
-        start_inference_process(process)
-        send.close()
-        while True:
-            lease.check()
-            if receive.poll(1):
-                try:
-                    kind, value = receive.recv()
-                except (EOFError, OSError):
-                    raise ValueError('alignment_processing_failed') from None
-                if kind == 'stage':
-                    lease.checkpoint(value)
-                elif kind == 'result':
-                    lease.check()
-                    return value
-                else:
-                    raise ValueError(value)
-            if not process.is_alive() and not receive.poll():
-                raise ValueError('alignment_processing_failed')
-    finally:
-        send.close()
-        if process.pid is not None:
-            if process.is_alive():
-                process.terminate()
-            process.join(timeout=10)
-            if process.is_alive():
-                process.kill()
-                process.join(timeout=5)
-        receive.close()
+    return run_inference(alignment_child, (path, settings, model_path), lease, 'alignment_processing_failed')
 
 
 def log_job(outcome, job, started, detail=''):
@@ -713,7 +727,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
     started = time.monotonic()
     if attempt_state is None:
         attempt_state = {}
-    with Lease(broker, job, deadline=deadline) as lease:
+    with Lease(broker, job, deadline=deadline, attempt_state=attempt_state) as lease:
         completing = False
         checked = False
         try:
@@ -759,20 +773,6 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
                 broker.call('Fail', {**lease.identity, 'errorCode': code})
 
 
-def try_lock(handle):
-    handle.seek(0)
-    if os.name == "nt":
-        import msvcrt
-        if handle.read(1) == b"":
-            handle.write(b"0")
-            handle.flush()
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-    else:
-        import fcntl
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
 def read_request(request):
     try:
         return request.read_text()
@@ -796,7 +796,7 @@ def lock_worker(directory, take_over=False):
     requested = False
     while True:
         try:
-            try_lock(handle)
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             locked = True
         except OSError:
             if not take_over:
@@ -825,16 +825,11 @@ def watch_takeover(directory, own, stop=STOP):
             stop.set()
 
 
-def read_token(use_stdin):
-    if use_stdin:
-        credential = sys.stdin.readline(8193)
-        if len(credential) > 8192:
-            raise ValueError("worker_credential_invalid")
-        return json.loads(credential)["token"]
-    if os.name != "nt":
-        raise ValueError("worker_token_stdin_required")
-    from keyring.backends.Windows import WinVaultKeyring
-    return WinVaultKeyring().get_password("njpbs-boardwalk-transcription", "node-gpu-b")
+def read_token():
+    credential = sys.stdin.readline(8193)
+    if len(credential) > 8192:
+        raise ValueError("worker_credential_invalid")
+    return json.loads(credential)["token"]
 
 
 def poll_jobs(broker, args, once=False, stop=STOP):
@@ -864,8 +859,6 @@ def poll_jobs(broker, args, once=False, stop=STOP):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--configure-token', action='store_true')
-    parser.add_argument('--token-stdin', action='store_true')
     parser.add_argument('--stop-on-stdin-close', action='store_true')
     parser.add_argument('--asr-model', type=Path)
     parser.add_argument('--diarization-model', type=Path)
@@ -877,14 +870,6 @@ def main():
     parser.add_argument('--once', action='store_true')
     args = parser.parse_args()
     configured_broker_origin(BROKER)
-    if args.configure_token:
-        if os.name != "nt":
-            raise ValueError("windows_credential_manager_required")
-        from keyring.backends.Windows import WinVaultKeyring
-        token = read_token(True)
-        Broker(token)  # Validate before storing in the OS vault.
-        WinVaultKeyring().set_password("njpbs-boardwalk-transcription", "node-gpu-b", token)
-        return
     if args.work_dir is None:
         raise ValueError("worker_directory_required")
     for path in (args.asr_model, args.diarization_model):
@@ -902,13 +887,12 @@ def main():
                 len(args.alignment_cache_sha256) != 64 or
                 directory_sha256(args.alignment_model) != args.alignment_cache_sha256):
             raise ValueError('alignment_model_unavailable')
-    if args.stop_on_stdin_close and not args.token_stdin:
-        raise ValueError("stdin_relay_required")
     configured_input_host(INPUT_HOST)
+    available_gpu_memory()  # Refuse to start on a host without the GPU.
     args.work_dir.mkdir(parents=True, exist_ok=True)
     worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
     threading.Thread(target=watch_takeover, args=(args.work_dir, request_id), daemon=True).start()
-    broker = Broker(read_token(args.token_stdin))
+    broker = Broker(read_token())
     if args.stop_on_stdin_close:
         def watch_relay():
             sys.stdin.read(1)
