@@ -28,7 +28,7 @@ BROKER = 'https://api.example.org/'
 USER_AGENT = 'NJ-PBS-Boardwalk-Transcription-Worker/1.0'
 INPUT_HOST = os.environ.get('BOARDWALK_INPUT_HOST', '')
 PRIVATE_R2_INPUT_HOST = os.environ.get('BOARDWALK_PRIVATE_R2_INPUT_HOST', '')
-PRIVATE_R2_INPUT_BUCKET = os.environ.get('BOARDWALK_PRIVATE_R2_INPUT_BUCKET', 'njpbs-boardwalk-private-video')
+PRIVATE_R2_INPUT_BUCKET = os.environ.get('BOARDWALK_PRIVATE_R2_INPUT_BUCKET', '')
 MAX_BYTES = 2_000_000_000
 MAX_RESULT = 16 * 1024 * 1024
 MAX_COMPLETION_ERROR = 4096
@@ -226,6 +226,13 @@ def configured_input_host(value):
     if not re.fullmatch(r'[a-z0-9][a-z0-9.-]*\.[a-z]+', value):
         raise ValueError('worker_input_host_unconfigured')
     return value
+
+
+def configured_private_r2(host, bucket):
+    # Without both values, every job whose file is in private R2 would be refused.
+    if (not re.fullmatch(r'[a-f0-9]{32}\.r2\.cloudflarestorage\.com', host) or
+            not re.fullmatch(r'[a-z0-9][a-z0-9-]{1,61}[a-z0-9]', bucket)):
+        raise ValueError('worker_private_r2_unconfigured')
 
 
 class Broker:
@@ -888,6 +895,7 @@ def main():
                 directory_sha256(args.alignment_model) != args.alignment_cache_sha256):
             raise ValueError('alignment_model_unavailable')
     configured_input_host(INPUT_HOST)
+    configured_private_r2(PRIVATE_R2_INPUT_HOST, PRIVATE_R2_INPUT_BUCKET)
     available_gpu_memory()  # Refuse to start on a host without the GPU.
     args.work_dir.mkdir(parents=True, exist_ok=True)
     worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
