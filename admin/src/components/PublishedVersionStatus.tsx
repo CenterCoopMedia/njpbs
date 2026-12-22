@@ -16,7 +16,7 @@ import {
 import { PublicationRecheckAction } from "./PublicationRecheckAction";
 import { isCustomPageId, publicPage } from "../../../packages/content-core/src/public-pages";
 import { Icon } from "./ui/Icon";
-import { LoadingIndicator } from "./ui/LoadingIndicator";
+import { LoadingIndicator, Spinner } from "./ui/LoadingIndicator";
 import { AsyncActionButton, StatusBadge } from "./ui/Primitives";
 import { Tooltip } from "./ui/Tooltip";
 
@@ -124,7 +124,7 @@ export function PublishedVersionStatus({
     checking?: boolean;
   }>();
   const identity = collection && documentId ? `${collection}/${documentId}` : null;
-  const [key, setKey] = useState<{ identity: string; value: string } | null>(null);
+  const [key, setKey] = useState<{ identity: string; value: string | null } | null>(null);
   useEffect(() => {
     if (!collection || (collection === "cmsPages" && loadPublicationMetadata) || !documentId || !identity) return;
     let stopped = false;
@@ -133,7 +133,7 @@ export function PublishedVersionStatus({
         if (!stopped) setKey({ identity, value });
       })
       .catch(() => {
-        if (!stopped) setKey(null);
+        if (!stopped) setKey({ identity, value: null });
       });
     return () => {
       stopped = true;
@@ -271,6 +271,19 @@ export function PublishedVersionStatus({
       ? pageStatus || unpublishedCustomPage
       : !confirmedRecord && identity && matchingKey && publicStatus?.state === "current"),
   );
+  // A new row has no answer until its lookup key is ready, so that wait is part of the check.
+  const keyPending =
+    publicStatus?.state === "current" && !(isPage && loadPublicationMetadata) && key?.identity !== identity;
+  const publicCheckRunning = Boolean(
+    identity &&
+    watchPublicReceipts &&
+    !canConfirm &&
+    !servedPost &&
+    (publicStatus?.state === "checking" || pageChecking || keyPending),
+  );
+  // A list row shows a running check in its badge. A line of its own would go away with the
+  // answer and move every row below it.
+  const checkInBadge = compact && publicCheckRunning;
   const actualVersion = recordPageLive
     ? pendingVersion
     : recordConfirmed
@@ -405,7 +418,7 @@ export function PublishedVersionStatus({
               ? `Version ${publishedVersion} live`
               : "Published copy live"
             : "Not live";
-    } else if (publicStatus?.state === "checking" || pageChecking) {
+    } else if (publicCheckRunning) {
       liveLabel = "Checking public site…";
     } else {
       liveLabel = unknownLabel;
@@ -461,7 +474,9 @@ export function PublishedVersionStatus({
       <StatusBadge
         tone={presentation.tone}
         className={presentation.newerDraft ? "content-status-with-draft" : undefined}
+        icon={checkInBadge ? null : undefined}
       >
+        {checkInBadge ? <Spinner size="xs" /> : null}
         <span className="content-status-text">{presentation.label}</span>
         {presentation.newerDraft ? (
           <Tooltip content="Newer draft available" openOnClick>
@@ -475,6 +490,7 @@ export function PublishedVersionStatus({
             </button>
           </Tooltip>
         ) : null}
+        {checkInBadge && presentation.label !== liveLabel ? <span className="sr-only">. {liveLabel}</span> : null}
       </StatusBadge>
       {presentation.newerDraft ? (
         <span className="sr-only" id={draftDescriptionId}>
@@ -540,6 +556,7 @@ export function PublishedVersionStatus({
 
   const details = Children.toArray([
     !alertsOnly &&
+    !checkInBadge &&
     unified &&
     (publicState === "unknown" || publicState === "live") &&
     presentation.label !== liveLabel ? (
@@ -553,6 +570,7 @@ export function PublishedVersionStatus({
       )
     ) : null,
     !alertsOnly &&
+    !checkInBadge &&
     identity &&
     watchPublicReceipts &&
     !canConfirm &&
@@ -560,7 +578,7 @@ export function PublishedVersionStatus({
     typeof liveSourceVersion === "number" ? (
       <span className="published-version-note">A published copy was last recorded</span>
     ) : null,
-    !alertsOnly && identity && watchPublicReceipts && !canConfirm && version && !saved ? (
+    !alertsOnly && !checkInBadge && identity && watchPublicReceipts && !canConfirm && version && !saved ? (
       <span className="published-version-note">Working version {editorialVersion}</span>
     ) : null,
     progress && progressActive ? (

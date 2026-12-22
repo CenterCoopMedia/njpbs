@@ -137,8 +137,8 @@ describe("ContentLibrary", () => {
     if (!programRow) throw new Error("Expected the published Program row.");
     expect(within(programRow).getByText("Published").closest("td"))
       .toHaveAttribute("data-label", "Status");
-    expect(within(programRow).getByText("A published copy was last recorded")).toBeVisible();
     expect(await within(programRow).findByText("Public status unavailable")).toBeVisible();
+    expect(within(programRow).getByText("A published copy was last recorded")).toBeVisible();
     const postRow = screen.getByRole("link", { name: "Shore report" }).closest("tr")!;
     expect((await within(postRow).findByText("Public status unavailable")))
       .toHaveClass("published-version-label");

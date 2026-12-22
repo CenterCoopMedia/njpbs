@@ -539,6 +539,11 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
   height: 0.9375rem;
   flex: 0 0 0.9375rem;
 }
+/* A running check stands where the icon will be. */
+.status-badge > .spinner {
+  --spinner-size: 0.9375rem;
+  flex: 0 0 auto;
+}
 
 .status-label {
   display: inline-flex;

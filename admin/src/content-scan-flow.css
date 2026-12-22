@@ -514,8 +514,9 @@
 .data-table.browse-table > tbody > .content-index-row > td {
   vertical-align: top;
 }
-/* A wide screen has room for the workflow status, the public status and the version on one line. On a
-   narrower one, the version stands beside the workflow status, with the public status under them. */
+/* A wide screen and a phone card have room for the workflow status, the public status and the version
+   on one line. In a narrower column, the version stands beside the workflow status, with the public
+   status under them. */
 .browse-table .content-index-row .published-version-status {
   flex-wrap: wrap;
   align-items: center;
@@ -532,7 +533,7 @@
     }
   }
 }
-@media (min-width: 1536px) {
+@media (max-width: 1023px), (min-width: 1536px) {
   .browse-table .content-index-row .published-version-status {
     display: flex;
   }
