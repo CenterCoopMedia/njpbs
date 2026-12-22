@@ -14,6 +14,8 @@ export interface FilePeriod {
   by: string | null;
   /** An earlier file that came back into use. */
   restored: boolean;
+  /** Where the file can be opened. */
+  url?: string | null;
 }
 
 /**

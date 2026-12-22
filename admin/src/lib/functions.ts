@@ -1584,22 +1584,37 @@ export function cmsListMediaUsage(
   return postFunction("cmsListMediaUsage", idToken, { scope: "active", assetId, state, page }, {}, { signal });
 }
 
-/** An earlier file of a replaced image. The server keeps it until `keptUntil`, then deletes it. */
+/** An earlier file of an image that can go back into use. */
 export interface EarlierMediaFile {
+  name: string;
+  url: string;
+}
+
+/** One time that an image showed a file. */
+export interface ImageFileUse {
   /** Null when the record of the file no longer names it. */
   name: string | null;
   sizeBytes: number | null;
-  url: string;
-  replacedAt: string;
-  keptUntil: string;
+  from: string | null;
+  /** Null for the file in use. */
+  to: string | null;
+  by: string | null;
+  /** The image had shown this file before. */
+  restored: boolean;
+  /** Null when the file is no longer stored. */
+  url: string | null;
+  /** When the server deletes an earlier file. */
+  keptUntil: string | null;
+  /** The file can go back into use. */
+  reusable: boolean;
 }
 
-/** The earlier files of a replaced image that are still stored, newest first. */
-export function listEarlierMediaFiles(idToken: string, assetId: string, signal: AbortSignal) {
-  return postFunction<{ success: true; files: EarlierMediaFile[] }>(
+/** Every file an image has shown, newest first. */
+export function listImageFileHistory(idToken: string, assetId: string, signal: AbortSignal) {
+  return postFunction<{ success: true; files: ImageFileUse[] }>(
     "cmsListMediaUsage",
     idToken,
-    { assetId, earlierFiles: true },
+    { assetId, fileHistory: true },
     {},
     { signal },
   );

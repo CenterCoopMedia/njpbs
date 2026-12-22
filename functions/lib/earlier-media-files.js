@@ -1,7 +1,10 @@
 "use strict";
 
+const { AUDIT_COLLECTIONS } = require("./audit");
+const { dateString } = require("./media-library");
 const { publicMediaUrl } = require("./media-contract");
 const { ownerRef } = require("./media-hash-owner");
+const { requesterName } = require("./video-processing-status");
 
 /**
  * The earlier files of a replaced image that are still stored, each with its owner receipt. The purge
@@ -34,17 +37,47 @@ async function storedEarlierFiles({ firestore, transaction, assetId, stored }) {
   });
 }
 
-/** What staff see of each earlier file, newest first. */
-async function readEarlierMediaFiles(request) {
-  return (await storedEarlierFiles(request))
-    .map(({ receipt, url, replacedAt, keptUntil }) => ({
-      name: receipt?.recordSeed?.originalName || null,
-      sizeBytes: receipt?.sizeBytes || null,
-      url,
-      replacedAt,
-      keptUntil,
-    }))
-    .sort((a, b) => b.replacedAt.localeCompare(a.replacedAt));
+/**
+ * Every file an image has shown, newest first, with the time each was in use and who put it there. The
+ * audit log records each change with both files. Only a file that is still stored has an address, and
+ * a file that was in use twice has it on its last use.
+ */
+async function readImageFileHistory({ firestore, transaction, assetId, stored }) {
+  const [files, logs] = await Promise.all([
+    storedEarlierFiles({ firestore, transaction, assetId, stored }),
+    transaction.get(
+      firestore
+        .collection(AUDIT_COLLECTIONS.adminLogs)
+        .where("target", "==", `media_assets/${assetId}`)
+        .where("action", "==", "media.binary.replace"),
+    ),
+  ]);
+  const changes = logs.docs.map((document) => document.data()).sort((a, b) => b.at.localeCompare(a.at));
+  const people = [...new Set([stored.createdBy, ...changes.map(({ actorUid }) => actorUid)])].filter(
+    (uid) => typeof uid === "string" && uid && !uid.includes("/") && !uid.startsWith("system:"),
+  );
+  const users = people.length
+    ? await transaction.getAll(...people.map((uid) => firestore.collection("users").doc(uid)))
+    : [];
+  const names = new Map(users.map((user) => [user.id, requesterName(user.data()?.displayName)]));
+  const waiting = new Map(files.map((file) => [file.hash, file]));
+  return [stored, ...changes.map(({ before }) => before)].map((binary, index, all) => {
+    const start = changes[index];
+    const file = index > 0 ? waiting.get(binary.contentHash) : undefined;
+    if (file) waiting.delete(file.hash);
+    return {
+      name: binary.originalName || null,
+      sizeBytes: binary.sizeBytes || null,
+      from: start?.at ?? dateString(stored.createdAt),
+      to: index > 0 ? changes[index - 1].at : null,
+      by: names.get(start ? start.actorUid : stored.createdBy) ?? null,
+      restored: all.slice(index + 1).some(({ contentHash }) => contentHash === binary.contentHash),
+      url: index === 0 ? stored.url : (file?.url ?? null),
+      keptUntil: file?.keptUntil ?? null,
+      // Putting a file back needs the name on its own record.
+      reusable: Boolean(file?.receipt?.recordSeed?.originalName),
+    };
+  });
 }
 
 /** The earlier file at this address, or null when it is no longer kept. */
@@ -53,4 +86,4 @@ async function findEarlierMediaFile({ firestore, transaction, assetId, stored, u
   return files.find((file) => file.url === url) ?? null;
 }
 
-module.exports = { findEarlierMediaFile, readEarlierMediaFiles };
+module.exports = { findEarlierMediaFile, readImageFileHistory };

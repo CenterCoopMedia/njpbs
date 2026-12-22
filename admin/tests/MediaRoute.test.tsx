@@ -118,7 +118,7 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   cmsListMediaCategories: mocks.listCategories,
   cmsUploadMedia: mocks.upload,
   cmsReplaceMediaBinary: mocks.replace,
-  listEarlierMediaFiles: mocks.earlierFiles,
+  listImageFileHistory: mocks.earlierFiles,
   cmsUseEarlierMediaFile: mocks.useEarlierFile,
   cmsUpdateMediaMetadata: mocks.update,
   cmsDeleteMedia: mocks.remove,
@@ -4986,16 +4986,17 @@ describe("replace file wiring", () => {
   it("puts an earlier file back into use, says so and refreshes the list", async () => {
     const replaced = { ...asset, fileReplacedAt: "2026-12-14T15:00:00.000Z" };
     const back = { ...replaced, version: 3, etag: '"media.YXNzZXQtb25l.3"', url: "https://media.njpbs.org/first.webp", thumbnails: [] };
-    const file = { name: "first.webp", sizeBytes: 2048, url: back.url,
-      replacedAt: "2026-12-14T15:00:00.000Z", keptUntil: "2027-01-13T15:00:00.000Z" };
+    const use = { sizeBytes: 2048, from: "2026-12-01T15:00:00.000Z", to: null, by: "Editor", restored: false, url: null, keptUntil: null, reusable: false };
+    const file = { name: "first.webp", url: back.url };
     mocks.list.mockResolvedValue(selection([replaced]));
-    mocks.earlierFiles.mockResolvedValue({ success: true, files: [file] });
+    mocks.earlierFiles.mockResolvedValue({ success: true, files: [{ ...use, name: "second.webp" },
+      { ...use, ...file, to: "2026-12-14T15:00:00.000Z", keptUntil: "2027-01-13T15:00:00.000Z", reusable: true }] });
     mocks.useEarlierFile.mockImplementation(async () => {
       mocks.list.mockResolvedValue(selection([back]));
       return { success: true, changed: true, asset: back };
     });
     renderRouteWithNotices("/media/images?selected=asset-one");
-    fireEvent.click(await screen.findByRole("button", { name: "Earlier files" }));
+    fireEvent.click(await screen.findByRole("button", { name: "File history" }));
     fireEvent.click(await screen.findByRole("button", { name: "Use first.webp again" }));
     const requests = mocks.list.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Use this file" }));

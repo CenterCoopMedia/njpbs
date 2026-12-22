@@ -513,46 +513,49 @@ describe("cmsReplaceMediaBinary", () => {
     expect((await db.doc(`system/media/hashOwners/${NEW_HASH}/superseded/replace-attempt-one`).get()).exists).toBe(true);
   });
 
-  it("lists the earlier files that are still stored, and drops one that is in use again", async () => {
+  it("lists every file an image has shown, who put it there, and where a stored one can be opened", async () => {
     const before = stored();
-    await seedAsset(before);
+    await seedAsset({ ...before, createdBy: "uploader-one", createdAt: "2026-08-01T12:00:00.000Z" });
     await db.doc(`system/media/hashOwners/${OLD_HASH}`).update({ sizeBytes: 99, recordSeed: { originalName: "studio-old.png" } });
+    await db.doc("users/uploader-one").set({ displayName: "Photo desk", email: "photo@example.org" });
+    const editor = actor();
+    await db.doc(`users/${editor.uid}`).set({ displayName: "Editor One", email: "editor@example.org" }, { merge: true });
     const storage = memoryStorage();
-    const listed = async (person = actor(), body = { assetId: "asset-one", earlierFiles: true }) => {
+    const listed = async (person = actor(), body = { assetId: "asset-one", fileHistory: true }) => {
       const res = makeRes();
       await mediaUsage.createCmsListMediaUsageHandler({ firestore: db, requirePrincipalFn: async () => person, log: { error: vi.fn() } })(
         { method: "POST", headers: { "content-type": "application/json" }, body }, res);
       return res;
     };
-    expect((await listed()).body).toEqual({ success: true, files: [] });
+    const first = { name: before.originalName, by: "Photo desk", from: "2026-08-01T12:00:00.000Z", restored: false };
+    expect((await listed()).body.files).toEqual([expect.objectContaining({ ...first, to: null, url: before.url, keptUntil: null, reusable: false })]);
 
     expect((await invoke(handler({ storage }).run)).statusCode).toBe(200);
-    const oldFile = { name: "studio-old.png", sizeBytes: 99, url: before.url,
-      replacedAt: "2026-08-14T12:00:00.000Z", keptUntil: "2026-09-13T12:00:00.000Z" };
-    expect((await listed()).body.files).toEqual([oldFile]);
+    const [now, old] = (await listed()).body.files;
+    expect(now).toMatchObject({ to: null, by: "Editor One", restored: false, url: expect.stringContaining(`/${NEW_HASH}.png`) });
+    expect(old).toMatchObject({ ...first, to: now.from, url: before.url, keptUntil: "2026-09-13T12:00:00.000Z", reusable: true });
+    // Object keys, hashes, accounts and addresses stay on the server.
+    expect(Object.keys(old).sort()).toEqual(["by", "from", "keptUntil", "name", "restored", "reusable", "sizeBytes", "to", "url"]);
 
     const second = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
-    expect((await invoke(handler({ storage, mintId: () => "second", now: () => new Date("2026-08-15T12:00:00.000Z"),
-      upload: { buffer: second, mimeType: "image/png", originalName: "second.png" } }).run,
-    makeReq({ etag: formatMediaEtag("asset-one", 3) }))).statusCode).toBe(200);
-    const { files } = (await listed()).body;
-    expect(files).toHaveLength(2);
-    expect(files[0]).toMatchObject({ replacedAt: "2026-08-15T12:00:00.000Z", url: expect.stringContaining(`/${NEW_HASH}.png`) });
-    expect(files[1]).toEqual(oldFile);
-    // Object keys, hashes and people stay on the server.
-    expect(Object.keys(files[0]).sort()).toEqual(["keptUntil", "name", "replacedAt", "sizeBytes", "url"]);
-
+    expect((await invoke(handler({ storage, mintId: () => "second", upload: { buffer: second, mimeType: "image/png", originalName: "second.png" } }).run,
+      makeReq({ etag: formatMediaEtag("asset-one", 3) }))).statusCode).toBe(200);
     expect((await invoke(handler({ storage, mintId: () => "third" }).run,
       makeReq({ etag: formatMediaEtag("asset-one", 4) }))).statusCode).toBe(200);
-    expect((await listed()).body.files.map(({ name }) => name).sort()).toEqual(["second.png", "studio-old.png"]);
+    // The new file is in use again, so its earlier use has no address of its own.
+    let { files } = (await listed()).body;
+    expect(files.map(({ name, restored, url }) => [name, restored, Boolean(url)])).toEqual([
+      [now.name, true, true], ["second.png", false, true], [now.name, false, false], [before.originalName, false, true]]);
+    expect(files.map(({ to }) => to)).toEqual([null, ...files.slice(0, 3).map(({ from }) => from)]);
 
     await db.doc(`mediaPurgeQueue/version:asset-one:${OLD_HASH}`).update({ state: "purged" });
-    expect((await listed()).body.files.map(({ name }) => name)).toEqual(["second.png"]);
+    ({ files } = (await listed()).body);
+    expect(files.at(-1)).toMatchObject({ name: before.originalName, url: null, keptUntil: null, reusable: false });
 
     expect((await listed(actor([]))).statusCode).toBe(403);
-    expect((await listed(actor(), { assetId: "missing", earlierFiles: true })).statusCode).toBe(403);
-    expect((await listed(actor(), { assetId: "asset-one", earlierFiles: true, state: "working" })).statusCode).toBe(400);
-    expect((await listed(actor(), { assetId: "asset-one", earlierFiles: false })).statusCode).toBe(400);
+    expect((await listed(actor(), { assetId: "missing", fileHistory: true })).statusCode).toBe(403);
+    expect((await listed(actor(), { assetId: "asset-one", fileHistory: true, state: "working" })).statusCode).toBe(400);
+    expect((await listed(actor(), { assetId: "asset-one", fileHistory: false })).statusCode).toBe(400);
     await db.doc("media_assets/asset-one").update({ lifecycle: "tombstoned" });
     expect((await listed()).statusCode).toBe(403);
   });

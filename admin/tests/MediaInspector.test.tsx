@@ -294,14 +294,16 @@ describe("MediaInspector save receipts", () => {
   });
 });
 
-it("lists the earlier files of a replaced image and links to each", async () => {
+it("lists the files of a replaced image and links to each stored one", async () => {
   const earlierFiles = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({ error: "offline" }), { status: 400 }))
     .mockImplementation(async () => new Response(JSON.stringify({ success: true, files: [
-      { name: "council-old.jpg", sizeBytes: 2048, url: "https://media.example.org/old.jpg",
-        replacedAt: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z" },
-      { name: null, sizeBytes: null, url: "https://media.example.org/older.jpg",
-        replacedAt: "2026-12-01T15:00:00.000Z", keptUntil: "2026-12-31T15:00:00.000Z" },
+      { name: "council-new.jpg", sizeBytes: 4096, url: "https://media.example.org/new.jpg", by: "Editor One", restored: true,
+        from: "2026-12-03T15:00:00.000Z", to: null, keptUntil: null, reusable: false },
+      { name: "council-old.jpg", sizeBytes: 2048, url: "https://media.example.org/old.jpg", by: "Photo desk", restored: false,
+        from: "2026-12-01T15:00:00.000Z", to: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z", reusable: true },
+      { name: "council-first.jpg", sizeBytes: null, url: null, by: null, restored: false,
+        from: "2026-10-01T15:00:00.000Z", to: "2026-12-01T15:00:00.000Z", keptUntil: null, reusable: false },
     ] }), { status: 200, headers: { "Content-Type": "application/json" } }));
   // The details also read comments and approvals.
   const fetchFiles = vi.fn(async (url: string, init: RequestInit) =>
@@ -310,28 +312,32 @@ it("lists the earlier files of a replaced image and links to each", async () => 
   const replaced = { ...commonProps.asset, fileReplacedAt: "2026-12-03T15:00:00.000Z" };
   const getIdToken = async () => "staff-token";
   const view = render(<MediaInspector {...commonProps} docked getIdToken={getIdToken} />);
-  expect(screen.queryByRole("button", { name: "Earlier files" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "File history" })).toBeNull();
   view.rerender(<MediaInspector {...commonProps} canEdit={false} asset={replaced} docked getIdToken={getIdToken} />);
-  expect(screen.queryByRole("button", { name: "Earlier files" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "File history" })).toBeNull();
   view.rerender(<MediaInspector {...commonProps} asset={replaced} docked getIdToken={getIdToken} />);
   // The list loads before the section opens, so the opened section keeps its height.
   await waitFor(() => expect(earlierFiles).toHaveBeenCalledOnce());
-  fireEvent.click(screen.getByRole("button", { name: "Earlier files" }));
-  const list = screen.getByRole("region", { name: "Earlier files of this image" });
+  fireEvent.click(screen.getByRole("button", { name: "File history" }));
+  const list = screen.getByRole("region", { name: "Files of this image" });
   fireEvent.click(await within(list).findByRole("button", { name: "Try again" }));
   const rows = await within(list).findAllByRole("listitem");
-  expect(within(rows[0]!).getByRole("link", { name: "council-old.jpg, opens in a new tab" }))
+  expect(rows[0]).toHaveTextContent("In use since Dec 3, 2026");
+  expect(rows[0]).toHaveTextContent("Restored by Editor One");
+  expect(within(rows[1]!).getByRole("link", { name: "council-old.jpg, opens in a new tab" }))
     .toHaveAttribute("href", "https://media.example.org/old.jpg");
-  expect(rows[0]).toHaveTextContent("Replaced Dec 3, 2026 · 2.0 KB");
-  expect(rows[0]).toHaveTextContent("Kept until Jan 2, 2027");
-  expect(within(rows[1]!).getByRole("link", { name: "Earlier file, opens in a new tab" })).toBeVisible();
-  expect(earlierFiles).toHaveBeenCalledWith({ assetId: replaced.id, earlierFiles: true });
+  expect(rows[1]).toHaveTextContent("In use Dec 1, 2026 to Dec 3, 2026");
+  expect(rows[1]).toHaveTextContent("Added by Photo desk");
+  expect(rows[1]).toHaveTextContent("Kept until Jan 2, 2027");
+  expect(within(rows[2]!).queryByRole("link")).toBeNull();
+  expect(rows[2]).toHaveTextContent("No longer kept");
+  expect(earlierFiles).toHaveBeenCalledWith({ assetId: replaced.id, fileHistory: true });
 });
 
 it("puts an earlier file back into use after a question, and lists the files again", async () => {
-  const file = (name: string) => ({ name, sizeBytes: 2048, url: `https://media.example.org/${name}`,
-    replacedAt: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z" });
-  let files = [file("old.jpg"), { ...file("older.jpg"), name: null }];
+  const file = (name: string) => ({ name, sizeBytes: 2048, url: `https://media.example.org/${name}`, by: "Editor", restored: false,
+    from: "2026-12-01T15:00:00.000Z", to: "2026-12-03T15:00:00.000Z", keptUntil: "2027-01-02T15:00:00.000Z", reusable: true });
+  let files = [file("old.jpg"), { ...file("older.jpg"), reusable: false }];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
     JSON.stringify(String(url).endsWith("cmsListMediaUsage") ? { success: true, files } : {}),
     { status: 200, headers: { "Content-Type": "application/json" } })));
@@ -344,10 +350,10 @@ it("puts an earlier file back into use after a question, and lists the files aga
         asset={{ ...replaced, url: "https://media.example.org/old.jpg", etag: "next" }} />);
     });
   const view = render(<MediaInspector {...props} asset={replaced} onUseEarlierFile={onUseEarlierFile} />);
-  fireEvent.click(screen.getByRole("button", { name: "Earlier files" }));
-  const list = screen.getByRole("region", { name: "Earlier files of this image" });
+  fireEvent.click(screen.getByRole("button", { name: "File history" }));
+  const list = screen.getByRole("region", { name: "Files of this image" });
   const use = await within(list).findByRole("button", { name: "Use old.jpg again" });
-  // A file without a name on record can only be opened.
+  // A file with an incomplete record can only be opened.
   expect(within(list).getAllByRole("button")).toHaveLength(1);
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "A draft" } });
   expect(use).toBeDisabled();
