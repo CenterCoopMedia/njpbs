@@ -1940,6 +1940,40 @@ describe("media collection service", () => {
         ]);
       });
 
+      it.each([
+        ["opens its files", (id) => listItems({ collectionId: id }, reader), { statusCode: 404 }],
+        ["lists the collections inside", (id) => list({ lifecycle: "active", parentId: id }, reader), { statusCode: 404 }],
+        ["reads it as a pin", (id) => list({ scope: "private", lifecycle: "active", pinnedIds: [id] }, reader),
+          { statusCode: 200, body: { pinnedCollections: [] } }],
+      ])("gives no access from a parent that the collection left while a person %s", async (_name, read, expected) => {
+        const [from, to] = [await made("From", undefined, mine), await made("To", undefined, mine)];
+        const leaf = await made("Leaf", from.id, mine);
+        let changed;
+        // After the read of the collection, it leaves the parent, and only then does the parent get shared.
+        const transaction = await db.runTransaction(async (current) => Object.getPrototypeOf(current));
+        const spies = [Object.getPrototypeOf(db.collection("users").doc("any")), transaction].map((prototype) => {
+          const get = prototype.get;
+          return vi.spyOn(prototype, "get").mockImplementation(async function readThenChange(...args) {
+            const snapshot = await get.apply(this, args);
+            if (!changed && snapshot.ref?.id === leaf.id) {
+              changed = move(leaf.id, to.id).then(async (moved) => {
+                expect(moved.statusCode, JSON.stringify(moved.body)).toBe(200);
+                await share(from.id, "staff-2", "view");
+              });
+              await changed;
+            }
+            return snapshot;
+          });
+        });
+        try {
+          expect(await read(leaf.id)).toMatchObject(expected);
+        } finally {
+          spies.forEach((spy) => spy.mockRestore());
+        }
+        expect(changed).toBeDefined();
+        expect([await access(from.id, reader), await access(leaf.id, reader)]).toEqual(["view", 404]);
+      });
+
       it("moves without a question when nobody's access changes", async () => {
         const [from, to] = [await made("From", undefined, mine), await made("To", undefined, mine)];
         const leaf = await made("Leaf", from.id, mine);
