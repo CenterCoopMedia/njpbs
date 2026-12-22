@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "Category checkboxes sit beside their names",
+  "body": "In the image, audio and video windows of the media library, each checkbox is now to the left of its name. Before, the box was above the name, so it was hard to see which box belonged to which category.",
+  "prs": []
+}

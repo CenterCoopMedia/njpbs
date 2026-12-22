@@ -29,7 +29,7 @@ function EarlierFiles({ assetId, getIdToken }: { assetId: string; getIdToken: Au
 
   return (
     <div
-      className="media-usage-list"
+      className="media-usage-list media-earlier-files"
       role="region"
       aria-label="Earlier files of this image"
       aria-busy={files === "loading"}
@@ -70,7 +70,8 @@ function EarlierFiles({ assetId, getIdToken }: { assetId: string; getIdToken: Au
 /** Lists the files an image had before its current one, while they are still stored (#396). */
 export function EarlierFilesSection(props: { assetId: string; getIdToken: AudioToken }) {
   return (
-    <InspectorSection id="media-earlier-files" title="Earlier files" defaultOpen={false} mountWhenOpen>
+    // The list loads with the panel, so it has its final height when a person opens the section.
+    <InspectorSection id="media-earlier-files" title="Earlier files" defaultOpen={false}>
       <EarlierFiles {...props} />
     </InspectorSection>
   );
