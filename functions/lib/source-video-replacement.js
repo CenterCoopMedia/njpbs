@@ -58,6 +58,7 @@ async function requirePublicationPermission({ firestore, transaction, actor, ass
   const { contentResource } = require("./content-authorization");
   const rows = await require("./source-video-replacement-publication").contentRows(firestore, transaction);
   let affected = false;
+  const refused = [];
   for (const row of rows) {
     const stored = row.data();
     const live = publicCopies(stored).some((copy) => copy.assetId === assetId);
@@ -78,8 +79,18 @@ async function requirePublicationPermission({ firestore, transaction, actor, ass
           ),
       )
     ) {
-      refuse("You do not have permission to publish every use of this video", 403);
+      refused.push(row.ref);
     }
+  }
+  if (refused.length) {
+    // The scan leaves titles out to stay small, so read the one that the message names.
+    const { title } = (await (transaction ? transaction.get(refused[0]) : refused[0].get())).data() ?? {};
+    const named = typeof title === "string" && title.trim() ? `“${title.trim().slice(0, 200)}”` : "an untitled item";
+    const more = refused.length > 1 ? ` and ${refused.length - 1} more` : "";
+    refuse(
+      `This video is used in ${named}${more}, which you do not have permission to publish. Ask someone who can publish all of its uses to make this change.`,
+      403,
+    );
   }
   if (!affected && publicRecord?.media && !publicRecord.revoked && !can(actor.principal, "content.publish", {})) {
     refuse("You do not have permission to publish this video", 403);
@@ -120,6 +131,7 @@ function pendingRecord({ asset, existing, actor, sessionId, requestedAt }) {
     previousId: existing?.previousId ?? null,
     transcriptPending: Boolean(existing?.transcriptPending),
     transcriptError: existing?.transcriptError ?? null,
+    transcriptSettings: existing?.transcriptSettings ?? null,
     promotedAt: existing?.promotedAt ?? null,
     lastAction: existing?.lastAction ?? null,
   };
@@ -340,6 +352,21 @@ function saveReplacementPreview(tx, db, job, rendition, candidate) {
   }
 }
 
+/** The settings of the newest transcript that this file has or is getting, or null when nobody asked for one. */
+async function fileTranscriptSettings(tx, firestore, assetId, asset) {
+  const jobs = await tx.get(firestore.collection("mediaSourceTranscriptJobs").where("assetId", "==", assetId));
+  const newest = jobs.docs
+    .map((row) => row.data())
+    .filter(
+      (job) =>
+        (job.active || job.phase === "ready") &&
+        job.sourceObjectKey === asset.objectKey &&
+        job.sourceObjectVersionId === asset.objectVersionId,
+    )
+    .sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
+  return newest ? { languageCode: newest.languageCode, maxSpeakers: newest.maxSpeakers } : null;
+}
+
 /** Promotion and rollback change binary pointers only. Staff edits and placements stay intact. */
 async function promoteReplacement({ firestore, assetId, sessionId, now = Date.now(), publicCopy, previousChecksum }) {
   return firestore.runTransaction(async (tx) => {
@@ -393,6 +420,8 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       assetId,
       publicRecord: publicRow,
     });
+    const transcriptSettings =
+      copyOnly || rollback ? null : await fileTranscriptSettings(tx, firestore, assetId, asset);
     const target = rollback ? previous.binary : record.candidate;
     previousChecksum ??= asset.checksumSha256 ? { algorithm: "SHA256", value: asset.checksumSha256 } : null;
     const retainedBinary = {
@@ -449,7 +478,12 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       candidate: FieldValue.delete(),
       migrationPending: Boolean(publicCopy?.record),
       // Saved transcripts stay valid for the same original, so staff choose when to transcribe again.
-      transcriptPending: copyOnly ? Boolean(record.transcriptPending) : !rollback,
+      // A new file is transcribed when the file before it had a transcript or still waited for one.
+      transcriptPending: copyOnly
+        ? Boolean(record.transcriptPending)
+        : !rollback && Boolean(transcriptSettings || record.transcriptPending),
+      ...(copyOnly ? {} : { transcriptError: null }),
+      ...(transcriptSettings ? { transcriptSettings } : {}),
       errorCode: FieldValue.delete(),
       migrationError: FieldValue.delete(),
       migrationFailedOwners: FieldValue.delete(),

@@ -25,7 +25,9 @@ for (const width of [390, 1280]) {
       if (endpoint === "cmsGetSourceVideoReplacement") return reply({
         asset: asset(), scope: state === "none" ? "file" : "viewing_copy", state, errorCode: null,
         lastAction: state === "complete" ? "replace" : null, migrationPending: false, transcriptPending: false,
-        previous: null, previousDeleted: false, history: [], olderHistory: false,
+        previous: state === "complete"
+          ? { id: "copy-1", scope: "viewing_copy", originalName: "interview.mp4", expiresAt: new Date(Date.now() + 86_400_000).toISOString() } : null,
+        previousDeleted: false, history: [], olderHistory: false,
       });
       if (endpoint === "cmsRequestVideoViewingCopy") {
         sent.push(request.postDataJSON());
@@ -72,6 +74,8 @@ for (const width of [390, 1280]) {
     state = "complete";
     await history.click();
     await expect(versions.getByText("New viewing copy in use.")).toBeVisible();
+    await expect(versions.getByRole("button", { name: "Restore previous viewing copy" })).toBeVisible();
+    expect(await historyOffset()).toBeCloseTo(place, 1);
     await expect(make).toBeEnabled();
     await expect(player).toHaveAttribute("src", /preview-2\.mp4$/);
   });

@@ -619,7 +619,7 @@ describe("new viewing copy", () => {
   });
 });
 
-it("puts the restore action on the file it brings back", async () => {
+it("offers the restore beside the status and dates it on the file it brings back", async () => {
   answer = () => Response.json(status({
     previous: { id: "prior", originalName: "second.mp4", expiresAt: "2026-11-17T14:20:00Z" },
     history: [
@@ -628,11 +628,37 @@ it("puts the restore action on the file it brings back", async () => {
       { action: "replace", at: "2026-11-01T14:20:00Z", by: "Producer", originalName: "second.mp4", previousSizeBytes: 1000 },
     ],
   }));
-  show(); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
-  const restore = await screen.findByRole("button", { name: "Restore previous file" });
-  const row = restore.closest("li")!;
+  show();
+  expect(await screen.findByRole("button", { name: "Restore previous file" })).toBeEnabled();
+  expect(screen.getByText("Video file replaced.")).toBeVisible();
+  expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "View file history" }));
+  const row = (await screen.findByText("second.mp4")).closest("li")!;
   expect(row).toHaveTextContent("second.mp4");
   expect(row).toHaveTextContent("In use Nov 1, 2026 to Nov 3, 2026");
   expect(row).toHaveTextContent("Can be restored until");
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  expect(screen.getAllByRole("button", { name: "Restore previous file" })).toHaveLength(1);
+});
+
+it("says that a file keeps its own transcript before a replacement and a restore", async () => {
+  answer = () => Response.json(status({ previous: { id: "prior", originalName: "original.mp4", expiresAt: "2026-11-17T14:20:00Z" } }));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Restore previous file" }));
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/The previous file has its own transcript\. Corrections to the current transcript do not move to it\./);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  choose();
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/If this video has a transcript, the new file gets a new one\. Corrections to the current transcript do not move to it\./);
+});
+
+it("does not call a restored viewing copy new", async () => {
+  const copy = { scope: "viewing_copy", by: "Editor", originalName: "meeting.mp4" };
+  answer = () => Response.json(status({ scope: "viewing_copy", lastAction: "rollback", history: [
+    { ...copy, action: "rollback", at: "2026-11-03T14:20:00Z" }, { ...copy, action: "replace", at: "2026-11-03T14:00:00Z" },
+  ] }));
+  show(); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
+  await screen.findByText("New viewing copy");
+  const [restored, made] = screen.getAllByRole("listitem");
+  expect(restored).toHaveTextContent(/^Viewing copyIn use since.*Restored by Editor/);
+  expect(made).toHaveTextContent(/^New viewing copyIn use on.*Made by Editor/);
 });

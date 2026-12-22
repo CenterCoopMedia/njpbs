@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Restore a video's previous file with one button",
+  "body": "After a video gets a new file or viewing copy, the Restore button is beside the status under File versions. If the video has a transcript, a new file gets a new one. When you cannot replace a file because of a post you may not publish, the message names that post.",
+  "requires": "video-replacement",
+  "prs": []
+}

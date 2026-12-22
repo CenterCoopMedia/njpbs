@@ -27,7 +27,12 @@ export function FileHistoryList({
     <ol className="layout-records">
       {periods.map((period, index) => {
         const more = extra?.(period, index);
-        const name = period.kind === "viewing_copy" ? "New viewing copy" : (period.name ?? "First file");
+        const name =
+          period.kind === "viewing_copy"
+            ? period.restored
+              ? "Viewing copy"
+              : "New viewing copy"
+            : (period.name ?? "First file");
         return (
           <li key={period.key} className="layout-record">
             <span className="layout-record-mark" aria-hidden="true">

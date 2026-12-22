@@ -477,7 +477,7 @@ describe("video replacement HTTP contract and processing boundary", () => {
     expect(objects.has(before.objectKey)).toBe(true);
     const history = await replacementRef().collection("history").where("action", "==", "replace").get();
     expect(history.docs[0].data()).toMatchObject({ by: "Editor", previousSizeBytes: video.length, previousChecksumSha256: composite });
-    expect(calls.filter(([kind]) => kind === "transcript")).toHaveLength(1);
+    expect(calls.filter(([kind]) => kind === "transcript")).toEqual([]);
     expect((await db.collection("admin_logs").where("action", "==", "media.video.replace").get()).size).toBe(1);
   });
   it("processing failure leaves the old viewing copy live and allows another replacement", async () => {
@@ -575,7 +575,7 @@ describe("publication snapshot guard", () => {
 describe("cleanup reference and retry fences", () => {
   it.each([false, true])("releases only the deleted transcript's paid-budget slot (newer owner %s)", async newerOwner => {
     const original = (await assetRef().get()).data();
-    const job = { id: "finished-paid-transcript", assetId, requestedBy: actor.uid, durationSeconds: 30,
+    const job = { id: "finished-paid-transcript", assetId, requestedBy: actor.uid, durationSeconds: 30, languageCode: "en-US", maxSpeakers: 10,
       sourceObjectKey: original.objectKey, sourceObjectVersionId: original.objectVersionId, phase: "ready", active: false };
     const jobRef = db.doc(`mediaSourceTranscriptJobs/${job.id}`);
     await db.runTransaction(async tx => {
@@ -1515,6 +1515,65 @@ describe("replacement publication authorization", () => {
     await scheduled("news");
     expect((await start({}, scoped("arts"))).statusCode).toBe(403);
     expect((await start({}, scoped("news"))).statusCode).toBe(200);
+  });
+  it("names a use that the actor may not publish", async () => {
+    await scheduled("news");
+    await db.doc("cmsPosts/scheduled-use").update({ title: "Budget vote" });
+    expect((await start({}, scoped("arts"))).body.error).toBe(
+      "This video is used in “Budget vote”, which you do not have permission to publish. Ask someone who can publish all of its uses to make this change.",
+    );
+    const use = (await db.doc("cmsPosts/scheduled-use").get()).data();
+    await db.doc("cmsPosts/second-use").set({ ...use, title: "Council recap" });
+    await db.doc("cmsPosts/arts-use").set({ ...use, section: "arts", title: "Gallery night" });
+    const { error } = (await start({}, scoped("arts"))).body;
+    expect(error).toMatch(/used in “(Budget vote|Council recap)” and 1 more, which/);
+    expect(error).not.toContain("Gallery night");
+  });
+  const jobsFor = async objectVersionId => (await db.collection("mediaSourceTranscriptJobs").where("assetId", "==", assetId).get())
+    .docs.map(row => row.data()).filter(job => job.sourceObjectVersionId === objectVersionId);
+  const queueTranscript = (transcriptConfig, log) => runtime.processReplacement({ firestore: db, ref: replacementRef(), source, now: clock,
+    transcriptConfig: () => transcriptConfig, log });
+  it("requests no transcript for a new file when the video never had one", async () => {
+    const { current } = await replace();
+    expect(calls.filter(([kind]) => kind === "transcript")).toEqual([]);
+    expect((await replacementRef().get()).data()).toMatchObject({ state: "complete", transcriptPending: false });
+    expect(await jobsFor(current.objectVersionId)).toEqual([]);
+  });
+  it("makes the new file's transcript locally, with the settings of the transcript it replaces", async () => {
+    const before = (await assetRef().get()).data();
+    const { job } = await transcriptJobs.requestTranscript({ firestore: db, source, actor, now: clock, localEnabled: true,
+      request: transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId, languageCode: "es-US", maxSpeakers: 3 }) });
+    await db.doc(`mediaSourceTranscriptJobs/${job.id}`).update({ active: false, phase: "ready" });
+    await db.doc("mediaSourceTranscriptJobs/older").set({ ...job, id: "older", languageCode: "en-US", active: false, phase: "ready", createdAt: "2020-01-01T00:00:00.000Z" });
+    const sessionId = await upload(); await processPreview();
+    await replacementRef().update({ state: "promoting" });
+    await versions.promoteReplacement({ firestore: db, assetId, sessionId, now: clock });
+    const current = (await assetRef().get()).data(); remember(current);
+    expect(current.objectVersionId).not.toBe(before.objectVersionId);
+    expect((await replacementRef().get()).data()).toMatchObject({ transcriptPending: true, transcriptSettings: { languageCode: "es-US", maxSpeakers: 3 } });
+
+    const warn = vi.fn();
+    await queueTranscript({ enabled: true, localEnabled: false }, { warn });
+    expect(warn).toHaveBeenCalledWith("Replacement transcription waiting", { assetId, reason: "replacement_local_transcription_unavailable" });
+    expect(await jobsFor(current.objectVersionId)).toEqual([]);
+
+    await queueTranscript({ enabled: true, localEnabled: true });
+    expect(await jobsFor(current.objectVersionId)).toEqual([expect.objectContaining({
+      provider: "local", requestedProvider: "local", languageCode: "es-US", maxSpeakers: 3 })]);
+    const [queued] = await jobsFor(current.objectVersionId);
+    const queuedRef = db.doc(`mediaSourceTranscriptJobs/${queued.id}`);
+    expect(await transcriptWorker.routeLocalFallback({ firestore: db, ref: queuedRef, source, fallbackEnabled: true, now: Date.parse(queued.createdAt) + 2 * 86_400_000 })).toBe(false);
+    expect((await queuedRef.get()).data()).toMatchObject({ provider: "local", active: true, phase: "pending" });
+    expect((await replacementRef().get()).data()).toMatchObject({ transcriptPending: false, transcriptError: null });
+  });
+  it("clears the replaced file's waiting transcript when the previous file returns", async () => {
+    const { current } = await replace();
+    await replacementRef().update({ transcriptPending: true, transcriptError: "transcription_waiting" });
+    expect((await call("rollback", { sourceId: source.id, assetId, expectedVersion: current.version, confirmed: true })).statusCode).toBe(200);
+    await promote();
+    expect((await replacementRef().get()).data()).toMatchObject({ lastAction: "rollback", transcriptPending: false, transcriptError: null });
+    const status = await runtime.getReplacement({ firestore: db, request: { sourceId: source.id, assetId }, now: clock });
+    expect(status).toMatchObject({ state: "complete", errorCode: null });
   });
   it.each(["publish authority", "inactive"])("ends a permanently refused promotion (%s), purges its candidate and admits an authorized retry", async reason => {
     const before = (await assetRef().get()).data();
