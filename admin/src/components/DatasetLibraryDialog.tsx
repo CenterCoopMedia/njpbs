@@ -513,32 +513,32 @@ export function DatasetLibraryDialog({
         ) : loadSample && !selectedId && !record && !draftStarted ? null : !selectedId || record ? (
           <>
             <div className="dataset-editor-heading">
-              <div className="button-row">
+              <div className="dataset-editor-bar">
                 <Button ref={backTrigger} disabled={busy} onClick={back}>
                   Back to datasets
                 </Button>
+                <p className="dataset-owner-status">
+                  <span>Owner: {record?.ownerUid === principal.id ? "You" : (record?.ownerName ?? "You")}</span>
+                  <StatusBadge tone="neutral">
+                    {record?.archived ? "Archived" : dirty ? "Unsaved draft" : (record?.state ?? "New draft")}
+                  </StatusBadge>
+                </p>
+                {record && can(principal, "content.edit.any", {}) && !record.archived ? (
+                  <Button
+                    disabled={busy || dirty}
+                    onClick={() =>
+                      void run(async () => {
+                        const result = await api.owners();
+                        setOwners(result.owners);
+                        setOwnerCursor(result.nextCursor);
+                        setOwnerChoice(record.ownerUid);
+                      })
+                    }
+                  >
+                    Change owner
+                  </Button>
+                ) : null}
               </div>
-              <p className="dataset-owner-status">
-                <span>Owner: {record?.ownerUid === principal.id ? "You" : (record?.ownerName ?? "You")}</span>
-                <StatusBadge tone="neutral">
-                  {record?.archived ? "Archived" : dirty ? "Unsaved draft" : (record?.state ?? "New draft")}
-                </StatusBadge>
-              </p>
-              {record && can(principal, "content.edit.any", {}) && !record.archived ? (
-                <Button
-                  disabled={busy || dirty}
-                  onClick={() =>
-                    void run(async () => {
-                      const result = await api.owners();
-                      setOwners(result.owners);
-                      setOwnerCursor(result.nextCursor);
-                      setOwnerChoice(record.ownerUid);
-                    })
-                  }
-                >
-                  Change owner
-                </Button>
-              ) : null}
               {owners && record ? (
                 <div className="dataset-fields">
                   <label className="dataset-field">
@@ -664,7 +664,7 @@ export function DatasetLibraryDialog({
             {/* A new approval or a different record starts the check again. */}
             {record ? <DatasetDownloads key={`${record.id}:${record.version}`} api={api} record={record} /> : null}
             {record?.state === "approved" && !dirty ? (
-              <div className="button-row">
+              <div className="button-row dataset-release-actions">
                 <Button
                   disabled={busy || !canEdit}
                   onClick={() =>

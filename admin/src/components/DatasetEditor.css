@@ -50,6 +50,15 @@ fieldset.dataset-fields {
 .inline-message + .dataset-editor-heading {
   margin-top: var(--space-4);
 }
+.dataset-editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dataset-release-actions ~ :is(fieldset, .dataset-library-list, .button) {
+  margin-top: var(--space-4);
+}
 .dataset-owner-status {
   display: flex;
   gap: var(--space-3);
