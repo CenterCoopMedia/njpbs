@@ -396,17 +396,12 @@ async function claimAlignmentJob({ firestore, source, config, worker = PRIMARY_W
         continue;
       }
       if (config.audioEnabled && !alignment.audioInput) continue;
-      if (
-        alignment.leaseToken &&
-        alignment.leaseUntil > now &&
-        slot?.kind === "alignment" &&
-        slot.jobId === alignment.id
-      ) {
-        return { alignment, transcript: readable };
+      if (alignment.leaseToken && alignment.leaseUntil > now) {
+        // Another worker holds this one.
+        if ((alignment.workerId ?? PRIMARY_WORKER.id) !== worker.id) continue;
+        if (slot?.kind === "alignment" && slot.jobId === alignment.id && slot.leaseUntil > now)
+          return { alignment, transcript: readable };
       }
-      // Another worker holds this one.
-      if (alignment.leaseToken && alignment.leaseUntil > now && (alignment.workerId ?? PRIMARY_WORKER.id) !== worker.id)
-        continue;
       if ((alignment.attempt ?? 0) >= MAX_ATTEMPTS) {
         const at = new Date(now).toISOString();
         tx.update(ref, {
