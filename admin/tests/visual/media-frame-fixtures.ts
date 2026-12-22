@@ -62,3 +62,28 @@ export async function answerMediaFrame(page: Page, state: MediaFrameState = { or
     return route.fulfill({ status: 501, json: { error: "This local media-frame fixture has no response for that request." } });
   });
 }
+
+/** Functions answers for the transcript-paid-button specimen: one failed free transcript, then a queued paid one. */
+export async function answerPaidTranscript(page: Page, delay = 0) {
+  const processing = { provider: "local-whisper", stage: "failed", requestedBy: "Sample editor", requestedAt: "2026-12-22T15:00:00.000Z",
+    startedAt: null, updatedAt: null, completedAt: null, percentComplete: null, statusCode: null };
+  const failed = { id: "7".repeat(64), state: "failed", languageCode: "en-US", maxSpeakers: 4, processing };
+  const paid = { ...failed, id: "8".repeat(64), state: "queued", processing: { ...processing, provider: "amazon-transcribe", stage: "queued" } };
+  const transcripts = [failed];
+  await page.route(/\/cms(?:ListVideoTranscripts|GetTranscriptionOptions|RequestVideoTranscript)$/, async route => {
+    await wait(delay);
+    const endpoint = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    if (endpoint === "cmsRequestVideoTranscript") {
+      transcripts.unshift(paid);
+      return route.fulfill({ json: { success: true, cached: false, transcript: paid } });
+    }
+    if (endpoint === "cmsListVideoTranscripts") return route.fulfill({ json: { success: true, transcripts, nextCursor: null } });
+    const budget = { reservedSubmissions: 0, reservedAudioSeconds: 0, consumedSubmissions: 0, consumedAudioSeconds: 0,
+      remainingSubmissions: 5, remainingAudioSeconds: 14_400, outstanding: 0 };
+    return route.fulfill({ json: { success: true, enabled: true, credentials: [],
+      provider: { id: "elevenlabs", model: "scribe_v2", wordTimings: true, languageCodes: ["en-US"], maxSpeakers: { min: 2, max: 10 },
+        maxInputBytes: 2e9, minDurationSeconds: 0.1, maxDurationSeconds: 7200 },
+      limits: { requester: { submissions: 5, audioSeconds: 14_400, outstanding: 1 }, global: { submissions: 20, audioSeconds: 36_000 } },
+      budget: { day: "2026-12-22", requester: budget, global: budget } } });
+  });
+}

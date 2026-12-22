@@ -224,6 +224,8 @@ import { QueueList, type QueueItem } from "../components/QueueList";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
 import { PluginsSurface } from "../routes/PluginsRoute";
 import DatasetLibraryDialog from "../components/DatasetLibraryDialog";
+import { VideoTranscriptVariants } from "../components/VideoTranscriptVariants";
+import type { VideoTranscript } from "../lib/video-production";
 import { PluginScreenSurface } from "../routes/PluginScreenRoute";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { NewsroomHome, type NewsroomRecord } from "../components/NewsroomHome";
@@ -3204,6 +3206,48 @@ function RelatedLinksSpecimen() {
   );
 }
 
+const FAILED_FREE_TRANSCRIPT: VideoTranscript = {
+  id: "7".repeat(64),
+  state: "failed",
+  languageCode: "en-US",
+  maxSpeakers: 4,
+  processing: {
+    provider: "local-whisper",
+    stage: "failed",
+    requestedBy: "Sample editor",
+    requestedAt: "2026-12-22T15:00:00.000Z",
+    startedAt: null,
+    updatedAt: null,
+    completedAt: null,
+    percentComplete: null,
+    statusCode: null,
+  },
+};
+
+function PaidTranscriptSpecimen() {
+  const [transcript, setTranscript] = useState(FAILED_FREE_TRANSCRIPT);
+  return (
+    <Panel>
+      <VideoTranscriptVariants
+        identity={{ sourceId: "video-library", assetId: "specimen-interview" }}
+        currentTranscript={transcript}
+        requestPolicy={{ enabled: true, provider: "local-whisper", localEnabled: true, fallbackEnabled: true }}
+        getIdToken={galleryToken}
+        open
+        disabled={false}
+        canRequest
+        settings={{ languageCode: "en-US", maxSpeakers: 4 }}
+        duration={1800}
+        sizeBytes={54_000_000}
+        refresh={0}
+        onSelect={() => {}}
+        onRequested={(response) => setTranscript(response.transcript)}
+        onBusyChange={() => {}}
+      />
+    </Panel>
+  );
+}
+
 export const SHOTS: Shot[] = [
   {
     id: "scheduled-home-list",
@@ -4718,6 +4762,12 @@ export const SHOTS: Shot[] = [
     note: "Share opens the people with access to the open collection. Each change saves at once. Local records and names only.",
     isolateDocument: true,
     render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}`} />,
+  },
+  {
+    id: "transcript-paid-button",
+    title: "Video transcript: the paid service after a free failure",
+    note: "A free transcript failed. One button sends it to the paid service. The visual spec answers the transcript requests.",
+    render: () => <PaidTranscriptSpecimen />,
   },
   {
     id: "media-collection-picker",

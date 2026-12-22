@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "One button for a paid transcript after a free one fails",
+  "body": "When a transcript you requested for free does not finish, the video page shows the Use the paid service button with an estimated price. The free request stays in the saved list.",
+  "prs": []
+}

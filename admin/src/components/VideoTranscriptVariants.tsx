@@ -80,6 +80,7 @@ export function VideoTranscriptVariants({
   const [requestBusy, setRequestBusy] = useState(false);
   const [requestError, setRequestError] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [paidSent, setPaidSent] = useState(false);
   const [provider, setProvider] = useState<"local" | "amazon-transcribe" | "elevenlabs">("local");
   const terminal =
     !!currentTranscript?.id &&
@@ -243,8 +244,24 @@ export function VideoTranscriptVariants({
     (elevenlabs
       ? optionsBusy || !options?.enabled || !eligible || !credential || !budgetAvailable || !confirmed
       : !directAvailable || (paid && (!confirmed || (!!budget && !budgetAvailable))));
-  async function request() {
-    if (blocked || busyRef.current || (elevenlabs && (!credential || !scope))) return;
+  // A free request stays free, so only staff can move it to a paid provider after it fails.
+  const freeRequestFailed =
+    canRequest &&
+    inputEligible &&
+    !!currentTranscript?.id &&
+    ["failed", "needs_reconciliation"].includes(currentTranscript.state) &&
+    currentTranscript.processing?.provider === "local-whisper" &&
+    !!requestPolicy?.enabled &&
+    requestPolicy.fallbackEnabled;
+  // The notice stays while the paid request waits, so nothing below it moves.
+  const paidWaiting = paidSent && activeRequest;
+  const paidRescueBlocked =
+    paidWaiting || disabled || requestBusy || listBusy || !!listError || uncertain || (!!budget && !budgetAvailable);
+  async function request(paidRescue = false) {
+    if (busyRef.current || (paidRescue ? paidRescueBlocked : blocked || (elevenlabs && (!credential || !scope))))
+      return;
+    const sendsPaid = paidRescue || paid;
+    const sendsElevenlabs = elevenlabs && !paidRescue;
     busyRef.current = true;
     setRequestBusy(true);
     setRequestError("");
@@ -255,7 +272,7 @@ export function VideoTranscriptVariants({
       const selectedSettings = { languageCode, maxSpeakers };
       // Keep one key across transport retries; another staff action gets a fresh attempt.
       const attempt = terminal ? { newAttemptOf: currentTranscript!.id!, attemptKey: crypto.randomUUID() } : undefined;
-      const response = elevenlabs
+      const response = sendsElevenlabs
         ? await requestByokVideoTranscript(
             token,
             identity,
@@ -264,11 +281,15 @@ export function VideoTranscriptVariants({
             credential!.revision,
             attempt,
           )
-        : await requestVideoTranscript(token, identity, selectedSettings, { provider: retryProvider, ...attempt! });
+        : await requestVideoTranscript(token, identity, selectedSettings, {
+            provider: sendsPaid ? "amazon-transcribe" : "local",
+            ...attempt!,
+          });
       if (!mounted.current || current !== generation.current) return;
       if (!response.transcript?.id) throw new Error("Paid result identity is unavailable");
       setConfirmed(false);
       setPaidOpen(false);
+      setPaidSent(paidRescue);
       onRequested(response);
       setReload((value) => value + 1);
     } catch (error) {
@@ -281,7 +302,7 @@ export function VideoTranscriptVariants({
           error instanceof Error &&
             error.message === "Another transcript request is processing for this video. Check saved transcripts"
             ? error.message
-            : elevenlabs
+            : sendsElevenlabs
               ? "The key or viewing copy changed. Reload options and reopen the video before another request."
               : "The viewing copy or earlier request changed. Reload options and reopen the video before another request.",
         );
@@ -305,20 +326,20 @@ export function VideoTranscriptVariants({
         );
       } else if (status === 403)
         setRequestError(
-          paid
+          sendsPaid
             ? "This paid request is not available for your account. Ask a CMS administrator for help."
             : "This transcript request is not available for your account. Ask a CMS administrator for help.",
         );
       else if (status === 503)
         setRequestError(
-          paid
+          sendsPaid
             ? "Paid transcription is unavailable. Check the saved list before making another request."
             : "Local transcription is unavailable. Check the saved list before making another request.",
         );
       else {
         setUncertain(true);
         setRequestError(
-          paid
+          sendsPaid
             ? "The request could not be confirmed. Check the saved transcript list and ask an administrator to check before another paid request."
             : "The request could not be confirmed. Close and reopen the video, then check the saved transcript list before trying again.",
         );
@@ -343,6 +364,22 @@ export function VideoTranscriptVariants({
   );
   return (
     <section aria-label="Transcription choices">
+      {freeRequestFailed || paidWaiting ? (
+        <div>
+          <p>
+            The free transcript did not finish. Amazon Transcribe can make it for about{" "}
+            {transcriptionChargeLabel(estimateAwsTranscriptionCharge(duration) ?? 0)}, charged to the station.
+          </p>
+          <Button variant="primary" disabled={paidRescueBlocked} onClick={() => void request(true)}>
+            {paidWaiting
+              ? "Sent to the paid service"
+              : requestBusy
+                ? "Sending transcript request"
+                : "Use the paid service"}
+          </Button>
+          {!paidOpen && requestError ? <InlineMessage tone="error">{requestError}</InlineMessage> : null}
+        </div>
+      ) : null}
       <label>
         Saved transcript
         <Select
@@ -371,13 +408,17 @@ export function VideoTranscriptVariants({
         </Select>
       </label>
       <p>Choose an existing result to read, correct or download it. This does not start transcription.</p>
-      {listBusy ? <p role="status">Checking saved transcript choices.</p> : null}
+      {listBusy ? (
+        <span className="sr-only" role="status">
+          Checking saved transcript choices.
+        </span>
+      ) : null}
       {listError ? <InlineMessage tone="error">{listError}</InlineMessage> : null}
       <Button
         disabled={disabled || requestBusy || listBusy || optionsBusy}
         onClick={() => setReload((value) => value + 1)}
       >
-        Reload transcription options
+        {listBusy ? "Checking saved transcripts" : "Reload transcription options"}
       </Button>
       {cursor ? (
         <Button disabled={disabled || requestBusy || listBusy} onClick={() => void loadMore()}>
