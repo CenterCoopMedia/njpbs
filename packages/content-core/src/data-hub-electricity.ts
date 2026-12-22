@@ -129,6 +129,16 @@ const side = (nj: number, us: number) => (cents(nj) === cents(us) ? "the same as
 const moved = (value: string) =>
   Number(value) === 0 ? "was unchanged" : `${Number(value) > 0 ? "increased" : "declined"} ${size(value)}%`;
 
+const DEFINITION =
+  "Average price is residential revenue divided by kilowatt-hours sold. It is not a tariff or a monthly bill.";
+/** The page prints the source beside the credit, so a credit that opens with the same source starts after it. */
+function creditAfterSource(note: string, publisher: string): string {
+  const opening = `Source: ${publisher}`;
+  if (!note.startsWith(opening)) return note;
+  const rest = /^(?: \([^)]*\))?\.(?:\s+|$)([\s\S]*)$/.exec(note.slice(opening.length));
+  return rest ? rest[1] : note;
+}
+
 /** Replace the compiled electricity record and its two server-rendered copies. */
 export function applyHubElectricity(
   html: string,
@@ -143,8 +153,10 @@ export function applyHubElectricity(
   const metric = hubElectricityMetric(base, projection, pair, downloadOrigin);
   const index = seed.metrics.indexOf(base);
   seed.metrics[index] = metric;
-  // The frozen projection carries no next review date, so the compiled one is dropped.
-  seed.releaseCalendar = seed.releaseCalendar.filter((row: { dataset: string }) => row.dataset !== "electricity");
+  // The frozen projection carries no next review date. The compiled one holds until the source publishes again.
+  seed.releaseCalendar = seed.releaseCalendar.filter(
+    (row: { dataset: string; date: string }) => row.dataset !== "electricity" || row.date > release.releasedOn,
+  );
   const payload = JSON.stringify(seed).replace(/</g, "\\u003c");
   const released = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
@@ -185,7 +197,8 @@ function hubElectricityMetric(
   const gap = cents(Math.abs(now.nj - now.us)),
     gapPercent = size(percent(now.nj, now.us)),
     above = side(now.nj, now.us),
-    same = above === "the same as";
+    same = above === "the same as",
+    held = above === side(before.nj, before.us) ? "remained" : "was";
   const source = `${release.source.publisher}, ${release.source.title}`,
     sourceUrl = release.source.url;
   const public_ = (label: string, value: string, detail: string, when: string, kind: string) => ({
@@ -197,7 +210,10 @@ function hubElectricityMetric(
     sourceUrl,
   });
   const kept = Object.fromEntries(
-    Object.entries(base).filter(([field]) => field !== "nextCheck" && field !== "nextReleaseLabel"),
+    Object.entries(base).filter(
+      ([field]) =>
+        (field !== "nextCheck" && field !== "nextReleaseLabel") || String(base.nextCheck) > release.releasedOn,
+    ),
   );
   return {
     ...kept,
@@ -209,7 +225,7 @@ function hubElectricityMetric(
     display: `${cents(now.nj)}¢/kWh`,
     period,
     description: `Average New Jersey residential electricity price per kilowatt-hour in ${period}, not a household's monthly electricity bill.`,
-    insight: `In ${month}, New Jersey's average residential electricity price ${moved(nj)} year over year, while the U.S. average ${moved(us)}. ${same ? "New Jersey's price per kWh was the same as the U.S. price." : `New Jersey was ${gapPercent}% ${above} the U.S. price per kWh.`}`,
+    insight: `In ${month}, New Jersey's average residential electricity price ${moved(nj)} year over year, while the U.S. average ${moved(us)}. ${same ? "New Jersey's price per kWh was the same as the U.S. price." : `New Jersey ${held} ${gapPercent}% ${above} the U.S. price per kWh.`}`,
     source,
     sourceUrl,
     historySource: source,
@@ -221,7 +237,7 @@ function hubElectricityMetric(
     history: pair.map((row) => ({ date: String(row.year), value: row.nj })),
     chartTitle: `Average residential price · ${priorPeriod} vs. ${period}`,
     historyChartNote: release.chartText,
-    methodNote: release.methodNote,
+    methodNote: `${release.methodNote} ${DEFINITION}`,
     comparisonsPublic: [
       public_(
         "U.S. residential average",
@@ -258,7 +274,7 @@ function hubElectricityMetric(
     datasetRelease: {
       releaseId: projection.releaseId,
       revision: projection.revision,
-      credit: release.reuse.note.normalize("NFC"),
+      credit: creditAfterSource(release.reuse.note.normalize("NFC"), release.source.publisher.normalize("NFC")),
       approvedOn: new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/New_York",
         year: "numeric",

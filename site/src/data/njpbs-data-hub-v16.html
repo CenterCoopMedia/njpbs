@@ -317,9 +317,9 @@
       <div class="measure__footer">
         <div class="measure__actions" aria-label="Reuse ${escape(m.title)}"><button type="button" data-open-figure="${escape(m.id)}" data-figure-mode="embed">Embed / download</button></div>
         <p class="measure__source"><strong>Source:</strong> ${sourceAnchor}${creditText(m)}</p>
-        <p class="measure__next"><strong>Next review:</strong> ${escape(dateLabel(m.nextCheck))}</p>
-        <details class="measure__details"><summary>Definition and notes</summary>
-          <p>${escape(m.methodNote || m.description || '')}</p>
+        ${m.nextCheck ? `<p class="measure__next"><strong>Next review:</strong> ${escape(dateLabel(m.nextCheck))}</p>` : ''}
+        <details class="measure__details"><summary>${m.datasetRelease ? 'Dates and period' : 'Definition and notes'}</summary>
+          ${m.datasetRelease ? '' : `<p>${escape(m.methodNote || m.description || '')}</p>`}
           ${m.released ? `<p>Source published: ${escape(dateLabel(m.released))}.</p>` : ''}
           <p>Checked by NJ PBS: ${escape(dateLabel(m.checked || seed.asOf))}. Period covered: ${escape(m.period || '')}.</p>
           ${m.editorialOverride ? '<p>This is an unpublished local draft. It has not been verified or approved.</p>' : ''}
