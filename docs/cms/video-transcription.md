@@ -3,7 +3,10 @@
 `cmsRequestVideoTranscript` accepts `provider: "local"` without `newAttemptOf`
 for an initial local-only request. The deployed transcription and local-processing
 switches must both permit it. This request never falls back to a paid provider
-and does not consume a free-retry allowance.
+and does not consume a free-retry allowance. When the local worker is away, the
+request stays queued and starts when the worker returns. If the worker stops
+during the job, the request returns to the queue. The third stop marks it
+**Needs attention**.
 
 The provider policy forms part of the job's cache identity. Matching active work
 under the same policy is reused; active work under a different policy is refused

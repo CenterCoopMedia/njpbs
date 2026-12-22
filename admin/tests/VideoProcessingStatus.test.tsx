@@ -66,7 +66,7 @@ describe("video processing evidence", () => {
     expect(screen.getByText("Local worker · Whisper")).toBeInTheDocument();
     expect(screen.getByText(/Possible AWS charge: \$0.36 if fallback is used/)).not.toBeVisible();
     expect(screen.getByText("Paid backup details")).toBeVisible();
-    expect(screen.getByText("Queued, waiting for earlier requests")).toBeVisible();
+    expect(screen.getByText("Queued, waiting for the local worker or earlier requests")).toBeVisible();
     expect(screen.queryByText(/Local worker was unavailable/)).not.toBeInTheDocument();
     rerender(<VideoProcessingStatus kind="Transcript" state="processing" processing={{ ...details, stage: "processing", provider: "local-whisper", localStage: "diarizing" }} />);
     expect(screen.getByText("Separating speakers in the recording.")).toBeInTheDocument();
