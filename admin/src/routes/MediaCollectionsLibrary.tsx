@@ -2066,8 +2066,8 @@ export function MediaCollectionsLibrary({
         <div>
           <h2 id="media-collections-title">Collections</h2>
           <p>
-            Organize media into collections without copying or moving files. Keep a collection private, share it with
-            people you choose, or open it to all staff.
+            Organize media without copying or moving files. Keep a collection private, share it with people you choose,
+            or open it to all staff.
           </p>
         </div>
         <Button

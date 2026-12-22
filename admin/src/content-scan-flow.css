@@ -467,13 +467,27 @@
 .data-table.browse-table > tbody > .content-index-row > td {
   vertical-align: top;
 }
-/* A wide screen has room for the workflow status, the public status and the version on one line. */
+/* A wide screen has room for the workflow status, the public status and the version on one line. On a
+   narrower one, the version stands beside the workflow status, with the public status under them. */
+.browse-table .content-index-row .published-version-status {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-1) var(--cms-space-2);
+}
+@media (min-width: 1024px) and (max-width: 1535px) {
+  .browse-table
+    .published-version-status:has(> .status-badge + .published-version-label + .published-version-note:last-child) {
+    display: flex;
+    max-width: 12rem;
+
+    > .published-version-label {
+      order: 1;
+    }
+  }
+}
 @media (min-width: 1536px) {
   .browse-table .content-index-row .published-version-status {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--cms-space-1) var(--cms-space-2);
   }
 }
 

@@ -2,6 +2,6 @@
   "date": "2026-12-22",
   "kind": "improved",
   "title": "Collections have even spacing",
-  "body": "On a collection page, the heading, the collections inside, the files and the clips now have the same space between them as the other pages in Boardwalk. On a phone, the button for a new collection stays beside its heading.",
+  "body": "On a collection page, the heading, the collections inside, the files and the clips now have the same space between them as the other pages in Boardwalk. On a phone, the button for a new collection stays beside its heading. On each collection card, the label that shows who can see it is now beside the folder, so more collections fit on the screen.",
   "prs": []
 }

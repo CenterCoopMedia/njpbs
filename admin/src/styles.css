@@ -119,34 +119,6 @@
   padding: var(--space-1) var(--space-2);
 }
 
-.bootstrap-panel {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-3);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  padding: var(--space-4);
-  background: var(--color-surface-soft);
-}
-
-.bootstrap-panel > .icon {
-  color: var(--color-brand);
-}
-
-.bootstrap-panel div {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.bootstrap-panel h2 {
-  font-size: var(--font-size-base);
-}
-
-.bootstrap-panel p {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
 .loading-panel {
   display: grid;
   gap: var(--space-3);
@@ -1696,7 +1668,6 @@
   gap: var(--space-6);
 }
 
-.dashboard-intro,
 .surface-intro,
 .panel-heading {
   display: flex;
@@ -1705,23 +1676,15 @@
   gap: var(--space-4);
 }
 
-.dashboard-intro > div,
 .surface-intro > div,
 .panel-heading > div {
   display: grid;
   gap: var(--space-2);
 }
 
-.dashboard-intro p,
 .surface-intro p,
 .panel-heading p {
   color: var(--color-text-muted);
-}
-
-.dashboard-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
 }
 
 .metric-panel {
@@ -1737,8 +1700,7 @@
   gap: var(--space-1);
 }
 
-.metric-icon,
-.shortcut-icon {
+.metric-icon {
   display: inline-flex;
   width: 2.75rem;
   height: 2.75rem;
@@ -1766,54 +1728,6 @@
 .metric-detail {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
-}
-
-.dashboard-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 0.75fr);
-  gap: var(--space-4);
-}
-
-.dashboard-panel {
-  display: grid;
-  gap: var(--space-5);
-  align-content: start;
-  padding: var(--space-6);
-  box-shadow: none;
-}
-
-.shortcut-list {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.shortcut-button.button {
-  width: 100%;
-  justify-content: flex-start;
-  border-color: var(--color-border);
-  padding: var(--space-3);
-  text-align: left;
-}
-
-@media (hover: hover) {
-  .shortcut-button.button:hover:not(:disabled) {
-    border-color: var(--color-brand);
-    background: var(--color-brand-soft);
-    transform: none;
-  }
-}
-
-.shortcut-button > span:last-child {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.shortcut-button strong {
-  color: var(--color-ink);
-}
-
-.shortcut-button small {
-  color: var(--color-text-muted);
 }
 
 .newsroom-home-intro {
@@ -1989,31 +1903,14 @@
 
 .admin-settings-panel,
 .admin-settings-form,
-.admin-settings-fieldset,
-.announcement-settings,
 .newsroom-settings-preview {
   min-width: 0;
 }
 
 .admin-settings-form,
-.admin-settings-fieldset,
-.announcement-settings,
 .newsroom-settings-preview {
   display: grid;
   gap: var(--space-4);
-}
-
-.admin-settings-fieldset {
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-.admin-settings-fieldset > legend {
-  margin-bottom: var(--space-2);
-  color: var(--color-ink);
-  font-size: var(--font-size-lg);
-  font-weight: 700;
 }
 
 .banner-module-list {
@@ -2073,10 +1970,6 @@
   display: grid;
   min-width: 0;
   gap: var(--space-1);
-}
-
-.admin-settings-message-field {
-  grid-column: 1 / -1;
 }
 
 .admin-settings-actions {
@@ -2540,29 +2433,6 @@
   font-weight: 700;
 }
 
-.capability-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.capability-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-sm);
-}
-
-.capability-list .icon {
-  width: 1rem;
-  height: 1rem;
-  color: var(--color-success);
-}
-
 /* Content studio and editor forms. */
 .content-studio-layout {
   display: grid;
@@ -2939,14 +2809,13 @@
 /* The contextual Back action stays in document flow. A second sticky surface
    would sit underneath the wrapping document toolbar and clip its label. */
 .editor-back {
-  position: static;
-  z-index: 5;
   display: inline-flex;
   align-items: center;
   align-self: start;
   gap: var(--space-1);
   width: fit-content;
   min-height: var(--target-comfortable);
+  margin-inline-start: calc(-1 * var(--space-2));
   border-radius: var(--cms-radius-button);
   padding: var(--space-1) var(--space-2);
   background: var(--color-canvas);
@@ -6058,8 +5927,7 @@
 }
 
 .queue-requester,
-.queue-table time,
-.scoped-grants-cell {
+.queue-table time {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
@@ -6109,62 +5977,6 @@
   color: var(--color-text-muted);
 }
 
-.access-editor-row {
-  background: var(--color-brand-soft);
-}
-
-@media (hover: hover) {
-  .access-editor-row:hover {
-    background: var(--color-brand-soft);
-  }
-}
-
-.access-editor-row > td {
-  padding: var(--space-5);
-}
-
-.access-editor {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.access-editor-section {
-  display: grid;
-  grid-template-columns: minmax(12rem, 0.35fr) minmax(0, 0.65fr);
-  gap: var(--space-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  padding: var(--space-4);
-  background: var(--color-surface);
-}
-
-.access-editor-section[hidden] {
-  display: none;
-}
-
-.access-editor-section > div:first-child {
-  display: grid;
-  align-content: start;
-  gap: var(--space-1);
-}
-
-.access-editor-section p {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.access-action-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.scoped-form {
-  display: grid;
-  grid-template-columns: minmax(8rem, 0.3fr) minmax(12rem, 0.7fr);
-  gap: var(--space-3);
-}
-
 .compact-field {
   display: grid;
   gap: var(--space-1);
@@ -6174,75 +5986,6 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: 700;
-}
-
-.access-scope-field {
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.access-scope-field legend {
-  grid-column: 1 / -1;
-  margin-bottom: var(--space-1);
-  padding: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-}
-
-.access-scope-option {
-  min-height: var(--studio-control-height, var(--target-comfortable));
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  border: var(--border-width) solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.access-scope-option:has(input:checked) {
-  border-color: var(--color-brand);
-  background: var(--color-brand-soft);
-}
-
-.access-scope-option input {
-  width: 1rem;
-  height: 1rem;
-  flex: none;
-  margin: 0;
-  accent-color: var(--color-brand);
-}
-
-.access-scope-option span {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-1);
-}
-
-.access-scope-option strong {
-  font-size: var(--font-size-sm);
-}
-
-.access-scope-option small,
-.scoped-sections-field small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-}
-
-.access-scope-field:disabled .access-scope-option {
-  cursor: default;
-  opacity: 0.72;
-}
-
-.scoped-sections-field {
-  grid-column: 1 / -1;
 }
 
 /* Media workflows share readable asset previews, filters, and metadata surfaces. The images
@@ -6406,71 +6149,6 @@
   gap: var(--studio-section-gap, var(--space-5));
 }
 
-.scoped-action-row {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.scoped-access-editor .inline-message {
-  grid-column: 1 / -1;
-}
-
-.account-state-actions {
-  display: flex;
-  align-items: start;
-  justify-content: flex-end;
-}
-
-.access-confirm-capabilities {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-4);
-  display: grid;
-  gap: var(--space-1);
-  font-size: var(--font-size-sm);
-}
-
-.access-confirm-list-label {
-  margin: var(--space-3) 0 0;
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-
-.access-confirm-removed {
-  text-decoration: line-through;
-}
-
-.access-confirm > .inline-message > .inline-message-copy {
-  display: grid;
-  justify-content: stretch;
-}
-
-.access-mutation-progress {
-  margin-top: var(--space-2);
-}
-
-.access-confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-@media (max-width: 1100px) {
-  .dashboard-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .capability-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 900px) {
   .workspace-header {
     position: static;
@@ -6521,7 +6199,6 @@
     font-size: var(--font-size-lg);
   }
 
-  .dashboard-intro,
   .newsroom-home-intro,
   .surface-intro,
   .panel-heading {
@@ -6548,11 +6225,6 @@
 
   .newsroom-banner-module > section {
     height: auto;
-  }
-
-  .dashboard-metrics,
-  .capability-list {
-    grid-template-columns: 1fr;
   }
 
   .newsroom-home-actions {
@@ -6680,9 +6352,7 @@
     width: 100%;
   }
 
-  .editor-list-item,
-  .access-editor-section,
-  .scoped-form {
+  .editor-list-item {
     grid-template-columns: 1fr;
   }
 
@@ -6706,20 +6376,6 @@
     width: 100%;
     margin-left: 0;
     flex-wrap: wrap;
-  }
-
-  .access-action-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .scoped-action-row,
-  .scoped-sections-field,
-  .scoped-access-editor .inline-message {
-    grid-column: auto;
-  }
-
-  .access-scope-field {
-    grid-template-columns: 1fr;
   }
 
   .table-frame {
@@ -6858,14 +6514,6 @@
   .users-table td[data-label="Actions"] .button {
     width: 100%;
     min-height: var(--target-comfortable);
-  }
-
-  .access-editor-row > td {
-    display: block;
-  }
-
-  .access-editor-row > td::before {
-    content: none;
   }
 }
 
@@ -7409,7 +7057,6 @@
   }
 
   .metric-panel,
-  .dashboard-panel,
   .editor-canvas,
   .block-card-fields {
     padding: var(--space-4);
@@ -7931,8 +7578,7 @@
   padding: var(--space-3);
 }
 
-.record-editor > .assignment-panel,
-.record-editor > .lifecycle-actions-panel {
+.record-editor > .assignment-panel {
   margin: 0;
   border-radius: var(--radius-control);
   padding: var(--space-3);
@@ -8287,10 +7933,6 @@
 }
 
 @media (max-width: 720px) {
-  .editor-back {
-    position: static;
-  }
-
   .page-load-error .inline-message-copy {
     align-items: stretch;
     flex-direction: column;

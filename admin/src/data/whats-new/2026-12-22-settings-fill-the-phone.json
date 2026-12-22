@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Settings use the whole phone, and lists show more rows",
+  "body": "On a phone, Admin settings no longer have a frame around the fields. Posts, Pages and All content show the status in two lines on a laptop, so one more row fits on the screen. Public submissions show shorter dates.",
+  "prs": []
+}

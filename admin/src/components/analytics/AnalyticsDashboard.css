@@ -229,17 +229,17 @@
 }
 .bw-analytics .bw-tabs {
   display: flex;
-  gap: 22px;
+  gap: 28px;
   border-bottom: 1px solid var(--bw-line);
   overflow-x: auto;
-  padding: 3px 3px 0;
+  padding-top: 3px;
 }
 .bw-analytics .bw-tabs button {
   background: transparent;
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
-  padding: 12px 3px;
+  padding: 12px 0;
   color: var(--bw-muted);
   font-size: 14px;
   font-weight: 500;
@@ -1069,7 +1069,7 @@
     flex-wrap: wrap;
   }
   .bw-analytics .bw-tabs {
-    gap: 14px;
+    gap: 20px;
   }
   .bw-analytics .bw-metric {
     padding: 11px;
