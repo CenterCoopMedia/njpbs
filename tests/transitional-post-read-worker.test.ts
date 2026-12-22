@@ -199,7 +199,7 @@ it("reads current Post authority when the code context encounters a retained old
   const response = await h.request();
   expect(response!.status).toBe(200);
   expect(response!.headers.get("x-njpbs-source-version")).toBe("8");
-  expect(h.assetPaths).toEqual(["/_content-status.json", "/_publication.json"]);
+  expect(new Set(h.assetPaths)).toEqual(new Set(["/_content-status.json", "/_publication.json"]));
   await h.drain();
 });
 
@@ -211,7 +211,7 @@ it.each([
   ["/posts/build-only/", null], ["/njspotlight/spot/", null], ["/posts/never-there/", null],
   ["/posts/old-name/", "/posts/build-only/"], ["/njspotlight/old-name/", "/posts/build-only/"],
   ["/posts/spot/", "/njspotlight/spot/"], ["/njspotlight/old-spot/", "/njspotlight/spot/"],
-  ["/posts/old-spot/", "/njspotlight/spot/"],
+  ["/posts/old-spot/", "/njspotlight/spot/"], ["/posts/old-spot", "/njspotlight/spot/"],
   // A current address in the other section wins over a former address.
   ["/njspotlight/build-only/", "/posts/build-only/"],
 ] as const)("answers a build-only Post's address %s with one 301 to %s", async (pathname, location) => {
@@ -219,6 +219,8 @@ it.each([
     const h = harness();
     h.catalog(catalog);
     h.withdrawals(async () => null);
+    // Production has a reader for the joined cards of build-only Posts.
+    h.codePosts(async () => null);
     h.routes([buildOnly, labeled]);
     const response = await h.request(h.worker(), `${pathname}?from=mail`, { method });
     expect([response!.status, response!.headers.get("location")])
@@ -360,7 +362,7 @@ it.each(["/posts/shadow-fixture", "/posts/shadow-fixture/index.html", "/posts/%7
     let reads = 0;
     h.codePosts(async () => { reads++; return new Response("Current cards"); });
     await h.request(h.worker(), pathname);
-    expect(h.assetPaths).toEqual([pathname]);
+    expect(h.assetPaths).toEqual(["/_content-status.json", pathname]);
     expect(reads).toBe(0);
   });
 

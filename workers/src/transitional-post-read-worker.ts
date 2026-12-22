@@ -1017,6 +1017,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     codeRequest?: Request,
     staticMiss?: Response,
   ): Promise<Response> {
+    // Only a fresh catalog that leaves the slug unowned (it sets codeRequest)
+    // proves a build-only Post. An owned Post's render or authority fallback
+    // never redirects here.
+    if (codeRequest && !pending) {
+      const moved = await movedPost(request);
+      if (moved) return moved;
+    }
     if (
       codeRequest &&
       dependencies.readCodePost &&
@@ -1055,7 +1062,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   // redirect page still answers for them.
   async function movedPost(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
-    const requested = url.pathname;
+    const requested = publicPath(url.pathname) ?? "";
     const slug = postSlugForPath(requested);
     if (!slug || !["GET", "HEAD"].includes(request.method) || url.searchParams.has("cms-code")) return null;
     const names = isSpanishPostSlug(slug) ? [requested] : [postPublicPath(slug, false), postPublicPath(slug, true)];
@@ -1085,13 +1092,6 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (retained) return retained;
     }
     const list = dependencies.readWithdrawnSlugs && listPath(request);
-    // Only a fresh catalog that leaves the slug unowned (it sets codeRequest)
-    // proves a build-only Post. An owned Post's render or authority fallback
-    // never redirects here.
-    if (!list && !pending && codeRequest) {
-      const moved = await movedPost(request);
-      if (moved) return moved;
-    }
     let response = staticMiss ?? (await dependencies.fetchAsset(list ? new Request(request.url) : request));
     if (list) {
       // This copy predates later removals, and a removal wins over the copy.
