@@ -88,10 +88,8 @@ function storedAlert(id, value) {
 
 function openCollection(actor, snapshot) {
   const collection = snapshot.exists ? storedCollection(snapshot.data()) : null;
-  const open =
-    collection?.lifecycle === "active" &&
-    canUseCollections(actor.principal) &&
-    collectionPermission(actor.uid, collection);
+  // An archived collection still opens for its members, so its alert stays.
+  const open = collection && canUseCollections(actor.principal) && collectionPermission(actor.uid, collection);
   return open ? { itemName: collection.name } : null;
 }
 

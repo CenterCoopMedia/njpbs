@@ -1736,6 +1736,8 @@ describe("media feedback API", () => {
               id: "e".repeat(64), kind: "collection_shared", collectionId: "pinelands", itemName: "Pinelands fire",
               by: { uid: "staff-2", name: "Taylor Staff" }, createdAt: expect.any(String),
             }]);
+            await db.doc("mediaCollections/pinelands").update({ lifecycle: "archived" });
+            expect((await read()).body.alerts).toHaveLength(1);
             await sharedWith([]);
             expect((await read()).body.alerts).toEqual([]);
           });
