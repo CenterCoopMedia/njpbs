@@ -191,7 +191,11 @@ export interface BinnedVideoUsagePage {
   items: {
     collection: "cmsPosts" | "cmsPages";
     documentId: string;
+    /** The type of a cmsPosts record, which chooses its editor. */
+    recordType?: string;
     title: string;
+    /** True for a post or page in the recycle bin. */
+    inRecycleBin?: true;
     working: boolean;
     published: boolean;
     /** Compares the copy readers get with the video's current web copy. Present when published. */

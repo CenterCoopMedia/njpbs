@@ -5,7 +5,6 @@
 // restore by someone else fails on the server and the bin reloads to show the current state.
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { isPublicPageId } from "../../../../packages/content-core/src/public-pages";
 import {
   cmsListBinnedMedia,
   cmsPurgeBinnedImage,
@@ -15,7 +14,8 @@ import {
 } from "../../lib/functions";
 import { mediaDisplayUrl } from "../../lib/media-image";
 import { setMediaSourceCount } from "../../lib/media-session-cache";
-import { editPagePath, editRecordPath, type RecycleBinFilter } from "../../lib/routes";
+import { mediaUsagePath } from "../../lib/media-usage-path";
+import type { RecycleBinFilter } from "../../lib/routes";
 import {
   listBinnedVideos,
   listBinnedVideoUsage,
@@ -214,12 +214,7 @@ function VideoUsage({
             {items.length ? (
               <ul aria-label={`Posts and pages that use ${asset.name}`}>
                 {items.map((item) => {
-                  const path =
-                    item.collection === "cmsPosts"
-                      ? editRecordPath("post", item.documentId)
-                      : isPublicPageId(item.documentId)
-                        ? editPagePath(item.documentId)
-                        : undefined;
+                  const path = mediaUsagePath(item);
                   return (
                     <li key={`${item.collection}/${item.documentId}`}>
                       {path ? <Link to={path}>{item.title}</Link> : item.title} (
