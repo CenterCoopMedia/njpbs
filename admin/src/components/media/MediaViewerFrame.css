@@ -76,7 +76,7 @@
 }
 :is(.video-viewer-workspace, .image-viewer-content, .media-image-inspector)
   :is(details, .ui-inspector-section-body, .video-transcript-settings)
-  label {
+  label:where(:not(:has(> input[type="checkbox"]))) {
   display: grid;
   gap: var(--cms-space-1);
   font-weight: 600;

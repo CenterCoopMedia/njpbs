@@ -314,7 +314,8 @@ it("lists the earlier files of a replaced image and links to each", async () => 
   view.rerender(<MediaInspector {...commonProps} canEdit={false} asset={replaced} docked getIdToken={getIdToken} />);
   expect(screen.queryByRole("button", { name: "Earlier files" })).toBeNull();
   view.rerender(<MediaInspector {...commonProps} asset={replaced} docked getIdToken={getIdToken} />);
-  expect(earlierFiles).not.toHaveBeenCalled();
+  // The list loads before the section opens, so the opened section keeps its height.
+  await waitFor(() => expect(earlierFiles).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole("button", { name: "Earlier files" }));
   const list = screen.getByRole("region", { name: "Earlier files of this image" });
   fireEvent.click(await within(list).findByRole("button", { name: "Try again" }));
