@@ -370,6 +370,44 @@
   overscroll-behavior-inline: contain;
 }
 
+/* The library's columns keep one width for every row set, so loading, sorting and filtering move
+   no column. The name takes the rest of the row. */
+.content-library .content-browse-table {
+  --content-actions-width: 13rem;
+  min-width: 68rem;
+  table-layout: fixed;
+}
+.content-library .content-browse-table:has(.content-library-select-cell) {
+  --content-select-width: 4rem;
+}
+.content-library .content-browse-table th.content-index-type {
+  width: 8rem;
+}
+.content-library .content-browse-table th.content-index-status {
+  width: 16rem;
+}
+.content-library .content-browse-table th.content-index-assignment {
+  width: 10rem;
+}
+.content-library .content-browse-table th.content-index-updated {
+  width: 9rem;
+}
+.content-library .content-browse-table th.content-index-actions-cell {
+  width: var(--content-actions-width);
+}
+/* Wide lists have room for a status, its public state and its version on one line. */
+@container studio (min-width: 96rem) {
+  .content-library .content-browse-table th.content-index-status {
+    width: 27rem;
+  }
+}
+/* The inline row commands are in the row menu here. */
+@media (max-width: 1100px), (any-pointer: coarse) {
+  .content-library .content-browse-table {
+    --content-actions-width: 8.5rem;
+  }
+}
+
 @container studio (max-width: 68rem) {
   .content-library-actions:has(> [role="search"]) {
     display: block;
@@ -388,7 +426,16 @@
     min-height: var(--cms-thumb-size);
   }
   .content-library .content-browse-table.data-table {
-    min-width: 44rem;
+    min-width: calc(54.5rem + var(--content-select-width, 0rem));
+  }
+  .content-library .content-browse-table th.content-index-type {
+    width: 5.5rem;
+  }
+  .content-library .content-browse-table th.content-index-status {
+    width: 13rem;
+  }
+  .content-library .content-browse-table th.content-index-assignment {
+    width: 8.5rem;
   }
 }
 

@@ -414,6 +414,11 @@
   text-align: center;
 }
 
+/* On the text baseline the loading mark makes its row taller than the count that replaces it. */
+.newsroom-next-links a > strong > .activity-indicator {
+  vertical-align: top;
+}
+
 .newsroom-next-links a > .icon {
   width: 1.125rem;
   height: 1.125rem;

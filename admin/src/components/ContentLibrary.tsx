@@ -1200,9 +1200,15 @@ function ContentLibraryContent({
                     </th>
                   ) : null}
                   <th scope="col">Name</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Assignment</th>
+                  <th scope="col" className="content-index-type">
+                    Type
+                  </th>
+                  <th scope="col" className="content-index-status">
+                    Status
+                  </th>
+                  <th scope="col" className="content-index-assignment">
+                    Assignment
+                  </th>
                   <th scope="col" className="content-index-updated">
                     Last updated
                   </th>
