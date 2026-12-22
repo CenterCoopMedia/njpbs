@@ -156,8 +156,8 @@ describe("broadcast transcript review", () => {
    expect(screen.getByRole("textbox", { name: "Start" })).toHaveFocus();
    expect(save()).toBeDisabled();
    fireEvent.change(screen.getByRole("textbox", { name: "Start" }), { target: { value: "0:01.250" } });
-   fireEvent.change(screen.getByRole("combobox", { name: "Height" }), { target: { value: "top" } });
-   fireEvent.change(screen.getByRole("combobox", { name: "Side" }), { target: { value: "left" } });
+   fireEvent.change(screen.getByRole("combobox", { name: "Vertical position" }), { target: { value: "top" } });
+   fireEvent.change(screen.getByRole("combobox", { name: "Horizontal position" }), { target: { value: "left" } });
    fireEvent.click(screen.getByRole("checkbox", { name: "This caption describes a sound" }));
    expect(screen.getByText("Unsaved changes · 1 changed caption.")).toBeInTheDocument();
    expect(props.onDirtyChange).toHaveBeenLastCalledWith(true);
@@ -170,7 +170,7 @@ describe("broadcast transcript review", () => {
   it("moves focus to Edit transcript when the saved passage is not loaded any more", async () => {
    const view = setup(withCaption());
    open();
-   fireEvent.change(screen.getByRole("combobox", { name: "Height" }), { target: { value: "top" } });
+   fireEvent.change(screen.getByRole("combobox", { name: "Vertical position" }), { target: { value: "top" } });
    view.props.onSaved.mockImplementation(() => view.rerender(<TranscriptEditor {...view.props} response={{ ...withCaption(), segments: [] }} />));
    await act(async () => { fireEvent.click(save()); });
    expect(screen.queryByRole("button", { name: "Passage 1 actions" })).not.toBeInTheDocument();
@@ -195,7 +195,7 @@ describe("broadcast transcript review", () => {
   });
   it("shows saved changes in the passage and resets them to the transcript", async () => {
    const { props } = setup(withCaption({ position: "middle-right", sound: true, startSeconds: 1.5, text: "[Example passage]" }));
-   expect(screen.getByText("Caption 4: middle right, 00:00:01.500 to 00:00:03.000, sound")).toBeInTheDocument();
+   expect(screen.getByText("Caption 4: middle right, 0:01.5 to 0:03, sound")).toBeInTheDocument();
    open();
    fireEvent.click(screen.getByRole("button", { name: "Reset caption 4" }));
    await act(async () => { fireEvent.click(save()); });
@@ -213,10 +213,10 @@ describe("broadcast transcript review", () => {
    open();
    expect(screen.getByRole("button", { name: "Edit transcript" })).toBeDisabled();
    expect(screen.getByRole("button", { name: "Rename speakers" })).toBeDisabled();
-   fireEvent.change(screen.getByRole("combobox", { name: "Height" }), { target: { value: "top" } });
+   fireEvent.change(screen.getByRole("combobox", { name: "Vertical position" }), { target: { value: "top" } });
    await act(async () => { fireEvent.click(save()); });
    expect(screen.getByText(/Your edits are still here/)).toBeInTheDocument();
-   expect(screen.getByRole("combobox", { name: "Height" })).toHaveValue("top");
+   expect(screen.getByRole("combobox", { name: "Vertical position" })).toHaveValue("top");
   });
   it("offers no caption changes without permission or without timed text", () => {
    const view = setup(response);

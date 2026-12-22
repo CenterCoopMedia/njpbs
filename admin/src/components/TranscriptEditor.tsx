@@ -947,8 +947,8 @@ export function TranscriptEditor({
               {captionsOpen ? (
                 <div className="transcript-passage-captions">
                   <p className="transcript-passage-facts">
-                    Correct the words with Edit transcript. New words, or new word timing, make a passage&apos;s
-                    captions again and end these changes.
+                    These settings change when and where a caption shows. To change its words, use Edit transcript. If
+                    the words change later, this passage gets new captions and these settings are lost.
                   </p>
                   {captions.map((caption) => (
                     <TranscriptCaptionFields

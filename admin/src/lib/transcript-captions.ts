@@ -79,12 +79,20 @@ export function captionPlaceLabel(position: CaptionPosition): string {
   return side === "center" ? height : `${height} ${side}`;
 }
 
+/** A time to read, such as 0:48.5. */
+function shortTime(seconds: number): string {
+  return videoTime(seconds)
+    .replace(/^00:/, "")
+    .replace(/^0(?=\d)/, "")
+    .replace(/\.?0+$/, "");
+}
+
 /** What an editor changed in a saved caption, or an empty string. */
 export function captionChangeSummary(caption: TranscriptCaption): string {
   const changes = [
     caption.position ? captionPlaceLabel(caption.position) : "",
     caption.startSeconds !== caption.transcriptStartSeconds || caption.endSeconds !== caption.transcriptEndSeconds
-      ? `${videoTime(caption.startSeconds)} to ${videoTime(caption.endSeconds)}`
+      ? `${shortTime(caption.startSeconds)} to ${shortTime(caption.endSeconds)}`
       : "",
     caption.sound ? "sound" : "",
   ].filter(Boolean);

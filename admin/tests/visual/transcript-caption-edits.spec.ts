@@ -22,7 +22,7 @@ for (const width of [1280, 390, 320]) test(`caption time, place and sound are ch
   await expect(start).toBeFocused();
   await expect(start).toBeInViewport();
   await start.fill("48.5");
-  await caption.getByRole("combobox", { name: "Height" }).selectOption("top");
+  await caption.getByRole("combobox", { name: "Vertical position" }).selectOption("top");
   await caption.getByRole("checkbox", { name: "This caption describes a sound" }).check();
   await caption.scrollIntoViewIfNeeded();
   const overflow = await caption.evaluate(field => [field, ...field.querySelectorAll("*")].filter(node => node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== "inline" && !["INPUT", "SELECT", "OPTION"].includes(node.tagName)).map(node => node.className || node.tagName));
@@ -30,7 +30,7 @@ for (const width of [1280, 390, 320]) test(`caption time, place and sound are ch
   if (process.env.CAPTION_PICTURES) await page.screenshot({ path: `${process.env.CAPTION_PICTURES}/cap-edit-${width}.png` });
   await transcript.getByRole("button", { name: "Save captions" }).press("Enter");
   const row = transcript.getByRole("listitem", { name: /^Passage 5:/ });
-  await expect(row.getByText(/^Caption \d+: top, 00:00:48\.500 to 00:00:58\.000, sound$/)).toBeVisible();
+  await expect(row.getByText(/^Caption \d+: top, 0:48\.5 to 0:58, sound$/)).toBeVisible();
   await expect(transcript.getByRole("button", { name: "Passage 5 actions", exact: true })).toBeFocused();
   if (process.env.CAPTION_PICTURES) await page.screenshot({ path: `${process.env.CAPTION_PICTURES}/cap-saved-${width}.png` });
 });

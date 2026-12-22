@@ -49,7 +49,7 @@ export function TranscriptCaptionFields({
         {time("start", "Start")}
         {time("end", "End")}
         <label>
-          Height
+          Vertical position
           <Select
             value={height}
             onChange={(event) => onChange({ ...draft, position: `${event.target.value}-${side}` as CaptionPosition })}
@@ -62,7 +62,7 @@ export function TranscriptCaptionFields({
           </Select>
         </label>
         <label>
-          Side
+          Horizontal position
           <Select
             value={side}
             onChange={(event) => onChange({ ...draft, position: `${height}-${event.target.value}` as CaptionPosition })}
