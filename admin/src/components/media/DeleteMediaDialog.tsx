@@ -95,7 +95,9 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
         <li key={`${post.title}-${index}`}>
           {post.path ? <Link to={post.path}>{post.title}</Link> : post.title}
           {post.published || post.inRecycleBin ? (
-            <span className="muted">{post.inRecycleBin ? " (in the recycle bin)" : " (published)"}</span>
+            <span className="muted">
+              {post.inRecycleBin ? " (in the recycle bin, so restore it first)" : " (published)"}
+            </span>
           ) : null}
         </li>
       ))}
@@ -178,12 +180,7 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
             {usage === "loading" ? (
               <p className="muted">{`Checking which posts use this ${noun}…`}</p>
             ) : shown.length > 0 ? (
-              <>
-                <ul className="delete-media-dialog-posts">{postItems}</ul>
-                {blocked && posts.some((post) => post.inRecycleBin) ? (
-                  <p>{`If an item is in the recycle bin, open it, restore it and remove the ${noun} from it.`}</p>
-                ) : null}
-              </>
+              <ul className="delete-media-dialog-posts">{postItems}</ul>
             ) : // An unfinished scan with no match proves nothing, so the warning stays alone.
             usage === "unknown" || usage.more ? null : (
               <p className="muted">{`No posts use this ${noun}.`}</p>

@@ -84,6 +84,7 @@ describe("uploads after a reload", () => {
 
   it("keeps the file when it fails again, and deletes it when staff remove it", async () => {
     vi.mocked(cmsUploadMedia).mockRejectedValue(new HttpError(408, "The upload took too long. Try again."));
+    vi.mocked(cmsStopUpload).mockResolvedValueOnce({ success: true, asset: null, canDelete: false });
     await reloadWith({ name: "dock.jpg", message: "The connection dropped." });
     expect(await screen.findByText("The connection dropped.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Try again for dock.jpg" }));

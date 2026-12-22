@@ -4528,8 +4528,7 @@ describe("MediaRoute images grid", () => {
     await screen.findByRole("grid", { name: "Images" });
     deleteFromCard();
     const dialog = await screen.findByRole("dialog", { name: "Delete “Studio control room”?" });
-    await within(dialog).findByText("If an item is in the recycle bin, open it, restore it and remove the image from it.");
-    expect(within(dialog).getByRole("listitem")).toHaveTextContent("Old story (in the recycle bin)");
+    expect(await within(dialog).findByRole("listitem")).toHaveTextContent("Old story (in the recycle bin, so restore it first)");
     expect(within(dialog).getByRole("link", { name: "Old story" })).toHaveAttribute("href", "/content/post/p1/edit");
     expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
   });
