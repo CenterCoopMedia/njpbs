@@ -54,6 +54,8 @@ export function parseBioCatalog(value: unknown): BioCatalog {
     if (
       reviewStatus !== "reviewed" ||
       !isBioCardData(card, true) ||
+      // Only an imported card may have no checked date.
+      !card.asOf ||
       (internalSourceIds !== undefined &&
         (!Array.isArray(internalSourceIds) ||
           internalSourceIds.length > 100 ||
