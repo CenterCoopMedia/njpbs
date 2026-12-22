@@ -206,6 +206,12 @@ it("asks for a check, and not for help, when the linked work is closed", () => {
   expect(result).toMatchObject({ label: "Check and close", detail: "Work has ended. Confirm that it works, then resolve." });
 });
 
+it("does not claim a fix when an administrator starts work without one", () => {
+  expect(read(report({ status: "in_progress" }))).toMatchObject({
+    phase: "in_progress", stage: "investigating", label: "Being looked at", detail: "Work on this report has started." });
+  expect(read(report({ githubDelivery: { fixStatus: "running" } }))).toMatchObject({ stage: "fixing", label: "Being fixed" });
+});
+
 it("gives the date of a resolved report in New Jersey time", () => {
   expect(read(report({ status: "resolved", resolvedAt: "2026-10-08T02:00:00.000Z" })))
     .toMatchObject({ label: "Fixed", detail: "Resolved Oct 7, 2026." });

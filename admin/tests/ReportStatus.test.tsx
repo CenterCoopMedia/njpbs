@@ -39,6 +39,18 @@ describe("report status in the list", () => {
     render(<ReportStatusSummary report={sample("resolved", 1)} />);
     expect(screen.getByRole("img", { name: "Step 1 of 4: Received" })).toBeInTheDocument();
   });
+  it("does not show live while another fix is open", () => {
+    const report = sample("live");
+    const [live] = report.progress!.pullRequests;
+    const pullRequests = [live, { ...live, number: 3, state: "open" as const, merged: false, live: false }];
+    render(<ReportStatusSummary report={{ ...report, progress: { ...report.progress!, phase: "blocked", pullRequests } }} />);
+    expect(screen.getByRole("img", { name: "Step 3 of 4: Review" })).toBeInTheDocument();
+  });
+  it("does not show the fixing step when work started without a fix", () => {
+    const report = sample("in_progress");
+    render(<ReportStatusSummary report={{ ...report, progress: { ...report.progress!, stage: "investigating", pullRequests: [] } }} />);
+    expect(screen.getByRole("img", { name: "Step 1 of 4: Received" })).toBeInTheDocument();
+  });
   it("does not count a draft with a failed check as a review", () => {
     const report = sample("checks_failed");
     const progress = report.progress!;

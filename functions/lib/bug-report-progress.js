@@ -31,7 +31,7 @@ const RESOLVED_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", ti
 const STATUS_LABELS = Object.freeze({
   open: LABELS.received[0],
   acknowledged: LABELS.acknowledged[0],
-  in_progress: LABELS.in_progress[0],
+  in_progress: LABELS.acknowledged[0],
   blocked: LABELS.blocked[0],
   resolved: LABELS.resolved[0],
   dismissed: LABELS.dismissed[0],
@@ -218,6 +218,11 @@ function reportProgress(record, { now = new Date() } = {}) {
       delivery.fixStatus === "failed" ? "The automatic fix did not finish." : "The investigation ended without a fix.";
   } else if (record?.status === "in_progress") phase = "in_progress";
   else if (record?.status === "acknowledged") phase = "acknowledged";
+  const fixing =
+    phase === "in_progress" && (pullRequests.length > 0 || ["running", "draft_pr_open"].includes(delivery.fixStatus));
+  // An administrator can start work before a fix exists.
+  const looking = phase === "in_progress" && !fixing;
+  if (looking) reason = "Work on this report has started.";
   const resolvedAt = phase === "resolved" ? iso(record?.resolvedAt) : null;
   if (resolvedAt) reason = `Resolved ${RESOLVED_DATE.format(new Date(resolvedAt))}.`;
   const linked =
@@ -250,13 +255,12 @@ function reportProgress(record, { now = new Date() } = {}) {
           ? "awaiting_live"
           : ["ready_for_review", "changes_requested", "checks_failed"].includes(phase)
             ? "review"
-            : phase === "in_progress" &&
-                (pullRequests.length || ["running", "draft_pr_open"].includes(delivery.fixStatus))
+            : fixing
               ? "fixing"
               : phase === "received"
                 ? "received"
                 : "investigating",
-    label: LABELS[phase][0],
+    label: LABELS[looking ? "acknowledged" : phase][0],
     detail: reason ?? LABELS[phase][1],
     active: !["resolved", "dismissed"].includes(phase),
     updatedAt: lastProgressAt(record),

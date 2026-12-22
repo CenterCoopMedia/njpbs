@@ -293,7 +293,7 @@ describe("bug report delivery presentation", () => {
   it.each([
     ["open", "New", "is now open."],
     ["acknowledged", "Being looked at", "is now being looked at."],
-    ["in_progress", "Being fixed", "is now being fixed."],
+    ["in_progress", "Being looked at", "is now being looked at."],
     ["blocked", "Stuck", "is now stuck."],
     ["resolved", "Fixed", "is now resolved."],
     ["dismissed", "Declined", "is now declined."],

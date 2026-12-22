@@ -11,7 +11,7 @@ export const REPORT_BAR_PARTS = ["Received", "Fixing", "Review", "Live"] as cons
 export const REPORT_STATUS_LABELS: Record<BugReportStatus, string> = {
   open: "New",
   acknowledged: "Being looked at",
-  in_progress: "Being fixed",
+  in_progress: "Being looked at",
   blocked: "Stuck",
   resolved: "Fixed",
   dismissed: "Declined",
@@ -50,14 +50,15 @@ const STATUS_TONES: Record<BugReportStatus, ReportTone> = {
  * How many parts of the bar the record confirms, from 1 to 4. A report can close without a fix,
  * so a closed or stuck report counts only the pull requests linked to it.
  */
-export function reportProgressStep({ phase, pullRequests }: BugReportProgress): 1 | 2 | 3 | 4 {
+export function reportProgressStep({ phase, stage, pullRequests }: BugReportProgress): 1 | 2 | 3 | 4 {
   if (["received", "acknowledged", "queued", "reopened"].includes(phase)) return 1;
-  if (phase === "in_progress") return 2;
+  if (phase === "in_progress") return stage === "fixing" || pullRequests.length > 0 ? 2 : 1;
   if (["ready_for_review", "changes_requested", "merged"].includes(phase)) return 3;
   if (phase === "live") return 4;
   const merged = pullRequests.filter((pull) => pull.merged);
-  if (merged.length > 0) return merged.every((pull) => pull.live) ? 4 : 3;
-  if (pullRequests.some((pull) => pull.state === "open" && !pull.draft)) return 3;
+  const open = pullRequests.filter((pull) => pull.state === "open" && !pull.merged);
+  if (merged.length > 0) return open.length === 0 && merged.every((pull) => pull.live) ? 4 : 3;
+  if (open.some((pull) => !pull.draft)) return 3;
   return pullRequests.length > 0 ? 2 : 1;
 }
 
