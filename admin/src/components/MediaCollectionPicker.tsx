@@ -250,6 +250,8 @@ export function MediaCollectionPicker({
 
   const states = [privateState, sharedState, allStaffState];
   const loading = states.some((state) => state.loading);
+  // The groups wait for each other, so a group that arrives later does not push the first one down.
+  const firstLoad = states.some((state) => state.loading && !state.cursor);
   const loadError = states.find((state) => state.error)?.error;
   // A page of shared collections can hold only collections to view, with more after it.
   const noCollections = !loading && !loadError && !collections.length && !states.some((state) => state.cursor);
@@ -292,8 +294,9 @@ export function MediaCollectionPicker({
         </InlineMessage>
       ) : null}
       <div className="media-collection-picker" aria-busy={loading || undefined}>
-        {loading ? <LoadingIndicator label="Loading collections" /> : null}
-        {noCollections ? (
+        {firstLoad ? (
+          <LoadingIndicator label="Loading collections" />
+        ) : noCollections ? (
           <EmptyState
             title="No active collections"
             description="Create a private collection or one that all active staff can organize."

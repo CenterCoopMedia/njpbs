@@ -1,9 +1,3 @@
-.media-collections-library {
-  min-width: 0;
-  display: grid;
-  gap: var(--cms-space-6);
-}
-
 .media-collections-library > .media-chrome .media-library-toolbar {
   flex: 1 1 auto;
 }
@@ -75,7 +69,6 @@
 .media-collection-grid > li {
   position: relative;
   display: grid;
-  align-content: start;
   gap: var(--cms-space-1);
 }
 
@@ -149,28 +142,19 @@
   outline-offset: 2px;
 }
 
-.media-collection-card-heading,
-.media-collection-heading-actions,
-.media-collection-section-heading {
+.media-collection-card-heading {
+  display: grid;
+  justify-items: start;
+  gap: var(--cms-space-2);
+}
+
+.media-collection-heading-actions {
   min-width: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--cms-space-3);
-  flex-wrap: wrap;
-}
-
-/* The shared intro rule stacks each side in a grid. The actions stay in one row, and the
-   folder mark stays beside the name. */
-.surface-intro > .media-collection-heading-actions {
-  display: flex;
-  align-items: center;
   gap: var(--cms-space-2);
-}
-
-.surface-intro > .media-collection-detail-title {
-  display: flex;
-  gap: var(--cms-space-3);
+  flex-wrap: wrap;
 }
 
 .media-collection-detail-title {
@@ -192,8 +176,8 @@
   font-size: var(--cms-font-sm);
 }
 
-.surface-intro .media-collection-description {
-  color: var(--cms-ink);
+.media-collection-detail-title .media-collection-access {
+  margin-top: var(--cms-space-2);
 }
 
 .media-collection-items-heading {
@@ -304,6 +288,11 @@
   align-items: center;
 }
 
+/* The path belongs to the title under it. */
+.media-collection-path {
+  margin-bottom: calc(var(--group-gap) - var(--section-gap));
+}
+
 .media-collection-path .button {
   min-width: 0;
   white-space: normal;
@@ -311,41 +300,20 @@
   text-align: left;
 }
 
-/* The arrow lines up with the heading and cards below. The button keeps its full touch size and
-   reaches into the page margin. */
-.media-collection-path .media-collection-back {
-  margin-inline-start: calc(-1 * var(--cms-space-3));
-}
-
-.media-collection-inside,
-.media-collection-items {
-  display: grid;
-  gap: var(--cms-space-4);
-}
-
-.media-collection-inside > .media-collection-section-heading {
-  align-items: center;
-}
-
-.media-collection-section-heading p {
-  margin-top: var(--cms-space-1);
-  color: var(--cms-ink-secondary);
-}
-
 .media-collection-items-shell {
   --media-grid-gap: var(--cms-space-4);
   --media-card-pad: 10px;
   min-width: 0;
   display: grid;
-  gap: var(--cms-space-4);
+  align-content: start;
+  gap: var(--group-gap);
 }
 
-/* Files and Clips are two sections of the page, so the larger gap is between them. */
+.media-collection-items-shell > .media-grid + .media-collection-subclips {
+  margin-top: calc(var(--section-gap) - var(--group-gap));
+}
+
 .media-collection-subclips {
-  min-width: 0;
-  display: grid;
-  gap: var(--cms-space-4);
-  margin-top: calc(var(--cms-space-6) - var(--cms-space-4));
   overflow-wrap: anywhere;
 }
 
@@ -369,12 +337,8 @@
 }
 
 @media (max-width: 42rem) {
-  .media-collection-heading-actions,
-  .media-collection-section-heading {
+  .media-collection-heading-actions {
     justify-content: flex-start;
-  }
-
-  .surface-intro > .media-collection-heading-actions {
     gap: var(--cms-space-1);
   }
 

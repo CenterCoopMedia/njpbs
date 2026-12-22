@@ -94,7 +94,7 @@ export function MediaCollectionSubclips({
   }
 
   return (
-    <section className="media-collection-subclips" aria-label="Collection clips">
+    <section className="layout-section media-collection-subclips" aria-label="Collection clips">
       <div className="media-collection-items-heading">
         <h3>Clips</h3>
         <span>{items.length}</span>
