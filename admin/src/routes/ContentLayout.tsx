@@ -18,6 +18,7 @@ import {
   createRecordPath,
   editPagePath,
   editRecordPath,
+  isSavedDatasetAddress,
   mountedSurfaceForRoute,
   parseContentPath,
   recordListPath,
@@ -237,10 +238,13 @@ export function ContentLayout() {
       ({
         currentLocation,
         nextLocation,
+        historyAction,
       }: {
         currentLocation: { pathname: string; search: string; hash: string };
-        nextLocation: { pathname: string; search: string; hash: string };
+        nextLocation: { pathname: string; search: string; hash: string; state?: unknown };
+        historyAction: string;
       }) => {
+        if (isSavedDatasetAddress({ historyAction, nextLocation })) return false;
         if (
           currentLocation.pathname === nextLocation.pathname &&
           currentLocation.search === nextLocation.search &&

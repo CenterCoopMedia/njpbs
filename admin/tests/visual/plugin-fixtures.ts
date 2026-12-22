@@ -47,6 +47,9 @@ const PLUGINS = [
   status("tide-gauges", "Tide gauges", true, [], { summary: "Water levels from coastal gauges, every hour.", description: "Coastal water levels." }),
 ];
 
+/** A made-up dataset release; an empty license keeps its public downloads closed. */
+export const release = (license: string) => ({ label: "Made-up electricity price", unit: "cents_kwh", value: 18.4, period: { start: "2026-09-01", end: "2026-09-30", label: "September 2026" }, geography: { level: "state", code: "NJ", label: "New Jersey" }, adjustment: "not_applicable", points: [{ period: "2026-09-01", value: 18.4 }], chartText: "Made-up numbers.", methodNote: "Made-up data.", comparators: [], source: { publisher: "Example agency", title: "Example", url: "https://example.test/rates" }, releasedOn: "2026-10-15", verifiedOn: "2026-10-16", changeKind: "new_release", changeNote: "", reuse: { display: "allowed", exports: license ? "allowed" : "unknown", evidence: "", note: "", license } });
+
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Answers the plugin and dataset calls; `delay` holds each answer back, as a slow network does. */

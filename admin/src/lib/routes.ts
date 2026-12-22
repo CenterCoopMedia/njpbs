@@ -249,18 +249,31 @@ export function contentLibraryPath(query?: ContentQuery): string {
   return encoded ? `${path}?${encoded}` : path;
 }
 
-// The library address parameters that open the dataset dialog. They never change the content list behind it.
-export const DATASET_DIALOG_PARAMS = ["panel", "dataset", "samplePlugin", "sampleDataset"] as const;
+// The address parameters that open the dataset window over the page a person is on. They never change that page.
+export const DATASET_DIALOG_PARAMS = ["panel", "dataset", "samplePlugin", "sampleDataset", "connectionKey"] as const;
 
-export function datasetLibraryPath(datasetId?: string): string {
-  const query = new URLSearchParams({ panel: "datasets" });
-  if (datasetId) query.set("dataset", datasetId);
-  return `${contentLibraryPath()}?${query}`;
+// A saved dataset gives the window a new address. The guards for unsaved work learn of the save one render later,
+// so they let this one change through. History keeps the mark, so a later Back or Forward to it is still held.
+export const SAVED_DATASET_STATE = { savedDataset: true } as const;
+
+export function isSavedDatasetAddress(change: { historyAction: string; nextLocation: { state?: unknown } }): boolean {
+  return change.historyAction === "REPLACE" && change.nextLocation.state === SAVED_DATASET_STATE;
 }
 
-// A new dataset filled in from a plugin's example. Nothing is saved until staff save the draft.
-export function datasetFromSamplePath(pluginId: string, datasetKey: string): string {
-  return `${contentLibraryPath()}?${new URLSearchParams({ panel: "datasets", samplePlugin: pluginId, sampleDataset: datasetKey })}`;
+// Opens the dataset window over an open plugin, for one of its data connections: the dataset list, one dataset,
+// or a new dataset filled in from the plugin's example. The example stays unsaved until staff save the draft.
+export function pluginDatasetPath(
+  pluginId: string,
+  connectionKey: string,
+  open: { dataset?: string; example?: true } = {},
+) {
+  const query = new URLSearchParams({ plugin: pluginId, panel: "datasets", connectionKey });
+  if (open.dataset) query.set("dataset", open.dataset);
+  if (open.example) {
+    query.set("samplePlugin", pluginId);
+    query.set("sampleDataset", connectionKey);
+  }
+  return `${pluginsPath()}?${query}`;
 }
 
 // Browse one structured record collection. This is the intentionally small list surface that

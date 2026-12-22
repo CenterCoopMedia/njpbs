@@ -1,17 +1,19 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginsRoute } from "../src/routes/PluginsRoute";
 import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
+import { ContentQuickActionsBoundary } from "../src/context/ContentQuickActionsContext";
+import templateFeed from "../../tests/fixtures/plugins/electricity-feed.json";
 
 const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0, moreRequests: false,
   /** Replaces the synthetic checkInstall answer, to hold or fail one release's read. */
   checkInstall: null as null | ((link: string) => Promise<unknown>),
-  update: null as unknown, updateFailure: "", updateReview: null as unknown }));
+  getIdToken: async () => "staff-token", update: null as unknown, updateFailure: "", updateReview: null as unknown }));
 
 vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
-vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "staff-token" }) }));
-vi.mock("../src/routes/ShellContext", () => ({ useShell: () => ({ principal: { id: "staff" } }) }));
+vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: mocks.getIdToken }) }));
+vi.mock("../src/routes/ShellContext", () => ({ useShell: () => ({ principal: { id: "staff", grants: [{ role: "editor", tier: "publisher" }] } }) }));
 vi.mock("../src/routes/RequireCapability", () => ({
   RequireCapability: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -128,6 +130,7 @@ beforeEach(() => {
   mocks.update = null;
   mocks.updateFailure = "";
   mocks.updateReview = null;
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
@@ -279,7 +282,7 @@ describe("plugin library", () => {
     expect(within(detail).queryByRole("switch")).toBeNull();
     const rates = within(detail).getByText("Electricity rates", { selector: "strong" }).closest("li")!;
     expect(await within(rates).findByRole("link", { name: "Utility rates" }))
-      .toHaveAttribute("href", "/content/library?panel=datasets&dataset=rates");
+      .toHaveAttribute("href", "/plugins?plugin=data-hub&panel=datasets&connectionKey=electricity&dataset=rates");
     expect(within(rates).getByText(/12 data points/)).toBeInTheDocument();
     expect(within(rates).getByText("Feed details").closest("details")).not.toHaveAttribute("open");
     await waitFor(() => expect(within(rates).getByRole("button", { name: "Approve" })).toBeEnabled());
@@ -624,9 +627,9 @@ describe("install preview and staff requests", () => {
 it("guides a publisher through dataset setup and the first feed", async () => {
   serve([status(true, [])]);
   const view = renderAt("/plugins?plugin=data-hub");
-  expect(await screen.findByRole("link", { name: /^Open datasets for / })).toHaveAttribute("href", "/content/library?panel=datasets");
+  expect(await screen.findByRole("link", { name: /^Open datasets for / })).toHaveAttribute("href", "/plugins?plugin=data-hub&panel=datasets&connectionKey=electricity");
   expect(screen.getByRole("link", { name: /^Create from example for / }))
-    .toHaveAttribute("href", "/content/library?panel=datasets&samplePlugin=data-hub&sampleDataset=electricity");
+    .toHaveAttribute("href", "/plugins?plugin=data-hub&panel=datasets&connectionKey=electricity&samplePlugin=data-hub&sampleDataset=electricity");
   expect(screen.getByText(/Choose an approved Boardwalk dataset that will show Electricity rates/)).toBeVisible();
   view.unmount();
 
@@ -727,5 +730,121 @@ describe("plugin updates", () => {
     await waitFor(() => expect(calls("status").length).toBeGreaterThan(1));
     expect(calls("checkUpdate")).toHaveLength(0);
     expect(within(staff).queryByText(/newest release|Checking GitHub/)).toBeNull();
+  });
+});
+
+describe("the dataset window over a plugin", () => {
+  const PLUGIN = "?plugin=data-hub";
+  const WINDOW = `${PLUGIN}&panel=datasets&connectionKey=electricity`;
+  type Dataset = Record<string, unknown> & { id: string; approvedReleaseId: string | null; archived: boolean };
+  const dataset = (patch: object): Dataset => ({ id: "rates", title: "Utility rates", ownerUid: "staff", version: 1, state: "approved",
+    archived: false, canEdit: true, canApprove: true, workingRelease: templateFeed.data, workingReleaseId: "r1", approvedReleaseId: "r1", ...patch });
+
+  /** Keeps datasets as the server does, so the page can only show a new state that it read again. */
+  function open(connections: PluginConnection[], search = PLUGIN, stored = [dataset({})]) {
+    serve([status(true, connections)]);
+    const plugins = mocks.postFunction.getMockImplementation()!;
+    mocks.postFunction.mockImplementation(async (endpoint, token, body) => {
+      if (endpoint !== "cmsDatasets") return body.action === "datasetSample"
+        ? { sample: { title: "New rates", release: templateFeed.data } } : plugins(endpoint, token, body);
+      const current = stored.find((item) => item.id === body.id);
+      const put = (next: Dataset) => { stored = [next, ...stored.filter((item) => item.id !== next.id)]; return { dataset: next }; };
+      if (body.action === "list") return { datasets: stored.filter((item) => !body.approvedOnly || (item.approvedReleaseId && !item.archived)), nextCursor: null };
+      if (body.action === "get") return { dataset: current, useCount: 0, affectedUseCount: 0, uses: [] };
+      if (body.action === "save") return put(dataset({ ...current, id: current?.id ?? "new-rates", title: body.title, workingRelease: body.release, state: "draft",
+        approvedReleaseId: current?.approvedReleaseId ?? null }));
+      if (body.action === "review") return put({ ...current!, state: "review" });
+      if (body.action === "approve") return put({ ...current!, state: "approved", approvedReleaseId: "r1" });
+      throw new Error(`Unexpected ${body.action}`);
+    });
+    const router = createMemoryRouter([{ path: "/plugins", element: <PluginsRoute /> }], { initialEntries: ["/plugins", `/plugins${search}`] });
+    render(<ContentQuickActionsBoundary value={null}><RouterProvider router={router} /></ContentQuickActionsBoundary>);
+    return router;
+  }
+  const search = (router: ReturnType<typeof open>) => router.state.location.pathname + router.state.location.search;
+  const datasetCalls = (action: string) => mocks.postFunction.mock.calls.filter(([endpoint, , body]) => endpoint === "cmsDatasets" && body.action === action);
+
+  it("makes, approves and connects a dataset from the example without leaving the plugin", async () => {
+    const router = open([]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Create from example for / }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit dataset" });
+    expect(await within(dialog).findByDisplayValue("New rates")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(search(router)).toBe(`/plugins${WINDOW}&dataset=new-rates`));
+    // A draft with no approved release cannot be connected yet.
+    expect(within(dialog).queryByRole("button", { name: "Choose this dataset" })).toBeNull();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Request review" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: /^Approve release/ }));
+    const chooseThis = await within(dialog).findByRole("button", { name: "Choose this dataset" });
+    await waitFor(() => expect(chooseThis).toBeEnabled());
+    fireEvent.click(chooseThis);
+    await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
+    expect(screen.queryByRole("dialog", { name: "Edit dataset" })).toBeNull();
+    // The new dataset is listed without a reload, already chosen.
+    expect(await screen.findByRole("option", { name: "New rates" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Boardwalk dataset")).toHaveValue("new-rates");
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Connect Electricity rates?" })).getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(calls("connect")[0]?.[2]).toMatchObject({ pluginId: "data-hub", datasetKey: "electricity", datasetId: "new-rates" }));
+    expect(datasetCalls("save")).toHaveLength(1);
+  });
+
+  it("opens the connected dataset from its address, and Back closes the window before it leaves the plugin", async () => {
+    const router = open([connection({})]);
+    const link = await screen.findByRole("link", { name: "Utility rates" });
+    link.focus();
+    fireEvent.click(link);
+    expect(await screen.findByDisplayValue("Utility rates")).toBeInTheDocument();
+    expect(search(router)).toBe(`/plugins${WINDOW}&dataset=rates`);
+    fireEvent.click(screen.getByRole("button", { name: "Back to datasets" }));
+    await screen.findByRole("dialog", { name: "Datasets" });
+    await act(() => router.navigate(-1));
+    expect(search(router)).toBe(`/plugins${PLUGIN}`);
+    expect(screen.queryByRole("dialog", { name: "Datasets" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Utility rates" })).toHaveFocus();
+  });
+
+  it("opens on a reload, and chooses another dataset from the list", async () => {
+    const router = open([connection({})], WINDOW, [dataset({}), dataset({ id: "outages", title: "Outage minutes" })]);
+    const dialog = await screen.findByRole("dialog", { name: "Datasets" });
+    const item = (await within(dialog).findByText("Outage minutes")).closest("li")!;
+    fireEvent.click(within(item).getByRole("button", { name: "Choose" }));
+    await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
+    expect(screen.getByLabelText("Boardwalk dataset")).toHaveValue("outages");
+    expect(screen.getByRole("heading", { name: "Data Hub" })).toHaveFocus();
+    // The connected dataset chosen after another one leaves no change to confirm.
+    fireEvent.click(screen.getByRole("link", { name: /^Open datasets for / }));
+    const again = await screen.findByRole("dialog", { name: "Datasets" });
+    fireEvent.click(within((await within(again).findByText("Utility rates")).closest("li")!).getByRole("button", { name: "Choose" }));
+    await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
+    expect(screen.getByLabelText("Boardwalk dataset")).toHaveValue("");
+  });
+
+  it("saves an example and closes when a person saves to leave", async () => {
+    const router = open([]);
+    fireEvent.click(await screen.findByRole("link", { name: /^Create from example for / }));
+    await screen.findByDisplayValue("New rates");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save and leave" }));
+    await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
+    expect(screen.queryByRole("dialog", { name: "Edit dataset" })).toBeNull();
+    expect(datasetCalls("save")).toHaveLength(1);
+  });
+
+  it("asks before unsaved changes are lost, from Close and from Back", async () => {
+    const router = open([connection({})]);
+    fireEvent.click(await screen.findByRole("link", { name: "Utility rates" }));
+    const title = await screen.findByDisplayValue("Utility rates");
+    fireEvent.change(title, { target: { value: "Changed rates" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(title).toHaveValue("Changed rates");
+    await act(() => router.navigate(-1));
+    expect(search(router)).toBe(`/plugins${WINDOW}&dataset=rates`);
+    fireEvent.click(await screen.findByRole("button", { name: "Save and leave" }));
+    // The saved title shows on the plugin without a reload.
+    expect(await screen.findByRole("link", { name: "Changed rates" })).toBeInTheDocument();
+    expect(search(router)).toBe(`/plugins${PLUGIN}`);
+    expect(datasetCalls("save")).toHaveLength(1);
   });
 });
