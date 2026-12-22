@@ -9310,8 +9310,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The open report is below the list here. It waits for the list, which would push it down. */
-  .reports-layout-detail:has(> .reports-list > .loading-indicator) > .report-detail {
+  /* The open report is below the list here. It waits for the first list, which would push it down. */
+  .reports-layout-detail[data-first-list="waiting"] > .report-detail {
     display: none;
   }
 

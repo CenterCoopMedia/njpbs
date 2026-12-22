@@ -816,6 +816,8 @@ function ConnectedReports() {
   const [canAdministerReport, setCanAdministerReport] = useState(false);
   const [failedEmails, setFailedEmails] = useState<BugReportFailedEmail[]>([]);
   const [listLoading, setListLoading] = useState(true);
+  // Only the first list can push the open report down. A refresh keeps the report in place.
+  const [listArrived, setListArrived] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const loading = listLoading || detailLoading;
   const [listError, setListError] = useState<string | null>(null);
@@ -905,6 +907,7 @@ function ConnectedReports() {
       if (requestNumber === listRequestRef.current) {
         listPendingRef.current = false;
         setListLoading(false);
+        setListArrived(true);
       }
     }
   }, [getIdToken, githubView, reportListView, issueState, clearPrivateView]);
@@ -1248,7 +1251,10 @@ function ConnectedReports() {
         </InlineMessage>
       ) : null}
       {screenshotError && !report && !issue ? <InlineMessage tone="error">{screenshotError}</InlineMessage> : null}
-      <div className={selectedId ? "reports-layout reports-layout-detail" : "reports-layout"}>
+      <div
+        className={selectedId ? "reports-layout reports-layout-detail" : "reports-layout"}
+        data-first-list={listArrived ? undefined : "waiting"}
+      >
         <section className="reports-list" aria-labelledby="reports-list-title">
           <div className="reports-list-heading">
             <h2 id="reports-list-title">
