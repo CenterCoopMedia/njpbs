@@ -51,8 +51,8 @@ and `liveRevisions` on the pull request row. It compares again when a served
 revision changes, so a rollback to an older build clears `live`. When a revision
 cannot be read, stored evidence stays only if it covers every revision that was
 read; a failed comparison against new revisions leaves the fix pending. Staff
-progress shows "Live in Boardwalk" on the Live verification step. A fix not yet
-verified stays at "Merged; live verification pending" while the revision or
+progress then shows "Check and close" with all four parts of the bar filled. A
+fix not yet verified stays at "Waiting to go live" while the revision or
 comparison cannot be read. Marking the report resolved stays an administrator
 action.
 

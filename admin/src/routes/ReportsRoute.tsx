@@ -15,8 +15,8 @@ import {
   type BugReportProgress,
   type BugReportNudge,
   type BugReportRecord,
-  type BugReportResolution,
   type BugReportStatus,
+  type BugReportResolution,
   type BugReportSummary,
   type SharedBugReport,
   type GithubIssueRecord,
@@ -38,19 +38,13 @@ import {
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { ReportProgressSteps } from "../components/ReportProgressSteps";
 import { ReportNudge, type ReportNudgeActionState } from "../components/ReportNudge";
+import { ReportStatusChip, ReportStatusSummary } from "../components/ReportStatus";
+import { REPORT_STATUS_LABELS } from "../lib/report-progress";
 import { CloseReportForm, type CloseReportAction } from "../components/CloseReportForm";
 const BoardwalkUsageRoute = lazyPage(() =>
   import("./BoardwalkUsageRoute").then((module) => ({ default: module.BoardwalkUsageRoute })),
 );
 
-const STATUS_LABELS: Record<BugReportStatus, string> = {
-  open: "Open",
-  acknowledged: "Acknowledged",
-  in_progress: "In progress",
-  blocked: "Blocked",
-  resolved: "Resolved",
-  dismissed: "Declined",
-};
 const AREA_LABELS: Record<string, string> = {
   sign_in_access: "Sign-in or access",
   content_editing: "Content editing",
@@ -102,25 +96,6 @@ function CompactTimestamp({ value }: { value: string | null | undefined }) {
       <span aria-hidden="true">{SHORT_TIME_FORMAT.format(date)}</span>
     </time>
   );
-}
-
-function statusTone(status: BugReportStatus) {
-  if (status === "resolved") return "success" as const;
-  if (status === "dismissed") return "cancelled" as const;
-  if (status === "blocked") return "failed" as const;
-  if (status === "in_progress") return "publishing" as const;
-  if (status === "acknowledged") return "brand" as const;
-  return "pending" as const;
-}
-
-function progressTone(progress: BugReportProgress) {
-  if (["needs_attention", "checks_failed", "changes_requested", "blocked"].includes(progress.phase))
-    return "failed" as const;
-  if (progress.phase === "resolved") return "success" as const;
-  if (["dismissed", "closed"].includes(progress.phase)) return "cancelled" as const;
-  if (progress.phase === "in_progress") return "publishing" as const;
-  if (["ready_for_review", "reopened", "acknowledged", "live"].includes(progress.phase)) return "brand" as const;
-  return "pending" as const;
 }
 
 function issueTone(state: "open" | "closed") {
@@ -199,10 +174,7 @@ function ReportRows({
                   : report.severity[0].toUpperCase() + report.severity.slice(1)}
               </td>
               <td data-label="Status">
-                <StatusBadge tone={report.progress ? progressTone(report.progress) : statusTone(report.status)}>
-                  {report.progress?.label ?? STATUS_LABELS[report.status]}
-                </StatusBadge>
-                {report.progress ? <ReportProgressSteps progress={report.progress} /> : null}
+                <ReportStatusSummary report={report} />
                 {onNudge && report.nudge ? (
                   <ReportNudge
                     state={report.nudge}
@@ -486,7 +458,12 @@ function WorkProgress({ progress, status }: { progress: BugReportProgress; statu
         <strong>{progress.label}</strong>
       </p>
       <p>{progress.detail}</p>
-      <p>Report status: {STATUS_LABELS[status]}</p>
+      {progress.active && ["resolved", "dismissed"].includes(status) ? (
+        <p>This report is closed as {REPORT_STATUS_LABELS[status].toLowerCase()}, but its linked work is open again.</p>
+      ) : null}
+      {progress.phase === "live" ? (
+        <p>Only the Boardwalk release is checked. If the fix is on the public site, look at the site too.</p>
+      ) : null}
       {outdated ? (
         <InlineMessage tone="warning">
           Engineering updates are {progress.syncState === "unavailable" ? "unavailable" : "out of date"}. This is the
@@ -572,7 +549,7 @@ function FailedReportEmails({
         <ul className="report-failed-emails">
           {emails.map((email) => {
             const kind = EMAIL_EVENT_LABELS[email.eventType ?? ""] ?? "Report email";
-            const status = email.eventStatus ? ` (${STATUS_LABELS[email.eventStatus]})` : "";
+            const status = email.eventStatus ? ` (${REPORT_STATUS_LABELS[email.eventStatus]})` : "";
             // The event time tells apart two updates with the same status.
             const label = `${kind}${status}${email.createdAt ? `, ${dateLabel(email.createdAt)}` : ""}`;
             const state =
@@ -653,7 +630,7 @@ function ReportDetail({
           <p className="report-kicker">{report.id}</p>
           <h2 id="report-detail-title">{report.tryingToDo || report.happened}</h2>
         </div>
-        <StatusBadge tone={statusTone(report.status)}>{STATUS_LABELS[report.status]}</StatusBadge>
+        <ReportStatusChip report={report} />
       </header>
       {report.severity === "blocker" ? (
         <InlineMessage tone="error" title="Blocker">
@@ -839,6 +816,8 @@ function ConnectedReports() {
   const [canAdministerReport, setCanAdministerReport] = useState(false);
   const [failedEmails, setFailedEmails] = useState<BugReportFailedEmail[]>([]);
   const [listLoading, setListLoading] = useState(true);
+  // Only the first list can push the open report down. A refresh keeps the report in place.
+  const [listArrived, setListArrived] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const loading = listLoading || detailLoading;
   const [listError, setListError] = useState<string | null>(null);
@@ -928,6 +907,7 @@ function ConnectedReports() {
       if (requestNumber === listRequestRef.current) {
         listPendingRef.current = false;
         setListLoading(false);
+        setListArrived(true);
       }
     }
   }, [getIdToken, githubView, reportListView, issueState, clearPrivateView]);
@@ -1271,7 +1251,10 @@ function ConnectedReports() {
         </InlineMessage>
       ) : null}
       {screenshotError && !report && !issue ? <InlineMessage tone="error">{screenshotError}</InlineMessage> : null}
-      <div className={selectedId ? "reports-layout reports-layout-detail" : "reports-layout"}>
+      <div
+        className={selectedId ? "reports-layout reports-layout-detail" : "reports-layout"}
+        data-first-list={listArrived ? undefined : "waiting"}
+      >
         <section className="reports-list" aria-labelledby="reports-list-title">
           <div className="reports-list-heading">
             <h2 id="reports-list-title">

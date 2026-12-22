@@ -2,29 +2,39 @@
 
 // Shared, staff-safe projection. Engineering state is evidence of work, never
 // proof that a fix is live or that an administrator resolved the report.
+//
+// Each phase has one label and one sentence. The Reports list, the report page,
+// Slack cards and nudge cards all show these words, so change them only here.
+// Phases that need the same action share a label, and the sentence tells them apart.
 const STALE_AFTER_MILLIS = 26 * 60 * 60 * 1_000;
 const LABELS = Object.freeze({
-  received: ["Received", "The report is saved and awaiting review."],
-  acknowledged: ["Acknowledged", "The report has been acknowledged."],
-  queued: ["Work queued", "A fix has been requested and is waiting to start."],
-  in_progress: ["In progress", "Work on this report has started."],
-  ready_for_review: ["Fix ready for review", "A proposed fix is awaiting review. It is not confirmed live."],
-  changes_requested: ["Changes requested", "The proposed fix needs changes before it can proceed."],
-  checks_failed: ["Checks need attention", "The proposed fix has a failed check and needs attention."],
-  merged: ["Merged; live verification pending", "The code change is merged. The live fix has not been verified."],
-  live: [
-    "Live in Boardwalk",
-    "The fix is in the live Boardwalk Admin and Functions release. Public site and Workers releases are not checked. An administrator confirms the fix before resolving this report.",
-  ],
-  closed: [
-    "Engineering work closed",
-    "The linked engineering work is closed. This does not confirm a live fix or resolve this report.",
-  ],
-  resolved: ["Resolved", "An administrator marked this report resolved."],
-  dismissed: ["Declined", "An administrator declined this report and closed it without a change."],
-  blocked: ["Blocked", "Work on this report is blocked."],
-  needs_attention: ["Needs attention", "The requested work needs an administrator to review the next step."],
-  reopened: ["Reopened", "Linked engineering work has reopened and needs follow-up."],
+  received: ["New", "Waiting for a first look."],
+  acknowledged: ["Being looked at", "A person is looking into it."],
+  queued: ["Being looked at", "A fix is requested and waits to start."],
+  in_progress: ["Being fixed", "A fix is being written."],
+  ready_for_review: ["Fix in review", "A second check is running."],
+  changes_requested: ["Stuck", "The review asked for changes to the fix."],
+  checks_failed: ["Stuck", "An automatic check on the fix failed."],
+  merged: ["Waiting to go live", "The fix is finished. It is not confirmed live yet."],
+  live: ["Check and close", "The fix is live in Boardwalk. Confirm that it works, then resolve."],
+  closed: ["Check and close", "Work has ended. Confirm that it works, then resolve."],
+  resolved: ["Fixed", "Resolved."],
+  dismissed: ["Declined", "Closed without a change."],
+  blocked: ["Stuck", "Work is paused until more information or another change is ready."],
+  needs_attention: ["Stuck", "An administrator must choose the next step."],
+  reopened: ["Being looked at", "The linked work opened again."],
+});
+const RESOLVED_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
+
+// The status an administrator sets, in the same words. Emails use these because
+// they report that status and not the state of the engineering work.
+const STATUS_LABELS = Object.freeze({
+  open: LABELS.received[0],
+  acknowledged: LABELS.acknowledged[0],
+  in_progress: LABELS.acknowledged[0],
+  blocked: LABELS.blocked[0],
+  resolved: LABELS.resolved[0],
+  dismissed: LABELS.dismissed[0],
 });
 
 function iso(value) {
@@ -177,11 +187,14 @@ function reportProgress(record, { now = new Date() } = {}) {
     (issue) => issue.state === "open" && iso(issue.reopenedAt) && (!terminalAt || iso(issue.reopenedAt) > terminalAt),
   );
   let phase = "received";
+  let reason = null;
   if (record?.status === "resolved" && !reopened) phase = "resolved";
   else if (record?.status === "dismissed" && !reopened) phase = "dismissed";
   else if (record?.status === "blocked") phase = "blocked";
-  else if ([...issues, ...pullRequests].some((item) => item.state === "unavailable")) phase = "needs_attention";
-  else if (openPulls.some((pull) => pull.reviewState === "changes_requested")) phase = "changes_requested";
+  else if ([...issues, ...pullRequests].some((item) => item.state === "unavailable")) {
+    phase = "needs_attention";
+    reason = "A linked issue or fix could not be read.";
+  } else if (openPulls.some((pull) => pull.reviewState === "changes_requested")) phase = "changes_requested";
   else if (openPulls.some((pull) => pull.checksState === "failure")) phase = "checks_failed";
   else if (openPulls.some((pull) => pull.draft)) phase = "in_progress";
   else if (openPulls.length) phase = "ready_for_review";
@@ -190,13 +203,31 @@ function reportProgress(record, { now = new Date() } = {}) {
   } else if (delivery.fixStatus === "running") phase = "in_progress";
   else if (delivery.fixStatus === "pending") phase = "queued";
   else if (reopened) phase = "reopened";
-  else if (issues.length && issues.every((issue) => issue.state === "closed")) phase = "closed";
-  else if (pullRequests.length && !pendingPull && pullRequests.every((pull) => pull.state === "closed" && !pull.merged))
+  else if (issues.length && issues.every((issue) => issue.state === "closed")) {
+    // A linked fix that is not read yet can still be open, so the work has not ended.
+    phase = pendingPull ? "in_progress" : "closed";
+  } else if (
+    pullRequests.length &&
+    !pendingPull &&
+    pullRequests.every((pull) => pull.state === "closed" && !pull.merged)
+  ) {
     phase = "needs_attention";
-  else if (delivery.fixStatus === "draft_pr_open") phase = "in_progress";
-  else if (["failed", "investigation_only"].includes(delivery.fixStatus)) phase = "needs_attention";
-  else if (record?.status === "in_progress") phase = "in_progress";
+    reason = "The proposed fix was closed and not used.";
+  } else if (delivery.fixStatus === "draft_pr_open") phase = "in_progress";
+  else if (["failed", "investigation_only"].includes(delivery.fixStatus)) {
+    phase = "needs_attention";
+    reason =
+      delivery.fixStatus === "failed" ? "The automatic fix did not finish." : "The investigation ended without a fix.";
+  } else if (record?.status === "in_progress") phase = "in_progress";
   else if (record?.status === "acknowledged") phase = "acknowledged";
+  const fixing =
+    phase === "in_progress" &&
+    (pendingPull || pullRequests.length > 0 || ["running", "draft_pr_open"].includes(delivery.fixStatus));
+  // An administrator can start work before a fix exists.
+  const looking = phase === "in_progress" && !fixing;
+  if (looking) reason = "Work on this report has started.";
+  const resolvedAt = phase === "resolved" ? iso(record?.resolvedAt) : null;
+  if (resolvedAt) reason = `Resolved ${RESOLVED_DATE.format(new Date(resolvedAt))}.`;
   const linked =
     issues.length > 0 ||
     pullRequests.length > 0 ||
@@ -227,14 +258,13 @@ function reportProgress(record, { now = new Date() } = {}) {
           ? "awaiting_live"
           : ["ready_for_review", "changes_requested", "checks_failed"].includes(phase)
             ? "review"
-            : phase === "in_progress" &&
-                (pullRequests.length || ["running", "draft_pr_open"].includes(delivery.fixStatus))
+            : fixing
               ? "fixing"
               : phase === "received"
                 ? "received"
                 : "investigating",
-    label: LABELS[phase][0],
-    detail: LABELS[phase][1],
+    label: LABELS[looking ? "acknowledged" : phase][0],
+    detail: reason ?? LABELS[phase][1],
     active: !["resolved", "dismissed"].includes(phase),
     updatedAt: lastProgressAt(record),
     lastSyncedAt,
@@ -367,6 +397,8 @@ function mergeGithubLinks(current = {}, result, { observedAt = null } = {}) {
 }
 
 module.exports = {
+  LABELS,
+  STATUS_LABELS,
   STALE_AFTER_MILLIS,
   lastProgressAt,
   progressChangeFields,

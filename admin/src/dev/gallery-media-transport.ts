@@ -15,6 +15,7 @@ import {
 } from "../lib/media-collections";
 import type { MediaSearchPage, MediaSearchRecord, SourceMediaAssetSummary } from "../lib/source-media";
 import { GALLERY_MEDIA } from "./gallery-media-fixtures";
+import { GALLERY_REPORTS, galleryReport } from "./report-fixtures";
 
 const GALLERY_MIXED_IMAGE: MediaAssetSummary = {
   ...GALLERY_MEDIA[0],
@@ -771,6 +772,24 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         } catch {
           return galleryJsonResponse({ error: "Invalid gallery fixture request." }, 400);
         }
+      }
+      if (endpoint === "cmsListBugReports" || endpoint === "cmsGetBugReport") {
+        const delay = Number(new URLSearchParams(window.location.search).get("delay"));
+        // The list arrives last, so a page that lets it push the open report down fails the shift check.
+        const wait = endpoint === "cmsListBugReports" ? delay * 1.2 : delay;
+        if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
+        if (endpoint === "cmsListBugReports")
+          return galleryJsonResponse({
+            success: true,
+            view: request.view,
+            reports: GALLERY_REPORTS,
+            truncated: false,
+            sharedReportsActive: true,
+          });
+        const report = galleryReport(request.reportId);
+        return report
+          ? galleryJsonResponse({ success: true, report, audit: [], auditTruncated: false, canAdminister: false })
+          : galleryJsonResponse({ error: "Report not found" }, 404);
       }
       if (endpoint === "cmsSourceMediaOriginal")
         return galleryJsonResponse({
