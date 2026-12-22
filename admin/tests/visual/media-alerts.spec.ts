@@ -42,6 +42,20 @@ for (const width of [1920, 1280, 390]) {
     }
     else expect(assignedBox.y).toBeGreaterThan(alertsBox.y + alertsBox.height);
 
+    // The space between two comments and inside each one follows the layout standard and the view options.
+    const spacing = () => assigned.getByRole("listitem").evaluateAll(([first, second]) => [
+      second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
+      parseFloat(getComputedStyle(first.closest(".layout-record") ?? first.querySelector(".layout-record")!).paddingTop),
+    ]);
+    const density = (value: string) => page.locator(".app-shell").evaluate((shell, next) => {
+      (shell as HTMLElement).dataset.density = next;
+    }, value);
+    expect(await spacing()).toEqual([16, 16]);
+    for (const [value, expected] of [["compact", [8, 12]], ["loose", [20, 20]], ["comfortable", [16, 16]]] as const) {
+      await density(value);
+      expect(await spacing(), value).toEqual(expected);
+    }
+
     const clearMark = assigned.getByRole("button", { name: /^Clear the New mark: Riley Chen assigned you this/ });
     expect((await clearMark.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     await clearMark.press("Enter");

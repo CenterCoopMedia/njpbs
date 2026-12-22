@@ -15,12 +15,6 @@
   container-type: inline-size;
 }
 
-/* Rows are closer than the standard, so that more comments fit on one screen. */
-.media-comments-columns .layout-records {
-  --group-gap: var(--cms-space-2);
-  --box-padding: var(--cms-space-3);
-}
-
 /* In a narrow list the button shows its icon only, and the comment gets the space. */
 @container (max-width: 40rem) {
   .media-comment-clear-label {
