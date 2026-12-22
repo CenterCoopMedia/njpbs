@@ -68,6 +68,17 @@ describe("dataset download files", () => {
     expect(lines).toHaveLength(7);
     expect(lines[6]).toBe("");
   });
+  it("adds the next release date only to the files of a release that has one", () => {
+    const projection = downloadable();
+    const before = { csv: datasetDownloadCsv(projection), json: datasetDownloadJson(projection) };
+    expect(before.csv + before.json).not.toMatch(/next_?release/i);
+    projection.release.nextReleaseOn = "2026-11-20";
+    const [heading, ...rows] = datasetDownloadCsv(projection).trimEnd().split("\r\n");
+    const [headingBefore, ...rowsBefore] = before.csv.trimEnd().split("\r\n");
+    expect(heading).toBe(`${headingBefore},"next_release_on"`);
+    expect(rows).toEqual(rowsBefore.map((row) => `${row},"2026-11-20"`));
+    expect(JSON.parse(datasetDownloadJson(projection))).toMatchObject({ nextReleaseOn: "2026-11-20", release: { nextReleaseOn: "2026-11-20" } });
+  });
   it("keeps staff text from running as a spreadsheet formula and leaves negative numbers as they are", () => {
     const projection = downloadable();
     projection.release.points = [{ period: "2026-07-31", value: -4.1 }];

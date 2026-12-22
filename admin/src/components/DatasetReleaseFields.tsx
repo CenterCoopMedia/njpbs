@@ -44,6 +44,7 @@ const FIELD_PATHS: Record<string, string> = {
   "Released on": "releasedOn",
   "Verified on": "verifiedOn",
   "Next review (optional)": "nextReviewOn",
+  "Next release date (optional)": "nextReleaseOn",
   "Chart text": "chartText",
   Method: "methodNote",
   "Display rights": "reuse.display",
@@ -331,7 +332,17 @@ export function DatasetReleaseFields({
             value={value.nextReviewOn ?? ""}
             onChange={(next) => change("nextReviewOn", next)}
           />
+          <TextField
+            name="Next release date (optional)"
+            type="date"
+            value={value.nextReleaseOn ?? ""}
+            onChange={(next) => change("nextReleaseOn", next)}
+          />
         </div>
+        <p>
+          Next review is a staff reminder and is not public. Next release date is the day the source publishes again.
+          Readers see it on the figure and in the CSV and JSON files.
+        </p>
       </fieldset>
       <fieldset>
         <legend>Source values</legend>

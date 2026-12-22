@@ -672,7 +672,9 @@ export function DatasetLibraryDialog({
                       if (!record.approvedReleaseId)
                         throw new Error("The latest approved reporting release is unavailable.");
                       const latest = await api.release(record.id, record.approvedReleaseId);
-                      setRelease({ ...latest.release, changeKind: "new_release", changeNote: "" });
+                      // The last release's next date is this release, so the owner sets a new one.
+                      const { nextReleaseOn: _past, ...copied } = latest.release;
+                      setRelease({ ...copied, changeKind: "new_release", changeNote: "" });
                       setReleases([]);
                       setReleaseCursor(null);
                       setDirty(true);

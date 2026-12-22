@@ -10,6 +10,10 @@ describe("dataset release trust boundary", () => {
     expect(can({ id: "staff", grants: [{ role: "editor", sections: ["news"] }] }, "datasets.approve", { section: "news" })).toBe(false);
     expect(can({ id: "staff", grants: [{ role: "editor" }] }, "datasets.approve", {})).toBe(true);
   });
+  it("takes a next release date after the release, or an empty one", () => {
+    for (const nextReleaseOn of ["2027-01-20", ""])
+      expect(() => validateDatasetRelease({ ...datasetRelease(), nextReleaseOn }, { complete: true })).not.toThrow();
+  });
   it("keeps incomplete drafts separate from approved data", () => {
     expect(() => validateDatasetRelease(emptyDatasetRelease())).not.toThrow();
     expect(() => validateDatasetRelease(emptyDatasetRelease(), { complete: true })).toThrow();
@@ -18,6 +22,8 @@ describe("dataset release trust boundary", () => {
   it.each([
     ["forged approval", release => { release.approvedBy = "client"; }],
     ["forged revision", release => { release.revision = 40; }],
+    ["next release on the release day", release => { release.nextReleaseOn = release.releasedOn; }],
+    ["impossible next release date", release => { release.nextReleaseOn = "2027-02-30"; }],
     ["impossible date", release => { release.period.end = "2026-02-30"; }],
     ["reversed period", release => { release.period.start = "2026-10-01"; }],
     ["unbounded percentage", release => { release.value = 101; }],

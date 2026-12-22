@@ -439,6 +439,13 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     expect(readHubElectricity(published)!.nextCheck).toBeUndefined();
     expect(dates(published)).toEqual([]);
     expect(card(published)).not.toMatch(/Next review:|Date pending/);
+    const figure = projection();
+    const planned = applyHubElectricity(reader, {
+      ...figure,
+      release: { ...figure.release, nextReleaseOn: "2027-05-25" },
+    });
+    expect(dates(planned)).toEqual([{ ...dates(reader)[0], date: "2027-05-25" }]);
+    expect(card(planned)).toContain("Next release: May 25, 2027");
   });
 
   it("changes the notes guidance only on a page with a connected release", () => {

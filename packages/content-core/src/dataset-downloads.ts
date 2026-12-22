@@ -56,6 +56,7 @@ export function datasetDownloadJson(projection: DatasetPublicProjection): string
       source: release.source,
       releasedOn: release.releasedOn,
       verifiedOn: release.verifiedOn,
+      ...(release.nextReleaseOn ? { nextReleaseOn: release.nextReleaseOn } : {}),
       release,
     },
     null,
@@ -156,5 +157,9 @@ export function datasetDownloadCsv(projection: DatasetPublicProjection): string 
       ...notes,
     ]),
   ];
-  return [DATASET_DOWNLOAD_CSV_COLUMNS, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+  const table: (string | number | null)[][] = [[...DATASET_DOWNLOAD_CSV_COLUMNS], ...rows];
+  // Only a release with a next date has this last column, so the files of earlier revisions keep their exact bytes.
+  if (release.nextReleaseOn)
+    for (const [index, row] of table.entries()) row.push(index ? release.nextReleaseOn : "next_release_on");
+  return table.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }

@@ -35,6 +35,7 @@ const DATASET_FIELD_NAMES = {
   releasedOn: "Released on",
   verifiedOn: "Verified on",
   nextReviewOn: "Next review",
+  nextReleaseOn: "Next release date",
   chartText: "Chart text",
   methodNote: "Method",
   reuse: "Reuse permission",

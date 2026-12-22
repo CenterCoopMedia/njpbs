@@ -157,10 +157,12 @@ export function applyHubElectricity(
   const metric = hubElectricityMetric(base, projection, pair, downloadOrigin);
   const index = seed.metrics.indexOf(base);
   seed.metrics[index] = metric;
-  // The frozen projection carries no next review date. The compiled one holds until the source publishes again.
-  seed.releaseCalendar = seed.releaseCalendar.filter(
-    (row: { dataset: string; date: string }) => row.dataset !== "electricity" || row.date > release.releasedOn,
-  );
+  // The release's own next date comes first. Without one, the compiled date holds until the source publishes again.
+  seed.releaseCalendar = seed.releaseCalendar.flatMap((row: { dataset: string; date: string }) => {
+    if (row.dataset !== "electricity") return [row];
+    const date = release.nextReleaseOn || row.date;
+    return date > release.releasedOn ? [{ ...row, date }] : [];
+  });
   const payload = JSON.stringify(seed).replace(/</g, "\\u003c");
   const released = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
@@ -227,6 +229,7 @@ function hubElectricityMetric(
     ...kept,
     id: "electricity",
     title: String(base.title),
+    ...(release.nextReleaseOn ? { nextCheck: release.nextReleaseOn, nextCheckLabel: "Next release" } : {}),
     checked: release.verifiedOn,
     released: release.releasedOn,
     value: now.nj,

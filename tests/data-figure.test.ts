@@ -235,6 +235,13 @@ describe("data figure renderer", () => {
     expect(markup).toContain("Verified October 16, 2026");
     expect(markup).toContain("Credit:</strong> Example agency");
 
+    expect(markup).not.toContain("Next release");
+    const planned = projection();
+    planned.release.nextReleaseOn = "2026-11-20";
+    expect(renderDataFigure("figure-bound", data, planned)).toContain("<span>Next release expected November 20, 2026</span>");
+    planned.release.nextReleaseOn = planned.release.releasedOn;
+    expect(renderDataFigure("figure-bound", data, planned)).toContain("unavailable");
+
     const mismatched = projection();
     mismatched.datasetId = "another-dataset";
     expect(renderDataFigure("figure-bound", data, mismatched)).toContain("unavailable");

@@ -246,12 +246,12 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 
 ### Rules for `kind: "dataset-release"`
 
-`data` has exactly the fields in the example, plus optional `nextReviewOn`. Boardwalk's rules:
+`data` has exactly the fields in the example, plus optional `nextReviewOn` and `nextReleaseOn`. `nextReviewOn` stays private. `nextReleaseOn` is the date the source publishes next, and readers see it. To send it, add it to your schema. Boardwalk's rules:
 
 - `unit`: one of `percent`, `percent_change`, `percentage_points`, `number`, `jobs`, `people`, `usd`, `usd_month`, `usd_hour`, `usd_billion`, `cents_kwh`, `inches`, `fahrenheit`.
 - `adjustment`: `seasonally_adjusted`, `not_seasonally_adjusted` or `not_applicable`.
 - `geography.level`: `nation` or `state` (two capital letters), `county` (5 digits), `municipality` (10 digits) or `metro`.
-- Dates are real `YYYY-MM-DD` dates. `period.start` is on or before `period.end`. `verifiedOn` is on or after `releasedOn`.
+- Dates are real `YYYY-MM-DD` dates. `period.start` is on or before `period.end`. `verifiedOn` is on or after `releasedOn`. `nextReleaseOn` is after `releasedOn`.
 - `points`: 1 to 240, in date order, no repeated date. A point has a number, or `null` with a `missingReason`.
 - `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.

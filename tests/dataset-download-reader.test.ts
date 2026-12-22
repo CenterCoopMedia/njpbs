@@ -39,6 +39,17 @@ describe("dataset download reader", () => {
     expect(new Set(reads).size).toBe(3);
     expect(reads).toHaveLength(3);
   });
+  it("publishes the next release date, not the review date, and drops an empty one", () => {
+    const { approvedRevisionProjection } = require("../functions/lib/dataset-dependencies.js");
+    const read = (nextReleaseOn: string) => {
+      const release = { ...datasetRelease(), nextReviewOn: "2026-11-01", nextReleaseOn };
+      return approvedRevisionProjection({ datasetId: "rate", releaseId: "sep", revision: 1, digest: digest(release), release,
+        approvedAt: "2026-10-20T14:00:00.000Z" }, { datasetId: "rate", releaseId: "sep", revision: 1 }).release;
+    };
+    expect(read("2026-11-20")).toMatchObject({ nextReleaseOn: "2026-11-20" });
+    expect(read("2026-11-20")).not.toHaveProperty("nextReviewOn");
+    expect(read("")).not.toHaveProperty("nextReleaseOn");
+  });
   it("serves an earlier approved revision that published figures still link, in four reads", async () => {
     const licensed = { license: "CC BY 4.0" };
     expect((await readDatasetDownload({ ...approved(licensed), request: request("sep", 2) })).projection.revision).toBe(2);

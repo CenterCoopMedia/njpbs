@@ -68,3 +68,20 @@ it("discards a draft after a confirmation and returns to the approved release", 
     .toMatchObject({ id: "rates", baseVersion: 5, requestId: expect.any(String) });
   expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
 });
+
+it("starts the next release without the last release's planned date", async () => {
+  const last = { ...templateFeed.data, nextReleaseOn: "2027-01-26" };
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: last, workingReleaseId: "release-1",
+    approvedReleaseId: "release-1", version: 5, state: "approved", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => body.action === "release" ? { release: last }
+    : { dataset, useCount: 0, affectedUseCount: 0, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  expect(await screen.findByLabelText("Next release date (optional)")).toHaveValue("2027-01-26");
+  fireEvent.click(screen.getByRole("button", { name: "Start next reporting release" }));
+  await waitFor(() => expect(screen.getByLabelText("Next release date (optional)")).toHaveValue(""));
+  fireEvent.change(screen.getByLabelText("Next release date (optional)"), { target: { value: "2027-02-24" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(actions()).toContain("save"));
+  expect(mocks.post.mock.calls.find(([, , body]) => body.action === "save")![2].release).toMatchObject({ nextReleaseOn: "2027-02-24" });
+});

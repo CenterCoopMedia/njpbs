@@ -65,7 +65,10 @@ export interface DatasetRelease {
   source: DatasetSource;
   releasedOn: string;
   verifiedOn: string;
+  /** Staff reminder. Never public. */
   nextReviewOn?: string;
+  /** When the source publishes next. Public when set. */
+  nextReleaseOn?: string;
   changeKind: "new_release" | "correction";
   changeNote: string;
   reuse: {
@@ -220,6 +223,7 @@ export function validateDatasetRelease(
       "releasedOn",
       "verifiedOn",
       "nextReviewOn",
+      "nextReleaseOn",
       "changeKind",
       "changeNote",
       "reuse",
@@ -240,6 +244,9 @@ export function validateDatasetRelease(
   date(value.releasedOn, "releasedOn", complete);
   date(value.verifiedOn, "verifiedOn", complete);
   if (value.nextReviewOn !== undefined) date(value.nextReviewOn, "nextReviewOn", false);
+  if (value.nextReleaseOn !== undefined) date(value.nextReleaseOn, "nextReleaseOn", false);
+  if (value.nextReleaseOn && value.releasedOn && String(value.nextReleaseOn) <= String(value.releasedOn))
+    fail("nextReleaseOn", "The next release must be after this release.");
   if (value.verifiedOn && value.releasedOn && String(value.verifiedOn) < String(value.releasedOn))
     fail("verifiedOn", "Verification cannot precede the release.");
   choice(value.changeKind, ["new_release", "correction"], "changeKind");

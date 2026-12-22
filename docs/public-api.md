@@ -145,6 +145,10 @@ file for a minute or two after that. Read an address no more than once a minute.
 NJ PBS checked them. A correction raises the `revision` number. An address with
 `?revision=` keeps the same numbers.
 
+Some files also say when the source plans to publish next: `next_release_on`, the last
+column of the CSV, and `nextReleaseOn` in the JSON. The source can change that date. A
+file without a planned date does not have the column or the field.
+
 ### Cite the data
 
 Name the original source first, then NJ PBS. The file has every part except the download date:
