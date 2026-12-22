@@ -2109,9 +2109,11 @@ function ImageMediaRoute({
   );
 }
 
-/** The bin tab shows for image managers and for anyone who may delete in a loaded video source. */
-function canUseRecycleBin(principal: Principal, sources: readonly MediaSourceSummary[]) {
-  return hasCapability(principal, "media.manage") || sources.some((source) => source.canDelete);
+/** Everyone who can make a collection can restore their own from the bin, as canUseCollections on the server. */
+function canUseRecycleBin(principal: Principal) {
+  return (["media.upload", "media.manage", "media.audio.read"] as const).some((capability) =>
+    hasCapability(principal, capability),
+  );
 }
 
 /** Old bin links (`?bin=1` on Images, Audio or a video source) open the recycle bin tab. */
@@ -2260,7 +2262,7 @@ export function MediaRoute({
   const tabs = mediaTabs({
     canUseImages: canUseMediaLibrary(principal),
     canReviewSubmissions: canReviewUgcSubmissions(principal),
-    canUseRecycleBin: canUseRecycleBin(principal, sources),
+    canUseRecycleBin: canUseRecycleBin(principal),
     showAssignedComments: true,
     sources,
     counts: {

@@ -4,6 +4,7 @@ import type { BinnedMediaAsset, MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
 import {
   collectionListScope,
+  type BinnedMediaCollection,
   type MediaCollectionGrant,
   type MediaCollectionItem,
   type MediaCollectionItemPage,
@@ -461,6 +462,20 @@ function galleryBinnedMedia(): BinnedMediaAsset[] {
   ];
 }
 
+function galleryBinnedCollections(): BinnedMediaCollection[] {
+  return [
+    {
+      id: "d".repeat(64),
+      scope: "all_staff",
+      name: "Spring pledge selects",
+      version: 6,
+      itemCount: 14,
+      deletedAt: galleryBinDate(6, 3),
+      deletedByName: "Sam Ortiz",
+    },
+  ];
+}
+
 function galleryBinnedVideos() {
   return [
     {
@@ -616,7 +631,11 @@ export function useGalleryMediaTransport(): () => Promise<string> {
     const originalFetch = window.fetch;
     let installed = false;
     // A move changes these for the rest of the visit, as it does on the server.
-    let collections = GALLERY_COLLECTIONS;
+    let collections: readonly MediaCollectionSummary[] = GALLERY_COLLECTIONS.map((item) => ({
+      ...item,
+      // Another person's private collection is not the viewer's to delete.
+      deletion: item.ownerName === undefined ? { itemCount: item.itemCount ?? 3 } : undefined,
+    }));
     let grants: MediaCollectionGrant[] = [];
     const privateWav = galleryWavBytes();
     const favoriteIds = new Set<string>(["voiceover-soft-spoken-station-id-01"]);
@@ -737,6 +756,8 @@ export function useGalleryMediaTransport(): () => Promise<string> {
     const binEmpty = new URLSearchParams(window.location.search).has("binEmpty");
     const binnedMedia = binEmpty ? [] : galleryBinnedMedia();
     const binnedVideos = binEmpty ? [] : galleryBinnedVideos();
+    const binnedCollections = binEmpty ? [] : galleryBinnedCollections();
+    const deletedCollections = new Map<string, MediaCollectionSummary>();
     const deletedAudio = new Map<string, { asset: MediaAssetSummary; index: number }>();
     let archiveSearched = false;
     const fixtureFetch: typeof window.fetch = async (input, init) => {
@@ -1061,6 +1082,41 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         const delay = Number(new URLSearchParams(window.location.search).get("delay"));
         if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay));
       }
+      if (endpoint === "cmsListMediaCollections" && request.lifecycle === "deleted") {
+        const records = binnedCollections.filter(({ scope }) => scope === request.scope);
+        return galleryJsonResponse({ success: true, collections: records, nextCursor: null, hasMore: false });
+      }
+      if (endpoint === "cmsMutateMediaCollection" && request.action === "delete") {
+        const collection = collections.find((item) => item.id === request.collectionId);
+        if (!collection) return galleryJsonResponse({ error: "Media collection not found" }, 404);
+        collections = collections.filter((item) => item !== collection);
+        const version = collection.version + 1;
+        binnedCollections.unshift({
+          id: collection.id,
+          scope: collection.scope,
+          name: collection.name,
+          version,
+          itemCount: collection.deletion?.itemCount ?? 0,
+          deletedAt: galleryBinDate(0, 0),
+          deletedByName: "Casey Morgan",
+        });
+        deletedCollections.set(collection.id, { ...collection, version: version + 1 });
+        return galleryJsonResponse({ success: true, changed: true, replayed: false, version });
+      }
+      if (endpoint === "cmsMutateMediaCollection" && request.action === "restore") {
+        const index = binnedCollections.findIndex((item) => item.id === request.collectionId);
+        if (index >= 0) {
+          const [binned] = binnedCollections.splice(index, 1);
+          const collection = deletedCollections.get(binned.id) ?? {
+            ...GALLERY_COLLECTION,
+            ...binned,
+            lifecycle: "archived" as const,
+            version: binned.version + 1,
+          };
+          collections = [...collections, collection];
+          return galleryJsonResponse({ success: true, changed: true, replayed: false, collection });
+        }
+      }
       if (endpoint === "cmsListMediaCollections") {
         const page: MediaCollectionPage = {
           success: true,
@@ -1162,7 +1218,12 @@ export function useGalleryMediaTransport(): () => Promise<string> {
               path: galleryCollectionPath(collections, collection),
               items: collection.id === GALLERY_NESTED_COLLECTION_ID ? items : [],
             })
-          : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
+          : binnedCollections.some((item) => item.id === request.collectionId)
+            ? galleryJsonResponse(
+                { error: "This collection was deleted", code: "media_collection_deleted", canRestore: true },
+                404,
+              )
+            : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
       }
       if (endpoint === "cmsListBinnedMedia") {
         const records = binnedMedia.filter((asset) => asset.kind === (request.kind === "audio" ? "audio" : "image"));

@@ -385,3 +385,18 @@
     display: contents;
   }
 }
+
+.collection-status-dialog p + p {
+  margin-top: var(--cms-space-4);
+}
+
+/* A question with two short paragraphs. The shared window is as wide as an editor. */
+.component-editor-dialog.collection-status-dialog {
+  width: min(32rem, calc(100vw - var(--space-6)));
+}
+
+@media (min-width: 36.001rem) {
+  .collection-status-dialog .component-editor-dialog-footer {
+    justify-content: flex-end;
+  }
+}

@@ -15,6 +15,7 @@ const {
 } = require("./media-asset-ref");
 const { SUBCLIP_ID_PATTERN } = require("./saved-video-subclips");
 const { ID_PATTERN } = require("./source-media-contract");
+const { hasCapability } = require("./rbac");
 const { STAFF_UID_PATTERN } = require("./staff-directory");
 const { COLLECTION_ITEM_SORTS, SORT_DIRECTIONS } = require("./media-collection-sort");
 
@@ -26,6 +27,8 @@ const COLLECTION_LIST_SCOPES = Object.freeze([...COLLECTION_SCOPES, "shared"]);
 const COLLECTION_PERMISSIONS = Object.freeze(["view", "organize", "manage_sharing"]);
 const MAX_COLLECTION_SHARES = 50;
 const COLLECTION_LIFECYCLES = Object.freeze(["active", "archived"]);
+// A deleted collection is in the recycle bin. It keeps its items, grants and place, and nobody can open it.
+const STORED_COLLECTION_LIFECYCLES = Object.freeze([...COLLECTION_LIFECYCLES, "deleted"]);
 const COLLECTION_COLORS = Object.freeze(["slate", "blue", "green", "gold", "red", "purple"]);
 const MAX_COLLECTION_PAGE_SIZE = 30;
 // Counts the top level. Placement and breadcrumb reads walk at most this many parents.
@@ -240,7 +243,13 @@ function parseListCollectionsRequest(value, uid) {
   if (scope === "shared" && placement.parentId) {
     throw new MediaCollectionValidationError("Read inside a shared collection without a scope");
   }
-  const lifecycle = requiredChoice(value.lifecycle, COLLECTION_LIFECYCLES, "Collection lifecycle");
+  const lifecycle = requiredChoice(value.lifecycle, STORED_COLLECTION_LIFECYCLES, "Collection lifecycle");
+  if (
+    lifecycle === "deleted" &&
+    (scope === "shared" || value.parentId !== undefined || value.pinnedIds !== undefined)
+  ) {
+    throw new MediaCollectionValidationError("Read deleted collections by the private or all-staff scope only");
+  }
   const pinnedIds = value.pinnedIds === undefined ? [] : value.pinnedIds;
   if (!Array.isArray(pinnedIds) || pinnedIds.length > MAX_PINNED_COLLECTIONS) {
     throw new MediaCollectionValidationError(`Choose up to ${MAX_PINNED_COLLECTIONS} pinned collections`);
@@ -316,8 +325,12 @@ function parseMutateCollectionRequest(value) {
   if (!plainObject(value)) {
     throw new MediaCollectionValidationError("Request must be an object");
   }
-  const action = /** @type {"create" | "update" | "move" | "archive" | "restore" | "set_sharing"} */ (
-    requiredChoice(value.action, ["create", "update", "move", "archive", "restore", "set_sharing"], "Collection action")
+  const action = /** @type {"create" | "update" | "move" | "archive" | "restore" | "delete" | "set_sharing"} */ (
+    requiredChoice(
+      value.action,
+      ["create", "update", "move", "archive", "restore", "delete", "set_sharing"],
+      "Collection action",
+    )
   );
   const allowed = {
     create: new Set(["action", "requestId", "scope", "name", "description", "color", "parentId"]),
@@ -325,6 +338,7 @@ function parseMutateCollectionRequest(value) {
     move: new Set(["action", "requestId", "collectionId", "baseVersion", "parentId", "accessKey"]),
     archive: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     restore: new Set(["action", "requestId", "collectionId", "baseVersion"]),
+    delete: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     set_sharing: new Set(["action", "requestId", "collectionId", "baseVersion", "uid", "permission"]),
   }[action];
   rejectUnknownFields(value, allowed);
@@ -358,7 +372,7 @@ function parseMutateCollectionRequest(value) {
       ...(value.accessKey === undefined ? {} : { accessKey: requiredDocumentId(value.accessKey, "Access change") }),
     };
   }
-  if (action === "archive" || action === "restore") return { ...request, action };
+  if (action === "archive" || action === "restore" || action === "delete") return { ...request, action };
   if (
     value.name === undefined &&
     value.description === undefined &&
@@ -422,7 +436,8 @@ function storedCollection(value) {
   if (!plainObject(value) || value.schemaVersion !== COLLECTION_SCHEMA_VERSION) return null;
   if (
     !COLLECTION_SCOPES.includes(value.scope) ||
-    !COLLECTION_LIFECYCLES.includes(value.lifecycle) ||
+    !STORED_COLLECTION_LIFECYCLES.includes(value.lifecycle) ||
+    (value.lifecycle === "deleted" && !COLLECTION_LIFECYCLES.includes(value.deletedFrom)) ||
     typeof value.createdBy !== "string" ||
     !value.createdBy ||
     typeof value.name !== "string" ||
@@ -501,10 +516,25 @@ function accessChangeKey(changes) {
 }
 
 function collectionPermission(actorUid, collection) {
+  return collection?.lifecycle === "deleted" ? null : heldPermission(actorUid, collection);
+}
+
+/** The permission without regard to the recycle bin, where nobody can use it. */
+function heldPermission(actorUid, collection) {
   if (!collection) return null;
   if (collection.scope === "all_staff") return "organize";
   if (collection.ownerUid === actorUid) return "manage_sharing";
   return grantedPermission([...collection.sharing, ...collection.inherited], actorUid);
+}
+
+/**
+ * Deleting a private collection changes its owner's tree, so a grant does not allow it. Every active
+ * account can organize an all-staff collection, so only its creator or a media manager can delete it.
+ */
+function canDeleteCollection(actor, collection) {
+  return collection.scope === "private"
+    ? collection.ownerUid === actor.uid
+    : collection.createdBy === actor.uid || hasCapability(actor.principal, "media.manage");
 }
 
 function parseColor(value) {
@@ -546,6 +576,7 @@ module.exports = {
   MediaCollectionValidationError,
   accessChangeKey,
   accessChanges,
+  canDeleteCollection,
   canonicalCollectionItemRef,
   collectionDocumentId,
   collectionItemDocumentId,
@@ -553,6 +584,7 @@ module.exports = {
   collectionRequestDocumentId,
   encodeCursor,
   grantedPermission,
+  heldPermission,
   itemCursorBinding,
   mediaAssetRefDocumentId,
   parseCollectionItemRef,

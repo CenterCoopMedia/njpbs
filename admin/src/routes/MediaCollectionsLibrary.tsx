@@ -18,6 +18,7 @@ import { Menu } from "../components/ui/Menu";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
+import { useNoticeChain } from "../lib/use-notice-chain";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { HttpError, type MediaCategoryDefinition } from "../lib/functions";
@@ -27,6 +28,8 @@ import {
   canArrangeCollection,
   collectionListScope,
   confirmedCollectionChangedRefs,
+  deletedCollection,
+  deleteMediaCollection,
   isCollectionConflict,
   moveAccessChange,
   isCollectionSortTooLarge,
@@ -56,7 +59,7 @@ import {
 import type { MediaCollectionPins } from "../lib/media-collection-pins";
 import { loadMediaCollectionPins, saveMediaCollectionPin } from "../lib/media-collection-pins-store";
 import type { CmsUserDoc } from "../lib/principal";
-import { mediaCollectionsPath, mediaImagesPath, mediaVideosPath } from "../lib/routes";
+import { mediaCollectionsPath, mediaImagesPath, mediaRecycleBinPath, mediaVideosPath } from "../lib/routes";
 import { COLLECTION_SCOPE_LABELS } from "../lib/media-filters";
 import { encodeCollectionsMediaLocation, parseCollectionsMediaLocation } from "../lib/media-query";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
@@ -88,7 +91,11 @@ type CollectionListState =
       cursors: Record<MediaCollectionListScope, string | null>;
       /** The shared list has its own error, so it never hides the account's own collections. */
       sharedError: string;
+      /** The first pages are being read again. Their answer replaces the cursors, so Load more waits. */
+      refreshing?: boolean;
     };
+
+type CollectionStatusAction = "archive" | "restore" | "delete";
 
 /** The collections inside the open one. They load with its items, so the page appears once. */
 type InsideState = {
@@ -102,7 +109,9 @@ type InsideState = {
 const emptyInside: InsideState = { loaded: false, pending: true, records: [], cursor: null, error: "" };
 
 type DetailState =
-  { status: "loading" } | { status: "error"; message: string } | ({ status: "ready"; load: number } & ItemPages);
+  | { status: "loading" }
+  | { status: "error"; message: string; deleted?: { canRestore: boolean } | null }
+  | ({ status: "ready"; load: number } & ItemPages);
 
 /** The loaded pages of a collection and the order they were read in. */
 type ItemPages = { page: MediaCollectionItemPage; pages: number; order: MediaCollectionItemOrder };
@@ -126,6 +135,21 @@ function withHeldDetails(page: MediaCollectionItemPage, held: MediaCollectionSum
   return { ...page, collection: { ...page.collection, version, name, description, color } };
 }
 
+/** Applies a membership change to the counts that the account can read. */
+function withMembershipChange(
+  collection: MediaCollectionSummary,
+  membershipVersion: number,
+  change: number,
+): MediaCollectionSummary {
+  const { itemCount, deletion } = collection;
+  return {
+    ...collection,
+    membershipVersion,
+    ...(itemCount === undefined ? {} : { itemCount: Math.max(0, itemCount + change) }),
+    ...(deletion ? { deletion: { itemCount: Math.max(0, deletion.itemCount + change) } } : {}),
+  };
+}
+
 /** Puts items that uploads added in front of the loaded pages, which keep their place. */
 function withAddedItems(state: DetailState, page: MediaCollectionItemPage): DetailState {
   if (state.status !== "ready" || state.page.collection.id !== page.collection.id) return state;
@@ -144,6 +168,16 @@ function withAddedItems(state: DetailState, page: MediaCollectionItemPage): Deta
 }
 
 const collectionPinStore = { load: loadMediaCollectionPins, save: saveMediaCollectionPin };
+
+/** Returns the version that a restore needs, for a delete only. */
+async function sendStatusChange(
+  token: string | null,
+  action: CollectionStatusAction,
+  request: { requestId: string; collectionId: string; baseVersion: number },
+): Promise<number | undefined> {
+  if (action === "delete") return (await deleteMediaCollection(token, request)).version;
+  await mutateMediaCollection(token, { action, ...request });
+}
 
 function newRequestId(): string {
   return globalThis.crypto.randomUUID().replaceAll("-", "");
@@ -206,6 +240,7 @@ export function MediaCollectionsLibrary({
   const notice = useSuccessNotice();
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
+  const showNoticeChain = useNoticeChain(notice);
   const extraExitRef = useRef(extraExitRisk);
   extraExitRef.current = extraExitRisk;
   const navigate = useNavigate();
@@ -226,6 +261,8 @@ export function MediaCollectionsLibrary({
   }
   const [listAttempt, setListAttempt] = useState(0);
   const [listState, setListState] = useState<CollectionListState>({ status: "loading" });
+  /** The next read refreshes the list on screen, so its cards stay until the answer arrives. */
+  const keepsList = useRef(false);
   const [listLoadingScope, setListLoadingScope] = useState<MediaCollectionListScope | "">("");
   const listMoreGeneration = useRef(0);
   const [listMoreError, setListMoreError] = useState("");
@@ -270,10 +307,10 @@ export function MediaCollectionsLibrary({
   const editBaseline = useRef<{ collectionId: string; version: number }>();
   const [editOpen, setEditOpen] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
-  const [archiveDecision, setArchiveDecision] = useState(false);
+  const [statusAction, setStatusAction] = useState<CollectionStatusAction | null>(null);
   const [archivePending, setArchivePending] = useState(false);
   const [archiveError, setArchiveError] = useState("");
-  const archiveOperation = useRef<{ action: "archive" | "restore"; version: number; requestId: string }>();
+  const archiveOperation = useRef<{ action: CollectionStatusAction; version: number; requestId: string }>();
   const [removePending, setRemovePending] = useState("");
   const [removeError, setRemoveError] = useState("");
   const [viewerExitRisk, setViewerExitRisk] = useState(false);
@@ -435,7 +472,7 @@ export function MediaCollectionsLibrary({
     setEditError("");
     setEditOpen(false);
     setArchiveError("");
-    setArchiveDecision(false);
+    setStatusAction(null);
     setRemoveError("");
     setPinError("");
     setDetailMoreError("");
@@ -468,10 +505,19 @@ export function MediaCollectionsLibrary({
   }
 
   useEffect(() => {
-    if (collectionId || !pinsReady) return;
+    if (collectionId) {
+      // The open collection can be deleted, archived or moved, so its old list must not show on return.
+      setListState({ status: "loading" });
+      return;
+    }
+    if (!pinsReady) return;
     const current = ++generation.current;
     setListLoadingScope("");
-    setListState({ status: "loading" });
+    const refreshes = keepsList.current;
+    keepsList.current = false;
+    setListState((previous) =>
+      refreshes && previous.status === "ready" ? { ...previous, refreshing: true } : { status: "loading" },
+    );
     const pinnedIds = currentPinIds.current;
     void Promise.all(
       MEDIA_COLLECTION_LIST_SCOPES.map(async (scope) => {
@@ -750,10 +796,12 @@ export function MediaCollectionsLibrary({
             ? unavailableMediaMessage
             : collectionFailureMessage(error, "This collection could not be loaded.");
         if (append) setDetailMoreError(message);
-        else setDetailState({ status: "error", message });
+        else setDetailState({ status: "error", message, deleted: deletedCollection(error) });
       }
     }
   }
+
+  const listSearch = encodeCollectionsMediaLocation(lifecycle, scopeFilter, null).toString();
 
   async function loadMoreItems() {
     if (!collection || !detail?.hasMore || detailLoadingMore || rereading === "all") return;
@@ -902,9 +950,60 @@ export function MediaCollectionsLibrary({
     }
   }
 
-  async function changeLifecycle() {
+  function askStatusChange(action: CollectionStatusAction) {
+    setArchiveError("");
+    setStatusAction(action);
+  }
+
+  /** Says that the collection is in the recycle bin, and offers Undo on the page that follows. */
+  function offerDeleteUndo(deleted: MediaCollectionSummary, version: number, parentId: string | undefined) {
+    const account = accountGeneration.current;
+    const openBin = {
+      label: "Open recycle bin",
+      onClick: () => navigate(mediaRecycleBinPath({ show: "collections", asset: deleted.id })),
+    };
+    let used = false;
+    const isCurrent = () => chain.isCurrent() && accountGeneration.current === account;
+    async function undo() {
+      if (used || !isCurrent() || !chain.show(`Restoring ${deleted.name}.`)) return;
+      used = true;
+      try {
+        // The version check refuses a second restore, such as one from the recycle bin in another tab.
+        await mutateMediaCollection(await getIdToken(), {
+          action: "restore",
+          requestId: newRequestId(),
+          collectionId: deleted.id,
+          baseVersion: version,
+        });
+        if (!isCurrent()) return;
+        // The server decides which list holds it. A read that began before the restore must not win.
+        if (parentId) {
+          insideGeneration.current++;
+          void loadInside(parentId, undefined);
+        } else {
+          keepsList.current = true;
+          setListAttempt((value) => value + 1);
+        }
+        chain.show(`${deleted.name} restored.`);
+      } catch (error) {
+        if (!isCurrent()) return;
+        chain.show(
+          isCollectionConflict(error)
+            ? "This collection changed in the recycle bin. Open the recycle bin to check it."
+            : `Could not confirm that ${deleted.name} was restored. Open the recycle bin to check it.`,
+          { tone: "error", action: openBin },
+        );
+      }
+    }
+    const chain = showNoticeChain(`${deleted.name} moved to the recycle bin.`, {
+      action: { label: "Undo", onClick: () => void undo() },
+      secondaryAction: openBin,
+      preserveOnNextRoute: true,
+    });
+  }
+
+  async function changeLifecycle(action: CollectionStatusAction) {
     if (!collection || archivePending) return;
-    const action: "archive" | "restore" = collection.lifecycle === "active" ? "archive" : "restore";
     const operation =
       archiveOperation.current?.action === action && archiveOperation.current.version === collection.version
         ? archiveOperation.current
@@ -917,19 +1016,25 @@ export function MediaCollectionsLibrary({
     try {
       const token = await getIdToken();
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
-      await mutateMediaCollection(token, {
-        action,
+      const request = {
         requestId: operation.requestId,
         collectionId: collection.id,
         baseVersion: collection.version,
-      });
+      };
+      const deletedVersion = await sendStatusChange(token, action, request);
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       archiveOperation.current = undefined;
-      setArchiveDecision(false);
+      setStatusAction(null);
+      const parentId = detail?.path?.at(-1)?.id;
+      if (deletedVersion !== undefined) offerDeleteUndo(collection, deletedVersion, parentId);
       if (blockerRef.current.state === "blocked") releaseNavigation();
       else {
         internalNavigation.current = true;
-        navigate(mediaCollectionsPath(detail?.path?.at(-1)?.id));
+        navigate({
+          pathname: mediaCollectionsPath(parentId),
+          // A deleted collection leaves the list it was opened from. Archive and restore change lists.
+          search: action === "delete" ? listSearch : "",
+        });
       }
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
@@ -1134,14 +1239,11 @@ export function MediaCollectionsLibrary({
               ...previous,
               page: {
                 ...previous.page,
-                collection: {
-                  ...previous.page.collection,
-                  membershipVersion: result.membershipVersion,
-                  itemCount:
-                    previous.page.collection.itemCount === undefined || !result.changed
-                      ? previous.page.collection.itemCount
-                      : Math.max(0, previous.page.collection.itemCount - refs.length),
-                },
+                collection: withMembershipChange(
+                  previous.page.collection,
+                  result.membershipVersion,
+                  result.changed ? -refs.length : 0,
+                ),
                 items: previous.page.items.filter((candidate) => !keys.has(mediaCollectionRefKey(candidate.ref))),
                 subclips: previous.page.subclips?.filter(
                   (candidate) => !keys.has(mediaCollectionRefKey(candidate.ref)),
@@ -1258,14 +1360,11 @@ export function MediaCollectionsLibrary({
                         ...previous,
                         page: {
                           ...previous.page,
-                          collection: {
-                            ...previous.page.collection,
-                            membershipVersion: reversed.membershipVersion,
-                            itemCount:
-                              previous.page.collection.itemCount === undefined
-                                ? undefined
-                                : previous.page.collection.itemCount + owner.refs.length,
-                          },
+                          collection: withMembershipChange(
+                            previous.page.collection,
+                            reversed.membershipVersion,
+                            owner.refs.length,
+                          ),
                           items: [...restored, ...addedLater],
                         },
                       };
@@ -1352,8 +1451,9 @@ export function MediaCollectionsLibrary({
     void listMediaCollectionItemsFromSession(collectionId, undefined, current, false, pages);
   }
 
+  const listPagingWaits = Boolean(listLoadingScope) || (listState.status === "ready" && Boolean(listState.refreshing));
   async function loadMoreCollections(scope: MediaCollectionListScope) {
-    if (listState.status !== "ready" || listLoadingScope) return;
+    if (listState.status !== "ready" || listState.refreshing || listLoadingScope) return;
     const cursor = listState.cursors[scope];
     if (!cursor && scope !== "shared") return;
     const current = generation.current;
@@ -1379,7 +1479,7 @@ export function MediaCollectionsLibrary({
         previous.status !== "ready"
           ? previous
           : {
-              status: "ready",
+              ...previous,
               records: [...previous.records, ...result.collections],
               cursors: { ...previous.cursors, [scope]: result.nextCursor },
               sharedError: result.sharedError,
@@ -1512,7 +1612,6 @@ export function MediaCollectionsLibrary({
     requestAnimationFrame(() => editButtonRef.current?.focus());
   }
 
-  const listSearch = encodeCollectionsMediaLocation(lifecycle, scopeFilter, null).toString();
   function openCollection({ id }: { id: string }) {
     navigate({ pathname: mediaCollectionsPath(id), search: listSearch });
   }
@@ -1525,6 +1624,7 @@ export function MediaCollectionsLibrary({
     const canOrganize = Boolean(collection?.canEdit && collection.lifecycle === "active");
     const ownerOnly = collection?.scope === "private" && !collection.shared;
     const empty = ownerOnly || (detail?.withheld === false && !detail.hasMore);
+    const deletion = collection?.deletion;
     const hasItems = Boolean(detail?.items.length || detail?.subclips?.length);
     const page = (
       <section className="layout-page media-collections-library" aria-labelledby="media-collection-title">
@@ -1562,6 +1662,19 @@ export function MediaCollectionsLibrary({
         </nav>
         {detailState.status === "loading" || (detailState.status === "ready" && !inside.loaded) ? (
           <LoadingIndicator label="Loading collection" />
+        ) : detailState.status === "error" && detailState.deleted ? (
+          <InlineMessage tone="warning" title="This collection was deleted">
+            <span>
+              {detailState.deleted.canRestore
+                ? "Its files are still in the media library. Restore the collection from the recycle bin to open it again."
+                : "Its files are still in the media library. The person who made it can restore it from the recycle bin."}
+            </span>
+            {detailState.deleted.canRestore && collectionId ? (
+              <Button onClick={() => navigate(mediaRecycleBinPath({ show: "collections", asset: collectionId }))}>
+                Open recycle bin
+              </Button>
+            ) : null}
+          </InlineMessage>
         ) : detailState.status === "error" ? (
           <InlineMessage tone="error" title="Collection unavailable">
             <span>{detailState.message}</span>
@@ -1647,11 +1760,21 @@ export function MediaCollectionsLibrary({
                       {
                         key: "archive",
                         label: "Archive collection",
-                        onSelect: () => {
-                          setArchiveError("");
-                          setArchiveDecision(true);
-                        },
+                        onSelect: () => askStatusChange("archive"),
                       },
+                      ...(deletion
+                        ? [
+                            {
+                              key: "delete",
+                              label: "Delete collection",
+                              danger: true,
+                              disabledReason: deletion.itemCount
+                                ? `This collection has ${itemCountLabel(deletion.itemCount)}. Archive it first, then delete it.`
+                                : undefined,
+                              onSelect: () => askStatusChange("delete"),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 ) : null}
@@ -1663,14 +1786,8 @@ export function MediaCollectionsLibrary({
                 {collection.canEdit ? (
                   <>
                     <span>Restore it before changing details or items.</span>
-                    <Button
-                      onClick={() => {
-                        setArchiveError("");
-                        setArchiveDecision(true);
-                      }}
-                    >
-                      Restore collection
-                    </Button>
+                    <Button onClick={() => askStatusChange("restore")}>Restore collection</Button>
+                    {deletion ? <Button onClick={() => askStatusChange("delete")}>Delete collection</Button> : null}
                   </>
                 ) : null}
               </InlineMessage>
@@ -1931,14 +2048,15 @@ export function MediaCollectionsLibrary({
                 </InlineMessage>
               ) : null}
             </section>
-            {archiveDecision ? (
+            {statusAction ? (
               <CollectionStatusDialog
                 name={collection.name}
-                action={collection.lifecycle === "active" ? "archive" : "restore"}
+                action={statusAction}
+                itemCount={statusAction === "delete" ? deletion?.itemCount : undefined}
                 pending={archivePending}
                 error={archiveError}
-                onConfirm={() => void changeLifecycle()}
-                onClose={() => setArchiveDecision(false)}
+                onConfirm={() => void changeLifecycle(statusAction)}
+                onClose={() => setStatusAction(null)}
               />
             ) : null}
           </>
@@ -2100,7 +2218,7 @@ export function MediaCollectionsLibrary({
       {listState.status === "ready" && listState.sharedError ? (
         <InlineMessage tone="error" title="Collections shared with you were not loaded">
           <span>{listState.sharedError}</span>
-          <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("shared")}>
+          <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("shared")}>
             {listLoadingScope === "shared" ? "Loading" : "Try again"}
           </Button>
         </InlineMessage>
@@ -2145,19 +2263,19 @@ export function MediaCollectionsLibrary({
           {listState.status === "ready" && Object.values(listState.cursors).some(Boolean) ? (
             <div className="button-row">
               {listState.cursors.private && (!scopeFilter || scopeFilter === "private") ? (
-                <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("private")}>
+                <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("private")}>
                   {listLoadingScope === "private" ? "Loading private collections" : "Load more private collections"}
                 </Button>
               ) : null}
               {listState.cursors.shared && !listState.sharedError && (!scopeFilter || scopeFilter === "shared") ? (
-                <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("shared")}>
+                <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("shared")}>
                   {listLoadingScope === "shared"
                     ? "Loading collections shared with me"
                     : "Load more collections shared with me"}
                 </Button>
               ) : null}
               {listState.cursors.all_staff && (!scopeFilter || scopeFilter === "all_staff") ? (
-                <Button disabled={Boolean(listLoadingScope)} onClick={() => void loadMoreCollections("all_staff")}>
+                <Button disabled={listPagingWaits} onClick={() => void loadMoreCollections("all_staff")}>
                   {listLoadingScope === "all_staff"
                     ? "Loading all-staff collections"
                     : "Load more all-staff collections"}

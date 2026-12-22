@@ -4,6 +4,8 @@ const { postFunction } = vi.hoisted(() => ({ postFunction: vi.fn() }));
 vi.mock("../src/lib/functions", () => ({ postFunction }));
 
 import {
+  deleteMediaCollection,
+  listBinnedCollections,
   listMediaCollectionItems,
   listMediaCollections,
   mutateMediaCollection,
@@ -32,6 +34,16 @@ describe("media collection client", () => {
       collectionId: "a".repeat(64),
       cursor: "cursor",
     });
+  });
+
+  it("reads the recycle bin without App Check and deletes with it", () => {
+    const { signal } = new AbortController();
+    listBinnedCollections("token", { scope: "private", cursor: "next" }, signal);
+    deleteMediaCollection("token", { requestId: "request_12345678", collectionId: "a".repeat(64), baseVersion: 3 });
+    expect(postFunction).toHaveBeenNthCalledWith(1, "cmsListMediaCollections", "token",
+      { scope: "private", cursor: "next", lifecycle: "deleted", limit: 30 }, {}, { signal });
+    expect(postFunction).toHaveBeenNthCalledWith(2, "cmsMutateMediaCollection", "token",
+      { action: "delete", requestId: "request_12345678", collectionId: "a".repeat(64), baseVersion: 3 }, {}, { appCheck: true });
   });
 
   it("requires App Check for metadata and membership writes", () => {

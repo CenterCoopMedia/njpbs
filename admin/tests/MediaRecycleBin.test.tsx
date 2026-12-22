@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deletedOnText, RecycleBin, removalText, type RecycleBinVideoSource } from "../src/components/media/RecycleBin";
 import { HttpError, type BinnedMediaAsset } from "../src/lib/functions";
+import type { BinnedMediaCollection } from "../src/lib/media-collections";
 import type { BinnedVideo, BinnedVideoPage } from "../src/lib/source-media";
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   listVideos: vi.fn(),
   restoreVideo: vi.fn(),
   videoUsage: vi.fn(),
+  listCollections: vi.fn(),
+  mutateCollection: vi.fn(),
   token: vi.fn(),
 }));
 vi.mock("../src/lib/functions", async (original) => ({
@@ -25,6 +28,11 @@ vi.mock("../src/lib/source-media", async (original) => ({
   listBinnedVideos: mocks.listVideos,
   restoreBinnedVideo: mocks.restoreVideo,
   listBinnedVideoUsage: mocks.videoUsage,
+}));
+vi.mock("../src/lib/media-collections", async (original) => ({
+  ...(await original<typeof import("../src/lib/media-collections")>()),
+  listBinnedCollections: mocks.listCollections,
+  mutateMediaCollection: mocks.mutateCollection,
 }));
 
 const now = Date.parse("2026-09-25T12:00:00Z");
@@ -66,6 +74,10 @@ function asset(id: string, deletedDaysAgo: number, overrides: Partial<BinnedMedi
 function video(id: string, deletedDaysAgo: number): BinnedVideo {
   return { id, name: id, version: 3, deletedAt: new Date(now - deletedDaysAgo * day).toISOString(), deletedByName: "Pat Editor" };
 }
+function collection(id: string, deletedDaysAgo: number, overrides: Partial<BinnedMediaCollection> = {}): BinnedMediaCollection {
+  return { id, name: id, scope: "private", version: 5, itemCount: 3,
+    deletedAt: new Date(now - deletedDaysAgo * day).toISOString(), deletedByName: "Pat Editor", ...overrides };
+}
 function page(records: BinnedMediaAsset[], current = 1, pageCount = 1) {
   return { success: true, records, total: records.length, page: current, pageCount };
 }
@@ -73,11 +85,14 @@ function bins({
   images = [] as BinnedMediaAsset[],
   audio = [] as BinnedMediaAsset[],
   videos = [] as BinnedVideoPage[],
+  collections = [] as BinnedMediaCollection[],
   canDeletePermanently = false,
 } = {}) {
   mocks.list.mockImplementation(async (_token: string, body: { kind?: string }) =>
     body.kind === "audio" ? page(audio) : { ...page(images), canDeletePermanently },
   );
+  mocks.listCollections.mockImplementation(async (_token: string, { scope }: { scope: string }) => ({
+    collections: collections.filter((item) => item.scope === scope), nextCursor: null }));
   mocks.listVideos.mockImplementation(
     async (_token: string, _source: string, cursor?: string) =>
       videos[cursor ? Number(cursor) : 0] ?? { records: [], nextCursor: null },
@@ -179,11 +194,50 @@ describe("recycle bin", () => {
   });
 
   it("shows only the types the user may restore", async () => {
-    bins({ videos: [{ records: [video("clip", 1)], nextCursor: null }] });
-    open("", { canManageImages: false });
-    expect(await rowNames()).toEqual(["clip"]);
+    bins({ videos: [{ records: [video("clip", 1)], nextCursor: null }], collections: [collection("package", 2)] });
+    const view = open("", { canManageImages: false });
+    expect(await rowNames()).toEqual(["clip", "package"]);
     expect(mocks.list).not.toHaveBeenCalled();
+    expect(within(screen.getByRole("radiogroup", { name: "Show" })).getAllByRole("radio").map((radio) =>
+      radio.getAttribute("aria-label") ?? radio.closest("label")?.textContent ?? radio.textContent,
+    )).toEqual(["All", "Videos", "Collections"]);
+    view.unmount();
+    // Someone who can restore only their own collections has one type, so there is nothing to choose.
+    open("", { canManageImages: false, videoSources: [] });
+    expect(await rowNames()).toEqual(["package"]);
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+  });
+
+  it("lists deleted collections with their item count and restores one with its version", async () => {
+    bins({
+      images: [asset("photo", 1)],
+      collections: [collection("package", 2), collection("shared", 3, { scope: "all_staff", itemCount: 0 })],
+    });
+    mocks.mutateCollection.mockResolvedValue({ success: true, collection: { lifecycle: "archived" } });
+    open();
+    expect(await rowNames()).toEqual(["photo", "package", "shared"]);
+    const row = screen.getByRole("row", { name: "package" });
+    expect(within(row).getByText("Collection · Private")).toBeInTheDocument();
+    expect(within(row).getByText("3 items in the library")).toBeInTheDocument();
+    expect(within(row).getByText("Kept until restored")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: "shared" })).getByText("No items")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Collections" }));
+    expect(await rowNames()).toEqual(["package", "shared"]);
+    fireEvent.click(screen.getByRole("button", { name: "Restore package" }));
+    expect(await screen.findByText("Restored “package” to archived collections.")).toBeInTheDocument();
+    expect(mocks.mutateCollection).toHaveBeenCalledExactlyOnceWith("token", {
+      action: "restore", requestId: expect.any(String), collectionId: "package", baseVersion: 5 });
+    expect(await rowNames()).toEqual(["shared"]);
+  });
+
+  it("keeps a collection whose parent must come back first", async () => {
+    bins({ collections: [collection("inner", 1)] });
+    mocks.mutateCollection.mockRejectedValue(new HttpError(409, "Restore the parent collection first", {
+      code: "media_collection_parent_archived" }));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore inner" }));
+    expect(await screen.findByText("Restore the parent collection first")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "inner" })).toBeInTheDocument();
   });
 
   it("waits for video sources before the first read", async () => {
@@ -522,6 +576,7 @@ describe("recycle bin", () => {
   it("offers a retry when the bin cannot load", async () => {
     mocks.list.mockRejectedValueOnce(new Error("Network down")).mockRejectedValueOnce(new Error("Network down"));
     mocks.listVideos.mockRejectedValueOnce(new Error("Network down"));
+    mocks.listCollections.mockRejectedValueOnce(new Error("Network down")).mockRejectedValueOnce(new Error("Network down"));
     open();
     expect(await screen.findByText("Network down")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
