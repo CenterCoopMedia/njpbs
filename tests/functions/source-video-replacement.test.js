@@ -2130,9 +2130,7 @@ describe("a new viewing copy of the same original", () => {
 
     it("comes once with the reason when the conversion fails", async () => {
       await request(); await processPreview("FAILED"); await processPreview("FAILED"); await promote();
-      const { errorCode } = (await assetRef().get()).data().replacement;
-      expect(errorCode).toEqual(expect.any(String));
-      expect(await alerts()).toEqual([alert({ outcome: "failed", errorCode })]);
+      expect(await alerts()).toEqual([alert({ outcome: "failed", errorCode: "conversion_failed" })]);
     });
 
     it("waits through a retry, then says that the video changed or permission changed", async () => {
