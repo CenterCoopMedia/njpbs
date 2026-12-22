@@ -69,6 +69,8 @@ function parseReplacementRequest(value, confirmedChange = false) {
   return value;
 }
 
+const MAX_HISTORY = 20;
+
 async function getReplacement({ firestore, request, now = Date.now() }) {
   const assetRow = await firestore.doc(`mediaSourceAssets/${request.assetId}`).get();
   const asset = assetRow.exists ? parseSourceMediaAsset(assetRow.id, assetRow.data()) : null;
@@ -77,7 +79,11 @@ async function getReplacement({ firestore, request, now = Date.now() }) {
   const ref = replacementRef(firestore, request.assetId),
     record = (await ref.get()).data();
   const previous = record?.previousId ? await ref.collection("versions").doc(record.previousId).get() : null;
-  const history = await ref.collection("history").orderBy("at", "desc").limit(20).get();
+  const history = await ref
+    .collection("history")
+    .orderBy("at", "desc")
+    .limit(MAX_HISTORY + 1)
+    .get();
   return {
     asset: sourceMediaAssetDetail(asset),
     scope: record?.scope ?? "file",
@@ -97,7 +103,8 @@ async function getReplacement({ firestore, request, now = Date.now() }) {
         : null,
     previousDeleted: Boolean(record?.promotedAt) && !previous?.exists,
     previousCleanupPending: Boolean(previous?.exists && previous.data().expiresAt <= now),
-    history: history.docs.map((row) => row.data()),
+    history: history.docs.slice(0, MAX_HISTORY).map((row) => row.data()),
+    olderHistory: history.docs.length > MAX_HISTORY,
   };
 }
 

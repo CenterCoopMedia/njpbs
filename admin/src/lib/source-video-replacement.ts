@@ -15,7 +15,17 @@ export interface VideoReplacementStatus {
   previous: { id: string; scope?: VideoReplacementScope; originalName: string; expiresAt: string } | null;
   previousDeleted: boolean;
   previousCleanupPending?: boolean;
-  history: { action: string; scope?: VideoReplacementScope; at: string; by: string; originalName: string }[];
+  history: {
+    action: string;
+    scope?: VideoReplacementScope;
+    at: string;
+    by: string;
+    originalName: string;
+    /** Size of the file that was in use before this change. */
+    previousSizeBytes?: number;
+  }[];
+  /** True when the video has older entries than the history holds. */
+  olderHistory: boolean;
 }
 export function getVideoReplacement(token: string, assetId: string) {
   return postFunction<VideoReplacementStatus>(

@@ -1,6 +1,6 @@
 import { File as NodeFile } from "node:buffer";
 import { webcrypto } from "node:crypto";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoReplaceButton } from "../src/components/media/VideoReplaceButton";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
@@ -26,7 +26,7 @@ function choose(name = "corrected.mp4") {
   });
 }
 function status(overrides = {}) {
-  return { asset, state: "complete", migrationPending: false, transcriptPending: false, previous: null, previousDeleted: false,
+  return { asset, state: "complete", migrationPending: false, transcriptPending: false, previous: null, previousDeleted: false, olderHistory: false,
     history: [{ action: "replace", at: "2026-11-03T14:20:00Z", by: "Editor", originalName: "corrected.mp4" }], ...overrides };
 }
 beforeEach(() => {
@@ -283,7 +283,10 @@ describe("video Replace file", () => {
     show(); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
     expect(await screen.findByText("Previous version deleted after 14 days")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Restore previous file" })).toBeNull();
-    expect(screen.getByRole("list")).toHaveTextContent("Replaced corrected.mp4 — Editor");
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(/corrected\.mp4In use since Nov 3, 2026.*Added by Editor/);
+    expect(rows[1]).toHaveTextContent("First file");
   });
   it("reports expired cleanup as pending until deletion is confirmed", async () => {
     answer = () => Response.json(status({ previousCleanupPending: true }));
@@ -374,7 +377,9 @@ it("announces history loading, ignores duplicate opens and recovers its error wi
   expect(screen.getByRole("alert")).toHaveTextContent("File history could not be loaded");
   answer = () => Response.json(status({ history: [] }));
   fireEvent.click(screen.getByRole("button", { name: "View file history" }));
-  expect(await screen.findByText("No previous replacements.")).toBeVisible();
+  const rows = await screen.findAllByRole("listitem");
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toHaveTextContent("In use");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -604,10 +609,30 @@ describe("new viewing copy", () => {
       history: [{ scope: "viewing_copy", action: "replace", at: "2026-11-03T14:20:00Z", by: "Editor", originalName: "meeting.mp4" }] }) : { asset: current });
     show({ asset: current }); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
     fireEvent.click(await screen.findByRole("button", { name: "Restore previous viewing copy" }));
-    expect(screen.getAllByRole("list")[0]).toHaveTextContent("Started using a new viewing copy of meeting.mp4 — Editor");
+    const [copy, file] = within(screen.getByRole("region", { name: "Video file versions" })).getAllByRole("listitem");
+    expect(copy).toHaveTextContent(/New viewing copyIn use since Nov 3, 2026.*Made by Editor.*The copy before it can be restored until/);
+    expect(file).toHaveTextContent(/In use/);
     expect(screen.getByRole("dialog")).toHaveTextContent("Restore the previous viewing copy?");
     expect(requests.some(row => row.endpoint === "cmsRollbackSourceVideoReplacement")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Confirm rollback" }));
     await waitFor(() => expect(requests.some(row => row.endpoint === "cmsRollbackSourceVideoReplacement")).toBe(true));
   });
+});
+
+it("puts the restore action on the file it brings back", async () => {
+  answer = () => Response.json(status({
+    previous: { id: "prior", originalName: "second.mp4", expiresAt: "2026-11-17T14:20:00Z" },
+    history: [
+      { action: "replace", at: "2026-11-03T14:20:00Z", by: "Editor", originalName: "third.mp4", previousSizeBytes: 2000 },
+      { action: "replace.request", at: "2026-11-03T14:10:00Z", by: "Editor", originalName: "third.mp4" },
+      { action: "replace", at: "2026-11-01T14:20:00Z", by: "Producer", originalName: "second.mp4", previousSizeBytes: 1000 },
+    ],
+  }));
+  show(); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
+  const restore = await screen.findByRole("button", { name: "Restore previous file" });
+  const row = restore.closest("li")!;
+  expect(row).toHaveTextContent("second.mp4");
+  expect(row).toHaveTextContent("In use Nov 1, 2026 to Nov 3, 2026");
+  expect(row).toHaveTextContent("Can be restored until");
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
 });

@@ -17,24 +17,22 @@ import {
 } from "../../lib/source-video-replacement";
 import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
+import { videoFilePeriods } from "../../lib/file-history";
+import { FileHistoryList } from "./FileHistoryList";
 import "./MediaReplaceButton.css";
 
 const ACCEPT = ".mp4,.m4v,.mov,.webm,.mpeg,.mpg,.mkv,.avi,.wmv,.mxf";
+const restoreTime = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/New_York",
+});
 const processingState = (state?: string) => Boolean(state && ["processing", "ready", "promoting"].includes(state));
 /** Changes when either the original file or its viewing copy changes. */
 const videoVersion = (asset: SourceMediaAssetSummary) =>
   JSON.stringify([asset.fileVersion, asset.approvalVersions?.viewingCopy]);
 const observedState = (asset: SourceMediaAssetSummary) =>
   JSON.stringify([videoVersion(asset), asset.replacement?.state, asset.replacement?.errorCode]);
-function historyLabel({ action, scope }: VideoReplacementStatus["history"][number]) {
-  if (scope === "viewing_copy")
-    return action === "rollback"
-      ? "Restored the previous viewing copy of"
-      : action === "replace"
-        ? "Started using a new viewing copy of"
-        : "Requested a new viewing copy of";
-  return action === "rollback" ? "Restored" : action === "replace" ? "Replaced" : "Replacement requested";
-}
 interface SavedTransfer {
   requestId: string;
   expectedVersion: number;
@@ -417,6 +415,31 @@ export function VideoReplaceButton({
                 ? "New viewing copy in use."
                 : "Video file replaced."
             : message;
+  const fileHistory = status ? videoFilePeriods(status, asset) : { periods: [], older: false };
+  // The previous file is the one that was in use before the current one. A previous viewing copy has
+  // no row of its own, so its action is on the copy that took its place.
+  const restorable = previousIsCopy
+    ? fileHistory.periods.find(({ kind }) => kind === "viewing_copy")
+    : fileHistory.periods.filter(({ kind }) => kind === "file")[1];
+  const restore =
+    status?.previous && !expired && !pending
+      ? {
+          note: `${previousIsCopy ? "The copy before it can" : "Can"} be restored until ${restoreTime.format(new Date(status.previous.expiresAt))}`,
+          action: (
+            <Button
+              ref={rollbackTrigger}
+              disabled={disabled || busy}
+              onClick={() => {
+                confirmedVersion.current = asset.version;
+                opener.current = rollbackTrigger.current;
+                setConfirming("rollback");
+              }}
+            >
+              Restore previous {previousName}
+            </Button>
+          ),
+        }
+      : null;
   return (
     <section
       className="media-replace-control video-replace-control"
@@ -595,34 +618,16 @@ export function VideoReplaceButton({
           {historyLoading ? <p role="status">Loading file history…</p> : null}
           {status ? (
             <>
-              {status.history.length ? (
-                <ol>
-                  {status.history.map((event, index) => (
-                    <li key={`${event.at}-${index}`}>
-                      {historyLabel(event)} {event.originalName} — {event.by}, {new Date(event.at).toLocaleString()}
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p>No previous replacements.</p>
-              )}
-              {status.previous && !expired && !pending ? (
+              <FileHistoryList
+                periods={fileHistory.periods}
+                icon="video"
+                extra={(period) => (restore && period === restorable ? restore : null)}
+              />
+              {fileHistory.older ? <p>Older files are not listed.</p> : null}
+              {restore && !restorable ? (
                 <>
-                  <p>
-                    Previous {previousName}: {status.previous.originalName}. Rollback expires{" "}
-                    {new Date(status.previous.expiresAt).toLocaleString()}.
-                  </p>
-                  <Button
-                    ref={rollbackTrigger}
-                    disabled={disabled || busy}
-                    onClick={() => {
-                      confirmedVersion.current = asset.version;
-                      opener.current = rollbackTrigger.current;
-                      setConfirming("rollback");
-                    }}
-                  >
-                    Restore previous {previousName}
-                  </Button>
+                  <p>{restore.note}</p>
+                  {restore.action}
                 </>
               ) : null}
               {status.previousDeleted ? (

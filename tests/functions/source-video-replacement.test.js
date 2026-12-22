@@ -539,6 +539,17 @@ describe("video replacement HTTP contract and processing boundary", () => {
     expect(await runtime.getReplacement({ firestore: db, request: { sourceId: source.id, assetId }, now: clock }))
       .toMatchObject({ previous: null, previousDeleted: true, previousCleanupPending: false });
   });
+  it("returns the newest 20 history entries and says when older ones exist", async () => {
+    const entry = index => replacementRef().collection("history").doc(`entry-${index}`)
+      .set({ action: "replace", at: new Date(clock + index).toISOString(), by: "Editor", originalName: `${index}.mp4` });
+    const read = () => runtime.getReplacement({ firestore: db, request: { sourceId: source.id, assetId }, now: clock });
+    await Promise.all(Array.from({ length: 20 }, (_, index) => entry(index)));
+    expect(await read()).toMatchObject({ olderHistory: false, history: { length: 20 } });
+    await entry(20);
+    const full = await read();
+    expect(full.olderHistory).toBe(true);
+    expect(full.history.map(({ originalName }) => originalName)).toEqual(Array.from({ length: 20 }, (_, index) => `${20 - index}.mp4`));
+  });
   it("never deletes a current version even if its purge queue entry is stale", async () => {
     const current = (await assetRef().get()).data(), versionId = "stale-current";
     await replacementRef().collection("versions").doc(versionId).set({ assetId, binary: versions.binary(current), state: "retained", expiresAt: clock });

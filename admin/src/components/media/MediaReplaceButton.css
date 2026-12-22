@@ -50,10 +50,10 @@
 
 .video-replace-history {
   display: grid;
+  inline-size: 100%;
   gap: var(--cms-space-2);
 }
 
-.video-replace-history p,
-.video-replace-history ol {
+.video-replace-history p {
   margin: 0;
 }
