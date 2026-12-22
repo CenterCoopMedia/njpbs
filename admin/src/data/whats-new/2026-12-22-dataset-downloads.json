@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Dataset downloads explained for readers and partners",
+  "body": "The public API page now explains how to download a dataset as CSV or JSON, how often it changes and how to cite it. The first dataset is New Jersey's average residential electricity price. The plugin guide links to the new section.",
+  "prs": []
+}

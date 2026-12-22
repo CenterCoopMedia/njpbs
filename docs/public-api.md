@@ -2,7 +2,8 @@
 
 The public read API lists the stories (Posts) and Programs that are public on
 njpbs.org. Partners, plugins and feed readers use it. It needs no key. Every
-address is on `https://njpbs.org`. The RSS feeds come from the same data, so
+address is on `https://njpbs.org`. You can also [download a dataset](#download-a-dataset)
+behind a figure. The RSS feeds come from the same data, so
 the API and the feeds list the same items.
 
 Find the [API addresses](#addresses) and [filter feeds](#filtering-by-section-topic-or-program),
@@ -93,8 +94,92 @@ The list starts with stories published on Sept. 1, 2026. Older stories on njpbs.
 | 404 | No such page or feed. |
 | 503 with `Retry-After` | The site could not verify the requested content or feed. Retry after the given number of seconds. |
 
+## Download a dataset
+
+NJ PBS offers some of the numbers behind its figures as downloads. CSV opens in a
+spreadsheet. JSON is for software. Both files hold the same release and need no key.
+The rules in this section apply only to dataset downloads.
+
+The addresses below work for each dataset when NJ PBS allows downloads of it.
+
+### Find the address
+
+A figure that offers a download has a **Download the data** line under it, with a CSV
+link and a JSON link. Those links keep the numbers that the figure showed, unless NJ PBS
+withdraws the file.
+
+The link holds the dataset's id and the release's id:
+`/api/v1/datasets/<dataset id>/<release id>.csv?revision=<n>`
+
+| Address | What it returns |
+| --- | --- |
+| `/api/v1/datasets/<dataset id>/latest.csv` | The latest approved release. Use this address to stay current. |
+| `/api/v1/datasets/<dataset id>/<release id>.csv` | One release, with any later corrections. |
+| `/api/v1/datasets/<dataset id>/<release id>.csv?revision=<n>` | One release as it was at that revision. Use this address to cite or check a number. |
+
+Change `.csv` to `.json` for the JSON file. There is no public list of datasets.
+To try the addresses, use New Jersey's average residential electricity price:
+[CSV](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.csv) or
+[JSON](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.json).
+
+### Read the CSV
+
+The first column, `series`, says what each row is:
+
+- `headline` is the main number in the figure. It is always the first row.
+- `release` is one point in the chart.
+- `comparison` is a number that the figure compares with the headline.
+
+Every row repeats the unit, place, source, dates, credit and license, so a row
+still has them when you copy it to another file. If a value is empty, `missing_reason`
+says why. A text cell that starts with a sign such as `=` has an apostrophe in front, so a
+spreadsheet does not run it as a formula.
+
+### How often the data changes
+
+There is no fixed schedule. A dataset changes when NJ PBS approves a new release or
+a correction. The `latest` address and the plain release address can show the older
+file for a minute or two after that. Read an address no more than once a minute.
+
+`released_on` is the date the source released the numbers. `verified_on` is the date
+NJ PBS checked them. A correction raises the `revision` number. An address with
+`?revision=` keeps the same numbers.
+
+### Cite the data
+
+Name the original source first, then NJ PBS. The file has every part except the download date:
+
+> Source publisher, "source title," period covered. Data file from NJ PBS, revision
+> number, downloaded on date. License.
+
+For example:
+
+> U.S. Energy Information Administration, "Electric Power Monthly, table 5.6.A,"
+> September 2026. [Data file from NJ PBS](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/ec8c7b80-dacb-48b6-8337-106047b41dc0.csv?revision=1),
+> revision 1, downloaded on Dec. 21, 2026. Public domain (U.S. EIA).
+
+Follow the license in the file, and include the credit if the file has one. Link to
+the address with `?revision=`, so other people can check the same numbers.
+
+### What is not public
+
+The files hold only approved numbers. NJ PBS does not publish drafts, releases that
+wait for review, staff names or permission records. Some figures have no download
+because the source does not allow it or NJ PBS has not confirmed the license.
+
+### If a download does not work
+
+| Status | Meaning |
+| --- | --- |
+| 404 | The address is wrong, or the dataset has no approved release. |
+| 410 | NJ PBS does not offer this dataset as a download, or has withdrawn it. |
+| 429 | Too many requests. Wait for the time in `Retry-After`. |
+| 503 | The file is not available now. Try again later. |
+
+Web pages on other sites can read these files directly.
+
 ## Versions
 
-Each JSON reply has `apiVersion: 1`. Version 1 only gains new optional fields. A
-change that removes or renames a field, or changes its meaning, gets a new
-address under `/api/v2/`.
+Each JSON reply has `apiVersion: 1`. A dataset's JSON file has `schemaVersion: 1`
+instead. Version 1 only gains new optional fields. A change that removes or renames
+a field, or changes its meaning, gets a new address under `/api/v2/`.

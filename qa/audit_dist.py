@@ -125,9 +125,20 @@ def normalize_site_href(href: str) -> str:
     return href
 
 
+# The public Worker answers these from approved data, so no file is built. The shape matches
+# parseDatasetDownloadUrl in packages/content-core/src/dataset-downloads.ts.
+DATASET_DOWNLOAD = re.compile(
+    r"/api/v1/datasets/[A-Za-z0-9_-]{1,128}/"
+    r"(?:latest\.(?:json|csv)|(?!latest\.)[A-Za-z0-9_-]{1,128}\.(?:json|csv)(?:\?revision=[1-9][0-9]{0,8})?)"
+)
+
+
 def resolve_internal(href: str, emitted: set[str]) -> bool:
     """Does an internal href resolve to an emitted file?"""
-    href = normalize_site_href(href).split("#", 1)[0].split("?", 1)[0]
+    href = normalize_site_href(href).split("#", 1)[0]
+    if DATASET_DOWNLOAD.fullmatch(href):
+        return True
+    href = href.split("?", 1)[0]
     if href == "":
         return True  # pure anchor / query on same page
     if href in CMS_ONLY_ROUTES:
