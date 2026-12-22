@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "See plugin updates and code reviews in recent activity",
+  "body": "Recent activity on a plugin's page now shows when the plugin moved to a new version, when it went back to an earlier one, and whether each version passed its code review.",
+  "prs": []
+}

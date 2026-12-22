@@ -543,7 +543,9 @@ export function VideoViewerBody({
     },
     onCommentPassage: feedback.enabled && canTime && asset.fileVersion ? commentOnPassage : undefined,
     onTranscriptChanged: () => {
-      if (feedback.comments.comments.some((comment) => comment.passage)) feedback.reloadComments();
+      // A load that is still running may have read the transcript before the change.
+      const { comments, loading, loadingMore } = feedback.comments;
+      if (loading || loadingMore || comments.some((comment) => comment.passage)) feedback.reloadComments();
     },
     commentsAction: (
       <>

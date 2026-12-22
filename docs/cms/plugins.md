@@ -418,7 +418,9 @@ a feed until a private signed-in channel exists.
    its first release through the approval flow. If the schema names a field
    that is missing or incompatible, choose **Change dataset**. The first valid
    feed, or the first after a schema change, waits as pending. A staff member with
-   `datasets.approve` approves it in Boardwalk. The approval names the
+   `datasets.approve` approves it in Boardwalk. The approval dialog shows the feed's
+   numbers beside the published ones, from the plugin's own `status` read; the list
+   read leaves them out. The approval names the
    waiting feed's digest that the staff member saw, and a newer feed is
    refused with 409 until they look again. This is the election
    `approve-once` mode (`functions/lib/election-source-connections.js:136`,
@@ -487,9 +489,13 @@ commit stays, with the reason on the plugin page, and publishes when a staff
 retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
 
 To connect a dataset, open the enabled plugin and choose the Boardwalk dataset
-that will show those values. If you need a dataset, select **Open datasets**,
-create one, save the draft, select **Request review** and approve its first
-release. In **Plugins**, reopen the plugin and select **Connect**. Ask the plugin owner to send the first feed. When the connection
+that will show those values. If you need a dataset, select **Create from
+example**. Boardwalk reads the active version's `samples/<dataset key>.json` at
+its pinned commit, checks it against the pinned schema and fills in a new
+dataset. Nothing is saved until staff check the values and save the draft. Then
+select **Request review** and approve its first release. To type a dataset by
+hand, select **Open datasets**. In **Plugins**, reopen the plugin and select
+**Connect**. Ask the plugin owner to send the first feed. When the connection
 shows that it reached Boardwalk, select **Approve**, then **Approve and publish**.
 Later valid feeds publish while the connection remains on.
 
@@ -601,6 +607,13 @@ workflow run id), `plugin.version.review`, `plugin.version.activate`,
 `.resume`, `plugin.data.publish`, `plugin.request`, `plugin.request.dismiss`. An automatic action records
 the actor `plugin:<id>` and the authorizing staff member, as election
 connections record `authorizedBy` (`election-source-connections.js:137`).
+
+**Recent activity** on a plugin's page reads the six newest of these entries that staff can use, in plain
+words (`readPluginActivity` in `functions/plugins.js`): installs, on and off, the first approved feed,
+published feeds, version updates and returns, and code review results. Reviews are logged on the version
+they read, so the list also follows each version from the plugin's current repository. Version and review
+rows start at the current install, because the same id can come back from another repository. Builds,
+connects and pauses stay in the audit log only.
 
 ## Limits
 

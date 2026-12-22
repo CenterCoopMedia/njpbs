@@ -7,7 +7,7 @@ description: "Sign in, request access, understand permissions, and recover an ac
 
 <figure class="admin-docs-screenshot">
   <p class="admin-docs-image-note">Screenshot omitted from this source distribution.</p>
-  <figcaption><strong>Use Continue with Google first for an approved Montclair account.</strong> Creating an account and verifying its email do not grant editorial access until an administrator approves it. </figcaption>
+  <figcaption><strong>Use Continue with Google first for an approved Montclair account.</strong> Creating an account and verifying its email do not grant editorial access until an Owner approves it. </figcaption>
 </figure>
 
 Open <a href="https://admin.njpbs.org/" rel="noopener noreferrer" target="_blank">Boardwalk<span class="sr-only"> (opens in new tab)</span></a> in a current browser. The NJ PBS station logo identifies the service.
@@ -79,62 +79,62 @@ When **Create account** is available:
 4. Explain why you need access and what work you expect to do.
 5. Submit the request.
 6. Open the verification message and use its link.
-7. Return to Boardwalk and wait for an administrator to approve or reject the request. The administrator is
-   the only account-request approver.
+7. Return to Boardwalk and wait for an Owner to approve or reject the request. Only an
+   Owner can approve an account request.
 
 Verification proves ownership of the email address. It does not grant CMS
 permissions by itself.
 
 When a verified request reaches the decision queue, Boardwalk sends a staff
-notification. An administrator makes the decision in Boardwalk.
+notification. An Owner makes the decision in Boardwalk.
 
 A request should describe the work, not include private material. For example:
 “Edit assigned NJ PBS program posts and select approved media” is useful.
 Passwords, donor records, member information, contracts, and unpublished
 editorial details are not.
 
-## Understand the role model
+## Understand access levels
 
-Permissions are based on capabilities. An area grant limits which pages and posts
-someone can edit: Watch, Support, Station or Compliance. Categories file media;
-they are separate from areas. Media access still depends on the account's existing
-permissions in those categories.
+Each account has one access level. The level applies to the whole site. Each level
+includes everything in the level above it in this table.
 
-| Role | One line | Can | Cannot |
-| --- | --- | --- | --- |
-| Viewer | Can read the guide and browse authorized audio. Cannot change content. | Read the private Boardwalk guide, browse audio in authorized categories, file problem reports and read their own reports. | Create, edit or publish content; upload or manage media; manage the schedule, settings, staff accounts or access. |
-| Writer | Can draft and edit their own work. An Editor publishes it. | Read the guide, browse authorized audio, draft and edit their own work in their areas, and manage their own profile and profile photo. | Edit Home (including a draft they own) or other people's work, publish pages or posts, delete content, manage media or upload beyond their own profile photo, or manage the schedule, settings, staff accounts or access. |
-| Editor | Can edit and publish any work in their areas, and manage media in authorized categories. | Read the guide, browse authorized audio, draft, edit, publish and unpublish work in their areas, and upload and manage media in authorized categories. | Delete content or manage the schedule, settings, staff accounts or access. |
-| Manager | Can also delete content, manage the schedule and settings, view staff accounts and manage staff profiles. | Do everything an Editor can do; delete content; manage the broadcast schedule and site settings; view staff accounts and manage staff profiles; view member records and administrative activity. | Approve account requests, deactivate staff accounts, grant or revoke roles, or change their own administrative role. |
-| Site owner | Can do everything available in Boardwalk, including give access. | Do everything a Manager can do and grant or revoke staff roles and access to areas. | Change their own administrative role, revoke their own roles or remove the last Site owner. |
+| Level | Adds | Cannot |
+| --- | --- | --- |
+| Viewer | Read the guide and staff content, browse shared media, comment, file problem reports and read their own reports. | Change content or upload media. |
+| Contributor | Draft, preview and submit their own work. Upload and manage media. | Publish, or edit another person's work. |
+| Editor | Edit anyone's content, including Home, and review submissions. | Publish, withdraw or delete content. |
+| Publisher | Publish, withdraw and delete content. Approve datasets. | Change administrative settings or staff access. |
+| Admin | Manage settings, the schedule and staff profiles. Read the staff directory, member records, Analytics and Activity. | Give access, approve account requests or deactivate accounts. |
+| Owner | Give access, approve account requests and deactivate accounts. | Change their own access or remove the last Owner. |
 
-Home requires Editor access in the Station area or a higher role with that
-access. An Editor limited to another area cannot edit Home.
+When an Owner chooses a level, **Staff access** shows a short description of that
+level and lists the abilities it adds and removes.
 
-The Staff access roster and approval picker explain each role's permissions in
-**Can** and **Cannot** lists.
+An older account can still have a role that is limited to an area: Watch, Support,
+Station or Compliance. It keeps the rules of that role until an Owner gives it an
+access level.
 
 **Publish** requires publishing permission as well as edit access to the content.
 Its presence does not replace your team's review and publishing agreement. See
 [review, preview, and publish](../review-preview-and-publish/).
 
 The safest access is the least access that supports the person's job. Do not ask
-for a Manager role simply to make a missing editorial control appear.
+for the Admin level only to make a missing editorial control appear.
 
 ## Why a destination or control may be missing
 
 Boardwalk filters both navigation and actions. A control can be absent because:
 
-- Your role does not include that capability.
-- Your account is limited to an area or set of records.
+- Your access level does not include that action.
+- Your account still has an older role that is limited to an area.
 - The record is submitted, published, archived, or otherwise read-only for your
-  role.
+  level.
 - Another prerequisite has not been met.
 - The action belongs to a reviewer or administrator rather than the author.
 - The account was changed and the current session has not refreshed its claims.
 
-First confirm the assignment and role. Then reload Boardwalk or sign out and back
-in after a known role change. Do not work around a missing control with a
+First confirm the assignment and access level. Then reload Boardwalk or sign out and
+back in after a known level change. Do not work around a missing control with a
 different account.
 
 ## Pending, rejected, and inactive access
@@ -144,12 +144,12 @@ Wait for the approval process or contact the CMS administrator through the
 established support channel.
 
 A rejected or inactive account must not be reused. If access is still required,
-ask an administrator to review the current business need. Do not create
+ask an Owner to review the current business need. Do not create
 duplicate accounts to bypass the prior decision.
 
 If your email identity changes, Boardwalk may refuse the account because it no
 longer matches the approved identity. Sign out and use the approved address, or
-have an administrator update the access record.
+have an Owner update the access record.
 
 ## Reset a password
 
@@ -167,20 +167,20 @@ Never forward a reset or verification link. Treat it as a credential.
 If you use Google sign-in, recover the Google account through the organization
 that manages it rather than creating a second Boardwalk identity.
 
-## Role changes
+## Access level changes
 
-After an approved role or area change:
+After an approved change to your level:
 
 1. Finish or discard any unsaved work.
 2. Sign out.
 3. Sign back in with the same approved account.
 4. Confirm that the expected destinations now appear.
 5. Open one assigned record and verify the expected read or edit state.
-6. Report a mismatch with the account email, intended role, expected
+6. Report a mismatch with the account email, intended level, expected
    destination, and exact message.
 
-Site owners should record why access changed and prefer a narrow area
-grant when it meets the need. Remove access when the work ends.
+Owners should record why access changed and choose the lowest level that
+meets the need. Remove access when the work ends.
 
 ## Sign out safely
 
@@ -192,7 +192,7 @@ Sign out when:
 
 - You are using a shared or temporary device.
 - You need to switch accounts.
-- Your role has just changed.
+- Your access level has just changed.
 - You have completed sensitive administrative work.
 - The displayed identity is not yours.
 
@@ -201,5 +201,5 @@ device.
 
 ## Analytics access
 
-Only Managers and Site owners can read the site Analytics dashboard. Other staff
-roles do not receive this reporting access, including through a direct link.
+Only Admins and Owners can read the site Analytics dashboard. Other staff
+levels do not receive this reporting access, including through a direct link.

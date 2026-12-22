@@ -653,6 +653,10 @@
           "module": "functions/plugin-feeds.js"
         },
         {
+          "name": "onMediaAlertCreated",
+          "module": "functions/media-alerts.js"
+        },
+        {
           "name": "onMediaPurgeSweep",
           "module": "functions/media-purge-sweep.js"
         },

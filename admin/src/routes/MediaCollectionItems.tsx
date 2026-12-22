@@ -14,7 +14,11 @@ import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
 import { MediaRow, MediaRowHeader, mediaRowColumnStyle } from "../components/media/MediaRow";
 import { SelectionBar } from "../components/media/SelectionBar";
 import { MediaTile } from "../components/media/MediaTile";
-import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
+import {
+  MediaToolbar,
+  type MediaToolbarSortConfiguration,
+  type MediaToolbarSurfaceConfiguration,
+} from "../components/media/MediaToolbar";
 import { canManageMediaMetadata } from "../lib/access";
 import {
   cmsDeleteMedia,
@@ -106,8 +110,9 @@ export interface MediaCollectionItemsProps {
   onMoveMany: (refs: readonly MediaAssetRef[], destination: MediaCollectionSummary) => Promise<string | null>;
   onLoadMore: () => void;
   loadingMore: boolean;
-  nextCursor: string | null;
+  hasMore: boolean;
   pages: number;
+  sort: MediaToolbarSortConfiguration;
   /** Changes when the collection loads again, and not for Load more. */
   load: number;
   onReload: () => void;
@@ -149,7 +154,7 @@ export function MediaCollectionItems({
   items,
   subclips = [],
   loadingMore,
-  nextCursor,
+  hasMore,
   onLoadMore,
   onInternalNavigation,
   onKeepNavigation,
@@ -166,6 +171,7 @@ export function MediaCollectionItems({
   principal,
   removalError = "",
   removalPending = false,
+  sort,
   userId,
 }: MediaCollectionItemsProps) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -726,7 +732,7 @@ export function MediaCollectionItems({
     view: "items",
     search: null,
     filter: null,
-    sort: null,
+    sort,
     display: {
       rows: [
         {
@@ -783,19 +789,21 @@ export function MediaCollectionItems({
       onReset: resetDisplay,
     },
     upload: null,
-    moreItems: [
-      {
-        key: "select-page",
-        label: "Select this page",
-        icon: "check-square",
-        onSelect: () =>
-          setSelection((previous) =>
-            setPageSelection(previous, gridItems, true, {
-              cap: { max: 30, message: "Select no more than 30 collection items." },
-            }),
-          ),
-      },
-    ],
+    moreItems: gridItems.length
+      ? [
+          {
+            key: "select-page",
+            label: "Select this page",
+            icon: "check-square",
+            onSelect: () =>
+              setSelection((previous) =>
+                setPageSelection(previous, gridItems, true, {
+                  cap: { max: 30, message: "Select no more than 30 collection items." },
+                }),
+              ),
+          },
+        ]
+      : [],
     shortcuts: null,
   };
 
@@ -851,9 +859,10 @@ export function MediaCollectionItems({
           <Button onClick={() => setSourceAttempt((value) => value + 1)}>Try again</Button>
         </InlineMessage>
       ) : null}
+      {/* Saved subclips sort with the files, so the toolbar also shows when a page has only subclips. */}
+      <MediaToolbar configuration={toolbar} />
       {gridItems.length || !subclips.length ? (
         <>
-          <MediaToolbar configuration={toolbar} />
           <p className="sr-only media-selection-status" role="status">
             {selectionStatus}
           </p>
@@ -920,13 +929,13 @@ export function MediaCollectionItems({
         />
       ) : null}
 
-      {nextCursor || pages > 1 ? (
+      {hasMore || pages > 1 ? (
         <MediaPaging
           mode="load-more"
           label="Collection item pages"
           loaded={items.length + subclips.length}
           total={collection.itemCount}
-          hasMore={Boolean(nextCursor)}
+          hasMore={hasMore}
           loading={loadingMore}
           onMore={onLoadMore}
         />

@@ -179,7 +179,7 @@ export type MediaToolbarSurfaceConfiguration =
       view: "items";
       search: null;
       filter: null;
-      sort: null;
+      sort: MediaToolbarSortConfiguration;
       display: MediaDisplayConfiguration;
       upload: null;
       moreItems: readonly MenuItem[];
@@ -854,6 +854,8 @@ function MediaToolbarOwner({
     </>
   ) : undefined;
   const filterOnly = Boolean(filter && !sort && !search && !display && !upload && moreItems.length === 0);
+  // One button fits beside Display and More, so it needs no row of its own on a narrow screen.
+  const oneRow = filterOnly || Boolean(sort && !filter && !search);
   const leading =
     filterButton || sortControl ? (
       <>
@@ -865,7 +867,7 @@ function MediaToolbarOwner({
   const secondary =
     filterButton || sortControl || chipRow ? (
       <div
-        aria-label={sortControl ? "Filter and sort" : "Filters"}
+        aria-label={sortControl ? (filterButton ? "Filter and sort" : "Sort") : "Filters"}
         className="media-toolbar-secondary"
         role="group"
         onFocusCapture={(event) => {
@@ -892,12 +894,12 @@ function MediaToolbarOwner({
             moreVariant="ghost"
             items={displayItems}
             label="Library controls"
-            leading={compact && !filterOnly ? undefined : leading}
+            leading={compact && !oneRow ? undefined : leading}
             moreItems={moreItems}
             search={search ? <MediaSearchField {...search} /> : undefined}
             trailing={uploadControl}
           />
-          {compact && !filterOnly ? secondary : chipRow}
+          {compact && !oneRow ? secondary : chipRow}
         </div>
       </WorkspaceBrowseToolbar>
       {filter ? (

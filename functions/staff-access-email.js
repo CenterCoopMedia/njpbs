@@ -11,6 +11,7 @@ const { defineSecret, defineString } = require("firebase-functions/params");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
+const { readAlertForEmail } = require("./lib/media-alerts");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
@@ -28,10 +29,15 @@ const STAFF_EMAIL_ADMIN_ORIGIN = defineString("CMS_STAFF_EMAIL_ADMIN_ORIGIN", {
 });
 
 const OUTBOX_COLLECTION = "staffAccessEmailOutbox";
+const MEDIA_ALERT_EVENT = "media_alert";
 const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1000;
 const MAX_JSON_REQUEST_BYTES = 4 * 1024 * 1024;
 class EmailDeliveryError extends Error {
+  /**
+   * @param {string} message
+   * @param {{ kind?: string, status?: number | null, cause?: any }} [details]
+   */
   constructor(message, { kind, status = null, cause = null } = {}) {
     super(message);
     this.name = "EmailDeliveryError";
@@ -186,6 +192,15 @@ function renderEmailText({
   return `${blocks.filter(Boolean).join("\n\n")}\n`;
 }
 
+const MEDIA_ALERT_HEADINGS = {
+  assignment: (name) => `${name} assigned you a comment`,
+  mention: (name) => `${name} mentioned you in a comment`,
+  reply: (name) => `${name} replied in a comment thread you are part of`,
+  resolved: (name) => `${name} marked your comment thread resolved`,
+  reopened: (name) => `${name} reopened your comment thread`,
+  collection_shared: (name) => `${name} shared a collection with you`,
+};
+
 function renderStaffAccessEmail(message, { adminOrigin } = {}) {
   const origin = (adminOrigin || "https://admin.njpbs.org").replace(/\/$/, "");
   const hello = greeting(message.displayName);
@@ -272,6 +287,26 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
         closing: "If you did not request a password reset, you can ignore this message.",
       };
       break;
+    case MEDIA_ALERT_EVENT: {
+      const { kind, byName, itemName, path } = message.mediaAlert;
+      const shared = kind === "collection_shared";
+      const heading = MEDIA_ALERT_HEADINGS[kind](plainText(byName));
+      subject = `${heading}: ${plainText(itemName)}`;
+      content = {
+        serviceLabel: "Media library",
+        preheader: heading,
+        heading,
+        paragraphs: [
+          hello,
+          shared ? "Open the collection to see its files." : "Open the file to read the comment and answer it.",
+        ],
+        details: [{ label: shared ? "Collection" : "File", value: plainText(itemName) }],
+        ctaLabel: shared ? "Open the collection" : "Open the comment",
+        ctaUrl: `${origin}${path}`,
+        closing: `You turned on email for media alerts. To turn it off, open ${origin}/account/settings.`,
+      };
+      break;
+    }
     default:
       throw new EmailDeliveryError("Unknown staff email template", {
         kind: "terminal",
@@ -498,10 +533,23 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   if (!candidate) return { state: "skipped" };
 
   const adminOrigin = deps.adminOrigin ?? configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
+  // A retry can come an hour later, so the choice and access are read again for each attempt. A failed
+  // read throws here and leaves the message pending.
+  const isAlert = candidate.eventType === MEDIA_ALERT_EVENT;
+  const mediaAlert = isAlert
+    ? await readAlertForEmail({
+        firestore,
+        uid: candidate.uid,
+        alertId: candidate.deliveryId,
+        registryFn: deps.registryFn,
+        authorizeFn: deps.authorizeFn,
+      })
+    : null;
   let rendered;
   let deliveryError = null;
   try {
-    rendered = await renderEmail(candidate, { adminOrigin });
+    if (isAlert && !mediaAlert) throw new EmailDeliveryError("This alert email may not be sent", { kind: "terminal" });
+    rendered = await renderEmail(isAlert ? { ...candidate, mediaAlert } : candidate, { adminOrigin });
   } catch (error) {
     deliveryError =
       error instanceof EmailDeliveryError
@@ -626,6 +674,7 @@ const onStaffAccessEmailRetry = onSchedule(
 );
 
 module.exports = {
+  MEDIA_ALERT_EVENT,
   EmailDeliveryError,
   MAX_JSON_REQUEST_BYTES,
   OUTBOX_COLLECTION,
