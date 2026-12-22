@@ -266,7 +266,7 @@
   min-width: 0;
 }
 
-.plugins-detail-title a,
+.plugins-detail-title > a,
 .plugins-detail-switch .button,
 .plugins-status-strip {
   display: inline-flex;
@@ -294,6 +294,10 @@
 .plugins-detail-summary {
   overflow-wrap: anywhere;
   width: 100%;
+}
+
+.plugins-contact {
+  overflow-wrap: anywhere;
 }
 
 .plugins-detail-switch [role="switch"] {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Clearer plugin status",
+  "body": "A plugin that is on but has no dataset now shows Not connected. When one dataset is held and another has new numbers waiting, the list shows both. After an update changes a plugin's data format, a publisher selects Reconnect to keep the same dataset. Each plugin's page also names its owner and GitHub contacts.",
+  "prs": []
+}

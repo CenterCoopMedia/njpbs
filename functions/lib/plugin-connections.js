@@ -432,7 +432,10 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
   });
   // A new schema needs a new connection revision, which meets the approve-once hold.
   if (connection.config.schemaDigest !== schemaDigest)
-    return hold("The plugin's data schema changed. Connect the dataset again and approve its next feed.", "binding");
+    return hold(
+      "An update changed the plugin's data format. Reconnect the dataset, then approve its next feed.",
+      "binding",
+    );
   // Each installed version names its own permissions: a version without automatic updates publishes nothing.
   if (!version.manifest.permissions.includes("datasets:connect"))
     return hold("The active plugin version does not ask for automatic data updates.", "binding");
