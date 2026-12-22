@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Analytics and usage reports are easier to scan",
+  "body": "Analytics, Boardwalk usage, Staff access and the What's new changelog now have the same space between parts as the other pages. In Boardwalk usage, the reporting period is beside the page title, and the text no longer touches the table under it.",
+  "prs": []
+}

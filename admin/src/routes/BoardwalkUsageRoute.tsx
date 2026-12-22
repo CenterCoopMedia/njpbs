@@ -40,27 +40,29 @@ export function BoardwalkUsageSurface({ load }: { load: UsageLoader }) {
   const visible = report?.days === days ? report : null;
   return (
     <div className="boardwalk-usage">
-      <div>
-        <Link to={ROUTE_PATHS.reports}>Back to problem reports</Link>
-        <h2>Boardwalk usage analytics</h2>
-        <p>
-          See which destinations and tools staff rely on. These are aggregate counts; no person or content details
-          appear here.
-        </p>
-      </div>
-      <div className="boardwalk-usage-toolbar">
-        <label>
-          Reporting period{" "}
-          <select value={days} onChange={(event) => setDays(Number(event.target.value) as Days)}>
-            <option value={7}>Last 7 days</option>
-            <option value={30}>Last 30 days</option>
-            <option value={90}>Last 90 days</option>
-          </select>
-        </label>
-        <Button disabled={pending} onClick={() => setRefresh((value) => value + 1)}>
-          Refresh
-        </Button>
-      </div>
+      <header className="layout-heading">
+        <div>
+          <Link to={ROUTE_PATHS.reports}>Back to problem reports</Link>
+          <h2>Boardwalk usage analytics</h2>
+          <p>
+            See which destinations and tools staff rely on. These are aggregate counts; no person or content details
+            appear here.
+          </p>
+        </div>
+        <div className="boardwalk-usage-toolbar">
+          <label>
+            Reporting period{" "}
+            <select value={days} onChange={(event) => setDays(Number(event.target.value) as Days)}>
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+            </select>
+          </label>
+          <Button disabled={pending} onClick={() => setRefresh((value) => value + 1)}>
+            Refresh
+          </Button>
+        </div>
+      </header>
       {pending && <LoadingIndicator label="Loading Boardwalk usage" />}
       {failed && (
         <InlineMessage tone="warning">

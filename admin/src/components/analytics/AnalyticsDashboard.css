@@ -11,7 +11,7 @@
   --bw-danger: var(--cms-danger, #ad253d);
   --bw-warning: var(--cms-warning, #80530b);
   --bw-warning-soft: var(--cms-warning-soft, #fff5dd);
-  --bw-gap: 18px;
+  --bw-gap: var(--group-gap);
   font-family: var(--cms-font-sans, "Segoe UI", system-ui, sans-serif);
   color: var(--bw-ink);
   font-size: 14px;
@@ -233,6 +233,8 @@
   border-bottom: 1px solid var(--bw-line);
   overflow-x: auto;
   padding-top: 3px;
+  /* Each tab has its own space above the label, so the row needs no gap before it. */
+  margin-block-start: calc(-1 * var(--bw-gap));
 }
 .bw-analytics .bw-tabs button {
   background: transparent;
@@ -347,7 +349,7 @@
 .bw-analytics .bw-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--bw-gap);
 }
 .bw-analytics .bw-metric {
   display: flex;
@@ -1036,9 +1038,6 @@
   }
 }
 @media (max-width: 800px) {
-  .bw-analytics {
-    --bw-gap: 14px;
-  }
   .bw-analytics .bw-kpis,
   .bw-analytics .bw-skeleton-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

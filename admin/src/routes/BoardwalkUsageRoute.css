@@ -1,6 +1,6 @@
 .boardwalk-usage {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--section-gap);
   min-width: 0;
 }
 .boardwalk-usage h2,
@@ -24,13 +24,20 @@
 .boardwalk-usage section {
   min-width: 0;
 }
+.boardwalk-usage section > p {
+  margin-block: var(--item-gap) var(--group-gap);
+}
+/* The tiles belong to the text above them. */
+.boardwalk-usage > p + .boardwalk-usage-tiles {
+  margin-block-start: calc(var(--group-gap) - var(--section-gap));
+}
 .boardwalk-usage h4 {
   margin-block: var(--space-4) var(--space-2);
 }
 .boardwalk-usage-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-3);
+  gap: var(--group-gap);
 }
 .boardwalk-usage-tile {
   display: grid;
