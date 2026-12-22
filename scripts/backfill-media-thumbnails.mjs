@@ -22,7 +22,7 @@ const MIN_OUTAGE_CANDIDATES = 3;
 const PROJECT_ID = cmsTarget().projectId;
 const { finalObjectKey, MAX_IMAGE_PIXELS, MAX_WEB_COPY_PIXELS, MEDIA_TYPES } = mediaContract;
 const { createMediaThumbnails, MediaThumbnailError, thumbnailWidths } = thumbnailModule;
-const { jobRef, enqueueThumbnailJob, isRetryableThumbnailAsset } = thumbnailQueue;
+const { jobRef, isRetryableThumbnailAsset } = thumbnailQueue;
 const { R2MediaStorage } = storageModule;
 
 function validImageRecord(id, asset) {
@@ -209,40 +209,6 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
   }
 }
 
-// One-time step for #972. Delete it, and its call below, after the first
-// Functions release that runs it; it is idempotent until then.
-//
-// Before the background thumbnail job, the request-time renderer marked images
-// above the web-copy budget unavailable. Return each of those, once, to the job,
-// which renders up to the upload bound. thumbnailRequeued keeps an image that
-// the job then refuses from being requeued by every later release.
-function legacyLargeUnavailable(id, asset) {
-  const pixels = asset?.width * asset?.height;
-  return (
-    validImageRecord(id, asset) &&
-    asset.lifecycle === "active" &&
-    asset.thumbnailStatus === "unavailable" &&
-    asset.thumbnailRequeued !== true &&
-    pixels > MAX_WEB_COPY_PIXELS &&
-    pixels <= MAX_IMAGE_PIXELS
-  );
-}
-
-async function requeueLegacyLargeImage(firestore, document) {
-  return firestore.runTransaction(async (transaction) => {
-    const current = await transaction.get(document.ref);
-    if (
-      !current.exists ||
-      !legacyLargeUnavailable(document.id, current.data()) ||
-      current.data().contentHash !== document.data().contentHash
-    )
-      return false;
-    transaction.update(document.ref, { thumbnailStatus: "retryable", thumbnailRequeued: true });
-    enqueueThumbnailJob(transaction, jobRef(firestore, document.id), current.data());
-    return true;
-  });
-}
-
 export async function backfillMediaThumbnails({ firestore, storage, publicOrigin, apply = false } = {}) {
   if (!firestore || typeof firestore.collection !== "function") {
     throw new Error("A Firestore Admin client is required");
@@ -262,7 +228,6 @@ export async function backfillMediaThumbnails({ firestore, storage, publicOrigin
     retryable: 0,
     retryableIds: [],
     eligibleIds: [],
-    requeued: 0,
   };
   let cursor = null;
   while (true) {
@@ -274,20 +239,7 @@ export async function backfillMediaThumbnails({ firestore, storage, publicOrigin
     result.unavailable += page.docs.filter(
       (document) => validImageRecord(document.id, document.data()) && document.data().thumbnailStatus === "unavailable",
     ).length;
-    // A requeued image is read again, so this pass still records its animation flag.
-    const docs = await Promise.all(
-      page.docs.map(async (document) => {
-        if (!legacyLargeUnavailable(document.id, document.data())) return document;
-        if (!apply) {
-          result.requeued += 1;
-          return document;
-        }
-        if (!(await requeueLegacyLargeImage(firestore, document))) return document;
-        result.requeued += 1;
-        return document.ref.get();
-      }),
-    );
-    const candidates = docs.filter((document) => needsBackfill(document.id, document.data()));
+    const candidates = page.docs.filter((document) => needsBackfill(document.id, document.data()));
     result.eligible += candidates.length;
     result.eligibleIds.push(...candidates.map((document) => document.id));
     if (apply) {
