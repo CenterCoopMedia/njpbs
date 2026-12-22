@@ -161,7 +161,9 @@ export function VideoProcessingStatus({
     awsEstimate >= 0;
   const localTranscript = kind === "Transcript" && processing?.provider === "local-whisper";
   const stageDetail =
-    localTranscript && stage === "queued" ? "Queued, waiting for earlier requests" : stages[stage].detail;
+    localTranscript && stage === "queued"
+      ? "Queued, waiting for the local worker or earlier requests"
+      : stages[stage].detail;
   const facts = [
     ["Provider", provider],
     [
