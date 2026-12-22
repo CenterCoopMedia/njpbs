@@ -21,7 +21,7 @@ const {
   validateDatasetRelease,
 } = require("./lib/datasets");
 
-const MUTATION_ACTIONS = Object.freeze(["assign", "save", "review", "approve", "archive"]);
+const MUTATION_ACTIONS = Object.freeze(["assign", "save", "discard", "review", "approve", "archive"]);
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (message, status = 400) => {
   throw new DatasetError(message, status);
@@ -68,6 +68,7 @@ function parseRequest(body) {
     owners: ["action", "cursor"],
     assign: ["action", "id", "baseVersion", "requestId", "ownerUid"],
     save: ["action", "id", "baseVersion", "requestId", "title", "release", "releaseId"],
+    discard: ["action", "id", "baseVersion", "requestId"],
     review: ["action", "id", "baseVersion", "requestId"],
     approve: ["action", "id", "baseVersion", "requestId", "expectedUseCount"],
     archive: ["action", "id", "baseVersion", "requestId", "expectedUseCount"],
@@ -184,6 +185,23 @@ async function mutateDataset(firestore, actor, request) {
         state: "draft",
         workingRelease: request.release,
         workingReleaseId: releaseId ?? randomUUID(),
+      };
+    }
+    if (request.action === "discard") {
+      if (!["draft", "review"].includes(before.state)) fail("This dataset has no draft to discard.", 409);
+      if (!before.approvedReleaseId) fail("This dataset has no approved release to return to.", 409);
+      // The working copy goes back to the approved release. Releases, figures and refresh jobs do not change.
+      const releaseRef = ref.collection("releases").doc(before.approvedReleaseId);
+      const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
+      const approved = revision
+        ? (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data()?.release
+        : null;
+      if (!approved) fail("The approved release is unavailable.", 409);
+      after = {
+        ...after,
+        state: "approved",
+        workingRelease: approved,
+        workingReleaseId: before.approvedReleaseId,
       };
     }
     if (request.action === "review") {

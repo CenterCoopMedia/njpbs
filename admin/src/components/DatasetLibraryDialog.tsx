@@ -64,7 +64,7 @@ export function DatasetLibraryDialog({
   const [notice, setNotice] = useState("");
   const [discard, setDiscard] = useState<"close" | "list" | null>(null);
   const [draftStarted, setDraftStarted] = useState(false);
-  const [archiveDecision, setArchiveDecision] = useState(false);
+  const [decision, setDecision] = useState<"discard" | "archive" | null>(null);
   const [owners, setOwners] = useState<{ uid: string; name: string }[] | null>(null);
   const [ownerCursor, setOwnerCursor] = useState<string | null>(null);
   const [ownerChoice, setOwnerChoice] = useState("");
@@ -84,11 +84,12 @@ export function DatasetLibraryDialog({
   }, [busy, dirty, onOpenRecord]);
   const pendingKey = useRef<{ signature: string; id: string } | null>(null);
   const errorBox = useRef<HTMLDivElement>(null);
-  const archiveConfirm = useRef<HTMLElement>(null);
+  const decisionConfirm = useRef<HTMLElement>(null);
+  const discardTrigger = useRef<HTMLButtonElement>(null);
   const archiveTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (archiveDecision) archiveConfirm.current?.focus();
-  }, [archiveDecision]);
+    if (decision) decisionConfirm.current?.focus();
+  }, [decision]);
   const library = useRef<HTMLDivElement>(null);
   const returnToRecord = useRef<string | null>(null);
   const backTrigger = useRef<HTMLButtonElement>(null);
@@ -96,6 +97,10 @@ export function DatasetLibraryDialog({
   const errorId = useId();
   const canCreate = can(principal, "content.create", { ownerId: principal.id, unassignedDraft: true });
   const canEdit = !record || record.canEdit;
+  // A dataset without an approved release has nothing to go back to.
+  const canDiscard = Boolean(
+    record?.canEdit && record.approvedReleaseId && ["draft", "review"].includes(record.state) && !dirty,
+  );
   const canChange =
     canEdit && (!record || record.state !== "approved" || draftStarted) && (!selectedId || Boolean(record));
   useEffect(() => {
@@ -161,7 +166,7 @@ export function DatasetLibraryDialog({
     pendingKey.current = null;
     setDraftStarted(false);
     setOwners(null);
-    setArchiveDecision(false);
+    setDecision(null);
     setRecords((current) => [next, ...current.filter((item) => item.id !== next.id)]);
   }
   async function run(task: () => Promise<void>, action = "dataset") {
@@ -314,7 +319,7 @@ export function DatasetLibraryDialog({
       setNotice("Draft saved. Approved values stay in use until approval.");
     }, "save");
   }
-  async function transition(action: "review" | "approve" | "archive") {
+  async function transition(action: "discard" | "review" | "approve" | "archive") {
     if (!record || dirty) return;
     await run(async () => {
       if (action === "approve" || action === "archive") {
@@ -340,11 +345,13 @@ export function DatasetLibraryDialog({
       accept(result.dataset);
       setRefresh(result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null);
       setNotice(
-        action === "review"
-          ? "Review requested. The approved release stays in use."
-          : action === "archive"
-            ? "Dataset archived. Its history is retained."
-            : "Dataset revision approved. Check the public update receipts below.",
+        action === "discard"
+          ? "Draft discarded. The dataset shows its approved release again."
+          : action === "review"
+            ? "Review requested. The approved release stays in use."
+            : action === "archive"
+              ? "Dataset archived. Its history is retained."
+              : "Dataset revision approved. Check the public update receipts below.",
       );
     }, action);
   }
@@ -451,7 +458,7 @@ export function DatasetLibraryDialog({
                   setReleases([]);
                   setReleaseCursor(null);
                   setOwners(null);
-                  setArchiveDecision(false);
+                  setDecision(null);
                   setEditing(true);
                   setDirty(false);
                   setDraftStarted(true);
@@ -750,31 +757,45 @@ export function DatasetLibraryDialog({
                 }}
               />
             </fieldset>
-            {record?.canApprove && !dirty ? (
+            {canDiscard || (record?.canApprove && !dirty) ? (
               <div className="dataset-archive-action">
-                <Button
-                  ref={archiveTrigger}
-                  variant="danger"
-                  disabled={busy || Boolean(refresh && refresh.status !== "success")}
-                  onClick={() => setArchiveDecision(true)}
-                >
-                  Archive dataset
-                </Button>
-                {archiveDecision ? (
-                  <section ref={archiveConfirm} tabIndex={-1} aria-label="Archive dataset confirmation">
+                <div className="button-row">
+                  {canDiscard ? (
+                    <Button ref={discardTrigger} disabled={busy} onClick={() => setDecision("discard")}>
+                      Discard draft
+                    </Button>
+                  ) : null}
+                  {record?.canApprove ? (
+                    <Button
+                      ref={archiveTrigger}
+                      variant="danger"
+                      disabled={busy || Boolean(refresh && refresh.status !== "success")}
+                      onClick={() => setDecision("archive")}
+                    >
+                      Archive dataset
+                    </Button>
+                  ) : null}
+                </div>
+                {decision ? (
+                  <section
+                    ref={decisionConfirm}
+                    tabIndex={-1}
+                    aria-label={decision === "discard" ? "Discard draft confirmation" : "Archive dataset confirmation"}
+                  >
                     <InlineMessage tone="warning">
                       <p>
-                        Archive this dataset and remove its {totalUseCount} public figures? Its approved history stays
-                        private and available to staff.
+                        {decision === "discard"
+                          ? "Discard this draft? The dataset goes back to its approved release, and public figures do not change. You cannot get the draft back. The dataset's title stays as it is now."
+                          : `Archive this dataset and remove its ${totalUseCount} public figures? Its approved history stays private and available to staff.`}
                       </p>
                       <div className="button-row">
-                        <Button variant="danger" disabled={busy} onClick={() => void transition("archive")}>
-                          Confirm archive
+                        <Button variant="danger" disabled={busy} onClick={() => void transition(decision)}>
+                          {decision === "discard" ? "Confirm discard" : "Confirm archive"}
                         </Button>
                         <Button
                           onClick={() => {
-                            setArchiveDecision(false);
-                            archiveTrigger.current?.focus();
+                            setDecision(null);
+                            (decision === "discard" ? discardTrigger : archiveTrigger).current?.focus();
                           }}
                         >
                           Cancel

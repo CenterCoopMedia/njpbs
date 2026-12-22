@@ -2134,6 +2134,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "mediaUploadRequests",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "staffAccessRequests",
       "fieldPath": "expireAt",
       "ttl": true,

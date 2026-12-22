@@ -67,7 +67,7 @@ The **Plugins** page shows one status for each plugin.
 Two messages can appear beside a dataset under **Data connections**:
 
 - **Held** gives the reason. If staff have a draft or review open on the same
-  dataset, finish it and have it approved. If the message says to connect the dataset
+  dataset, have it approved or discard it. If the message says to connect the dataset
   again, a publisher selects **Change dataset**, chooses the same dataset and confirms.
   Then the publisher approves the next feed.
 - **Last feed failed** means that the newest update did not pass Boardwalk's
@@ -99,8 +99,11 @@ review.
 5. Select **Save draft**.
 6. Select **Request review**, then tell a publisher.
 
+If you started a draft by mistake, open the dataset and select **Discard draft**, then
+**Confirm discard**. The dataset goes back to its approved release.
+
 An unfinished draft stops a connected plugin from updating the same dataset. The
-plugin shows **Held** until the draft is approved.
+plugin shows **Held** until the draft is approved or discarded.
 
 ## Approve a release
 
@@ -117,10 +120,10 @@ source before you approve. After approval, readers can see the new numbers.
 **The first feed from a plugin:**
 
 1. Open **Plugins** and select the plugin with the status **Needs approval**.
-2. Under **Data connections**, check **Latest feed**. The page shows the date and the number
-   of data points, not the values. Ask the plugin's owner for the values and
-   compare them with the source.
-3. Select **Approve**, then **Approve and publish**.
+2. Under **Data connections**, select **Approve**. Boardwalk shows the waiting numbers
+   beside the published ones, with a link to the source.
+3. Compare the numbers with the source. If they are right, select **Approve and
+   publish**. If they are wrong, select **Cancel** and tell the plugin's owner.
 
 After you approve a plugin's first feed, its later feeds publish without another
 approval. If someone connects the plugin to a dataset again, the next feed waits for

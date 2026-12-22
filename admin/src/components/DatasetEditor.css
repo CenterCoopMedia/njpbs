@@ -118,3 +118,7 @@ fieldset.dataset-fields {
   padding-top: var(--space-4);
   border-top: var(--border-width) solid var(--color-border);
 }
+
+.dataset-archive-action > section {
+  margin-top: var(--space-3);
+}

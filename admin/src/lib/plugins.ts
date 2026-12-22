@@ -177,7 +177,16 @@ export interface PluginConnection {
   /** When the plugin made the waiting feed, and how many data points it carries. */
   pendingGeneratedAt: string | null;
   pendingPointCount: number | null;
+  /** Sent only with one plugin's own status while a feed waits; currentRelease is null before the first release. */
+  pendingRelease?: PluginFeedFigures;
+  currentRelease?: PluginFeedFigures | null;
 }
+
+/** The parts of a release that a publisher compares before approval. */
+export type PluginFeedFigures = Pick<
+  DatasetRelease,
+  "label" | "unit" | "value" | "period" | "points" | "source" | "releasedOn"
+>;
 
 export interface PluginStatus {
   plugin: PluginRecord;
