@@ -208,7 +208,7 @@ export function AssignedCommentsLibrary({
     onOpen: (ids: string[]) => void clearOpened(ids),
   };
   return (
-    <div className="media-comments-page">
+    <div className="layout-page">
       {alertState.status === "error" ? (
         <InlineMessage tone="error" title="Media alerts could not be loaded">
           <Button onClick={() => void readAlerts()}>Load alerts again</Button>
@@ -220,15 +220,14 @@ export function AssignedCommentsLibrary({
           <MediaAlerts alerts={others} more={alertState.more} heading={alertsHeading} {...clearProps} />
         ) : null}
         <section
-          className="media-comments-section"
+          className="layout-section"
           aria-labelledby="assigned-comments-heading"
           ref={assignedSection}
           tabIndex={-1}
         >
-          <div className="media-comments-heading">
+          <div className="layout-heading media-comments-heading">
             <h2 id="assigned-comments-heading">Assigned to you</h2>
           </div>
-          <p className="media-comments-help">A comment leaves this list when its thread is resolved.</p>
           {rows.length > 0 ? (
             <ul className="layout-records">
               {rows.map((row) => (

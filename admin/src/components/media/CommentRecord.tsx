@@ -32,8 +32,9 @@ export function CommentRecord({
         )}
       </span>
       <div className="layout-record-facts">
-        <strong>{title}</strong>
-        {isNew ? <StatusBadge tone="brand">New</StatusBadge> : null}
+        <strong>
+          {title} {isNew ? <StatusBadge tone="brand">New</StatusBadge> : null}
+        </strong>
         {children}
       </div>
       {clear ? (

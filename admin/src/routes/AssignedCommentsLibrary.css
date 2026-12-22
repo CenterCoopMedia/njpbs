@@ -1,48 +1,22 @@
-.media-comments-page,
-.media-comments-columns,
-.media-comments-section {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-}
-
-.media-comments-page {
-  gap: var(--cms-space-4);
-}
-
+/* New alerts and assigned comments stand side by side when each gets a readable row. */
 .media-comments-columns {
+  --record-width: 40rem;
+
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
   gap: var(--cms-space-6);
+  min-width: 0;
 }
 
-.media-comments-section {
-  gap: var(--cms-space-3);
-}
-
-.media-comments-heading {
-  display: flex;
-  flex-wrap: wrap;
+/* Both headings are as tall as the one with a button, so the two lists start on one line. */
+.layout-heading.media-comments-heading {
   align-items: center;
-  justify-content: space-between;
-  gap: var(--cms-space-2);
-}
-
-.media-comments-heading h2,
-.media-comments-help {
-  margin: 0;
+  min-block-size: 36px;
 }
 
 .media-comments-heading h2 {
+  margin: 0;
   font-size: var(--cms-font-lg);
-}
-
-.media-comments-help {
-  color: var(--cms-ink-secondary);
-  font-size: var(--cms-font-sm);
-}
-
-.media-comments-page .layout-record-facts {
-  overflow-wrap: anywhere;
 }
 
 .media-comment-quote {

@@ -43,8 +43,8 @@ export function MediaAlerts({
   onOpen: (ids: string[]) => void;
 }) {
   return (
-    <section className="media-comments-section" aria-labelledby="media-alerts-heading">
-      <div className="media-comments-heading">
+    <section className="layout-section" aria-labelledby="media-alerts-heading">
+      <div className="layout-heading media-comments-heading">
         <h2 id="media-alerts-heading" ref={heading} tabIndex={-1}>
           New for you
         </h2>
@@ -80,7 +80,7 @@ export function MediaAlerts({
           </CommentRecord>
         ))}
       </ul>
-      {more ? <p className="media-comments-help">Older alerts appear here after you clear these.</p> : null}
+      {more ? <p>Older alerts appear here after you clear these.</p> : null}
     </section>
   );
 }
