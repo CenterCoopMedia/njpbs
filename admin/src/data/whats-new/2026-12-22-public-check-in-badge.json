@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Content lists stay still during the public site check",
+  "body": "While Boardwalk checks if a post or page is on the public site, the status badge in the list shows a small moving ring. The extra lines under the badge no longer appear and go away again. If the check cannot finish, the list still says so.",
+  "prs": []
+}

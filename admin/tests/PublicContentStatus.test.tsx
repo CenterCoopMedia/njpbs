@@ -1,7 +1,7 @@
 import { webcrypto, createHash } from "node:crypto";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PublicContentStatusProvider, usePublicationMetadata, usePublicationRetry } from "../src/context/PublicContentStatusContext";
+import { PublicContentStatusProvider, usePublicationMetadata, usePublicationRetry, usePublicContentStatus } from "../src/context/PublicContentStatusContext";
 import { PublishedVersionStatus } from "../src/components/PublishedVersionStatus";
 import { loadPublicContentStatus, readPublicContentStatus } from "../src/lib/public-content-status";
 import { cmsGetPublicationStatus, cmsRetryPublication, cmsRecheckPublication } from "../src/lib/functions";
@@ -35,6 +35,10 @@ function saved(queueStatus: string | null = "pending"): Awaited<ReturnType<typeo
     publicUpdatePending: !["success", "public_unconfirmed"].includes(queueStatus ?? ""),
     publicBuildQueueId: settled ? null : "queue-one", queueStatus,
   } };
+}
+
+function Probe() {
+  return <p>{`probe:${usePublicContentStatus()?.state}`}</p>;
 }
 
 afterEach(() => {
@@ -439,6 +443,53 @@ describe("public version evidence", () => {
     await act(async () => { reveal([{ isIntersecting: true }]); });
     expect(await screen.findByText("Site content live")).toBeVisible();
     expect(cmsGetPublicationStatus).not.toHaveBeenCalled();
+  });
+
+  it("shows a running check in the badge of a list row and adds lines only when the check fails", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    let answer!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("_content-status")
+      ? new Promise<Response>(resolve => { answer = resolve; })
+      : Response.json(identity))));
+    const row = <PublishedVersionStatus collection="cmsPosts" documentId="post-new" workingStatus="draft"
+      workingVersion={3} loadPublicationMetadata={false} compact />;
+    const { container, unmount } = render(
+      <PublicContentStatusProvider getIdToken={async () => "test-token"}>{row}</PublicContentStatusProvider>);
+    const badge = () => container.querySelector(".status-badge")!;
+    const parts = () => container.querySelector(".published-version-status")!.children.length;
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(badge()).toHaveTextContent("Draft. Checking public site…");
+    expect(badge().querySelector(".spinner")).toBeInTheDocument();
+    expect(parts()).toBe(1);
+    await act(async () => { answer(Response.json(receipt())); });
+    await waitFor(() => expect(badge().querySelector(".spinner")).toBeNull());
+    expect(badge()).toHaveTextContent(/^Draft$/);
+    expect(parts()).toBe(1);
+    unmount();
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
+    render(<PublicContentStatusProvider getIdToken={async () => "test-token"}>{row}</PublicContentStatusProvider>);
+    expect(await screen.findByText("Public status unavailable")).toBeVisible();
+    expect(screen.getByText("Working version 3")).toBeVisible();
+  });
+
+  it("does not call the status unavailable while the key of a new row is computed", async () => {
+    let digest!: () => void;
+    const held = new Promise<void>(resolve => { digest = resolve; });
+    vi.stubGlobal("crypto", { subtle: { digest: async (...args: Parameters<SubtleCrypto["digest"]>) => {
+      await held;
+      return webcrypto.subtle.digest(...args);
+    } } });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      Response.json(url.includes("_content-status") ? receipt() : identity)));
+    render(<PublicContentStatusProvider getIdToken={async () => "test-token"}>
+      <PublishedVersionStatus collection="cmsPosts" documentId="post-new" loadPublicationMetadata={false} />
+      <Probe />
+    </PublicContentStatusProvider>);
+    await screen.findByText("probe:current");
+    expect(screen.getByText("Checking public site…")).toBeVisible();
+    await act(async () => { digest(); });
+    expect(await screen.findByText("Not live")).toBeVisible();
   });
 
   it("holds the last Page proof during a refresh and clears it on a retained response", async () => {
