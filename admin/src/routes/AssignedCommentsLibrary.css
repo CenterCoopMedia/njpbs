@@ -15,6 +15,11 @@
   container-type: inline-size;
 }
 
+/* The check icon, not the invisible box of its button, meets the 16 px around it. The text gets the space. */
+.media-comments-columns .layout-record-actions {
+  margin-inline: calc(-1 * var(--cms-space-3));
+}
+
 /* In a narrow list the button shows its icon only, and the comment gets the space. */
 @container (max-width: 40rem) {
   .media-comment-clear-label {
