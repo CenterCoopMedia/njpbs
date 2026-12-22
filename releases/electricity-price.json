@@ -24,7 +24,7 @@
     }
   ],
   "chartText": "New Jersey households paid 24.64 cents per kilowatt-hour in September 2026, up from 23.32 cents a year earlier.",
-  "methodNote": "Average price of electricity to residential customers, from EIA Electric Power Monthly table 5.6.A, released Nov. 24, 2026. Values for 2026 are preliminary.",
+  "methodNote": "Average price of electricity to residential customers, from EIA Electric Power Monthly table 5.6.A, released Nov. 24, 2026. Preliminary: EIA can still revise its 2026 values. The 2025 values are final.",
   "comparators": [
     {
       "label": "United States, September 2026",
@@ -87,7 +87,7 @@
     "display": "allowed",
     "exports": "allowed",
     "evidence": "EIA publications are in the public domain: https://www.eia.gov/about/copyrights_reuse.php",
-    "note": "Source: U.S. Energy Information Administration (Nov. 2026)",
+    "note": "Source: U.S. Energy Information Administration (Nov. 2026). Preliminary 2026 values.",
     "license": "Public domain (U.S. EIA)"
   }
 }
