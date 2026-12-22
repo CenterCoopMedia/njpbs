@@ -1,5 +1,5 @@
 {
-  "scheduled-home-list": {"390":{"load":0.2,"click":null},"1280":{"load":0.01,"click":null}},
+  "scheduled-home-list": {"390":{"load":0.2,"click":null},"1280":{"load":0,"click":null}},
   "scheduled-pages-list": {"390":{"load":0.01,"click":0},"1280":{"load":0,"click":0}},
   "scheduled-posts-list": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "scheduled-post-editor": {"390":{"load":0,"click":0},"1280":{"load":0.01,"click":0}},
@@ -24,7 +24,7 @@
   "guide-unsaved-changes": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "rich-text-context-menu": {"390":{"load":0,"click":null},"1280":{"load":0,"click":null}},
   "auth-loading": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
-  "loading-newsroom-home": {"390":{"load":0,"click":0},"1280":{"load":0.01,"click":0}},
+  "loading-newsroom-home": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-posts": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-record-list": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "loading-content-library": {"390":{"load":0,"click":0.07},"1280":{"load":0,"click":0.03}},
