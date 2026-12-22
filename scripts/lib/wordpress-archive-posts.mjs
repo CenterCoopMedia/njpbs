@@ -149,6 +149,8 @@ export function bylineNames(rows, extraBylines = null) {
   return { users, guests, extra };
 }
 
+const bylineName = (names, login) => names.guests.get(login) ?? names.users.get(login) ?? names.extra?.get(login);
+
 // A byline term with no name in the export or byline map goes to review: dropping it
 // would lose a contributor, and the WordPress author can be the editor who entered it.
 export function storyCredits(story, names) {
@@ -161,7 +163,7 @@ export function storyCredits(story, names) {
   const terms = story.taxonomy.filter(({ taxonomy }) => taxonomy === "author");
   for (const { slug } of terms) {
     const login = slug.startsWith("cap-") ? slug.slice(4) : slug;
-    const name = names.guests.get(login) ?? names.users.get(login) ?? names.extra?.get(login);
+    const name = bylineName(names, login);
     if (!name) return null;
     add(name);
   }
@@ -229,14 +231,12 @@ export function storyLookup(rows) {
   for (const row of rows) {
     if (row.kind === "guestAuthor") {
       authors.set(row.login, row);
-      byName.set(row.displayName, row);
+      byName.set(termLabel(row.displayName), row);
     }
   }
-  // An account with the same name as a profile shows that profile.
   for (const row of rows) {
-    if (row.kind === "author" && !authors.has(row.login) && byName.has(row.displayName)) {
-      authors.set(row.login, byName.get(row.displayName));
-    }
+    if (row.kind === "guestAuthor" && row.linkedLogin && !authors.has(row.linkedLogin))
+      authors.set(row.linkedLogin, row);
   }
   for (const row of rows) {
     if (row.kind !== "story" && row.kind !== "attachment") continue;
@@ -250,7 +250,8 @@ export function storyLookup(rows) {
     story: (id) => stories.get(id),
     attachment: (id) => attachments.get(id),
     byGuid: (guid) => guids.get(guid),
-    author: (login) => authors.get(login),
+    // An account with no profile of its own shows the profile with its byline name.
+    author: (login, name) => authors.get(login) ?? byName.get(name),
     children: (id) =>
       (children.get(id) ?? []).filter(({ attachmentUrl }) => /\.(?:jpe?g|png|gif|webp)$/i.test(attachmentUrl)),
   };
@@ -288,7 +289,7 @@ export function linkIndex({ stories, slugs, media }) {
 const storyTitle = (story) => termLabel(wordpressTypography(story.title));
 
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
-export function convertStory(story, { source, lookup, media, links }) {
+export function convertStory(story, { source, lookup, media, links, names }) {
   const options = {
     permalink: story.permalink,
     sourceRef: { source, postId: story.postId },
@@ -304,6 +305,7 @@ export function convertStory(story, { source, lookup, media, links }) {
   const { html, inserts } = storyBodyHtml(story, {
     ...lookup,
     imageAsset: (url) => (url ? options.mediaByUrl.get(url) : undefined),
+    author: (login) => lookup.author(login, names && bylineName(names, login)),
   });
   const { blocks, report } = converter.convertWordPressStory({
     ...options,

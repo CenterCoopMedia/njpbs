@@ -83,7 +83,7 @@ function plain(text) {
 function wordpressTypography(html) {
   const raw = [];
   return html
-    .split(/(<!--[\s\S]*?-->|<[^>]*>)/)
+    .split(/(<!--[\s\S]*?-->|<\/?[a-z](?:"[^"]*"|'[^']*'|[^"'>])*>|<[^>]*>)/i)
     .map((part, index) => {
       if (index % 2) {
         const [, closing, name] = /^<(\/?)([a-z][a-z\d]*)/i.exec(part) ?? [];

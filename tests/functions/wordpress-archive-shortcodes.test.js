@@ -139,6 +139,7 @@ it("shows quotes, dashes and ellipses as WordPress does, and leaves code and add
     "<p>pages 4--9, a - b, well...</p>": "<p>pages 4–9, a – b, well…</p>",
     '<p>He is 6\' 2" tall. The \'new\' plan, \'til May</p>': "<p>He is 6′ 2″ tall. The ‘new’ plan, ’til May</p>",
     '<p>a 9x12 sheet of &quot;paper&quot;</p>': "<p>a 9×12 sheet of &quot;paper&quot;</p>",
+    '<a title="x > y" href="/a--b">"Go"</a>': '<a title="x > y" href="/a--b">“Go”</a>',
     '<a href="/a--b" title="It\'s">"Go"</a><code>"a" -- b</code>': '<a href="/a--b" title="It\'s">“Go”</a><code>"a" -- b</code>',
     "https://example.org/a--b\nnext -- line": "https://example.org/a--b\nnext — line",
   };
@@ -190,11 +191,12 @@ it("shows a cover's photo once, without the headline it repeats", () => {
   const cover = photo("9", "2022/04/bags.jpg");
   const { blocks, leadMedia, report } = convert(story("1", {
     featuredAttachmentId: "9", excerpt: "The summary",
-    html: `<!-- wp:cover {"id":9} --><div class="wp-block-cover"><div role="img" class="wp-block-cover__image-background" style="background-image:url(${cover.attachmentUrl})"></div><div class="wp-block-cover__inner-container"><!-- wp:heading --><h1>Story 1</h1><!-- /wp:heading --><h2>The summary</h2></div></div><!-- /wp:cover --><p>Text.</p>`,
+    html: `<!-- wp:cover {"id":9} --><div class="wp-block-cover"><div role="img" class="wp-block-cover__image-background" style="background-image:url(${cover.attachmentUrl})"></div><div class="wp-block-cover__inner-container"><!-- wp:heading --><h1>Story 1</h1><!-- /wp:heading --><h2>The summary</h2></div></div><!-- /wp:cover --><p>Text.</p><h2>Story 1</h2>`,
   }), [cover]);
   expect(leadMedia.data.assetId).toBe("asset-9");
   expect(blocks.map(block => block.type)).toEqual(["prose"]);
-  expect(JSON.stringify(blocks)).not.toMatch(/Story 1|The summary/);
+  expect(blocks[0].data.content.content.map(node => node.type)).toEqual(["paragraph", "heading"]);
+  expect(JSON.stringify(blocks)).not.toMatch(/The summary/);
   expect(report.issues.map(issue => issue.code)).toEqual(["missing_alt"]);
 });
 

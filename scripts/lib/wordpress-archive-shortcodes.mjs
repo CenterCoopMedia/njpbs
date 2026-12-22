@@ -12,6 +12,7 @@ const { SECTION_BLOCK_MAX } = require("../../functions/lib/editor-section-contra
 const { wordpressTypography } = require("../../functions/wordpress-typography.js");
 
 const HTML_BLOCK_MAX = 50_000;
+const ROW_CARDS_MAX = 12;
 // Advertising, sharing, search and tracking slots of the WordPress page, and names that
 // no plugin registers. They hold no story content.
 const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey";
@@ -86,7 +87,8 @@ function authorCards(story, lookup) {
     const author = taxonomy === "author" ? lookup.author(slug.replace(/^cap-/, "")) : null;
     const { allow_guest_author_bio: setting, _thumbnail_id: photoId, ...meta } = author?.meta ?? {};
     const biography = plainHtml(wordpressTypography(meta["cap-description"] ?? ""));
-    if (!biography || !(setting === "1" || (setting !== "0" && inCategory(story, "opinion")))) continue;
+    const checked = author?.revision.modifiedAt ?? story.postDate;
+    if (!biography || !checked || !(setting === "1" || (setting !== "0" && inCategory(story, "opinion")))) continue;
     const assetId = photoId && lookup.imageAsset(lookup.attachment(photoId)?.attachmentUrl);
     const name = plainHtml(author.displayName);
     cards.set(author.login, {
@@ -100,7 +102,7 @@ function authorCards(story, lookup) {
         "https:",
       ),
       sourceLabel: "NJ Spotlight News",
-      asOf: (author.revision.modifiedAt ?? story.postDate).slice(0, 10),
+      asOf: checked.slice(0, 10),
       ...(assetId ? { image: { assetId, alt: name } } : {}),
     });
   }
@@ -170,17 +172,17 @@ export function storyBodyHtml(story, lookup) {
     .replace(/<!--\s*\/?wp:shortcode\b[^>]*-->/gi, "")
     .replaceAll("[sidebar:1]", '[spotlight-sidebar id="1"]')
     // A cover shows its photo behind its text. The page shows the headline and summary itself.
-    .replace(/<!--\s*\/?wp:cover\b[^>]*-->/gi, "")
-    .replace(
-      /<div\b[^>]*\bwp-block-cover__image-background\b[^>]*background-image:url\(([^)]+)\)[^>]*><\/div>/gi,
-      (match, url) => `<figure><img src="${url}"></figure>`,
-    );
-  if (html.includes("wp-block-cover")) {
-    const shown = [story.title, storySummary(story)].map(plainHtml);
-    html = html.replace(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (match, level, text) =>
-      shown.includes(plainHtml(text)) ? "" : match,
-    );
-  }
+    .replace(/<!--\s*wp:cover\b[^>]*-->([\s\S]*?)<!--\s*\/wp:cover\s*-->/gi, (match, cover) => {
+      const shown = [plainHtml(wordpressTypography(story.title)), storySummary(story)];
+      return cover
+        .replace(
+          /<div\b[^>]*\bwp-block-cover__image-background\b[^>]*background-image:url\(([^)]+)\)[^>]*><\/div>/gi,
+          (div, url) => `<figure><img src="${url}"></figure>`,
+        )
+        .replace(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (heading, level, text) =>
+          shown.includes(plainHtml(wordpressTypography(text))) ? "" : heading,
+        );
+    });
 
   const sidebarPlaced = /\[spotlight-sidebar\s[^\]]*id=["']1["']/i.test(html);
   html = replaceShortcode(html, "caption|wp_caption", true, (args, body) => {
@@ -245,7 +247,7 @@ export function storyBodyHtml(story, lookup) {
     for (const [marker, index] of run.matchAll(/<!--archive-block:(\d+)-->/g)) {
       const { type, data } = inserts[index];
       const row = kept.at(-1)?.type === type && type === "promotion_playlist" ? kept.at(-1).data.cards : null;
-      if (!row) kept.push({ marker, type, data });
+      if (!row || row.length === ROW_CARDS_MAX) kept.push({ marker, type, data });
       else if (!row.some(({ itemId }) => itemId === data.cards[0].itemId)) row.push(...data.cards);
     }
     return kept
