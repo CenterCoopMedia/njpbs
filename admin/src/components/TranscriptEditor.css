@@ -466,10 +466,10 @@
   border-block-end: var(--cms-border-width) solid var(--cms-line);
   background: var(--cms-surface-chrome);
 }
-/* The field and the list show what they are for, so their labels are for screen readers only. */
 .transcript-workspace[data-pane] .transcript-find-controls > label {
   grid-column: auto;
-  font-size: 0;
+  gap: var(--cms-space-1);
+  font-size: var(--cms-font-xs);
 }
 .transcript-workspace[data-pane] .transcript-find-controls :is(input, select) {
   font-size: var(--cms-font-sm);
