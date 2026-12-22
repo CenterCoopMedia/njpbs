@@ -1456,13 +1456,14 @@ export function MediaCollectionsLibrary({
                 ) : null}
                 {canArrange ? (
                   <Button
+                    aria-label="Move"
                     onClick={() => {
                       setMoveError("");
                       setMoveOpen(true);
                     }}
                   >
                     <Icon name="folder" />
-                    Move
+                    <span className="button-compact-label">Move</span>
                   </Button>
                 ) : null}
                 <CopyMediaLink key={collection.id} path={mediaPermalink(mediaCollectionsPath(collection.id))} />

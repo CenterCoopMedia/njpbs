@@ -1406,6 +1406,7 @@ describe("shared collections", () => {
   it("adds, changes, and removes a person, one version at a time, and keeps unsaved details", async () => {
     const { dialog } = await openShare();
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Draft name" } });
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const open = within(await screen.findByRole("dialog", { name: "Share Election package" }));
@@ -1446,7 +1447,8 @@ describe("shared collections", () => {
     mocks.listItems.mockResolvedValue({ ...detail(), collection: owned(1) });
     mocks.readSharing.mockResolvedValue({ success: true, version: 2, ownerName: "Sam Ortiz", sharing: [], staff });
     renderLibrary(`/media/collections/${privateCollectionId}`);
-    fireEvent.change(await screen.findByLabelText(/^Description/), { target: { value: "My draft" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "My draft" } });
     async function shareWith(uid: string, collection: MediaCollectionSummary) {
       mocks.mutate.mockResolvedValueOnce({ success: true, collection,
         sharing: [grant("staff-b", "Jordan Avery", "view"), ...(uid === "staff-c" ? [grant("staff-c", "Riley Chen", "view")] : [])] });
