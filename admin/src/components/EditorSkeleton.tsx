@@ -10,7 +10,12 @@ import {
   SkeletonText,
   SkeletonThumb,
 } from "./ui/Skeleton";
-import { WorkspaceActions, WorkspaceBrowseToolbar, WorkspaceFeedback } from "./WorkspaceActions";
+import {
+  useWorkspaceFeedbackAvailable,
+  WorkspaceActions,
+  WorkspaceBrowseToolbar,
+  WorkspaceFeedback,
+} from "./WorkspaceActions";
 
 // Editor-shaped skeletons. This file stays small and free of editor code, so the content
 // route can show it while the editor workspace chunk downloads.
@@ -60,9 +65,13 @@ export const CARD_PUBLICATION_NOTE = {
   text: "Approve publishes this card. Unpublish or Archive removes it. Draft edits stay private.",
 };
 
-/** The version band while a saved record loads, so the editor below it opens in its place. */
+/**
+ * The version band while a saved record loads, so the editor below it opens in its place.
+ * Without the workspace header the band sits inside the editor, so there is no space to hold above it.
+ */
 export function VersionBandHold({ surface }: { surface: EditorSurface | null }) {
-  if (surface?.kind !== "record" || !holdsVersionBand(surface)) return null;
+  const headerHoldsBand = useWorkspaceFeedbackAvailable();
+  if (!headerHoldsBand || surface?.kind !== "record" || !holdsVersionBand(surface)) return null;
   const card = surface.record === "sponsor" || surface.record === "newsletter";
   return (
     <WorkspaceFeedback>

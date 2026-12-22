@@ -1441,10 +1441,8 @@ describe("EditorWorkspace lifecycle actions", () => {
       </MemoryRouter>,
     );
 
-    // The version band holds the same text while the record loads, so wait for the record.
-    await screen.findByRole("button", { name: "Edit" });
     expect(
-      screen.getByText("Approve publishes this card. Unpublish or Archive removes it. Draft edits stay private."),
+      await screen.findByText("Approve publishes this card. Unpublish or Archive removes it. Draft edits stay private."),
     ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Publish" }),
