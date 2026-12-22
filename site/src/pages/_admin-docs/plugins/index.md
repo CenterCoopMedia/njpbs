@@ -229,3 +229,7 @@ the addresses, the dates and how to cite the data.
 A dataset has a download only when its approved release has **Export rights** set to
 **allowed** and a **Public download license**. Set both in **Edit dataset**. For a
 dataset that a plugin updates, ask the plugin's owner to set them in the feed.
+
+To see a dataset's addresses, open it in **Datasets** and select **Public downloads**.
+Select **Copy** beside CSV or JSON. If there is no download, the section says what is
+missing.

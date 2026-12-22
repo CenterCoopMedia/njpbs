@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Find a dataset's download addresses",
+  "body": "Open a dataset and select Public downloads to copy its CSV and JSON addresses. If the dataset has no public download, the section says what is missing.",
+  "prs": []
+}

@@ -101,6 +101,9 @@ fieldset.dataset-fields {
   margin-block: var(--space-3);
 }
 @media (max-width: 600px) {
+  .dataset-downloads > .dataset-downloads-body {
+    min-height: 13rem;
+  }
   .dataset-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -112,6 +115,38 @@ fieldset.dataset-fields {
 
 .dataset-use-summary {
   margin: 0 0 var(--space-4);
+}
+.dataset-downloads {
+  margin-bottom: var(--space-4);
+}
+.dataset-downloads > summary {
+  cursor: pointer;
+  padding-block: var(--space-3);
+}
+/* Holds the height of the two addresses, so the fields below stay still when the check ends. */
+.dataset-downloads-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 10.5rem;
+}
+.dataset-downloads-body :is(p, ul) {
+  margin: 0;
+  padding: 0;
+}
+.dataset-downloads-body ul {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+}
+.dataset-downloads-body li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dataset-downloads-body a {
+  overflow-wrap: anywhere;
 }
 .dataset-archive-action {
   margin-top: var(--space-6);

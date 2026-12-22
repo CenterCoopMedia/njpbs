@@ -223,6 +223,7 @@ import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } fr
 import { QueueList, type QueueItem } from "../components/QueueList";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
 import { PluginsSurface } from "../routes/PluginsRoute";
+import DatasetLibraryDialog from "../components/DatasetLibraryDialog";
 import { PluginScreenSurface } from "../routes/PluginScreenRoute";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { NewsroomHome, type NewsroomRecord } from "../components/NewsroomHome";
@@ -2300,6 +2301,18 @@ function ShellSpecimen({
               } satisfies RouteHandle,
             },
             {
+              path: "datasets",
+              element: (
+                <AuthContext.Provider value={GALLERY_AUTH}>
+                  <DatasetLibraryDialog principal={publisher} />
+                </AuthContext.Provider>
+              ),
+              handle: {
+                title: "Datasets",
+                description: "Check, approve and share the numbers behind figures and charts.",
+              } satisfies RouteHandle,
+            },
+            {
               path: "plugins/:pluginId/:screenId",
               element: <PluginScreenSurface getIdToken={galleryToken} />,
               handle: {
@@ -3644,6 +3657,12 @@ export const SHOTS: Shot[] = [
     title: "Admin shell — plugins for a publisher",
     note: "A publisher approves, pauses and resumes connections but neither installs nor switches a plugin.",
     render: () => <ShellSpecimen initialEntry="/plugins" principal={publisher} surface={{ kind: "page-list" }} />,
+  },
+  {
+    id: "shell-plugins-datasets",
+    title: "Admin shell — datasets",
+    note: "The Datasets window as a publisher sees it. The visual spec answers cmsDatasets.",
+    render: () => <ShellSpecimen initialEntry="/datasets" principal={publisher} surface={{ kind: "page-list" }} />,
   },
   {
     id: "shell-plugin-screen",
