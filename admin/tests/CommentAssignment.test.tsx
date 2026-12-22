@@ -61,11 +61,12 @@ afterEach(() => {
 describe("comment file and assignment", () => {
   it("names the file of each thread, and of a reply about another file", async () => {
     install([
-      comment(1, { file: { name: "council-old.jpg", current: false } }),
-      comment(2, { parentId: id(1), file: { name: "council.jpg", current: true } }),
-      comment(3, { parentId: id(1), file: { name: "council-old.jpg", current: false } }),
+      comment(1, { file: { name: "council-old.jpg", current: false, key: "file-101" } }),
+      comment(2, { parentId: id(1), file: { name: "council.jpg", current: true, key: "file-102" } }),
+      comment(3, { parentId: id(1), file: { name: "council-old.jpg", current: false, key: "file-101" } }),
       comment(4),
-      comment(5, { parentId: id(1), file: { name: "council-second.jpg", current: false } }),
+      comment(5, { parentId: id(1), file: { name: "council-second.jpg", current: false, key: "file-103" } }),
+      comment(6, { parentId: id(1), file: { name: "council-old.jpg", current: false, key: "file-104" } }),
     ]);
     render(<Harness />);
     await screen.findByText("Comment 1");
@@ -74,6 +75,8 @@ describe("comment file and assignment", () => {
     expect(row(3)).not.toHaveTextContent(/earlier file/i);
     // Two replacements: this reply is about a different earlier file.
     expect(row(5)).toHaveTextContent("Earlier file: council-second.jpg");
+    // Two earlier files with one name.
+    expect(row(6)).toHaveTextContent("Another earlier file: council-old.jpg");
     expect(row(4)).toHaveTextContent("File version not recorded");
   });
 
@@ -163,6 +166,16 @@ describe("comment file and assignment", () => {
     expect(screen.getByLabelText("Show")).toHaveValue("all");
   });
 
+  it("finds a linked reply behind the filter, and focuses it", async () => {
+    install([], undefined, [
+      [comment(1, { resolvedAt: "2026-10-05T15:00:00.000Z" })], [comment(2, { parentId: id(1) })],
+    ]);
+    render(<Harness linked={id(2)} />);
+    await waitFor(() => expect(row(2)).toHaveFocus());
+    expect(row(1)).toContainElement(row(2));
+    expect(screen.queryByText("The comment in this link is no longer here.")).toBeNull();
+  });
+
   it("says when a linked comment is gone, and ignores a malformed link", async () => {
     install([comment(1)]);
     render(<Harness linked={id(9)} />);
@@ -176,10 +189,11 @@ describe("assigned comments list", () => {
     ref: itemKind === "video" ? { backend: "s3" as const, sourceId: "video-library", id: `item-${n}` }
       : { backend: "r2" as const, id: `item-${n}` },
     itemName: `Item ${n}`, itemKind,
-    comment: comment(n, { assignee: WALTER, assignedBy: JODY, file: { name: "old.jpg", current: false } }),
+    comment: comment(n, { assignee: WALTER, assignedBy: JODY, file: { name: "old.jpg", current: false, key: "file-101" } }),
   });
   const show = (loadAssigned: never) => render(
-    <MemoryRouter><AssignedCommentsLibrary getIdToken={getIdToken} loadAssigned={loadAssigned} /></MemoryRouter>,
+    <MemoryRouter><AssignedCommentsLibrary getIdToken={getIdToken} loadAssigned={loadAssigned}
+      loadAlerts={async () => ({ success: true, alerts: [], more: false })} /></MemoryRouter>,
   );
 
   it("links each row to its comment and loads more", async () => {

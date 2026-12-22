@@ -47,7 +47,7 @@ for (const width of [1280, 390]) test(`comment on a transcript passage at ${widt
   await expect(transcript.locator(".transcript-row:has(+ .transcript-comment)")).toHaveAccessibleName(/^Passage 2:/);
 });
 
-test("a saved correction refreshes the comments on passages", async ({ page }) => {
+for (const firstLoad of [false, true]) test(`a saved correction refreshes the comments on passages${firstLoad ? " that are still loading" : ""}`, async ({ page }) => {
   await openMediaRefinement(page, 1280);
   let revision = 2;
   let reads = 0;
@@ -58,20 +58,28 @@ test("a saved correction refreshes the comments on passages", async ({ page }) =
     revision = 3;
     return route.fulfill({ status: 409, json: { error: "Transcript changed. Reload the transcript before saving" } });
   });
-  await page.route("**/cmsListMediaComments", route => {
+  // The first list can answer late, with the transcript as it was when the request arrived.
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/cmsListMediaComments", async route => {
     reads += 1;
+    const current = revision === 2;
+    if (firstLoad && current) await held;
+    // The page can cancel the first list when it starts another.
     return route.fulfill({ json: { success: true, nextCursor: null, comments: [{
       id: "c".repeat(64), authorUid: "synthetic-editor", authorName: "Editor Alex", text: "Check this quote.", version: 1,
       createdAt: "2026-08-20T12:00:00Z", updatedAt: "2026-08-20T12:00:00Z", canEdit: false, parentId: null,
       time: { startMs: 0, endMs: 5000, startFrame: null, endFrame: null, rateNum: null, rateDen: null, currentVersion: true },
-      passage: { transcriptId: "d".repeat(64), index: 0, quote: "Words of version 2", current: revision === 2 },
-    }] } });
+      passage: { transcriptId: "d".repeat(64), index: 0, quote: "Words of version 2", current },
+    }] } }).catch(() => undefined);
   });
   await page.reload();
   const transcript = page.getByRole("region", { name: "Saved video transcript", exact: true });
   const thread = transcript.locator(".transcript-comment");
-  await expect(thread).toContainText("Check this quote.");
-  await expect(thread).not.toContainText("Transcript changed");
+  if (!firstLoad) {
+    await expect(thread).toContainText("Check this quote.");
+    await expect(thread).not.toContainText("Transcript changed");
+  }
   const before = reads;
   await transcript.getByRole("button", { name: "Edit transcript", exact: true }).click();
   await transcript.getByRole("textbox", { name: "Passage 1", exact: true }).fill("My correction");
@@ -79,6 +87,7 @@ test("a saved correction refreshes the comments on passages", async ({ page }) =
   // A colleague saved first, so this editor reloads the transcript to see the newer words.
   await transcript.getByRole("button", { name: "Discard edits and reload", exact: true }).click();
   await expect(transcript).toContainText("Words of version 3");
+  release();
   await expect(thread).toContainText("Transcript changed");
   expect(reads).toBeGreaterThan(before);
 });

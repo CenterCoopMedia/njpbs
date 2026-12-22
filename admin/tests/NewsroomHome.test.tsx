@@ -72,6 +72,33 @@ const statusManifest = (refreshAfter: string): AdminStatusManifest => ({
 });
 
 describe("NewsroomHome", () => {
+  it.each([
+    [{ count: 3, more: false }, "3"],
+    [{ count: 50, more: true }, "50+"],
+    [null, "unavailable"],
+  ])("counts media alerts for people with and without content access", async (result, shown) => {
+    for (const canBrowseRecords of [true, false]) {
+      const loadMediaAlerts = vi.fn(() => (result ? Promise.resolve(result) : Promise.reject(new Error("offline"))));
+      const { unmount } = render(
+        <MemoryRouter>
+          <NewsroomHome
+            canBrowsePages={false}
+            canBrowseRecords={canBrowseRecords}
+            canCreate={false}
+            canViewPublishActivity={false}
+            currentUserId="user-1"
+            loadAdminStatus={() => new Promise(() => undefined)}
+            loadMediaAlerts={loadMediaAlerts}
+            loadRecords={async () => selectionFor(records)}
+          />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByRole("link", { name: `Media alerts (${shown})` })).toHaveAttribute("href", "/media/comments");
+      expect(loadMediaAlerts).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
   it("splits build and milestone facts without loading the shared status twice", async () => {
     const loadAdminStatus = vi.fn().mockResolvedValue(
       statusManifest(new Date(Date.now() + 60_000).toISOString()),

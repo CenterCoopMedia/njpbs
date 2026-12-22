@@ -22,6 +22,7 @@ import {
   contentPagesPath,
   editPagePath,
   editRecordPath,
+  mediaCommentsPath,
   mediaLibraryPath,
   publishQueuePath,
 } from "../lib/routes";
@@ -51,6 +52,8 @@ interface NewsroomHomeProps {
   /** The person's own post drafts. Home shows the list only to people who can create posts. */
   loadDrafts?: () => Promise<LibrarySelection>;
   archiveDraft?: (draft: ContentRecordSummary & { version: number }) => Promise<BulkArchiveOutcome | undefined>;
+  /** How many media alerts the person has. Left out for people without the media library. */
+  loadMediaAlerts?: () => Promise<{ count: number; more: boolean }>;
   loadPublishActivity?: () => Promise<PublishActivitySummary>;
   loadAdminStatus?: () => Promise<AdminStatusManifest>;
   loadHomeSettings?: () => Promise<{
@@ -63,6 +66,8 @@ type HomeState =
   | { status: "loading" }
   | { status: "ready"; selection: LibrarySelection | null }
   | { status: "error"; message: string };
+
+type AlertCount = "loading" | "unavailable" | { count: number; more: boolean };
 
 type PublishState = { status: "disabled" | "loading" | "error" } | { status: "ready"; summary: PublishActivitySummary };
 
@@ -103,6 +108,7 @@ export function NewsroomHome({
   loadRecords,
   loadDrafts,
   archiveDraft,
+  loadMediaAlerts,
   loadPublishActivity,
   loadAdminStatus = fetchAdminStatus,
   loadHomeSettings = loadDefaultHomeSettings,
@@ -185,6 +191,22 @@ export function NewsroomHome({
     };
   }, [canViewPublishActivity, loadPublishActivity, publishAttempt]);
 
+  const [alertCount, setAlertCount] = useState<AlertCount>("loading");
+  useEffect(() => {
+    let cancelled = false;
+    setAlertCount("loading");
+    loadMediaAlerts?.()
+      .then((result) => {
+        if (!cancelled) setAlertCount(result);
+      })
+      .catch(() => {
+        if (!cancelled) setAlertCount("unavailable");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadMediaAlerts]);
+
   const selection = state.status === "ready" ? state.selection : null;
   const records = selection?.records ?? [];
   // A count still on its way shows motion, and a count that cannot be read shows a dash. The
@@ -210,6 +232,17 @@ export function NewsroomHome({
       : publishState.status === "loading"
         ? pendingCount
         : "—";
+  const shownAlerts = typeof alertCount === "string" ? alertCount : `${alertCount.count}${alertCount.more ? "+" : ""}`;
+  const mediaAlertsLink = loadMediaAlerts ? (
+    <li>
+      <Link aria-label={`Media alerts (${shownAlerts})`} to={mediaCommentsPath()}>
+        <span>Media alerts</span>
+        <strong aria-hidden="true">
+          {alertCount === "loading" ? pendingCount : alertCount === "unavailable" ? "—" : shownAlerts}
+        </strong>
+      </Link>
+    </li>
+  ) : null;
   const hasShortcuts = canCreate || canBrowsePages || canUseMediaLibrary || canViewActivity;
   const adminStatus = useAdminStatus(loadAdminStatus);
 
@@ -405,6 +438,7 @@ export function NewsroomHome({
                       <strong aria-hidden="true">{assignedCount}</strong>
                     </Link>
                   </li>
+                  {mediaAlertsLink}
                   <li>
                     <Link
                       aria-label={`My recent edits (${
@@ -492,10 +526,18 @@ export function NewsroomHome({
           </div>
         </>
       ) : (
-        <InlineMessage tone="info" title="Newsroom work is outside your current scope">
-          Stored records and pages do not carry an area yet, so this workspace requires a site-wide content grant. Ask
-          an administrator to update your access before testing stored editorial work.
-        </InlineMessage>
+        <>
+          {mediaAlertsLink ? (
+            <Panel className="newsroom-next-panel" tone="soft">
+              <h3>Your work</h3>
+              <ul className="newsroom-next-links">{mediaAlertsLink}</ul>
+            </Panel>
+          ) : null}
+          <InlineMessage tone="info" title="Newsroom work is outside your current scope">
+            Stored records and pages do not carry an area yet, so this workspace requires a site-wide content grant. Ask
+            an administrator to update your access before testing stored editorial work.
+          </InlineMessage>
+        </>
       )}
       <details className="newsroom-system-status">
         <summary>

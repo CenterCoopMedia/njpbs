@@ -1,8 +1,9 @@
 import { cmsListContent, cmsListPages } from "../lib/functions";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery } from "../lib/content-query";
-import { canBrowseContentPages, canUseContentStudio } from "../lib/access";
+import { canAccessMediaWorkspace, canBrowseContentPages, canUseContentStudio } from "../lib/access";
 import type { SearchNavigationContent } from "../components/CustomNavigationEditor";
 import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { MediaAlertPreference } from "../components/MediaAlertPreference";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { Icon } from "../components/ui/Icon";
 import { AsyncActionButton, InlineMessage, Panel } from "../components/ui/Primitives";
@@ -273,6 +274,10 @@ export function AccountSettingsRoute() {
           </div>
         </form>
       </Panel>
+
+      {getIdToken && canAccessMediaWorkspace(principal) ? (
+        <MediaAlertPreference getIdToken={getIdToken} profile={userDoc} />
+      ) : null}
 
       {navigationPreferencesEnabled && (
         <NavigationPreferences

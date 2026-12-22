@@ -141,6 +141,7 @@ lazyExport("listStaffAccessRequests", "./staff-access");
 lazyExport("decideStaffAccessRequest", "./staff-access");
 lazyExport("onStaffAccessEmailRetry", "./staff-access-email");
 lazyExport("onStaffAccessNotificationCreated", "./staff-access-notification");
+lazyExport("onMediaAlertCreated", "./media-alerts");
 lazyExport("cmsReportClientError", "./client-error-report");
 // The dev Admin sends its build revision; dev-bug-report.js selects the wrapper that checks it in development.
 lazyExport("cmsSubmitBugReport", "./dev-bug-report", "selectedCmsSubmitBugReport");
