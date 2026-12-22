@@ -27,6 +27,7 @@ import { ControlPresentationProvider } from "./context/ControlPresentationContex
 import { LiveProductionProvider } from "./context/LiveProductionContext";
 import { canAccessAdmin, canSubmitProblemReport } from "./lib/access";
 import { SESSION_ENDED_MESSAGE } from "./lib/session-ended";
+import { pruneKeptUploads, subscribeUploadsLeftBehind, uploadsLeftBehind } from "./lib/upload-file-store";
 import { readControlPresentation } from "./lib/control-presentation";
 import { useMediaQuery } from "./components/ui/floating";
 import { auth, emulatorMode } from "./lib/firebase";
@@ -157,6 +158,21 @@ function accountActionError(actionError: unknown, creatingAccount: boolean) {
   return { message, title, canSignIn, reportUrl };
 }
 
+/** A sign-out could not delete the files of uploads that did not finish, and other people can use this computer. */
+function UploadsLeftBehind() {
+  const leftBehind = useSyncExternalStore(subscribeUploadsLeftBehind, uploadsLeftBehind);
+  if (!leftBehind) return null;
+  return (
+    <InlineMessage tone="warning" title="Upload files are still on this computer">
+      <span>
+        Boardwalk could not delete the files that did not upload. It tries again each time this page loads. On a shared
+        computer, stay until this message is gone, or clear this site's data in the browser.
+      </span>
+      <Button onClick={() => void pruneKeptUploads(null)}>Try again</Button>
+    </InlineMessage>
+  );
+}
+
 function SignedOutView({
   createAccount,
   resetPassword,
@@ -231,6 +247,7 @@ function SignedOutView({
       </div>
 
       {sessionEnded && <InlineMessage tone="warning">{SESSION_ENDED_MESSAGE}</InlineMessage>}
+      <UploadsLeftBehind />
 
       {emulatorMode && (
         <InlineMessage tone="info">

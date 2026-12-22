@@ -6,6 +6,7 @@ import { ShellUploadTray } from "../components/media/ShellUploadTray";
 import { UploadDialogBody, UploadDialogFrame, useOpenCollection } from "../components/media/UploadDialog";
 import { canUploadMedia } from "../lib/access";
 import { CONNECTION_FAILED_MESSAGE, type MediaCategoryDefinition } from "../lib/functions";
+import { SAVED_BEFORE_STOP_MESSAGE } from "../lib/library-upload";
 import { authorizedMediaUploadCategory } from "../lib/media-upload";
 import {
   keepFailedUpload,
@@ -27,7 +28,7 @@ import { GALLERY_COLLECTION_ID, useGalleryMediaTransport } from "./gallery-media
 
 // The tray specimen seeds the real upload store with rows from a closed upload, as the shell sees
 // them after the dialog closes: one image sending, two uploaded (one of them not added to its
-// collection) and one failed with its file kept.
+// collection), one saved before staff stopped it, and one failed with its file kept.
 // The real shell tray and the real library grid read the store, so the grid shows its progress
 // card first. Everything is local; nothing is sent.
 const GALLERY_OPEN_COLLECTION = { id: GALLERY_COLLECTION_ID, name: "Statehouse reporting package" };
@@ -45,6 +46,15 @@ function seedUploadTray() {
       status: "succeeded",
       asset: { ...audio, id: "gallery-tide-report", name: "Tide report", kind: "audio", mimeType: "audio/wav" },
       kind: "audio",
+    },
+    {
+      id: "stopped",
+      name: "transit-riders.png",
+      status: "succeeded",
+      message: SAVED_BEFORE_STOP_MESSAGE,
+      asset: GALLERY_MEDIA[0],
+      kind: "image",
+      savedBeforeStop: { recycle: async () => undefined },
     },
     {
       id: "briefing",

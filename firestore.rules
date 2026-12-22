@@ -864,6 +864,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Each person reads and clears their own media alerts through the CMS API.
+    match /mediaAlerts/{document=**} {
+      allow read, write: if false;
+    }
+
     // The CMS API verifies asset access before reading or recording an approval.
     match /mediaApprovals/{document=**} {
       allow read, write: if false;
@@ -1106,6 +1111,11 @@ service cloud.firestore {
 
     // Opaque media continuation handles bind server-only query positions to one account.
     match /mediaDiscoveryCursors/{cursorId} {
+      allow read, write: if false;
+    }
+
+    // Whether each browser upload was saved or stopped. Only the upload function uses it.
+    match /mediaUploadRequests/{requestId} {
       allow read, write: if false;
     }
 

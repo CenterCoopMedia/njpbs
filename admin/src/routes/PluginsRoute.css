@@ -628,6 +628,29 @@
   background: var(--cms-surface);
 }
 
+.plugins-feed {
+  display: grid;
+  gap: var(--cms-space-3);
+}
+
+.plugins-feed-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.plugins-feed-table th,
+.plugins-feed-table td {
+  padding: var(--cms-space-2);
+  border-bottom: 1px solid var(--cms-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.plugins-feed-table tbody th {
+  font-weight: 400;
+}
+
 .plugins-dialog h3 {
   margin: 0 0 var(--cms-space-2);
   font-size: 1rem;

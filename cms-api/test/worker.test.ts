@@ -820,7 +820,8 @@ describe("CMS API edge", () => {
     const headers = { "content-type": "multipart/form-data; boundary=test", "if-match": '"asset-1:2"' };
     const response = await worker.fetch(request("cmsReplaceMediaBinary", { body: "--test--", headers }), fakeEnv());
     expect(response.status).toBe(200);
-    expect(ENDPOINTS.cmsReplaceMediaBinary).toEqual(ENDPOINTS.cmsUploadMedia);
+    const { maxBytes, rateClass } = ENDPOINTS.cmsUploadMedia;
+    expect(ENDPOINTS.cmsReplaceMediaBinary).toEqual({ contentType: "multipart", maxBytes, rateClass });
     expect(fetchOrigin.mock.calls[0][0]).toBe(
       "https://us-central1-njpbs-site.cloudfunctions.net/cmsReplaceMediaBinary",
     );
@@ -840,6 +841,22 @@ describe("CMS API edge", () => {
         )
       ).status,
     ).toBe(413);
+    expect(fetchOrigin).not.toHaveBeenCalled();
+  });
+
+  it("forwards an upload and the JSON request that stops one, and nothing else", async () => {
+    const fetchOrigin = vi.fn<typeof fetch>(async () => new Response('{"success":true}'));
+    const worker = handler(fetchOrigin);
+    const send = async (endpoint: string, type: string, body: string) =>
+      (await worker.fetch(request(endpoint, { body, headers: { "content-type": type } }), fakeEnv())).status;
+    const stop = '{"action":"stop","uploadId":"upload-1"}';
+    expect(await send("cmsUploadMedia", "application/json", stop)).toBe(200);
+    expect(await new Response(fetchOrigin.mock.calls[0][1]?.body).text()).toBe(stop);
+    expect(await send("cmsUploadMedia", "multipart/form-data; boundary=test", "--test--")).toBe(200);
+    fetchOrigin.mockClear();
+    expect(await send("cmsUploadMedia", "text/plain", stop)).toBe(415);
+    expect(await send("cmsUploadMedia", "multipart/form-data", stop)).toBe(415);
+    expect(await send("cmsReplaceMediaBinary", "application/json", stop)).toBe(415);
     expect(fetchOrigin).not.toHaveBeenCalled();
   });
 

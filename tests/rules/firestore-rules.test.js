@@ -1626,6 +1626,8 @@ describe("media discovery server boundary", () => {
       ));
       await assertFails(updateDoc(cursor, { binding: "forged" }));
       await assertFails(deleteDoc(cursor));
+      await assertFails(getDoc(doc(database, "mediaUploadRequests/account:upload")));
+      await assertFails(setDoc(doc(database, "mediaUploadRequests/account:upload"), { state: "stopped" }));
       await assertFails(getDoc(readiness));
       await assertFails(setDoc(readiness, { schema: 1, state: "ready" }));
       await assertFails(updateDoc(readiness, { revision: 2 }));
@@ -2637,6 +2639,10 @@ describe("staff account request records", () => {
         setDoc(doc(database, "staffAccessEmailOutbox/forged"), {
           state: "sent",
         }),
+      );
+      await assertFails(getDocs(collection(database, "mediaAlerts/regular/alerts")));
+      await assertFails(
+        setDoc(doc(database, "mediaAlerts/regular/alerts/forged"), { kind: "mention" }),
       );
       await assertFails(
         getDoc(

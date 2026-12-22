@@ -44,6 +44,8 @@ export interface UploadTrayRow {
   clearLabel?: string;
   clearText?: string;
   onViewAsset?: () => void;
+  onRecycle?: () => void;
+  recycleDisabled?: boolean;
 }
 
 export interface UploadTrayProps {
@@ -116,7 +118,14 @@ function UploadTrayRowView({
               : STATUS_LABELS[row.status])}
         </p>
       </div>
-      {row.onStop || row.onPause || row.onResume || row.onRetry || row.onCancel || row.onClear || row.onViewAsset ? (
+      {row.onStop ||
+      row.onPause ||
+      row.onResume ||
+      row.onRetry ||
+      row.onCancel ||
+      row.onClear ||
+      row.onViewAsset ||
+      row.onRecycle ? (
         <div className="media-upload-tray-actions">
           {row.onStop ? (
             <Button aria-label={`Stop ${row.name}`} disabled={row.stopDisabled} onClick={() => run(row.onStop!)}>
@@ -164,6 +173,16 @@ function UploadTrayRowView({
           {row.onViewAsset ? (
             <Button aria-label={`Open ${row.name}`} variant="ghost" onClick={() => run(row.onViewAsset!)}>
               Open
+            </Button>
+          ) : null}
+          {row.onRecycle ? (
+            <Button
+              aria-label={`Move ${row.name} to the recycle bin`}
+              disabled={row.recycleDisabled}
+              variant="ghost"
+              onClick={() => run(row.onRecycle!)}
+            >
+              Move to the recycle bin
             </Button>
           ) : null}
         </div>

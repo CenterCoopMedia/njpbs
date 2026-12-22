@@ -344,6 +344,30 @@ describe("media collection service", () => {
     }, currentActor);
   }
 
+  it("alerts a colleague once, and only when they get a new grant", async () => {
+    const alertsOf = async (uid) => (await db.collection(`mediaAlerts/${uid}/alerts`).get()).docs.map((doc) => doc.data());
+    let collection = await create("private");
+    const share = async (permission, requestId) => {
+      const result = await setSharing(collection, "staff-2", permission, actor(), requestId);
+      expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
+      return result.body.collection;
+    };
+    const requestId = randomUUID();
+    const shared = await share("view", requestId);
+    // The same request again, then a changed level.
+    await share("view", requestId);
+    collection = shared;
+    collection = await share("organize");
+    expect(await alertsOf("staff-2")).toEqual([expect.objectContaining({
+      kind: "collection_shared", collectionId: collection.id, actorUid: "staff-1" })]);
+    collection = await share(null);
+    expect(await alertsOf("staff-2")).toHaveLength(1);
+    // A grant after a removal is new again.
+    await share("view");
+    expect(await alertsOf("staff-2")).toHaveLength(2);
+    expect(await alertsOf("staff-1")).toEqual([]);
+  });
+
   const writeCases = ["private", "all_staff"].flatMap((scope) =>
     ["inactive", "missing", "tier-revoked", "invalid-tier"].flatMap((account) =>
       ["create", "update", "add", "remove"].map((operation) => ({

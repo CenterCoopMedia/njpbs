@@ -151,8 +151,13 @@ describe("files kept in the browser until they upload", () => {
     await tab.keepUploadFile(photo(), kept);
     tab.releaseKeptUploads();
     storage.failWith(new Error("Storage is unavailable."));
+    const heard = vi.fn();
+    tab.subscribeUploadsLeftBehind(heard);
     await tab.pruneKeptUploads(null);
     expect(filesStored()).toBe(1);
+    // The sign-in page says so, and stops saying so once a new try succeeds.
+    expect(tab.uploadsLeftBehind()).toBe(true);
+    expect(heard).toHaveBeenCalledOnce();
 
     const failing = await openTab("ana");
     storage.failWith(null);
@@ -162,6 +167,23 @@ describe("files kept in the browser until they upload", () => {
     const file = photo();
     await after.keepUploadFile(file, kept);
     expect(after.uploadFileKept(file)).toBe(true);
+  });
+
+  it("stops the warning when a new try deletes the files, and gives none where no file was kept", async () => {
+    const tab = await openTab("ana");
+    storage.failWith(new Error("Storage is unavailable."));
+    await tab.pruneKeptUploads(null);
+    expect(tab.uploadsLeftBehind()).toBe(false);
+    storage.failWith(null);
+    await tab.pruneKeptUploads("ana");
+    await tab.keepUploadFile(photo(), kept);
+    storage.failWith(new Error("Storage is unavailable."));
+    await tab.pruneKeptUploads(null);
+    expect(tab.uploadsLeftBehind()).toBe(true);
+    storage.failWith(null);
+    await tab.pruneKeptUploads(null);
+    expect(tab.uploadsLeftBehind()).toBe(false);
+    expect(filesStored()).toBe(0);
   });
 
   it("reports a file as not kept when browser storage is full or blocked", async () => {
