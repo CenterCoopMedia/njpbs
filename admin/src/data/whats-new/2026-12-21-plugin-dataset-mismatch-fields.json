@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "See every field that stops a plugin connection",
+  "body": "When a dataset does not match the data a plugin sends, Boardwalk now lists all the fields to check at once, with the names that the dataset form uses. You can correct the dataset or choose a different one.",
+  "prs": []
+}

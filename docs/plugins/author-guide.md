@@ -57,7 +57,7 @@ The `boardwalk-data` branch holds only the published feed files. Your data workf
 The manifest is `boardwalk-plugin.json` at the repository root.
 
 - `manifestVersion` (integer, required): `1`.
-- `id` (string, required): lowercase letters, digits and hyphens, 3 to 40 characters. Permanent. Boardwalk binds it to your repository at install.
+- `id` (string, required): lowercase letters, digits and hyphens, 3 to 40 characters. Permanent. Boardwalk binds it to your repository at install. If an installed plugin already has the id, the install review says **Already installed**; choose a different id.
 - `name` (string, required): up to 60 characters. Shown to staff.
 - `description` (string, required): up to 1000 characters. Shown on the plugin's detail view.
 - `summary` (string, optional): one line of up to 120 characters for the plugin's card in the library.
@@ -260,7 +260,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - `changeKind` must be `new_release`. A `correction` does not publish by itself; Boardwalk holds it for staff.
 - No extra fields at any level.
 
-Extra rules when the dataset is the Data Hub electricity price:
+Extra rules for the Data Hub electricity price. Boardwalk applies them when `source.seriesId` is `EIA-EPM-5.6.A-NJ-RES`, `unit` is `cents_kwh` and the geography is the state of New Jersey. For other data, skip this list:
 
 - `source.seriesId` is `EIA-EPM-5.6.A-NJ-RES`, and `source.url` is exactly the address in the example.
 - `period` is one full calendar month.
@@ -394,6 +394,10 @@ const price = datasets["electricity-price"]; // { data, approvedOn, revision }
 
 ## 9. Build and publish
 
+The steps name three jobs: the author (GitHub), the admin (installs and updates plugins) and the publisher (approves datasets and feeds). One person can do all three when their Boardwalk account has admin rights.
+
+Your first release installs without a build. The build and the code review start with your second release, in "A version" below.
+
 ### Publish your first GitHub release
 
 You need write access to the plugin's public repository. Merge the plugin
@@ -405,8 +409,11 @@ files into its default branch and run the plugin checks before you release.
    such as `v0.1.0` for the starter's version `0.1.0`. Select **Create new tag**.
    The tag marks the exact copy of the plugin you release.
 3. In **Target**, choose the default branch, usually `main`. Enter a release
-   title and a short description of what the plugin supplies. Leave **This is
-   a pre-release** clear when the release is ready for staff.
+   title and a short description of what the plugin supplies. Add a line that
+   says who wrote the code, such as `Code written by: Claude`, `Code written by:
+   OpenAI` or `Code written by: a person`. The admin selects this answer at
+   install. Leave **This is a pre-release** clear when the release is ready for
+   staff.
 4. Select **Publish release**. Copy the published release's address from the
    browser. For the starter example it ends in `/releases/tag/v0.1.0`. Give
    that link to the Boardwalk admin who installs the plugin.
@@ -417,7 +424,7 @@ files into its default branch and run the plugin checks before you release.
 
 1. [Publish a GitHub release](#publish-your-first-github-release) and copy its link.
 2. In Boardwalk, open **Plugins**, select **Install a plugin**, paste the link, and select **Review install**. You can also paste `owner/name` or a tag link. If you paste the repository link, Boardwalk selects the newest published release. If there is no release, Boardwalk says that it uses the newest copy on the default branch.
-3. Review the selected release, the plugin's permissions and its datasets. Choose who can see its staff screens and select **Install**.
+3. Review the selected release, the plugin's permissions and its datasets. Choose who can see its staff screens. In **Who wrote its code**, select the answer from the release notes. Then select **Install**.
 4. Boardwalk opens the installed plugin. Select **Turn on** and confirm. For a data plugin, connect its datasets and ask a publisher to approve the first feed. To show the data on a public page, publish a figure that uses that Boardwalk dataset.
 
 In Boardwalk, open **Plugins**, choose **Install a plugin**, paste the GitHub link and select **Review install**. Boardwalk needs a public repository it can read without signing in to GitHub. The review lists the path and a repair for each problem it finds. Repair the files in GitHub, then check the updated link. If Boardwalk checked a published release, publish a new release for the repairs and send its link to the admin.
@@ -439,7 +446,7 @@ Your repository must meet this build contract:
 
 To publish:
 
-1. Raise `version` in the manifest and merge into the default branch. Include the installed version in the new release's Git history.
+1. Raise `version` in the manifest and merge into the default branch. Add your commits after the commit of the installed release, and do not rewrite that history.
 2. Publish a GitHub release with a tag such as `v<version>`.
 3. An admin opens the installed plugin in Boardwalk, chooses **Review update**, and selects **Start trusted build**. Boardwalk sends the exact commit shown in the review. The admin selects **Check build status** to see the build and code review result. If Boardwalk needs help starting the build, ask the NJ PBS release owner.
 4. The host builds the version and checks its files.
@@ -451,10 +458,15 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
 ### Send your first feed from the starter
 
 1. Ask a Boardwalk publisher to create and approve the dataset the plugin
-   will update, or identify an approved dataset for it. Ask the admin to
-   install and turn on the plugin in the same Boardwalk environment.
+   will update, or identify an approved dataset for it. Its approved release
+   must pass your plugin's schema, so send the publisher your sample feed to
+   copy from. For the starter, that includes the **Source series** and both
+   **Reviewed comparisons**, which the dataset form does not require. Ask the
+   admin to install and turn on the plugin in the same Boardwalk environment.
 2. In Boardwalk, open the plugin. Under **Data connections**, choose that
    approved Boardwalk dataset for the plugin dataset and select **Connect**.
+   If the dataset does not match, Boardwalk lists the fields to check. Correct
+   the dataset, approve it, and connect again.
 3. On GitHub, open your plugin repository. Go to **Settings**, then
    **Secrets and variables**, **Actions**, and **Variables**. Add a
    repository variable named `NUDGE_URL` with the address for the environment
@@ -467,7 +479,8 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
    The workflow checks the feed and creates `boardwalk-data` on its first run.
 5. In the GitHub run, check that **Send the nudge** returned HTTP 202. In
    Boardwalk, open the same plugin and check that the correct dataset has a
-   waiting feed. Select **Check for updates** to refresh the connection.
+   waiting feed. Select **Check for updates**, under **Software**, to refresh
+   the page.
    Select **Approve**, then **Approve and publish**. Confirm that **Last
    published** and the dataset's approved release show the new feed.
 
@@ -501,7 +514,7 @@ cat nudge-reply.json
 test "$CODE" = 202
 ```
 
-- `NUDGE_URL` is `https://cms-api.njpbs.org/cmsPluginNudge` in production and `https://dev-cms-api.njpbs.org/cmsPluginNudge` in development, and `NUDGE_AUDIENCE` is `boardwalk-plugin-nudge`. Neither is secret. Set them as repository variables.
+- `NUDGE_URL` is `https://cms-api.njpbs.org/cmsPluginNudge` in production and `https://dev-cms-api.njpbs.org/cmsPluginNudge` in development, and `NUDGE_AUDIENCE` is `boardwalk-plugin-nudge`. Neither is secret. The starter's workflow already contains `NUDGE_AUDIENCE`, so there you set only `NUDGE_URL` as a repository variable. In your own workflow, set both.
 - The body has exactly these fields: `plugin` (manifest `id`), `dataset` (dataset `key`), `commit` (40-character SHA of the `boardwalk-data` commit that holds the feed).
 - Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
 - Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }`, `{ "reason": "plugin-off" }` or `{ "reason": "not-connected" }` (staff have not connected the dataset yet); `429` (more than 12 nudges in an hour for that dataset).
@@ -538,7 +551,7 @@ Six checks run on each new version. Boardwalk runs checks 1 to 4 and 6 on the ar
 2. **Manifest.** The manifest is valid for its `hostApi` version, `id` matches the installed plugin, and every dataset is `public`.
 3. **Access difference.** The version asks for no more access than the active version (section 12).
 4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No HTML or CSS file loads a script, style, font, image or frame from another host. No inline scripts, inline event handlers, `javascript:` addresses, `eval` or `new Function`. Boardwalk does not scan JavaScript for imports; the frame's content policy refuses a script, worker or connection from another host, so such code fails in the frame. Each embed token matches a path in the sample feed. No text that looks like a credential.
-5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the tag message or the release notes which model wrote the code, so the right reviewer is picked. The review reads your source at the tagged commit and every built file in the archive, dependency code included, not your pull request history. Keep the build output readable: a large minified bundle is hard to review and can hold the version back. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
+5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the release notes who wrote the code (section 9), so the admin can select it at install and the right reviewer is picked. The review reads your source at the tagged commit and every built file in the archive, dependency code included, not your pull request history. Keep the build output readable: a large minified bundle is hard to review and can hold the version back. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
 6. **Data check.** Each dataset has a sample at `samples/<dataset key>.json`. A sample is a complete feed: Boardwalk checks the feed fields, checks `data` against the dataset's schema, and checks a `dataset-release` sample's `data` against Boardwalk's dataset rules.
 
 ## 12. What makes a version wait for an admin

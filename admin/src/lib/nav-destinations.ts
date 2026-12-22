@@ -282,6 +282,7 @@ export function eligibleNavDestinations(principal: Principal): NavDestinationDef
     "media",
     "editorial-queue",
     "activity",
+    "plugins",
     "admin-settings",
     "live-production",
   ]);

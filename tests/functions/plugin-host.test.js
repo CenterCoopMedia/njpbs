@@ -200,7 +200,7 @@ describe("plugin host data path", () => {
       datasetId: mismatched, releaseId: approvedReleaseId, revision: 1, digest: approvedDigest, release: approvedRelease,
     });
     const incompatible = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: mismatched, baseVersion: 0 });
-    expect(incompatible).toMatchObject({ status: 409, body: { error: "The Boardwalk dataset field value does not match the plugin schema. Choose a different dataset." } });
+    expect(incompatible).toMatchObject({ status: 409, body: { error: "This dataset does not match the data this plugin sends. Fields to check: Value. Correct the dataset, or choose a different one." } });
     expect(await connection()).toBeUndefined();
 
     const connected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
@@ -703,7 +703,14 @@ describe("connecting a dataset checks it against the template schema", () => {
     // The dev mistake: an electricity source pointed at the minimum wage dataset.
     const wage = await approvedDataset(templateRelease({ label: "New Jersey minimum hourly wage", ...inUnit("usd_hour") }));
     expect(await connect(wage, 0)).toMatchObject({ status: 409,
-      body: { error: "The Boardwalk dataset field unit does not match the plugin schema. Choose a different dataset." } });
+      body: { error: "This dataset does not match the data this plugin sends. Fields to check: Unit, Reviewed comparisons. Correct the dataset, or choose a different one." } });
+
+    // A first release typed by hand, with the parts that the form does not require left out.
+    const source = { ...templateFeed.data.source };
+    delete source.seriesId;
+    const typed = await approvedDataset(templateRelease({ comparators: [], source }));
+    expect(await connect(typed, 0)).toMatchObject({ status: 409,
+      body: { error: "This dataset does not match the data this plugin sends. Fields to check: Reviewed comparisons, Source series. Correct the dataset, or choose a different one." } });
 
     // A staff correction keeps its release, so the latest approved revision says "correction".
     const corrected = await approvedDataset(templateRelease({ changeKind: "correction", changeNote: "Fixed the September rate." }));

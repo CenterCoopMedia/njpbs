@@ -843,8 +843,8 @@ function UpdateDialog({
               ) : (
                 <InlineMessage tone="warning" title="Not ready to install">
                   {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none} This
-                  is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks before the
-                  update can be installed.
+                  is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks and code review
+                  before the update can be installed.
                 </InlineMessage>
               )}
               <PreviewFacts preview={review.preview} />
