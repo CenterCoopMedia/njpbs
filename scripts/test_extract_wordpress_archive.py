@@ -83,7 +83,7 @@ class WordPressArchiveTest(unittest.TestCase):
             ])
             self.assertEqual(guest, {
                 "kind": "guestAuthor", "postId": "68", "login": "guest-anchor", "displayName": "Guest Anchor",
-                "linkedLogin": None, "revision": guest["revision"],
+                "linkedLogin": None, "meta": {"cap-title": "Anchor"}, "revision": guest["revision"],
             })
             self.assertEqual(guest["revision"]["modifiedAt"], "2021-03-04T05:06:07Z")
             for omitted in ("reporter@example.org", "anchor@example.org", "Unrelated comment", "example-only",
