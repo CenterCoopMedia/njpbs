@@ -2018,7 +2018,7 @@ export function useVideoProductionTools({
     disabledReason: disabled ? "Wait for the current media action to finish." : undefined,
     onSelect: () => {
       onWorkspacePaneChange?.("clip");
-      const details = editorExportsHost.current?.querySelector("details");
+      const details = editorExportsHost.current?.querySelector<HTMLDetailsElement>("details[data-editor-exports]");
       if (!details) return;
       details.open = true;
       requestAnimationFrame(() => details.querySelector("summary")?.focus());

@@ -101,6 +101,15 @@
 .video-production-sections summary {
   padding-block: var(--cms-space-3);
 }
+.video-production-sections summary .video-broadcast-copy-source {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+  font-weight: 400;
+  margin-inline: var(--cms-space-3) auto;
+}
+.video-broadcast-copy > .button {
+  margin-block-start: var(--cms-space-3);
+}
 .video-production-sections p,
 .video-production-sections label {
   overflow-wrap: anywhere;
