@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { mentionMatches } from "../../lib/media-comment-threads";
 import { useFloatingPosition } from "../ui/floating";
 import { TextInput } from "../ui/Primitives";
-import "../ui/TokenInput.css";
+import "./StaffPicker.css";
 
 export interface StaffChoice {
   /** The text in the field. */
@@ -121,14 +121,14 @@ export function StaffPicker({
       />
       <div
         ref={popup}
-        className="ui-token-popup"
+        className="staff-picker-popup"
         data-positioned={position ? "true" : "false"}
         hidden={!expanded}
         // Pressing the list or its scrollbar keeps focus in the field.
         onMouseDown={(event) => event.preventDefault()}
         style={position ? { left: position.left, top: position.top, width } : undefined}
       >
-        <ul className="ui-token-options" id={listId} role="listbox" aria-label="Staff members">
+        <ul id={listId} role="listbox" aria-label="Staff members">
           {expanded
             ? matches.map((person, index) => (
                 <li
@@ -137,7 +137,6 @@ export function StaffPicker({
                   ref={index === active ? activeOption : undefined}
                   role="option"
                   aria-selected={index === active}
-                  className="ui-token-option"
                   onClick={() => pick(person)}
                 >
                   {person.name}
@@ -145,7 +144,7 @@ export function StaffPicker({
               ))
             : null}
         </ul>
-        {matches.length === 0 ? <p className="ui-token-note">No staff member has this name.</p> : null}
+        {matches.length === 0 ? <p>No staff member has this name.</p> : null}
       </div>
       <span className="sr-only" role="status">
         {expanded && choice.text && !choice.uid

@@ -1,0 +1,56 @@
+/* The list sits on the fixed layer beside the field, so the scrolling dialog cannot clip it. */
+.staff-picker-popup {
+  position: fixed;
+  z-index: var(--cms-z-popover);
+  max-width: calc(100vw - (2 * var(--cms-space-2)));
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface);
+  box-shadow: var(--cms-shadow-menu);
+}
+
+.staff-picker-popup[data-positioned="false"] {
+  visibility: hidden;
+}
+
+.staff-picker-popup[hidden] {
+  display: none;
+}
+
+/* The admin's reduced-motion rule gives every property a short transition, which would hide a
+   list that is hidden until placed for a frame longer. */
+@media (prefers-reduced-motion: reduce) {
+  .staff-picker-popup {
+    transition-property: none;
+  }
+}
+
+.staff-picker-popup > ul {
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--cms-space-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.staff-picker-popup li {
+  display: flex;
+  align-items: center;
+  min-height: var(--cms-control-height);
+  padding: var(--cms-space-2) var(--cms-space-3);
+  border-radius: var(--cms-radius-control);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.staff-picker-popup li:hover,
+.staff-picker-popup li[aria-selected="true"] {
+  background: var(--cms-action-quiet-hover);
+}
+
+.staff-picker-popup > p {
+  margin: 0;
+  padding: var(--cms-space-3);
+  color: var(--cms-ink-muted);
+}

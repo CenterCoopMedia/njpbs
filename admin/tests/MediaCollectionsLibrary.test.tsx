@@ -66,6 +66,7 @@ vi.mock("../src/routes/SourceMediaLibrary", async () => {
   const { useEffect } = await vi.importActual<typeof import("react")>("react");
   const { LeaveGuardDialog } = await vi.importActual<typeof import("../src/routes/LeaveGuardDialog")>("../src/routes/LeaveGuardDialog");
   return {
+    VideoPoster: () => null,
     VideoViewerBody: ({ onDirtyChange, canReplace }: { onDirtyChange: (dirty: boolean) => void; canReplace?: boolean }) => {
       useEffect(() => { onDirtyChange(true); return () => onDirtyChange(false); }, [onDirtyChange]);
       return <section>Video body<output aria-label="Replacement capability">{String(canReplace === true)}</output></section>;
@@ -1006,7 +1007,7 @@ describe("uploads that finish while the collection is open", () => {
     act(() => noteCollectionAddition(collectionId));
     expect(await screen.findByText("Debate")).toBeVisible();
     expect(screen.getByText("Shore")).toBeVisible();
-    expect(screen.getByText("2", { selector: ".media-collection-items-heading span" })).toBeVisible();
+    expect(screen.getByText("2 loaded")).toBeVisible();
   });
 
   it("does not bring back an item that staff removed while the new items were read", async () => {
@@ -1174,7 +1175,7 @@ describe("uploads that finish while the collection is open", () => {
     });
 
     it("moves the collection once and keeps unsaved details", async () => {
-      mocks.listItems.mockResolvedValue(nestedDetail());
+      mocks.listItems.mockResolvedValue({ ...nestedDetail(), nextCursor: "page-2", hasMore: true });
       serveLevels({
         null: [folder("1", "Elections"), folder("4", "Archive")],
         [id("4")]: [folder("5", "2026", id("4")), { ...detail().collection, parentId: id("4") }],
@@ -1205,10 +1206,10 @@ describe("uploads that finish while the collection is open", () => {
       mocks.listItems.mockResolvedValueOnce({ ...nestedDetail(),
         collection: { ...detail(2).collection, parentId: id("4"), membershipVersion: 8, itemCount: 2 } });
       act(() => noteCollectionAddition(collectionId));
-      expect(await screen.findByText("2", { selector: ".media-collection-items-heading span" })).toBeVisible();
+      expect(await screen.findByText("1 of 2 items")).toBeVisible();
       await act(async () => finishPath({ ...nestedDetail(),
         path: [{ id: id("6"), name: "Past years" }, { id: id("4"), name: "Archive" }] }));
-      expect(screen.getByText("2", { selector: ".media-collection-items-heading span" })).toBeVisible();
+      expect(screen.getByText("1 of 2 items")).toBeVisible();
       expect(mocks.mutate).toHaveBeenCalledTimes(1);
       expect(mocks.mutate.mock.calls[0][1]).toMatchObject({ action: "move", collectionId, baseVersion: 1, parentId: id("4") });
       const path = screen.getByRole("navigation", { name: "Collection path" });
