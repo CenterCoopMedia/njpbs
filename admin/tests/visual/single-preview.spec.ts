@@ -62,7 +62,9 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole("button", { name: "Schedule publish", exact: true })).toBeVisible();
     await publishing!.click();
     await page.locator("body").ariaSnapshot();
-    const actions = await page.getByRole("button", { name: "Event actions", exact: true }).elementHandle();
+    // On a phone the event actions are in the More menu, as for posts.
+    const menu = width <= 720 ? "More" : "Event actions";
+    const actions = await page.getByRole("button", { name: menu, exact: true }).elementHandle();
     await actions!.click();
     await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.__CMS_PREVIEW_FIXTURE__?.saves)).toBe(0);

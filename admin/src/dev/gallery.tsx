@@ -616,6 +616,32 @@ const LOCKED_EDITOR_CLIENT: EditorLockClient = {
   clearRequest: async () => {},
 };
 
+// A lease that an earlier visit left behind. The new claim takes one short round trip.
+function staleEditorLockClient(): EditorLockClient {
+  const listeners = new Set<Parameters<EditorLockClient["subscribe"]>[1]>();
+  return {
+    ...LOCKED_EDITOR_CLIENT,
+    subscribe: (surfaceKey, onLock) => {
+      const past = Date.now() - 3_600_000;
+      listeners.add(onLock);
+      onLock({
+        surfaceKey,
+        ownerId: "fixture-editor",
+        ownerName: "Jordan Editor",
+        sessionId: "gallery-earlier-session",
+        acquiredAtMs: past,
+        heartbeatAtMs: past,
+        observedAtMs: globalThis.performance.now(),
+      });
+      return () => listeners.delete(onLock);
+    },
+    claim: async (surfaceKey, actor, sessionId) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return LOCKED_EDITOR_CLIENT.claim(surfaceKey, actor, sessionId, {});
+    },
+  };
+}
+
 const HOME_RECORDS: NewsroomRecord[] = [
   {
     id: "post-transit",
@@ -2178,6 +2204,7 @@ function ShellSpecimen({
   savePageMetadata = saveMetadataOk,
   navigation,
   navigationShares,
+  editorLockClient,
   loadRecord,
   loadMedia,
   mediaCategories,
@@ -2211,6 +2238,7 @@ function ShellSpecimen({
   // it, so the gallery can show a rail somebody has actually arranged.
   navigation?: unknown;
   navigationShares?: readonly NavigationShare[];
+  editorLockClient?: EditorLockClient;
   loadRecord?: ComponentProps<typeof EditorWorkspace>["loadRecord"];
   loadMedia?: ComponentProps<typeof EditorWorkspace>["loadMedia"];
   mediaCategories?: ComponentProps<typeof EditorWorkspace>["mediaCategories"];
@@ -2286,6 +2314,8 @@ function ShellSpecimen({
                   listRecords={listRecords}
                   loadLibrarySelection={loadLibrarySelection}
                   pageDirectoryApi={pageDirectoryApi}
+                  editorLockActor={editorLockClient ? { id: "sa", name: "Sue Super" } : undefined}
+                  editorLockClient={editorLockClient}
                   loadRecord={loadRecord}
                   loadMedia={loadMedia}
                   mediaCategories={mediaCategories}
@@ -2676,6 +2706,29 @@ const FIRST_LOAD_NOTE =
 const renderFirstLoad = (page: FirstLoadPage) => (
   <FirstLoadSpecimen page={page} delayed={galleryDelayed} jobs={QUEUE_ITEMS} />
 );
+const FIRST_LOAD_RECORDS = {
+  program: { type: "program", title: "Garden State Stories", status: "published", published: { sourceVersion: 4 } },
+  event: { type: "event", title: "Community screening", status: "draft", startsAt: "2026-09-12T23:00:00.000Z" },
+  sponsor: { type: "sponsor", name: "New Jersey Community Foundation", status: "published" },
+} satisfies Record<string, Record<string, unknown>>;
+const renderEditorFirstLoad = (record: keyof typeof FIRST_LOAD_RECORDS) => {
+  const id = `sample-${record}`;
+  return (
+    <ShellSpecimen
+      initialEntry={`/content/${record}/${id}/edit`}
+      editorLockClient={staleEditorLockClient()}
+      loadRecord={galleryDelayed(async () => ({
+        status: "ready" as const,
+        record: { id, version: 4, ...FIRST_LOAD_RECORDS[record] },
+      }))}
+      saveRecord={saveSponsor}
+      publishContent={publishGalleryPost}
+      transitionContent={transitionGalleryPost}
+      scheduleContent={scheduleGalleryPost}
+      surface={{ kind: "record", record, id }}
+    />
+  );
+};
 
 const GALLERY_RECORD_PAGE: RecordListPage = {
   records: LIBRARY_RECORDS.map(({ id, status, title, updatedAt }) => ({ id, status, title, updatedAt })),
@@ -3616,6 +3669,24 @@ export const SHOTS: Shot[] = [
     title: "First load — Boardwalk usage",
     note: FIRST_LOAD_NOTE,
     render: () => renderFirstLoad("usage"),
+  },
+  {
+    id: "first-load-program-editor",
+    title: "First load — Program editor",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderEditorFirstLoad("program"),
+  },
+  {
+    id: "first-load-event-editor",
+    title: "First load — Event editor",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderEditorFirstLoad("event"),
+  },
+  {
+    id: "first-load-sponsor-editor",
+    title: "First load — Sponsor editor",
+    note: FIRST_LOAD_NOTE,
+    render: () => renderEditorFirstLoad("sponsor"),
   },
   {
     id: "loading-newsroom-home",

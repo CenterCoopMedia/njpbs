@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EditorActionsProvider, EditorActionSlot } from "../src/components/EditorActions";
 import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
@@ -49,6 +49,19 @@ describe("Editor actions", () => {
     expect(screen.getByRole("button", { name: "Move to recycle bin" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(actions).toHaveFocus();
+  });
+
+  it("puts the actions of an event in the More menu on a phone, as for posts", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 720px)", addEventListener() {}, removeEventListener() {} }));
+    try {
+      render(<Editor label="Event" />);
+      const actions = screen.getByRole("group", { name: "Event actions" });
+      expect(await within(actions).findByRole("button", { name: "Duplicate post" })).toBeVisible();
+      expect(within(actions).getByRole("button", { name: "Delete" })).toBeVisible();
+      expect(screen.queryByText("Event actions", { selector: "summary" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers a writer no publication actions", async () => {

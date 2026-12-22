@@ -19,6 +19,7 @@ import { instantToStationLocal } from "../../../packages/content-core/src/statio
 import { formatPublicationTime, resolvePublicationSchedule } from "../lib/publication-schedule";
 import { contentStatusTone, displayContentStatus } from "../lib/content-status";
 import { AsyncActionButton, Button, InlineMessage, Panel, Select, StatusBadge, TextInput } from "./ui/Primitives";
+import { CARD_PUBLICATION_NOTE } from "./EditorSkeleton";
 import {
   WorkspaceActions,
   WorkspaceFeedback,
@@ -59,6 +60,8 @@ interface LifecycleActionsPanelProps {
   canArchive: boolean;
   canUnpublish: boolean;
   canRestore: boolean;
+  /** The reason lasts one round trip, so it is for screen readers only and does not move the editor. */
+  briefDisabledReason?: boolean;
   disabledReason?: string;
   headless?: boolean;
   onTransition?: (
@@ -275,6 +278,7 @@ export function LifecycleActionsPanel({
   canArchive,
   canUnpublish,
   canRestore,
+  briefDisabledReason = false,
   disabledReason,
   headless = false,
   onTransition,
@@ -585,7 +589,8 @@ export function LifecycleActionsPanel({
   // keeps it only for screen readers: disabled menu items take no focus, so this copy stays
   // reachable when every publishing action is unavailable.
   const reasonsInMenu = groupedActions && actions.every((action) => GROUPED_MENU_ACTIONS.includes(action));
-  const reasonClass = reasonsInMenu ? "lifecycle-actions-disabled sr-only" : "lifecycle-actions-disabled";
+  const reasonClass =
+    reasonsInMenu || briefDisabledReason ? "lifecycle-actions-disabled sr-only" : "lifecycle-actions-disabled";
   const unavailableActionGroups = actions.reduce<Array<{ reason: string; labels: string[] }>>((groups, action) => {
     const reason = permissionReason(action) ?? connectionReason(action);
     if (!reason) return groups;
@@ -793,7 +798,7 @@ export function LifecycleActionsPanel({
             : "Card update confirmed"
           : cardReceipt
             ? "Card update pending"
-            : "Public cards"
+            : CARD_PUBLICATION_NOTE.title
       }
     >
       {cardReceipt?.warning ??
@@ -801,7 +806,7 @@ export function LifecycleActionsPanel({
           ? "The public card update is confirmed."
           : cardReceipt
             ? "The saved card update is waiting for public confirmation."
-            : "Approve publishes this card. Unpublish or Archive removes it. Draft edits stay private.")}
+            : CARD_PUBLICATION_NOTE.text)}
       {cardReceipt?.warning && permissionFor(cardReceipt.action) ? (
         <Button
           disabled={submitting || Boolean(sharedReason)}

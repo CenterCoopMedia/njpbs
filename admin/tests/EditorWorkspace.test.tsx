@@ -4916,6 +4916,32 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(locks.client.release).not.toHaveBeenCalled();
   });
 
+  it("claims an expired session quietly and explains it only when the claim is slow", async () => {
+    const past = Date.now() - 3_600_000;
+    const locks = fakeEditorLockClient({
+      surfaceKey: "cmsPages:home",
+      ownerId: "fixture-editor",
+      ownerName: "Jordan Editor",
+      sessionId: "earlier-session",
+      acquiredAtMs: past,
+      heartbeatAtMs: past,
+      observedAtMs: globalThis.performance.now(),
+    });
+    locks.client.claim = vi.fn(() => new Promise<EditorLockClaim>(() => {}));
+    render(
+      <EditorWorkspace
+        principal={admin}
+        editorLockActor={lockActor}
+        editorLockClient={locks.client}
+        loadPage={storedPage}
+        surface={{ kind: "page", pageId: "home", section: "home" }}
+      />,
+    );
+    expect(await screen.findByLabelText("Reserving this editor")).toBeInTheDocument();
+    expect(screen.queryByText("The previous editing session expired")).toBeNull();
+    expect(await screen.findByText("The previous editing session expired", {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
   it("does not let a stale claim release a newer lease after returning", async () => {
     const locks = fakeEditorLockClient();
     const pendingClaims: Array<(publish?: boolean) => void> = [];
