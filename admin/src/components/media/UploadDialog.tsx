@@ -11,7 +11,6 @@ import { useAuth } from "../../context/AuthContext";
 import { useShell } from "../../routes/ShellContext";
 import { LeaveGuardDialog } from "../../routes/LeaveGuardDialog";
 import { canUploadMedia } from "../../lib/access";
-import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import {
   cmsUpdateMediaMetadata,
   HttpError,
