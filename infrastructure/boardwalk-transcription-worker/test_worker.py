@@ -316,6 +316,9 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
             for current in (lease, recovered):
                 with self.assertRaises(worker.JobTimedOut):
                     current.check()
+            # A used-up budget cannot start another wait.
+            with self.assertRaises(worker.JobTimedOut), lease.paused_budget():
+                self.fail('The wait started without time left')
         lease.broker.call.assert_not_called()
 
     def test_child_out_of_gpu_memory_starts_again_and_other_errors_fail(self):

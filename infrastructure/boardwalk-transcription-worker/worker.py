@@ -274,6 +274,7 @@ class Lease:
         self.deadline = resume_attempt(job)[1] if deadline is None else deadline
         # The attempt keeps its paused time, so a recovered lease has the same budget.
         self.attempt_state = {} if attempt_state is None else attempt_state
+        self.budget_lock = threading.Lock()
         self.lost = threading.Event()
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.heartbeat, daemon=True)
@@ -282,12 +283,16 @@ class Lease:
     def paused_budget(self):
         """Stop the attempt's clock for the heartbeat thread and the main thread together."""
         started = time.monotonic()
-        self.attempt_state['paused'] = True
+        with self.budget_lock:
+            if self.out_of_time():
+                raise JobTimedOut("local_processing_failed")
+            self.attempt_state['paused'] = True
         try:
             yield
         finally:
-            self.attempt_state['waited'] = self.attempt_state.get('waited', 0) + time.monotonic() - started
-            self.attempt_state['paused'] = False
+            with self.budget_lock:
+                self.attempt_state['waited'] = self.attempt_state.get('waited', 0) + time.monotonic() - started
+                self.attempt_state['paused'] = False
 
     def out_of_time(self):
         return (not self.attempt_state.get('paused')
@@ -296,8 +301,9 @@ class Lease:
     def check(self):
         if STOP.is_set() or self.lost.is_set():
             raise LeaseLost()
-        if self.out_of_time():
-            raise JobTimedOut("local_processing_failed")
+        with self.budget_lock:
+            if self.out_of_time():
+                raise JobTimedOut("local_processing_failed")
 
     def checkpoint(self, stage):
         self.check()
