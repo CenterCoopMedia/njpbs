@@ -46,4 +46,12 @@ aws stepfunctions list-executions --state-machine-arn "$workflow" --status-filte
 
 Then read the image of the new `OriginalCopyTask` instead of the Lambda function. It must end in `new_digest`.
 
-**Check one clip (step 6).** Get approval for the test video first. Request one short clip of it with the format `original_copy`. Boardwalk has no control for this format, so send it to `cmsRequestVideoClip` as a signed-in staff account. The workflow run must end as `SUCCEEDED`, and its "Copy original range" result must show the new image digest and exit code 0. The clip expires after 7 days.
+**Check one clip (step 6).** Get approval for the test video first. Request one short clip of it with the format `original_copy`. Boardwalk has no control for this format, so send it to `cmsRequestVideoClip` as a signed-in staff account. The workflow run must end as `SUCCEEDED`. The workflow result does not keep the container details, so read them from the history of that run (`execution` is its ARN):
+
+```bash
+aws stepfunctions get-execution-history --execution-arn "$execution" --output json |
+  jq -r '.events[] | select(.type == "TaskSucceeded") | .taskSucceededEventDetails.output' |
+  jq -c 'select(.TaskDefinitionArn?) | .Containers[] | [.ImageDigest, .ExitCode]'
+```
+
+It must print `new_digest` and exit code 0. The clip expires after 7 days.
