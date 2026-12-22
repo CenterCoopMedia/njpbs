@@ -1,26 +1,9 @@
 import { expect, shownText, test } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { answerPlugins, COMMIT, OLDER_COMMIT, RELEASES, REPOSITORY, UPDATE_COMMIT, wait } from "./plugin-fixtures";
+import { answerPlugins, COMMIT, measureShift, OLDER_COMMIT, RECORD_SHIFTS, RELEASES, REPOSITORY, takeShift, UPDATE_COMMIT, wait } from "./plugin-fixtures";
 
 // The plugin library (docs/cms/plugins.md, build-order item 5) in the real shell: cards with an
 // icon or a monogram tile, and a detail view with branding, version and data connections.
-
-// Every layout shift counts, those right after a click included: the target is none at all.
-const RECORD_SHIFTS = `window.__cls = 0; new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) {
-    window.__cls += entry.value;
-  }
-}).observe({ type: "layout-shift", buffered: true });`;
-const takeShift = async (page: Page) => page.evaluate(() => {
-  const value = (window as unknown as { __cls: number }).__cls;
-  (window as unknown as { __cls: number }).__cls = 0;
-  return Math.round(value * 1000) / 1000;
-});
-
-async function measureShift(page: Page) {
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-  return takeShift(page);
-}
 
 for (const [width, height] of [[1440, 1000], [390, 844]]) {
   test(`the plugin library and a plugin's detail view at ${width}x${height}`, async ({ page }, testInfo) => {

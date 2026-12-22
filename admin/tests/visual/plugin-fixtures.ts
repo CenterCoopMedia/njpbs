@@ -154,3 +154,20 @@ export async function answerPlugins(page: Page, delay = 0) {
     datasets: state.emptyDatasets ? [] : [{ id: "nj-electricity", title: "New Jersey electricity" }, { id: "nj-outages", title: "New Jersey outages" }] } }); });
   return state;
 }
+
+// Every layout shift counts, those right after a click included: the target is none at all.
+export const RECORD_SHIFTS = `window.__cls = 0; new PerformanceObserver((list) => {
+  for (const entry of list.getEntries()) {
+    window.__cls += entry.value;
+  }
+}).observe({ type: "layout-shift", buffered: true });`;
+export const takeShift = async (page: Page) => page.evaluate(() => {
+  const value = (window as unknown as { __cls: number }).__cls;
+  (window as unknown as { __cls: number }).__cls = 0;
+  return Math.round(value * 1000) / 1000;
+});
+
+export async function measureShift(page: Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  return takeShift(page);
+}

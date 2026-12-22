@@ -223,6 +223,7 @@ import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } fr
 import { QueueList, type QueueItem } from "../components/QueueList";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
 import { PluginsSurface } from "../routes/PluginsRoute";
+import DatasetLibraryDialog from "../components/DatasetLibraryDialog";
 import { PluginScreenSurface } from "../routes/PluginScreenRoute";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { NewsroomHome, type NewsroomRecord } from "../components/NewsroomHome";
@@ -2297,6 +2298,18 @@ function ShellSpecimen({
               handle: {
                 title: "Plugins",
                 description: "Install plugins, connect their data and approve the first feed of each connection.",
+              } satisfies RouteHandle,
+            },
+            {
+              path: "content/library",
+              element: (
+                <AuthContext.Provider value={GALLERY_AUTH}>
+                  <DatasetLibraryDialog principal={publisher} />
+                </AuthContext.Provider>
+              ),
+              handle: {
+                title: "Datasets",
+                description: "Check, approve and share the numbers behind figures and charts.",
               } satisfies RouteHandle,
             },
             {
