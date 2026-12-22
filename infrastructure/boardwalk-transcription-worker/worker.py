@@ -213,6 +213,13 @@ def configured_broker_origin(value):
     return value
 
 
+def configured_input_host(value):
+    # Without this host, every job that reads a video or its audio from storage would be refused.
+    if not re.fullmatch(r'[a-z0-9][a-z0-9.-]*\.[a-z]+', value):
+        raise ValueError('worker_input_host_unconfigured')
+    return value
+
+
 class Broker:
     def __init__(self, token):
         self.origin = configured_broker_origin(BROKER)
@@ -693,11 +700,22 @@ def align_in_process(path, job, lease, model_path):
         receive.close()
 
 
+def log_job(outcome, job, started, detail=''):
+    """One line for each finished job. It never holds a URL, a file name, transcript text or an exception message."""
+    job_id = str(job.get('id'))
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', job_id):
+        job_id = 'unknown'
+    kind = 'alignment' if job.get('kind') == 'alignment' else 'transcription'
+    print(f'Worker job {outcome}: {job_id} {kind}{detail} after {time.monotonic() - started:.0f} s', flush=True)
+
+
 def run_job(broker, job, args, deadline=None, attempt_state=None):
+    started = time.monotonic()
     if attempt_state is None:
         attempt_state = {}
     with Lease(broker, job, deadline=deadline) as lease:
         completing = False
+        checked = False
         try:
             alignment_job = job.get('kind') == 'alignment'
             if alignment_job:
@@ -707,6 +725,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             if attempt_state.get("failure"):
                 lease.check()
                 raise ValueError(attempt_state["failure"])
+            checked = True
             with tempfile.TemporaryDirectory(prefix='job-', dir=args.work_dir) as directory:
                 source = Path(directory) / ('input.m4a' if job['input'].get('mimeType') == 'audio/x-m4a' else 'input.mp4')
                 lease.checkpoint('downloading')
@@ -718,8 +737,9 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
                 completion = ({**lease.identity, 'result': result} if alignment_job else
                               {**lease.identity, 'engineRevision': ENGINE, 'segments': result})
                 broker.call('Complete', completion)
+            log_job('completed', job, started)
         except LeaseLost:
-            print('Worker lease ended', flush=True)
+            log_job('lease ended', job, started)
         except Exception as error:
             code = str(error) if isinstance(error, ValueError) else ''
             failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed')
@@ -727,12 +747,16 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
                         ('local_processing_failed', 'local_model_unavailable', 'local_input_failed'))
             if code not in failures:
                 code = failures[0]
+            # Log first: the Fail call can raise too.
+            stage = lease.stage if checked else 'checking'
+            # An unanswered Complete call can still have saved the transcript.
+            outcome = 'completion unconfirmed' if completing and not isinstance(error, CompletionRejected) else 'failed'
+            log_job(outcome, job, started, f' {code} at {stage} ({type(error).__name__})')
             if (not completing or isinstance(error, CompletionRejected)) and not lease.lost.is_set() and not STOP.is_set():
                 # Persist rejection before Fail: its response can be lost while
                 # Claim still returns this token. Never repeat inference then.
                 attempt_state["failure"] = code
                 broker.call('Fail', {**lease.identity, 'errorCode': code})
-            print('Worker job failed', flush=True)
 
 
 def try_lock(handle):
@@ -880,6 +904,7 @@ def main():
             raise ValueError('alignment_model_unavailable')
     if args.stop_on_stdin_close and not args.token_stdin:
         raise ValueError("stdin_relay_required")
+    configured_input_host(INPUT_HOST)
     args.work_dir.mkdir(parents=True, exist_ok=True)
     worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
     threading.Thread(target=watch_takeover, args=(args.work_dir, request_id), daemon=True).start()

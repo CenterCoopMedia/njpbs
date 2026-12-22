@@ -1,4 +1,6 @@
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import json
 import multiprocessing
 from pathlib import Path
@@ -446,6 +448,56 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
                 self.assertIn('Complete', calls)
                 self.assertNotIn('Fail', calls)
                 self.assertNotIn('failure', state)
+
+
+class JobLogTests(unittest.TestCase):
+    def outcome(self, broker=None, job=None, result=(), **transcribe):
+        args = Mock(work_dir=None, asr_model=None, diarization_model=None)
+        output = io.StringIO()
+        with patch.object(worker, 'download'), redirect_stdout(output), \
+             patch.object(worker, 'transcribe_in_process', return_value=list(result), **transcribe):
+            worker.run_job(broker or Mock(), job or fixture(), args)
+        lines = output.getvalue().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        return lines[0]
+
+    def test_names_each_outcome_once(self):
+        self.assertEqual(self.outcome(), 'Worker job completed: job transcription after 0 s')
+        revoked = Mock()
+        revoked.call.side_effect = worker.LeaseLost()
+        self.assertEqual(self.outcome(revoked), 'Worker job lease ended: job transcription after 0 s')
+        self.assertEqual(self.outcome(side_effect=ValueError('local_model_unavailable')),
+                         'Worker job failed: job transcription local_model_unavailable at downloading (ValueError) after 0 s')
+
+    def test_names_a_refused_input_and_an_unconfirmed_completion(self):
+        with patch.object(worker, 'INPUT_HOST', ''):
+            job = fixture()
+            job['input']['url'] = 'https://input.example.org/outputs/job/preview.mp4?versionId=v1'
+            self.assertEqual(self.outcome(job=job),
+                             'Worker job failed: job transcription local_input_failed at checking (ValueError) after 0 s')
+        broker = Mock()
+        broker.call.side_effect = lambda action, body: (_ for _ in ()).throw(RuntimeError()) if action == 'Complete' else {}
+        self.assertIn('Worker job completion unconfirmed: job', self.outcome(broker))
+        self.assertNotIn('Fail', [call.args[0] for call in broker.call.call_args_list])
+
+    def test_withholds_messages_and_malformed_ids(self):
+        secret = 'https://input.example.org/secret?X-Amz-Signature=' + 'a' * 64
+        line = self.outcome(job={**fixture(), 'id': secret}, side_effect=OSError(secret))
+        self.assertEqual(line, 'Worker job failed: unknown transcription local_processing_failed at downloading (OSError) after 0 s')
+
+    def test_refuses_to_start_without_an_input_host(self):
+        for value in ('', ' ', 'input', 'https://input.example.org', 'input.example.org '):
+            with self.subTest(host=value), self.assertRaisesRegex(ValueError, '^worker_input_host_unconfigured$'):
+                worker.configured_input_host(value)
+        self.assertEqual(worker.configured_input_host('input.example.org'), 'input.example.org')
+        with tempfile.TemporaryDirectory() as directory, patch.object(worker, 'INPUT_HOST', ''), \
+             patch.object(worker, 'lock_worker') as lock, patch.object(worker, 'read_token') as token, \
+             patch.object(worker.sys, 'argv', ['worker.py', '--token-stdin', '--work-dir', directory,
+                                               '--asr-model', directory, '--diarization-model', directory]):
+            with self.assertRaisesRegex(ValueError, '^worker_input_host_unconfigured$'):
+                worker.main()
+            lock.assert_not_called()
+            token.assert_not_called()
 
 
 class BrokerConfigurationTests(unittest.TestCase):
