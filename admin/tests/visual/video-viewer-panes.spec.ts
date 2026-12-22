@@ -587,11 +587,14 @@ test("a phone link to a video time opens the visible player at that moment", asy
 });
 
 for (const [width, height] of [[1280, 800], [1024, 768]]) {
-  test(`${width}px Clip opens its panel below the pinned player, not under it`, async ({ page }) => {
+  test(`${width}px Create a clip opens below the pinned player, not under it`, async ({ page }) => {
     await openMediaRefinement(page, width);
     await page.setViewportSize({ width, height });
     await settle(page);
-    await page.getByRole("region", { name: "Clip or transcribe", exact: true }).getByRole("button", { name: "Clip", exact: true }).click();
+    // Side by side, the panel under the player is the one place that offers a clip.
+    await expect(page.getByRole("region", { name: "Clip or transcribe", exact: true })).toHaveCount(0);
+    await page.getByText("Create a clip", { exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "In time", exact: true })).toBeVisible();
     await settle(page);
     const geometry = await page.evaluate(() => {
       const preview = document.querySelector<HTMLElement>(".video-viewer-preview")!;
@@ -629,6 +632,43 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
     await expect(page.locator("[data-parked]")).toBeFocused();
     const fieldBox = (await page.locator("[data-parked]").boundingBox())!;
     expect(fieldBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height - 1);
+  });
+}
+
+for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
+  test(`${width}px gives the player the shape of its video, one row per toolbar and one help control`, async ({ page }) => {
+    await openMediaRefinement(page, width, "icons");
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    const video = page.locator(".video-viewer-preview video");
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBeGreaterThan(0);
+    // A box with another shape than the video shows dark bars beside it.
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) =>
+      Math.abs(element.clientWidth / element.clientHeight - element.videoWidth / element.videoHeight))).toBeLessThan(0.02);
+    const rows = await page.evaluate(() => Object.fromEntries([".transcript-command-bar", ".video-viewer-layout-controls"].map(bar => [bar,
+      new Set([...document.querySelectorAll(`${bar} :is(button, .ui-segmented-face)`)].map(control => {
+        const box = control.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      })).size])));
+    expect(rows).toEqual({ ".transcript-command-bar": 1, ".video-viewer-layout-controls": width < 800 ? 0 : 1 });
+    if (width >= 1280) {
+      const divider = await page.locator(".video-viewer-resize").evaluate(element => {
+        const reading = document.querySelector(".video-viewer-reading")!.getBoundingClientRect();
+        const context = document.querySelector(".video-viewer-context")!.getBoundingClientRect();
+        return { gap: reading.left - context.right, width: element.getBoundingClientRect().width };
+      });
+      expect(divider).toEqual({ gap: 12, width: 12 });
+    }
+    // The keys and the preview state are behind the one help control beside the seek bar.
+    await expect(page.getByText(/With the player or comment markers focused/).locator("visible=true")).toHaveClass("sr-only");
+    await page.getByRole("button", { name: "About the player and its keys", exact: true }).click();
+    await expect(page.locator(".tooltip-surface")).toContainText("I and O set a range");
+    // Phone: the speaker is on the same line as the time.
+    if (width === 390) {
+      const row = page.locator(".transcript-row").first();
+      const middle = async (selector: string) => { const box = (await row.locator(selector).boundingBox())!; return box.y + box.height / 2; };
+      expect(Math.abs(await middle(".transcript-timestamp") - await middle(".transcript-speaker"))).toBeLessThan(1);
+    }
   });
 }
 
@@ -769,8 +809,8 @@ test("the default split fits a narrow desktop window, and the wide column follow
     workspace: workspace.getBoundingClientRect().right,
     reading: workspace.querySelector(".video-viewer-reading")!.getBoundingClientRect().right }));
   expect(fit.reading).toBeLessThanOrEqual(fit.workspace + 1);
-  // 49% at 1280 leaves Watch & details wider than the transcript once the separator is counted.
-  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.context-width", "49"));
+  // 49.75% at 1280 leaves Watch & details wider than the transcript once the separator is counted.
+  await page.addInitScript(() => localStorage.setItem("cms.video-viewer.context-width", "49.75"));
   await openMediaRefinement(page, 1280);
   await settle(page);
   const panes = await page.locator(".video-viewer-workspace").evaluate(workspace => ({
@@ -822,7 +862,7 @@ test("phone sheets follow the player, the dock, nested Escape and a narrowing wi
   const clip = page.getByRole("dialog", { name: "Clip, broadcast copy and exports", exact: true });
 
   // Focus in the clip tools at desktop width stays shown in the Clip sheet when the window narrows.
-  await dock.getByRole("button", { name: "Clip", exact: true }).click();
+  await page.getByText("Create a clip", { exact: true }).click();
   const inTime = page.getByRole("textbox", { name: "In time", exact: true });
   await inTime.focus();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -912,8 +952,9 @@ test("phone Details sheet reveals a focused field from under its sticky tabs", a
   const field = details.getByRole("textbox", { name: "Title", exact: true });
   await expect(tabs).toBeVisible();
   // Scroll the sheet body so the field sits under the sticky tabs, then focus it as Shift+Tab would.
-  const [fieldBox, tabsBox] = await Promise.all([field.boundingBox(), tabs.boundingBox()]);
-  await details.locator(".ui-sheet-body").evaluate((body, delta) => { body.scrollTop += delta; }, fieldBox!.y - tabsBox!.y - 4);
+  const body = details.locator(".ui-sheet-body");
+  const [fieldBox, bodyBox] = await Promise.all([field.boundingBox(), body.boundingBox()]);
+  await body.evaluate((element, delta) => { element.scrollTop += delta; }, fieldBox!.y - bodyBox!.y - 4);
   const covered = async () => {
     const [f, t] = await Promise.all([field.boundingBox(), tabs.boundingBox()]);
     return f!.y < t!.y + t!.height - 0.5;

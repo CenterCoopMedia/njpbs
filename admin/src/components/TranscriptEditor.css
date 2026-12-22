@@ -30,7 +30,7 @@
   min-block-size: 2.75rem;
 }
 /* State text must not move a phone reading control between pointerdown and click. */
-.transcript-workspace .transcript-follow {
+.transcript-workspace .transcript-follow.action-control-text {
   inline-size: 12em;
   max-inline-size: 100%;
   flex: none;
@@ -397,7 +397,8 @@
     row-gap: 0.3125rem;
     align-items: center;
   }
-  .transcript-workspace .transcript-timestamp {
+  .transcript-workspace .transcript-row .transcript-timestamp {
+    align-self: center;
     grid-column: 1;
     grid-row: 1;
   }
@@ -443,19 +444,10 @@
   min-width: 0;
 }
 .transcript-workspace[data-pane] .transcript-command-bar {
-  justify-content: start;
   gap: var(--cms-space-2);
   padding: var(--cms-space-2) var(--cms-space-3);
+  border-block-end: 0;
   background: var(--cms-surface-chrome);
-}
-.transcript-workspace[data-pane] .transcript-command-bar > label {
-  flex: 1;
-  min-width: 8rem;
-  font-size: 0;
-  margin: 0;
-}
-.transcript-workspace[data-pane] .transcript-command-bar input {
-  font-size: var(--cms-font-sm);
 }
 .transcript-workspace[data-pane] .transcript-command-actions {
   flex: 0 1 auto;
@@ -467,19 +459,19 @@
   min-block-size: var(--control-target-size, 36px);
 }
 .transcript-workspace[data-pane] .transcript-find-controls {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
   margin: 0;
-  padding: calc(var(--cms-space-1) / 2) var(--cms-space-3);
-  background: var(--cms-surface-soft);
+  padding: 0 var(--cms-space-3) var(--cms-space-2);
+  border-block-end: var(--cms-border-width) solid var(--cms-line);
+  background: var(--cms-surface-chrome);
 }
-.transcript-workspace[data-pane] .transcript-find-controls > label:first-child {
+/* The field and the list show what they are for, so their labels are for screen readers only. */
+.transcript-workspace[data-pane] .transcript-find-controls > label {
   grid-column: auto;
   font-size: 0;
 }
-.transcript-workspace[data-pane] .transcript-find-controls select {
-  min-height: 29px;
-  padding-block: 4px;
+.transcript-workspace[data-pane] .transcript-find-controls :is(input, select) {
   font-size: var(--cms-font-sm);
 }
 .transcript-workspace[data-pane] .transcript-find-controls:empty {
@@ -550,14 +542,6 @@
   z-index: 2;
   border-top: var(--cms-border-width) solid var(--cms-line);
   background: var(--cms-surface-chrome);
-}
-@media (max-width: 780px) {
-  .transcript-workspace[data-pane] .transcript-command-bar h3 {
-    display: none;
-  }
-  .transcript-workspace[data-pane] .transcript-command-bar > label {
-    min-width: 6rem;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) {

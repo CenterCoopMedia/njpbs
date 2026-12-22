@@ -248,6 +248,9 @@ describe("broadcast frame rate workflow", () => {
   });
   it("prepares a full-source copy with a price before any paid request", async () => {
     render(<EditorVideoExports {...props} sourceRate={sourceRate} sourceDurationSeconds={120} validRange={false} />);
+    const copy = screen.getByRole("button", { name: "Prepare 29.97 fps copy", hidden: true }).closest("details")!;
+    expect(copy).not.toHaveAttribute("open");
+    expect(copy.querySelector("summary")).toHaveTextContent("Not the broadcast standard");
     await click("Prepare 29.97 fps copy");
     expect(screen.getByRole("combobox", { name: "Export range" })).toHaveValue("source");
     expect(screen.getByRole("combobox", { name: "Video format" })).toHaveValue("broadcast_mp4");
