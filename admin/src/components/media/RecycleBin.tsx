@@ -799,7 +799,7 @@ export function RecycleBin({
                           </td>
                           <td className="recycle-bin-wide">
                             {row.kind === "video"
-                              ? "Not recorded"
+                              ? (row.asset.deletedByName ?? "Not recorded")
                               : row.asset.tombstonedByName?.trim() || "A staff member"}
                           </td>
                           <td className="recycle-bin-deleted">

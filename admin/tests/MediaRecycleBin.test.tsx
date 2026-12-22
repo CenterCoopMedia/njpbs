@@ -64,7 +64,7 @@ function asset(id: string, deletedDaysAgo: number, overrides: Partial<BinnedMedi
   };
 }
 function video(id: string, deletedDaysAgo: number): BinnedVideo {
-  return { id, name: id, version: 3, deletedAt: new Date(now - deletedDaysAgo * day).toISOString() };
+  return { id, name: id, version: 3, deletedAt: new Date(now - deletedDaysAgo * day).toISOString(), deletedByName: "Pat Editor" };
 }
 function page(records: BinnedMediaAsset[], current = 1, pageCount = 1) {
   return { success: true, records, total: records.length, page: current, pageCount };
@@ -148,16 +148,18 @@ describe("recycle bin", () => {
     bins({
       images: [asset("old-image", 9), asset("new-image", 1, { tombstonedByName: null })],
       audio: [asset("voice", 3, { kind: "audio" })],
-      videos: [{ records: [video("clip", 2)], nextCursor: null }],
+      videos: [{ records: [video("clip", 2), { ...video("old-clip", 12), deletedByName: null }], nextCursor: null }],
     });
     open();
-    expect(await rowNames()).toEqual(["new-image", "clip", "voice", "old-image"]);
+    expect(await rowNames()).toEqual(["new-image", "clip", "voice", "old-image", "old-clip"]);
     const newest = screen.getByRole("row", { name: "new-image" });
     expect(within(newest).getByText("A staff member")).toBeInTheDocument();
     expect(within(newest).getByText("29 days")).toBeInTheDocument();
     expect(within(newest).getByText("Image · News")).toBeInTheDocument();
     expect(within(screen.getByRole("row", { name: "clip" })).getByText("Kept until restored")).toBeInTheDocument();
-    expect(screen.getByText("4 items · newest first")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: "clip" })).getByText("Pat Editor")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: "old-clip" })).getByText("Not recorded")).toBeInTheDocument();
+    expect(screen.getByText("5 items · newest first")).toBeInTheDocument();
     expect(mocks.list).toHaveBeenCalledWith("token", { page: 1, pageSize: 100 }, expect.any(AbortSignal));
     expect(mocks.listVideos).toHaveBeenCalledWith("token", "video-library", undefined, expect.any(AbortSignal));
   });

@@ -1,10 +1,8 @@
 "use strict";
 
-// Resolve only recorded human uploader IDs. Import operators are not uploaders.
-async function enrichSourceMediaUploaders(firestore, records, canViewUsers) {
-  const uids = [...new Set(records.flatMap((record) => (record.uploadedBy ? [record.uploadedBy.uid] : [])))].filter(
-    (uid) => typeof uid === "string" && uid && !uid.includes("/"),
-  );
+/** The display names of these accounts, by account ID. An account without a readable name is left out. */
+async function staffNames(firestore, accountIds) {
+  const uids = [...new Set(accountIds)].filter((uid) => typeof uid === "string" && uid && !uid.includes("/"));
   const names = new Map();
   if (uids.length) {
     try {
@@ -14,9 +12,18 @@ async function enrichSourceMediaUploaders(firestore, records, canViewUsers) {
         if (typeof name === "string" && name.trim()) names.set(snapshot.id, name.trim().slice(0, 200));
       }
     } catch {
-      // Optional names must not fail an upload or metadata write that already committed.
+      // Optional names must not fail a list, or an upload or metadata write that already committed.
     }
   }
+  return names;
+}
+
+// Resolve only recorded human uploader IDs. Import operators are not uploaders.
+async function enrichSourceMediaUploaders(firestore, records, canViewUsers) {
+  const names = await staffNames(
+    firestore,
+    records.flatMap((record) => (record.uploadedBy ? [record.uploadedBy.uid] : [])),
+  );
   return records.map((record) => ({
     ...record,
     uploadedBy: record.uploadedBy
@@ -34,4 +41,4 @@ async function presentSourceMediaAsset(firestore, asset, canViewUsers) {
   return presented;
 }
 
-module.exports = { enrichSourceMediaUploaders, presentSourceMediaAsset };
+module.exports = { enrichSourceMediaUploaders, presentSourceMediaAsset, staffNames };

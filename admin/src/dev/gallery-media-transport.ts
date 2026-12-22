@@ -468,8 +468,15 @@ function galleryBinnedVideos() {
       name: "Shore erosion b-roll, Sea Bright",
       version: 4,
       deletedAt: galleryBinDate(0, 1),
+      deletedByName: "Sample producer",
     },
-    { id: "binned-council", name: "Trenton council meeting, full", version: 2, deletedAt: galleryBinDate(13, 5) },
+    {
+      id: "binned-council",
+      name: "Trenton council meeting, full",
+      version: 2,
+      deletedAt: galleryBinDate(13, 5),
+      deletedByName: null,
+    },
   ];
 }
 
