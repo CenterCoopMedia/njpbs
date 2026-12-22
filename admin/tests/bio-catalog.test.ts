@@ -19,7 +19,7 @@ describe("public bio selection boundary", () => {
       { url: "https://example.org/proof", checkedAt: "2026-10-03", supports: ["role"] },
     ] }] }).profiles[0].sources).toHaveLength(1);
     for (const profiles of [[{ ...entry, reviewStatus: "draft" }], [{ ...entry, sourceUrl: "javascript:alert(1)" }],
-      [{ ...entry, name: "" }], [{ ...entry, asOf: "2026-02-30" }], [entry, entry], [{ ...entry, financeNotes: "Private" }]]) {
+      [{ ...entry, name: "" }], [{ ...entry, asOf: "2026-02-30" }], [{ ...entry, asOf: undefined }], [entry, entry], [{ ...entry, financeNotes: "Private" }]]) {
       expect(() => parseBioCatalog({ schemaVersion: 1, profiles })).toThrow();
     }
   });

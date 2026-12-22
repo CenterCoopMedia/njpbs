@@ -87,22 +87,22 @@ function authorCards(story, lookup) {
     const author = taxonomy === "author" ? lookup.author(slug.replace(/^cap-/, "")) : null;
     const { allow_guest_author_bio: setting, _thumbnail_id: photoId, ...meta } = author?.meta ?? {};
     const biography = plainHtml(wordpressTypography(meta["cap-description"] ?? ""));
-    const checked = author?.revision.modifiedAt ?? story.postDate;
-    if (!biography || !checked || !(setting === "1" || (setting !== "0" && inCategory(story, "opinion")))) continue;
+    if (!biography || !(setting === "1" || (setting !== "0" && inCategory(story, "opinion")))) continue;
     const assetId = photoId && lookup.imageAsset(lookup.attachment(photoId)?.attachmentUrl);
     const name = plainHtml(author.displayName);
+    const summary = wholeSentences(biography, 600);
     cards.set(author.login, {
       profileId: author.login.replace(/[^\w-]/g, "-").slice(0, 120),
       kind: "person",
       name,
       role: (plainHtml(meta["cap-title"]) || "Author").slice(0, 180),
-      summary: wholeSentences(biography, 600),
+      summary,
       sourceUrl: new URL(`/author/${encodeURIComponent(author.login)}/`, story.permalink).href.replace(
         /^http:/,
         "https:",
       ),
-      sourceLabel: "NJ Spotlight News",
-      asOf: checked.slice(0, 10),
+      // The author page has the whole text of a biography that is longer than a card allows.
+      sourceLabel: summary === biography ? "NJ Spotlight News" : "Read more at NJ Spotlight News",
       ...(assetId ? { image: { assetId, alt: name } } : {}),
     });
   }

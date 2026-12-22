@@ -60,6 +60,8 @@ describe("public bio snapshots", () => {
       { ...card, sourceUrl: "javascript:alert(1)" },
       { ...card, sourceUrl: "https://user:secret@example.org/" },
       { ...card, asOf: "2026-02-30" },
+      { ...card, asOf: "" },
+      { ...card, asOf: undefined },
       { ...card, name: "N".repeat(121) },
       { ...card, image: { assetId: "photo-1", alt: "Example Person", privateNotes: "No" } },
     ]) {
