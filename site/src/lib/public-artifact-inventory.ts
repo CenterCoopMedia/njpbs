@@ -1142,6 +1142,7 @@ export async function finalizePublicArtifactInventoryReceipt({
     contentKey?: string;
     sourceVersion?: number;
     recordContext?: true;
+    aliases?: string[];
   }> = [];
   const cmsPages = canonical.families.find((family) => family.collection === "cmsPages")!;
   for (const page of PUBLIC_PAGES) {
@@ -1165,6 +1166,8 @@ export async function finalizePublicArtifactInventoryReceipt({
         source: "cms",
         contentKey: createHash("sha256").update(`${family.collection}/${artifact.documentId}`).digest("hex"),
         sourceVersion: artifact.sourceVersion,
+        // The Worker answers these former addresses with a 301.
+        ...(family.collection === "cmsPosts" && artifact.aliases.length ? { aliases: [...artifact.aliases] } : {}),
       });
     }
   }

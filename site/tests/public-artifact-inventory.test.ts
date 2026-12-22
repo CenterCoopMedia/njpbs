@@ -767,6 +767,10 @@ it("marks only released canonical Posts selected for joined-card context", async
       .filter((route: { recordContext?: boolean }) => route.recordContext)
       .map((route: { path: string }) => route.path),
   ).toEqual(["/posts/with-joins/"]);
+  // The public Worker answers these former addresses with a 301.
+  expect(status.routes.find((route: { path: string }) => route.path === "/posts/without-joins/").aliases).toEqual([
+    "/posts/old-without-joins/",
+  ]);
   // A build marks every story before the first global CTA is published. The
   // existing context flag must also survive for stories without authored joins.
   await finalizePublicArtifactInventoryReceipt({
