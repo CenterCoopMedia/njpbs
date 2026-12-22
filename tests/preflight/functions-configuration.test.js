@@ -105,28 +105,18 @@ describe("Functions configuration contract", () => {
     table.inputs.CMS_MEDIA_ORIGINAL_BUCKETS.requiredWhen = ["CMS_MEDIA_AWS_VIDEO_BUCKET"];
     expect(() => validateConfigurationTable(table)).toThrow("Invalid requiredWhen flag");
   });
-  it("enables replacement only when the cleanup role and replica bucket can perform cleanup", () => {
+  it("turns replacement on by its own switch, and leaves cleanup a dry run until that is set to false", () => {
     const module = fileURLToPath(new URL("../../functions/lib/media-source-runtime.js", import.meta.url));
-    const cases = [
-      { role: "", bucket: "fixture-replica", dryRun: "false" },
-      { role: "fixture-role", bucket: "", dryRun: "false" },
-      { role: "fixture-role", bucket: "fixture-replica", dryRun: "true" },
-      { role: "fixture-role", bucket: "fixture-replica", dryRun: "false" },
-    ];
-    const result = spawnSync(process.execPath, ["-e", `
-      const { videoReplacementRuntimeConfig } = require(process.argv[1]);
-      const results = JSON.parse(process.argv[2]).map(({ role, bucket, dryRun }) => {
-        process.env.CMS_VIDEO_REPLACEMENT_CLEANUP_ROLE_ARN = role;
-        process.env.CMS_VIDEO_REPLACEMENT_REPLICA_BUCKET = bucket;
-        process.env.CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN = dryRun;
-        return videoReplacementRuntimeConfig();
-      });
-      process.stdout.write(JSON.stringify(results));
-    `, module, JSON.stringify(cases)], { encoding: "utf8", env: { PATH: process.env.PATH } });
-    expect(result.status, result.stderr).toBe(0);
-    const configs = JSON.parse(result.stdout);
-    expect(configs.map(config => config.enabled)).toEqual([false, false, false, true]);
-    expect(configs[3]).toEqual({ cleanupRoleArn: "fixture-role", replicaBucket: "fixture-replica", dryRun: false, enabled: true });
+    const cases = [{}, { CMS_VIDEO_REPLACEMENT_ENABLED: "true" }, { CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN: "false" },
+      { CMS_VIDEO_REPLACEMENT_ENABLED: "true", CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN: "" }];
+    const configs = cases.map(settings => {
+      const result = spawnSync(process.execPath, ["-e",
+        "process.stdout.write(JSON.stringify(require(process.argv[1]).videoReplacementRuntimeConfig()))", module],
+      { encoding: "utf8", env: { PATH: process.env.PATH, ...settings } });
+      expect(result.status, result.stderr).toBe(0);
+      return JSON.parse(result.stdout);
+    });
+    expect(configs.map(({ enabled, dryRun }) => [enabled, dryRun])).toEqual([[false, true], [true, true], [false, false], [true, true]]);
   });
 
   it("writes the same native dotenv values, including optional groups and private JSON punctuation", () => {

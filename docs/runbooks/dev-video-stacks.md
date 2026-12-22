@@ -12,6 +12,8 @@ Dev runs these parts of the pipeline: upload to S3, MediaConvert previews,
 private R2 copies, Amazon Transcribe, clips and editor exports. Archive reads,
 original-quality copies (Fargate), transcript audio staging, BYOK transcription,
 video replacement cleanup and the video backup timer stay off in development.
+Video replacement itself is on when `CMS_DEV_VIDEO_REPLACEMENT_ENABLED` is `true`;
+its cleanup is then a dry run.
 The local GPU transcription worker runs only for a test (see "Local worker test").
 
 Run every AWS command from landofjawn with the `njpbs-admin` profile in Bash.
@@ -125,7 +127,7 @@ from the stack outputs:
 
 | Variable | Value |
 | --- | --- |
-| `CMS_DEV_MEDIA_AWS_VIDEO_ENABLED`, `CMS_DEV_MEDIA_PREVIEW_PROCESSING_ENABLED`, `CMS_DEV_MEDIA_TRANSCRIPT_PROCESSING_ENABLED`, `CMS_DEV_MEDIA_CLIP_PROCESSING_ENABLED`, `CMS_DEV_MEDIA_EDITOR_EXPORTS_ENABLED`, `CMS_DEV_PRIVATE_VIDEO_ENABLED` | `true` |
+| `CMS_DEV_MEDIA_AWS_VIDEO_ENABLED`, `CMS_DEV_MEDIA_PREVIEW_PROCESSING_ENABLED`, `CMS_DEV_MEDIA_TRANSCRIPT_PROCESSING_ENABLED`, `CMS_DEV_MEDIA_CLIP_PROCESSING_ENABLED`, `CMS_DEV_MEDIA_EDITOR_EXPORTS_ENABLED`, `CMS_DEV_PRIVATE_VIDEO_ENABLED`, `CMS_DEV_VIDEO_REPLACEMENT_ENABLED` | `true` |
 | `CMS_DEV_MEDIA_AWS_VIDEO_ACCOUNT_ID` | `$ACCT` |
 | `CMS_DEV_MEDIA_AWS_VIDEO_BUCKET`, `CMS_DEV_MEDIA_ORIGINAL_BUCKETS` | `$ORIGINALS` |
 | `CMS_DEV_MEDIA_AWS_VIDEO_ROLE_ARN` | federation output for `njpbs-boardwalk-video-read-dev` |

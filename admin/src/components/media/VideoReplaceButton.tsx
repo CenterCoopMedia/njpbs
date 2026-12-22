@@ -633,10 +633,7 @@ export function VideoReplaceButton({
               {status.previousDeleted ? (
                 <p>Previous version deleted after 14 days</p>
               ) : status.previousCleanupPending || expired ? (
-                <p>
-                  Previous {copyOnly ? "viewing copy" : "file"}’s restore window has ended. Cleanup is waiting for
-                  protected work to finish. Ask an administrator if it needs repair.
-                </p>
+                <p>Previous {copyOnly ? "viewing copy" : "file"}’s restore window has ended.</p>
               ) : null}
             </>
           ) : null}
