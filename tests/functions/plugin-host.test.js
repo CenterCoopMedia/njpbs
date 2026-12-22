@@ -705,6 +705,30 @@ describe("connecting a dataset checks it against the template schema", () => {
     expect(await connect(wage, 0)).toMatchObject({ status: 409,
       body: { error: "This dataset does not match the data this plugin sends. Fields to check: Unit, Reviewed comparisons. Correct the dataset, or choose a different one." } });
 
+    // The plugin's example fills in a new dataset, for people who can connect one.
+    const sample = (actor) =>
+      call({ action: "datasetSample", pluginId: "template-hub", datasetKey: "electricity" }, actor);
+    const samplePath = `https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/samples/electricity.json`;
+    expect((await sample(contributor)).status).toBe(403);
+    expect(await sample()).toMatchObject({
+      status: 409,
+      body: { error: expect.stringContaining("samples/electricity.json") },
+    });
+    files[samplePath] = {
+      ...templateFeed,
+      plugin: "template-hub",
+      dataset: "electricity",
+      data: templateRelease({ unit: "usd_hour" }),
+    };
+    expect((await sample()).status).toBe(409);
+    files[samplePath] = { ...templateFeed, plugin: "template-hub", dataset: "electricity" };
+    const filled = await sample();
+    expect(filled).toMatchObject({
+      status: 200,
+      body: { sample: { title: "Electricity price", release: templateFeed.data } },
+    });
+    expect((await call({ action: "datasetSample", pluginId: "template-hub", datasetKey: "other" })).status).toBe(404);
+
     // A first release typed by hand, with the parts that the form does not require left out.
     const source = { ...templateFeed.data.source };
     delete source.seriesId;

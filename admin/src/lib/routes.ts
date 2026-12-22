@@ -241,10 +241,18 @@ export function contentLibraryPath(query?: ContentQuery): string {
   return encoded ? `${path}?${encoded}` : path;
 }
 
+// The library address parameters that open the dataset dialog. They never change the content list behind it.
+export const DATASET_DIALOG_PARAMS = ["panel", "dataset", "samplePlugin", "sampleDataset"] as const;
+
 export function datasetLibraryPath(datasetId?: string): string {
   const query = new URLSearchParams({ panel: "datasets" });
   if (datasetId) query.set("dataset", datasetId);
   return `${contentLibraryPath()}?${query}`;
+}
+
+// A new dataset filled in from a plugin's example. Nothing is saved until staff save the draft.
+export function datasetFromSamplePath(pluginId: string, datasetKey: string): string {
+  return `${contentLibraryPath()}?${new URLSearchParams({ panel: "datasets", samplePlugin: pluginId, sampleDataset: datasetKey })}`;
 }
 
 // Browse one structured record collection. This is the intentionally small list surface that
