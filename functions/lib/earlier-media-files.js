@@ -3,12 +3,10 @@
 const { publicMediaUrl } = require("./media-contract");
 const { ownerRef } = require("./media-hash-owner");
 
-// Far more than staff replace one image within the 30 days that an earlier file is kept.
-const MAX_EARLIER_FILES = 50;
-
 /**
  * The earlier files of a replaced image that are still stored, newest first. The purge queue knows
- * which files are left and how long each stays. A file in use again, or deleted, is not listed.
+ * which files are left and how long each stays. A file in use again, or deleted, is not listed. Each
+ * one takes a replacement by hand and stays 30 days, so the list is short and is read whole.
  */
 async function readEarlierMediaFiles({ firestore, transaction, assetId, stored }) {
   const { url, storageKey } = stored;
@@ -16,11 +14,7 @@ async function readEarlierMediaFiles({ firestore, transaction, assetId, stored }
   const origin = url.slice(0, -storageKey.length);
   const prefix = `version:${assetId}:`;
   const queued = await transaction.get(
-    firestore
-      .collection("mediaPurgeQueue")
-      .where("assetId", "==", assetId)
-      .where("state", "==", "pending")
-      .limit(MAX_EARLIER_FILES),
+    firestore.collection("mediaPurgeQueue").where("assetId", "==", assetId).where("state", "==", "pending"),
   );
   const files = queued.docs.flatMap((document) => {
     const entry = document.data();
