@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Find the right person, and the posts that use a file",
+  "body": "When you share a collection, each person's access level is beside the name, so you can tell apart two people with one name. When a file is in use, every post, page and event in the list is a link to its editor.",
+  "prs": []
+}

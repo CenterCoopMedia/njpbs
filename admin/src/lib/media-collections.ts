@@ -1,3 +1,4 @@
+import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import { HttpError, postFunction, type MediaAssetSummary } from "./functions";
 import type { MediaAssetRef } from "./media-identity";
 import type { SourceMediaAssetSummary } from "./source-media";
@@ -109,6 +110,14 @@ export function moveAccessChange(error: unknown): { key: string; changes: MediaC
     : null;
 }
 
+export interface SharingPerson {
+  uid: string;
+  name: string;
+  accessTier?: AccessTier;
+  /** Present only when another person has the same name and access level. */
+  email?: string;
+}
+
 export interface MediaCollectionSharing {
   success: true;
   version: number;
@@ -116,7 +125,7 @@ export interface MediaCollectionSharing {
   sharing: MediaCollectionGrant[];
   inherited: MediaCollectionInheritedGrant[];
   /** The people who can be chosen, without the owner. */
-  staff: { uid: string; name: string }[];
+  staff: SharingPerson[];
 }
 
 /** The list that holds a collection. A collection from a colleague is private to its owner. */

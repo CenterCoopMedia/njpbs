@@ -9,7 +9,7 @@ const { can, hasCapability } = require("./lib/rbac");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
 const { isMediaAssetId, mediaApprovalVersions } = require("./lib/media-library");
 const { readEarlierMediaFiles } = require("./lib/earlier-media-files");
-const { recordedAssetVersions } = require("./lib/media-usage");
+const { contentPlace, recordedAssetVersions } = require("./lib/media-usage");
 const { authorizeContentRead, contentResource } = require("./lib/content-authorization");
 const { assertPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
 const { mayUseMedia, setPrivateNoStore } = require("./list-media");
@@ -166,14 +166,9 @@ function usageRow(owner, stored, query, deployment, currentOriginal) {
     collection: owner.collection,
     documentId: owner.documentId,
     title: typeof label === "string" ? label.slice(0, 200) : owner.documentId,
-    // cmsPosts also holds events, programs and other records, and each type has its own editor.
-    ...(owner.collection === "cmsPosts" && typeof stored.type === "string" ? { recordType: stored.type } : {}),
+    ...contentPlace(owner.collection, stored),
     sourceVersion: usage.sourceVersion,
     ...savedFile(usage, query.assetId, currentOriginal),
-    // Archived is the status of a post or page in the recycle bin.
-    ...((owner.collection === "cmsPosts" || owner.collection === "cmsPages") && stored.status === "archived"
-      ? { inRecycleBin: true }
-      : {}),
   };
 }
 

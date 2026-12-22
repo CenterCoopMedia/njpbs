@@ -954,6 +954,12 @@ and do not provide source SMPTE timecode or approved broadcast captions.
    Clips stay available for seven days. Each download creates a short-lived
    private link.
 
+If your role can add videos, select **Save clip to video library** to keep a
+clip for longer than seven days. The clip becomes its own video. In the details
+of the first video, **Saved clips** lists up to 50 clips saved from it. In the
+details of the clip, **Original video** links back to the range it came from.
+Both say when the first video's file was replaced after the clip was saved.
+
 ### Download the matching transcript
 
 Open the saved transcript you want to use, then select a ready clip. Beside

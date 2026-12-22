@@ -114,11 +114,13 @@ import {
   cmsListMedia,
   cmsListMediaCorpus,
   cmsUpdateMediaMetadata,
+  cmsUseEarlierMediaFile,
   HttpError,
   type ListMediaResponse,
   type MediaCorpusRequest,
   type MediaCorpusResponse,
   type DeleteMediaResponse,
+  type EarlierMediaFile,
   type MediaListQuery,
   type MediaCategoryDefinition,
   type MediaAssetSummary,
@@ -715,6 +717,21 @@ export function MediaLibrarySurface({
     );
   }
 
+  // Put an earlier file of a replaced image back into use, from the same two places.
+  function earlierFileAction(asset: MediaAssetSummary, onReplaced: (asset: MediaAssetSummary) => void) {
+    if (!canManageMediaMetadata(principal, asset.category)) return undefined;
+    return async (file: EarlierMediaFile) => {
+      setReplaceBusy(true);
+      try {
+        const result = await cmsUseEarlierMediaFile(await getIdToken(), asset, file);
+        onReplaced(result.asset);
+        notice.show(`${asset.name} shows ${file.name} again.`);
+      } finally {
+        setReplaceBusy(false);
+      }
+    };
+  }
+
   function replaceViewerAsset(asset: MediaAssetSummary) {
     if (!imageViewer || imageViewer.userId !== currentViewerUserId.current || imageViewer.id !== asset.id) return;
     updateAssetInMemory(asset);
@@ -727,6 +744,12 @@ export function MediaLibrarySurface({
         : previous,
     );
     viewerNeedsReload.current = true;
+  }
+
+  function replaceViewerFile(asset: MediaAssetSummary) {
+    replaceViewerAsset(asset);
+    // The list reloads when the viewer closes, as after a save in the viewer.
+    invalidateMediaLists();
   }
 
   function finishDelete(asset: MediaAssetSummary, response: DeleteMediaResponse) {
@@ -1792,6 +1815,7 @@ export function MediaLibrarySurface({
             saveMetadata={saveMetadata}
             loadDeleteUsage={loadDeleteUsage}
             replaceControl={replaceControl(selectedAsset, replaceAsset, reloadSelectedAsset)}
+            onUseEarlierFile={earlierFileAction(selectedAsset, replaceAsset)}
             favoriteControl={
               <MediaFavoriteButton
                 name={selectedAsset.name}
@@ -1877,16 +1901,8 @@ export function MediaLibrarySurface({
             notice.show(`${asset.name} details saved.`);
             replaceViewerAsset(asset);
           }}
-          replaceControl={replaceControl(
-            imageViewerAsset,
-            (replaced) => {
-              replaceViewerAsset(replaced);
-              // The list reloads when the viewer closes, as after a save in the viewer.
-              invalidateMediaLists();
-              viewerNeedsReload.current = true;
-            },
-            reloadViewerAsset,
-          )}
+          replaceControl={replaceControl(imageViewerAsset, replaceViewerFile, reloadViewerAsset)}
+          onUseEarlierFile={earlierFileAction(imageViewerAsset, replaceViewerFile)}
           onSaveReceipt={(receipt) => offerImageSaveUndo(receipt, true)}
           onTagsSaved={(tags) => {
             recordRecentTags("images", tags, userId);

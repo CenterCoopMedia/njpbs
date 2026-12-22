@@ -18,7 +18,7 @@ export interface MediaUsagePost {
   earlierWebCopy?: boolean;
   /** The post is in the recycle bin, and still holds the item for when it is restored. */
   inRecycleBin?: boolean;
-  /** Opens the post, so staff can restore it. */
+  /** Opens the editor of the post. */
   path?: string;
 }
 
@@ -96,7 +96,11 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
           {post.path ? <Link to={post.path}>{post.title}</Link> : post.title}
           {post.published || post.inRecycleBin ? (
             <span className="muted">
-              {post.inRecycleBin ? " (in the recycle bin, so restore it first)" : " (published)"}
+              {!post.inRecycleBin
+                ? " (published)"
+                : blocked
+                  ? " (in the recycle bin, so restore it first)"
+                  : " (in the recycle bin)"}
             </span>
           ) : null}
         </li>

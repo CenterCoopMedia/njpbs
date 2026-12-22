@@ -586,6 +586,9 @@ const steps = {
     if (!dev) await node(["scripts/fetch-private-resources.mjs"]);
     await run("npm", ["run", "admin:build"], {
       env: {
+        // Node sizes its heap from a development worker's 3 GB limit, about 1.5 GB, and this build
+        // needs more. Set it here only: the signed-in smoke refuses NODE_OPTIONS.
+        ...(dev ? { NODE_OPTIONS: "--max-old-space-size=2560" } : {}),
         ADMIN_STATUS_MANIFEST_BASE64: manifest,
         BOARDWALK_PRIVATE_RESOURCES: dev ? "optional" : "",
         CMS_STUDIO_API_ORIGIN: dev ? target.apiOrigin : (env.CMS_STUDIO_API_ORIGIN ?? ""),

@@ -37,6 +37,7 @@ const {
   videoSearchMatch,
   videosById,
 } = require("./lib/source-media-search");
+const { readVideoClipLinks } = require("./lib/video-clip-links");
 const { discoveryDigest } = require("./lib/media-discovery-cursor");
 const { METADATA_BOUND_FIELDS, hasMetadataBounds, matchesMediaMetadata } = require("./lib/media-browse-metadata");
 
@@ -394,6 +395,14 @@ function createCmsListSourceMediaHandler(deps = {}) {
           documentIdField,
         );
         res.status(200).json({ success: true, tags: savedMediaTagSample(records) });
+        return;
+      }
+      if (request.clipLinks) {
+        const links = await readVideoClipLinks(firestore, source, request.assetId);
+        if (!links) throw new MediaSourceAccessError(404, "This video is no longer available");
+        const { assets, ...answer } = links;
+        const posters = await signListedPosters(createReadFn, source, assets, log, posterBudgetMs);
+        res.status(200).json({ success: true, ...answer, posters });
         return;
       }
       if (request.pendingIds) {

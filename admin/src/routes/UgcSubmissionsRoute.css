@@ -1,10 +1,3 @@
-.ugc-queue {
-  display: grid;
-  gap: var(--cms-space-6);
-  padding: var(--cms-space-8);
-  min-width: 0;
-}
-
 .ugc-queue-actions {
   display: flex;
   flex-wrap: wrap;
@@ -13,34 +6,14 @@
   gap: var(--cms-space-3);
 }
 
-.ugc-queue-header {
-  display: grid;
-  justify-items: start;
-  gap: var(--cms-space-3);
-}
-
-.ugc-queue-header p {
-  margin: 0;
-}
-
 .ugc-queue-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: var(--cms-space-3);
-  width: 100%;
 }
 
-.ugc-queue-header h1,
-.ugc-queue-detail h2 {
-  margin: 0;
-}
-
-.ugc-queue-header p {
-  color: var(--cms-ink-secondary);
-}
-
-.ugc-queue-header label,
+.ugc-queue-toolbar label,
 .ugc-queue-category {
   display: grid;
   gap: var(--cms-space-2);
@@ -49,52 +22,47 @@
 
 .ugc-queue-layout {
   display: grid;
-  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
-  gap: var(--cms-space-5);
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cms-space-6);
   min-width: 0;
 }
 
+/* Tight rows: the list shows as many submissions on the first screen as it did before. */
 .ugc-queue-list {
+  --box-padding: var(--cms-space-2) var(--cms-space-3);
+  --item-gap: 0px;
   display: grid;
-  align-content: start;
   gap: var(--cms-space-2);
 }
 
-.ugc-queue-item {
-  display: grid;
-  gap: var(--cms-space-1);
-  width: 100%;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.ugc-queue-item[aria-pressed="true"] {
+.ugc-queue-list .layout-record[aria-pressed="true"] {
   outline: var(--cms-focus-outline);
   outline-offset: calc(-1 * var(--cms-focus-width));
 }
 
-.ugc-queue-item span,
-.ugc-queue-detail dt {
-  color: var(--cms-ink-secondary);
-  font-size: var(--cms-font-sm);
-}
-
 .ugc-queue-detail {
   display: grid;
-  align-content: start;
-  gap: var(--cms-space-5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cms-space-6);
   min-width: 0;
-  padding: var(--cms-space-5);
+  padding: var(--cms-space-6);
   border: var(--cms-border-width) solid var(--cms-line);
-  border-radius: var(--cms-radius-control);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface-content);
 }
 
 .ugc-queue-detail dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: var(--cms-space-3);
+  gap: var(--cms-space-4);
   margin: 0;
+}
+
+.ugc-queue-detail dt {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
 }
 
 .ugc-queue-detail dd {
@@ -107,12 +75,21 @@
   overflow-wrap: anywhere;
 }
 
+/* The frame has the size of the file before the private preview arrives. */
+.ugc-preview-frame {
+  display: grid;
+  align-items: center;
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  background: var(--cms-surface-soft);
+}
+
 .ugc-preview {
   display: block;
   width: 100%;
-  max-height: 28rem;
+  height: 100%;
+  min-height: 0;
   object-fit: contain;
-  background: var(--cms-surface-soft);
 }
 
 .ugc-reject-dialog {
@@ -128,11 +105,19 @@
   background: rgb(0 0 0 / 50%);
 }
 
-@media (max-width: 47.99rem) {
-  .ugc-queue {
-    padding: var(--cms-space-4);
+/* The facts and the decision stand beside the file when the panel has room for both. */
+@media (min-width: 1500px) {
+  .ugc-queue-detail {
+    grid-template: auto 1fr / minmax(0, 2fr) minmax(0, 3fr);
   }
+
+  .ugc-queue-detail > .ugc-preview-frame {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+
+@media (max-width: 47.99rem) {
   .ugc-queue-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

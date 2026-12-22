@@ -35,6 +35,7 @@ import { formatMediaDuration } from "../../lib/media-format";
 import {
   HttpError,
   type DeleteMediaResponse,
+  type EarlierMediaFile,
   type MediaAssetSummary,
   type MediaCategoryDefinition,
   type MediaFocalPoint,
@@ -166,6 +167,8 @@ interface MediaInspectorBaseProps {
   loadDeleteUsage?: (asset: MediaAssetSummary, signal: AbortSignal) => Promise<MediaUsageSummary>;
   favoriteControl?: ReactNode;
   replaceControl?: ReactNode;
+  /** Puts an earlier file of the image back into use. */
+  onUseEarlierFile?: (file: EarlierMediaFile) => Promise<void>;
   pageTags?: readonly string[];
   recentTags?: readonly string[];
   onTagsSaved?: (tags: readonly string[]) => void;
@@ -219,6 +222,7 @@ function MediaInspectorContent({
   deleteMedia,
   favoriteControl,
   replaceControl,
+  onUseEarlierFile,
   footerTarget,
   pageTags = [],
   recentTags = [],
@@ -961,9 +965,12 @@ function MediaInspectorContent({
           ) : null}
           {canEdit && getIdToken && asset.kind === "image" && asset.fileReplacedAt ? (
             <EarlierFilesSection
-              key={`earlier-${asset.id}-${asset.fileReplacedAt}`}
-              assetId={asset.id}
+              key={`earlier-${asset.id}`}
+              asset={asset}
               getIdToken={getIdToken}
+              onUse={onUseEarlierFile}
+              onReload={onReload}
+              disabled={dirty || feedbackDirty || fieldsLocked || deleting}
             />
           ) : null}
           <MediaFeedbackSections

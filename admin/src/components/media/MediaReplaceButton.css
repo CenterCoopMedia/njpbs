@@ -14,6 +14,16 @@
   background: var(--cms-scrim);
 }
 
+.media-replace-dialog-body {
+  display: grid;
+  gap: var(--cms-space-3);
+  margin-block: var(--cms-space-3);
+}
+
+.media-replace-dialog-body p {
+  margin: 0;
+}
+
 .media-replace-dialog .media-form-actions {
   margin-top: var(--cms-space-4);
 }

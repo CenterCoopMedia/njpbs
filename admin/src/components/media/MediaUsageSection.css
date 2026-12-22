@@ -44,3 +44,22 @@
 .media-usage-list small {
   font-size: inherit;
 }
+
+/* The button is beside the name. The two lines of facts under it use the full width. */
+.media-earlier-files:has(li > button) {
+  --earlier-file-height: calc(var(--cms-control-compact-target) + 2lh + 2 * var(--cms-space-1));
+}
+
+.media-earlier-files li:has(> button) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--cms-space-2);
+}
+
+.media-earlier-files li > small {
+  grid-column: 1 / -1;
+}
+
+.media-earlier-files li > button {
+  grid-area: 1 / 2;
+}

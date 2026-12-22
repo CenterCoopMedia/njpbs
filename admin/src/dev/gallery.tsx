@@ -2679,13 +2679,14 @@ async function loadGalleryUsage(): Promise<MediaUsageSummary> {
   if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
   return {
     posts: [
-      { title: "Shore towns brace for winter storms", published: true },
+      { title: "Shore towns brace for winter storms", published: true, path: "/content/post/shore-towns/edit" },
       {
         title: "Council weighs a new library branch",
         published: false,
         earlierFile: "newark-library-first-crop.jpg",
+        path: "/content/post/library-branch/edit",
       },
-      { title: "Local news", published: false },
+      { title: "Local news", published: false, path: "/content/pages/local-news/edit" },
       {
         title: "Ferry schedule, 2024",
         published: false,

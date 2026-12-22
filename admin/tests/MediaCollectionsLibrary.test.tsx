@@ -12,7 +12,7 @@ import type { MediaAssetSummary } from "../src/lib/functions";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 import { listMediaSources } from "../src/lib/source-media";
 import type {
-  MediaCollectionItemPage, MediaCollectionListScope, MediaCollectionScope, MediaCollectionSummary,
+  MediaCollectionItemPage, MediaCollectionListScope, MediaCollectionScope, MediaCollectionSummary, SharingPerson,
 } from "../src/lib/media-collections";
 
 const mocks = vi.hoisted(() => ({
@@ -1619,7 +1619,9 @@ describe("uploads that finish while the collection is open", () => {
 
 describe("shared collections", () => {
   const grant = (uid: string, name: string | null, permission: string, active = true) => ({ uid, name, permission, active });
-  const staff = [{ uid: "staff-b", name: "Jordan Avery" }, { uid: "staff-c", name: "Riley Chen" }];
+  const staff: SharingPerson[] = [
+    { uid: "staff-b", name: "Jordan Avery", accessTier: "editor" }, { uid: "staff-c", name: "Riley Chen", accessTier: "contributor" },
+  ];
   const fromSam = (overrides: Partial<MediaCollectionSummary> = {}): MediaCollectionSummary => ({
     ...summary("private"), id: "e".repeat(64), name: "Pinelands fire", access: "view", canEdit: false,
     shared: true, ownerName: "Sam Ortiz", itemCount: undefined, ...overrides,
@@ -1631,10 +1633,10 @@ describe("shared collections", () => {
   const saved = (version: number, sharing: ReturnType<typeof grant>[]) =>
     ({ success: true, changed: true, replayed: false, collection: owned(version, sharing.length ? true : undefined), sharing });
 
-  async function openShare(collection = owned(), sharing: ReturnType<typeof grant>[] = [], inherited: object[] = []) {
+  async function openShare(collection = owned(), sharing: ReturnType<typeof grant>[] = [], inherited: object[] = [], people = staff) {
     mocks.list.mockResolvedValue(listPage([]));
     mocks.listItems.mockResolvedValue({ ...detail(), collection });
-    mocks.readSharing.mockResolvedValue({ success: true, version: collection.version, ownerName: "Sam Ortiz", sharing, inherited, staff });
+    mocks.readSharing.mockResolvedValue({ success: true, version: collection.version, ownerName: "Sam Ortiz", sharing, inherited, staff: people });
     const view = renderLibrary(`/media/collections/${collection.id}`);
     fireEvent.click(await screen.findByRole("button", { name: "Share" }));
     const dialog = await screen.findByRole("dialog", { name: `Share ${collection.name}` });
@@ -1687,12 +1689,12 @@ describe("shared collections", () => {
     mocks.mutate.mockResolvedValueOnce(saved(2, [grant("staff-b", "Jordan Avery", "view")]));
     // The list opens with everyone, a last name finds a person, and the first Enter only chooses.
     fireEvent.click(person);
-    expect(within(open.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Jordan Avery", "Riley Chen"]);
+    expect(within(open.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Jordan Avery, Editor", "Riley Chen, Contributor"]);
     fireEvent.change(person, { target: { value: "ave" } });
-    expect(within(open.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Jordan Avery"]);
+    expect(within(open.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["Jordan Avery, Editor"]);
     expect(open.getByRole("button", { name: "Share" })).toBeDisabled();
     expect(fireEvent.keyDown(person, { key: "Enter" })).toBe(false);
-    expect(person).toHaveValue("Jordan Avery");
+    expect(person).toHaveValue("Jordan Avery, Editor");
     expect(mocks.mutate).not.toHaveBeenCalled();
     fireEvent.click(open.getByRole("button", { name: "Share" }));
     expect(await open.findByText("Saved. Jordan Avery can view.")).toBeVisible();
@@ -1727,6 +1729,26 @@ describe("shared collections", () => {
     await waitFor(() => expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({
       action: "update", baseVersion: 4,
     })));
+  });
+
+  it("tells apart two people who have one name", async () => {
+    const { dialog } = await openShare(owned(), [grant("staff-b", "Jordan Avery", "view")], [], [
+      ...staff,
+      { uid: "staff-d", name: "Jordan Avery", accessTier: "publisher", email: "jordan@example.org" },
+    ]);
+    const open = within(dialog);
+    expect(open.getByLabelText("Access for Jordan Avery, Editor")).toBeVisible();
+    expect(open.getByRole("button", { name: "Remove Jordan Avery, Editor" })).toBeEnabled();
+    const person = open.getByLabelText("Staff member");
+    fireEvent.click(person);
+    fireEvent.click(open.getByRole("option", { name: "Jordan Avery, Publisher, jordan@example.org" }));
+    expect(person).toHaveValue("Jordan Avery, Publisher, jordan@example.org");
+    mocks.mutate.mockResolvedValueOnce(saved(2, [
+      grant("staff-b", "Jordan Avery", "view"), grant("staff-d", "Jordan Avery", "view"),
+    ]));
+    fireEvent.click(open.getByRole("button", { name: "Share" }));
+    expect(await open.findByText("Saved. Jordan Avery, Publisher, jordan@example.org can view.")).toBeVisible();
+    expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ uid: "staff-d" }));
   });
 
   it("takes a colleague's newer details with a share, keeps the person's own edit, and says when both changed one", async () => {

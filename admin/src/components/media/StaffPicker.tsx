@@ -11,6 +11,17 @@ export interface StaffChoice {
   uid: string;
 }
 
+export interface StaffPerson {
+  uid: string;
+  name: string;
+  /** What tells this person apart from another one with the same name, such as the access level. */
+  detail?: string;
+}
+
+export function staffLabel({ name, detail }: Pick<StaffPerson, "name" | "detail">): string {
+  return detail ? `${name}, ${detail}` : name;
+}
+
 export const NO_STAFF_CHOICE: StaffChoice = { text: "", uid: "" };
 
 /**
@@ -26,7 +37,7 @@ export function StaffPicker({
   disabled,
 }: {
   id: string;
-  people: readonly { uid: string; name: string }[];
+  people: readonly StaffPerson[];
   choice: StaffChoice;
   onChange: (choice: StaffChoice) => void;
   placeholder?: string;
@@ -40,7 +51,9 @@ export function StaffPicker({
   const [active, setActive] = useState(-1);
   const [width, setWidth] = useState<number>();
   // A chosen name does not narrow the list, so opening it again offers everyone.
-  const matches = mentionMatches(people, choice.uid ? "" : choice.text, people.length);
+  const labeled = people.map((person) => ({ uid: person.uid, name: staffLabel(person) }));
+  const found = mentionMatches(labeled, choice.uid ? "" : choice.text, people.length);
+  const matches = found.flatMap((match) => people.find(({ uid }) => uid === match.uid) ?? []);
   const expanded = open && !disabled;
   const position = useFloatingPosition(
     expanded,
@@ -62,15 +75,17 @@ export function StaffPicker({
     setActive(-1);
   }
 
-  function pick(person: { uid: string; name: string }) {
-    onChange({ text: person.name, uid: person.uid });
+  function pick(person: StaffPerson) {
+    onChange({ text: staffLabel(person), uid: person.uid });
     close();
   }
 
   function onType(text: string) {
     const wanted = text.trim().toLocaleLowerCase();
     // Two people can have one name, so a typed name chooses only when it is the only one.
-    const named = people.filter(({ name }) => name.toLocaleLowerCase() === wanted);
+    const named = people.filter((person) =>
+      [person.name, staffLabel(person)].some((text) => text.toLocaleLowerCase() === wanted),
+    );
     onChange({ text, uid: named.length === 1 ? named[0].uid : "" });
     setOpen(true);
     setActive(-1);
@@ -139,7 +154,10 @@ export function StaffPicker({
                   aria-selected={index === active}
                   onClick={() => pick(person)}
                 >
-                  {person.name}
+                  <span>
+                    {person.name}
+                    {person.detail ? <small>{`, ${person.detail}`}</small> : null}
+                  </span>
                 </li>
               ))
             : null}

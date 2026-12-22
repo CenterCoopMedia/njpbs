@@ -189,13 +189,15 @@ export function UgcSubmissionsRoute() {
 
   return (
     <RequireCapability allowed={canReviewUgcSubmissions} notice="Submission review is not available for your account.">
-      <section className="ugc-queue" aria-label="Public submissions">
-        <header className="ugc-queue-header">
-          <h1>Public submissions</h1>
-          <p>
-            Review user-generated content from the public. Check the release and file before adding it to the media
-            library.
-          </p>
+      <section className="layout-page" aria-label="Public submissions">
+        <header className="layout-heading">
+          <div>
+            <h1>Public submissions</h1>
+            <p>
+              Review user-generated content from the public. Check the release and file before adding it to the media
+              library.
+            </p>
+          </div>
           <div className="ugc-queue-toolbar" role="group" aria-label="Submission controls">
             <label>
               Status
@@ -232,19 +234,21 @@ export function UgcSubmissionsRoute() {
               {page.records.map((item) => (
                 <Button
                   key={item.id}
-                  className="ugc-queue-item"
+                  className="layout-record"
                   aria-pressed={selectedId === item.id}
                   onClick={() => {
                     setSelectedId(item.id);
                     setActionError("");
                   }}
                 >
-                  <strong>{item.name ?? "Name removed"}</strong>
-                  <span>
-                    {item.file.name} · {(item.file.size / (1024 * 1024)).toFixed(1)} MiB
-                  </span>
-                  <span>
-                    {item.status} · {dateLabel(item.createdAt)}
+                  <span className="layout-record-facts">
+                    <strong>{item.name ?? "Name removed"}</strong>
+                    <span>
+                      {item.file.name} · {(item.file.size / (1024 * 1024)).toFixed(1)} MiB
+                    </span>
+                    <span>
+                      {item.status} · {dateLabel(item.createdAt)}
+                    </span>
                   </span>
                 </Button>
               ))}
@@ -256,112 +260,120 @@ export function UgcSubmissionsRoute() {
             </div>
             {selected ? (
               <article className="ugc-queue-detail" aria-label={`Submission from ${selected.name ?? "unknown"}`}>
-                <h2>{selected.file.name}</h2>
-                <dl>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>{selected.status}</dd>
-                  </div>
-                  <div>
-                    <dt>Submitted</dt>
-                    <dd>{dateLabel(selected.createdAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>Name</dt>
-                    <dd>{selected.name ?? "Removed"}</dd>
-                  </div>
-                  {selected.status === "pending" ? (
+                <div className="layout-section">
+                  <h2>{selected.file.name}</h2>
+                  <dl>
                     <div>
-                      <dt>Email</dt>
-                      <dd>{selected.email}</dd>
+                      <dt>Status</dt>
+                      <dd>{selected.status}</dd>
                     </div>
+                    <div>
+                      <dt>Submitted</dt>
+                      <dd>{dateLabel(selected.createdAt)}</dd>
+                    </div>
+                    <div>
+                      <dt>Name</dt>
+                      <dd>{selected.name ?? "Removed"}</dd>
+                    </div>
+                    {selected.status === "pending" ? (
+                      <div>
+                        <dt>Email</dt>
+                        <dd>{selected.email}</dd>
+                      </div>
+                    ) : null}
+                    <div>
+                      <dt>File</dt>
+                      <dd>
+                        {selected.file.type} · {(selected.file.size / (1024 * 1024)).toFixed(1)} MiB
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Consent</dt>
+                      <dd>
+                        {selected.consentVersion} · {dateLabel(selected.consentedAt)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Scopes</dt>
+                      <dd>
+                        {Object.entries(selected.scopes)
+                          .filter(([, value]) => value)
+                          .map(([key]) => key)
+                          .join(", ")}
+                      </dd>
+                    </div>
+                  </dl>
+                  {selected.message ? (
+                    <section>
+                      <h3>Message</h3>
+                      <p className="ugc-queue-message">{selected.message}</p>
+                    </section>
                   ) : null}
-                  <div>
-                    <dt>File</dt>
-                    <dd>
-                      {selected.file.type} · {(selected.file.size / (1024 * 1024)).toFixed(1)} MiB
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Consent</dt>
-                    <dd>
-                      {selected.consentVersion} · {dateLabel(selected.consentedAt)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Scopes</dt>
-                    <dd>
-                      {Object.entries(selected.scopes)
-                        .filter(([, value]) => value)
-                        .map(([key]) => key)
-                        .join(", ")}
-                    </dd>
-                  </div>
-                </dl>
-                {selected.message ? (
-                  <section>
-                    <h3>Message</h3>
-                    <p className="ugc-queue-message">{selected.message}</p>
-                  </section>
-                ) : null}
+                </div>
                 {["pending", "importing", "rejecting"].includes(selected.status) ? (
                   <>
                     {selected.status === "pending" ? (
-                      <Preview key={selected.id} item={selected} getIdToken={getIdToken} />
+                      <div className="ugc-preview-frame">
+                        <Preview key={selected.id} item={selected} getIdToken={getIdToken} />
+                      </div>
                     ) : (
                       <InlineMessage tone="warning" title="Decision in progress">
                         Retry this decision after 10 minutes if it has not finished.
                       </InlineMessage>
                     )}
-                    {categoryState.status === "loading" ? <LoadingIndicator label="Loading media categories" /> : null}
-                    {categoryState.status === "error" ? (
-                      <InlineMessage tone="error" title="Categories unavailable">
-                        Categories could not be loaded.
-                      </InlineMessage>
-                    ) : null}
-                    {(selected.status !== "rejecting" || selected.staleDecision) && availableCategories.length > 0 ? (
-                      <label className="ugc-queue-category">
-                        Import category
-                        <Select
-                          value={importCategory}
-                          disabled={!canDecide}
-                          onChange={(event) => setCategory(event.target.value)}
-                        >
-                          {availableCategories.map((item) => (
-                            <option value={item.id} key={item.id}>
-                              {item.label}
-                            </option>
-                          ))}
-                        </Select>
-                      </label>
-                    ) : null}
-                    {actionError ? (
-                      <InlineMessage tone="error" title="Decision unavailable">
-                        {actionError}
-                      </InlineMessage>
-                    ) : null}
-                    <div className="ugc-queue-actions">
-                      {selected.status !== "rejecting" || selected.staleDecision ? (
-                        <Button
-                          variant="primary"
-                          disabled={busy || !canDecide || !importCategory}
-                          onClick={() => void decide("import")}
-                        >
-                          {busy ? "Saving decision" : selected.status === "importing" ? "Resume import" : "Import"}
-                        </Button>
+                    <div className="layout-section ugc-queue-decision">
+                      {categoryState.status === "loading" ? (
+                        <LoadingIndicator label="Loading media categories" />
                       ) : null}
-                      {selected.status !== "importing" || selected.staleDecision ? (
-                        <Button
-                          variant="danger-quiet"
-                          disabled={busy || !canDecide}
-                          onClick={() => {
-                            setRejectError("");
-                            dialog.current?.showModal();
-                          }}
-                        >
-                          {selected.status === "rejecting" ? "Resume rejection" : "Reject"}
-                        </Button>
+                      {categoryState.status === "error" ? (
+                        <InlineMessage tone="error" title="Categories unavailable">
+                          Categories could not be loaded.
+                        </InlineMessage>
                       ) : null}
+                      {(selected.status !== "rejecting" || selected.staleDecision) && availableCategories.length > 0 ? (
+                        <label className="ugc-queue-category">
+                          Import category
+                          <Select
+                            value={importCategory}
+                            disabled={!canDecide}
+                            onChange={(event) => setCategory(event.target.value)}
+                          >
+                            {availableCategories.map((item) => (
+                              <option value={item.id} key={item.id}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </label>
+                      ) : null}
+                      {actionError ? (
+                        <InlineMessage tone="error" title="Decision unavailable">
+                          {actionError}
+                        </InlineMessage>
+                      ) : null}
+                      <div className="ugc-queue-actions">
+                        {selected.status !== "rejecting" || selected.staleDecision ? (
+                          <Button
+                            variant="primary"
+                            disabled={busy || !canDecide || !importCategory}
+                            onClick={() => void decide("import")}
+                          >
+                            {busy ? "Saving decision" : selected.status === "importing" ? "Resume import" : "Import"}
+                          </Button>
+                        ) : null}
+                        {selected.status !== "importing" || selected.staleDecision ? (
+                          <Button
+                            variant="danger-quiet"
+                            disabled={busy || !canDecide}
+                            onClick={() => {
+                              setRejectError("");
+                              dialog.current?.showModal();
+                            }}
+                          >
+                            {selected.status === "rejecting" ? "Resume rejection" : "Reject"}
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   </>
                 ) : selected.importedAsset ? (

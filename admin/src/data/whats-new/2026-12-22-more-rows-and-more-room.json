@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "More rows on Home, and more room in settings and submissions",
+  "body": "Recent work on Home and the wide Posts, Pages and All content lists show the status on one line, so more rows fit on the screen. In Admin settings and Public submissions, text and buttons no longer touch the edges of their boxes. On a wide screen, a submission shows its file next to its details and the decision.",
+  "prs": []
+}

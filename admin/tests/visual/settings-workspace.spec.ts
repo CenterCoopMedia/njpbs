@@ -98,8 +98,8 @@ test("settings fills the editor inset with independent columns and form-owned ac
       fieldsScrolled: fields.scrollTop > 0, inspectorScroll: document.querySelector(".settings-section-inspector")!.scrollTop,
       documentScroll: document.scrollingElement!.scrollTop };
   });
-  for (const inset of [geometry.left, geometry.top, geometry.right, geometry.bottom]) expect(inset).toBeGreaterThanOrEqual(12);
-  for (const inset of [geometry.left, geometry.top, geometry.right, geometry.bottom]) expect(inset).toBeLessThanOrEqual(16);
+  // The page margin of the layout standard, in src/design-system/layout.css.
+  for (const inset of [geometry.left, geometry.top, geometry.right, geometry.bottom]) expect(inset).toBe(24);
   expect(geometry.inspectorWidth).toBe(304);
   expect(geometry.actionRight).toBeLessThanOrEqual(geometry.inspectorLeft);
   expect(geometry.fieldsScrolled).toBe(true);
