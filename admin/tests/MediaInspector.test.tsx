@@ -354,6 +354,9 @@ it("puts an earlier file back into use after a question, and lists the files aga
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: replaced.name } });
 
   fireEvent.click(use);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Use this file again?" })).getByRole("button", { name: "Cancel" }));
+  expect(use).toHaveFocus();
+  fireEvent.click(use);
   const dialog = screen.getByRole("dialog", { name: "Use this file again?" });
   expect(onUseEarlierFile).not.toHaveBeenCalled();
   const confirm = within(dialog).getByRole("button", { name: "Use this file" });

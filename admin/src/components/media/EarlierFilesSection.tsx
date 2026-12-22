@@ -26,7 +26,15 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
   // The file the shown list belongs to. After a change the old list stays until the new one arrives.
   const [listedFor, setListedFor] = useState<string | null>(null);
   const [chosen, setChosen] = useState<EarlierMediaFile | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const focusNext = useRef<HTMLElement | null>(null);
   const current = listedFor === asset.url;
+  // The page behind an open dialog cannot take focus, so focus moves after the dialog is gone.
+  useEffect(() => {
+    if (chosen) return;
+    focusNext.current?.focus();
+    focusNext.current = null;
+  }, [chosen]);
   useEffect(() => {
     const controller = new AbortController();
     setFiles((previous) => (Array.isArray(previous) ? previous : "loading"));
@@ -83,7 +91,10 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
                   size="compact"
                   aria-label={`Use ${file.name} again`}
                   disabled={disabled || !current}
-                  onClick={() => setChosen(file)}
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setChosen(file);
+                  }}
                 >
                   Use again
                 </Button>
@@ -99,9 +110,9 @@ function EarlierFiles({ asset, getIdToken, onUse, onReload, disabled }: EarlierF
           onUse={onUse}
           onReload={onReload}
           onClose={(used) => {
-            setChosen(null);
             // The row of a file in use again leaves the list, so focus goes to the list itself.
-            if (used) region.current?.focus();
+            focusNext.current = used ? region.current : opener.current;
+            setChosen(null);
           }}
         />
       ) : null}

@@ -48,8 +48,9 @@ async function readEarlierMediaFiles(request) {
 }
 
 /** The earlier file at this address, or null when it is no longer kept. */
-async function findEarlierMediaFile({ url, ...request }) {
-  return (await storedEarlierFiles(request)).find((file) => file.url === url) ?? null;
+async function findEarlierMediaFile({ firestore, transaction, assetId, stored, url }) {
+  const files = await storedEarlierFiles({ firestore, transaction, assetId, stored });
+  return files.find((file) => file.url === url) ?? null;
 }
 
 module.exports = { findEarlierMediaFile, readEarlierMediaFiles };
