@@ -88,6 +88,23 @@ describe("media alerts", () => {
     expect(within(await screen.findByRole("region", { name: "New for you" })).getByText("Words 1")).toBeVisible();
   });
 
+  it("shows the alerts when the assigned comments fail, with another try for that list", async () => {
+    const loadAssigned = vi.fn().mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ success: true, assigned: [], nextCursor: null });
+    render(
+      <MemoryRouter>
+        <AssignedCommentsLibrary getIdToken={async () => "staff-token"} loadAssigned={loadAssigned}
+          loadAlerts={vi.fn().mockResolvedValue({ success: true, alerts: [alert(1)], more: false })} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Words 1")).toBeVisible();
+    const assigned = screen.getByRole("region", { name: "Assigned to you" });
+    expect(assigned).toHaveTextContent("Assigned comments could not be loaded");
+    fireEvent.click(within(assigned).getByRole("button", { name: "Try again" }));
+    expect(await within(assigned).findByText("No comments are assigned to you")).toBeVisible();
+    expect(screen.getByText("Words 1")).toBeVisible();
+  });
+
   it("names a shared collection and opens it", async () => {
     show([{ id: id(1), kind: "collection_shared", collectionId: "pinelands", itemName: "Pinelands fire",
       by: { uid: "sam-o", name: "Sam Ortiz" }, createdAt: "2026-10-05T14:00:00.000Z" }]);
@@ -106,7 +123,7 @@ describe("media alerts", () => {
     const { clearAlerts } = show([alert(1, { kind: "reopened" }), alert(2), alert(3, { kind: "assignment", commentId: id(101) })], false, [assigned]);
     const list = await screen.findByRole("region", { name: "Assigned to you" });
     const row = within(list).getByRole("listitem");
-    expect(row).toHaveTextContent("New");
+    expect(within(row).getByText("New").querySelector("svg")).toBeNull();
     expect(row).toHaveTextContent("Jody Example reopened your thread");
     expect(row.querySelector("img")).toHaveAttribute("src", "https://example.org/small.jpg");
     expect(screen.getAllByText("Words 1")).toHaveLength(1);
