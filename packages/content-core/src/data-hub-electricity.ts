@@ -223,7 +223,8 @@ function hubElectricityMetric(
   const kept = Object.fromEntries(
     Object.entries(base).filter(
       ([field]) =>
-        (field !== "nextCheck" && field !== "nextReleaseLabel") || String(base.nextCheck) > release.releasedOn,
+        (field !== "nextCheck" && field !== "nextReleaseLabel") ||
+        (!release.nextReleaseOn && String(base.nextCheck) > release.releasedOn),
     ),
   );
   return {
