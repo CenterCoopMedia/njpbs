@@ -385,3 +385,7 @@
     display: contents;
   }
 }
+
+.collection-status-dialog p + p {
+  margin-top: var(--cms-space-4);
+}

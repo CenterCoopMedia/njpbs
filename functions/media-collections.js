@@ -19,6 +19,7 @@ const {
 const { canUseCollections } = require("./lib/media-access");
 const { writeCollectionSharedAlert } = require("./lib/media-alerts");
 const { authorizeMediaSource } = require("./lib/media-sources");
+const { staffNames } = require("./lib/source-media-uploader");
 const {
   COLLECTION_PERMISSIONS,
   COLLECTION_SCHEMA_VERSION,
@@ -29,6 +30,7 @@ const {
   MediaCollectionValidationError,
   accessChangeKey,
   accessChanges,
+  canDeleteCollection,
   canonicalCollectionItemRef,
   collectionDocumentId,
   collectionItemDocumentId,
@@ -36,6 +38,7 @@ const {
   collectionRequestDocumentId,
   encodeCursor,
   grantedPermission,
+  heldPermission,
   itemCursorBinding,
   parseCollectionItemRef,
   parseListCollectionItemsRequest,
@@ -144,6 +147,14 @@ async function assertActiveCollectionActor(transaction, firestore, actor) {
 
 function assertCollectionAccess(actor, collection, required = "view") {
   const permission = collectionPermission(actor.uid, collection);
+  if (
+    collection?.lifecycle === "deleted" &&
+    (canDeleteCollection(actor, collection) || heldPermission(actor.uid, collection))
+  ) {
+    throw new MediaCollectionRejection(404, "This collection was deleted", "media_collection_deleted", {
+      canRestore: canDeleteCollection(actor, collection),
+    });
+  }
   if (!permission) {
     throw new MediaCollectionRejection(404, COLLECTION_NOT_FOUND_MESSAGE);
   }
@@ -181,6 +192,8 @@ function currentSummary(actor, collectionId, collection) {
     createdAt: timestampIso(collection.createdAt),
     updatedAt: timestampIso(collection.updatedAt),
     ...(collection.ownerUid === actor.uid ? { itemCount: collection.itemCount } : {}),
+    // Only a person who can delete the collection reads how many items the delete leaves in the library.
+    ...(canDeleteCollection(actor, collection) ? { deletion: { itemCount: collection.itemCount } } : {}),
   };
 }
 
@@ -219,7 +232,7 @@ async function presentInherited(firestore, actor, collection) {
 function conflict(actor, collectionId, collection, revision) {
   return new MediaCollectionRejection(409, COLLECTION_CONFLICT_MESSAGE, "media_collection_conflict", {
     revision,
-    collection: currentSummary(actor, collectionId, collection),
+    ...(collection.lifecycle === "deleted" ? {} : { collection: currentSummary(actor, collectionId, collection) }),
   });
 }
 
@@ -457,8 +470,12 @@ async function readCollectionPage({ firestore, documentIdField, timestampFn }, a
   query = query.orderBy("updatedAt", "desc").orderBy(documentIdField, "desc");
   // A query cannot match the missing parentId of an older record, so the top level filters after the read.
   const topLevel = parentId === null && request.scope !== "shared";
-  const matches = (document) => !topLevel || !storedCollectionOrThrow(document).parentId;
-  const batchSize = topLevel ? MAX_COLLECTION_ITEM_SCAN : request.limit + 1;
+  const binned = request.lifecycle === "deleted";
+  const matches = (document) => {
+    const collection = storedCollectionOrThrow(document);
+    return (!topLevel || !collection.parentId) && (!binned || canDeleteCollection(actor, collection));
+  };
+  const batchSize = topLevel || binned ? MAX_COLLECTION_ITEM_SCAN : request.limit + 1;
   const found = [];
   let next = request.cursor
     ? query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id)
@@ -469,6 +486,27 @@ async function readCollectionPage({ firestore, documentIdField, timestampFn }, a
     next = docs.length === batchSize ? query.startAfter(docs.at(-1)) : null;
   }
   return collectionPage(actor, request, found);
+}
+
+/** The recycle bin. Nothing changes a deleted collection, so its last update is the delete. */
+async function presentBinnedCollections(firestore, actor, documents) {
+  const records = documents.map((document) => ({ id: document.id, collection: storedCollectionOrThrow(document) }));
+  // Only staff who may see the staff list get a name, as in the bins for files.
+  const names = hasCapability(actor.principal, "users.view")
+    ? await staffNames(
+        firestore,
+        records.map(({ collection }) => collection.updatedBy),
+      )
+    : new Map();
+  return records.map(({ id, collection }) => ({
+    id,
+    scope: collection.scope,
+    name: collection.name,
+    version: collection.version,
+    itemCount: collection.itemCount,
+    deletedAt: timestampIso(collection.updatedAt),
+    deletedByName: names.get(collection.updatedBy) ?? "A staff member",
+  }));
 }
 
 async function readPinnedCollections(firestore, actor, request, documents, read) {
@@ -870,6 +908,19 @@ async function assertNameAvailable(transaction, firestore, collectionId, parentI
   }
 }
 
+/** Refuse a delete that would take files or other collections out of view without a choice by staff. */
+async function assertDeletable(transaction, firestore, collectionId, collection) {
+  if (collection.lifecycle !== "archived" && collection.itemCount > 0) {
+    throw placementRejection("has_items", "This collection has files. Archive it first, then delete it");
+  }
+  const inside = await transaction.get(
+    firestore.collection(COLLECTIONS_COLLECTION).where("parentId", "==", collectionId).select("lifecycle"),
+  );
+  if (inside.docs.some((document) => document.data().lifecycle !== "deleted")) {
+    throw placementRejection("not_empty", "Move or delete the collections inside this one first, archived ones too");
+  }
+}
+
 /** Keep the tree valid. The transaction reads what it checks, so a concurrent change retries this. */
 async function assertTreeAccepts({ transaction, firestore, actor, collectionId, collection, updates }) {
   const next = { ...collection, ...updates };
@@ -890,9 +941,12 @@ async function assertTreeAccepts({ transaction, firestore, actor, collectionId, 
       throw placementRejection("not_empty", "Move or archive the collections inside this one first");
     }
   }
-  if (updates.lifecycle === "active" && next.parentId) {
+  if (updates.lifecycle === "deleted") await assertDeletable(transaction, firestore, collectionId, collection);
+  const restored = updates.lifecycle === "active" || collection.lifecycle === "deleted";
+  if (restored && next.parentId) {
     const parent = storedCollectionOrThrow(await transaction.get(collectionReference(firestore, next.parentId)));
-    if (parent?.lifecycle !== "active") {
+    // An archived collection can stay inside an archived one, but nothing can be inside a deleted one.
+    if (parent?.lifecycle !== "active" && (updates.lifecycle === "active" || parent?.lifecycle !== "archived")) {
       throw placementRejection("parent_archived", "Restore the parent collection first");
     }
   }
@@ -922,6 +976,12 @@ function moveUpdates(actor, request, collection) {
 
 function metadataUpdates(actor, request, collection) {
   if (request.action === "move") return moveUpdates(actor, request, collection);
+  if (request.action === "delete") {
+    return collection.lifecycle === "deleted" ? {} : { lifecycle: "deleted", deletedFrom: collection.lifecycle };
+  }
+  if (collection.lifecycle === "deleted") {
+    return { lifecycle: collection.deletedFrom, deletedFrom: FieldValue.delete() };
+  }
   if (request.action !== "update") {
     const lifecycle = request.action === "archive" ? "archived" : "active";
     return collection.lifecycle === lifecycle ? {} : { lifecycle };
@@ -1061,7 +1121,13 @@ async function updateCollectionMutation({
       { uid: request.uid, permission: previous },
       { uid: request.uid, permission: request.permission },
     );
-  } else if (changed && (collection.ownerUid !== actor.uid || access.length > 0)) {
+  } else if (
+    changed &&
+    (collection.ownerUid !== actor.uid ||
+      access.length > 0 ||
+      request.action === "delete" ||
+      collection.lifecycle === "deleted")
+  ) {
     createAudit(
       transaction,
       firestore,
@@ -1090,6 +1156,26 @@ async function updateCollectionMutation({
   };
 }
 
+function assertMutationAccess(actor, collection, action) {
+  // The recycle bin: a restore, or the same delete sent again.
+  const inBin = collection?.lifecycle === "deleted" && (action === "restore" || action === "delete");
+  if (!inBin) {
+    assertCollectionAccess(actor, collection, action === "set_sharing" ? "manage_sharing" : "organize");
+    if (action !== "delete") return;
+  }
+  if (!canDeleteCollection(actor, collection)) {
+    throw inBin
+      ? new MediaCollectionRejection(404, COLLECTION_NOT_FOUND_MESSAGE)
+      : new MediaCollectionRejection(
+          403,
+          collection.scope === "private"
+            ? "Only the owner can delete this collection"
+            : "Only the person who made this collection or a media manager can delete it",
+          "media_collection_delete_denied",
+        );
+  }
+}
+
 async function mutateCollection({ firestore, actor, request, serverTimestampFn = () => FieldValue.serverTimestamp() }) {
   const collectionId =
     request.action === "create" ? collectionDocumentId(actor.uid, request.requestId) : request.collectionId;
@@ -1097,12 +1183,12 @@ async function mutateCollection({ firestore, actor, request, serverTimestampFn =
   const receiptRef = requestReference(collectionRef, actor.uid, request.requestId);
   const fingerprint = requestFingerprint(request);
   return firestore.runTransaction(async (transaction) => {
-    await assertActiveCollectionActor(transaction, firestore, actor);
+    const principal = await assertActiveCollectionActor(transaction, firestore, actor);
     const collectionSnapshot = await transaction.get(collectionRef);
     const receiptSnapshot = await transaction.get(receiptRef);
     const collection = await withInheritedAccess(firestore, collectionSnapshot, (ref) => transaction.get(ref));
     if (request.action !== "create" || receiptSnapshot.exists) {
-      assertCollectionAccess(actor, collection, request.action === "set_sharing" ? "manage_sharing" : "organize");
+      assertMutationAccess({ ...actor, principal }, collection, request.action);
     }
     if (receiptSnapshot.exists) {
       const receipt = receiptSnapshot.data();
@@ -1439,6 +1525,18 @@ function createCmsListMediaCollectionsHandler(deps = {}) {
         runtime.isActiveFn,
       );
       const request = parseListCollectionsRequest(req.body, actor.uid);
+      if (request.lifecycle === "deleted") {
+        const { documents, nextCursor } = await readAtOneMoment(runtime.firestore, (read) =>
+          readCollectionPage(runtime, actor, request, read),
+        );
+        res.status(200).json({
+          success: true,
+          collections: await presentBinnedCollections(runtime.firestore, actor, documents),
+          nextCursor,
+          hasMore: nextCursor !== null,
+        });
+        return;
+      }
       const { page, records, pinned } = await readAtOneMoment(runtime.firestore, async (read) => {
         if (request.parentId) {
           const parent = await readAuthorizedCollection(runtime.firestore, actor, request.parentId, "view", read);
@@ -1591,6 +1689,11 @@ function createCmsMutateMediaCollectionHandler(deps = {}) {
         request,
         serverTimestampFn: deps.serverTimestampFn,
       });
+      if (request.action === "delete") {
+        const { changed, replayed, version } = result;
+        res.status(200).json({ success: true, changed, replayed, version });
+        return;
+      }
       const { snapshot, collection } = await readAtOneMoment(runtime.firestore, (read) =>
         readAccessibleCollection(
           runtime.firestore,

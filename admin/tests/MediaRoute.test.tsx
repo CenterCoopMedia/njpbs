@@ -169,6 +169,7 @@ vi.mock("../src/lib/media-favorites", () => ({
 
 vi.mock("../src/lib/media-collections", async importOriginal => ({
   ...(await importOriginal<typeof import("../src/lib/media-collections")>()),
+  listBinnedCollections: vi.fn(async () => ({ success: true, collections: [], nextCursor: null })),
   listMediaCollections: (...args: unknown[]) => mocks.listCollections(...args),
   listMediaCollectionItems: (...args: unknown[]) => mocks.listCollectionItems(...args),
   mutateMediaCollection: (...args: unknown[]) => mocks.mutateCollection(...args),
@@ -569,6 +570,13 @@ describe("MediaRoute", () => {
     expect(tabs.at(-1)).toHaveAttribute("aria-current", "page");
     expect(mocks.list).not.toHaveBeenCalled();
     expect(mocks.listBin).toHaveBeenCalled();
+  });
+  it("shows the recycle bin tab to staff who can restore only their own collections", async () => {
+    renderRoute("/media/recycle-bin", { ...shell, principal: { id: "staff-1", grants: [{ role: "staff" }] } });
+    expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
+    const tabs = within(screen.getByRole("navigation", { name: "Media sources" })).getAllByRole("link");
+    expect(tabs.at(-1)).toHaveAccessibleName("Recycle bin");
+    expect(mocks.listBin).not.toHaveBeenCalled();
   });
   it("sends old bin links to the recycle bin tab", async () => {
     mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });

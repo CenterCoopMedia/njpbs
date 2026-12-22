@@ -18,6 +18,7 @@ import { Menu } from "../components/ui/Menu";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
+import { useNoticeChain } from "../lib/use-notice-chain";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { HttpError, type MediaCategoryDefinition } from "../lib/functions";
@@ -27,6 +28,8 @@ import {
   canArrangeCollection,
   collectionListScope,
   confirmedCollectionChangedRefs,
+  deletedCollection,
+  deleteMediaCollection,
   isCollectionConflict,
   moveAccessChange,
   isCollectionSortTooLarge,
@@ -56,7 +59,7 @@ import {
 import type { MediaCollectionPins } from "../lib/media-collection-pins";
 import { loadMediaCollectionPins, saveMediaCollectionPin } from "../lib/media-collection-pins-store";
 import type { CmsUserDoc } from "../lib/principal";
-import { mediaCollectionsPath, mediaImagesPath, mediaVideosPath } from "../lib/routes";
+import { mediaCollectionsPath, mediaImagesPath, mediaRecycleBinPath, mediaVideosPath } from "../lib/routes";
 import { COLLECTION_SCOPE_LABELS } from "../lib/media-filters";
 import { encodeCollectionsMediaLocation, parseCollectionsMediaLocation } from "../lib/media-query";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
@@ -90,6 +93,8 @@ type CollectionListState =
       sharedError: string;
     };
 
+type CollectionStatusAction = "archive" | "restore" | "delete";
+
 /** The collections inside the open one. They load with its items, so the page appears once. */
 type InsideState = {
   loaded: boolean;
@@ -102,7 +107,9 @@ type InsideState = {
 const emptyInside: InsideState = { loaded: false, pending: true, records: [], cursor: null, error: "" };
 
 type DetailState =
-  { status: "loading" } | { status: "error"; message: string } | ({ status: "ready"; load: number } & ItemPages);
+  | { status: "loading" }
+  | { status: "error"; message: string; deleted?: { canRestore: boolean } | null }
+  | ({ status: "ready"; load: number } & ItemPages);
 
 /** The loaded pages of a collection and the order they were read in. */
 type ItemPages = { page: MediaCollectionItemPage; pages: number; order: MediaCollectionItemOrder };
@@ -144,6 +151,16 @@ function withAddedItems(state: DetailState, page: MediaCollectionItemPage): Deta
 }
 
 const collectionPinStore = { load: loadMediaCollectionPins, save: saveMediaCollectionPin };
+
+/** Returns the version that a restore needs, for a delete only. */
+async function sendStatusChange(
+  token: string | null,
+  action: CollectionStatusAction,
+  request: { requestId: string; collectionId: string; baseVersion: number },
+): Promise<number | undefined> {
+  if (action === "delete") return (await deleteMediaCollection(token, request)).version;
+  await mutateMediaCollection(token, { action, ...request });
+}
 
 function newRequestId(): string {
   return globalThis.crypto.randomUUID().replaceAll("-", "");
@@ -206,6 +223,7 @@ export function MediaCollectionsLibrary({
   const notice = useSuccessNotice();
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
+  const showNoticeChain = useNoticeChain(notice);
   const extraExitRef = useRef(extraExitRisk);
   extraExitRef.current = extraExitRisk;
   const navigate = useNavigate();
@@ -226,6 +244,8 @@ export function MediaCollectionsLibrary({
   }
   const [listAttempt, setListAttempt] = useState(0);
   const [listState, setListState] = useState<CollectionListState>({ status: "loading" });
+  const listStateRef = useRef(listState);
+  listStateRef.current = listState;
   const [listLoadingScope, setListLoadingScope] = useState<MediaCollectionListScope | "">("");
   const listMoreGeneration = useRef(0);
   const [listMoreError, setListMoreError] = useState("");
@@ -270,10 +290,10 @@ export function MediaCollectionsLibrary({
   const editBaseline = useRef<{ collectionId: string; version: number }>();
   const [editOpen, setEditOpen] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
-  const [archiveDecision, setArchiveDecision] = useState(false);
+  const [statusAction, setStatusAction] = useState<CollectionStatusAction | null>(null);
   const [archivePending, setArchivePending] = useState(false);
   const [archiveError, setArchiveError] = useState("");
-  const archiveOperation = useRef<{ action: "archive" | "restore"; version: number; requestId: string }>();
+  const archiveOperation = useRef<{ action: CollectionStatusAction; version: number; requestId: string }>();
   const [removePending, setRemovePending] = useState("");
   const [removeError, setRemoveError] = useState("");
   const [viewerExitRisk, setViewerExitRisk] = useState(false);
@@ -435,7 +455,7 @@ export function MediaCollectionsLibrary({
     setEditError("");
     setEditOpen(false);
     setArchiveError("");
-    setArchiveDecision(false);
+    setStatusAction(null);
     setRemoveError("");
     setPinError("");
     setDetailMoreError("");
@@ -750,10 +770,12 @@ export function MediaCollectionsLibrary({
             ? unavailableMediaMessage
             : collectionFailureMessage(error, "This collection could not be loaded.");
         if (append) setDetailMoreError(message);
-        else setDetailState({ status: "error", message });
+        else setDetailState({ status: "error", message, deleted: deletedCollection(error) });
       }
     }
   }
+
+  const listSearch = encodeCollectionsMediaLocation(lifecycle, scopeFilter, null).toString();
 
   async function loadMoreItems() {
     if (!collection || !detail?.hasMore || detailLoadingMore || rereading === "all") return;
@@ -902,9 +924,62 @@ export function MediaCollectionsLibrary({
     }
   }
 
-  async function changeLifecycle() {
+  function askStatusChange(action: CollectionStatusAction) {
+    setArchiveError("");
+    setStatusAction(action);
+  }
+
+  /** Says that the collection is in the recycle bin, and offers Undo on the page that follows. */
+  function offerDeleteUndo(deleted: MediaCollectionSummary, version: number, parentId: string | undefined) {
+    const account = accountGeneration.current;
+    const openBin = {
+      label: "Open recycle bin",
+      onClick: () => navigate(mediaRecycleBinPath({ show: "collections", asset: deleted.id })),
+    };
+    let used = false;
+    const isCurrent = () => chain.isCurrent() && accountGeneration.current === account;
+    async function undo() {
+      if (used || !isCurrent() || !chain.show(`Restoring ${deleted.name}.`)) return;
+      used = true;
+      try {
+        // The version check refuses a second restore, such as one from the recycle bin in another tab.
+        const result = await mutateMediaCollection(await getIdToken(), {
+          action: "restore",
+          requestId: newRequestId(),
+          collectionId: deleted.id,
+          baseVersion: version,
+        });
+        if (!isCurrent()) return;
+        if (parentId)
+          setInside((previous) => ({
+            ...previous,
+            records: [...previous.records.filter((item) => item.id !== deleted.id), result.collection],
+          }));
+        else if (listStateRef.current.status !== "ready") setListAttempt((value) => value + 1);
+        else
+          setListState((previous) =>
+            previous.status === "ready" ? { ...previous, records: [...previous.records, result.collection] } : previous,
+          );
+        chain.show(`${deleted.name} restored.`);
+      } catch (error) {
+        if (!isCurrent()) return;
+        chain.show(
+          isCollectionConflict(error)
+            ? "This collection changed in the recycle bin. Open the recycle bin to check it."
+            : `Could not confirm that ${deleted.name} was restored. Open the recycle bin to check it.`,
+          { tone: "error", action: openBin },
+        );
+      }
+    }
+    const chain = showNoticeChain(`${deleted.name} moved to the recycle bin.`, {
+      action: { label: "Undo", onClick: () => void undo() },
+      secondaryAction: openBin,
+      preserveOnNextRoute: true,
+    });
+  }
+
+  async function changeLifecycle(action: CollectionStatusAction) {
     if (!collection || archivePending) return;
-    const action: "archive" | "restore" = collection.lifecycle === "active" ? "archive" : "restore";
     const operation =
       archiveOperation.current?.action === action && archiveOperation.current.version === collection.version
         ? archiveOperation.current
@@ -917,19 +992,25 @@ export function MediaCollectionsLibrary({
     try {
       const token = await getIdToken();
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
-      await mutateMediaCollection(token, {
-        action,
+      const request = {
         requestId: operation.requestId,
         collectionId: collection.id,
         baseVersion: collection.version,
-      });
+      };
+      const deletedVersion = await sendStatusChange(token, action, request);
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       archiveOperation.current = undefined;
-      setArchiveDecision(false);
+      setStatusAction(null);
+      const parentId = detail?.path?.at(-1)?.id;
+      if (deletedVersion !== undefined) offerDeleteUndo(collection, deletedVersion, parentId);
       if (blockerRef.current.state === "blocked") releaseNavigation();
       else {
         internalNavigation.current = true;
-        navigate(mediaCollectionsPath(detail?.path?.at(-1)?.id));
+        navigate({
+          pathname: mediaCollectionsPath(parentId),
+          // A deleted collection leaves the list it was opened from. Archive and restore change lists.
+          search: action === "delete" ? listSearch : "",
+        });
       }
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
@@ -1512,7 +1593,6 @@ export function MediaCollectionsLibrary({
     requestAnimationFrame(() => editButtonRef.current?.focus());
   }
 
-  const listSearch = encodeCollectionsMediaLocation(lifecycle, scopeFilter, null).toString();
   function openCollection({ id }: { id: string }) {
     navigate({ pathname: mediaCollectionsPath(id), search: listSearch });
   }
@@ -1525,6 +1605,7 @@ export function MediaCollectionsLibrary({
     const canOrganize = Boolean(collection?.canEdit && collection.lifecycle === "active");
     const ownerOnly = collection?.scope === "private" && !collection.shared;
     const empty = ownerOnly || (detail?.withheld === false && !detail.hasMore);
+    const deletion = collection?.deletion;
     const hasItems = Boolean(detail?.items.length || detail?.subclips?.length);
     const page = (
       <section className="layout-page media-collections-library" aria-labelledby="media-collection-title">
@@ -1562,6 +1643,19 @@ export function MediaCollectionsLibrary({
         </nav>
         {detailState.status === "loading" || (detailState.status === "ready" && !inside.loaded) ? (
           <LoadingIndicator label="Loading collection" />
+        ) : detailState.status === "error" && detailState.deleted ? (
+          <InlineMessage tone="warning" title="This collection was deleted">
+            <span>
+              {detailState.deleted.canRestore
+                ? "Its files are still in the media library. Restore the collection from the recycle bin to open it again."
+                : "Its files are still in the media library. The person who made it can restore it from the recycle bin."}
+            </span>
+            {detailState.deleted.canRestore && collectionId ? (
+              <Button onClick={() => navigate(mediaRecycleBinPath({ show: "collections", asset: collectionId }))}>
+                Open recycle bin
+              </Button>
+            ) : null}
+          </InlineMessage>
         ) : detailState.status === "error" ? (
           <InlineMessage tone="error" title="Collection unavailable">
             <span>{detailState.message}</span>
@@ -1647,11 +1741,21 @@ export function MediaCollectionsLibrary({
                       {
                         key: "archive",
                         label: "Archive collection",
-                        onSelect: () => {
-                          setArchiveError("");
-                          setArchiveDecision(true);
-                        },
+                        onSelect: () => askStatusChange("archive"),
                       },
+                      ...(deletion
+                        ? [
+                            {
+                              key: "delete",
+                              label: "Delete collection",
+                              danger: true,
+                              disabledReason: deletion.itemCount
+                                ? `This collection has ${itemCountLabel(deletion.itemCount)}. Archive it first, then delete it.`
+                                : undefined,
+                              onSelect: () => askStatusChange("delete"),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 ) : null}
@@ -1663,14 +1767,8 @@ export function MediaCollectionsLibrary({
                 {collection.canEdit ? (
                   <>
                     <span>Restore it before changing details or items.</span>
-                    <Button
-                      onClick={() => {
-                        setArchiveError("");
-                        setArchiveDecision(true);
-                      }}
-                    >
-                      Restore collection
-                    </Button>
+                    <Button onClick={() => askStatusChange("restore")}>Restore collection</Button>
+                    {deletion ? <Button onClick={() => askStatusChange("delete")}>Delete collection</Button> : null}
                   </>
                 ) : null}
               </InlineMessage>
@@ -1931,14 +2029,15 @@ export function MediaCollectionsLibrary({
                 </InlineMessage>
               ) : null}
             </section>
-            {archiveDecision ? (
+            {statusAction ? (
               <CollectionStatusDialog
                 name={collection.name}
-                action={collection.lifecycle === "active" ? "archive" : "restore"}
+                action={statusAction}
+                itemCount={statusAction === "delete" ? deletion?.itemCount : undefined}
                 pending={archivePending}
                 error={archiveError}
-                onConfirm={() => void changeLifecycle()}
-                onClose={() => setArchiveDecision(false)}
+                onConfirm={() => void changeLifecycle(statusAction)}
+                onClose={() => setStatusAction(null)}
               />
             ) : null}
           </>

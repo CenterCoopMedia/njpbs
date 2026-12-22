@@ -162,9 +162,9 @@ export function mediaSubmissionsPath(): string {
   return ROUTE_PATHS.mediaSubmissions;
 }
 
-export type RecycleBinFilter = "all" | "videos" | "images" | "audio";
+export type RecycleBinFilter = "all" | "videos" | "images" | "audio" | "collections";
 
-/** The media recycle bin. `asset` points at one binned image or audio file, as upload conflicts do. */
+/** The media recycle bin. `asset` points at one binned item, as upload conflicts do. */
 export function mediaRecycleBinPath({ show, asset }: { show?: RecycleBinFilter; asset?: string } = {}): string {
   const params = new URLSearchParams();
   if (show && show !== "all") params.set("show", show);

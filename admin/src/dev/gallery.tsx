@@ -4691,6 +4691,22 @@ export const SHOTS: Shot[] = [
     render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_NESTED_COLLECTION_ID}`} />,
   },
   {
+    id: "media-collection-archived",
+    page: `/media/collections/${"2".repeat(64)}?show=archived`,
+    title: "Media library — archived collection",
+    note: "Restore collection and Delete collection act on the open collection. Delete says how many items stay in the library, then offers Undo. Local records only.",
+    isolateDocument: true,
+    render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${"2".repeat(64)}?show=archived`} />,
+  },
+  {
+    id: "media-collection-deleted",
+    page: `/media/collections/${"d".repeat(64)}`,
+    title: "Media library — link to a deleted collection",
+    note: "The link says that the collection was deleted and leads to the recycle bin. Local records only.",
+    isolateDocument: true,
+    render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${"d".repeat(64)}`} />,
+  },
+  {
     id: "media-collection-share",
     title: "Media library — share a private collection",
     note: "Share opens the people with access to the open collection. Each change saves at once. Local records and names only.",
