@@ -1,6 +1,6 @@
 .whats-new-notes {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--section-gap);
 }
 
 .whats-new-month {

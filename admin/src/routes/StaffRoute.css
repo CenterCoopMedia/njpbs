@@ -67,7 +67,7 @@
 .staff-request-surface,
 .users-surface {
   display: grid;
-  gap: var(--cms-space-5);
+  gap: var(--group-gap);
   border: var(--cms-border-width) solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
   padding: var(--cms-space-6);
@@ -351,11 +351,6 @@
 }
 
 @media (max-width: 48rem) {
-  .staff-access-route,
-  .staff-access-workspace {
-    gap: var(--cms-space-5);
-  }
-
   .users-table-filter {
     grid-template-columns: minmax(0, 1fr);
   }
