@@ -42,13 +42,8 @@ import {
   editorFieldsForBlock,
   type EditorField,
 } from "../../../packages/content-core/src/editor-admin";
-import {
-  apResultsLayoutSrc,
-  embedPlayer,
-  googleForm,
-  googleFormLinkError,
-  xVideoLink,
-} from "../../../packages/content-core/src/embed-player";
+import { apResultsLayoutSrc, embedPlayer, xVideoLink } from "../../../packages/content-core/src/embed-player";
+import { googleForm, googleFormLinkError } from "../../../packages/content-core/src/google-form";
 import { homePassportHeading } from "../../../packages/content-core/src/home-composition-contract";
 import type { AdminBlock } from "../lib/block-factory";
 import { adminFieldsForBlock, homeLayoutsEnabled } from "../lib/home-layouts";

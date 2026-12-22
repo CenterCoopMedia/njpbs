@@ -2,7 +2,6 @@
 import { extractPartnerPlayerSrc } from "./partner-player.ts";
 import { pbsPlayerPermissions } from "./player-permissions.ts";
 export { apResultsLayoutSrc } from "./ap-results-layout.ts";
-export { googleForm, googleFormLinkError } from "./google-form.ts";
 
 const YOUTUBE_HOSTS = new Set([
   "youtube.com",

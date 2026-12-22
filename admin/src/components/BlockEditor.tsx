@@ -10,7 +10,8 @@ import {
   isRichTextDoc,
   richTextIsEmpty,
 } from "../../../packages/content-core/src/content-model";
-import { apResultsLayoutSrc, googleForm } from "../../../packages/content-core/src/embed-player";
+import { apResultsLayoutSrc } from "../../../packages/content-core/src/embed-player";
+import { googleForm } from "../../../packages/content-core/src/google-form";
 import {
   homeCompositionGroups,
   homeContentAreas,
