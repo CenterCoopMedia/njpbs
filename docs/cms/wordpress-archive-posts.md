@@ -56,7 +56,7 @@ published Post has. It leaves out stories that are already Posts.
 - `functions/wordpress-typography.js` applies the quotes, dashes and ellipses
   that WordPress adds when it shows a page.
 - Related stories with a photo and a category become one row of cards.
-- An author box is a bio card. It takes the photo, position and biography from
+- An author box is a bio card with no "Checked" date. It takes the photo, position and biography from
   the guest author profile, and appears where the WordPress page shows one.
 - A photo or file resolves to its registered `media_assets` record by its upload
   path, so resized copies and addresses from the older site also match.

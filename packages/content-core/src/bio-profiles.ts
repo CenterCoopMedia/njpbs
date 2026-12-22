@@ -21,8 +21,11 @@ export interface BioCardData extends BioIdentity {
   summary: string;
   sourceUrl: string;
   sourceLabel: string;
-  /** The date these public-facing facts were checked, not a live-data promise. */
-  asOf: string;
+  /**
+   * The date these public-facing facts were checked, not a live-data promise. Staff must give
+   * it. Only an imported card (#1395) has no date, because nobody checked its facts.
+   */
+  asOf?: string;
   image?: BioCardImage;
 }
 
@@ -108,7 +111,7 @@ export function isBioCardData(value: unknown, complete = false): value is BioCar
     text(value.summary, BIO_LIMITS.summary, complete) &&
     validSource(value.sourceUrl, complete) &&
     text(value.sourceLabel, BIO_LIMITS.sourceLabel, complete) &&
-    validDay(value.asOf, complete) &&
+    (value.asOf === undefined || validDay(value.asOf, complete)) &&
     (value.image === undefined || validImage(value.image, complete))
   );
 }
