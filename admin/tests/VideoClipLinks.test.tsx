@@ -21,6 +21,7 @@ it("lists a video's clips when the section opens, and marks a clip of an earlier
     clips: [
       { id: "clip-1", name: "Opening", inMs: 1000, outMs: 6000, earlierFile: true },
       { id: "clip-2", name: "Vote", inMs: 60000, outMs: 65000, earlierFile: false },
+      { id: "clip-3", name: "Gavel", inMs: 1100, outMs: 1400, earlierFile: false },
     ],
     posters: [{ assetId: "clip-1", url: "https://signed.example/clip-1", expiresAt: "2026-12-22T15:05:00.000Z" }],
   }));
@@ -34,6 +35,7 @@ it("lists a video's clips when the section opens, and marks a clip of an earlier
   expect(rows[0]).toHaveTextContent("0:01 to 0:06");
   expect(within(rows[0]).getByTitle("00:00:01.000 to 00:00:06.000")).toBeInTheDocument();
   expect(rows[1]).toHaveTextContent("1:00 to 1:05");
+  expect(rows[2]).toHaveTextContent("00:00:01.100 to 00:00:01.400");
   expect(rows[1]).not.toHaveTextContent("earlier file");
   expect(container.querySelectorAll("img")).toHaveLength(1);
 });

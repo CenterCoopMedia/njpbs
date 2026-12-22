@@ -48,6 +48,13 @@ function useClipLinks({ asset, getIdToken, savedClips }: VideoClipLinksProps) {
   return { links, reading, retry: () => setAttempt((value) => value + 1) };
 }
 
+/** A clip can be shorter than a second. Its exact times then take the place of two equal ones. */
+function ClipRange({ start, end }: { start: number; end: number }) {
+  const [from, to] = [start, end].map(formatMediaDuration);
+  const exact = `${videoTime(start)} to ${videoTime(end)}`;
+  return <span title={exact}>{from === to ? exact : `${from} to ${to}`}</span>;
+}
+
 function VideoRow({
   link,
   to,
@@ -70,10 +77,7 @@ function VideoRow({
           <Link to={to}>{link.name}</Link>
         </strong>
         {link.inMs !== undefined && link.outMs !== undefined ? (
-          // A clip can be shorter than a second, so the exact times stay in the tooltip.
-          <span title={`${videoTime(link.inMs / 1000)} to ${videoTime(link.outMs / 1000)}`}>
-            {formatMediaDuration(link.inMs / 1000)} to {formatMediaDuration(link.outMs / 1000)}
-          </span>
+          <ClipRange start={link.inMs / 1000} end={link.outMs / 1000} />
         ) : null}
         {link.earlierFile ? <span>{earlierNote}</span> : null}
       </div>

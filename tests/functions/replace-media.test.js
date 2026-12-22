@@ -516,7 +516,7 @@ describe("cmsReplaceMediaBinary", () => {
   it("lists every file an image has shown, who put it there, and where a stored one can be opened", async () => {
     const before = stored();
     await seedAsset({ ...before, createdBy: "uploader-one", createdAt: "2026-08-01T12:00:00.000Z" });
-    await db.doc(`system/media/hashOwners/${OLD_HASH}`).update({ sizeBytes: 99, recordSeed: { originalName: "studio-old.png" } });
+    await db.doc(`system/media/hashOwners/${OLD_HASH}`).update({ sizeBytes: 99, recordSeed: { originalName: "studio-upload.png" } });
     await db.doc("users/uploader-one").set({ displayName: "Photo desk", email: "photo@example.org" });
     const editor = actor();
     await db.doc(`users/${editor.uid}`).set({ displayName: "Editor One", email: "editor@example.org" }, { merge: true });
@@ -543,7 +543,8 @@ describe("cmsReplaceMediaBinary", () => {
     await setChangeTime("studio-new.png", "2026-08-14T12:00:00.000Z");
     const [now, old] = (await listed()).body.files;
     expect(now).toMatchObject({ name: "studio-new.png", from: "2026-08-14T12:00:00.000Z", to: null, by: "Editor One", restored: false, url: expect.stringContaining(`/${NEW_HASH}.png`) });
-    expect(old).toMatchObject({ ...first, to: "2026-08-14T12:00:00.000Z", url: before.url, keptUntil: "2026-09-13T12:00:00.000Z", reusable: true });
+    // This name comes back with the file, so the row shows it instead of the later one.
+    expect(old).toMatchObject({ ...first, name: "studio-upload.png", to: "2026-08-14T12:00:00.000Z", url: before.url, keptUntil: "2026-09-13T12:00:00.000Z", reusable: true });
     // Object keys, hashes, accounts and addresses stay on the server.
     expect(Object.keys(old).sort()).toEqual(["by", "from", "keptUntil", "name", "restored", "reusable", "sizeBytes", "to", "url", "usedAgain"]);
 
@@ -560,7 +561,7 @@ describe("cmsReplaceMediaBinary", () => {
       ["studio-new.png", "2026-08-16T12:00:00.000Z", null, true, false, true],
       ["second.png", "2026-08-15T12:00:00.000Z", "2026-08-16T12:00:00.000Z", false, false, true],
       ["studio-new.png", "2026-08-14T12:00:00.000Z", "2026-08-15T12:00:00.000Z", false, true, false],
-      ["studio-old.png", "2026-08-01T12:00:00.000Z", "2026-08-14T12:00:00.000Z", false, false, true]]);
+      ["studio-upload.png", "2026-08-01T12:00:00.000Z", "2026-08-14T12:00:00.000Z", false, false, true]]);
 
     await db.doc(`mediaPurgeQueue/version:asset-one:${OLD_HASH}`).update({ state: "purged" });
     ({ files } = (await listed()).body);

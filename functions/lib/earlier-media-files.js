@@ -32,8 +32,9 @@ async function storedEarlierFiles({ firestore, transaction, assetId, stored }) {
   if (files.length === 0) return [];
   const receipts = await transaction.getAll(...files.map(({ hash }) => ownerRef(firestore, hash, assetId)));
   return files.map((file, index) => {
-    const receipt = receipts[index].data();
-    return { ...file, receipt: receipt?.assetId === assetId && receipt.finalKey === file.key ? receipt : null };
+    const data = receipts[index].data();
+    const receipt = data?.assetId === assetId && data.finalKey === file.key ? data : null;
+    return { ...file, receipt, name: receipt?.recordSeed?.originalName || null };
   });
 }
 
@@ -66,7 +67,8 @@ async function readImageFileHistory({ firestore, transaction, assetId, stored })
     const file = index > 0 ? waiting.get(binary.contentHash) : undefined;
     if (file) waiting.delete(file.hash);
     return {
-      name: binary.originalName || null,
+      // Staff can rename a file after its upload. Putting it back restores the name on its own record.
+      name: file?.name || binary.originalName || null,
       sizeBytes: binary.sizeBytes || null,
       from: start?.at ?? dateString(stored.createdAt),
       to: index > 0 ? changes[index - 1].at : null,
@@ -76,7 +78,7 @@ async function readImageFileHistory({ firestore, transaction, assetId, stored })
       url: index === 0 ? stored.url : (file?.url ?? null),
       keptUntil: file?.keptUntil ?? null,
       // Putting a file back needs the name on its own record.
-      reusable: Boolean(file?.receipt?.recordSeed?.originalName),
+      reusable: Boolean(file?.name),
     };
   });
 }
