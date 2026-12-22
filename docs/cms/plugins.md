@@ -1,9 +1,11 @@
 # Boardwalk plugin host contract
 
-Status: Dec. 4, 2026. Boardwalk has the plugin contract, the host data path, the
-Plugins page and host intake with version review, approval and rollback.
-Sealed staff screens and embeds remain in development. The build order is at the
-end of this file, and the options not taken are before the open decisions.
+Status: Dec. 22, 2026. Boardwalk has the plugin contract, the host data path, the
+Plugins page, host intake with version review, approval and rollback, and sealed
+staff screens (since v2.16.0). A screen needs an approved host build, and
+production does not take build requests yet. Embeds remain in development. The
+build order is at the end of this file, and the options not taken are before the
+open decisions.
 Plugin authors read the [author guide](../plugins/author-guide.md); this file is
 the host side. Code references are `file:line` on main. Statements marked "inferred" were not read
 in code.
