@@ -1277,7 +1277,7 @@ describe("uploads that finish while the collection is open", () => {
       await screen.findAllByRole("button", { name: /^Election package/ });
       // A shared collection can be at any level of its owner's tree, so that list has no level.
       expect(mocks.list.mock.calls.map(([, query]) => [query.scope, query.parentId]))
-        .toEqual(expect.arrayContaining([["private", null], ["shared", undefined], ["all_staff", null]]));
+        .toEqual(expect.arrayContaining([["private", null], ["shared", null], ["all_staff", null]]));
       mocks.list.mockClear();
       renderLibrary("/media/collections?show=archived");
       await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
@@ -1430,6 +1430,46 @@ describe("uploads that finish while the collection is open", () => {
       expect(within(path).getByRole("button", { name: "Past years" })).toBeVisible();
       expect(screen.getByLabelText("Name")).toHaveValue("Unsaved name");
       expect(mocks.listItems).toHaveBeenCalledWith("token-a", { collectionId, limit: 1 });
+    });
+
+    it("lists who gains and loses access before a move, and moves only after the person accepts", async () => {
+      serveLevels({ null: [folder("4", "Archive")] });
+      mocks.listItems.mockResolvedValue(nestedDetail());
+      const refusal = (key: string, changes: object[]) =>
+        new HttpError(409, "This move changes who can open the collection.", {
+          code: "media_collection_access_change", access: { key, changes },
+        });
+      const jordan = { uid: "staff-b", name: "Jordan Avery", before: "organize", after: null };
+      const riley = { uid: "staff-c", name: "Riley Chen", before: null, after: "view" };
+      mocks.mutate.mockRejectedValueOnce(refusal("key-1", [jordan, riley]))
+        .mockRejectedValueOnce(refusal("key-1", [jordan, riley]))
+        .mockRejectedValueOnce(refusal("key-2", [riley]))
+        .mockResolvedValueOnce({ success: true, changed: true, replayed: false,
+          collection: { ...detail(2).collection, name: "Election package", parentId: id("4") } });
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("button", { name: "Move" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move Election package" });
+      const press = (name: string) => fireEvent.click(within(dialog).getByRole("button", { name }));
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Archive" }));
+      press("Move here");
+      const changes = within(await within(dialog).findByRole("list", { name: "Access changes" }));
+      expect(changes.getAllByRole("listitem").map((row) => row.textContent))
+        .toEqual(["Jordan AveryLoses access", "Riley ChenGets access: can view"]);
+      expect(within(dialog).getByRole("heading", { name: "This move changes who has access" })).toHaveFocus();
+
+      press("Choose another place");
+      expect(within(dialog).queryByRole("list", { name: "Access changes" })).toBeNull();
+      expect(within(dialog).getByRole("heading", { name: "Archive" })).toHaveFocus();
+      press("Move here");
+      await within(dialog).findByRole("list", { name: "Access changes" });
+      // Someone changes the access while the person reads the list.
+      press("Move and change access");
+      expect(await within(dialog).findByText("Access changed while you were reading. Check the new list.")).toBeVisible();
+      expect(within(dialog).queryByText("Jordan Avery")).toBeNull();
+      press("Move and change access");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(mocks.mutate.mock.calls.map(([, body]) => body.accessKey)).toEqual([undefined, undefined, "key-1", "key-2"]);
+      expect(screen.getAllByText("Election package moved to Archive.").length).toBeGreaterThan(0);
     });
 
     it("shows the path from the server when details are saved before it arrives", async () => {
@@ -1591,10 +1631,10 @@ describe("shared collections", () => {
   const saved = (version: number, sharing: ReturnType<typeof grant>[]) =>
     ({ success: true, changed: true, replayed: false, collection: owned(version, sharing.length ? true : undefined), sharing });
 
-  async function openShare(collection = owned(), sharing: ReturnType<typeof grant>[] = []) {
+  async function openShare(collection = owned(), sharing: ReturnType<typeof grant>[] = [], inherited: object[] = []) {
     mocks.list.mockResolvedValue(listPage([]));
     mocks.listItems.mockResolvedValue({ ...detail(), collection });
-    mocks.readSharing.mockResolvedValue({ success: true, version: collection.version, ownerName: "Sam Ortiz", sharing, staff });
+    mocks.readSharing.mockResolvedValue({ success: true, version: collection.version, ownerName: "Sam Ortiz", sharing, inherited, staff });
     const view = renderLibrary(`/media/collections/${collection.id}`);
     fireEvent.click(await screen.findByRole("button", { name: "Share" }));
     const dialog = await screen.findByRole("dialog", { name: `Share ${collection.name}` });
@@ -1692,7 +1732,7 @@ describe("shared collections", () => {
   it("takes a colleague's newer details with a share, keeps the person's own edit, and says when both changed one", async () => {
     mocks.list.mockResolvedValue(listPage([]));
     mocks.listItems.mockResolvedValue({ ...detail(), collection: owned(1) });
-    mocks.readSharing.mockResolvedValue({ success: true, version: 2, ownerName: "Sam Ortiz", sharing: [], staff });
+    mocks.readSharing.mockResolvedValue({ success: true, version: 2, ownerName: "Sam Ortiz", sharing: [], inherited: [], staff });
     renderLibrary(`/media/collections/${privateCollectionId}`);
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "My draft" } });
@@ -1712,10 +1752,24 @@ describe("shared collections", () => {
     expect(screen.getByLabelText(/^Description/)).toHaveValue("My draft");
     expect(screen.queryByText(/Someone else changed a detail/)).toBeNull();
 
-    mocks.readSharing.mockResolvedValue({ success: true, version: 4, ownerName: "Sam Ortiz", sharing: [], staff });
+    mocks.readSharing.mockResolvedValue({ success: true, version: 4, ownerName: "Sam Ortiz", sharing: [], inherited: [], staff });
     await shareWith("staff-c", { ...owned(5, true), name: "Renamed by a colleague", description: "Their text" });
     expect(screen.getByLabelText(/^Description/)).toHaveValue("My draft");
     expect(screen.getByText(/Someone else changed a detail that you are editing/)).toBeVisible();
+  });
+
+  it("shows access from the collections above, and says when it stays after a removal", async () => {
+    const above = { ...grant("staff-b", "Jordan Avery", "organize"), from: { id: "f".repeat(64), name: "Shore desk" } };
+    const riley = { ...grant("staff-c", "Riley Chen", "view"), from: null };
+    const { dialog } = await openShare(owned(1, true), [grant("staff-b", "Jordan Avery", "view")], [riley]);
+    const list = within(within(dialog).getByRole("heading", { name: "Access from collections above" }).parentElement!);
+    expect(list.getByText("Can view, from a collection that you cannot open")).toBeVisible();
+    // Someone gave Jordan access above after this window opened, so the answer to the removal holds it.
+    mocks.mutate.mockResolvedValue({ success: true, changed: true, replayed: false, collection: owned(2), sharing: [],
+      inherited: [above, riley] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Jordan Avery" }));
+    expect(await within(dialog).findByText("Saved. Jordan Avery still can view and organize, from Shore desk.")).toBeVisible();
+    expect(list.getByText("Can organize, from Shore desk")).toBeVisible();
   });
 
   it("repeats a failed change with the same request and reloads the list after a conflict", async () => {
@@ -1724,7 +1778,7 @@ describe("shared collections", () => {
     const remove = () => fireEvent.click(within(dialog).getByRole("button", { name: "Remove Jordan Avery" }));
     remove();
     expect(await within(dialog).findByText("Connection lost")).toBeVisible();
-    mocks.readSharing.mockResolvedValue({ success: true, version: 7, ownerName: "Sam Ortiz", staff,
+    mocks.readSharing.mockResolvedValue({ success: true, version: 7, ownerName: "Sam Ortiz", inherited: [], staff,
       sharing: [grant("staff-b", "Jordan Avery", "organize"), grant("staff-c", "Riley Chen", "view")] });
     mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Changed", { code: "media_collection_conflict" }));
     remove();
@@ -1740,7 +1794,7 @@ describe("shared collections", () => {
     const open = within((await openShare()).dialog);
     fireEvent.change(await open.findByLabelText("Staff member"), { target: { value: "Jordan Avery" } });
     fireEvent.change(open.getByLabelText("Access"), { target: { value: "organize" } });
-    mocks.readSharing.mockResolvedValue({ success: true, version: 7, ownerName: "Sam Ortiz", staff,
+    mocks.readSharing.mockResolvedValue({ success: true, version: 7, ownerName: "Sam Ortiz", inherited: [], staff,
       sharing: [grant("staff-b", "Jordan Avery", "view")] });
     mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Changed", { code: "media_collection_conflict" }));
     fireEvent.click(open.getByRole("button", { name: "Share" }));

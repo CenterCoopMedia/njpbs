@@ -215,6 +215,29 @@ const GALLERY_STAFF = [
   { uid: "gallery-staff-4", name: "Sam Ortiz" },
 ];
 
+const GALLERY_INHERITED_GRANTS = [
+  {
+    ...GALLERY_STAFF[1],
+    active: true,
+    permission: "organize",
+    from: { id: GALLERY_COLLECTION_ID, name: GALLERY_COLLECTION.name },
+  },
+  {
+    ...GALLERY_STAFF[2],
+    active: true,
+    permission: "view",
+    from: { id: GALLERY_COLLECTION_ID, name: GALLERY_COLLECTION.name },
+  },
+];
+const GALLERY_ACCESS_CHANGE = {
+  key: "a".repeat(64),
+  changes: [
+    { ...GALLERY_STAFF[0], before: null, after: "view" },
+    { ...GALLERY_STAFF[1], before: "organize", after: null },
+    { ...GALLERY_STAFF[2], before: "view", after: "organize" },
+  ],
+};
+
 function galleryCollectionPath(
   collections: readonly MediaCollectionSummary[],
   collection: MediaCollectionSummary,
@@ -1018,7 +1041,9 @@ export function useGalleryMediaTransport(): () => Promise<string> {
             (collection) =>
               collection.lifecycle === request.lifecycle &&
               (request.scope === undefined || collectionListScope(collection) === request.scope) &&
-              (request.parentId === undefined || collection.parentId === request.parentId),
+              (request.parentId === undefined ||
+                (request.scope === "shared" && request.parentId === null) ||
+                collection.parentId === request.parentId),
           ),
           nextCursor: null,
           hasMore: false,
@@ -1028,6 +1053,16 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       if (endpoint === "cmsMutateMediaCollection" && request.action === "move") {
         const collection = collections.find((item) => item.id === request.collectionId);
         if (!collection) return galleryJsonResponse({ error: "Media collection not found" }, 404);
+        if (request.parentId === "5".repeat(64) && request.accessKey !== GALLERY_ACCESS_CHANGE.key) {
+          return galleryJsonResponse(
+            {
+              error: "This move changes who can open the collection.",
+              code: "media_collection_access_change",
+              access: GALLERY_ACCESS_CHANGE,
+            },
+            409,
+          );
+        }
         const moved = {
           ...collection,
           parentId: request.parentId as string | null,
@@ -1057,6 +1092,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           replayed: false,
           collection: saved,
           sharing: grants,
+          inherited: collection.parentId ? GALLERY_INHERITED_GRANTS : [],
         });
       }
       if (endpoint === "cmsListMediaCollectionItems" && request.staff) {
@@ -1066,6 +1102,7 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           version: collection?.version ?? 1,
           ownerName: "Casey Morgan",
           sharing: grants,
+          inherited: collection?.parentId ? GALLERY_INHERITED_GRANTS : [],
           staff: GALLERY_STAFF,
         });
       }

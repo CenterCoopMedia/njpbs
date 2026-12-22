@@ -22,6 +22,7 @@ const COLLECTION_SCHEMA_VERSION = 1;
 const COLLECTION_SCOPES = Object.freeze(["private", "all_staff"]);
 // A list request can also ask for "shared": the private collections of colleagues that grant this account access.
 const COLLECTION_LIST_SCOPES = Object.freeze([...COLLECTION_SCOPES, "shared"]);
+// From the least access to the most.
 const COLLECTION_PERMISSIONS = Object.freeze(["view", "organize", "manage_sharing"]);
 const MAX_COLLECTION_SHARES = 50;
 const COLLECTION_LIFECYCLES = Object.freeze(["active", "archived"]);
@@ -228,7 +229,7 @@ function parseParentId(value) {
   return value === null ? null : requiredDocumentId(value, "Parent collection id");
 }
 
-/** `scope: "shared"` lists each collection with a direct grant, whatever level it is at. Omit `parentId` for every collection, or send null for the top level. A parent id lists what is inside it and fixes the scope. */
+/** Omit `parentId` for every collection the account can open in the scope, or send null for the places to start: the top level, or with `scope: "shared"` each collection with a direct grant. A parent id lists what is inside it and fixes the scope. */
 function parseListCollectionsRequest(value, uid) {
   rejectUnknownFields(value, new Set(["scope", "lifecycle", "cursor", "limit", "pinnedIds", "parentId"]));
   const placement = value.parentId === undefined ? {} : { parentId: parseParentId(value.parentId) };
@@ -236,8 +237,8 @@ function parseListCollectionsRequest(value, uid) {
     placement.parentId && value.scope === undefined
       ? undefined
       : requiredChoice(value.scope, COLLECTION_LIST_SCOPES, "Collection scope");
-  if (scope === "shared" && value.parentId !== undefined) {
-    throw new MediaCollectionValidationError("Shared collections are listed without a parent collection");
+  if (scope === "shared" && placement.parentId) {
+    throw new MediaCollectionValidationError("Read inside a shared collection without a scope");
   }
   const lifecycle = requiredChoice(value.lifecycle, COLLECTION_LIFECYCLES, "Collection lifecycle");
   const pinnedIds = value.pinnedIds === undefined ? [] : value.pinnedIds;
@@ -253,7 +254,7 @@ function parseListCollectionsRequest(value, uid) {
     cursor:
       value.cursor === undefined
         ? null
-        : parseCursor(value.cursor, { uid, scope, lifecycle, ...placement, kind: "collections" }),
+        : parseCursor(value.cursor, { uid, scope, lifecycle, parentId: placement.parentId, kind: "collections" }),
   };
 }
 
@@ -321,7 +322,7 @@ function parseMutateCollectionRequest(value) {
   const allowed = {
     create: new Set(["action", "requestId", "scope", "name", "description", "color", "parentId"]),
     update: new Set(["action", "requestId", "collectionId", "baseVersion", "name", "description", "coverRef", "color"]),
-    move: new Set(["action", "requestId", "collectionId", "baseVersion", "parentId"]),
+    move: new Set(["action", "requestId", "collectionId", "baseVersion", "parentId", "accessKey"]),
     archive: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     restore: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     set_sharing: new Set(["action", "requestId", "collectionId", "baseVersion", "uid", "permission"]),
@@ -350,7 +351,12 @@ function parseMutateCollectionRequest(value) {
     };
   }
   if (action === "move") {
-    return { ...request, action: /** @type {const} */ ("move"), parentId: parseParentId(value.parentId) };
+    return {
+      ...request,
+      action: /** @type {const} */ ("move"),
+      parentId: parseParentId(value.parentId),
+      ...(value.accessKey === undefined ? {} : { accessKey: requiredDocumentId(value.accessKey, "Access change") }),
+    };
   }
   if (action === "archive" || action === "restore") return { ...request, action };
   if (
@@ -464,6 +470,7 @@ function storedCollection(value) {
   return {
     ...value,
     sharing,
+    inherited: [],
     coverRef,
     color: value.color === undefined ? "slate" : value.color,
     parentId: value.parentId ?? null,
@@ -475,11 +482,29 @@ function sameCollectionName(left, right) {
   return key(left) === key(right);
 }
 
+/** The most access that the grants give an account: on the collection itself, or on one above it. */
+function grantedPermission(grants, uid) {
+  const held = new Set(grants.filter((grant) => grant.uid === uid).map((grant) => grant.permission));
+  return COLLECTION_PERMISSIONS.findLast((permission) => held.has(permission)) ?? null;
+}
+
+/** Each account whose access differs between two lists of grants. Null means no access. */
+function accessChanges(before, after) {
+  return [...new Set([...before, ...after].map((grant) => grant.uid))]
+    .sort()
+    .map((uid) => ({ uid, before: grantedPermission(before, uid), after: grantedPermission(after, uid) }))
+    .filter((change) => change.before !== change.after);
+}
+
+function accessChangeKey(changes) {
+  return createHash("sha256").update(JSON.stringify(changes), "utf8").digest("hex");
+}
+
 function collectionPermission(actorUid, collection) {
   if (!collection) return null;
   if (collection.scope === "all_staff") return "organize";
   if (collection.ownerUid === actorUid) return "manage_sharing";
-  return collection.sharing.find((grant) => grant.uid === actorUid)?.permission ?? null;
+  return grantedPermission([...collection.sharing, ...collection.inherited], actorUid);
 }
 
 function parseColor(value) {
@@ -519,12 +544,15 @@ module.exports = {
   MAX_COLLECTION_PAGE_SIZE,
   MAX_COLLECTION_SHARES,
   MediaCollectionValidationError,
+  accessChangeKey,
+  accessChanges,
   canonicalCollectionItemRef,
   collectionDocumentId,
   collectionItemDocumentId,
   collectionPermission,
   collectionRequestDocumentId,
   encodeCursor,
+  grantedPermission,
   itemCursorBinding,
   mediaAssetRefDocumentId,
   parseCollectionItemRef,
@@ -537,4 +565,5 @@ module.exports = {
   storedCollection,
   storedCollectionItem,
   timestampIso,
+  timestampParts,
 };

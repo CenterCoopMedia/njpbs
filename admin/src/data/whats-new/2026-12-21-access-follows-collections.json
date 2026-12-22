@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "title": "Access to a collection covers the collections inside it",
+  "body": "When you share a private collection, the people you choose can also open the collections inside it, with the same rights. Share shows which access comes from a collection above. Before a move changes who has access, Boardwalk lists the people who gain or lose it, and nothing moves until you accept.",
+  "prs": []
+}
