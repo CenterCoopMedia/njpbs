@@ -863,7 +863,8 @@ describe("CMS API edge", () => {
     const fetchOrigin = vi.fn<typeof fetch>(async () => new Response('{"success":true}'));
     const worker = handler(fetchOrigin);
     const send = async (type: string, body: string) =>
-      (await worker.fetch(request("cmsReplaceMediaBinary", { body, headers: { "content-type": type } }), fakeEnv())).status;
+      (await worker.fetch(request("cmsReplaceMediaBinary", { body, headers: { "content-type": type } }), fakeEnv()))
+        .status;
     const earlier = '{"assetId":"asset-1","earlierFileUrl":"https://media.example.org/a.jpg"}';
     expect(await send("application/json", earlier)).toBe(200);
     expect(await new Response(fetchOrigin.mock.calls[0][1]?.body).text()).toBe(earlier);
