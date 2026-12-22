@@ -52,3 +52,18 @@ test("image-viewer phone Details sheet keeps Save pinned while the form scrolls"
     expect(hit).toBe(true);
   }
 });
+
+for (const width of [390, 1280]) {
+  test(`image details at ${width}px put each category checkbox to the left of its label`, async ({ page }) => {
+    await openSpecimen(page, { id: "image-viewer", title: "Image details categories", width, presentation: "text" }, { normalizeGeneratedIds: false });
+    const boxes = page.getByRole("group", { name: "Category assignments" }).getByRole("checkbox");
+    if (width === 390) await page.locator("dialog[open]").first().getByRole("button", { name: "Details", exact: true }).click();
+    await expect(boxes.first()).toBeVisible();
+    const rows = await boxes.evaluateAll((inputs) => inputs.map((input) => {
+      const box = input.getBoundingClientRect();
+      const label = input.nextElementSibling!.getBoundingClientRect();
+      return { beside: box.right <= label.left, sameRow: box.top >= label.top && box.bottom <= label.bottom };
+    }));
+    for (const row of rows) expect(row).toEqual({ beside: true, sameRow: true });
+  });
+}

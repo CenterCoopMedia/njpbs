@@ -6,6 +6,14 @@
   font-size: var(--cms-font-sm);
 }
 
+/* Starts at the height of one file and shows up to three before it scrolls. */
+.media-earlier-files {
+  --earlier-file-height: calc(3lh + 2 * var(--cms-space-1));
+  block-size: auto;
+  min-block-size: var(--earlier-file-height);
+  max-block-size: calc(3 * var(--earlier-file-height) + 2 * var(--cms-space-3));
+}
+
 .media-usage-list:focus-visible {
   outline: var(--cms-focus-outline);
   outline-offset: var(--cms-focus-ring-offset);

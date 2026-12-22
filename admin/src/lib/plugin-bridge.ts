@@ -1,10 +1,8 @@
 /**
- * Boardwalk's side of a sealed plugin screen (docs/cms/plugins.md, "Sealed staff screens").
- *
- * The screen's own document makes the message channel and sends one end with `boardwalk:ready`. The
- * other end lives only in that document, so a page that replaces it in the same frame holds nothing:
- * whatever Boardwalk answers goes to a channel that ended with the document that opened it.
+ * What Boardwalk answers to a sealed plugin screen (docs/cms/plugins.md, "Sealed staff screens"). The
+ * message channel itself is in packages/content-core/src/plugin-frame.ts.
  */
+import { PluginCallError, type PluginCall } from "../../../packages/content-core/src/plugin-frame";
 import type { DatasetApi } from "./datasets";
 import { HttpError } from "./functions";
 import type { PluginApi, PluginScreenHost } from "./plugins";
@@ -15,22 +13,8 @@ import {
   type PublicContentReader,
 } from "../../../packages/content-core/src/plugin-content";
 
-export const PLUGIN_HOST_API = "2026-12";
-const MAX_OPEN_CALLS = 8;
 // One count per plugin for the whole tab, so opening a screen again does not reset it.
 const contentReads = createContentReadBudget();
-
-export type PluginCallErrorCode = "forbidden" | "not-found" | "conflict" | "invalid" | "rate-limited" | "unavailable";
-export class PluginCallError extends Error {
-  constructor(
-    readonly code: PluginCallErrorCode,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-export type PluginCall = (method: string, params: Record<string, unknown>) => Promise<unknown>;
-export type PluginEvent = { event: "theme"; theme: string } | { event: "dataset-changed"; key: string };
 
 /** A fresh nonce for one frame load, in the form the file address accepts. */
 export function pluginNonce(): string {
@@ -39,70 +23,6 @@ export function pluginNonce(): string {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * Waits for one valid `ready` from `frame` and answers calls on the port that came with it. A second
- * `load` means the frame navigated or reloaded: the port closes for good and `onClosed` runs. A page
- * that replaces the screen before its first `load` stays on view, but it has no port.
- */
-export function connectPluginFrame(input: {
-  frame: HTMLIFrameElement;
-  nonce: string;
-  call: PluginCall;
-  onClosed: () => void;
-  onConnected?: () => void;
-}): { send(event: PluginEvent): void; close(): void } {
-  let port: MessagePort | null = null;
-  let loads = 0;
-  let closed = false;
-  let openCalls = 0;
-
-  const close = () => {
-    closed = true;
-    port?.close();
-    port = null;
-    window.removeEventListener("message", receive);
-    input.frame.removeEventListener("load", loaded);
-  };
-  const loaded = () => {
-    loads += 1;
-    if (loads < 2) return;
-    close();
-    input.onClosed();
-  };
-  const answer = async (data: unknown) => {
-    if (!isRecord(data) || typeof data.id !== "string" || data.id.length > 100 || typeof data.method !== "string")
-      return;
-    const { id, method, params = {} } = data;
-    const refuse = (code: PluginCallErrorCode, message: string) =>
-      port?.postMessage({ id, ok: false, error: { code, message } });
-    if (!isRecord(params)) return refuse("invalid", "Send params as an object.");
-    if (openCalls >= MAX_OPEN_CALLS) return refuse("rate-limited", "Wait for earlier calls to finish.");
-    openCalls += 1;
-    try {
-      const result = await input.call(method, params);
-      port?.postMessage({ id, ok: true, result });
-    } catch (error) {
-      if (error instanceof PluginCallError) refuse(error.code, error.message);
-      else refuse("unavailable", "Boardwalk could not finish this call. Try again.");
-    } finally {
-      openCalls -= 1;
-    }
-  };
-  const receive = (event: MessageEvent<unknown>) => {
-    if (closed || port || loads > 1 || event.source !== input.frame.contentWindow) return;
-    const { data } = event;
-    if (!isRecord(data) || data.type !== "boardwalk:ready" || data.nonce !== input.nonce) return;
-    if (data.hostApi !== PLUGIN_HOST_API || event.ports.length !== 1) return;
-    // One nonce opens one port: `port` stays set until the frame closes.
-    port = event.ports[0];
-    port.onmessage = (message: MessageEvent<unknown>) => void answer(message.data);
-    input.onConnected?.();
-  };
-  window.addEventListener("message", receive);
-  input.frame.addEventListener("load", loaded);
-  return { send: (event) => port?.postMessage(event), close };
-}
 
 export interface PluginScreenUi {
   theme: string;

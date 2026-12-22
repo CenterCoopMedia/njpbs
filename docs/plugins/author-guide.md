@@ -147,7 +147,7 @@ Your screen talks to Boardwalk through a message channel: a private two-way pipe
 
 3. Use `port1` for every later message. You can send calls at once; the browser keeps them until Boardwalk takes the other port. Keep at most eight calls open; Boardwalk answers more with `rate-limited`. Ignore any window message.
 
-A nonce works one time. Do not send it anywhere else. If the frame reloads or goes to another address, Boardwalk closes the port and the screen, and the staff member must open it again. So build each screen as one page: change views with script, never with `location`, links or a reload. Use `ui.navigate` to open another screen of your plugin.
+A nonce works one time. Do not send it anywhere else. If Boardwalk refuses your `ready` message, it writes the reason in the browser console. If the frame reloads or goes to another address, Boardwalk closes the port and the screen, and the staff member must open it again. So build each screen as one page: change views with script, never with `location`, links or a reload. Use `ui.navigate` to open another screen of your plugin.
 
 ### Request and reply
 
@@ -526,6 +526,43 @@ The step passes only on `202`. Any other reply, a redirect included, fails the w
 
 ## 10. Test locally against a fake host
 
+### Check that your screens connect
+
+Boardwalk has a check that opens each screen of your build in Chrome. It uses Boardwalk's own connection code, file headers and nonce, from the `main` branch of the njpbs repository. When the connection rules change, the check fails and names the repair. Your own fake host cannot tell you that, because it keeps the rules you copied.
+
+Run it in your CI for each pull request, and one time a week, because Boardwalk can change when your plugin does not. Add this job to a workflow that has `pull_request` and `schedule` triggers and only `contents: read` permission:
+
+```yaml
+screens:
+  runs-on: ubuntu-24.04
+  timeout-minutes: 10
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/checkout@v4
+      with:
+        repository: CenterCoopMedia/njpbs
+        path: .boardwalk
+        persist-credentials: false
+        sparse-checkout: |
+          scripts
+          packages/content-core/src
+          cms-api/src
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - run: npm ci --ignore-scripts
+    - run: npm run build:plugin
+    - run: node .boardwalk/scripts/check-plugin-screen.mjs dist/plugin
+```
+
+Your repository needs `playwright-core` as a development dependency; `@playwright/test` already includes it. The check uses the Chrome that is installed on the machine. Add `.boardwalk/` to `.gitignore` if you run the same commands on your own computer.
+
+The check proves that a screen connects, stays open and has no script error. It answers `context.get`, `ui.resize` and `ui.notify`, and answers every other call with `unavailable`. Test your screen's own work with the fake host below.
+
+### Write a fake host
+
 A fake host kit will ship with the host as `@njpbs/boardwalk-plugin-kit`. Until it exists, write a small fake host in `test/fake-host/` with these parts:
 
 - A page on `http://localhost:4000` that frames your screen from a different port (`http://localhost:4001`) with `sandbox="allow-scripts"` and no other sandbox word.
@@ -585,5 +622,5 @@ A move to another repository is a new install. An admin first selects **Remove p
 - [ ] Embeds render from the local fixture. Unscripted embeds contain no script.
 - [ ] No secret in the repository, the manifest, a feed or a log.
 - [ ] `data.yml` validates before it commits, then sends the nudge with the feed commit.
-- [ ] Fake-host tests pass.
+- [ ] The screen connection check passes in CI (section 10). Fake-host tests pass.
 - [ ] `name`, `description` and each `title` read clearly to a staff member who has never seen the plugin.
