@@ -67,6 +67,8 @@ The same aliases control the page directory, content lists and All content, edit
 - Form group (`layout-form`): fields and their button in one box, side by side when they fit.
 - Empty state: the shared `EmptyState`, as wide as the content it stands in for.
 
+The media Comments tab has 12 px inside a card in the standard view, so that more comments fit on a screen.
+
 Compact and Loose change the space inside parts. They never change the page margin.
 
 Take page pictures in the app frame: open the design gallery, or add `&frame=shell` to the embed address of a page specimen.

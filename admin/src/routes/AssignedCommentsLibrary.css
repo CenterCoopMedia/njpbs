@@ -15,10 +15,19 @@
   container-type: inline-size;
 }
 
-/* Rows are closer than the standard, so that more comments fit on one screen. */
+/* The lines of a comment stand closer, and the standard view has less space inside a card,
+   so that the standard space between cards does not push comments off the screen. */
 .media-comments-columns .layout-records {
-  --group-gap: var(--cms-space-2);
+  --item-gap: 2px;
+}
+
+.app-shell:not([data-density="compact"], [data-density="loose"]) .media-comments-columns .layout-records {
   --box-padding: var(--cms-space-3);
+}
+
+/* The check icon, not the invisible box of its button, meets the 16 px around it. The text gets the space. */
+.media-comments-columns .layout-record-actions {
+  margin-inline: calc(-1 * var(--cms-space-3));
 }
 
 /* In a narrow list the button shows its icon only, and the comment gets the space. */
