@@ -1,9 +1,8 @@
 # Advisories in the billing kill switch's dependencies that cannot reach its code.
 
-# glob 10.5.0 and minimatch 9.0.9: gaxios and google-gax declare rimraf 5 as a
-# dependency, and rimraf brings glob, which brings minimatch. No module in
-# gaxios, gcp-metadata or google-gax requires rimraf, and nothing else depends
-# on glob or minimatch, so this code is installed but never loaded.
+# glob 10.5.0: gaxios and google-gax declare rimraf 5 as a dependency, and
+# rimraf brings glob. No module in gaxios, gcp-metadata or google-gax requires
+# rimraf, and nothing else depends on glob, so it is installed but never loaded.
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
 reason = "glob comes only through rimraf, which gaxios and google-gax declare but never load."
@@ -11,11 +10,3 @@ reason = "glob comes only through rimraf, which gaxios and google-gax declare bu
 [[IgnoredVulns]]
 id = "GHSA-c6wh-w8c3-cv3g"
 reason = "The billing handler does not load rimraf or glob and does not pass filesystem paths or glob patterns to its Billing client."
-
-[[IgnoredVulns]]
-id = "GHSA-c859-jr93-m5j4"
-reason = "minimatch comes only through glob and rimraf, which gaxios and google-gax declare but never load."
-
-[[IgnoredVulns]]
-id = "GHSA-g3hv-75wg-m249"
-reason = "minimatch comes only through glob and rimraf, which gaxios and google-gax declare but never load."
