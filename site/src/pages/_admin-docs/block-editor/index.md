@@ -197,6 +197,22 @@ provider default: 9:16 for TikTok and Instagram or Facebook Reels, 16:9 for othe
 fit a narrow page or row without changing its shape. Use a player shape from
 portrait 9:16 through wide 21:9.
 
+### Put a Google Form on a page or post
+
+1. In Google Forms, publish the form and let anyone with the link respond.
+2. Select **Send**, choose **Embed HTML** (`< >`), and copy the code. It carries
+   the form's height. The full link that starts with
+   `https://docs.google.com/forms/d/e/` also works. A `forms.gle` short link
+   does not.
+3. Paste it into **Video or embed link** in a video or embed block.
+4. Enter a **Form title**. It shows above the form, and screen readers read it.
+5. Preview the page. If the form scrolls inside its box, enter a larger **Form
+   height** or **Phone height**.
+
+The page also shows a link that opens the form in a new tab. A form that asks
+people to sign in or upload a file works only through that link. Google stores
+the answers; Boardwalk does not. Pages with a form omit site analytics.
+
 ## Edit a block
 
 Before changing a block:

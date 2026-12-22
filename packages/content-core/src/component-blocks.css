@@ -240,6 +240,43 @@ section.support-appeal--dark .support-appeal__button {
   animation: embed-live-blink 1.2s ease-in-out 4;
 }
 
+/* The column, not the screen, decides the height: a form in a half-width row wraps like a phone. */
+.cms-block .google-form {
+  container-type: inline-size;
+}
+
+/* Extra class names outrank the post and page rules for headings and frames. */
+.cms-block .google-form .google-form__heading {
+  margin: 0 0 0.75rem;
+}
+
+.cms-block .google-form .google-form__link {
+  margin: 0 0 0.75rem;
+}
+
+/* Google draws every form for a white page, so the frame is white in both themes. */
+.cms-block .google-form .google-form__frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--google-form-height, 1200px);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--color-paper);
+}
+
+@container (max-width: 600px) {
+  .cms-block .google-form .google-form__frame {
+    height: var(--google-form-narrow-height, 1500px);
+  }
+}
+
+@media print {
+  .cms-block .google-form .google-form__frame {
+    display: none;
+  }
+}
+
 .html-frame__frame {
   display: block;
   width: 100%;

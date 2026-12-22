@@ -38,10 +38,17 @@ import { clampHeadingLevel, ctaVariantClass, renderBlock } from "../../../packag
 import { outlineTypeLabel } from "../lib/content-outline";
 import {
   apResultsEditorFields,
+  googleFormEditorFields,
   editorFieldsForBlock,
   type EditorField,
 } from "../../../packages/content-core/src/editor-admin";
-import { apResultsLayoutSrc, embedPlayer, xVideoLink } from "../../../packages/content-core/src/embed-player";
+import {
+  apResultsLayoutSrc,
+  embedPlayer,
+  googleForm,
+  googleFormLinkError,
+  xVideoLink,
+} from "../../../packages/content-core/src/embed-player";
 import { homePassportHeading } from "../../../packages/content-core/src/home-composition-contract";
 import type { AdminBlock } from "../lib/block-factory";
 import { adminFieldsForBlock, homeLayoutsEnabled } from "../lib/home-layouts";
@@ -2597,14 +2604,28 @@ function InlineHtml({ block, hasError, onChange }: Pick<BlockSurfaceProps, "bloc
   );
 }
 
+type EmbedKind = "map" | "form" | "player";
+
+function embedKind(url: string): EmbedKind | null {
+  if (apResultsLayoutSrc(url)) return "map";
+  if (googleForm(url)) return "form";
+  return embedPlayer(url) || xVideoLink(url) ? "player" : null;
+}
+
 function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) {
   const fields = editorFieldsForBlock("embed");
   const dimensionFields = fields.filter((field) => field.kind === "number");
   const url = String(block.data.url ?? "");
-  const isApMap = apResultsLayoutSrc(url) !== null;
-  const layoutFields = isApMap ? apResultsEditorFields() : dimensionFields;
+  const kind = embedKind(url);
+  const layoutFieldsFor = (kind: EmbedKind | null) =>
+    kind === "map" ? apResultsEditorFields() : kind === "form" ? googleFormEditorFields() : dimensionFields;
+  const layoutFields = layoutFieldsFor(kind);
+  // A form and a player both use height, so a change of kind clears it. The ref
+  // remembers the last kind while a partial link is typed.
+  const lastKind = useRef(kind);
+  const linkError = googleFormLinkError(url);
   function changeUrl(url: string, committed = false) {
-    const nextIsApMap = apResultsLayoutSrc(url) !== null;
+    const nextKind = embedKind(url);
     const data: Record<string, unknown> = { ...block.data, url };
     let otherWebLink = false;
     if (committed) {
@@ -2615,9 +2636,12 @@ function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) 
         /* Empty and partial links retain their settings. */
       }
     }
-    if (otherWebLink || nextIsApMap || embedPlayer(url) || xVideoLink(url)) {
-      const inactiveFields = nextIsApMap ? dimensionFields : apResultsEditorFields();
-      for (const field of inactiveFields) delete data[field.key];
+    if (otherWebLink || nextKind) {
+      const kindChanged = nextKind !== null && lastKind.current !== null && nextKind !== lastKind.current;
+      const kept = new Set(kindChanged ? [] : layoutFieldsFor(nextKind).map((field) => field.key));
+      for (const field of [...dimensionFields, ...apResultsEditorFields()])
+        if (!kept.has(field.key)) delete data[field.key];
+      if (nextKind) lastKind.current = nextKind;
     } else if (committed) {
       const mapFields = apResultsEditorFields();
       for (const field of mapFields) {
@@ -2632,6 +2656,7 @@ function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) 
   }
   const caption = String(block.data.caption ?? "");
   const urlInvalid = Boolean(hasError && !isSafeHref(url));
+  const linkErrorId = `block-${block.id}-link-error`;
   const preview = url.trim().length > 0 ? renderedEmbedMarkup(block) : '<div class="embed">No link added yet.</div>';
 
   return (
@@ -2645,17 +2670,20 @@ function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) 
           inputMode="url"
           value={url}
           aria-required="true"
-          aria-invalid={urlInvalid || undefined}
-          aria-describedby={urlInvalid ? errorId : undefined}
+          aria-invalid={urlInvalid || linkError !== null || undefined}
+          aria-describedby={urlInvalid ? errorId : linkError ? linkErrorId : undefined}
           placeholder="https://example.org/video"
           onChange={(event) => changeUrl(event.target.value)}
           onBlur={(event) => changeUrl(event.currentTarget.value, true)}
         />
-        <label htmlFor={`block-${block.id}-caption`}>Caption</label>
+        <p id={linkErrorId} className="field-error" role="status" hidden={linkError === null}>
+          {linkError}
+        </p>
+        <label htmlFor={`block-${block.id}-caption`}>{kind === "form" ? "Form title" : "Caption"}</label>
         <TextInput
           id={`block-${block.id}-caption`}
           value={caption}
-          placeholder="Add a caption (optional)"
+          placeholder={kind === "form" ? "Shown above the form and read by screen readers" : "Add a caption (optional)"}
           onChange={(event) => onChange({ ...block.data, caption: event.target.value })}
         />
       </div>
@@ -2676,7 +2704,7 @@ function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) 
                 else data[field.key] = next;
                 onChange(data);
               }}
-              fieldId={`block-${block.id}-${isApMap ? "ap-" : ""}${field.key}`}
+              fieldId={`block-${block.id}-${kind === "map" ? "ap-" : ""}${field.key}`}
               error={error ?? undefined}
             />
           );

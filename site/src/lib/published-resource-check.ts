@@ -6,6 +6,7 @@ import {
   WISEPOPS_CONSENT_SNIPPET,
 } from "./analytics-consent-head";
 import { CMS_MEDIA_ORIGIN } from "../../../packages/content-core/src/media-origin";
+import { googleFormLinkError, isGoogleFormFrameSrc } from "../../../packages/content-core/src/google-form";
 import { isKidsPath } from "./analytics-page-policy";
 import { visibleLayoutBlocks, type LayoutBlock } from "../../../packages/content-core/src/content-layout";
 
@@ -175,6 +176,8 @@ export function publishedResourceIssues(html: string, path: string, origin = SIT
       }
     }
     for (const [kind, source] of declaredResources(tag, attrs)) {
+      // Only the frame that the Embed block builds; Custom HTML and other Google addresses stay refused.
+      if (tag === "iframe" && "data-google-form" in attrs && isGoogleFormFrameSrc(source)) continue;
       const issue = resourceIssue(kind, source, origin);
       if (issue) issues.push(issue);
     }
@@ -220,6 +223,13 @@ export function publishedBlockResourceError(blocks: readonly LayoutBlock[], path
       ? "https://dev-public.example.org"
       : SITE_ORIGIN;
   for (const block of visibleLayoutBlocks(blocks)) {
+    if (block.type === "embed") {
+      const url = (block.data as { url?: unknown }).url;
+      const linkError = typeof url === "string" ? googleFormLinkError(url) : null;
+      if (linkError)
+        return `Video or embed plank ${blocks.findIndex((candidate) => candidate.id === block.id) + 1}: ${linkError}`;
+      continue;
+    }
     if (block.type !== "html") continue;
     const html = (block.data as { html?: unknown }).html;
     if (typeof html !== "string") continue; // Ordinary block validation owns its shape.

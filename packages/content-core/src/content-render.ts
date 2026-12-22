@@ -74,6 +74,7 @@ export { clampHeadingLevel, generatedHeadingLevelAt } from "./heading-outline";
 import { clampHeadingLevel } from "./heading-outline";
 import { HTML_FRAME_HEIGHT_MESSAGE, HTML_FRAME_MEASURE_MESSAGE } from "./html-frame-controls";
 import { apResultsLayoutSrc, embedPlayer, xVideoLink } from "./embed-player.ts";
+import { googleForm, googleFormHeights } from "./google-form.ts";
 export { embedPlayer, xVideoLink, youtubePlayerSrc } from "./embed-player.ts";
 
 // Reports the frame document's content height to the page that installed
@@ -751,6 +752,16 @@ export function renderBlock(block: PageBlock, options: RenderBlockOptions = {}):
         const width = block.data.mapWidth === "wide" ? "wide" : "content";
         const caption = block.data.caption?.trim() ? `<p>${escapeHtml(block.data.caption.trim())}</p>` : "";
         return `<section class="election-results election-map election-map--${width}" aria-label="${escapeHtml(title)}"><h${generatedHeadingLevel} class="election-results__title">${escapeHtml(title)}</h${generatedHeadingLevel}><div class="election-map__viewport"><iframe class="election-map__frame" src="${escapeHtml(apLayout)}" title="${escapeHtml(title)}" width="100%" height="${height}" style="--ap-map-mobile-height:${mobileHeight}px" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div><footer class="election-results__footer">${caption}<p>Source: AP</p></footer></section>`;
+      }
+      const form = googleForm(block.data.url);
+      if (form) {
+        const caption = block.data.caption?.trim() ?? "";
+        const heading = caption
+          ? `<h${generatedHeadingLevel} class="google-form__heading">${escapeHtml(caption)}</h${generatedHeadingLevel}>`
+          : "";
+        const title = caption ? `${caption} - Google Form` : "Google Form";
+        const { height, narrowHeight } = googleFormHeights(form, block.data);
+        return `<div class="google-form">${heading}<p class="google-form__link"><a href="${escapeHtml(form.href)}" target="_blank" rel="noopener">Open the form in a new tab</a></p><iframe class="google-form__frame" data-google-form src="${escapeHtml(form.src)}" title="${escapeHtml(title)}" width="100%" height="${height}" style="--google-form-height:${height}px;--google-form-narrow-height:${narrowHeight}px" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div>`;
       }
       const player = embedPlayer(block.data.url, options.disableVideoAutoplay !== true);
       if (player !== null) {

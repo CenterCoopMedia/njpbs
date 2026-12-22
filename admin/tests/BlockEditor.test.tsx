@@ -2787,6 +2787,31 @@ describe("BlockEditor component fields", () => {
     expect(onSave.mock.calls[0][0][0].data).toMatchObject({ url: nextUrl, caption: "Election coverage", ...settings });
   });
 
+  it("previews and saves a Google Form, and names the link to paste for a short one", () => {
+    const onSave = vi.fn();
+    const { container } = render(<BlockEditor section="genericPage" newId={counterIds()} onSave={onSave} />);
+    addBlock("video or embed");
+    const link = screen.getByRole("textbox", { name: "Video or embed link" });
+    fireEvent.change(link, { target: { value: "https://youtu.be/od8NMua_mEw" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Player height" }), { target: { value: "540" } });
+    fireEvent.change(link, { target: { value: "https://forms.gle/abcdEFGH12345678" } });
+    expect(link).toHaveAccessibleDescription(/short link/);
+    expect(link).toHaveAttribute("aria-invalid", "true");
+    const url = "https://docs.google.com/forms/d/e/1FAIpQLSexample_form-id0000000000000000000000000000000000/viewform";
+    fireEvent.change(link, { target: { value: url } });
+    expect(link).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("spinbutton", { name: "Player width" })).toBeNull();
+    // The video's height does not carry over to the form.
+    expect(screen.getByRole("spinbutton", { name: "Form height" })).toHaveValue(null);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Phone height" }), { target: { value: "1700" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Form title" }), { target: { value: "Nominate a neighbor" } });
+    expect(container.querySelector(".inline-embed-preview iframe")).toHaveAttribute("src", `${url}?embedded=true`);
+    savePage();
+    const saved = onSave.mock.calls[0][0][0].data;
+    expect(saved).toMatchObject({ url, caption: "Nominate a neighbor", mobileHeight: 1700 });
+    expect(saved).not.toHaveProperty("height");
+  });
+
   it.each(["blank", "truncated"])("keeps AP settings across blur while its URL is %s", state => {
     const onSave = vi.fn();
     const url = "https://interactives.apelections.org/election-results/customers/layouts/organization-layouts/published/111593/29191.html";

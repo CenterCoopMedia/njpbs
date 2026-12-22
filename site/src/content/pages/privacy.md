@@ -81,6 +81,13 @@ the PBS app, PBS.org, PBS Passport pages, PBS donation forms, social media
 platforms, and the NJ Spotlight News website may be governed by their own privacy
 notices and account terms.
 
+Some pages show a form made with Google Forms. Your browser loads the form from
+Google when you scroll near it, and Google then receives technical information
+such as your IP address and browser type, and may use cookies. Google stores the
+answers you submit, and NJ PBS uses them for the purpose the form describes.
+<a href="https://policies.google.com/privacy" rel="noopener" target="_blank">Read Google's privacy policy<span class="sr-only"> (opens in new tab)</span></a>
+for its data practices.
+
 If you allow analytics, Google processes the analytics data under its own terms
 and privacy practices. <a href="https://policies.google.com/technologies/partner-sites" rel="noopener" target="_blank">Learn how Google uses information from sites and apps that use its services<span class="sr-only"> (opens in new tab)</span></a>.
 
