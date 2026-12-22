@@ -79,8 +79,10 @@ function AssignedComment({
       <p className="media-comment-text">{comment.text}</p>
       <p>{facts.join(" · ")}</p>
       <p>
-        {comment.authorName} · {commentTime(comment.createdAt)}
-        {comment.assignedBy ? ` · Assigned by ${comment.assignedBy.name}` : ""}
+        {comment.authorName} · <span className="media-comment-time">{commentTime(comment.createdAt)}</span>
+        {comment.assignedBy && comment.assignedBy.uid !== comment.authorUid
+          ? ` · Assigned by ${comment.assignedBy.name}`
+          : ""}
       </p>
     </CommentRecord>
   );

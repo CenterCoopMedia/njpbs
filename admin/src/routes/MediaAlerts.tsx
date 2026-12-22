@@ -75,7 +75,7 @@ export function MediaAlerts({
           >
             {alert.kind === "collection_shared" ? null : <p className="media-comment-text">{alert.text}</p>}
             <p>
-              {alert.itemName} · {commentTime(alert.createdAt)}
+              {alert.itemName} · <span className="media-comment-time">{commentTime(alert.createdAt)}</span>
             </p>
           </CommentRecord>
         ))}

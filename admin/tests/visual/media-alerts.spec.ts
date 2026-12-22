@@ -34,7 +34,12 @@ for (const width of [1920, 1280, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.evaluate(shifts)).toBeLessThan(0.01);
     const [alertsBox, assignedBox] = [(await alerts.boundingBox())!, (await assigned.boundingBox())!];
-    if (width >= 1280) expect(assignedBox.y).toBe(alertsBox.y);
+    if (width >= 1280) {
+      expect(assignedBox.y).toBe(alertsBox.y);
+      const tops = await page.getByRole("heading", { level: 2 }).evaluateAll((headings) =>
+        headings.map((heading) => heading.getBoundingClientRect().top));
+      expect(tops[0]).toBe(tops[1]);
+    }
     else expect(assignedBox.y).toBeGreaterThan(alertsBox.y + alertsBox.height);
 
     const clearMark = assigned.getByRole("button", { name: /^Clear the New mark: Riley Chen assigned you a comment/ });

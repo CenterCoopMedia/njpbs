@@ -1,3 +1,4 @@
+// Functions test group: unit
 import { expect, it } from "vitest";
 import resolver from "../../functions/lib/media-asset-resolver.js";
 

@@ -33,3 +33,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+
+.media-comment-time {
+  white-space: nowrap;
+}
