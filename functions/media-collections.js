@@ -1505,7 +1505,7 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
         const [sharing, inherited, staff, accounts] = await Promise.all([
           presentSharing(runtime.firestore, collection),
           presentInherited(runtime.firestore, actor, collection),
-          listSharingStaff(runtime.firestore),
+          listSharingStaff(runtime.firestore, { canViewUsers: hasCapability(actor.principal, "users.view") }),
           readStaffAccounts(runtime.firestore, [collection.ownerUid]),
         ]);
         res.status(200).json({

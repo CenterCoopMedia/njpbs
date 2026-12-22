@@ -1,7 +1,8 @@
 "use strict";
 
 // Staff names for media tools. A name is the account's display name, and never an email address.
-// Only the staff list for sharing adds an email address, for people who have one name and one access level.
+// Only the staff list for sharing adds an email address, for people who have one name and one access level,
+// and only for a reader who has the users.view right.
 
 const { isAccessTier } = require("./rbac");
 const { requesterName } = require("./video-processing-status");
@@ -28,8 +29,11 @@ async function listNamedStaff(firestore) {
   return (await readChoosableAccounts(firestore)).map(({ uid, name }) => ({ uid, name }));
 }
 
-/** The staff to share with. The access level, and an email address if needed, tell apart people with one name. */
-async function listSharingStaff(firestore) {
+/**
+ * The staff to share with. The access level tells apart people with one name. If that is the same too, a
+ * reader with `canViewUsers` also gets the email address.
+ */
+async function listSharingStaff(firestore, { canViewUsers }) {
   const accounts = (await readChoosableAccounts(firestore)).map(({ uid, name, data }) => {
     const accessTier = isAccessTier(data.accessTier) ? data.accessTier : undefined;
     return { uid, name, accessTier, email: data.email, look: `${name.toLocaleLowerCase()}/${accessTier}` };
@@ -40,7 +44,7 @@ async function listSharingStaff(firestore) {
     uid,
     name,
     ...(accessTier ? { accessTier } : {}),
-    ...(seen.get(look) > 1 && typeof email === "string" ? { email } : {}),
+    ...(canViewUsers && seen.get(look) > 1 && typeof email === "string" ? { email } : {}),
   }));
 }
 
