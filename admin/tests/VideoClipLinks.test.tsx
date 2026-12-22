@@ -38,7 +38,7 @@ it("lists a video's clips when the section opens, and marks a clip of an earlier
 it("shows the original of a clip at once and opens it at the clip's range", async () => {
   vi.mocked(listVideoClipLinks).mockResolvedValue(answer({ original: { id: "parent", name: "Council meeting", inMs: 1000, outMs: 6000, earlierFile: false } }));
   show(clipAsset);
-  expect(await screen.findByRole("link", { name: "Council meeting" })).toHaveAttribute("href", expect.stringMatching(/\?asset=parent&t=1$/));
+  expect(await screen.findByRole("link", { name: "Council meeting" })).toHaveAttribute("href", expect.stringMatching(/\?asset=parent&t=1&file=v1$/));
 });
 
 it("opens a replaced original at its start and says that the clip shows the earlier file", async () => {

@@ -100,7 +100,12 @@ function ClipLinkList({ show, ...props }: VideoClipLinksProps & { show: "origina
     const { original, posters } = links;
     const params = new URLSearchParams({ asset: original?.id ?? "" });
     // The range of an earlier file can point to other pictures now, so that link opens the start.
-    if (original?.inMs !== undefined && !original.earlierFile) params.set("t", String(original.inMs / 1000));
+    if (original?.inMs !== undefined && !original.earlierFile) {
+      params.set("t", String(original.inMs / 1000));
+      // The library refuses the range if the file is replaced before staff follow the link.
+      const fileVersion = props.asset.parentSource?.fileVersion;
+      if (fileVersion) params.set("file", fileVersion);
+    }
     content = original ? (
       <ul className="layout-records">
         <VideoRow
