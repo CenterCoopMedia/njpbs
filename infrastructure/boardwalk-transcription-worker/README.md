@@ -15,7 +15,20 @@ The relay's `argv` connects straight to the GPU host over the tailnet, with no i
 
 `ServerAliveInterval` ends only the SSH connection when the link stops answering; the relay then exits and its supervisor starts a new relay. A worker started with `--stop-on-stdin-close` that finds the lock held writes its request id to `worker.takeover` in the work directory and waits for the lock. The holder sees another worker's id, stops through its normal shutdown path and releases the lock. The newest request wins: a waiting worker whose id was replaced exits with `worker_takeover_superseded`. A worker without `--stop-on-stdin-close` refuses a held lock with `worker_lock_held`.
 
+Set `BOARDWALK_INPUT_HOST` in the worker's environment, for example in the relay's `argv`. It is the host name of the storage that holds the input files, without `https://`. The worker refuses to start without it (`worker_input_host_unconfigured`), because it would then refuse every job whose file is in S3. `BOARDWALK_PRIVATE_R2_INPUT_HOST` alone is not enough.
+
 Startup failures print `Worker startup failed: <code>`, for example `worker_lock_held`, `alignment_model_unavailable` or `worker_broker_unconfigured`. Unexpected errors print `worker_startup_error <exception type>`. The worker never prints the exception message, because it can hold credential data.
+
+## Job log
+
+The worker prints one line for each job. The relay's service journal adds the time.
+
+- `Worker job completed: <job id> <transcription or alignment> after <n> s`
+- `Worker job failed: <job id> <kind> <error code> at <stage> (<exception type>) after <n> s`. The stage `checking` means that the worker refused the job before the download.
+- `Worker job completion unconfirmed: ...`: the broker did not answer the result, so the transcript may be saved.
+- `Worker job lease ended: ...`: the broker took the job back, or the worker is stopping.
+
+The lines never hold a URL, a file name, transcript text or an exception message. The job id is cut to its first 12 characters. After each deployment, wait for the first `Worker job completed` line before you call the deployment good.
 
 ## GPU runtime qualification
 
