@@ -93,8 +93,8 @@ function QueueSurfaceContent({
                   found by scrolling. */}
               {publishRecoveryCount ? (
                 <StatusBadge tone="failed">
-                  {publishRecoveryCount}{" "}
-                  {publishRecoveryCount === 1 ? "deployment needing recovery" : "deployments needing recovery"}
+                  {/* Short enough to stay beside the first badge on a phone. */}
+                  {publishRecoveryCount} {publishRecoveryCount === 1 ? "needs recovery" : "need recovery"}
                 </StatusBadge>
               ) : publishRecoveryLoading ? (
                 <span role="status">

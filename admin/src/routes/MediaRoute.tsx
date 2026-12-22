@@ -22,6 +22,7 @@ import {
 } from "../lib/use-cursor-paging";
 import { useMediaDisplay } from "../lib/use-media-display";
 import { MediaToolbar, MediaToolbarShape, type MediaToolbarHandle } from "../components/media/MediaToolbar";
+import { RecycleBinToolbarShape } from "../components/media/RecycleBinToolbarShape";
 import type { MediaDisplayPreferences } from "../lib/media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import { MediaLibraryResults } from "./MediaLibraryResults";
@@ -2331,6 +2332,14 @@ export function MediaRoute({
           fallback={
             <>
               {toolbarPending ? <MediaToolbarShape /> : null}
+              {mediaRoute.kind === "recycle-bin" ? (
+                <RecycleBinToolbarShape
+                  types={
+                    hasCapability(principal, "media.manage") ||
+                    (sourcesResolved && sources.some((item) => item.canDelete))
+                  }
+                />
+              ) : null}
               <LoadingIndicator label="Loading media workspace" />
               <DeferredMediaTransferGuard {...deferredGuardProps} />
             </>

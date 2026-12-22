@@ -119,6 +119,8 @@ function paragraph(text: string) {
   return { type: "paragraph" as const, content: [{ type: "text" as const, text }] };
 }
 
+// The sample story's height in each preview width when no rule adds a block. Rules that add blocks make it taller.
+const SAMPLE_STORY_HEIGHT = { desktop: 435, mobile: 364 };
 const SAMPLE_STORY_BLOCKS: readonly PageBlock[] = [
   {
     id: "sample-opening",
@@ -331,6 +333,7 @@ function SampleStoryPreview({ rules }: { rules: readonly StoryCtaRule[] }) {
         mode={mode}
         styles={previewStyles}
         title={`Story CTA ${mode} sample preview`}
+        openingHeight={SAMPLE_STORY_HEIGHT[mode]}
       />
       <SettingsPreviewSummary html={html} textOnly />
       <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>

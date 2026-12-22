@@ -39,6 +39,7 @@ import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { Button, EmptyState, InlineMessage } from "../ui/Primitives";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { MediaSearchField } from "./MediaSearchField";
+import "./RecycleBinToolbar.css";
 import "./RecycleBin.css";
 
 export interface RecycleBinVideoSource {
