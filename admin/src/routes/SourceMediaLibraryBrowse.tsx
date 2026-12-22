@@ -84,9 +84,7 @@ export function SourceMediaLibraryBrowse({
   bulkBar,
 }: SourceMediaLibraryBrowseProps) {
   const resultSummary =
-    page && !loading && !error
-      ? `${videoCount(page.total, page.records.length)}${resultQualifier}`
-      : undefined;
+    page && !loading && !error ? `${videoCount(page.total, page.records.length)}${resultQualifier}` : undefined;
   return (
     <>
       <header className="surface-intro">
