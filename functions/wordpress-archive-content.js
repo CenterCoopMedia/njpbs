@@ -158,6 +158,9 @@ function enforceTreeLimit(fragment) {
   return visit(fragment, 0);
 }
 
+/** The width in pixels of the story text on njspotlightnews.org. */
+const WORDPRESS_COLUMN = 780;
+
 const publishRefuses = (data) => publishedBlockResourceError([{ type: "html", visible: true, data }]);
 
 /** A link in place of a frame or audio file that publishing refuses. */
@@ -315,15 +318,18 @@ function convertWordPressStory({
       return [];
     }
     const alt = (attr(node, "alt") ?? "").trim();
+    const width = Number(attr(node, "width")) || (hasClass(node, "size-medium") ? 300 : 0);
+    // A photo that fills the WordPress column needs no limit.
+    const size = Number.isInteger(width) && width > 0 && width < WORDPRESS_COLUMN ? { maxWidth: width } : {};
     // WordPress shows an image with no alt text as decorative. It cannot carry a link then.
     if (!alt) {
       flag("missing_alt", node.sourceCodeLocation);
-      return [block("image", { assetId, alt, altDecorative: true }, node)];
+      return [block("image", { assetId, alt, altDecorative: true, ...size }, node)];
     }
     // A link from a photo to its own full-size file has no use beside the photo.
     const href = marks.find((mark) => mark.type === "link")?.attrs.href;
     const own = href && mediaByUrl.get(href) === assetId;
-    return [block("image", { assetId, alt, ...(href && !own ? { href } : {}) }, node)];
+    return [block("image", { assetId, alt, ...(href && !own ? { href } : {}), ...size }, node)];
   }
   function embed(node, raw, linkFallback = false) {
     const url = resolveHref(raw);
@@ -445,6 +451,7 @@ function convertWordPressStory({
     for (const { data, location } of images) {
       if (data.href) flag("gallery_link", location);
       delete data.href;
+      delete data.maxWidth;
     }
     const items = images.map(({ data }) => data);
     return [

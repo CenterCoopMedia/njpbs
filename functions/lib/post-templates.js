@@ -45,7 +45,7 @@ const DATA_FIELDS = Object.freeze({
   ],
   row: ["columns"],
   prose: ["content"],
-  image: ["itemId", "assetId", "alt", "altDecorative", "caption", "href", "newTab"],
+  image: ["itemId", "assetId", "alt", "altDecorative", "caption", "href", "newTab", "maxWidth"],
   image_gallery: ["images", "presentation"],
   scroll_story: ["steps"],
   embed: ["url", "host", "caption", "width", "height", "heading", "mapSize", "mobileHeight", "mapWidth"],

@@ -918,6 +918,8 @@ export interface ImageData {
 export interface ImageBlockData extends ImageData {
   href?: string;
   newTab?: boolean;
+  /** The width in pixels that WordPress gave an NJ Spotlight archive photo (#1395). */
+  maxWidth?: number;
 }
 /**
  * How a gallery is laid out on the published page (#1034). Both modes are presentations the
@@ -1413,7 +1415,8 @@ export function isImageData(value: unknown): value is ImageData {
 
 function isImageBlockData(value: unknown): value is ImageBlockData {
   if (!isImageData(value)) return false;
-  const { href, newTab } = value as ImageBlockData;
+  const { href, newTab, maxWidth } = value as ImageBlockData;
+  if (!(maxWidth === undefined || (Number.isInteger(maxWidth) && maxWidth > 0))) return false;
   if (!isOptionalString(href) || !(newTab === undefined || typeof newTab === "boolean")) return false;
   return !(value.altDecorative === true && href !== undefined && href.trim().length > 0);
 }

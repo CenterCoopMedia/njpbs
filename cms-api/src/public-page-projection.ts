@@ -143,6 +143,7 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
         ...selectedImageData(block.data),
         ...(block.data.href !== undefined ? { href: block.data.href } : {}),
         ...(block.data.newTab !== undefined ? { newTab: block.data.newTab } : {}),
+        ...(block.data.maxWidth !== undefined ? { maxWidth: block.data.maxWidth } : {}),
       };
       break;
     case "image_gallery":

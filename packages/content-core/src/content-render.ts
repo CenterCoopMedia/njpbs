@@ -250,8 +250,8 @@ export function renderResolvedImage(
     draggable?: boolean;
     imageLoading?: PageImageLoading;
     placement?: ImageLoadingPlacement;
-    /** Never show the image wider than its file. */
-    ownSize?: boolean;
+    /** Never show the image wider than its file or this many pixels. */
+    maxWidth?: number;
   } = {},
 ): string {
   const width = Number.isInteger(resolved.width) && (resolved.width ?? 0) > 0 ? ` width="${resolved.width}"` : "";
@@ -261,7 +261,8 @@ export function renderResolvedImage(
   const className = options.className?.trim() ? ` class="${escapeHtml(options.className)}"` : "";
   const loading = options.imageLoading?.(resolved, options.placement ?? "content") ?? lazyImageLoading;
   const priority = loading.fetchpriority === "high" ? ' fetchpriority="high"' : "";
-  const ownSize = options.ownSize && width ? ` style="max-width:min(100%, ${resolved.width}px)"` : "";
+  const ownSize =
+    options.maxWidth && width ? ` style="max-width:min(100%, ${Math.min(options.maxWidth, resolved.width!)}px)"` : "";
   const image = `<img${className}${ownSize}${options.draggable === false ? ' draggable="false"' : ""} data-asset-id="${escapeHtml(assetId)}" src="${escapeHtml(resolved.url)}"${srcset}${sizes}${width}${height} loading="${loading.loading}"${priority} decoding="async" alt="${escapeHtml(alt)}">`;
   const sources = (resolved.sources ?? [])
     .filter((source) => source.type.trim() !== "" && source.srcset.trim() !== "")
@@ -274,14 +275,15 @@ function renderImageFigure(
   image: ImageData,
   options: RenderBlockOptions,
   placement: RenderAssetPlacement,
-  link?: Pick<ImageBlockData, "href" | "newTab">,
+  link?: Pick<ImageBlockData, "href" | "newTab" | "maxWidth">,
 ): string {
   const resolved = options.resolveAsset?.(image.assetId, placement) ?? null;
   const imageMarkup = resolved
     ? // Many NJ Spotlight archive photos (#1395) are 300 pixels wide or less. The importer gives this
       // id prefix, so photos that staff upload do not change.
       renderResolvedImage(image.assetId, image.alt, resolved, {
-        ownSize: placement === "content" && image.assetId.startsWith("archive-"),
+        maxWidth:
+          placement === "content" && image.assetId.startsWith("archive-") ? (link?.maxWidth ?? Infinity) : undefined,
       })
     : `<img data-asset-id="${escapeHtml(image.assetId)}" alt="${escapeHtml(image.alt)}">`;
   // A caption of spaces is not a caption: it renders an empty figcaption and reads as

@@ -1157,13 +1157,14 @@ describe("renderBlock", () => {
 
 it("shows an imported archive photo no wider than its file, and leaves other photos alone", () => {
   const resolveAsset = () => ({ url: "https://media.example.org/logo.png", width: 110, height: 70 });
-  const image = (assetId: string) =>
+  const image = (assetId: string, maxWidth?: number) =>
     renderBlock(
-      { id: "one", type: "image", visible: true, order: 0, data: { assetId, alt: "Logo" } },
+      { id: "one", type: "image", visible: true, order: 0, data: { assetId, alt: "Logo", maxWidth } },
       { resolveAsset },
     );
   expect(image("archive-1")).toContain('style="max-width:min(100%, 110px)"');
-  expect(image("photo-1")).not.toContain("style=");
+  expect(image("archive-1", 90)).toContain('style="max-width:min(100%, 90px)"');
+  expect(image("photo-1", 90)).not.toContain("style=");
 });
 
 describe("a linked image", () => {

@@ -160,6 +160,7 @@ function selectedBlock(block) {
         ...selectedImageData(block.data),
         ...(block.data.href !== undefined ? { href: block.data.href } : {}),
         ...(block.data.newTab !== undefined ? { newTab: block.data.newTab } : {}),
+        ...(block.data.maxWidth !== undefined ? { maxWidth: block.data.maxWidth } : {}),
       };
       break;
     case "video":
