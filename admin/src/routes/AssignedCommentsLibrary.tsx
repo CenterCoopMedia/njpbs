@@ -13,7 +13,7 @@ import {
 import { itemCommentLink } from "../lib/comment-link";
 import { commentFileLabel, commentTime, passageChangedLabel } from "../lib/media-comment-labels";
 import { commentTimeLabel } from "../lib/media-comment-time";
-import { MediaAlerts, mediaAlertText } from "./MediaAlerts";
+import { ClearAllAlerts, MediaAlerts, mediaAlertText } from "./MediaAlerts";
 import "./AssignedCommentsLibrary.css";
 
 const KIND_LABELS = { image: "Image", document: "PDF", audio: "Audio", video: "Video" } as const;
@@ -206,6 +206,7 @@ export function AssignedCommentsLibrary({
   // The list of alerts also says that older ones wait, so it stays while there are any.
   const showAlerts = others.length > 0 || (alertState.more && alertState.alerts.length > 0);
   const bothLists = showAlerts && (rows.length > 0 || nextCursor !== null || status !== "ready");
+  const clearAll = () => void clear(alertState.alerts.map(({ id }) => id));
   const clearProps = {
     clearing,
     onClear: (ids: string[], focusId?: string) => void clear(ids, focusId),
@@ -225,7 +226,7 @@ export function AssignedCommentsLibrary({
             alerts={others}
             more={alertState.more}
             heading={alertsHeading}
-            onClearAll={() => void clear(alertState.alerts.map(({ id }) => id))}
+            onClearAll={clearAll}
             {...clearProps}
           />
         ) : null}
@@ -237,6 +238,9 @@ export function AssignedCommentsLibrary({
         >
           <div className="layout-heading media-comments-heading">
             <h2 id="assigned-comments-heading">Assigned to you</h2>
+            {!showAlerts && alertState.alerts.length > 0 ? (
+              <ClearAllAlerts clearing={clearing} onClearAll={clearAll} />
+            ) : null}
           </div>
           {rows.length > 0 ? (
             <ul className="layout-records">

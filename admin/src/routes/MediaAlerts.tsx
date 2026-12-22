@@ -26,6 +26,19 @@ export function mediaAlertLink(alert: MediaAlert): string {
     : itemCommentLink(alert.ref, alert.itemKind, alert.commentId);
 }
 
+/** Clears every alert read so far, with the New marks in the assigned list. */
+export function ClearAllAlerts({ clearing, onClearAll }: { clearing: boolean; onClearAll: () => void }) {
+  return (
+    <AsyncActionButton
+      label="Clear all"
+      pending={clearing}
+      pendingAnnouncement="Clearing media alerts."
+      pendingLabel="Clearing…"
+      onClick={onClearAll}
+    />
+  );
+}
+
 /**
  * The reader's media alerts. An alert leaves the list when they open it or clear it. `alerts` can be
  * empty while older ones wait: then every alert read so far is a New mark in the assigned list.
@@ -44,7 +57,6 @@ export function MediaAlerts({
   heading: RefObject<HTMLHeadingElement>;
   clearing: boolean;
   onClear: (ids: string[]) => void;
-  /** Clears these alerts and the New marks. */
   onClearAll: () => void;
   onOpen: (ids: string[]) => void;
 }) {
@@ -54,13 +66,7 @@ export function MediaAlerts({
         <h2 id="media-alerts-heading" ref={heading} tabIndex={-1}>
           New for you
         </h2>
-        <AsyncActionButton
-          label="Clear all"
-          pending={clearing}
-          pendingAnnouncement="Clearing media alerts."
-          pendingLabel="Clearing…"
-          onClick={onClearAll}
-        />
+        <ClearAllAlerts clearing={clearing} onClearAll={onClearAll} />
       </div>
       {alerts.length > 0 ? (
         <ul className="layout-records">

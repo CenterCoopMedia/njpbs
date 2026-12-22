@@ -153,6 +153,22 @@ describe("media alerts", () => {
     expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1)]);
   });
 
+  it("clears every New mark from the assigned heading when no other alert is left", async () => {
+    const assigned = [1, 2].map((n) => ({ ref: { backend: "r2", id: `item-${n}` }, itemName: `Item ${n}`, itemKind: "image", itemThumbnail: null,
+      comment: { id: id(n + 100), authorUid: "jody-e", authorName: "Jody Example", text: `Words ${n}`, version: 1,
+        createdAt: "2026-10-05T14:00:00.000Z", updatedAt: "2026-10-05T14:00:00.000Z", canEdit: false, canResolve: true,
+        parentId: null, resolvedAt: null, assignee: null, file: null } }) as AssignedMediaComment);
+    const { clearAlerts } = show([alert(1), alert(2)], false, assigned);
+    const section = await screen.findByRole("region", { name: "Assigned to you" });
+    expect(screen.queryByRole("region", { name: "New for you" })).toBeNull();
+    fireEvent.click(within(section).getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(within(section).queryByText("New")).toBeNull());
+    expect(clearAlerts).toHaveBeenCalledWith("staff-token", [id(1), id(2)]);
+    expect(within(section).queryByRole("button")).toBeNull();
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+    expect(section).toHaveFocus();
+  });
+
   it("gives email the same address as the admin link", () => {
     const alerts = [
       alert(1, { ref: { backend: "s3", sourceId: "video-library", id: "video-1" }, itemKind: "video" }),
