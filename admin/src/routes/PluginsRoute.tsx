@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { canApproveDatasets, canManageSettings } from "../lib/access";
@@ -47,7 +48,7 @@ import type { DatasetPoint, DatasetUnit } from "../../../packages/content-core/s
 import { AP_MONTHS } from "../../../packages/content-core/src/editorial-date-format";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
-import { contentPagesPath, datasetFromSamplePath, datasetLibraryPath, guidePath, pluginsPath } from "../lib/routes";
+import { contentPagesPath, guidePath, pluginDatasetPath, pluginsPath } from "../lib/routes";
 import {
   Button,
   buttonClassName,
@@ -60,8 +61,10 @@ import {
   TextInput,
   type StatusTone,
 } from "../components/ui/Primitives";
+import ConnectedDatasetLibrary from "../components/DatasetLibraryDialog";
 import { Icon, type IconName } from "../components/ui/Icon";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
+import { QuickEditLeaveGuard } from "./QuickEditLeaveGuard";
 import { useShell } from "./ShellContext";
 import { RequireCapability } from "./RequireCapability";
 import "./PluginsRoute.css";
@@ -1316,7 +1319,8 @@ function useApprovedDatasets(getIdToken: () => Promise<string>, wanted: boolean)
   useEffect(() => {
     if (!wanted) return undefined;
     let active = true;
-    setState({ status: "loading", items: [] });
+    // A second read keeps the names and the choice on screen while it runs.
+    setState((current) => (current.items.length ? current : { status: "loading", items: [] }));
     void (async () => {
       const items: DatasetSummary[] = [];
       let cursor: string | undefined;
@@ -1335,7 +1339,8 @@ function useApprovedDatasets(getIdToken: () => Promise<string>, wanted: boolean)
       active = false;
     };
   }, [api, wanted, attempt]);
-  return { ...state, retry: () => setAttempt((value) => value + 1) };
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { ...state, retry };
 }
 
 function DatasetSelect({
@@ -1486,6 +1491,20 @@ function ConnectionRow({
   connection: PluginConnection | undefined;
 }) {
   const pluginId = status.plugin.id;
+  const { principal } = useShell();
+  const [searchParams] = useSearchParams();
+  const datasetWindow = searchParams.get("panel") === "datasets" && searchParams.get("connectionKey") === datasetKey;
+  const windowWasOpen = useRef(false);
+  const rereadDatasets = datasets.retry;
+  // The window closes from its own buttons, Escape or the browser's Back, so the page reads the new state here.
+  useEffect(() => {
+    if (datasetWindow) windowWasOpen.current = true;
+    else if (windowWasOpen.current) {
+      windowWasOpen.current = false;
+      refresh();
+      rereadDatasets();
+    }
+  }, [datasetWindow, refresh, rereadDatasets]);
   const [datasetId, setDatasetId] = useState("");
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1540,6 +1559,11 @@ function ConnectionRow({
     }
   }
   const canConnect = canAct && status.plugin.enabled && !removed;
+  function choose(id: string) {
+    if (id === connection?.config?.datasetId) return;
+    setDatasetId(id);
+    if (connection) setChanging(true);
+  }
   const figureDatasetId = dataFigure && connection?.lastGoodAt ? connection.config?.datasetId : undefined;
   return (
     <li className="plugins-connection" id={connectionRowId(datasetKey)} tabIndex={-1}>
@@ -1553,7 +1577,7 @@ function ConnectionRow({
           <div>
             <span className="plugins-muted">Boardwalk dataset</span>
             {connection?.config?.datasetId ? (
-              <Link to={datasetLibraryPath(connection.config.datasetId)}>
+              <Link to={pluginDatasetPath(pluginId, datasetKey, { dataset: connection.config.datasetId })}>
                 {datasetTitle(connection.config.datasetId)}
               </Link>
             ) : (
@@ -1704,14 +1728,14 @@ function ConnectionRow({
             Choose an approved Boardwalk dataset that will show {title}.{" "}
             {dataFigure
               ? "If you need one, select Create from example. Boardwalk fills in a new dataset with the plugin's example data for you to check."
-              : "If you need one, create it in Datasets."}{" "}
-            Save the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to
-            connect it.
+              : "If you need one, select Open datasets, then New dataset."}{" "}
+            Save the draft, select Request review, then approve the release. Select Choose this dataset, then{" "}
+            {connection ? "Change dataset" : "Connect"}.
           </p>
           {dataFigure ? (
             <Link
               className={buttonClassName("secondary")}
-              to={datasetFromSamplePath(pluginId, datasetKey)}
+              to={pluginDatasetPath(pluginId, datasetKey, { example: true })}
               aria-label={`Create from example for ${title}`}
             >
               Create from example
@@ -1719,13 +1743,17 @@ function ConnectionRow({
           ) : null}
           <Link
             className={buttonClassName("secondary")}
-            to={datasetLibraryPath()}
+            to={pluginDatasetPath(pluginId, datasetKey)}
             aria-label={`Open datasets for ${title}`}
           >
             Open datasets
           </Link>
           <DatasetSelect datasets={datasets} value={datasetId} onChange={setDatasetId} disabled={!canConnect} />
-          <Button variant="primary" disabled={!canConnect || !datasetId} onClick={connect}>
+          <Button
+            variant="primary"
+            disabled={!canConnect || !datasets.items.some((dataset) => dataset.id === datasetId)}
+            onClick={connect}
+          >
             {connection ? "Change dataset" : "Connect"}
           </Button>
           {changing ? (
@@ -1740,6 +1768,16 @@ function ConnectionRow({
           ) : null}
         </div>
       ) : null}
+      {datasetWindow
+        ? // On the body, so this page's heading and paragraph styles do not change the shared window.
+          createPortal(
+            <>
+              <QuickEditLeaveGuard />
+              <ConnectedDatasetLibrary principal={principal} onSelect={canConnect ? choose : undefined} />
+            </>,
+            document.body,
+          )
+        : null}
     </li>
   );
 }

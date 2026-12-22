@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useBlocker } from "react-router";
+import { useBlocker, type BlockerFunction } from "react-router";
 import { useContentQuickEditGuard } from "../context/ContentQuickActionsContext";
+import { isSavedDatasetAddress } from "../lib/routes";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 
@@ -13,10 +14,14 @@ export function QuickEditLeaveGuard() {
   useRegisterExitGuard({ saving, hasUnsavedWork, save });
   const heldBySave = useRef(false);
   const blocker = useBlocker(
-    useCallback(() => {
-      heldBySave.current = saving;
-      return saving || dirty;
-    }, [dirty, saving]),
+    useCallback<BlockerFunction>(
+      (change) => {
+        if (isSavedDatasetAddress(change)) return false;
+        heldBySave.current = saving;
+        return saving || dirty;
+      },
+      [dirty, saving],
+    ),
   );
   useEffect(() => {
     // As in ContentLayout, a click made during a save does nothing once the save settles.

@@ -25,6 +25,7 @@ import {
 import { ShellProvider } from "../src/routes/ShellContext";
 import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import type { ShellData } from "../src/routes/ShellContext";
+import electricityFeed from "../../tests/fixtures/plugins/electricity-feed.json";
 
 // The existing 10-second lazy-route hydration wait needs room for the remaining
 // interaction checks. Task-flow timing assertions keep their own limits.
@@ -76,6 +77,8 @@ const functionMocks = vi.hoisted(() => ({
   cmsSaveContent: vi.fn(),
   cmsUpdateMediaMetadata: vi.fn(),
   cmsSaveSettings: vi.fn(),
+  /** Answers every other endpoint for one test; null leaves the real request in place. */
+  postFunction: null as null | ((endpoint: string, body: { action: string; title?: string; release?: unknown }) => unknown),
 }));
 
 // Firestore reads made by newsroom record lists and the content editor's page hydration.
@@ -121,8 +124,12 @@ vi.mock("../src/context/AuthContext", () => ({
   useAuth: () => authMocks.value,
 }));
 
-vi.mock("../src/lib/functions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/lib/functions")>()),
+vi.mock("../src/lib/functions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/functions")>();
+  return ({
+  ...actual,
+  postFunction: async (...args: Parameters<typeof actual.postFunction>) => functionMocks.postFunction
+    ? functionMocks.postFunction(args[0], args[2] as { action: string }) : actual.postFunction(...args),
   cmsGetAuthorProfile: functionMocks.cmsGetAuthorProfile,
   cmsListAuthorProfiles: functionMocks.cmsListAuthorProfiles,
   cmsGetContent: functionMocks.cmsGetContent,
@@ -135,7 +142,8 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   cmsSaveContent: functionMocks.cmsSaveContent,
   cmsUpdateMediaMetadata: functionMocks.cmsUpdateMediaMetadata,
   cmsSaveSettings: functionMocks.cmsSaveSettings,
-}));
+});
+});
 
 function shellFor(
   principal: ShellData["principal"],
@@ -1442,6 +1450,31 @@ describe("content layout", () => {
     expect(await screen.findByRole("searchbox", { name: "Search content" })).toHaveValue(
       "transit",
     );
+  });
+
+  it("moves All content to a saved dataset's own address, so a reload cannot open the example again", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    functionMocks.postFunction = (_endpoint, body) => body.action === "datasetSample"
+      ? { sample: { title: "New rates", release: electricityFeed.data } }
+      : { dataset: { id: "new-rates", title: body.title, workingRelease: body.release, version: 1, state: "draft", archived: false, canEdit: true } };
+    try {
+      const router = createMemoryRouter(buildRoutes(), {
+        initialEntries: ["/content/library?panel=datasets&samplePlugin=data-hub&sampleDataset=rates"],
+      });
+      render(
+        <ContentQuickActionsBoundary value={null}>
+          <ShellProvider value={shellFor(adminPrincipal)}>
+            <RouterProvider router={router} />
+          </ShellProvider>
+        </ContentQuickActionsBoundary>,
+      );
+      expect(await screen.findByDisplayValue("New rates", {}, { timeout: 10_000 })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      await waitFor(() => expect(router.state.location.search).toBe("?panel=datasets&dataset=new-rates"));
+    } finally {
+      functionMocks.postFunction = null;
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps a contributor on the bare path rather than the page directory", async () => {

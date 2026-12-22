@@ -2294,7 +2294,11 @@ function ShellSpecimen({
             },
             {
               path: "plugins",
-              element: <PluginsSurface getIdToken={async () => "local-gallery-fixture"} />,
+              element: (
+                <AuthContext.Provider value={GALLERY_AUTH}>
+                  <PluginsSurface getIdToken={GALLERY_AUTH.getIdToken} />
+                </AuthContext.Provider>
+              ),
               handle: {
                 title: "Plugins",
                 description: "Install plugins, connect their data and approve the first feed of each connection.",

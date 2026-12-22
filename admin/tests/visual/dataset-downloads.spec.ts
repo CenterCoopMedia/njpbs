@@ -1,8 +1,7 @@
 import { expect, test } from "./fixtures";
-import { answerPlugins, measureShift, RECORD_SHIFTS, wait } from "./plugin-fixtures";
+import { answerPlugins, measureShift, RECORD_SHIFTS, release, wait } from "./plugin-fixtures";
 
 // The section reads the approved release after it opens, so the answer must not move the fields below it.
-const release = (license: string) => ({ label: "Made-up electricity price", unit: "cents_kwh", value: 18.4, period: { start: "2026-09-01", end: "2026-09-30", label: "September 2026" }, geography: { level: "state", code: "NJ", label: "New Jersey" }, adjustment: "not_applicable", points: [{ period: "2026-09-01", value: 18.4 }], chartText: "Made-up numbers.", methodNote: "Made-up data.", comparators: [], source: { publisher: "Example agency", title: "Example", url: "https://example.test/rates" }, releasedOn: "2026-10-15", verifiedOn: "2026-10-16", changeKind: "new_release", changeNote: "", reuse: { display: "allowed", exports: license ? "allowed" : "unknown", evidence: "", note: "", license } });
 
 for (const [width, height] of [[1440, 1000], [390, 844]]) {
   for (const license of ["Public domain", ""]) {

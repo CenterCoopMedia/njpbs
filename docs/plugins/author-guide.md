@@ -466,8 +466,9 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
    installed commit, so keep real, sourced values in that file. The publisher
    checks the values, saves the draft, selects **Request review** and approves
    it.
-2. In Boardwalk, open the plugin. Under **Data connections**, choose that
-   approved Boardwalk dataset for the plugin dataset and select **Connect**.
+2. In the dataset window, select **Choose this dataset**, then select
+   **Connect** on the plugin. You can also choose any approved Boardwalk
+   dataset for the plugin dataset under **Data connections**.
    If the dataset does not match, Boardwalk lists the fields to check. Correct
    the dataset, approve it, and connect again.
 3. On GitHub, open your plugin repository. Go to **Settings**, then

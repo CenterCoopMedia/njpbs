@@ -1,6 +1,6 @@
 import { expect, shownText, test } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { answerPlugins, COMMIT, measureShift, OLDER_COMMIT, RECORD_SHIFTS, RELEASES, REPOSITORY, takeShift, UPDATE_COMMIT, wait } from "./plugin-fixtures";
+import { answerPlugins, COMMIT, measureShift, OLDER_COMMIT, RECORD_SHIFTS, release, RELEASES, REPOSITORY, takeShift, UPDATE_COMMIT, wait } from "./plugin-fixtures";
 
 // The plugin library (docs/cms/plugins.md, build-order item 5) in the real shell: cards with an
 // icon or a monogram tile, and a detail view with branding, version and data connections.
@@ -301,7 +301,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     const detail = page.getByRole("article", { name: "Tide gauges" });
     const setup = detail.getByRole("listitem").filter({ hasText: "Residential electricity rates" });
     await expect(setup.getByRole("link", { name: /^Open datasets for / }))
-      .toHaveAttribute("href", "/content/library?panel=datasets");
+      .toHaveAttribute("href", "/plugins?plugin=tide-gauges&panel=datasets&connectionKey=rates");
     await expect(setup.getByRole("combobox", { name: "Boardwalk dataset" })).toHaveText("No approved datasets");
     const connection = await measureShift(page);
     await setup.screenshot({ path: testInfo.outputPath(`plugin-dataset-setup-${width}.png`) });
@@ -389,5 +389,69 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
 
     console.log(`LAYOUT_SHIFT publisher ${width} ${JSON.stringify(shifts)}`);
     for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
+  });
+}
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`datasets open, close and are chosen over a plugin at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await page.addInitScript(RECORD_SHIFTS);
+    await answerPlugins(page, 400);
+    const datasets = [["nj-electricity", "New Jersey electricity"], ["nj-outages", "New Jersey outages"]].map(([id, title]) => ({ id, title,
+      ownerUid: "x", ownerName: "Sample owner", version: 3, archived: false, state: "approved", workingRelease: release("Public domain"), workingReleaseId: "r1",
+      approvedReleaseId: "r1", updatedAt: "2026-12-01T00:00:00Z", updatedBy: "x", canEdit: true, canApprove: true }));
+    await page.route("**/cmsDatasets", async (route) => {
+      const { action, id } = route.request().postDataJSON() as { action: string; id?: string };
+      await wait(400);
+      return route.fulfill({ json: { success: true, ...(action === "get"
+        ? { dataset: datasets.find((item) => item.id === id), useCount: 0, uses: [] } : { datasets, nextCursor: null }) } });
+    });
+    await page.goto("/gallery.html?embed=shell-plugins-publisher");
+    const shifts: Record<string, number> = {};
+    const picture = (name: string) => page.screenshot({ path: testInfo.outputPath(`plugin-dataset-${name}-${width}.png`) });
+
+    // The connected dataset opens over its plugin, and closing gives focus and place back.
+    await page.getByRole("link", { name: /NJ electricity/ }).click();
+    const plugin = page.getByRole("article", { name: "NJ electricity" });
+    const connected = plugin.getByRole("link", { name: "New Jersey electricity" }).last();
+    await connected.scrollIntoViewIfNeeded();
+    const place = await connected.boundingBox();
+    await measureShift(page);
+    await connected.click();
+    const editor = page.getByRole("dialog", { name: "Edit dataset" });
+    await expect(editor.getByLabel("Dataset title")).toHaveValue("New Jersey electricity");
+    await expect(editor.getByRole("button", { name: "Choose this dataset" })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await picture("open");
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(connected).toBeFocused();
+    expect(await connected.boundingBox()).toEqual(place);
+    await measureShift(page);
+    await wait(1200);
+    shifts.closed = await measureShift(page);
+
+    // An unconnected dataset is chosen in the list and is ready to connect.
+    await plugin.getByRole("link", { name: "All plugins" }).click();
+    await page.getByRole("link", { name: /Tide gauges/ }).click();
+    const setup = page.getByRole("article", { name: "Tide gauges" }).getByRole("listitem").filter({ hasText: "Residential electricity rates" });
+    await setup.getByRole("link", { name: /^Open datasets for / }).click();
+    const list = page.getByRole("dialog", { name: "Datasets" });
+    const outages = list.getByRole("listitem").filter({ hasText: "New Jersey outages" });
+    await expect(outages).toBeVisible();
+    await picture("list");
+    await measureShift(page);
+    await outages.getByRole("button", { name: "Choose" }).click();
+    await expect(list).toHaveCount(0);
+    await expect(setup.getByRole("combobox", { name: "Boardwalk dataset" })).toHaveValue("nj-outages");
+    await expect(setup.getByRole("button", { name: "Connect" })).toBeEnabled();
+    await wait(1200);
+    shifts.chosen = await measureShift(page);
+    await picture("chosen");
+    console.log(`LAYOUT_SHIFT plugin datasets ${width} ${JSON.stringify(shifts)}`);
+    expect(shifts).toEqual({ closed: 0, chosen: 0 });
   });
 }

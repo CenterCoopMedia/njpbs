@@ -17,7 +17,7 @@ import {
   type DatasetUse,
 } from "../lib/datasets";
 import { pluginApi, type PluginDatasetSample } from "../lib/plugins";
-import { DATASET_DIALOG_PARAMS } from "../lib/routes";
+import { DATASET_DIALOG_PARAMS, SAVED_DATASET_STATE } from "../lib/routes";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { DatasetDownloads } from "./DatasetDownloads";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
@@ -129,7 +129,7 @@ export function DatasetLibraryDialog({
     label: title || "Dataset",
     dirty,
     saving: busy,
-    save: async () => ({ status: (await save()) ? "saved" : "failed" }),
+    save: async () => ({ status: (await save(true)) ? "saved" : "failed" }),
   });
   useEffect(() => {
     for (const input of editorFields.current?.querySelectorAll<HTMLElement>("[data-dataset-invalid]") ?? []) {
@@ -307,7 +307,8 @@ export function DatasetLibraryDialog({
     if (pendingKey.current?.signature !== signature) pendingKey.current = { signature, id: crypto.randomUUID() };
     return pendingKey.current.id;
   }
-  async function save() {
+  // A save made to leave keeps the address: a change to it would cancel the exit that waits for the save.
+  async function save(leaving = false) {
     return run(async () => {
       validateDatasetRelease(release);
       const body = {
@@ -317,7 +318,7 @@ export function DatasetLibraryDialog({
         ...(release.changeKind === "correction" && record ? { releaseId: record.workingReleaseId } : {}),
       };
       const result = await api.save({ ...body, requestId: key(body) });
-      if (!record) createdRecordAddress.current = result.dataset.id;
+      if (!record && !leaving) createdRecordAddress.current = result.dataset.id;
       accept(result.dataset);
       setNotice("Draft saved. Approved values stay in use until approval.");
     }, "save");
@@ -517,6 +518,11 @@ export function DatasetLibraryDialog({
                 <Button ref={backTrigger} disabled={busy} onClick={back}>
                   Back to datasets
                 </Button>
+                {onSelect && record?.approvedReleaseId && !record.archived ? (
+                  <Button disabled={busy || dirty} onClick={() => onSelect(record.id)}>
+                    Choose this dataset
+                  </Button>
+                ) : null}
                 <p className="dataset-owner-status">
                   <span>Owner: {record?.ownerUid === principal.id ? "You" : (record?.ownerName ?? "You")}</span>
                   <StatusBadge tone="neutral">
@@ -831,7 +837,18 @@ export function DatasetLibraryDialog({
   );
 }
 
-export default function ConnectedDatasetLibrary({ principal }: { principal: Principal }) {
+/**
+ * The dataset window over any page, with its state in that page's address. The whole visit is one step in the
+ * browser's history, so Back closes the window and never returns to an example that is already saved.
+ */
+export default function ConnectedDatasetLibrary({
+  principal,
+  onSelect,
+}: {
+  principal: Principal;
+  /** Offers Choose on approved datasets. The window closes after a choice. */
+  onSelect?: (id: string) => void;
+}) {
   const { getIdToken } = useAuth();
   const api = useMemo(() => datasetApi(getIdToken), [getIdToken]);
   const [params, setParams] = useSearchParams();
@@ -841,40 +858,51 @@ export default function ConnectedDatasetLibrary({ principal }: { principal: Prin
     () => (pluginId && datasetKey ? () => pluginApi(getIdToken).datasetSample({ pluginId, datasetKey }) : undefined),
     [getIdToken, pluginId, datasetKey],
   );
+  const change = (edit: (next: URLSearchParams) => void, state?: object) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        edit(next);
+        return next;
+      },
+      { replace: true, state },
+    );
   const leaveSample = (next: URLSearchParams) => {
     next.delete("samplePlugin");
     next.delete("sampleDataset");
   };
+  const close = () =>
+    change((next) => {
+      for (const name of DATASET_DIALOG_PARAMS) next.delete(name);
+    });
   return (
     <DatasetLibraryDialog
       api={api}
       principal={principal}
       guardNavigation
       onOpenRecord={(id) =>
-        setParams((current) => {
-          const next = new URLSearchParams(current);
+        change((next) => {
           leaveSample(next);
           next.set("dataset", id);
-          return next;
-        })
+        }, SAVED_DATASET_STATE)
       }
       selectedId={params.get("dataset") ?? undefined}
       loadSample={loadSample}
-      onClose={() => {
-        setParams((current) => {
-          const next = new URLSearchParams(current);
-          for (const name of DATASET_DIALOG_PARAMS) next.delete(name);
-          return next;
-        });
-      }}
+      onClose={close}
+      onSelect={
+        onSelect
+          ? (id) => {
+              onSelect(id);
+              close();
+            }
+          : undefined
+      }
       onBack={
         params.has("dataset") || loadSample
           ? () =>
-              setParams((current) => {
-                const next = new URLSearchParams(current);
+              change((next) => {
                 next.delete("dataset");
                 leaveSample(next);
-                return next;
               })
           : undefined
       }

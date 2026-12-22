@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Open a dataset without leaving your plugin",
+  "body": "On the Plugins page, datasets now open in a window over the plugin. Save, review and approve a dataset there, then select Choose this dataset to use it for the plugin's connection. When you close the window or select Back in your browser, you are still on the same plugin.",
+  "prs": []
+}
