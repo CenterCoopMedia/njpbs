@@ -22,6 +22,8 @@ import { hubElectricityBinding } from "../src/lib/data-hub-figure-binding";
 
 const reader = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
 const tokens = readFileSync(new URL("../src/styles/design-tokens.css", import.meta.url), "utf8");
+const DEFINITION =
+  "Average price is residential revenue divided by kilowatt-hours sold. It is not a tariff or a monthly bill.";
 const seedOf = (html: string) =>
   JSON.parse(html.match(/<script id="source-data" type="application\/json">([\s\S]*?)<\/script>/)![1]);
 // The price compiled into the reader. It must not show once a release replaces it.
@@ -101,7 +103,7 @@ describe("Data Hub electricity price from an approved dataset release", () => {
       datasetRelease: { approvedOn: "2027-04-25" },
     });
     expect(metric.insight).toBe(
-      "In February, New Jersey's average residential electricity price declined 5.3% year over year, while the U.S. average declined 2.6%. New Jersey was 69.8% above the U.S. price per kWh.",
+      "In February, New Jersey's average residential electricity price declined 5.3% year over year, while the U.S. average declined 2.6%. New Jersey remained 69.8% above the U.S. price per kWh.",
     );
     expect(html).toContain("<td>31.25¢/kWh</td><td>February 2027</td>");
     expect(html.match(/<li data-latest-metric="electricity">[\s\S]*?<\/li>/)![0]).toContain(
@@ -205,10 +207,10 @@ describe("Data Hub electricity price from an approved dataset release", () => {
         "electricity",
       );
       expect(text.match(/,"'[^"]3\+3 publisher, /g)).toHaveLength(4);
-      expect(text).toContain(`,"'${start}1+1 note","'${start}2+2 credit"\r\n`);
+      expect(text).toContain(`,"'${start}1+1 note ${DEFINITION}","'${start}2+2 credit"\r\n`);
     }
     expect(await csv(applyHubElectricity(reader, figure), "electricity")).toContain(
-      ',"Average price <per> kWh.","Example <credit>"\r\n',
+      `,"Average price <per> kWh. ${DEFINITION}","Example <credit>"\r\n`,
     );
     const licensed = await csv(
       applyHubElectricity(reader, {
@@ -218,7 +220,7 @@ describe("Data Hub electricity price from an approved dataset release", () => {
       "electricity",
     );
     expect(licensed).toContain(',"credit","license"\r\n');
-    expect(licensed).toContain(',"Average price <per> kWh.","Example <credit>","\'=Public domain"\r\n');
+    expect(licensed).toContain(`,"Average price <per> kWh. ${DEFINITION}","Example <credit>","'=Public domain"\r\n`);
     const withLicense = {
       ...figure,
       release: { ...figure.release, reuse: { ...figure.release.reuse, license: "Public domain" } },
@@ -383,6 +385,71 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     } finally {
       await window.happyDOM.close();
     }
+  });
+
+  it("names the source once and explains the average once on the card", () => {
+    const figure = projection();
+    const credited = (note: string) =>
+      applyHubElectricity(reader, {
+        ...figure,
+        release: { ...figure.release, reuse: { ...figure.release.reuse, note } },
+      });
+    const publisher = figure.release.source.publisher;
+    const credit = (note: string) => readHubElectricity(credited(note))!.datasetRelease.credit;
+    expect(credit(`Source: ${publisher} (Apr. 2027). Preliminary 2027 values.`)).toBe("Preliminary 2027 values.");
+    for (const note of [`Source: ${publisher}.`, `Source: ${publisher}`]) expect(credit(note)).toBe("");
+    for (const note of [
+      `Source: ${publisher} and Example Lab. Shared.`,
+      `Source: ${publisher} (via Example Lab).`,
+      "Source: Example Lab. Shared.",
+    ])
+      expect(credit(note)).toBe(note);
+    const window = mount(credited(`Source: ${publisher} (Apr. 2027). Preliminary 2027 values.`));
+    try {
+      const card = window.document.querySelector("#metric-electricity")!.textContent!;
+      expect(card.split(publisher)).toHaveLength(2);
+      expect(card.split(DEFINITION)).toHaveLength(2);
+      expect(card.split("Average price <per> kWh.")).toHaveLength(2);
+    } finally {
+      void window.happyDOM.close();
+    }
+  });
+
+  it("keeps the reviewed next date until the source publishes again, then shows none", () => {
+    const next: string = compiled.nextCheck;
+    const released = (releasedOn: string) => {
+      const figure = projection();
+      return applyHubElectricity(reader, { ...figure, release: { ...figure.release, releasedOn } });
+    };
+    const dates = (html: string) =>
+      seedOf(html).releaseCalendar.filter((row: { dataset: string }) => row.dataset === "electricity");
+    const card = (html: string) => {
+      const window = mount(html);
+      try {
+        return window.document.querySelector("#metric-electricity")!.textContent!;
+      } finally {
+        void window.happyDOM.close();
+      }
+    };
+    const waiting = released(compiled.released);
+    expect(readHubElectricity(waiting)!.nextCheck).toBe(next);
+    expect(dates(waiting)).toEqual(dates(reader));
+    expect(card(waiting)).toContain("Next review:");
+    const published = released(next);
+    expect(readHubElectricity(published)!.nextCheck).toBeUndefined();
+    expect(dates(published)).toEqual([]);
+    expect(card(published)).not.toMatch(/Next review:|Date pending/);
+  });
+
+  it("changes the notes guidance only on a page with a connected release", () => {
+    const guidance = "or “Method and limitations.”";
+    expect(reader).not.toContain(guidance);
+    expect(applyHubElectricity(reader, projection())).toContain(guidance);
+  });
+
+  it("says was, not remained, when New Jersey crosses the U.S. price", () => {
+    const html = applyHubElectricity(reader, projection({ now: ["2026-09", 19, 18.5], before: ["2025-09", 17, 18] }));
+    expect(readHubElectricity(html)!.insight).toContain("New Jersey was 2.7% above the U.S. price per kWh.");
   });
 
   it("keeps the data figure as a chart when the electricity section is hidden", () => {

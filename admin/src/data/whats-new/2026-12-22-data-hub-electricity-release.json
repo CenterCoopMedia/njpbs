@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "The Data Hub electricity price reads better from a dataset",
+  "body": "When the Data Hub takes the electricity price from an approved dataset release, the section now names the source once, says how the average is made, and shows the next review date until the source publishes again. The page does not change until a publisher connects the dataset to it.",
+  "prs": []
+}
