@@ -1563,11 +1563,11 @@ describe("replacement publication authorization", () => {
       provider: "local", processingPolicy: "local-elevenlabs-amazon-v1", requestedAuthTime: actor.authTime, languageCode: "es-US", maxSpeakers: 3 })]);
     const [queued] = await jobsFor(current.objectVersionId);
     const queuedRef = db.doc(`mediaSourceTranscriptJobs/${queued.id}`);
-    expect(await transcriptWorker.routeLocalFallback({ firestore: db, ref: queuedRef, source, fallbackEnabled: true, now: Date.parse(queued.createdAt) + 3 * 60_000 })).toBe(true);
+    expect(await transcriptWorker.routeLocalFallback({ firestore: db, ref: queuedRef, source, fallbackEnabled: true, now: Date.parse(queued.createdAt) + 6 * 60_000 })).toBe(true);
     expect((await queuedRef.get()).data()).toMatchObject({ provider: "amazon-transcribe", paidFallbackState: "pending", active: true });
     // No station key is saved here, so the paid route goes to Amazon. A job without a sign-in time would stop instead.
     expect(await paidFallback.routePaidFallback({ firestore: db, ref: queuedRef, source, settings: { enabled: true, amazonFallbackEnabled: true },
-      admit: vi.fn(), now: Date.parse(queued.createdAt) + 3 * 60_000 })).toBe(true);
+      admit: vi.fn(), now: Date.parse(queued.createdAt) + 6 * 60_000 })).toBe(true);
     expect((await queuedRef.get()).data()).toMatchObject({ paidFallbackState: "amazon", active: true, phase: "pending" });
     expect((await replacementRef().get()).data()).toMatchObject({ transcriptPending: false, transcriptError: null });
   });
