@@ -458,6 +458,8 @@ async function readStatus({ firestore, transaction, plugin, version, withFigures
       manifest: version.manifest,
       manifestDigest: version.manifestDigest,
       iconDigest: version.iconDigest ?? null,
+      // Screens open only from a version that went through the host build; a first install has none.
+      built: Boolean(version.build?.digest),
       schemaDigests: Object.fromEntries(Object.entries(version.schemas).map(([key, item]) => [key, item.digest])),
     },
     connections: await Promise.all(

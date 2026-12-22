@@ -206,7 +206,8 @@ An admin installs a plugin, and a publisher connects it.
    plugin and connects it.
 7. The plugin's owner sends the first feed, and a publisher approves it.
 
-The first version you install does not open its own screens. They open after the
+The first version you install does not open its own screens, and the plugin's page says
+so under **Access**. They open after the
 plugin's owner publishes a newer version, Boardwalk builds and reviews it, and an
 admin installs the update. When a newer version is ready, the plugin's page shows **Update
 available** to admins. The admin selects **Review update** and follows the

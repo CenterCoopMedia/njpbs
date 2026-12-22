@@ -39,6 +39,8 @@ export interface PluginManifest {
   publisher?: string;
   features?: string[];
   icon?: string;
+  /** Older versions have no list. */
+  screens?: PluginScreen[];
 }
 
 export interface PluginActiveVersion {
@@ -46,6 +48,8 @@ export interface PluginActiveVersion {
   commit: string;
   manifestDigest: string;
   iconDigest: string | null;
+  /** Whether this version went through the host build, which its screens need. */
+  built?: boolean;
   schemaDigests: Record<string, string>;
   manifest: PluginManifest;
 }
