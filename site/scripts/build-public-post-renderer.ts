@@ -1,4 +1,4 @@
-import { assertDevelopmentSource } from "../../scripts/render-development-config.mjs";
+import { assertDevelopmentSource, hasRenderedDevelopmentInputs } from "../../scripts/render-development-config.mjs";
 import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -23,6 +23,9 @@ const seal = path.join(
   testPages ? ".public-page-renderer/renderer-release.json" : ".public-post-renderer/renderer-release.json",
 );
 if (phase !== "--copy-assets") {
+  // Test pages use the placeholder media address on purpose.
+  if (target.environment === "development" && !testPages && !hasRenderedDevelopmentInputs(repo))
+    throw new Error("Run render-development-config.mjs before compiling the development renderer");
   const compilerEnvironment = publicPostRenderEnvironment(
     testPages
       ? {

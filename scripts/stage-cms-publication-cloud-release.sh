@@ -51,6 +51,13 @@ if ! /usr/bin/flock --exclusive --nonblock 9; then
   exit 75
 fi
 
+# The committed source names placeholder development resources. A renderer built
+# from it refuses every photo in the development media store.
+if [[ ( $1 == "--apply-runner" || $1 == "--prepare" ) && ${CMS_DEPLOYMENT_ENVIRONMENT:-} == "development" &&
+      ! -e "$repository_root/.rendered-deployment-inputs.json" ]]; then
+  /usr/bin/node "$repository_root/scripts/render-development-config.mjs" --development --root "$repository_root" >&2
+fi
+
 exec 3<"$CREDENTIALS_DIRECTORY/firebase-service-account"
 if [[ $1 == "--apply-runner" || $1 == "--prepare" ]]; then
   exec 4<"$CREDENTIALS_DIRECTORY/publication-storage"
