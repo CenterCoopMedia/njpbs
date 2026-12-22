@@ -442,6 +442,14 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     const list = page.getByRole("dialog", { name: "Datasets" });
     const outages = list.getByRole("listitem").filter({ hasText: "New Jersey outages" });
     await expect(outages).toBeVisible();
+    // New dataset keeps its own width, and a name on one line shares a center line with its status.
+    const create = (await list.getByRole("button", { name: "New dataset" }).boundingBox())!;
+    expect(create.width).toBeLessThan(200);
+    expect(create.x).toBe((await outages.boundingBox())!.x);
+    if (width > 600) {
+      const center = async (part: string) => { const box = (await outages.locator(part).boundingBox())!; return box.y + box.height / 2; };
+      expect(Math.abs((await center("strong")) - (await center(".status-badge")))).toBeLessThanOrEqual(1);
+    }
     await picture("list");
     await measureShift(page);
     await outages.getByRole("button", { name: "Choose" }).click();

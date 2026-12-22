@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "The dataset list lines up",
+  "body": "In the Datasets window, New dataset is a normal button at the left edge of the list. Each dataset's name and status are on one line when there is room.",
+  "prs": []
+}
