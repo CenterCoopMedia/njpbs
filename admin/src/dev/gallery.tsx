@@ -3571,7 +3571,7 @@ export const SHOTS: Shot[] = [
     id: "shell-plugin-screen",
     title: "Admin shell — a sealed plugin screen",
     note: "A plugin's staff screen in its sealed frame. The visual spec answers cmsPlugins, cmsDatasets and the plugin files.",
-    render: () => <ShellSpecimen initialEntry="/plugins/prices/editor" />,
+    render: () => <ShellSpecimen initialEntry="/plugins/prices/editor" getIdToken={galleryToken} />,
   },
   {
     id: "shell-home",

@@ -25,6 +25,10 @@ const BUILTIN_NAVIGATION_IDS = Object.freeze([
   "plugins",
   "admin-settings",
 ]);
+// A plugin's menu entry. Installed plugins change without a release, so the id is checked by shape. An id
+// with no plugin behind it draws nothing.
+const PLUGIN_NAVIGATION_ID = /^plugin:[a-z0-9-]{3,40}$/;
+const MAX_PLUGIN_NAVIGATION_ENTRIES = 50;
 const ICON_NAMES = Object.freeze([
   "page",
   "pen-square",
@@ -215,9 +219,9 @@ function withoutRetiredLocalLinks(custom) {
 function validArrangementIds(value, allowed) {
   return (
     Array.isArray(value) &&
-    value.length <= allowed.size &&
     new Set(value).size === value.length &&
-    value.every((id) => typeof id === "string" && allowed.has(id))
+    value.every((id) => typeof id === "string" && (allowed.has(id) || PLUGIN_NAVIGATION_ID.test(id))) &&
+    value.filter((id) => !allowed.has(id)).length <= MAX_PLUGIN_NAVIGATION_ENTRIES
   );
 }
 
@@ -286,7 +290,7 @@ function readStoredNavigationPreferences(value) {
   const shared = parseSharedNavigationIds(value.shared);
   if (!custom || !shared) return null;
   const allowed = arrangementIds(custom, shared);
-  const known = (id) => allowed.has(id);
+  const known = (id) => allowed.has(id) || PLUGIN_NAVIGATION_ID.test(id);
   return parseNavigationPreferences({
     ...value,
     custom,

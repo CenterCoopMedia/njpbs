@@ -45,6 +45,7 @@ import { EditorWorkspacePane } from "../components/EditorWorkspacePanes";
 import { editorBackDestination, readListOrigin } from "../lib/editor-back";
 import { eligibleNavDestinations, type NavDestinationDef } from "../lib/nav-destinations";
 import { readNavigationPreferences, resolveNavigation, visibleNavigation } from "../lib/navigation-preferences";
+import { PluginMenuContext, pluginNavDestinations, usePluginMenu } from "../lib/plugin-navigation";
 import {
   accountProfilePath,
   accountSettingsPath,
@@ -79,7 +80,13 @@ import { forgetAdminDestination, useDestinationMemory } from "./destination-memo
 import { ExitGuardProvider, useExitGuard } from "./ExitGuard";
 import { useRouteAnnouncer, useRouteFocus } from "./route-focus";
 import { useShell } from "./ShellContext";
-import { canSubmitProblemReport, canUseContentStudio, canViewReports, isGuideOnly } from "../lib/access";
+import {
+  canAccessAdmin,
+  canSubmitProblemReport,
+  canUseContentStudio,
+  canViewReports,
+  isGuideOnly,
+} from "../lib/access";
 import { PublicContentStatusProvider } from "../context/PublicContentStatusContext";
 import { ShellUploadDialog } from "../components/media/ShellUploadDialog";
 import { ShellUploadTray } from "../components/media/ShellUploadTray";
@@ -674,6 +681,8 @@ function ShellLayoutContents() {
     location.pathname.startsWith(`${ROUTE_PATHS.mediaLibrary}/`) ||
     location.pathname === ROUTE_PATHS.reports ||
     location.pathname.startsWith(`${ROUTE_PATHS.reports}/`) ||
+    // A plugin can be open to every staff member. The server lists only the screens each person may open.
+    location.pathname.startsWith(`${ROUTE_PATHS.plugins}/`) ||
     location.pathname === ROUTE_PATHS.accountSettings;
 
   /*
@@ -683,6 +692,11 @@ function ShellLayoutContents() {
     so a role change and a save in another tab reach the rail the same way. Hiding is presentation
     only: nothing below changes authorization, and every route stays mounted and addressable.
   */
+  const pluginMenu = usePluginMenu(
+    getIdToken,
+    canAccessAdmin(principal) ? user.uid : null,
+    stripTrailingSlash(location.pathname) === ROUTE_PATHS.plugins,
+  );
   const railDestinations = useMemo(() => {
     const storedNavigation = readNavigationPreferences(userDoc);
     const preferences = storedNavigation ?? { version: 4, order: [], hidden: [], custom: [] };
@@ -693,11 +707,12 @@ function ShellLayoutContents() {
     return visibleNavigation(
       resolveNavigation(storedNavigation, [
         ...eligibleNavDestinations(principal),
+        ...pluginNavDestinations(pluginMenu),
         ...customNavDestinations(storedNavigation, principal),
         ...adopted,
       ]),
-    );
-  }, [principal, shares, user.uid, userDoc]);
+    ).map((row) => row.destination);
+  }, [pluginMenu, principal, shares, user.uid, userDoc]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -1053,27 +1068,26 @@ function ShellLayoutContents() {
                     <WorkspaceFinder
                       fallbackFocusRef={moreActionsTrigger}
                       shortcutEnabled={() => !sharedChrome || !isNarrowScreen()}
-                      destinations={railDestinations.map((row) => row.destination)}
+                      destinations={railDestinations}
                     />
                     <ul className="primary-nav-list">
-                      {railDestinations.map((row, index) => (
-                        <li key={row.destination.id}>
-                          {row.destination.group &&
-                          row.destination.group !== railDestinations[index - 1]?.destination.group ? (
-                            <span className="nav-section-label">{row.destination.group}</span>
+                      {railDestinations.map((destination, index) => (
+                        <li key={destination.id}>
+                          {destination.group && destination.group !== railDestinations[index - 1]?.group ? (
+                            <span className="nav-section-label">{destination.group}</span>
                           ) : null}
-                          {row.destination.subitems ? (
+                          {destination.subitems ? (
                             <SidebarDestination
-                              destination={row.destination}
-                              expanded={expandedNavId === row.destination.id}
+                              destination={destination}
+                              expanded={expandedNavId === destination.id}
                               onExpandedChange={(expanded) => {
                                 // The phone drawer shows the rail open; the stored wide-screen preference stays.
-                                if (expanded && row.destination.sectionOnly && railCollapsed) {
+                                if (expanded && destination.sectionOnly && railCollapsed) {
                                   setSidebarChoice(false);
                                   writeLayoutDisclosure("navigation", false);
                                 }
                                 setExpandedNavId((current) =>
-                                  expanded ? row.destination.id : current === row.destination.id ? null : current,
+                                  expanded ? destination.id : current === destination.id ? null : current,
                                 );
                               }}
                               pathname={location.pathname}
@@ -1081,7 +1095,7 @@ function ShellLayoutContents() {
                             />
                           ) : (
                             <NavDestinationLink
-                              destination={row.destination}
+                              destination={destination}
                               pathname={location.pathname}
                               prefetch={prefetch}
                             />
@@ -1160,7 +1174,7 @@ function ShellLayoutContents() {
                                   triggerRef={browseFinderTrigger}
                                   fallbackFocusRef={browseFinderFallback}
                                   shortcutEnabled={isNarrowScreen}
-                                  destinations={railDestinations.map((row) => row.destination)}
+                                  destinations={railDestinations}
                                 />
                               </div>
                             ) : null}
@@ -1371,7 +1385,7 @@ function ShellLayoutContents() {
                               fallbackFocusRef={moreActionsTrigger}
                               triggerRef={editorFinderTrigger}
                               shortcutEnabled={() => Boolean(editorView.kind && isNarrowScreen())}
-                              destinations={railDestinations.map((row) => row.destination)}
+                              destinations={railDestinations}
                             />
                           </div>
                           {!narrowScreen ? densityControl : null}
@@ -1418,7 +1432,9 @@ function ShellLayoutContents() {
                         ) : null}
                         {!guideOnly && canUseContentStudio(principal) && <NewRecordRecoveryNotice actorId={user.uid} />}
                         <HistoryLayersProvider>
-                          <Outlet />
+                          <PluginMenuContext.Provider value={pluginMenu}>
+                            <Outlet />
+                          </PluginMenuContext.Provider>
                         </HistoryLayersProvider>
                         <ShellUploadTray />
                         <ShellUploadDialog />

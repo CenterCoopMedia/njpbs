@@ -61,7 +61,7 @@ async function openScreen(page: Page, { script = EDITOR, permissions = ["dataset
   await page.route("**/cmsPlugins", async (route) => {
     await wait(delay);
     await route.fulfill({ json: { success: true, plugins: [{ id: "prices", name: "Electricity prices", version: "1.0.0",
-      hostApi: "2026-12", digest: state.digest, permissions, screens: [{ id: "editor", title: "Price data", entry: "screen/index.html" }],
+      hostApi: "2026-12", digest: state.digest, permissions, screens: [{ id: "editor", title: "Price data", entry: "screen/index.html", icon: "file" }],
       datasets: [{ key: "prices", title: "Residential prices", datasetId: "nj-prices" }] }] } });
   });
   const dataset = { id: "nj-prices", title: "Residential prices", state: "approved", version: 3, archived: false,
@@ -106,6 +106,28 @@ const call = async (page: Page, method: string, params = {}) => (await inFrame(p
   ([name, input]) => (window as unknown as { call(name: unknown, input: unknown): Promise<Reply> }).call(name, input), [method, params] as const);
 
 for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`staff open a plugin screen from the menu by keyboard at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await openScreen(page);
+    await expect(sealed(page).getByRole("status")).toHaveText("Connected to prices");
+    const rail = page.getByRole("navigation", { name: "Primary" });
+    const openMenu = async () => {
+      if (width < 600) await page.getByRole("button", { name: "Open navigation", exact: true }).press("Enter");
+    };
+    await openMenu();
+    await rail.getByRole("link", { name: "Home", exact: true }).press("Enter");
+    await expect(page.locator("iframe.plugin-screen-frame")).toHaveCount(0);
+    await openMenu();
+    const entry = rail.getByRole("link", { name: "Electricity prices", exact: true });
+    await entry.scrollIntoViewIfNeeded();
+    await entry.focus();
+    await page.screenshot({ path: testInfo.outputPath(`plugin-menu-${width}.png`) });
+    await entry.press("Enter");
+    await expect(sealed(page).getByRole("status")).toHaveText("Connected to prices");
+    await openMenu();
+    await expect(entry).toHaveAttribute("aria-current", "page");
+  });
+
   test(`staff save a draft from a plugin screen by keyboard at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     const { saves } = await openScreen(page);

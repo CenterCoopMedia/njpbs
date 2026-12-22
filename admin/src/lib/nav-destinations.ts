@@ -74,7 +74,7 @@ export interface NavDestinationDef extends OrganizableDestination {
   visible: (principal: Principal) => boolean;
   activeFor?: (pathname: string) => boolean;
   subitems?: readonly NavSubitemDef[];
-  group?: "Content" | "Workflow" | "Team" | "Administration";
+  group?: "Content" | "Workflow" | "Team" | "Administration" | "Plugins";
 }
 
 function contentSection(pathname: string, section: "pages" | "posts" | "library"): boolean {
@@ -250,6 +250,8 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
     icon: "link",
     to: pluginsPath(),
     visible: canApproveDatasets,
+    // A plugin's own screens have their own menu entries.
+    activeFor: (pathname) => stripTrailingSlash(pathname) === pluginsPath(),
   },
   {
     id: "admin-settings",

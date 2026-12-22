@@ -102,6 +102,18 @@ function restoreUnresolvedShared(next: StoredNavigationPreferences, stored: Stor
   }
 }
 
+/** Bring the draft up to date with the entries this account can have now: `upstream` has all of them. */
+function patchEligibleRows(rows: readonly Row[], upstream: readonly Row[]): Row[] {
+  const order = upstream.map((row) => row.destination.id);
+  let next = rows.filter((row) => row.destination.customItem || order.includes(row.destination.id));
+  for (const row of upstream) {
+    // A custom item missing from the draft was deleted there.
+    if (row.destination.customItem || next.some((entry) => entry.destination.id === row.destination.id)) continue;
+    next = placeSharedRow(next, row, order);
+  }
+  return next;
+}
+
 /** Refresh shared row data without replacing the local draft. */
 function patchSharedRows(
   rows: readonly Row[],
@@ -288,6 +300,8 @@ export function NavigationPreferences({
   const profileKey = profileKeyFor(stored, eligible);
   const shareKey = shareSnapshotKey(shares);
   const profileRef = useRef(profileKey);
+  const storedKey = JSON.stringify(stored);
+  const storedRef = useRef(storedKey);
   const shareRef = useRef(shareKey);
   const upstreamRef = useRef(upstream);
   upstreamRef.current = upstream;
@@ -305,8 +319,18 @@ export function NavigationPreferences({
     const profileChanged = profileKey !== profileRef.current;
     const sharesChanged = shareKey !== shareRef.current;
     if (!profileChanged && !sharesChanged) return;
+    if (profileChanged && !sharesChanged && storedKey === storedRef.current) {
+      // The saved arrangement is the same: a plugin list arrived or the role changed. Keep the draft.
+      profileRef.current = profileKey;
+      const saved = upstreamRef.current;
+      settledRef.current = arrangementKey(saved, ownChildHidden(stored), stored?.shared ?? []);
+      savedDraft.current = { ...savedDraft.current, rows: saved };
+      setRows(patchEligibleRows(draftRef.current.rows, saved));
+      return;
+    }
     if (profileChanged) {
       profileRef.current = profileKey;
+      storedRef.current = storedKey;
       shareRef.current = shareKey;
       const nextCustom = stored?.custom ?? [];
       const nextChildHidden = ownChildHidden(stored);
@@ -365,7 +389,7 @@ export function NavigationPreferences({
         enabledIds: nextEnabled,
       };
     }
-  }, [eligible, profileKey, shareKey, shares, stored, viewerUid]);
+  }, [eligible, profileKey, shareKey, shares, stored, storedKey, viewerUid]);
 
   // What a completed write leaves on screen. The rows are passed in rather than read from state
   // because the write that is settling was composed from the rows of the render that started it,
