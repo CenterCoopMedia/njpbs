@@ -1946,8 +1946,8 @@ function BrowsingFamilyShellSpecimen({ page }: { page?: string }) {
           element: <ShellLayout />,
           children: [
             {
-              // A collection card opens a page under the Collections path.
-              path: family === "media" ? `${path.slice(1)}/*` : path.slice(1),
+              // The list of collections and each collection link to each other.
+              path: family === "media" ? `media/${mediaTab.split("/")[0]}/*` : path.slice(1),
               element,
               handle: { title, description: "Local browsing and workflow fixture." } satisfies RouteHandle,
             },
