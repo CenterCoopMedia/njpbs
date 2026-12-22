@@ -34,6 +34,10 @@ const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1000;
 const MAX_JSON_REQUEST_BYTES = 4 * 1024 * 1024;
 class EmailDeliveryError extends Error {
+  /**
+   * @param {string} message
+   * @param {{ kind?: string, status?: number | null, cause?: any }} [details]
+   */
   constructor(message, { kind, status = null, cause = null } = {}) {
     super(message);
     this.name = "EmailDeliveryError";

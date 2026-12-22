@@ -358,6 +358,7 @@ function parseOriginalVersion(value) {
   return value;
 }
 
+/** @returns {any} */
 function parseMutateMediaCommentRequest(value) {
   // Clearing alerts changes only the reader's own list, so it names no item.
   if (plainObject(value) && value.clearAlerts !== undefined) {

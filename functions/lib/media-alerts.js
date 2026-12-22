@@ -42,8 +42,11 @@ function commentAlertRecipients({ action, actorUid, mentions = [], assigneeUid =
   return recipients;
 }
 
-// `eventId` names the change. The same change writes the same document, so it alerts a person once.
-function writeAlert({ firestore, transaction, uid, eventId, kind, actorUid, timestamp }, fields) {
+/**
+ * `eventId` names the change. The same change writes the same document, so it alerts a person once.
+ * @param {any} event
+ */
+function writeAlert({ firestore, transaction, eventId, actorUid, timestamp }, uid, kind, fields) {
   transaction.set(mediaAlerts(firestore, uid).doc(eventId), {
     schemaVersion: ALERT_SCHEMA_VERSION,
     kind,
@@ -55,13 +58,13 @@ function writeAlert({ firestore, transaction, uid, eventId, kind, actorUid, time
 
 function writeCommentAlerts({ recipients, target, commentId, ...event }) {
   for (const [uid, kind] of recipients) {
-    writeAlert({ ...event, uid, kind }, { ref: target.ref, canonicalRef: target.canonicalRef, commentId });
+    writeAlert(event, uid, kind, { ref: target.ref, canonicalRef: target.canonicalRef, commentId });
   }
 }
 
 /** Tells `uid` that `actorUid` gave them access to a private collection. Call it only for a new grant. */
-function writeCollectionSharedAlert({ collectionId, ...event }) {
-  if (event.uid !== event.actorUid) writeAlert({ ...event, kind: COLLECTION_SHARED }, { collectionId });
+function writeCollectionSharedAlert({ uid, actorUid, collectionId, ...event }) {
+  if (uid !== actorUid) writeAlert({ ...event, actorUid }, uid, COLLECTION_SHARED, { collectionId });
 }
 
 function storedAlert(id, value) {
