@@ -214,7 +214,8 @@ def configured_broker_origin(value):
 
 
 def configured_input_host(value):
-    # Without this host, every job that reads a video or its audio from storage would be refused.
+    # Without this host, every job whose file is in S3 would be refused. The private R2 host alone is not
+    # enough: a worker with only that host stayed connected for 11 days and failed every job it took (#1747).
     if not re.fullmatch(r'[a-z0-9][a-z0-9.-]*\.[a-z]+', value):
         raise ValueError('worker_input_host_unconfigured')
     return value
@@ -701,10 +702,9 @@ def align_in_process(path, job, lease, model_path):
 
 
 def log_job(outcome, job, started, detail=''):
-    """One line for each finished job. It never holds a URL, a file name, transcript text or an exception message."""
+    """One line for each finished job: fixed words, a duration and the start of the job id."""
     job_id = str(job.get('id'))
-    if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', job_id):
-        job_id = 'unknown'
+    job_id = job_id[:12] if re.fullmatch(r'[A-Za-z0-9_-]{1,128}', job_id) else 'unknown'
     kind = 'alignment' if job.get('kind') == 'alignment' else 'transcription'
     print(f'Worker job {outcome}: {job_id} {kind}{detail} after {time.monotonic() - started:.0f} s', flush=True)
 
@@ -741,12 +741,12 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
         except LeaseLost:
             log_job('lease ended', job, started)
         except Exception as error:
-            code = str(error) if isinstance(error, ValueError) else ''
+            message = str(error) if isinstance(error, ValueError) else ''
             failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed')
                         if job.get('kind') == 'alignment' else
                         ('local_processing_failed', 'local_model_unavailable', 'local_input_failed'))
-            if code not in failures:
-                code = failures[0]
+            # Take the code from the fixed list, never from the exception.
+            code = next((failure for failure in failures if failure == message), failures[0])
             # Log first: the Fail call can raise too.
             stage = lease.stage if checked else 'checking'
             # An unanswered Complete call can still have saved the transcript.

@@ -481,9 +481,10 @@ class JobLogTests(unittest.TestCase):
         self.assertNotIn('Fail', [call.args[0] for call in broker.call.call_args_list])
 
     def test_withholds_messages_and_malformed_ids(self):
-        secret = 'https://input.example.org/secret?X-Amz-Signature=' + 'a' * 64
-        line = self.outcome(job={**fixture(), 'id': secret}, side_effect=OSError(secret))
+        address = 'https://input.example.org/preview.mp4?X-Amz-Signature=' + 'a' * 64
+        line = self.outcome(job={**fixture(), 'id': address}, side_effect=OSError(address))
         self.assertEqual(line, 'Worker job failed: unknown transcription local_processing_failed at downloading (OSError) after 0 s')
+        self.assertEqual(self.outcome(job={**fixture(), 'id': 'b' * 64}), f'Worker job completed: {"b" * 12} transcription after 0 s')
 
     def test_refuses_to_start_without_an_input_host(self):
         for value in ('', ' ', 'input', 'https://input.example.org', 'input.example.org '):
