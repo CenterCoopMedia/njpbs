@@ -530,16 +530,15 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   if (!candidate) return { state: "skipped" };
 
   const adminOrigin = deps.adminOrigin ?? configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
+  // A retry can come an hour later, so the choice is read again for each attempt. A failed read throws
+  // here and leaves the message pending.
+  const wanted =
+    candidate.eventType !== MEDIA_ALERT_EVENT ||
+    wantsAlertEmail((await firestore.collection("users").doc(candidate.uid).get()).data());
   let rendered;
   let deliveryError = null;
   try {
-    // A retry can come an hour later, so the choice is read again for each attempt.
-    if (candidate.eventType === MEDIA_ALERT_EVENT) {
-      const user = await firestore.collection("users").doc(candidate.uid).get();
-      if (!wantsAlertEmail(user.data())) {
-        throw new EmailDeliveryError("The person turned alert email off", { kind: "terminal" });
-      }
-    }
+    if (!wanted) throw new EmailDeliveryError("The person turned alert email off", { kind: "terminal" });
     rendered = await renderEmail(candidate, { adminOrigin });
   } catch (error) {
     deliveryError =

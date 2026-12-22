@@ -17,6 +17,7 @@ const {
   resolveMediaAssets,
 } = require("./lib/media-asset-resolver");
 const { canUseCollections } = require("./lib/media-access");
+const { writeCollectionSharedAlert } = require("./lib/media-alerts");
 const { authorizeMediaSource } = require("./lib/media-sources");
 const {
   COLLECTION_SCHEMA_VERSION,
@@ -785,16 +786,26 @@ async function updateCollectionMutation({
     createdAt: timestamp,
   });
   if (changed && request.action === "set_sharing") {
+    const previous = collection.sharing.find((grant) => grant.uid === request.uid)?.permission ?? null;
+    // Only a new grant is news. A changed level or a removal sends no alert.
+    if (previous === null) {
+      writeCollectionSharedAlert({
+        firestore,
+        transaction,
+        uid: request.uid,
+        eventId: receiptRef.id,
+        actorUid: actor.uid,
+        collectionId,
+        timestamp,
+      });
+    }
     createAudit(
       transaction,
       firestore,
       actor,
       collectionId,
       "media_collection_set_sharing",
-      {
-        uid: request.uid,
-        permission: collection.sharing.find((grant) => grant.uid === request.uid)?.permission ?? null,
-      },
+      { uid: request.uid, permission: previous },
       { uid: request.uid, permission: request.permission },
     );
   } else if (changed && collection.ownerUid !== actor.uid) {

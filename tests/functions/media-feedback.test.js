@@ -1789,6 +1789,24 @@ describe("media feedback API", () => {
             expect(sendEmail).not.toHaveBeenCalled();
           });
 
+          it("keeps a message for the next retry when the choice cannot be read", async () => {
+            await setEmail(true);
+            const [alert] = await alertsOf("staff-3");
+            const id = `staff-3--${alert.id}--media_alert`;
+            await db.runTransaction(async (transaction) => staffEmail.queueStaffAccessEmail(transaction, db, {
+              uid: "staff-3", deliveryId: alert.id, eventType: "media_alert", to: "riley@example.org",
+              mediaAlert: { kind: "mention", byName: "Taylor Staff", itemName: "Feedback video", path: "/media/images" },
+            }, new Date()));
+            const failing = {
+              runTransaction: db.runTransaction.bind(db),
+              collection: (name) => name === "users"
+                ? { doc: () => ({ get: async () => { throw new Error("unavailable"); } }) } : db.collection(name),
+            };
+            await expect(staffEmail.deliverStaffAccessEmail(id, { firestore: failing, sendEmail })).rejects.toThrow("unavailable");
+            expect((await db.doc(`staffAccessEmailOutbox/${id}`).get()).data()).toMatchObject({ state: "pending", attemptCount: 0 });
+            expect(await staffEmail.deliverStaffAccessEmail(id, { firestore: db, sendEmail })).toEqual({ state: "sent" });
+          });
+
           it("does not retry a message after the person turns email off", async () => {
             await setEmail(true);
             const provider = {

@@ -89,7 +89,8 @@ const onMediaAlertCreated = onDocumentCreated(
     secrets: [STAFF_EMAIL_API_TOKEN],
     timeoutSeconds: 30,
     memory: "256MiB",
-    retry: false,
+    // A failure before the outbox row exists has no other recovery. A repeated event sends nothing twice.
+    retry: true,
   },
   async (event) => {
     if (process.env.FUNCTIONS_EMULATOR === "true") {
