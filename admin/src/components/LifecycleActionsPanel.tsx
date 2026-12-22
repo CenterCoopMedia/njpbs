@@ -38,7 +38,6 @@ interface LifecycleActionsPanelProps {
   recordTitle?: string;
   unifiedStatus?: boolean;
   status?: string;
-  scheduledAt?: string;
   scheduledPublishFailure?: ScheduledPublishFailure;
   baseVersion?: number;
   contentVersion?: number;
@@ -257,7 +256,6 @@ export function LifecycleActionsPanel({
   recordTitle,
   unifiedStatus = true,
   status,
-  scheduledAt,
   scheduledPublishFailure,
   baseVersion,
   contentVersion = baseVersion,
@@ -851,14 +849,6 @@ export function LifecycleActionsPanel({
       {(groupedActions && workspaceFeedbackAvailable) || (workspaceActions && pending === "schedule")
         ? confirmation
         : null}
-      {status === "scheduled" && scheduledAt && formatPublicationTime(scheduledAt) ? (
-        <InlineMessage tone="info" title="Publication scheduled">
-          <span>
-            {formatPublicationTime(scheduledAt)} (New York). Cancel scheduled publication to change the time. Edit
-            cancels the schedule and returns the content to draft.
-          </span>
-        </InlineMessage>
-      ) : null}
       {sharedReason ? <p className={reasonClass}>{sharedReason}</p> : null}
       {!sharedReason
         ? unavailableActionGroups.map(({ reason, labels }) => (

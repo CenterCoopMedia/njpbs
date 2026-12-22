@@ -85,6 +85,7 @@ export interface MediaToolbarProps {
   uploadFocusRequest?: number;
   onSelectPage?: () => void;
   onOpenRecycleBin?: () => void;
+  latestBatch?: MenuItem | null;
   /** Lets the route capture its canonical URL before it clears the filters. */
   onClearAll?: () => void;
   display: MediaDisplayPreferences;
@@ -142,6 +143,7 @@ export type MediaToolbarSurfaceConfiguration =
       moreItems: readonly MenuItem[];
       shortcuts: "images" | null;
       onOpenRecycleBin?: () => void;
+      latestBatch?: MenuItem | null;
     }
   | {
       surface: "video";
@@ -524,6 +526,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       : [],
     shortcuts: props.pickerKind ? null : "images",
     onOpenRecycleBin: props.onOpenRecycleBin,
+    latestBatch: props.latestBatch,
   };
   return (
     <MediaToolbarOwner
@@ -799,6 +802,8 @@ function MediaToolbarOwner({
               ]
             : []),
         ];
+  if (configuration.surface === "images" && configuration.latestBatch)
+    moreItems.push({ ...configuration.latestBatch, group: "navigation" });
   if (configuration.surface === "images" && configuration.onOpenRecycleBin) {
     moreItems.push({
       key: "recycle-bin",

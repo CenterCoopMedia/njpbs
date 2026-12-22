@@ -52,6 +52,8 @@ for (const height of entry === "editor" && width === 1920 ? [700] : [1000]) {
     }
     await review.scrollIntoViewIfNeeded();
     const scroll = await page.locator(".content-area").evaluate(element => element.scrollTop);
+    const videoTop = async () => (await page.locator(".block-card-video").boundingBox())!.y;
+    const placeBefore = await videoTop();
     checking = true;
     await review.click();
     const dialog = page.getByRole("dialog", { name: "Video rights", exact: true });
@@ -97,11 +99,9 @@ for (const height of entry === "editor" && width === 1920 ? [700] : [1000]) {
     await expect(dialog).toHaveCount(0);
     await expect(readonly || entry === "details" ? review : returnTarget).toBeFocused();
     await expect(title).toHaveValue("My unsaved boardwalk headline");
-    const maxScroll = await page.locator(".content-area").evaluate(element => element.scrollHeight - element.clientHeight);
-    // Removing the saved warning can shorten the document below the old position.
-    // The shorter viewport separately proves exact retention without this browser clamp.
-    if (height === 700) expect(maxScroll).toBeGreaterThanOrEqual(scroll);
-    await expect(page.locator(".content-area")).toHaveJSProperty("scrollTop", Math.min(scroll, maxScroll));
+    // The saved warning leaves the top of the scrolling pane, and the video that staff worked on stays
+    // where it was on the screen.
+    expect(Math.abs(await videoTop() - placeBefore)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => window.__RIGHTS_EDITOR_FIXTURE__?.postSaves)).toBe(0);
     expect(writes).toBe(readonly ? 0 : 1);
   });

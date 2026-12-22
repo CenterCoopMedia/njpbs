@@ -1401,7 +1401,6 @@ function ShellLayoutContents() {
                           />
                         </div>
                       </div>
-                      <div className="workspace-feedback" ref={setWorkspaceFeedbackTarget} />
                       <AdminUpdateNotice />
                     </div>
                     <div
@@ -1420,6 +1419,9 @@ function ShellLayoutContents() {
                         aria-labelledby="page-title"
                         aria-busy={routeLoading}
                       >
+                        {/* Inside the scrolling region: a notice that arrives with the document takes the place
+                            of its loading shape, and pushes nothing that was already drawn. */}
+                        <div className="workspace-feedback" ref={setWorkspaceFeedbackTarget} />
                         {showRouteProgress ? (
                           <div className="route-loading">
                             <LoadingIndicator label="Opening this workspace" stages={ROUTE_CHANGE_STAGES} />

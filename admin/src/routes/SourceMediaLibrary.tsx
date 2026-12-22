@@ -2627,6 +2627,7 @@ export function SourceMediaLibrary({
         icon: "check-square",
         onSelect: () => bulk.pageSelection.onChange(true),
       },
+      ...(bulk.latestBatchItem ? [bulk.latestBatchItem] : []),
       ...(source.canDelete
         ? [
             {

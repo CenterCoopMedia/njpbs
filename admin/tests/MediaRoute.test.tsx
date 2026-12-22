@@ -297,6 +297,16 @@ async function saveSelectedImageName(name: string) {
   await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(priorSaves + 1));
 }
 
+/** The latest batch waits in the closed More menu, so its late answer never moves the results. */
+async function openLatestBatch() {
+  await waitFor(() => {
+    if (!screen.queryByRole("menu")) fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: /^(Latest|Check) batch$/ })).not.toHaveAttribute("aria-disabled");
+  });
+  expect(screen.queryByRole("button", { name: /^(Latest|Check) batch$/ })).toBeNull();
+  fireEvent.click(screen.getByRole("menuitem", { name: /^(Latest|Check) batch$/ }));
+}
+
 async function startMediaDelete() {
   const details = await screen.findByRole("complementary", { name: "Asset details" });
   const zone = within(details).getByRole("region", { name: "Delete from library" });
@@ -4027,9 +4037,7 @@ describe("MediaRoute images grid", () => {
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-    const latest = await screen.findByRole("button", { name: "Latest batch" });
-    await waitFor(() => expect(latest).toBeEnabled());
-    fireEvent.click(latest);
+    await openLatestBatch();
     await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
     expect(within(screen.getByRole("group", { name: "Media selection" })).getByText(/1 selected/)).toBeInTheDocument();
@@ -4069,9 +4077,7 @@ describe("MediaRoute images grid", () => {
     select();
     expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
     select();
-    const latest = screen.getByRole("button", { name: "Latest batch" });
-    await waitFor(() => expect(latest).toBeEnabled());
-    fireEvent.click(latest);
+    await openLatestBatch();
     fireEvent.click(await screen.findByRole("button", { name: "Resume batch" }));
     await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
@@ -4111,9 +4117,7 @@ describe("MediaRoute images grid", () => {
     await apply("Second");
     expect(starts).toBe(2);
     held = false;
-    const latest = screen.getByRole("button", { name: /^(Latest|Check) batch$/ });
-    await waitFor(() => expect(latest).toBeEnabled());
-    fireEvent.click(latest);
+    await openLatestBatch();
     fireEvent.click(await screen.findByRole("button", { name: "Resume batch" }));
     await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
