@@ -11,6 +11,7 @@ import {
   richTextIsEmpty,
 } from "../../../packages/content-core/src/content-model";
 import { apResultsLayoutSrc } from "../../../packages/content-core/src/embed-player";
+import { googleForm } from "../../../packages/content-core/src/google-form";
 import {
   homeCompositionGroups,
   homeContentAreas,
@@ -67,6 +68,7 @@ import {
   SECTION_BLOCK_TOTAL_MAX,
   editorFieldsForBlock,
   apResultsEditorFields,
+  googleFormEditorFields,
   validateSection,
   type SectionId,
 } from "../../../packages/content-core/src/editor-admin";
@@ -280,6 +282,9 @@ function validationFieldsForBlock(block: AdminBlock) {
   const fields = editorFieldsForBlock(block.type);
   if (block.type === "embed" && typeof block.data.url === "string" && apResultsLayoutSrc(block.data.url)) {
     fields.push(...apResultsEditorFields());
+  }
+  if (block.type === "embed" && typeof block.data.url === "string" && googleForm(block.data.url)) {
+    return [...fields.filter((field) => field.kind !== "number"), ...googleFormEditorFields()];
   }
   if (block.type === "content_shelf") {
     const presentation = fields.find((field) => field.key === "presentation");

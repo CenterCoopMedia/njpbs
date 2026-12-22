@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Put a Google Form on a page or post",
+  "body": "Add a video or embed block and paste the full link or the embed code of a Google Form. Readers fill in the form on the page or open it in a new tab. Google keeps the answers. A forms.gle short link does not work; the block tells you which link to paste.",
+  "prs": []
+}

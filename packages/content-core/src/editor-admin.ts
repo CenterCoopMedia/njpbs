@@ -20,6 +20,7 @@ import { containsBio } from "./bio-profiles.ts";
 // `image`, `image_gallery`, `cta_row`, `card_grid`, `faq_item`, `embed`,
 // `content_shelf`, `divider`), with the six contract gaps from issue #392.
 
+import { GOOGLE_FORM_DEFAULT_HEIGHT, GOOGLE_FORM_HEIGHT_LIMITS } from "./google-form.ts";
 import {
   BLOCK_TYPES,
   NESTED_MEDIA_COLLECTION_MAX,
@@ -1760,7 +1761,7 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
     {
       key: "url",
       label: "Video or embed link",
-      help: "Paste a video player link or iframe code, or an AP published results layout link. AP results use a direct embed; put the link here instead of in Custom HTML. X/Twitter videos show as cards. Other links show as links.",
+      help: "Paste a video player link or iframe code, a Google Forms link or embed code, or an AP published results layout link. AP results use a direct embed; put the link here instead of in Custom HTML. X/Twitter videos show as cards. Other links show as links.",
       kind: "url",
       required: true,
     },
@@ -1879,6 +1880,28 @@ export function editorFieldsForBlock(type: BlockType): EditorField[] {
   // an `EditorField` list, but `.map` needs the one settled element type.
   const fields: readonly EditorField[] = BLOCK_FIELDS[type];
   return fields.map(cloneField);
+}
+
+/** The controls for a Google Form in the Embed plank. */
+export function googleFormEditorFields(): EditorField[] {
+  return [
+    {
+      key: "height",
+      label: "Form height",
+      help: `Optional height in pixels on a wide screen. Leave blank to use the height in Google's embed code, or ${GOOGLE_FORM_DEFAULT_HEIGHT}. If the form scrolls inside its box, enter a larger number.`,
+      kind: "number",
+      required: false,
+      ...GOOGLE_FORM_HEIGHT_LIMITS,
+    },
+    {
+      key: "mobileHeight",
+      label: "Phone height",
+      help: "Optional height in pixels on a phone or in a narrow column. Leave blank to use the form height plus a quarter.",
+      kind: "number",
+      required: false,
+      ...GOOGLE_FORM_HEIGHT_LIMITS,
+    },
+  ];
 }
 
 /** Extra controls for the AP URL branch of the existing Embed plank. */

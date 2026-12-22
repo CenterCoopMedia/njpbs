@@ -504,7 +504,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "bio-render.ts": 1,
   "cms-service-render.ts": 1,
   "content-model.ts": 1,
-  "content-render.ts": 11,
+  // One link opens a Google Form, rebuilt from its checked ID; never a stored destination.
+  "content-render.ts": 12,
   // Row fragments and reviewed DOE/GIS sources only; executable exemption below.
   "county-comparison-render.ts": 3,
   "coverage-list.ts": 1,
