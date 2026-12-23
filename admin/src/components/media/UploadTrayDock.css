@@ -6,14 +6,14 @@
   position: fixed;
   z-index: var(--cms-z-selection-bar);
   right: var(--cms-space-4);
-  bottom: var(--cms-space-4);
+  bottom: calc(var(--cms-space-4) + var(--publishing-line-height, 0px));
   width: min(23.75rem, calc(100vw - 2 * var(--cms-space-4)));
   display: flex;
   flex-direction: column;
   gap: var(--cms-space-2);
   min-width: 0;
   /* At the top of a page the dock cannot rise above the workspace, which starts below the header. */
-  max-height: calc(100dvh - var(--cms-header-height) - var(--cms-space-8));
+  max-height: calc(100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--publishing-line-height, 0px));
   pointer-events: none;
 }
 
@@ -35,7 +35,10 @@
 }
 
 .shell-upload-dock > .media-upload-tray-dock + .media-upload-tray-dock > .inline-message {
-  max-height: calc((100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--cms-space-2)) / 2);
+  max-height: calc(
+    (100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--cms-space-2) - var(--publishing-line-height, 0px)) /
+      2
+  );
 }
 
 .shell-upload-dock > .media-upload-tray-dock + .media-upload-tray-dock > .media-upload-tray {
@@ -58,7 +61,7 @@
 .media-upload-tray-dock {
   position: sticky;
   z-index: var(--cms-z-selection-bar);
-  bottom: var(--cms-space-4);
+  bottom: calc(var(--cms-space-4) + var(--publishing-line-height, 0px));
   display: flex;
   justify-content: flex-end;
   min-width: 0;
@@ -67,7 +70,7 @@
 
 .media-upload-tray-dock > .inline-message {
   max-width: min(28rem, 100%);
-  max-height: calc(100dvh - var(--cms-space-8));
+  max-height: calc(100dvh - var(--cms-space-8) - var(--publishing-line-height, 0px));
   margin: 0;
   overflow: auto;
   box-shadow: var(--cms-shadow-menu);
@@ -76,5 +79,5 @@
 
 /* A focused card scrolls clear of the dock instead of under it. */
 html {
-  scroll-padding-block-end: var(--shell-upload-dock-height, 0px);
+  scroll-padding-block-end: calc(var(--shell-upload-dock-height, 0px) + var(--publishing-line-height, 0px));
 }

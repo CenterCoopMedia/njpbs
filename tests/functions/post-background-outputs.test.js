@@ -136,6 +136,7 @@ beforeEach(async () => {
   await db.doc("system/publicDeployment").delete();
   await db.doc("system/cmsPublicationRuntime").delete();
   await db.doc("system/cmsBackgroundAlerts").delete();
+  await db.doc("system/publishingStatus").delete();
   await db.doc("backgroundTestContext/current").set({ digest: digest("frozen public context") });
   await db.doc("system/publicDeployment").set({ state: "idle", activeCommitSha: rendererSha });
   time = start;
@@ -434,6 +435,38 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(messages[0]).toContain("Automatic listing recovery is exhausted");
     expect((await task("publish-2", "listings")).attempts).toBe(0);
     expect((await request("/posts/", worker)).status).toBe(200);
+  });
+
+  it("tells staff that publishing is down until new listings verify, whatever happens to the message", async () => {
+    await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
+    await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
+    await accept("publish-1", document());
+    await recoverAll();
+    const status = async () => (await db.doc("system/publishingStatus").get()).data();
+    const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time, log: { error() {} },
+      send: async () => { throw new Error("The message service is down"); } });
+    time += 60_000;
+    const changedAt = time;
+    await accept("publish-2", document(2));
+    await check();
+    expect(await status()).toBeUndefined();
+
+    const listings = db.doc("cmsPublishQueue/publish-2/backgroundOutputs/listings");
+    const queued = (await listings.get()).data();
+    await listings.update({ status: "failed", attempts: 4, nextAttemptAt: null, claim: null });
+    time += 120_000;
+    await check();
+    const failedAt = time;
+    expect(await status()).toEqual({ failed: { listings: { since: changedAt, failedAt, checkedAt: failedAt } } });
+
+    // The message lease does not hold back the state.
+    await listings.set(queued);
+    time += 60_000;
+    await check();
+    expect(await status()).toMatchObject({ failed: { listings: { checkedAt: failedAt } } });
+    await recoverAll();
+    await check();
+    expect(await status()).toEqual({ failed: {} });
   });
 
   it("commits independent pending outputs with the detail and fences every old aggregate", async () => {

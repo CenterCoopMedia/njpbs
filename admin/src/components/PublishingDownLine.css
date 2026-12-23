@@ -1,0 +1,55 @@
+/* The line shares the workspace's grid cell, so it takes no space there and moves nothing. */
+.app-shell > .workspace-shell {
+  grid-column: -2 / -1;
+  grid-row: 1;
+  padding-block-end: var(--publishing-line-height, 0px);
+}
+
+.app-shell > .publishing-down-line {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--cms-z-sticky);
+  grid-column: -2 / -1;
+  grid-row: 1;
+  align-self: end;
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+  border-block-start: var(--border-width) solid var(--color-danger-border);
+  padding: var(--space-3) var(--page-margin);
+  background: var(--color-danger-soft);
+  color: var(--color-text);
+}
+
+.publishing-down-line > .icon {
+  flex: none;
+  color: var(--color-danger-strong);
+}
+
+.publishing-down-line .inline-message {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.publishing-down-line p {
+  margin: 0;
+}
+
+/* A short window needs its height for work, so the line keeps to what is behind and since when. */
+@media (max-height: 500px) {
+  .publishing-down-line p {
+    display: none;
+  }
+}
+
+@media print {
+  .publishing-down-line {
+    display: none;
+  }
+}
