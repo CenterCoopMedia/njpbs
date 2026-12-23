@@ -5,7 +5,7 @@ const { isDataFigureData } = require("./data-figure");
 const { isDatasetFigures, createDatasetFigureResolver, renderDataFigure } = require("./dataset-figures");
 const { visibleLayoutBlocks } = require("./content-layout");
 const { figureSelections } = require("./scroll-story");
-const { hubReleaseFigure, hubReleaseName, hubReleaseProblem } = require("./data-hub-releases");
+const { hubReleaseFigure, hubReleaseProblem, hubReleaseRepeated } = require("./data-hub-releases");
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object")
@@ -42,8 +42,7 @@ function validateFrozenDatasetFigures(snapshot, { complete = true } = {}) {
       const release = resolve(block.id, block.data)?.release;
       const figure = release && hubReleaseFigure(release);
       if (!figure) continue;
-      const name = hubReleaseName(figure);
-      if (shown.has(figure)) fail(`The Data Hub shows one ${name}. Keep one ${name} data figure.`);
+      if (shown.has(figure)) fail(hubReleaseRepeated(figure));
       shown.add(figure);
       const problem = hubReleaseProblem(release);
       if (problem) fail(problem);

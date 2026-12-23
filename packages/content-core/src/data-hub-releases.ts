@@ -6,11 +6,18 @@ import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
 const HUB_RELEASES = {
   electricity: {
     name: "electricity price",
+    short: "electricity",
     is: isHubElectricity,
     problem: hubElectricityProblem,
     apply: applyHubElectricity,
   },
-  minimumwage: { name: "minimum wage", is: isHubWage, problem: hubWageProblem, apply: applyHubWage },
+  minimumwage: {
+    name: "minimum wage",
+    short: "minimum wage",
+    is: isHubWage,
+    problem: hubWageProblem,
+    apply: applyHubWage,
+  },
 } as const;
 export type HubReleaseFigure = keyof typeof HUB_RELEASES;
 type Release = DatasetPublicProjection["release"];
@@ -20,6 +27,9 @@ export function hubReleaseFigure(release: Release): HubReleaseFigure | null {
   return (Object.keys(HUB_RELEASES) as HubReleaseFigure[]).find((id) => HUB_RELEASES[id].is(release)) ?? null;
 }
 export const hubReleaseName = (id: HubReleaseFigure): string => HUB_RELEASES[id].name;
+/** Staff message when a Data Hub Page holds a second data figure for one Hub figure. */
+export const hubReleaseRepeated = (id: HubReleaseFigure): string =>
+  `The Data Hub shows one ${HUB_RELEASES[id].name}. Keep one ${HUB_RELEASES[id].short} data figure.`;
 /** Staff message for a release the Hub cannot show, or null. */
 export function hubReleaseProblem(release: Release): string | null {
   const id = hubReleaseFigure(release);
