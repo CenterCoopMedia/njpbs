@@ -30,7 +30,7 @@ const LAUNCH_CONTRACTS = {
   "preview-renderer/Dockerfile.dockerignore": null,
   // Pinned without its base image digests (see DIGEST_FREE_CONTRACTS): Dependabot refreshes them.
   "preview-renderer/Dockerfile": "513e6278678a2964d63248ab3b5ea720d79fba6ddb0b0b6095f9ad8147659692",
-  "preview-renderer/worker.ts": "8afb604441bc62f95acdace555b5de75c297afec",
+  "preview-renderer/worker.ts": "6b4bcaa51ebd5445ad07c806fdaaff53feef368d",
   "preview-renderer/wrangler.jsonc": "de29eeb62adaa32ddd720e48ca3a6f6032beeab5",
   "scripts/prepare-preview-renderer.mjs": "d2fbae8afe64e506cc92125b274d7a988fd54834",
   "site/scripts/deploy-cms-preview-cloud.ts": "a44fe435ba3388973296f10cfbe38109d46ab0f5",
