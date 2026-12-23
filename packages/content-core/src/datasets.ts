@@ -40,12 +40,17 @@ export interface DatasetSource {
   url: string;
   seriesId?: string;
 }
-export interface DatasetPoint {
+/** The margin of error of an estimate at the 90% confidence level: a number of 0 or more in the unit of the value. For a
+ * percent it counts percentage points. An estimate without a published margin has no field. */
+export interface DatasetMargin {
+  marginOfError?: number;
+}
+export interface DatasetPoint extends DatasetMargin {
   period: string;
   value: number | null;
   missingReason?: string;
 }
-export interface DatasetComparator {
+export interface DatasetComparator extends DatasetMargin {
   label: string;
   unit: DatasetUnit;
   value: number;
@@ -58,9 +63,9 @@ export interface DatasetComparator {
 /** Category values with the unit, period and source of their release. They need not add up to its value. */
 export interface DatasetBreakdown {
   title: string;
-  rows: { label: string; value: number }[];
+  rows: ({ label: string; value: number } & DatasetMargin)[];
 }
-export interface DatasetRelease {
+export interface DatasetRelease extends DatasetMargin {
   label: string;
   unit: DatasetUnit;
   value: number;
@@ -178,6 +183,11 @@ function number(value: unknown, unit: unknown, path: string) {
     fail(path, "Use a finite number within 1 quadrillion.");
   if (unit === "percent" && (value < 0 || value > 100)) fail(path, "A proportion must be between 0 and 100.");
 }
+function margin(value: unknown, unit: unknown, path: string) {
+  if (value === undefined) return;
+  number(value, unit, path);
+  if (Number(value) < 0) fail(path, "Use 0 or more.");
+}
 function period(value: unknown, path: string, complete: boolean) {
   fields(value, ["start", "end", "label"], path);
   date(value.start, `${path}.start`, complete);
@@ -226,9 +236,10 @@ function breakdown(value: unknown, unit: unknown, list: string, complete: boolea
   const labels = new Set<string>();
   for (const [index, row] of value.rows.entries()) {
     const path = `${list}.rows.${index}`;
-    fields(row, ["label", "value"], path);
+    fields(row, ["label", "value", "marginOfError"], path);
     text(row.label, MAX_BREAKDOWN_LABEL, `${path}.label`, complete);
     number(row.value, unit, `${path}.value`);
+    margin(row.marginOfError, unit, `${path}.marginOfError`);
     const label = row.label.trim();
     if (label && labels.has(label)) fail(`${path}.label`, "Use each category once.");
     labels.add(label);
@@ -257,6 +268,7 @@ export function validateDatasetRelease(
       "label",
       "unit",
       "value",
+      "marginOfError",
       "period",
       "geography",
       "adjustment",
@@ -281,6 +293,7 @@ export function validateDatasetRelease(
   text(value.label, 300, "label", complete);
   choice(value.unit, DATASET_UNITS, "unit");
   number(value.value, value.unit, "value");
+  margin(value.marginOfError, value.unit, "marginOfError");
   period(value.period, "period", complete);
   geography(value.geography, "geography", complete);
   choice(value.adjustment, DATASET_ADJUSTMENTS, "adjustment");
@@ -302,13 +315,16 @@ export function validateDatasetRelease(
   let previous = "";
   for (const [index, point] of value.points.entries()) {
     const path = `points.${index}`;
-    fields(point, ["period", "value", "missingReason"], path);
+    fields(point, ["period", "value", "marginOfError", "missingReason"], path);
     date(point.period, `${path}.period`, true);
     if (String(point.period) <= previous) fail(path, "Periods must be unique and in date order.");
     previous = String(point.period);
-    if (point.value === null) text(point.missingReason, 500, `${path}.missingReason`);
-    else {
+    if (point.value === null) {
+      text(point.missingReason, 500, `${path}.missingReason`);
+      if (point.marginOfError !== undefined) fail(path, "A missing observation has no margin of error.");
+    } else {
       number(point.value, value.unit, `${path}.value`);
+      margin(point.marginOfError, value.unit, `${path}.marginOfError`);
       if (point.missingReason !== undefined) fail(path, "Only a missing observation has a missing-data reason.");
     }
   }
@@ -319,12 +335,13 @@ export function validateDatasetRelease(
     const path = `comparators.${index}`;
     fields(
       comparator,
-      ["label", "unit", "value", "period", "geography", "adjustment", "source", "comparisonNote"],
+      ["label", "unit", "value", "marginOfError", "period", "geography", "adjustment", "source", "comparisonNote"],
       path,
     );
     text(comparator.label, 300, `${path}.label`, complete);
     if (comparator.unit !== value.unit) fail(path, "Comparisons must use the same unit.");
     number(comparator.value, comparator.unit, `${path}.value`);
+    margin(comparator.marginOfError, comparator.unit, `${path}.marginOfError`);
     period(comparator.period, `${path}.period`, complete);
     geography(comparator.geography, `${path}.geography`, complete);
     source(comparator.source, `${path}.source`, complete);

@@ -47,6 +47,27 @@ describe("dataset release trust boundary", () => {
   ])("refuses %s and names the field", (_name, release, message) => {
     expect(() => validateDatasetRelease(release, { complete: true })).toThrow(message);
   });
+  // A margin beside one kind of value: the headline, an observation, a category or a comparison.
+  const comparator = (marginOfError: unknown) => ({ label: "Last year", unit: datasetRelease().unit, value: 4, marginOfError, period: datasetRelease().period,
+    geography: datasetRelease().geography, adjustment: datasetRelease().adjustment, source: datasetRelease().source, comparisonNote: "" });
+  const margins: [string, (margin: unknown) => object][] = [
+    ["marginOfError", (marginOfError) => ({ marginOfError })],
+    ["points.0.marginOfError", (marginOfError) => ({ points: [{ period: "2026-09-30", value: 4, marginOfError }] })],
+    ["breakdowns.0.rows.0.marginOfError", (marginOfError) => ({ breakdowns: [{ title: "By industry", rows: [{ label: "Construction", value: 1, marginOfError }] }] })],
+    ["comparators.0.marginOfError", (marginOfError) => ({ comparators: [comparator(marginOfError)] })],
+  ];
+  it.each(margins)("takes %s of 0 or more and refuses any other", (path, change) => {
+    const check = (margin: unknown) => () => validateDatasetRelease({ ...datasetRelease(), ...change(margin) }, { complete: true });
+    for (const margin of [0, 0.3, 100, undefined]) expect(check(margin)).not.toThrow();
+    for (const margin of [-0.1, 101, "0.3", null, Infinity]) expect(check(margin)).toThrow(`${path}: `);
+  });
+  it("takes a margin of error larger than its value", () => {
+    expect(() => validateDatasetRelease({ ...datasetRelease(), unit: "jobs", value: -2700, marginOfError: 5000 }, { complete: true })).not.toThrow();
+  });
+  it("refuses a margin of error on a missing observation", () => {
+    const points = [{ period: "2026-09-01", value: null, missingReason: "Late", marginOfError: 0.1 }];
+    expect(() => validateDatasetRelease({ ...datasetRelease(), points })).toThrow("points.0: A missing observation has no margin of error.");
+  });
   it("keeps incomplete drafts separate from approved data", () => {
     expect(() => validateDatasetRelease(emptyDatasetRelease())).not.toThrow();
     expect(() => validateDatasetRelease(emptyDatasetRelease(), { complete: true })).toThrow();

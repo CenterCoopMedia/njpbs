@@ -191,6 +191,34 @@ it("edits each category list by itself, up to 4 lists", async () => {
     { title: "By use", rows: [{ label: "One", value: 1 }, { label: "Two", value: 2 }] }, { title: "By county", rows: [{ label: "Essex", value: 2 }] }]);
 });
 
+it("saves a margin of error beside each value, and no margin after staff clear it", async () => {
+  const release = { ...templateFeed.data, breakdowns: [{ title: "By use", rows: [{ label: "Homes", value: 1, marginOfError: 2 }] }] };
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: release, workingReleaseId: "release-1",
+    approvedReleaseId: null, version: 5, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => ({ dataset: { ...dataset, workingRelease: body.release ?? release },
+    useCount: 0, affectedUseCount: 0, uses: [] }));
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  const [headline, comparison] = await screen.findAllByLabelText("Margin of error (optional)");
+  fireEvent.change(headline, { target: { value: "0" } });
+  fireEvent.change(comparison, { target: { value: "0.1" } });
+  fireEvent.change(screen.getByLabelText("Observation 1 margin of error"), { target: { value: "0.3" } });
+  fireEvent.change(screen.getByLabelText("Category 1 margin of error"), { target: { value: "" } });
+  // A missing observation has no margin.
+  fireEvent.change(screen.getByLabelText("Observation 2 margin of error"), { target: { value: "0.4" } });
+  fireEvent.change(screen.getByLabelText("Observation 2 status"), { target: { value: "missing" } });
+  expect(screen.queryByLabelText("Observation 2 margin of error")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Observation 2 missing-data reason"), { target: { value: "Late" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(actions()).toContain("save"));
+  const saved = JSON.parse(JSON.stringify(mocks.post.mock.calls.find(([, , body]) => body.action === "save")![2].release));
+  expect(saved.marginOfError).toBe(0);
+  expect(saved.comparators[0].marginOfError).toBe(0.1);
+  expect(saved.points[0].marginOfError).toBe(0.3);
+  expect(saved.points[1]).toEqual({ period: release.points[1].period, value: null, missingReason: "Late" });
+  expect(saved.breakdowns).toEqual([{ title: "By use", rows: [{ label: "Homes", value: 1 }] }]);
+});
+
 it("marks the category that Boardwalk refuses", async () => {
   const dataset = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, breakdowns: [{ title: "By county", rows: [{ label: "Essex", value: 3 }] }, { title: "By use", rows: [{ label: "Homes", value: 1 }, { label: "Homes", value: 2 }] }] },
     workingReleaseId: "release-1", approvedReleaseId: null, version: 5, state: "draft", archived: false, canEdit: true, canApprove: true };

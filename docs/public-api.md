@@ -155,6 +155,12 @@ column and the category in `label`. A `breakdown` column after `license` has the
 the list. The JSON has the title and the rows of each list in `release.breakdowns`. The categories do not always add up to the headline value.
 A file without categories does not have these rows, the column or the field.
 
+Survey estimates can have a margin of error. The CSV then has a `margin_of_error_90` column
+after `license`, or after `breakdown` in a file with categories. Read the columns by name.
+The JSON has `marginOfError` beside the `value` of each estimate. The margin is at the 90% confidence level and in the unit of the value. For a percent, it counts
+percentage points. An empty cell means that the source gives no margin for that row. A file
+without margins of error does not have the column or the field.
+
 ### Cite the data
 
 Name the original source first, then NJ PBS. The file has every part except the download date:
