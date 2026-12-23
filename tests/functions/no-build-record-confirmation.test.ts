@@ -509,7 +509,7 @@ it.each(["page", "post", "record"])("recovers other owners while %s recovery rea
         { timeout: 2_000 }).toBe(false);
     } else {
       for (const operationId of [pageOperation, postOperation]) {
-        await expect.poll(async () => (await db.doc(`cmsPublishQueue/${operationId}`).get()).data(), { timeout: 2_000 })
+        await expect.poll(async () => (await db.doc(`cmsPublishQueue/${operationId}`).get()).data(), { timeout: 15_000 })
           .toMatchObject({ attempts: 1, claim: null, status: "pending" });
       }
     }
@@ -522,7 +522,7 @@ it.each(["page", "post", "record"])("recovers other owners while %s recovery rea
   }
   if (slow === "record") expect(error?.message).toBe("Public confirmation recovery is unavailable");
   else expect(error).toBeNull();
-});
+}, 40_000);
 
 it.each(["program", "event"].flatMap(kind => ["success", "cancelled"].map(status => ({ kind, status }))))(
   "repairs a stale $kind marker after $status at an older public context through the minute sweep", async ({ kind, status }) => {

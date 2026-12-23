@@ -4,7 +4,6 @@ const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-const { setTimeout: delay } = require("node:timers/promises");
 const { FieldValue } = require("firebase-admin/firestore");
 const { recordIndexPaths } = require("./no-build-record-contract");
 const { recordRouteRef } = require("./no-build-record-ownership");
@@ -18,6 +17,7 @@ const {
   assertReadbackTarget,
   publicReadbackHeaders,
   withinDeadline,
+  untilProved,
   readPublicPostAfterRefresh,
 } = require("./no-build-post-recovery");
 const { readSettingsProofs } = require("./no-build-post-settings-confirmation");
@@ -254,32 +254,27 @@ async function confirmLiveProgram({ firestore, accepted, target, headers, fetchP
       headers,
     );
     await response.body?.cancel().catch(() => {});
-    return response.status === 200 && expected.every(([name, value]) => response.headers.get(name) === value);
+    if (response.status !== 200 || expected.some(([name, value]) => response.headers.get(name) !== value)) refuse();
   };
   try {
     // A decision and an edge copy can each last 15 seconds after acceptance.
-    const found = await withinDeadline(Math.min(budget, deadline - now()), async (signal) => {
-      while (!(await live(signal))) await delay(2_000, undefined, { signal });
-      return true;
-    });
-    if (found)
-      await firestore.runTransaction(async (transaction) => {
-        const current = await readRecordPublication({
-          firestore,
-          transaction,
-          operationId: identity.originalOperationId,
-        });
-        if (current?.ref.id !== accepted.ref.id || !isDeepStrictEqual(current.queue.recordPublication, identity))
-          return;
-        transaction.update(current.ref, {
-          recordPageLive: {
-            sourceVersion: identity.sourceVersion,
-            generation: identity.generation,
-            snapshotDigest: identity.snapshotDigest,
-            verifiedAt: now(),
-          },
-        });
+    await untilProved(Math.min(budget, deadline - now()), live);
+    await firestore.runTransaction(async (transaction) => {
+      const current = await readRecordPublication({
+        firestore,
+        transaction,
+        operationId: identity.originalOperationId,
       });
+      if (current?.ref.id !== accepted.ref.id || !isDeepStrictEqual(current.queue.recordPublication, identity)) return;
+      transaction.update(current.ref, {
+        recordPageLive: {
+          sourceVersion: identity.sourceVersion,
+          generation: identity.generation,
+          snapshotDigest: identity.snapshotDigest,
+          verifiedAt: now(),
+        },
+      });
+    });
   } catch {
     /* The next wake reads the page again. The publication proof does not use this receipt. */
   }

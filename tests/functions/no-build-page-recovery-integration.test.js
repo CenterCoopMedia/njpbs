@@ -238,7 +238,7 @@ it("withdraws every canonical and retained path with invalid admission or a disa
 });
 it("does not complete a Page withdrawal until its exact durable marker has reached the reader", async () => {
   await seed(false);
-  await recover({ removalWaitMs: 1_500, fetchPublic: fetchPublic(worker({ readWithdrawal: async () => null })) });
+  await recover({ proofWaitMs: 1_500, fetchPublic: fetchPublic(worker({ readWithdrawal: async () => null })) });
   expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 1,
     lastFailure: { attempt: 1, reason: expect.stringMatching(/^Public Page receipt is unavailable: \/\S+ answered 410$/) } });
   expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publicSourceVersion).toBeUndefined();
@@ -285,7 +285,7 @@ it("serves a newer Page republish without deleting the durable withdrawal and re
 });
 it("bounds failed attempts, and an authorized retry resumes only the exact original operation", async () => {
   for (let attempt = 0; attempt < 4; attempt++) await recover({ now: () => Date.now() + attempt * 600_000,
-    fetchPublic: async () => new Response(null, { status: 503 }) });
+    proofWaitMs: 500, fetchPublic: async () => new Response(null, { status: 503 }) });
   expect((await queueRef().get()).data()).toMatchObject({ status: "failed", attempts: 4, nextAttemptAt: null });
   const request = { firestore, actor, retry: true, baseVersion: 8, changes: [{ collection: "cmsPages", id: pageId, sourceVersion: 7 }] };
   await expect(recovery.existingNoBuildPagePublication({ ...request, baseVersion: 7 })).rejects.toThrow("Publication changed");
@@ -404,22 +404,22 @@ it.each(["Page", "Home"])("exhausts an interrupted final %s confirmation through
     .rejects.toThrow("Process lost after final confirmation claim");
   expect((await ref.get()).data()).toMatchObject({ status: "pending", attempts: 4, claim: expect.any(String), nextAttemptAt: 61_000 });
   const claimed = (await ref.get()).data();
-  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, now: () => 60_999 });
+  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, proofWaitMs: 500, now: () => 60_999 });
   expect((await ref.get()).data()).toEqual(claimed);
   const sourceField = home ? "input.sourceVersion" : "noBuildPage.sourceVersion";
   await ref.update({ [sourceField]: 99 });
   const mismatched = (await ref.get()).data();
-  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, now: () => 61_000 });
+  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, proofWaitMs: 500, now: () => 61_000 });
   expect((await ref.get()).data()).toEqual(mismatched);
   await ref.update({ [sourceField]: home ? 4 : 7 });
-  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, now: () => 61_000 });
+  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, proofWaitMs: 500, now: () => 61_000 });
   expect((await ref.get()).data()).toMatchObject({ status: "failed", attempts: 4, claim: null, nextAttemptAt: null });
   if (home) expect((await firestore.doc(`${ownership.PAGE_OWNER_COLLECTION}/home`).get()).data().homeRefresh.status).toBe("pending");
   else expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publishBuildPending).toBe(true);
   // The Home sweep also checks its independently owned public catalog.
   if (!home) expect(fetchPublic).not.toHaveBeenCalled();
   const failed = (await ref.get()).data();
-  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, now: () => 121_000 });
+  await recovery.recoverNoBuildPageDetail({ firestore, target, headers, fetchPublic, proofWaitMs: 500, now: () => 121_000 });
   expect((await ref.get()).data()).toEqual(failed);
   if (home) {
     await homeConfirmation.retryNoBuildHomePostRefresh({ firestore, postId: home.postId,
@@ -436,6 +436,23 @@ it.each(["Page", "Home"])("exhausts an interrupted final %s confirmation through
     await recover();
     expect((await ref.get()).data()).toMatchObject({ status: "success", attempts: 1, claim: null });
   }
+});
+it("starts the Home check with the Post that changed Home, and waits for the right Home", async () => {
+  const home = await seedHomeRefresh();
+  const homeWorker = worker({ fetchAsset: home.fetchAsset });
+  await recovery.recoverNoBuildPageDetail({ firestore, operationId: home.homeState.operationId, target, headers,
+    currentCodeRequest: homeCodeFixture.request, fetchPublic: fetchPublic(homeWorker) });
+  const task = firestore.doc(home.homeState.homeRefresh.taskPath);
+  let slow = 2;
+  const handler = confirmation.createNoBuildPostConfirmationHandler({ firestore,
+    config: () => ({ zoneId: "f".repeat(32), token: "fixture-purge-token" }), fetchPurge: async () => Response.json({ success: true }),
+    readback: () => ({ target, headers }), currentCodeRequest: homeCodeFixture.request,
+    fetchPublic: async (url, options) => new URL(url).pathname === "/" && slow-- > 0
+      ? new Response(null, { status: 503 }) : homeWorker.fetch(new Request(url, options)) });
+  await handler({ params: { queueId: home.postOperationId }, data: { after: { data: () => ({
+    transport: "post-no-build-v1", status: "pending", nextAttemptAt: 0 }) } } });
+  expect((await task.get()).data()).toMatchObject({ status: "verified", attempts: 1, claim: null });
+  expect(slow).toBeLessThan(0);
 });
 it("proves the first Home root/catalog from sealed Assets and settles only the exact Post refresh", async () => {
   const home = await seedHomeRefresh();

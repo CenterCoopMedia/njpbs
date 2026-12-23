@@ -1624,7 +1624,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     let reads = 0;
     const failPublicRead = async () => { reads += 1; throw new Error("Synthetic outage"); };
     const recover = ({ operationId, fetchPublic = failPublicRead } = {}) =>
-      recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, operationId,
+      recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, operationId, proofWaitMs: 2_500,
         fetchPurge: async () => { purges += 1; return Response.json({ success: true }); },
         now: () => time, fetchPublic });
     await recover();
@@ -1649,8 +1649,9 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
         await Promise.race([started.promise, active.then(() => {
           throw new Error("Expected the retry to reach public readback");
         })]);
+        const before = reads;
         await recover(retry);
-        expect(reads).toBe(attempt - 1);
+        expect(reads).toBe(before);
         expect((await queueRef.get()).data().postProof).toMatchObject({
           status: "pending", attempts: attempt, claim: expect.any(String),
         });
@@ -1660,9 +1661,10 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       }
     }
     time += 10 * 60_000;
+    const finished = reads;
     await recover();
     expect(purges).toBe(1);
-    expect(reads).toBe(4);
+    expect(reads).toBe(finished);
     expect((await queueRef.get()).data()).toMatchObject({
       status: "success", postProof: { status: "failed", attempts: 4, claim: null, nextAttemptAt: null } });
     expect(await current()).toMatchObject({ publishBuildPending: false, publicSourceVersion: 2,
@@ -1897,8 +1899,8 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       noBuildConfig: config, log: quiet }), { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" })).code).toBe(200);
     const { operationId } = await state(), ref = db.doc(`cmsPublishQueue/${operationId}`);
     const answers = [];
-    const recover = (time, removalWaitMs) => recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, operationId,
-      removalWaitMs, now: () => time, fetchPublic: async (url, init) => answers.length ? answers.shift()() : worker().fetch(new Request(url, init)) });
+    const recover = (time, proofWaitMs) => recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, operationId,
+      proofWaitMs, now: () => time, fetchPublic: async (url, init) => answers.length ? answers.shift()() : worker().fetch(new Request(url, init)) });
     const status = code => () => new Response(null, { status: code });
     const network = () => { throw new TypeError("fetch failed"); };
     answers.push(...Array.from({ length: 5 }, () => status(503)));
@@ -1912,6 +1914,24 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect(answers).toHaveLength(0);
     expect((await ref.get()).data()).toMatchObject({ status: "success", attempts: 2, error: null,
       publicReceipt: { visible: false }, lastFailure: { attempt: 1, reason } });
+  });
+  it("waits through slow and old answers after a publication, and goes on at once when the first wait ends", async () => {
+    expect((await publish()).code).toBe(200);
+    const owned = await state(), { operationId } = owned, ref = db.doc(`cmsPublishQueue/${operationId}`);
+    const answers = Array.from({ length: 5 }, () => 503);
+    const recover = proofWaitMs => recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, operationId,
+      proofWaitMs, now: () => 1_000, fetchPublic: async () => answers.length
+        ? new Response(null, { status: answers.shift() })
+        : servedPost(owned, (await decision("/posts/pilot-story/")).receipt.contextDigest) });
+    await recover(1_500);
+    const reason = "Public Post receipt is unavailable: status expected 200, found 503";
+    expect((await ref.get()).data()).toMatchObject({ status: "success",
+      postProof: { status: "failed", attempts: 1, claim: null, nextAttemptAt: 1_000, error: reason } });
+    answers.splice(0, answers.length, 503, 404);
+    await recover(10_000);
+    expect(answers).toHaveLength(0);
+    expect((await ref.get()).data()).toMatchObject({ publicReceipt: { visible: true },
+      postProof: { status: "verified", attempts: 2, error: null, lastFailure: { attempt: 1, reason } } });
   });
   it("leaves accepted work untouched for an empty or mismatched retained pilot ID or source", async () => {
     expect((await publish()).code).toBe(200);
