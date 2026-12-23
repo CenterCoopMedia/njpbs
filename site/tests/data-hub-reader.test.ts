@@ -16,10 +16,13 @@ const html = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1];
 const seed = JSON.parse(html.match(/<script id="source-data" type="application\/json">([\s\S]*?)<\/script>/)![1]);
 const windows: Window[] = [];
+// New Jersey is five hours behind UTC in winter, so the 2027 rate starts at 05:00 UTC.
+const LAST_MINUTE_OF_2026 = "2027-01-01T04:59:00Z";
+const FIRST_MINUTE_OF_2027 = "2027-01-01T05:00:00Z";
 
 // Execute the shipped reader against its real source payload, rather than a copy
 // of its formatting/export helpers. Intercept only browser downloads and loading.
-function mount(source = html, theme = "") {
+function mount(source = html, theme = "", now = "2026-12-22T17:00:00Z") {
   const win = new Window({
     url: "https://njpbs.example/data-hub/",
     settings: { disableIframePageLoading: true },
@@ -36,6 +39,8 @@ function mount(source = html, theme = "") {
   Object.defineProperty(win.URL, "revokeObjectURL", { configurable: true, value: () => {} });
   win.HTMLAnchorElement.prototype.click = () => {};
   win.document.body.innerHTML = `<main class="data-hub" style="${theme}">${source}</main>`;
+  // A fixed day keeps these tests on the same figures after an announced value takes over.
+  win.eval(`Date = class extends Date { constructor(...args) { super(...(args.length ? args : ["${now}"])); } };`);
   win.eval(script);
   const doc = win.document;
   async function exportText(id: string, format: "csv" | "json" | "html" | "svg", view: "chart" | "number" = "chart") {
@@ -54,6 +59,14 @@ function mount(source = html, theme = "") {
       .map((line) => [...line.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map((cell) => cell[1].replaceAll('""', '"')));
   }
   return { doc, csv, exportText };
+}
+
+function figureText(source: string) {
+  const window = new Window();
+  windows.push(window);
+  window.document.write(source);
+  window.document.querySelectorAll("style").forEach((style) => style.remove());
+  return window.document.body.textContent.replace(/\s+/g, " ").trim();
 }
 
 function sourceWith(change: (payload: typeof seed) => void) {
@@ -88,17 +101,10 @@ describe("Data Hub reader and downloads", () => {
       const downloaded = await exportText(id, "html");
       const preview = (doc.querySelector("#figure-frame") as unknown as { srcdoc: string }).srcdoc;
       const published = (await dataHubEmbedPages({ DATA_HUB_PUBLIC: "1" })).find(
-        (page) => page.id === id && page.snapshot === "2026-12-17/chart",
+        (page) => page.id === id && page.snapshot === "2026-12-22/chart",
       )!.html;
-      const text = (source: string) => {
-        const window = new Window();
-        windows.push(window);
-        window.document.write(source);
-        window.document.querySelectorAll("style").forEach((style) => style.remove());
-        return window.document.body.textContent.replace(/\s+/g, " ").trim();
-      };
-      expect(text(preview)).toBe(text(published));
-      expect(text(downloaded)).not.toBe(text(published));
+      expect(figureText(preview)).toBe(figureText(published));
+      expect(figureText(downloaded)).not.toBe(figureText(published));
       expect(selected().getAttribute("aria-pressed")).toBe("true");
     },
   );
@@ -847,6 +853,55 @@ describe("Data Hub reader and downloads", () => {
     ).toBe(true);
   });
 
+  it("keeps $15.92 as the current minimum wage through the last minute of 2026 in New Jersey", async () => {
+    const { doc, csv, exportText } = mount(html, "", LAST_MINUTE_OF_2026);
+    const card = doc.querySelector("#metric-minimumwage")!.textContent!;
+    expect(card).toContain("$15.92");
+    expect(card).toContain("Effective Jan. 1–Dec. 31, 2026");
+    expect(card).toContain("Announced for Jan. 1, 2027: $16.48/hr · not yet effective");
+    expect((await csv("minimumwage")).slice(1)).toHaveLength(7);
+    expect(JSON.parse(await exportText("minimumwage", "json")).metric.value).toBe(15.92);
+  });
+
+  it("makes $16.48 the current minimum wage from the first minute of 2027 in New Jersey", async () => {
+    const { doc, csv, exportText } = mount(html, "", FIRST_MINUTE_OF_2027);
+    const card = doc.querySelector("#metric-minimumwage")!.textContent!;
+    expect(card).toContain("$16.48");
+    expect(card).toContain("Effective Jan. 1–Dec. 31, 2027");
+    expect(card).toContain("2020–2027");
+    expect(card).not.toMatch(/announced for|not yet effective|not in effect|2020–2026/i);
+    const rows = (await csv("minimumwage")).slice(1);
+    expect(rows).toHaveLength(8);
+    expect(rows.at(-1)).toContain("16.48");
+    const json = JSON.parse(await exportText("minimumwage", "json"));
+    expect(json.metric.value).toBe(16.48);
+    expect(JSON.stringify(json)).not.toMatch(/not yet effective|"future":true/);
+    for (const view of ["chart", "number"] as const) {
+      const image = await exportText("minimumwage", "svg", view);
+      expect(image).toContain("$16.48");
+      expect(image).not.toMatch(/not yet effective|2020–2026/);
+      await exportText("minimumwage", "html", view);
+      const preview = (doc.querySelector("#figure-frame") as unknown as { srcdoc: string }).srcdoc;
+      const published = (await dataHubEmbedPages({ DATA_HUB_PUBLIC: "1" })).find(
+        (page) => page.id === "minimumwage" && page.snapshot === `2027-01-01/${view}`,
+      )!;
+      expect(figureText(preview)).toBe(figureText(published.html));
+    }
+    expect((doc.querySelector("#figure-embed-code") as unknown as { value: string }).value).toContain(
+      "revision=2027-01-01",
+    );
+  });
+
+  it("changes no other figure when the 2027 minimum wage takes over", () => {
+    const cards = (now: string) => {
+      const { doc } = mount(html, "", now);
+      return seed.metrics
+        .filter((metric: { id: string }) => metric.id !== "minimumwage")
+        .map((metric: { id: string }) => doc.querySelector(`#metric-${metric.id}`)!.outerHTML);
+    };
+    expect(cards(FIRST_MINUTE_OF_2027)).toEqual(cards(LAST_MINUTE_OF_2026));
+  });
+
   it("keeps saved reporting links on the public news origins", () => {
     const { doc } = mount(
       html.replace(
@@ -870,7 +925,7 @@ describe("Data Hub reader and downloads", () => {
       expect(record.previewOnly).toBe(false);
       expect(record.editorialStatus).toBe("source-verified");
       expect(record.metric.id).toBe(metric.id);
-      expect(record.asOf).toBe("2026-12-17");
+      expect(record.asOf).toBe("2026-12-22");
       expect(doc.querySelector("#figure-release-status")!.textContent).toBe(
         "Published on NJ PBS. Downloads preserve this dated source snapshot.",
       );
@@ -942,7 +997,7 @@ describe("Data Hub reader and downloads", () => {
     );
     expect(rows.every((row: string[]) => row.length === header.length)).toBe(true);
     const jobJson = JSON.parse(await exportText("industryjobs", "json"));
-    expect(jobJson.asOf).toBe("2026-12-17");
+    expect(jobJson.asOf).toBe("2026-12-22");
     expect(jobJson.metric.value).toBe(-2700);
     const unemploymentJson = JSON.parse(await exportText("unemployment", "json"));
     expect(unemploymentJson.metric.history.at(-1).date).toBe("2026-11");
@@ -1233,8 +1288,15 @@ describe("Data Hub reader and downloads", () => {
       )!;
       expect(row.querySelector("a")!.getAttribute("href")).toBe(metric.sourceUrl);
       expect(row.querySelector("a")!.textContent).toBe(metric.source);
-      expect(row.querySelectorAll("td")[0].textContent).toBe(metric.display);
-      expect(row.querySelectorAll("td")[1].textContent).toBe(metric.period);
+      const [value, period] = [...row.querySelectorAll("td")].map((cell) => cell.textContent);
+      if (metric.scheduled) {
+        // No script updates this table, so it names both values and stays true on either side of the change.
+        expect(value).toBe(`${metric.display} in 2026; ${metric.scheduled.changes.display} in 2027`);
+        expect(period).toBe("Each rate starts on Jan. 1");
+      } else {
+        expect(value).toBe(metric.display);
+        expect(period).toBe(metric.period);
+      }
     }
   });
 

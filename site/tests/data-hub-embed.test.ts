@@ -4,27 +4,31 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { Window } from "happy-dom";
 import { dataHubEmbedPages, type FigureEmbedPage } from "../src/lib/data-hub-embed-pages";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
+import { HUB_SCHEDULED_FIGURES } from "../../packages/content-core/src/data-hub-schedule";
 import { classify } from "../src/lib/legacy-redirects";
 import snapshot from "../src/data/data-hub-revisions/2026-11-09.json";
+import latest from "../src/data/data-hub-revisions/2026-12-22.json";
 
 const hub = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
 let pages: FigureEmbedPage[];
 const pathFor = (page: FigureEmbedPage) => `/data/figures/${page.id}/embed/${page.snapshot ? page.snapshot + "/" : ""}`;
-const request = async (path: string, method = "GET") =>
-  serveDataHubEmbed(new Request(`https://njpbs.org${path}`, { method }), async (asset) => {
-    if (new URL(asset.url).pathname === "/data-hub/")
-      return new Response(hub, { headers: { "content-type": "text/html" } });
-    const page = pages.find((page) => pathFor(page) === new URL(asset.url).pathname);
-    // The Assets boundary includes ordinary shell/cookie/frame headers. None may leak into embeds.
-    return new Response(page?.html ?? "Site 404 with analytics", {
-      status: page ? 200 : 404,
-      headers: {
-        "content-type": "text/html; charset=utf-8",
-        "set-cookie": "njpbs-consent=fixture",
-        "x-frame-options": "SAMEORIGIN",
-      },
-    });
+const fetchAsset = async (asset: Request) => {
+  if (new URL(asset.url).pathname === "/data-hub/")
+    return new Response(hub, { headers: { "content-type": "text/html" } });
+  const page = pages.find((page) => pathFor(page) === new URL(asset.url).pathname);
+  // The Assets boundary includes ordinary shell/cookie/frame headers. None may leak into embeds.
+  return new Response(page?.html ?? "Site 404 with analytics", {
+    status: page ? 200 : 404,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "set-cookie": "njpbs-consent=fixture",
+      "x-frame-options": "SAMEORIGIN",
+    },
   });
+};
+// A fixed day before the 2027 minimum wage starts keeps these tests on the same latest embeds.
+const request = async (path: string, method = "GET", now = "2026-12-22T17:00:00Z") =>
+  serveDataHubEmbed(new Request(`https://njpbs.org${path}`, { method }), fetchAsset, undefined, () => Date.parse(now));
 
 beforeAll(async () => {
   pages = await dataHubEmbedPages({ DATA_HUB_PUBLIC: "1" });
@@ -76,13 +80,13 @@ describe("public Data Hub figure embeds (#5093)", () => {
 
   it("keeps dated source values independent from later latest documents", async () => {
     const current = pages.find((page) => page.id === "unemployment" && page.snapshot === undefined)!;
-    const frozen = pages.find((page) => page.id === "unemployment" && page.snapshot === "2026-12-17/chart")!;
+    const frozen = pages.find((page) => page.id === "unemployment" && page.snapshot === "2026-12-22/chart")!;
     expect(current.html).toBe(frozen.html);
     const original = current.html;
     try {
       current.html = "A later approved data release";
       expect(await (await request("/data/figures/unemployment/embed/"))!.text()).toBe(current.html);
-      expect(await (await request("/data/figures/unemployment/embed/?revision=2026-12-17"))!.text()).toBe(original);
+      expect(await (await request("/data/figures/unemployment/embed/?revision=2026-12-22"))!.text()).toBe(original);
     } finally {
       current.html = original;
     }
@@ -101,6 +105,44 @@ describe("public Data Hub figure embeds (#5093)", () => {
     const html = await response.text();
     expect(html).toContain("Figure not found");
     expect(html.match(/href="[^"]*"/g)).toEqual(['href="https://njpbs.org/data-hub/"']);
+  });
+
+  it("lists every announced change for the Worker with the day in the Data Hub source", () => {
+    const scheduled = latest.metrics.flatMap((metric) =>
+      "scheduled" in metric && metric.scheduled ? [[metric.id, metric.scheduled.effectiveOn]] : [],
+    );
+    expect(HUB_SCHEDULED_FIGURES).toEqual(Object.fromEntries(scheduled));
+  });
+
+  it("moves the latest minimum wage embeds to $16.48 at the start of 2027 in New Jersey", async () => {
+    const base = "/data/figures/minimumwage/embed/";
+    const read = async (path: string, now: string) => {
+      const response = (await request(`${base}${path}`, "GET", now))!;
+      return { status: response.status, html: await response.text() };
+    };
+    // 04:59 UTC on Jan. 1 is still Dec. 31 in New Jersey.
+    const [before, after] = ["2027-01-01T04:59:00Z", "2027-01-01T05:00:00Z"];
+    for (const path of ["", "?view=number", "number/"]) {
+      const view = path ? "number" : "chart";
+      const old = await read(path, before);
+      expect(old.html).toBe(
+        pages.find((page) => page.id === "minimumwage" && page.snapshot === (path ? "number" : undefined))!.html,
+      );
+      expect(old.html).toContain("Effective Jan. 1–Dec. 31, 2026");
+      const current = await read(path, after);
+      expect(current.html).toBe(
+        pages.find((page) => page.id === "minimumwage" && page.snapshot === `2027-01-01/${view}`)!.html,
+      );
+      expect(current.html).toContain("$16.48");
+      expect(current.html).toContain("Effective Jan. 1–Dec. 31, 2027");
+      expect(current.html).not.toMatch(/not yet effective|not in effect/i);
+    }
+    for (const path of ["?revision=2027-01-01", "?revision=2027-01-01&view=number", "2027-01-01/chart/"]) {
+      expect((await read(path, before)).status).toBe(404);
+      expect((await read(path, after)).status).toBe(200);
+    }
+    const pinned = "?revision=2026-12-22";
+    expect((await read(pinned, after)).html).toBe((await read(pinned, before)).html);
   });
 
   it("supports HEAD, refuses writes, and leaves other routes to their owners", async () => {

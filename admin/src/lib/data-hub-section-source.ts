@@ -1,4 +1,9 @@
 import { DATA_HUB_FEATURED_FIGURE } from "../../../packages/content-core/src/data-hub-reporting";
+import {
+  hubMetricOn,
+  newJerseyDate,
+  type HubScheduledChange,
+} from "../../../packages/content-core/src/data-hub-schedule";
 import html from "../../../site/src/data/njpbs-data-hub-v16.html?raw";
 import { DATA_HUB_SECTIONS, type DataHubSectionId } from "../../../packages/content-core/src/data-hub-composition";
 
@@ -15,7 +20,15 @@ export interface DataHubSectionSource {
 // is parsed as an inert document; none of its scripts or markup enter the editor.
 const document = new DOMParser().parseFromString(html, "text/html");
 const seed = JSON.parse(document.getElementById("source-data")!.textContent!) as {
-  metrics: { id: string; title: string; description: string; display: string; period: string; checked: string }[];
+  metrics: {
+    id: string;
+    title: string;
+    description: string;
+    display: string;
+    period: string;
+    checked: string;
+    scheduled?: HubScheduledChange;
+  }[];
 };
 const sectionSelectors = {
   introduction: ["#main-title", ".intro__lead"],
@@ -29,7 +42,8 @@ const sectionSelectors = {
 const text = (selector: string) => document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
 export function dataHubSectionSource(id: DataHubSectionId): DataHubSectionSource {
-  const metric = seed.metrics.find((metric) => metric.id === (id === "featured" ? DATA_HUB_FEATURED_FIGURE : id));
+  const stored = seed.metrics.find((metric) => metric.id === (id === "featured" ? DATA_HUB_FEATURED_FIGURE : id));
+  const metric = stored && hubMetricOn(stored, newJerseyDate(Date.now()));
   const selectors = sectionSelectors[id as keyof typeof sectionSelectors];
   return {
     heading: selectors ? text(selectors[0]) || DATA_HUB_SECTIONS[id] : (metric?.title ?? DATA_HUB_SECTIONS[id]),

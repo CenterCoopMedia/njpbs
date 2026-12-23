@@ -72,6 +72,8 @@ async function embed(path: string, hub: string | null | Response | Error, method
       if (hub instanceof Response) return hub.clone();
       return hub === null ? null : new Response(hub, { headers: { "content-type": "text/html" } });
     },
+    // Before the 2027 minimum wage starts, so every latest embed is the built one.
+    () => Date.parse("2026-12-22T17:00:00Z"),
   );
   return { status: response!.status, html: await response!.text(), headers: response!.headers };
 }
@@ -252,7 +254,9 @@ describe("Data Hub electricity price from an approved dataset release", () => {
       expect(result.html).toContain("Example &lt;credit&gt;");
       expect(result.headers.get("cache-control")).toBe("no-cache");
     }
-    for (const item of pages.filter((item) => item.snapshot?.includes("/") || item.id !== "electricity")) {
+    // The 2027-01-01 pages stay closed until that day; data-hub-embed.test.ts covers them.
+    const open = pages.filter((item) => !item.snapshot?.startsWith("2027-01-01/"));
+    for (const item of open.filter((item) => item.snapshot?.includes("/") || item.id !== "electricity")) {
       expect((await embed(`${item.id}/embed/${item.snapshot ? `${item.snapshot}/` : ""}`, hub)).html).toBe(item.html);
     }
   });

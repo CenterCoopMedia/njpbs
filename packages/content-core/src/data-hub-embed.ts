@@ -1,4 +1,5 @@
 import { hubElectricityEmbed, readHubElectricity } from "./data-hub-electricity.ts";
+import { HUB_SCHEDULED_FIGURES, newJerseyDate } from "./data-hub-schedule.ts";
 import { SECURITY_HEADER_BASELINE } from "./public-security-headers";
 
 const basePath = /^\/data\/figures\/([a-z0-9-]+)\/embed\/?$/;
@@ -6,11 +7,13 @@ const savedPath = /^\/data\/figures\/[a-z0-9-]+\/embed\/(?:number|\d{4}-\d{2}-\d
 const embedFamily = /^\/data\/figures\/[^/]+\/embed(?:\/|$)/;
 
 /** Only the script-free public figure documents allow third-party framing.
- * The latest electricity embed shows the record in the Hub page being served. */
+ * The latest electricity embed shows the record in the Hub page being served.
+ * The latest embed of a figure with an announced value changes on that value's first New Jersey day. */
 export function serveDataHubEmbed(
   request: Request,
   fetchAsset: (request: Request) => Promise<Response>,
   hubPage: () => Promise<Response | null> = () => fetchAsset(new Request(new URL("/data-hub/", request.url))),
+  now: () => number = Date.now,
 ): Response | Promise<Response> | null {
   const url = new URL(request.url);
   const base = basePath.exec(url.pathname);
@@ -49,6 +52,14 @@ export function serveDataHubEmbed(
       `/data/figures/${base[1]}/embed/` + (revision ? `${revision}/${view}/` : view === "number" ? "number/" : "");
   }
   url.search = "";
+  const [, figure, saved] = /^\/data\/figures\/([a-z0-9-]+)\/embed\/(.*)$/.exec(url.pathname)!;
+  const changesOn = Object.hasOwn(HUB_SCHEDULED_FIGURES, figure) ? HUB_SCHEDULED_FIGURES[figure] : undefined;
+  if (changesOn) {
+    const started = newJerseyDate(now()) >= changesOn;
+    if (!started && saved.startsWith(`${changesOn}/`)) return missing();
+    if (started && (saved === "" || saved === "number/"))
+      url.pathname = `/data/figures/${figure}/embed/${changesOn}/${saved ? "number" : "chart"}/`;
+  }
   // Avoid a cached site-shell 304 or partial response carrying a different body.
   return (async () => {
     const asset = await fetchAsset(new Request(url, { method: "GET" }));

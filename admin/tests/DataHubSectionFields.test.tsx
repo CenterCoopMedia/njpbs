@@ -45,6 +45,18 @@ it("uses the reviewed section copy and figure values without copying them into a
   expect(changed).toHaveBeenLastCalledWith({ sectionId: "unemployment", heading: "", introduction: "" });
 });
 
+it("shows editors the minimum wage in force in New Jersey on the day they look", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2027-01-01T04:59:00Z"));
+    expect(dataHubSectionSource("minimumwage")).toMatchObject({ display: "$15.92", period: "Effective Jan. 1–Dec. 31, 2026" });
+    vi.setSystemTime(new Date("2027-01-01T05:00:00Z"));
+    expect(dataHubSectionSource("minimumwage")).toMatchObject({ display: "$16.48", period: "Effective Jan. 1–Dec. 31, 2027" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("inherits compiled heading and introduction for whitespace-only overrides", () => {
   render(<DataHubSectionPreview level={2} data={{ sectionId: "unemployment", heading: "  ", introduction: "\n " }} />);
   expect(outlineSummary({ ...createBlock("data_hub_section", "blank"), data: { sectionId: "unemployment", heading: "  ", introduction: "" } })).toBe("Unemployment");

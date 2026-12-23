@@ -1,12 +1,13 @@
 import { Window } from "happy-dom";
 import { dataHubPageEnabled } from "./build-target";
 import reader from "../data/njpbs-data-hub-v16.html?raw";
+import { hubMetricOn, type HubScheduledChange } from "../../../packages/content-core/src/data-hub-schedule";
 import tokens from "../styles/design-tokens.css?raw";
 
 // Load the reader function without the call that mounts the browser interface.
 const script = reader.match(/<script>([\s\S]*?)\(\);\s*<\/script>/i)![1];
 
-type Snapshot = { asOf: string; metrics: { id: string; status: string; value: number | null; sourceUrl: string; editorialOverride?: boolean }[] };
+type Snapshot = { asOf: string; metrics: { id: string; status: string; value: number | null; sourceUrl: string; editorialOverride?: boolean; scheduled?: HubScheduledChange }[] };
 type EmbedRenderer = (snapshot: Snapshot) => (metric: Snapshot["metrics"][number], view: "chart" | "number") => string;
 export type FigureEmbedPage = { id: string; snapshot: string | undefined; html: string };
 const snapshots = import.meta.glob<Snapshot>("../data/data-hub-revisions/*.json", { eager: true, import: "default" });
@@ -49,6 +50,15 @@ export function dataHubEmbedPages(env: Record<string, string | undefined>): Prom
           result.push(...latest.map(page => ({ ...page, snapshot: `${revision}/${page.snapshot ?? "chart"}` })));
         } else {
           result.push(...renderSnapshot(createRenderer, snapshot, revision));
+        }
+      }
+      // An announced value gets its own dated page, which the Worker serves from its first day. Saved snapshots
+      // keep that page after the source moves on; the newest snapshot that names the day supplies it.
+      for (const [, snapshot] of Object.entries(snapshots).sort(([left], [right]) => right.localeCompare(left))) {
+        for (const metric of snapshot.metrics) {
+          const day = metric.scheduled?.effectiveOn;
+          if (!day || result.some(page => page.id === metric.id && page.snapshot === `${day}/chart`)) continue;
+          result.push(...renderSnapshot(createRenderer, { ...snapshot, asOf: day, metrics: [hubMetricOn(metric, day)] }, day));
         }
       }
       return result;
