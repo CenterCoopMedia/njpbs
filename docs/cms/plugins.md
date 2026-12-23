@@ -588,6 +588,8 @@ transaction (`functions/plugins.js`, `remove`):
 - Each of its connections, with every `configurations` row, moves under one removal record in
   `cmsPluginRemovals/<id>`. That record keeps the whole install record, the time and the admin. A new install of
   the same id reuses the connection paths, so the rows cannot stay at the live path.
+- A new install of the id goes on from the removed install's `version`, so a page that was open before the removal
+  gets a 409 and cannot change the new install.
 - The install's build requests (`cmsPlugins/<id>/intakeRequests`) move to the same removal record, so a new install
   can start its own build at a commit the old repository also built.
 - An archived connection keeps the pending feed's `pendingCommit` and `pendingDigest`, not its `pendingData`,
