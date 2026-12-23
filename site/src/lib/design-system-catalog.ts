@@ -143,6 +143,7 @@ export function groupDesignTokens(tokens: readonly DesignToken[]) {
 }
 
 const MARK_AVOID = "Do not recolor, stretch, crop, rotate, or rebuild the mark from text.";
+const LOGO_AVOID = "Do not put the logo in a box, and never use a version with a green NJ. " + MARK_AVOID;
 const TOPIC_ART_AVOID = "Do not use as evidence of a specific event, person, or location.";
 
 const SPOTLIGHT_TOPICS = [
@@ -238,12 +239,27 @@ export const DESIGN_ASSETS: readonly DesignAsset[] = [
     format: "SVG",
     status: "official",
     version: "baseline",
-    use: "Horizontal lockup for dark or PBS blue backgrounds.",
-    avoid: MARK_AVOID,
+    use: "The NJ PBS logo for dark backgrounds. The background of the file is transparent.",
+    avoid: LOGO_AVOID,
     alt: "NJ PBS",
     background: "dark",
     width: 785,
     height: 215,
+  },
+  {
+    id: "njpbs-horizontal-color",
+    name: "NJ PBS horizontal navy and blue lockup",
+    group: "Brand marks",
+    path: "/brand/njpbs-horizontal-color.png",
+    format: "PNG",
+    status: "official",
+    version: "2026-12-23",
+    use: "The NJ PBS logo for light backgrounds, including search engines. The background of the file is transparent.",
+    avoid: LOGO_AVOID,
+    alt: "NJ PBS",
+    background: "light",
+    width: 640,
+    height: 177,
   },
   {
     id: "njpbs-vertical-white",
@@ -276,19 +292,19 @@ export const DESIGN_ASSETS: readonly DesignAsset[] = [
     height: 612,
   },
   {
-    id: "njpbs-horizontal-white-navy-png",
-    name: "NJ PBS horizontal white lockup on navy — PNG",
+    id: "njpbs-horizontal-white-png",
+    name: "NJ PBS horizontal white lockup — PNG",
     group: "Brand marks",
-    path: "/brand/njpbs-horizontal-white-navy.png",
+    path: "/brand/njpbs-horizontal-white.png",
     format: "PNG",
     status: "production",
     version: "baseline",
-    use: "Raster fallback for systems that cannot use SVG, including staff email and structured data.",
-    avoid: "Use the SVG lockup when the destination supports it. " + MARK_AVOID,
+    use: "The white logo for dark backgrounds in systems that cannot use SVG, such as PDF files and staff email.",
+    avoid: "Use the SVG lockup when the destination supports it. " + LOGO_AVOID,
     alt: "NJ PBS",
     background: "dark",
-    width: 816,
-    height: 277,
+    width: 1572,
+    height: 432,
   },
   {
     id: "njpbs-passport-horizontal-navy",

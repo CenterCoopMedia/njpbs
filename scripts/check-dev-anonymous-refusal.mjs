@@ -4,7 +4,7 @@ import { faultLine } from "./lib/provider-call.mjs";
 
 export const DEV_HOSTS = ["dev-public.example.org", "dev-admin.example.org"];
 // Keep ordinary URLs: a cache-busting query could hide an exposed cached page.
-export const DEV_PATHS = ["/", "/posts/access-probe/", "/_publication.json", "/brand/njpbs-horizontal-white-navy.png"];
+export const DEV_PATHS = ["/", "/posts/access-probe/", "/_publication.json", "/brand/njpbs-horizontal-white.svg"];
 
 async function refusalBody(response) {
   const reader = response.body?.getReader();

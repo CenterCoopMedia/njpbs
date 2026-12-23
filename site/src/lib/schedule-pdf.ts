@@ -51,7 +51,7 @@ export async function loadSchedulePdfAssets(): Promise<SchedulePdfAssets> {
     readFile(sourceAssetPath("pdf-fonts/PublicSans-Regular.ttf")),
     readFile(sourceAssetPath("pdf-fonts/PublicSans-Bold.ttf")),
     readFile(sourceAssetPath("pdf-fonts/PublicSans-Black.ttf")),
-    readFile(assetPath("brand/njpbs-horizontal-white-navy.png")),
+    readFile(assetPath("brand/njpbs-horizontal-white.png")),
   ]);
   return { regularFont, boldFont, blackFont, logo };
 }
@@ -89,10 +89,8 @@ function addPageFrame(doc: PDFKit.PDFDocument, assets: SchedulePdfAssets, firstP
   doc.addPage({ size: "LETTER", margins: { top: 0, right: 0, bottom: 0, left: 0 } });
   artifact(doc, "Layout", () => {
     doc.rect(0, 0, 612, firstPage ? 104 : 66).fill(NAVY);
-    doc.image(assets.logo, LEFT, firstPage ? 24 : 16, {
-      fit: firstPage ? [126, 43] : [92, 31],
-      valign: "center",
-    });
+    if (firstPage) doc.image(assets.logo, LEFT + 7.4, 30.3, { width: 111.2 });
+    else doc.image(assets.logo, LEFT + 5.4, 20.5, { width: 80.6 });
     doc
       .fillColor(PAPER)
       .font("PublicSans-Bold")
