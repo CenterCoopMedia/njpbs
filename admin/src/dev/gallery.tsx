@@ -262,6 +262,7 @@ import type { MutateSettingsResponse } from "../lib/functions";
 import type { AdminBlock } from "../lib/block-factory";
 import type { ContentRecordSummary } from "../lib/content-records";
 import { installPointerFocusTracking } from "../lib/input-modality";
+import { installKeepFocusInView } from "../lib/keep-focus-in-view";
 import { selectLibraryRecords } from "../lib/content-library";
 import { DEFAULT_CONTENT_QUERY } from "../lib/content-query";
 import type {
@@ -6048,6 +6049,7 @@ export function GalleryRoot() {
 const root = document.getElementById("gallery-root");
 if (root) {
   installPointerFocusTracking();
+  installKeepFocusInView();
   const mount = () =>
     createRoot(root).render(
       <StrictMode>
