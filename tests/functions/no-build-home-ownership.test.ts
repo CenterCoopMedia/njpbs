@@ -214,10 +214,16 @@ describe("Home Page authority at the Firestore boundary", () => {
     expect(fourth).not.toHaveProperty("triedBefore");
     await acceptPost("POSTrefreshoperat005", post(7));
     expect((await db.doc("cmsPublishQueue/POSTrefreshoperat005/homePageRefresh/home").get()).data()).toMatchObject({ provenAt: 5_000 });
-    // A proven new version of the homepage counts as proof too.
+    // A new version of the homepage keeps the wait until it is proven itself.
     await handoff({ id: "HOMEpageoperation002" });
-    await db.doc("cmsPublishQueue/HOMEpageoperation002").set({ status: "success", completedAt: new Date(9_000) });
-    await acceptPost("POSTrefreshoperat006", post(8));
+    await db.doc("cmsPublishQueue/HOMEpageoperation002").set({ status: "failed", attempts: 4, claim: null, nextAttemptAt: null });
+    const fifth = await db.doc("cmsPublishQueue/POSTrefreshoperat005/homePageRefresh/home").get();
+    await acceptPost("POSTrefreshoperat007", post(9));
+    expect((await db.doc("cmsPublishQueue/POSTrefreshoperat007/homePageRefresh/home").get()).data())
+      .toMatchObject({ waitingSince: fifth.data()?.waitingSince, triedBefore: true, provenAt: 5_000 });
+    await handoff({ id: "HOMEpageoperation003" });
+    await db.doc("cmsPublishQueue/HOMEpageoperation003").set({ status: "success", completedAt: new Date(9_000) });
+    await acceptPost("POSTrefreshoperat006", post(10));
     expect((await db.doc("cmsPublishQueue/POSTrefreshoperat006/homePageRefresh/home").get()).data()).toMatchObject({ provenAt: 9_000 });
   });
 

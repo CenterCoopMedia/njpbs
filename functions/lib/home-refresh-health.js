@@ -26,71 +26,75 @@ const waiting = (pendingSince, reason = null, provenAt = null) => ({
 });
 
 /** When the oldest change that this task must show was published. */
-const waitingSinceOf = (snapshot) => snapshot.data()?.waitingSince ?? snapshot.createTime?.toMillis();
+const waitingSinceOf = (snapshot) => snapshot.data().waitingSince ?? snapshot.createTime?.toMillis();
 
 /** A failure during a release gives its try back, so it does not count here. */
-const tryFailed = (task) => task.triedBefore === true || task.attempts >= 2 || (task.attempts >= 1 && !task.claim);
+const tryFailed = (row) => row.triedBefore === true || row.attempts >= 2 || (row.attempts >= 1 && !row.claim);
 
-/** Reads only. What a new refresh task keeps from the state that it replaces. */
-async function carriedRefreshStateInTransaction({ firestore, transaction, owner }) {
+const proven = (row) => ["verified", "success"].includes(row?.status);
+
+/**
+ * The refresh task, and the work that must prove it. That is the task itself, or the publication of a
+ * newer homepage that replaced it. Throws when the state cannot be trusted.
+ */
+async function readRefresh({ firestore, transaction, owner }) {
   const signal = owner.homeRefresh;
-  if (!signal) return {};
-  const superseded = signal.status === "superseded";
-  const snapshot = await transaction.get(
-    firestore.doc(superseded ? `cmsPublishQueue/${owner.operationId}` : signal.taskPath),
-  );
-  const row = snapshot.data();
-  if (!row) return {};
-  const kept = superseded || signal.status === "verified" ? { provenAt: provenTime(row) } : pendingState(snapshot, row);
-  return Object.fromEntries(Object.entries(kept).filter(([, value]) => value === true || Number.isFinite(value)));
-}
-
-const provenTime = (row) =>
-  ["verified", "success"].includes(row.status) ? row.completedAt?.toMillis?.() : row.provenAt;
-
-const pendingState = (snapshot, task) => ({
-  waitingSince: waitingSinceOf(snapshot),
-  triedBefore: tryFailed(task),
-  provenAt: task.provenAt,
-});
-
-async function readPendingTask({ firestore, transaction, signal }) {
   if (
-    signal.status !== "pending" ||
+    !["pending", "superseded"].includes(signal.status) ||
     !/^[A-Za-z0-9]{20}$/.test(signal.sourceOperationId ?? "") ||
     signal.taskPath !== `cmsPublishQueue/${signal.sourceOperationId}/homePageRefresh/home`
   )
     throw new Error("Home refresh signal is unreadable");
-  const snapshot = await transaction.get(firestore.doc(signal.taskPath));
-  const task = snapshot.data();
-  if (
-    task?.schemaVersion !== 1 ||
-    task.owner !== "page-no-build-v1" ||
-    task.revision !== signal.revision ||
-    !["pending", "failed"].includes(task.status)
-  )
+  const task = await transaction.get(firestore.doc(signal.taskPath));
+  const value = task.data();
+  if (value?.schemaVersion !== 1 || value.owner !== "page-no-build-v1" || value.revision !== signal.revision)
     throw new Error("Home refresh task is unreadable");
-  return { snapshot, task };
+  if (signal.status === "pending") return { task, work: task };
+  if (!/^[A-Za-z0-9]{20}$/.test(owner.operationId ?? "")) throw new Error("Home operation is unreadable");
+  return { task, work: await transaction.get(firestore.doc(`cmsPublishQueue/${owner.operationId}`)) };
+}
+
+/** Reads only. What a new refresh task keeps from the state that it replaces. */
+async function carriedRefreshStateInTransaction({ firestore, transaction, owner }) {
+  if (!owner.homeRefresh) return {};
+  let kept;
+  if (owner.homeRefresh.status === "verified") {
+    const row = (await transaction.get(firestore.doc(owner.homeRefresh.taskPath))).data();
+    kept = { provenAt: row?.completedAt?.toMillis?.() };
+  } else {
+    try {
+      const { task, work } = await readRefresh({ firestore, transaction, owner });
+      kept = proven(work.data())
+        ? { provenAt: work.data().completedAt?.toMillis?.() }
+        : {
+            waitingSince: waitingSinceOf(task),
+            triedBefore: tryFailed(task.data()) || tryFailed(work.data() ?? {}),
+            provenAt: task.data().provenAt,
+          };
+    } catch {
+      // The alarm reports an unreadable refresh. It must not stop a story.
+      return {};
+    }
+  }
+  return Object.fromEntries(Object.entries(kept).filter(([, value]) => value === true || Number.isFinite(value)));
 }
 
 /** Reads only. Throws when the refresh state cannot be trusted. */
 async function readHomeRefreshHealthInTransaction({ firestore, transaction, owner, time }) {
-  const signal = owner.homeRefresh;
-  if (!signal || signal.status === "verified") return { current: true };
-  if (signal.status === "superseded") {
-    // A new version of the homepage replaced the refresh. It must first prove itself.
-    if (!/^[A-Za-z0-9]{20}$/.test(owner.operationId ?? "")) throw new Error("Home operation is unreadable");
-    const queue = (await transaction.get(firestore.doc(`cmsPublishQueue/${owner.operationId}`))).data();
-    return ["pending", "failed"].includes(queue?.status) ? waiting(null) : { current: true };
-  }
-  const { snapshot, task } = await readPendingTask({ firestore, transaction, signal });
-  const since = waitingSinceOf(snapshot);
-  if (task.status === "failed" && task.nextAttemptAt === null && task.claim == null)
-    return waiting(since, "home_refresh_failed", task.provenAt);
+  if (!owner.homeRefresh || owner.homeRefresh.status === "verified") return { current: true };
+  const { task, work } = await readRefresh({ firestore, transaction, owner });
+  const row = work.data();
+  // A finished publication of the homepage may already be deleted from the queue.
+  if (owner.homeRefresh.status === "superseded" && (!row || proven(row))) return { current: true };
+  if (!["pending", "failed"].includes(row.status)) throw new Error("Home refresh work is unreadable");
+  const since = waitingSinceOf(task);
+  const { provenAt } = task.data();
+  if (row.status === "failed" && row.nextAttemptAt === null && row.claim == null)
+    return waiting(since, "home_refresh_failed", provenAt);
   // A retry by hand sets the due time to 0, so the last write bounds it.
-  const due = Math.max(task.nextAttemptAt ?? 0, snapshot.updateTime.toMillis());
-  const failing = tryFailed(task) && time - since >= REFRESH_ALERT_AFTER_MS;
-  return waiting(since, failing || time - due >= REFRESH_ALERT_AFTER_MS ? "home_refresh_delayed" : null, task.provenAt);
+  const due = Math.max(row.nextAttemptAt ?? 0, work.updateTime.toMillis());
+  const failing = (tryFailed(task.data()) || tryFailed(row)) && time - since >= REFRESH_ALERT_AFTER_MS;
+  return waiting(since, failing || time - due >= REFRESH_ALERT_AFTER_MS ? "home_refresh_delayed" : null, provenAt);
 }
 
 module.exports = { HOME_REFRESH_REASONS, carriedRefreshStateInTransaction, readHomeRefreshHealthInTransaction };

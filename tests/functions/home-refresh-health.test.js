@@ -131,6 +131,19 @@ describe("the alarm while a Page owns the homepage", () => {
     expect(messages).toHaveLength(1);
   });
 
+  it("speaks when the homepage version that replaced a waiting refresh cannot be proven", async () => {
+    await taskRef(first).update({ status: "superseded", claim: null, nextAttemptAt: null });
+    await ownerRef.update({ "homeRefresh.status": "superseded" });
+    const queue = db.doc(`cmsPublishQueue/${homeOperation}`);
+    await queue.set({ status: "pending", attempts: 1, claim: "running", nextAttemptAt: start + 20 * minute });
+    await check(start + 19 * minute);
+    expect(messages).toEqual([]);
+    await queue.update(exhausted);
+    await check(start + 20 * minute);
+    expect(messages).toEqual([expect.stringContaining("No automatic try could confirm")]);
+    expect((await failedHome()).since).toBe(start);
+  });
+
   it("reports an unreadable refresh once to the operator and never to staff", async () => {
     await taskRef(first).update({ revision: 7 });
     await check(start + minute);
