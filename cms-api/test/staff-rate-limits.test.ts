@@ -82,6 +82,7 @@ describe("staff rate limits", () => {
       worker: [10, 0.5],
       accountRequest: [5, 1 / 86_400],
       accountRecovery: [2, 1 / 900],
+      spotlightSearch: [60, 1],
     });
   });
 
@@ -93,6 +94,7 @@ describe("staff rate limits", () => {
       worker: [10, 0.5],
       accountRequest: [5, 1 / 21_600],
       accountRecovery: [5, 1 / 180],
+      spotlightSearch: [60, 1],
     };
     for (const [name, { actor, ip }] of Object.entries(RATE_POLICIES)) {
       expect([ip.capacity, ip.refillPerSecond], name).toEqual(
