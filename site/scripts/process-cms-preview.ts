@@ -174,7 +174,7 @@ async function existingPreviewInput(file: string): Promise<Buffer | null> {
  * Upload is supplied by the operator and never enters the renderer environment.
  */
 export async function processCmsPreview({ firestore, claim, stateDirectory, publisherStateDirectory,
-  upload, retain, removeRetained, inputStorage, startup, deploymentEnvironment = "production", projectId = "njpbs-site", dependencies = {} }: {
+  upload, retain, removeRetained, inputStorage, startup, newJob = false, deploymentEnvironment = "production", projectId = "njpbs-site", dependencies = {} }: {
   firestore: Firestore;
   claim: PreviewClaim;
   stateDirectory: string;
@@ -187,6 +187,10 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     freeze(queueId: string, payload: Buffer): Promise<Buffer>;
   };
   startup?: () => import("./preview-diagnostics.ts").PreviewStartup;
+  /** This process just reserved the pending queue row. No earlier attempt can
+   * have frozen an input, so the public context may load beside the claim and
+   * the input may freeze beside the render. */
+  newJob?: boolean;
   deploymentEnvironment?: string;
   projectId?: string;
   dependencies?: Partial<PreviewDependencies>;
@@ -202,7 +206,17 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     build: buildPrivatePreview, prepare: preparePrivatePreview, ...dependencies };
   const measure = previewDiagnostics({ ...claim, ...startup?.() });
   await measure("source-check", () => operations.assertSource(claim.rendererSha));
-  const ownership = await measure("claim", () => operations.claim({ firestore, ...claim }));
+  const claiming = measure("claim", () => operations.claim({ firestore, ...claim }));
+  let contextRefreshing = false;
+  const readContext = () => measure("public-context", () => operations.readPublicContext(async () => {
+    // Only the owner of the queue may report progress or wait for a refresh.
+    if ((await claiming).outcome !== "claimed") throw new Error("Preview context is not needed");
+    await operations.setRefreshing({ firestore, ...claim, refreshing: true });
+    contextRefreshing = true;
+  }));
+  const earlyContext = newJob ? readContext() : undefined;
+  void earlyContext?.catch(() => undefined);
+  const ownership = await claiming;
   if (ownership.outcome !== "claimed" && !(ownership.outcome === "terminal" &&
       ["ready", "failed", "expired"].includes(ownership.status))) return ownership;
 
@@ -270,20 +284,19 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     return result;
   };
   if (ownership.outcome === "terminal") return settleSavedExport(ownership);
+  let freezing: Promise<Buffer> | undefined;
   try {
     const jobDirectory = await privateJobDirectory(stateDirectory, claim.queueId);
     const inputPath = path.join(jobDirectory, "input.json");
     const localInput = await existingPreviewInput(inputPath);
-    let payload = inputStorage ? await measure("input-read", () => inputStorage.read(claim.queueId)) : localInput;
+    let payload = localInput;
+    if (inputStorage) payload = newJob ? null : await measure("input-read", () => inputStorage.read(claim.queueId));
     if (localInput && (!payload || !localInput.equals(payload))) {
       throw new Error("Local preview input differs from its durable copy");
     }
-    let contextRefreshing = queue?.contextRefreshing === true;
+    contextRefreshing ||= queue?.contextRefreshing === true;
     if (!payload) {
-      const retained = await measure("public-context", () => operations.readPublicContext(async () => {
-        await operations.setRefreshing({ firestore, ...claim, refreshing: true });
-        contextRefreshing = true;
-      }));
+      const retained = await (earlyContext ?? readContext());
       const publicContext = { ...retained.publicContext };
       const homeHeroPages = identity.pageId === "home" && collection === "cmsPages"
         ? await readPreviewHomeHeroPages(firestore, queue?.snapshot?.homeHero, new Date()) : undefined;
@@ -338,7 +351,9 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
       await capture?.verifyBeforeFreeze();
       if (inputStorage) {
         const input = payload;
-        payload = await measure("input-freeze", () => inputStorage.freeze(claim.queueId, input));
+        freezing = measure("input-freeze", () => inputStorage.freeze(claim.queueId, input));
+        void freezing.catch(() => undefined);
+        if (!newJob) payload = await freezing;
       }
     }
     if (contextRefreshing) await operations.setRefreshing({ firestore, ...claim, refreshing: false });
@@ -357,6 +372,9 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     await mkdir(renderDirectory, { mode: 0o700 }).catch(error => { if (error.code !== "EEXIST") throw error; });
     const outputDirectory = path.join(renderDirectory, "dist");
     await measure("render", () => operations.build(environment, outputDirectory));
+    // Nothing is packed or uploaded until the durable copy holds the exact
+    // bytes that this output was rendered from.
+    if (freezing && !payload.equals(await freezing)) throw new Error("Another claim froze a different preview input");
     await measure("source-check", () => operations.assertSource(claim.rendererSha));
     // A build cannot change the frozen input used to identify its output.
     if (!payload.equals(await readFile(inputPath))) throw new Error("Preview input changed during build");
@@ -369,6 +387,8 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
       ...(queue?.persistent === true ? { contentKey: queue.contentKey } : {}) }));
     await measure("upload", () => upload(artifact));
   } catch (error) {
+    // Cleanup removes the durable input, so its write must end first.
+    await freezing?.catch(() => undefined);
     // Finalizer errors propagate. The retained token then permits an exact
     // retry after uncertain writeback; build logs never become CMS error text.
     return settleSavedExport(await measure("finish", () => operations.finish({

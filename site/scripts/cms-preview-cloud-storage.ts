@@ -274,21 +274,23 @@ export function createCmsPreviewCloudStorage({
       ? assertEditorialContextBytes(stored.bytes, assertEditorialContextManifest(manifest, selection))
       : assertCloudContextBytes(stored.bytes, assertManifest(manifest, publication), publication);
     onPhase("publication-probe");
-    const after = canonicalPublicationReceipt(JSON.parse(await requestPublication(url)));
+    // Both fences follow the last content read, so they can run together. A
+    // changed publication is reported first, whichever read ends first.
+    const [receiptAfter, selectionAfter] = await Promise.allSettled([requestPublication(url), select()]);
+    if (receiptAfter.status === "rejected") throw receiptAfter.reason;
+    const after = canonicalPublicationReceipt(JSON.parse(receiptAfter.value));
     onPhase("context-assert");
     if (!isDeepStrictEqual(publication, after)) {
       if (mode === "editorial")
         throw new ContextReadChangedError("The public publication changed while reading cloud preview context");
       throw new Error("The public publication changed while reading cloud preview context");
     }
-    let selectedAfter;
-    try {
-      selectedAfter = await select();
-    } catch (error) {
+    if (selectionAfter.status === "rejected") {
+      const error = selectionAfter.reason;
       if (error instanceof EditorialPreviewContextNotReadyError) throw new ContextReadChangedError(error.message);
       throw error;
     }
-    if (!isDeepStrictEqual(selection, selectedAfter)) {
+    if (!isDeepStrictEqual(selection, selectionAfter.value)) {
       throw new ContextReadChangedError("The editorial context changed while reading cloud preview context");
     }
     return { publicContext, publication };
@@ -357,6 +359,8 @@ export function createCmsPreviewCloudStorage({
   };
 
   return {
+    /** The open connections of this container, for the uploads of the same job. */
+    client: storage,
     readPublicContext,
     readEditorialPublicContext: async (firestore: Firestore, onRefreshing: () => Promise<void> = async () => {}) => {
       let notified = false;

@@ -105,6 +105,15 @@ it("reserves a durable token before processing and clears it only after confirme
   expect(await test.journal.read()).toBeNull();
 });
 
+it("marks only a job that this process reserved as new", async () => {
+  const test = await fixture();
+  test.process.mockRejectedValueOnce(new Error("container lost"));
+  await test.start();
+  await expect(test.listeners[0].processQueue(queueId)).rejects.toThrow("container lost");
+  await test.listeners[0].processQueue(queueId);
+  expect(test.process.mock.calls.map(([input]) => input.newJob)).toEqual([true, false]);
+});
+
 it("passes the dev tuple to packing and every saved-output operation", async () => {
   const test = await fixture();
   const upload = vi.fn(async () => {});
