@@ -99,15 +99,16 @@ export function censusEstimates(
     ],
   };
 }
-/** The income, rent and health insurance figures share one release date in the calendar. */
-export function censusCalendar<Row extends { dataset: string }>(
+/** The income, rent and health insurance figures share one release date in the calendar. The latest one stays, in any
+ * order of the figures. */
+export function censusCalendar<Row extends { dataset: string; date: string }>(
   calendar: Row[],
   year: number,
   nextReleaseOn: string | undefined,
 ): Row[] {
   if (!nextReleaseOn) return calendar;
   return calendar.map((row) =>
-    row.dataset === "medianincome"
+    row.dataset === "medianincome" && nextReleaseOn > row.date
       ? { ...row, date: nextReleaseOn, label: `${year + 1} ACS 1-year estimates (income, rent, uninsured)` }
       : row,
   );

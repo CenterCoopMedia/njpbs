@@ -157,8 +157,8 @@ export function applyHubIncome(
     }`,
     incomeNote: `New Jersey’s median was ${beside} in ${year}.${note} New Jersey’s ${prior} estimate, restated in ${year} dollars, was ${
       change.difference === 0
-        ? `also ${dollars(before.value)}.`
-        : `${dollars(before.value)}; the estimated ${change.difference > 0 ? "increase" : "decrease"} to ${year} (${change.percent}) ${tested}.`
+        ? `also ${dollars(before.value)} ±${dollars(before.moe)}.`
+        : `${dollars(before.value)} ±${dollars(before.moe)}; the estimated ${change.difference > 0 ? "increase" : "decrease"} to ${year} (${change.percent}) ${tested}.`
     }`,
     uncertaintyNote: `${year} ACS one-year 90% margins of error: New Jersey ±${dollars(nj.moe)}; U.S. ±${dollars(us.moe)}; New York ±${dollars(ny.moe)}; Pennsylvania ±${dollars(pa.moe)}.`,
     source,

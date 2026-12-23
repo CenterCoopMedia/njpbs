@@ -94,7 +94,7 @@ describe("Data Hub household income from an approved dataset release", () => {
       const card = page.card();
       for (const text of [
         "2031 ACS one-year estimates · 2031 inflation-adjusted dollars",
-        "New Jersey’s median was $31,490 (31.9%) above the U.S. median in 2031. New Jersey’s 2030 estimate, restated in 2031 dollars, was $128,400; the estimated increase to 2031 (1.4%) was not statistically significant.",
+        "New Jersey’s median was $31,490 (31.9%) above the U.S. median in 2031. New Jersey’s 2030 estimate, restated in 2031 dollars, was $128,400 ±$1,105; the estimated increase to 2031 (1.4%) was not statistically significant.",
         "2031 median household income by geography, in 2031 dollars",
         "New Jersey$130,250±$1,510",
         "United States$98,760±$240",
@@ -207,7 +207,7 @@ describe("Data Hub household income in words", () => {
     [
       { nj: [98_760, 500], before: [98_760, 500] },
       `was the same as the U.S. median in 2031. ${CAN_DIFFER} New Jersey’s`,
-      "New Jersey’s 2030 estimate, restated in 2031 dollars, was also $98,760.",
+      "New Jersey’s 2030 estimate, restated in 2031 dollars, was also $98,760 ±$500.",
       "Its estimate was the same as in 2030, after inflation.",
     ],
   ] as [Record<string, Estimate>, string, string, string][])(
@@ -232,10 +232,20 @@ describe("Data Hub page with an approved household income", () => {
     expect(metric(applyHubRelease(reader, incomeProjection({}, { year: 2025 }))).nextCheck).toBe("2027-09-01");
   });
 
-  it("can stand beside an approved median rent", () => {
-    const html = applyHubRelease(applyHubRelease(reader, incomeProjection()), rentProjection());
-    expect(html).toContain("<td>$130,250</td>");
-    expect(html).toContain("<td>$2,101/mo</td>");
+  it("can stand beside an approved median rent, and the later release date stays in the shared calendar", () => {
+    const income = incomeProjection({ nextReleaseOn: "2032-09-15" }, { year: 2030 }),
+      rent = rentProjection({ nextReleaseOn: "2033-09-15" });
+    for (const [first, second] of [
+      [income, rent],
+      [rent, income],
+    ]) {
+      const html = applyHubRelease(applyHubRelease(reader, first), second);
+      expect(html).toContain("<td>$130,250</td>");
+      expect(html).toContain("<td>$2,101/mo</td>");
+      expect(
+        seed(html).releaseCalendar.find((row: { dataset: string }) => row.dataset === "medianincome"),
+      ).toMatchObject({ date: "2033-09-15", label: "2032 ACS 1-year estimates (income, rent, uninsured)" });
+    }
   });
 
   it("leaves the other figures, the dated embeds and an unconnected page as they are", async () => {
