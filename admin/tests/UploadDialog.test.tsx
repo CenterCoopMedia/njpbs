@@ -591,7 +591,7 @@ describe("upload dialog", () => {
 
     expect(await screen.findByText(/^Already saved\..*Close this window to open it or move it to the recycle bin\.$/)).toBeVisible();
     expect(uploadDialogRequest()).not.toBeNull();
-    expect(screen.queryByText("Uploading. This closes when the upload finishes.")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Uploading. This closes when the upload finishes.")).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
     // The upload list that stays after the dialog offers both.
@@ -624,7 +624,7 @@ describe("upload dialog", () => {
       expect(screen.queryByText("Video uploads are not available to your account.")).not.toBeInTheDocument();
       expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
       // The image does not wait for the video.
-      expect(screen.getByRole("button", { name: /^Start upload \(1 file\)/ })).toBeEnabled();
+      await waitFor(() => expect(screen.getByRole("button", { name: /^Start upload \(1 file\)/ })).toBeEnabled());
 
       fireEvent.click(within(row).getByRole("button", { name: "Try again for clip.mp4" }));
       // The video joins the video queue as a file to review.
@@ -655,7 +655,7 @@ describe("upload dialog", () => {
       const list = within(await screen.findByRole("list", { name: "Files to upload" }));
       expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
       typeDetailsForEveryFile();
-      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
       // The image finishes, so the panel leaves with it before Try again.
       await waitFor(() =>
         expect(screen.queryByText("Same details for every file", { selector: "summary" })).not.toBeInTheDocument(),
@@ -719,7 +719,7 @@ describe("upload dialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Remove clip.mp4" }));
       expect(list.queryByText("clip.mp4")).not.toBeInTheDocument();
       expect(uploadRouterSnapshot().video).toEqual([]);
-      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
       await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
       await waitFor(() => expect(uploadDialogRequest()).toBeNull());
     });
@@ -730,7 +730,7 @@ describe("upload dialog", () => {
       act(() => routeChosenFiles([image(), video()]));
       const list = within(await screen.findByRole("list", { name: "Files to upload" }));
       expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
-      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
       await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
       expect(uploadDialogRequest()).not.toBeNull();
       expect(uploadRouterSnapshot().video.map((file) => file.name)).toEqual(["clip.mp4"]);
@@ -774,7 +774,7 @@ describe("upload dialog", () => {
       act(() => routeChosenFiles([image(), video()]));
       const list = within(await screen.findByRole("list", { name: "Files to upload" }));
       expect(await list.findByText(LOOKUP_FAILED)).toBeVisible();
-      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
 
       // The video keeps the dialog open; the image that finished stays listed with its warning.
       const note = await list.findByText((text) => text.startsWith(warning));
@@ -855,7 +855,7 @@ describe("upload dialog", () => {
       renderDialog({ caller: { scope: "image", onUploaded } });
       act(() => routeChosenFiles([image()]));
       await typeDetails();
-      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
 
       await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
       expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", existing, {
@@ -883,7 +883,7 @@ describe("upload dialog", () => {
       renderDialog({ caller: { scope: "image", onUploaded } });
       act(() => routeChosenFiles([image()]));
       await typeDetails();
-      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
 
       await waitFor(() => expect(cmsUpdateMediaMetadata).toHaveBeenCalledOnce());
       await waitFor(() => expect(uploadDialogRequest()).toBeNull());
@@ -904,7 +904,7 @@ describe("upload dialog", () => {
       renderDialog({ caller: { scope: "image", onUploaded } });
       act(() => routeChosenFiles([image()]));
       await typeDetails();
-      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(1 file\)/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Start upload \(1 file\)/ }));
 
       await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
       expect(onUploaded).toHaveBeenCalledWith([existing], {

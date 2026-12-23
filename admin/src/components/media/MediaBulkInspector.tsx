@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { cachedPoster } from "../../lib/media-session-cache";
@@ -257,7 +257,8 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
   const reviewDisabled =
     !hasBulkMetadataIntent(draft) || Boolean(tagDraft.trim()) || (draft.tags.mode === "replace" && tokens.length === 0);
 
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);

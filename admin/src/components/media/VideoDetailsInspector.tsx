@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ActionGroup, DangerZone } from "../ui/ActionGroup";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import type { Token } from "../ui/TokenInput";
@@ -203,11 +203,12 @@ export function VideoDetailsInspector({
   const dirty = detailsDirty || feedbackDirty || hasOtherDirty;
   const busy = disabled || saving || deleting || feedback.pending;
 
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(detailsDirty || feedbackDirty);
     return () => onDirtyChange(false);
   }, [detailsDirty, feedbackDirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange(saving || deleting || feedback.pending);
     return () => onSavingChange(false);
   }, [deleting, feedback.pending, onSavingChange, saving]);

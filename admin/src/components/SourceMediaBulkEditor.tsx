@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from "react";
 import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { useNavigate } from "react-router";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
@@ -175,11 +175,12 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
   const changedCount = plan.entries.filter((entry) => Object.keys(entry.changes).length > 0).length;
   const saving = batch.starting;
   const dirty = hasBulkMetadataIntent(draft);
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange(saving);
     return () => onSavingChange(false);
   }, [saving, onSavingChange]);

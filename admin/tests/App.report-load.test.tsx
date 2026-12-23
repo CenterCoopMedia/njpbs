@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   loadDialog: vi.fn(),
   requestAccess: vi.fn(async () => ({ request: { state: "pending" } })),
   signOut: vi.fn(),
+  // The real one keeps its identity, so the screen reads the request once.
+  getIdToken: async () => "fixture-token",
 }));
 
 vi.mock("../src/context/AuthContext", () => ({
@@ -15,7 +17,7 @@ vi.mock("../src/context/AuthContext", () => ({
       user: { uid: "limited-editor", email: "editor@example.org" },
       principal: { id: "limited-editor", grants: [{ role: "editor", sections: [] }] },
     },
-    getIdToken: async () => "fixture-token",
+    getIdToken: mocks.getIdToken,
     requestAccess: mocks.requestAccess,
     signOut: mocks.signOut,
   }),

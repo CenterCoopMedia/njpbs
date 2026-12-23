@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { createPortal } from "react-dom";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../packages/content-core/src/video-block";
@@ -89,7 +89,8 @@ export function VideoRightsDialog({
       element?.close();
     };
   }, []);
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty || saving);
     return () => {
       onDirtyChange?.(false);

@@ -2468,14 +2468,15 @@ function EditorWorkspaceContent({
   // The same aggregate blocks this component's isolated picker; routed destinations live in an
   // ancestor that would otherwise unmount the editor on a click mid-save and orphan the request.
   // onSavingChange from the shell is a stable setter, so this only fires when `saving` flips.
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onSavingChange?.(saving);
   }, [saving, onSavingChange]);
 
   // Raise the dirty signal to the content layout so its navigation guard can prompt before a
   // dirty leave (#580). `dirty` is a boolean, so this only fires when the editor crosses between
   // holding unsaved work and being clean, and onDirtyChange from the layout is a stable setter.
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty || mediaPickerDirty);
   }, [dirty, mediaPickerDirty, onDirtyChange]);
 

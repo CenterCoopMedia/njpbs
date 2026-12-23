@@ -1,6 +1,15 @@
 import { originalAccessMessage } from "../lib/video-original";
 import { clipExportMessage } from "../lib/clip-export-message";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { CommentThread } from "../lib/media-comment-threads";
 import type { PickedPassage } from "../lib/media-comment-time";
 import type { MediaComment } from "../lib/media-feedback";
@@ -390,7 +399,8 @@ export function useVideoProductionTools({
   const [clipAction, setClipAction] = useState<"request" | "download" | "transcript" | null>(null);
   const [clipTranscriptFormat, setClipTranscriptFormat] = useState<ClipTranscriptFormat>("txt");
   const clipBusy = clipAction !== null;
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onBusyChange?.(transcriptBusy || clipBusy || editorExportsBusy);
     return () => onBusyChange?.(false);
   }, [clipBusy, editorExportsBusy, onBusyChange, transcriptBusy]);

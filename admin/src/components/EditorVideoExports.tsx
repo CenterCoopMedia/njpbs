@@ -4,7 +4,7 @@ import {
   sourceFramesPerSecond,
   type SourceFrameRate,
 } from "../lib/video-frame-rate";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clipExportMessage } from "../lib/clip-export-message";
 import { originalAccessMessage } from "../lib/video-original";
 import { Button, InlineMessage, Select } from "./ui/Primitives";
@@ -123,7 +123,8 @@ export function EditorVideoExports({
   const [refresh, setRefresh] = useState(0);
   const [checkedAt, setCheckedAt] = useState<number>();
   const [busy, setBusy] = useState<string | null>(null);
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onBusyChange?.(busy !== null);
     return () => onBusyChange?.(false);
   }, [busy, onBusyChange]);

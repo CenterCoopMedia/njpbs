@@ -1328,7 +1328,9 @@ describe("ContentLibrary", () => {
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith({ type: "delete", id: "drafts" }),
     );
-    expect(screen.queryByRole("button", { name: "Drafts" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Drafts" })).toBeNull(),
+    );
     expect(screen.getByTestId("location")).toHaveTextContent(
       "/content/library?status=draft&v=1",
     );

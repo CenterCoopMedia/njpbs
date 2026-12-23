@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import {
   disconnectTranscriptionCredential,
@@ -33,11 +33,12 @@ export function TranscriptionCredentials({
   }, []);
   const dirty = Object.values(activity).some((value) => value.dirty);
   const busy = Object.values(activity).some((value) => value.busy);
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onBusyChange?.(busy);
     return () => onBusyChange?.(false);
   }, [busy, onBusyChange]);

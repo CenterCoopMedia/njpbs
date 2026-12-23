@@ -764,6 +764,21 @@ describe("the dataset window over a plugin", () => {
   const search = (router: ReturnType<typeof open>) => router.state.location.pathname + router.state.location.search;
   const datasetCalls = (action: string) => mocks.postFunction.mock.calls.filter(([endpoint, , body]) => endpoint === "cmsDatasets" && body.action === action);
 
+  /** Keeps the window's answer to one request back until `arrive`. */
+  function hold(action: string, held?: object) {
+    const answer = mocks.postFunction.getMockImplementation()!;
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+    const asked = vi.fn();
+    mocks.postFunction.mockImplementation(async (endpoint, token, body) => {
+      if (body.action !== action || body.approvedOnly) return answer(endpoint, token, body);
+      asked();
+      await arrived;
+      return held ?? answer(endpoint, token, body);
+    });
+    return { arrive: () => arrive(), asked: () => waitFor(() => expect(asked).toHaveBeenCalled()) };
+  }
+
   it("makes, approves and connects a dataset from the example without leaving the plugin", async () => {
     const router = open([]);
     fireEvent.click(await screen.findByRole("link", { name: /^Create from example for / }));
@@ -833,13 +848,7 @@ describe("the dataset window over a plugin", () => {
 
   it("asks about an unsaved example from the moment Close can be used", async () => {
     const router = open([]);
-    const answer = mocks.postFunction.getMockImplementation()!;
-    let arrive = () => {};
-    const arrived = new Promise<void>((resolve) => { arrive = resolve; });
-    mocks.postFunction.mockImplementation(async (endpoint, token, body) => {
-      if (body.action === "datasetSample") await arrived;
-      return answer(endpoint, token, body);
-    });
+    const { arrive } = hold("datasetSample");
     fireEvent.click(await screen.findByRole("link", { name: /^Create from example for / }));
     const close = () => screen.getByRole("button", { name: "Close" });
     await waitFor(() => expect(close()).toBeDisabled());
@@ -857,6 +866,52 @@ describe("the dataset window over a plugin", () => {
     await waitFor(() => clicked);
     expect(await screen.findByRole("button", { name: "Save and leave" })).toBeInTheDocument();
     expect(search(router)).toContain("panel=datasets");
+  });
+
+  it.each([
+    ["the dataset list", WINDOW, "list"],
+    ["a dataset", `${WINDOW}&dataset=rates`, "get"],
+    ["an example", `${WINDOW}&samplePlugin=data-hub&sampleDataset=electricity`, "datasetSample"],
+  ])("goes Back at once while %s loads", async (_name, address, action) => {
+    const router = open([connection({})]);
+    const { arrive, asked } = hold(action);
+    await screen.findByRole("link", { name: "Utility rates" });
+    await act(() => router.navigate(`/plugins${address}`));
+    await asked();
+    await act(() => router.navigate(-1));
+    expect(search(router)).toBe(`/plugins${PLUGIN}`);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => arrive());
+    expect(search(router)).toBe(`/plugins${PLUGIN}`);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the page that Back opened when an earlier read answers late", async () => {
+    const router = open([connection({})], WINDOW);
+    const { arrive, asked } = hold("release", { release: templateFeed.data });
+    await screen.findByRole("button", { name: "Edit dataset" });
+    await act(() => router.navigate(`/plugins${WINDOW}&dataset=rates`));
+    fireEvent.click(await screen.findByRole("button", { name: "Start next reporting release" }));
+    await asked();
+    await act(() => router.navigate(-1));
+    expect(await screen.findByRole("dialog", { name: "Datasets" })).toBeInTheDocument();
+    await act(async () => arrive());
+    // The late release leaves no unsaved change behind, so the next Back asks nothing.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.search).toBe("");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks nothing about discarded changes while the next page loads", async () => {
+    const router = open([connection({})], `${WINDOW}&dataset=rates`);
+    fireEvent.change(await screen.findByDisplayValue("Utility rates"), { target: { value: "Changed rates" } });
+    const { asked } = hold("list");
+    fireEvent.click(screen.getByRole("button", { name: "Back to datasets" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
+    await asked();
+    await act(() => router.navigate(-1));
+    expect(screen.queryByRole("button", { name: "Save and leave" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Datasets" })).toBeNull();
   });
 
   it("asks before unsaved changes are lost, from Close and from Back", async () => {

@@ -1,5 +1,5 @@
 import { useSettingsDirty, useSettingsSectionActive } from "./SettingsWorkspace";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { HttpError, postFunction } from "../lib/functions";
 import { Button, InlineMessage, Panel, StatusBadge, TextInput, type StatusTone } from "./ui/Primitives";
@@ -101,7 +101,8 @@ export function LiveProductionDevices({ send }: { send: DeviceTransport }) {
       current = false;
     };
   }, [send]);
-  useEffect(() => {
+  // Before paint, so the timer never shows 0:00 first.
+  useLayoutEffect(() => {
     if (!pairing) return;
     // Display lifetime only; the server checks actual expiry during redemption.
     const started = performance.now();

@@ -474,15 +474,16 @@ export function VideoViewerBody({
     onUpdated,
     blocked: busy || dirty || productionBusy || Boolean(downloading),
   });
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange(busy);
     return () => onSavingChange(false);
   }, [onSavingChange, busy]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onBusyChange?.(busy || productionBusy || Boolean(downloading));
     return () => onBusyChange?.(false);
   }, [onBusyChange, busy, productionBusy, downloading]);
@@ -1371,15 +1372,15 @@ export function VideoPreview({
   const nextId = stepTarget(orderIds, asset.id, "next");
   const position = stepPosition(orderIds, asset.id);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange(saving);
     return () => onSavingChange(false);
   }, [saving, onSavingChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onBusyChange?.(busy);
     return () => onBusyChange?.(false);
   }, [busy, onBusyChange]);
@@ -2001,7 +2002,7 @@ export function SourceMediaLibrary({
       ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk }
       : null,
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     onExitRiskChange?.(exitRisk);
   }, [exitRisk, onExitRiskChange]);
   useEffect(() => () => onExitRiskChange?.(false), [onExitRiskChange]);
