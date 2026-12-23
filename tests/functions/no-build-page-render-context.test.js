@@ -271,7 +271,7 @@ it("includes legacy-visible Home Posts and excludes explicit withdrawals before 
   await batch.commit();
   expect((await read({ pageId: "home" })).posts.map(post => post.document.id)).toEqual(["native-live"]);
 });
-it("refuses a malformed published Home banner while preserving missing/unpublished banners", async () => {
+it("reads Home without a missing, unpublished or malformed banner", async () => {
   const published = snapshots.createPublishedSnapshot({ collection: "cmsPages", document: homeFixture,
     publishedAt: "2026-10-12T11:00:00.000Z", publishedBy: "PRIVATE actor" });
   await firestore.doc("cmsPages/home").set({ ...homeFixture, version: 8, status: "draft", publiclyVisible: true, published });
@@ -282,7 +282,7 @@ it("refuses a malformed published Home banner while preserving missing/unpublish
   await firestore.doc("cmsSettings/public-homepage-banner").set({ version: 2, published: { schemaVersion: 1, sourceVersion: 1,
     publishedAt: "2026-10-12T11:00:00.000Z", values: { enabled: true, message: 42 } } });
   await admitted();
-  await expect(read({ pageId: "home" })).rejects.toThrow();
+  expect((await read({ pageId: "home" })).settings.some(setting => setting.id === "public-homepage-banner")).toBe(false);
 });
 it.each([{ slug: "Invalid Slug" }, { displayName: "" }, { snapshotVersion: 0 }])("refuses invalid detached Staff identity %j before acceptance", async invalid => {
   await firestore.doc("cmsPages/staff").set(document());
