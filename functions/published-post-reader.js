@@ -506,7 +506,7 @@ async function readPublishedPost({
     if (assetIds.length > 100) throw readerFailure("reader_invalid_snapshot");
     const optional = optionalLeadAssetIds(published);
     const media = readMedia
-      ? (await readMedia(assetIds)).flatMap((row) => [row.privateSnapshot, row.publicSnapshot])
+      ? (await readMedia(assetIds, tx)).flatMap((row) => [row.privateSnapshot, row.publicSnapshot])
       : assetIds.length
         ? await tx.getAll(...pairedAssetPaths(assetIds).map((path) => firestore.doc(path)))
         : [];

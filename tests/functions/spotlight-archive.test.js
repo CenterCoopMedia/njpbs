@@ -1,14 +1,22 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
 import { importSpotlightArchive } from "../../scripts/import-spotlight-archive.mjs";
 import { importArchivePosts } from "../../scripts/import-wordpress-archive-posts.mjs";
+import { uploadPath } from "../../scripts/lib/wordpress-archive-posts.mjs";
 import { projectPublishedPostRead } from "../../site/src/lib/published-post-shadow.ts";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
 const require = createRequire(import.meta.url);
 const { readMediaUsage } = require("../../functions/list-media-usage.js");
 const { createSpotlightArchiveHandler } = require("../../functions/spotlight-archive.js");
+const { initialPublicDeploymentPointer } = require("../../functions/lib/public-deployment.js");
 const { archiveHoldsSlug, indexDocuments, readArchiveStory } = require("../../functions/lib/spotlight-archive.js");
 
 const fixture = fileURLToPath(new URL("../fixtures/wordpress-archive/interchange.ndjson", import.meta.url));
@@ -134,4 +142,58 @@ it("takes back a story whose address a Post took during the load", async () => {
   expect(summary.review["address-taken"]).toBe(1);
   expect((await firestore.doc(`spotlightArchiveStories/${id}`).get()).exists).toBe(false);
   expect((await call({ action: "search" })).value.stories.map(story => story.id)).not.toContain(id);
+});
+
+it("shows a photo that only the archive holds, and Edit adds it to the media library", async () => {
+  const uploads = await mkdtemp(join(tmpdir(), "archive-media-"));
+  await writeFile(
+    join(uploads, "train.jpg"),
+    await sharp({ create: { width: 800, height: 400, channels: 3, background: "#246" } }).jpeg().toBuffer(),
+  );
+  const objects = new Map();
+  const storage = {
+    putFinal: async ({ key, body, mimeType, metadata }) => {
+      if (objects.has(key)) return { created: false };
+      objects.set(key, { contentLength: body.length, contentType: mimeType, metadata });
+      return { created: true };
+    },
+    head: async (key) => objects.get(key),
+  };
+  const copy = () => copySpotlightArchiveMedia({ firestore, file: fixture, originals: uploads, apply: true,
+    getStorage: () => storage, publicOrigin: "https://media.njpbs.org" });
+  expect(await copy()).toMatchObject({ copied: 1, alreadyStored: 0, review: {} });
+  // A run that stopped between the object and its record continues.
+  await firestore.recursiveDelete(firestore.collection("spotlightArchiveMedia"));
+  expect(await copy()).toMatchObject({ copied: 1 });
+  expect(await copy()).toMatchObject({ copied: 0, alreadyStored: 1 });
+  expect(objects.size).toBe(1);
+  // A file of an unpublished story stays private.
+  const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n");
+  const { revision, ...story } = { ...JSON.parse(lines[2]), sourceStatus: "private" };
+  const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
+  const sha256 = createHash("sha256").update(canonical).digest("hex");
+  lines[2] = JSON.stringify({ ...story, revision: { ...revision, sha256 } });
+  await writeFile(join(uploads, "private.ndjson"), `${lines.join("\n")}\n`);
+  expect(await copySpotlightArchiveMedia({ firestore: isolatedFirestore("spotlight-archive-private"),
+    file: join(uploads, "private.ndjson"), originals: uploads })).toMatchObject({ copied: 0, review: { "not-public": 1 } });
+  expect(uploadPath("https://example.org/wp-content/uploads/%20../private.pdf")).toBeNull();
+  await expect(copySpotlightArchiveMedia({ firestore: isolatedFirestore("spotlight-archive-full"), file: fixture,
+    originals: uploads, maxTotalBytes: 10 })).rejects.toThrow("storage limit");
+
+  await firestore.doc("system/publicDeployment").set({ ...initialPublicDeploymentPointer(), activeGeneration: 1,
+    lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline",
+    activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: "a".repeat(40), mediaLifecycleReady: true });
+  await importSpotlightArchive({ firestore, file: fixture, apply: true });
+  const { assets } = await readArchiveStory(firestore, slug);
+  expect(assets).toEqual([expect.objectContaining({ width: 800, url: expect.stringContaining("https://media.njpbs.org/") })]);
+  expect((await firestore.collection("media_assets").get()).size).toBe(0);
+
+  await firestore.doc("system/mediaDiscovery").set({ revision: 1, admission: { schema: 1, activeCount: 5_000, revision: 1 } });
+  expect((await call({ action: "edit", id })).code).toBe(409);
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
+  await firestore.doc("system/mediaDiscovery").delete();
+  expect(await call({ action: "edit", id })).toEqual({ code: 200, value: { id, created: true } });
+  const [asset] = (await firestore.collection("media_assets").get()).docs;
+  expect(asset.data()).toMatchObject({ id: assets[0].id, lifecycle: "active", thumbnailStatus: "retryable" });
+  await rm(uploads, { recursive: true });
 });

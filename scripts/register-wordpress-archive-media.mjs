@@ -64,7 +64,7 @@ function registrationState({ staged, asset, projection, problem }, target, proof
   return { action: "register", version: staged.version };
 }
 
-function registrationClaim(target, proof, nowDate) {
+export function registrationClaim(target, proof, nowDate) {
   const { original } = proof;
   const assetId = target.privateRef.id;
   const metadata = contract.normalizeUploadMetadata(
@@ -320,7 +320,7 @@ async function registerOriginal({ firestore, target, verified, expectedVersion, 
   };
 }
 
-function targetFor(firestore, source, entry) {
+export function targetFor(firestore, source, entry) {
   const sourceRef = { source, postId: entry.postId };
   const ref = archiveItemRef(firestore, source, entry.postId);
   const assetId = `archive-${ref.id}`;
@@ -335,7 +335,7 @@ function targetFor(firestore, source, entry) {
   };
 }
 
-function withImportProof(target, proof) {
+export function withImportProof(target, proof) {
   return {
     ...target,
     archiveImport: {
