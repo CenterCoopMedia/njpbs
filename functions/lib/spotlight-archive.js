@@ -63,6 +63,12 @@ async function indexRows(firestore) {
   return cached.rows;
 }
 
+/** The Post that holds this story when it replaced an NJ PBS copy of the same story. */
+const replacedPost = (id, record) => {
+  const postId = record.data()?.postId;
+  return postId && postId !== id ? postId : null;
+};
+
 /** Every word must be in the title or the byline. Dates are inclusive calendar days. */
 async function searchArchive(firestore, { query = "", from = "", to = "", page = 1 }) {
   const words = fold(query).split(/\s+/).filter(Boolean);
@@ -70,9 +76,11 @@ async function searchArchive(firestore, { query = "", from = "", to = "", page =
     ({ row, text }) => (!from || row[2] >= from) && (!to || row[2] <= to) && words.every((word) => text.includes(word)),
   );
   const shown = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(({ row }) => row);
-  const posts = shown.length
-    ? await firestore.getAll(...shown.map(([id]) => firestore.doc(`cmsPosts/${id}`)), { fieldMask: ["status"] })
-    : [];
+  const read = (collection, field) =>
+    shown.length
+      ? firestore.getAll(...shown.map(([id]) => firestore.doc(`${collection}/${id}`)), { fieldMask: [field] })
+      : [];
+  const [posts, records] = await Promise.all([read("cmsPosts", "status"), read(IMPORT_RECORDS, "postId")]);
   return {
     total: found.length,
     page,
@@ -83,7 +91,7 @@ async function searchArchive(firestore, { query = "", from = "", to = "", page =
       date,
       byline,
       slug,
-      inPosts: posts[index].exists,
+      inPosts: posts[index].exists || replacedPost(id, records[index]) !== null,
     })),
   };
 }
@@ -130,12 +138,6 @@ async function slugOwner(tx, firestore, slug, id) {
   ]);
   return [...current.docs, ...previous.docs].find((doc) => doc.id !== id);
 }
-
-/** The Post that holds this story when it replaced an NJ PBS copy of the same story. */
-const replacedPost = (id, record) => {
-  const postId = record.data()?.postId;
-  return postId && postId !== id ? postId : null;
-};
 
 const STORY_FIELDS = ["title", "summary", "date", "credits", "categories", "tags", "blocks"];
 

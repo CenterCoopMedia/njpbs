@@ -219,6 +219,7 @@ it("puts a story into the NJ PBS Post of the same story, which keeps its address
 
   // Readers and staff find the story in that Post only, also after another load.
   expect(await readArchiveStory(firestore, slug)).toBeNull();
+  expect((await call({ action: "search" })).value.stories.find(story => story.id === id).inPosts).toBe(true);
   expect((await call({ action: "edit", id })).value).toEqual({ id: post, created: false });
   expect((await replace({ baseVersion: 4 })).code).toBe(409);
   expect(await importSpotlightArchive({ firestore, file: fixture, apply: true })).toMatchObject({ alreadyPosts: 1 });

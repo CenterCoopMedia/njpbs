@@ -108,7 +108,9 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup, { ar
 /** Stories whose text went into an NJ PBS Post of the same story, with the id of that Post. */
 export async function replacedStories(firestore) {
   const records = await firestore.collection(RECORDS).select("postId").get();
-  return new Map(records.docs.map((doc) => [doc.id, doc.data().postId]).filter(([id, postId]) => postId && postId !== id));
+  return new Map(
+    records.docs.map((doc) => [doc.id, doc.data().postId]).filter(([id, postId]) => postId && postId !== id),
+  );
 }
 
 /**
