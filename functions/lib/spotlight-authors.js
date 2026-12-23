@@ -75,6 +75,8 @@ async function readArchiveAuthor(firestore, path) {
   const author = (await firestore.doc(`${AUTHORS}/${slug}`).get()).data();
   const page = Number(number);
   if (author?.moved) return path === `/authors/${slug}/` ? { moved: author.moved } : null;
+  // The Worker asks for this address only when no staff page answers it, for example after a withdrawal.
+  if (author?.staff && path === `/authors/${slug}/`) return { moved: authorPath(author), temporary: true };
   if (!author || author.staff !== Boolean(atStaff) || path !== authorPath(author, page)) return null;
   const pages = Math.ceil(author.total / AUTHOR_PAGE_SIZE);
   if (page > pages) return null;

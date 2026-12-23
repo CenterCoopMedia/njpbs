@@ -26,7 +26,7 @@ interface Props {
   updatedAt: string | null;
   updatedDate: string | null;
   archive?: boolean;
-  /** The Post came from the NJ Spotlight site, so its names open the pages of the archive authors. */
+  /** The Post came from the NJ Spotlight site. Its names open the archive's author pages where these are on. */
   wordPressStory?: boolean;
 }
 
@@ -41,9 +41,12 @@ const separatorBefore = (index: number): string => {
   return ", ";
 };
 
+// The Worker answers the archive's author pages under the same condition (public-no-build-entry.ts).
+const archiveAuthorPages = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
+
 const creditHref = (credit: Credit): string | null => {
   if (archive && !credit.slug) return null;
-  if (!wordPressStory || credit.authorId) return postCreditHref(credit);
+  if (!wordPressStory || !archiveAuthorPages || credit.authorId) return postCreditHref(credit);
   const author = archiveAuthorSlug(credit.name);
   return author && `/authors/${author}/`;
 };
