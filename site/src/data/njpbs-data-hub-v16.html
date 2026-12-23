@@ -585,6 +585,7 @@
       .county-explorer{margin-top:1.5rem;border-top:1px solid ${palette['--color-data-hub-subtle-edge']};padding-top:1rem}.county-explorer h4{font-size:1.1rem;margin:0}.county-explorer p{color:${palette['--color-data-hub-muted']}}.county-explorer__table-wrapper{overflow-x:auto}.county-explorer select{background:${palette['--bg-1']};color:${palette['--text']};padding:.6rem;border:1px solid ${palette['--color-data-hub-subtle-edge']}}.county-explorer__table{min-width:650px}
       @media(max-width:600px){.v9-numeric-deltas{grid-template-columns:1fr}.v9-numeric-deltas>div+div{border-top:1px solid ${palette['--color-data-hub-subtle-edge']};padding-top:.9rem}.history-plot svg.history-svg--desktop{display:none}.history-plot svg.history-svg--mobile{display:block}}
       @media(max-width:600px){.v9-precip-context .history-plot svg.history-svg--mobile text,.v9-housing-context .history-plot svg.history-svg--mobile text{font-size:22px!important}}
+      @media (max-width:600px){.v9-precip-archive table{min-width:0}}
 </style></head><body><main><h1>${xml(m.title)}</h1><p class="value">${xml(reuseValue(m))}</p><p class="period">${xml(m.period||'Reporting period pending')}</p>${view==='chart'?`${context}${external||lines}`:''}
       <footer class="meta"><p><strong>Source:</strong> ${attrSource}</p><p><strong>Checked:</strong> ${xml(dateLabel(m.checked || seed.asOf))}. ${xml(revisionText)}</p><p class="note">${xml(reuseWarnings(m))}</p></footer>
     </main></body></html>`;
@@ -1091,6 +1092,26 @@
   const v7Dot=(x,y,r=5,fill=drawing.highlight,stroke=drawing.bg)=>
     `<circle cx="${v7F(x)}" cy="${v7F(y)}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
   const v7Num=formatNumber;
+  // The styles show this drawing in a narrow card, in place of the wide one beside it. It is 400 units wide.
+  const phoneSVG=(id,title,desc,H,marks)=>
+    `<svg class="hub-phone-svg" xmlns="http://www.w3.org/2000/svg" width="400" height="${H}" viewBox="0 0 400 ${H}" role="img" aria-labelledby="${id}-phone-title ${id}-phone-desc"><title id="${id}-phone-title">${escape(title)}</title><desc id="${id}-phone-desc">${escape(desc)}</desc>${marks}</svg>`;
+  const phoneStyle='.hub-phone-svg{display:none;width:100%;max-width:480px;height:auto}@media (max-width:600px){main svg:not(.hub-phone-svg){display:none}main .hub-phone-svg{display:block}main table{min-width:0}main .snap-yoy-table{min-width:0}main th,main td{padding-left:.3rem;padding-right:.3rem}}';
+  // Bars with the name and the value above them, on a scale from zero to max.
+  function phoneBars(rows,ticks,max,C){
+    const step=rows.some(r=>r.note)?100:78,axisY=rows.length*step+10,x=v=>400*v/max;
+    let marks=ticks.map(([n,label])=>v7Text(x(n),axisY+17,label,17,500,n===0?'start':n===max?'end':'middle',C.secondary)).join('');
+    rows.forEach((r,i)=>{
+      const y=22+i*step;
+      marks+=v7Rect(0,y+10,400,30,C.track)+v7Rect(0,y+10,x(r.value),30,r.fill||(i===0?C.highlight:C.data));
+      if(r.margin){
+        const low=x(r.value-r.margin),high=x(r.value+r.margin),whisker=(stroke,width)=>v7Line(low,y+25,high,y+25,stroke,width)+v7Line(low,y+16,low,y+34,stroke,width)+v7Line(high,y+16,high,y+34,stroke,width);
+        marks+=whisker(C.bg,6)+whisker(C.ink,2.5);
+      }
+      if(r.note)marks+=v7Text(0,y+60,r.note,16,500,'start',C.secondary);
+      marks+=v7Text(0,y,r.label,18,650,'start',C.ink)+v7Text(400,y,r.text,18,750,'end',C.ink);
+    });
+    return {H:axisY+26,marks};
+  }
   const v7Layout=(compact)=>({W:compact?480:1000,left:compact?67:90,right:compact?451:951,top:compact?35:35,bottom:compact?267:274});
   const v7DrawingName=(id)=>({
     unemployment:'Five-year monthly trend',propertytax:'Selected annual bills',
@@ -1796,10 +1817,10 @@
  return rs;
 }
 
-  function familyCareSVG(m,view="trend",instance="page"){
+  function familyCareSVG(m,view="trend",instance="page",phone=false){
  const rows=familyCareRows(m);if(!rows.length)return '';
  const labels=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'];
- const W=960,H=370,left=98,right=851,top=42,bottom=300;
+ const W=960,H=370,left=phone?52:98,right=phone?380:851,top=phone?20:42,bottom=phone?270:300;
  const P=chartPalette(instance),c=instance==='export'||P===v7LightPalette?{ink:"#1b354b",muted:"#3d5869",grid:"#cbd8df",data:"#217993",accent:"#173f68",track:"#e8eef2"}:{ink:P.ink,muted:P.secondary,grid:P.grid,data:P.data,accent:P.highlight,track:P.track};
  const id="familycare-"+instance+"-"+view;
  const txt=(x,y,v,size=17,weight=500,anchor="start",color=c.ink)=>`<text x="${x}" y="${y}" fill="${color}" font-family="PBS Sans,Arial,sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escape(v)}</text>`;
@@ -1809,17 +1830,17 @@
    for(const v of [-30000,-20000,-10000,0,10000,20000]){
      const yy=y(v);
      marks+=`<line x1="${left}" y1="${yy.toFixed(2)}" x2="${right}" y2="${yy.toFixed(2)}" stroke="${v===0?c.accent:c.grid}" stroke-width="${v===0?2.5:1}"/>`;
-     marks+=txt(left-16,yy+6,v===0?"0":(v>0?"+":"−")+Math.abs(v/1000)+"k",17,600,"end",c.muted);
+     marks+=txt(left-(phone?8:16),yy+6,v===0?"0":(v>0?"+":"−")+Math.abs(v/1000)+"k",17,600,"end",c.muted);
    }
    const points=rows.map((r,i)=>[x(i),y(r.changeFromJanuary)]);
    marks+=`<path d="${points.map((p,i)=>(i?"L":"M")+p[0].toFixed(2)+" "+p[1].toFixed(2)).join(" ")}" stroke="${c.data}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
    rows.forEach((r,i)=>{
      const [xx,yy]=points[i];
      marks+=`<circle cx="${xx}" cy="${yy}" r="${i===9?7:4.5}" fill="${i===9?c.accent:c.data}" stroke="white" stroke-width="2"><title>${labels[i]} 2026: ${r.total.toLocaleString("en-US")} enrolled; ${(r.changeFromJanuary>=0?"+":"")+r.changeFromJanuary.toLocaleString("en-US")} vs. January</title></circle>`;
-     marks+=txt(xx,332,labels[i],17,520,"middle",c.muted);
+     if(!phone||i%3===0)marks+=txt(xx,bottom+(phone?28:32),labels[i],17,520,"middle",c.muted);
    });
-   marks+=txt(right+10,y(rows.at(-1).changeFromJanuary)+8,"−23,363",23,800,"start",c.accent);
- }else{
+   marks+=phone?txt(right+12,y(rows.at(-1).changeFromJanuary)+24,"−23,363",20,800,"end",c.accent):txt(right+10,y(rows.at(-1).changeFromJanuary)+8,"−23,363",23,800,"start",c.accent);
+ }else if(!phone){
    const groups=familyCareGroups(m),max=900000,barStart=265,barEnd=800;
    marks+=txt(barStart,27,"Share of October 2026 enrollment",18,600,"start",c.muted);
    groups.forEach((r,i)=>{
@@ -1837,7 +1858,13 @@
  const desc=view==="trend"?
    "January–October 2026 change in NJ FamilyCare enrolled people from the January baseline, which was 1,809,464. October is down 23,363 to 1,786,101. Baseline at zero change does not mean zero enrollment.":
    "October 2026 NJ FamilyCare enrollment: "+familyCareGroups(m).map(r=>r.name+" "+r.count.toLocaleString("en-US")).join("; ")+". Groups total 1,786,101.";
- return `<svg class="familycare-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${escape(view==="trend"?"NJ FamilyCare net change since January 2026":"NJ FamilyCare enrollment by eligibility grouping, October 2026")}</title><desc id="${id}-desc">${escape(desc)}</desc>${marks}</svg>`;
+ const title=view==="trend"?"NJ FamilyCare net change since January 2026":"NJ FamilyCare enrollment by eligibility grouping, October 2026";
+ if(phone&&view==="trend")return phoneSVG(id,title,desc,310,marks);
+ if(phone){
+   const bars=phoneBars(familyCareGroups(m).map((r,i)=>({label:r.name,value:r.count,text:r.count.toLocaleString("en-US"),note:(100*r.count/m.value).toFixed(1)+"% of total",fill:i===2?"#566b9c":""})),[0,300000,600000,900000].map(n=>[n,n/1000+"k"]),900000,P);
+   return phoneSVG(id,title,desc,bars.H,bars.marks);
+ }
+ return `<svg class="familycare-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${escape(title)}</title><desc id="${id}-desc">${escape(desc)}</desc>${marks}</svg>`;
 }
 
   function familyCareDisplay(m,view="trend",instance="page"){
@@ -1847,7 +1874,7 @@
    `<details class="familycare-values"><summary>View all ten monthly totals and changes</summary><div class="familycare-table-scroll"><table><caption>2026 NJ FamilyCare monthly enrollment and change since January</caption><thead><tr><th scope="col">Month</th><th scope="col">Enrolled</th><th scope="col">Change since January</th><th scope="col">DMAHS report</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(monthText(r.date))}</th><td>${format(r.total)}</td><td>${sign(r.changeFromJanuary)}</td><td><a href="${escape(r.sourceUrl)}" target="_blank" rel="noopener noreferrer">Report<span class="sr-only"> (opens in new tab)</span></a></td></tr>`).join("")}</tbody></table></div></details>`:
    `<details class="familycare-values"><summary>View the five original eligibility categories</summary><div class="familycare-table-scroll"><table><caption>October 2026 NJ FamilyCare reported eligibility categories</caption><thead><tr><th scope="col">Eligibility category</th><th scope="col">Enrolled</th></tr></thead><tbody>${m.octoberEligibilityCategories.map(r=>`<tr><th scope="row">${escape(r.category)}</th><td>${format(r.count)}</td></tr>`).join("")}</tbody><tfoot><tr><th scope="row">Total</th><td>${format(m.value)}</td></tr></tfoot></table></div></details>`;
  const summary=view==="trend"?"Each point measures the change in people enrolled since January; zero is the January baseline of 1,809,464, not zero enrollment.":"This view groups five mutually exclusive eligibility categories from the October report into three totals. Category labels are not simply age groups.";
- return `<div class="familycare-chart"><p class="familycare-chart-title">${view==="trend"?"How enrollment has changed in 2026":"Who is enrolled in October 2026"}</p><p class="familycare-chart-subtitle">${view==="trend"?"January–October · net change from January, people":"October 2026 · enrollment by eligibility group"}</p><div class="familycare-plot-scroll">${familyCareSVG(m,view,instance)}</div><p class="familycare-interpretation">${escape(summary)}</p>${body}</div>`;
+ return `<div class="familycare-chart"><p class="familycare-chart-title">${view==="trend"?"How enrollment has changed in 2026":"Who is enrolled in October 2026"}</p><p class="familycare-chart-subtitle">${view==="trend"?"January–October · net change from January, people":"October 2026 · enrollment by eligibility group"}</p><div class="familycare-plot-scroll">${familyCareSVG(m,view,instance)}${familyCareSVG(m,view,instance,true)}</div><p class="familycare-interpretation">${escape(summary)}</p>${body}</div>`;
 }
 
   function familyCareMarkup(m,instance="page",exporting=false){
@@ -1906,7 +1933,7 @@
   function familyCareDocument(m,view){
  const content=view==="chart"?familyCareMarkup(m,"embed",true):`<p>${escape(m.description)}</p>`;
  const source=safeUrl(m.sourceUrl);
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS data figure</title><style>${srOnlyStyle}body{background:#fff;color:#1b354b;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;margin:0;padding:clamp(1rem,4vw,2rem)}.figure-value{font-size:clamp(2.2rem,6vw,4.2rem);font-weight:800;margin:.4rem 0}.v9-numeric-deltas{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.v9-numeric-deltas dt{font-weight:700}.v9-numeric-deltas dd{margin:0}.v9-number{font-weight:800;font-size:2rem}.familycare-plot-scroll{max-width:100%;overflow-x:auto}.familycare-svg{display:block;width:100%;height:auto}.familycare-chart-title{font-size:1.15rem;font-weight:700;margin:1.1rem 0 .25rem}.familycare-chart-subtitle,.familycare-interpretation{color:#3d5869}.familycare-table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:520px}th,td{padding:.65rem;border-bottom:1px solid #ccd6dd;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right}caption{text-align:left;font-weight:700;margin:1rem 0}a{color:#16628b}summary{cursor:pointer;font-weight:700}footer{margin-top:1.6rem;border-top:1px solid #ccd6dd;padding-top:1rem}</style></head><body><main><h1>${escape(m.title)}</h1><p class="figure-value">${escape(m.display)}</p><p>${escape(m.period)}</p>${content}<footer><p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">Official NJ DMAHS monthly enrollment summary<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}</p><p>${escape(m.methodNote)}</p><p>Data checked ${escape(m.checked)}. Static snapshot of selected view.</p><p>Published on NJ PBS. Downloads preserve this dated source snapshot.</p></footer></main></body></html>`;
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS data figure</title><style>${srOnlyStyle}body{background:#fff;color:#1b354b;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;margin:0;padding:clamp(1rem,4vw,2rem)}.figure-value{font-size:clamp(2.2rem,6vw,4.2rem);font-weight:800;margin:.4rem 0}.v9-numeric-deltas{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.v9-numeric-deltas dt{font-weight:700}.v9-numeric-deltas dd{margin:0}.v9-number{font-weight:800;font-size:2rem}.familycare-svg{display:block;width:100%;height:auto}.familycare-chart-title{font-size:1.15rem;font-weight:700;margin:1.1rem 0 .25rem}.familycare-chart-subtitle,.familycare-interpretation{color:#3d5869}.familycare-table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:520px}th,td{padding:.65rem;border-bottom:1px solid #ccd6dd;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right}caption{text-align:left;font-weight:700;margin:1rem 0}a{color:#16628b}summary{cursor:pointer;font-weight:700}footer{margin-top:1.6rem;border-top:1px solid #ccd6dd;padding-top:1rem}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p class="figure-value">${escape(m.display)}</p><p>${escape(m.period)}</p>${content}<footer><p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">Official NJ DMAHS monthly enrollment summary<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}</p><p>${escape(m.methodNote)}</p><p>Data checked ${escape(m.checked)}. Static snapshot of selected view.</p><p>Published on NJ PBS. Downloads preserve this dated source snapshot.</p></footer></main></body></html>`;
 }
 
   let uninsuredView='national';
@@ -1920,7 +1947,7 @@
  return rows.filter(r=>r.view===view);
 }
 
-  function uninsuredChartSVG(m,view="national",instance="page"){
+  function uninsuredChartSVG(m,view="national",instance="page",phone=false){
  const rows=uninsuredSourceRows(m,view);
  if(rows.length!==2)return "";
  const C=chartPalette(instance);
@@ -1946,6 +1973,10 @@
  marks+=label(barStart,313,"Zero-based scale · whiskers show 90% margins of error",17,500,"start",C.secondary);
  const id=`uninsured-${instance}-${view}`;
  const description=rows.map(r=>r.population+" "+r.rate.toFixed(1)+" percent with 90 percent margin of error plus or minus "+r.moe.toFixed(1)+" percentage point").join("; ")+". All figures from 2025 ACSBR-027 Appendix Table A-2. A zero-based scale is used.";
+ if(phone){
+   const bars=phoneBars(rows.map(r=>({label:r.label,value:r.rate,margin:r.moe,text:r.rate.toFixed(1)+"% ±"+r.moe.toFixed(1)+" pp"})),[0,5,10,15].map(n=>[n,n+"%"]),max,C);
+   return phoneSVG(id,title,description,bars.H+26,bars.marks+label(0,bars.H+16,"Whiskers show 90% margins of error",16,500,"start",C.secondary));
+ }
  return `<svg class="uninsured-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${escape(title)}</title><desc id="${id}-desc">${escape(description)}</desc>${marks}</svg>`;
 }
 
@@ -1955,7 +1986,7 @@
  const copy=view==="national"?
   "The 2025 New Jersey estimate is 0.7 percentage point below the national rate. Both are survey estimates; the difference is not a relative percent change.":
   "Rates are within each age group, not shares of all uninsured New Jersey residents. Each group uses a distinct age-specific denominator.";
- return `<div class="uninsured-panel-content"><h4>${escape(view==="national"?"Uninsured residents: NJ versus U.S.":"Uninsured rates for NJ adults and children")}</h4><p class="uninsured-chart-scope">2025 ACS one-year survey · civilian noninstitutionalized population</p><div class="uninsured-chart-scroller">${uninsuredChartSVG(m,view,instance)}</div><p class="uninsured-chart-context">${escape(copy)}</p><div class="uninsured-table-scroller"><table class="uninsured-table"><caption>${view==="national"?"2025 uninsured rates and survey uncertainty":"2025 New Jersey uninsured rates by age"}</caption><thead><tr><th scope="col">Population</th><th scope="col">Uninsured rate</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.population)}</th><td>${r.rate.toFixed(1)}%</td><td>±${r.moe.toFixed(1)} percentage point${r.moe===1?"":"s"}</td></tr>`).join("")}</tbody></table></div></div>`;
+ return `<div class="uninsured-panel-content"><h4>${escape(view==="national"?"Uninsured residents: NJ versus U.S.":"Uninsured rates for NJ adults and children")}</h4><p class="uninsured-chart-scope">2025 ACS one-year survey · civilian noninstitutionalized population</p><div class="uninsured-chart-scroller">${uninsuredChartSVG(m,view,instance)}${uninsuredChartSVG(m,view,instance,true)}</div><p class="uninsured-chart-context">${escape(copy)}</p><div class="uninsured-table-scroller"><table class="uninsured-table"><caption>${view==="national"?"2025 uninsured rates and survey uncertainty":"2025 New Jersey uninsured rates by age"}</caption><thead><tr><th scope="col">Population</th><th scope="col">Uninsured rate</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.population)}</th><td>${r.rate.toFixed(1)}%</td><td>±${r.moe.toFixed(1)} percentage point${r.moe===1?"":"s"}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
   function uninsuredMarkup(m,instance="page",staticExport=false){
@@ -2003,7 +2034,7 @@
   function uninsuredDocument(m,view="chart"){
  const source=safeUrl(m.sourceUrl),title=uninsuredView==="national"?"NJ vs. U.S.":"NJ by age";
  const inner=view==="chart"?uninsuredDisplay(m,uninsuredView,"embed"):`<p>${escape(m.description)}</p>`;
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{background:#fff;color:#173447;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;padding:clamp(1rem,4vw,2rem);margin:0}h1{font-size:1.7rem}h4{font-size:1.13rem}.measure{font-size:3rem;font-weight:800;margin:.4rem 0}.uninsured-chart-scroller,.uninsured-table-scroller{max-width:100%;overflow-x:auto}.uninsured-svg{display:block;width:100%;height:auto}table{width:100%;border-collapse:collapse;min-width:460px}caption{text-align:left;font-weight:700;padding:.7rem 0}th,td{padding:.65rem;border-bottom:1px solid #cdd6dc;text-align:left}td{text-align:right}.uninsured-chart-scope,.uninsured-chart-context{color:#466070}a{color:#086596}footer{margin-top:1.5rem;border-top:1px solid #cdd6dc;padding:1rem 0}</style></head><body><main><h1>${escape(m.title)}</h1><p class="measure">${m.value.toFixed(1)}%</p><p>${escape(m.period)} · ${escape(title)}</p>${inner}<p>Census revised the ACS health-insurance questions and processing for 2025. The 2024 uninsured rate is not used for comparison.</p><footer><p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">2025 Census ACSBR-027, Appendix Table A-2<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}</p><p>${escape(m.methodNote)}</p><p>Source checked ${escape(m.checked)}. Static NJ PBS Data Hub snapshot.</p><p>Published on NJ PBS. Downloads preserve this dated source snapshot.</p></footer></main></body></html>`;
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{background:#fff;color:#173447;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;padding:clamp(1rem,4vw,2rem);margin:0}h1{font-size:1.7rem}h4{font-size:1.13rem}.measure{font-size:3rem;font-weight:800;margin:.4rem 0}.uninsured-table-scroller{max-width:100%;overflow-x:auto}.uninsured-svg{display:block;width:100%;height:auto}table{width:100%;border-collapse:collapse;min-width:460px}caption{text-align:left;font-weight:700;padding:.7rem 0}th,td{padding:.65rem;border-bottom:1px solid #cdd6dc;text-align:left}td{text-align:right}.uninsured-chart-scope,.uninsured-chart-context{color:#466070}a{color:#086596}footer{margin-top:1.5rem;border-top:1px solid #cdd6dc;padding:1rem 0}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p class="measure">${m.value.toFixed(1)}%</p><p>${escape(m.period)} · ${escape(title)}</p>${inner}<p>Census revised the ACS health-insurance questions and processing for 2025. The 2024 uninsured rate is not used for comparison.</p><footer><p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">2025 Census ACSBR-027, Appendix Table A-2<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}</p><p>${escape(m.methodNote)}</p><p>Source checked ${escape(m.checked)}. Static NJ PBS Data Hub snapshot.</p><p>Published on NJ PBS. Downloads preserve this dated source snapshot.</p></footer></main></body></html>`;
 }
 
   function snapYoyRows(m){
@@ -2020,10 +2051,10 @@
    return rows;
   }
 
-  function snapChartSVG(m,instance="page"){
+  function snapChartSVG(m,instance="page",phone=false){
    const rows=snapYoyRows(m);
    if(rows.length!==7)return "";
-   const W=970,H=405,C=chartPalette(instance),left=105,right=899,top=51,bottom=325;
+   const W=970,H=405,C=chartPalette(instance),left=phone?46:105,right=phone?400:899,top=phone?16:51,bottom=phone?290:325;
    const name=["Jan","Feb","Mar","Apr","May","Jun","Jul"];
    const chartMax=10,x=i=>left+(right-left)*(i+0.5)/rows.length;
    const w=Math.min(73,(right-left)/rows.length*.6);
@@ -2031,17 +2062,19 @@
    for(const tick of [0,-2,-4,-6,-8,-10]){
      const y=top+(Math.abs(tick)/chartMax)*(bottom-top);
      body+=v7Line(left,y,right,y,tick===0?C.highlight:C.grid,tick===0?2.5:1);
-     body+=v7Text(left-12,y+6,tick===0?"0%":tick+"%",17,500,"end",C.secondary);
+     body+=v7Text(left-(phone?6:12),y+6,tick===0?"0%":tick+"%",phone?16:17,500,"end",C.secondary);
    }
    rows.forEach((r,i)=>{
     const y=top+(Math.abs(r.percentChange)/chartMax)*(bottom-top),cx=x(i);
     body+=`<g><title>${escape(name[i]+" 2026 vs. "+name[i]+" 2025: "+r.percentChange.toFixed(1)+"%; "+r.persons2026.toLocaleString("en-US")+" vs. "+r.persons2025.toLocaleString("en-US")+" participants")}</title>${v7Rect(cx-w/2,top,w,y-top,i===rows.length-1?C.highlight:C.data)}</g>`;
-    body+=v7Text(cx,y+23,r.percentChange.toFixed(1)+"%",17,750,"middle",C.ink);
-    body+=v7Text(cx,bottom+34,name[i],19,600,"middle",C.secondary);
+    body+=v7Text(cx,y+(phone?19:23),r.percentChange.toFixed(1)+"%",phone?16:17,750,"middle",C.ink);
+    body+=v7Text(cx,bottom+(phone?30:34),name[i],phone?17:19,600,"middle",C.secondary);
    });
    const id="snap-yoy-"+instance;
    const desc="NJ SNAP participants were lower than the same month in 2025 in each month January through July 2026. Percent differences: "+rows.map((r,i)=>name[i]+": "+r.percentChange.toFixed(1)+" percent").join(", ")+". July 2026: 737,447 people; July 2025: 793,116; change −55,669 (−7.0%). Zero means no change from the same month in 2025. All values come from NJ DFD July 2026 Current Program Statistics Table 5.";
-   return `<svg class="snap-yoy-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">NJ SNAP participants: year-over-year percent change, January–July 2026</title><desc id="${id}-desc">${escape(desc)}</desc>${body}</svg>`;
+   const title="NJ SNAP participants: year-over-year percent change, January–July 2026";
+   if(phone)return phoneSVG(id,title,desc,332,body);
+   return `<svg class="snap-yoy-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${title}</title><desc id="${id}-desc">${escape(desc)}</desc>${body}</svg>`;
   }
 
   function snapPolicyMarkup(m){
@@ -2060,7 +2093,7 @@
    const rows=snapYoyRows(m);
    if(rows.length!==7)return "";
    const signed=n=>(n<0?"−":n>0?"+":"")+Math.abs(n).toLocaleString("en-US");
-   return `<div class="snap-table-scroll"><table class="snap-yoy-table"><caption>People receiving NJ SNAP issuances · matched 2025 and 2026 months</caption><thead><tr><th scope="col">Month</th><th scope="col">2025 participants</th><th scope="col">2026 participants</th><th scope="col">Change in people</th><th scope="col">Change (%)</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.month)}</th><td>${r.persons2025.toLocaleString("en-US")}</td><td>${r.persons2026.toLocaleString("en-US")}</td><td>${signed(r.difference)}</td><td>${r.percentChange.toFixed(1)}%</td></tr>`).join("")}</tbody></table></div>`;
+   return `<div class="snap-table-scroll"><table class="snap-yoy-table"><caption>People receiving NJ SNAP issuances · matched 2025 and 2026 months</caption><thead><tr><th scope="col">Month</th><th scope="col">2025<span class="hub-wide-word"> participants</span></th><th scope="col">2026<span class="hub-wide-word"> participants</span></th><th scope="col">Change in people</th><th scope="col">Change (%)</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.month)}</th><td>${r.persons2025.toLocaleString("en-US")}</td><td>${r.persons2026.toLocaleString("en-US")}</td><td>${signed(r.difference)}</td><td>${r.percentChange.toFixed(1)}%</td></tr>`).join("")}</tbody></table></div>`;
   }
 
   function snapYoyMarkup(m,instance="page",standalone=false){
@@ -2070,7 +2103,7 @@
    return `<section class="history-block v7-history snap-yoy" data-snap-instance="${escape(instance)}">
      <div class="snap-yoy-heading"><strong class="snap-yoy-change">−55,669 people</strong><span>July 2026 compared with July 2025 · −7.0%</span><p>737,447 people in July 2026; 793,116 in July 2025.</p></div>
      <div class="history-block__head"><p class="history-block__title">Year-over-year change in NJ SNAP participation</p><p class="history-block__unit">January–July 2026 compared with the same 2025 months · percent change in people</p></div>
-     <div class="snap-yoy-plot">${snapChartSVG(m,instance)}</div>
+     <div class="snap-yoy-plot">${snapChartSVG(m,instance)}${snapChartSVG(m,instance,true)}</div>
      <p class="v7-reading">Each bar shows the difference from the same calendar month a year earlier; zero indicates no change. All seven pairs come from one NJ DFD July 2026 Table 5.</p>
      <details class="snap-yoy-details" open><summary>View exact monthly participant counts</summary>${snapYoyTable(m)}</details>
      ${snapPolicyMarkup(m)}
@@ -2105,7 +2138,7 @@
   function snapYoyHTML(m,view="chart"){
    const source=safeUrl(m.sourceUrl),policy=safeUrl(m.snapPolicyContext.url);
    const content=view==="chart"?snapYoyMarkup(m,"embed",true):`<p>July 2026: ${m.value.toLocaleString("en-US")} participating people.</p>`;
-   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.snap-yoy-change{font-size:2.3rem;display:block}.snap-yoy-heading>span{font-weight:700}.snap-yoy-plot,.snap-table-scroll{max-width:100%;overflow-x:auto}.snap-yoy-svg{display:block;width:100%;height:auto}.snap-yoy-table{width:100%;border-collapse:collapse;min-width:610px}caption{text-align:left;font-weight:bold;padding:1rem 0}th,td{padding:.6rem;border-bottom:1px solid #c8d2d8;text-align:right}th:first-child{text-align:left}.snap-yoy-details{margin:1rem 0}.snap-policy-context{margin-top:1.5rem;border-top:1px solid #c8d2d8;padding-top:1rem}.snap-policy-context li{margin:0 0 .8rem}.snap-policy-context li span{display:block}a{color:#085d92}.history-block__unit,.v7-reading{color:#38566b}@media(max-width:680px){.snap-yoy-svg{width:760px;min-width:760px}}</style></head><body><main><h1>${escape(m.title)}</h1><p>${escape(m.period)}</p>${content}<footer><p>SNAP data source: <a href="${escape(source)}">NJ DFD July 2026 Current Program Statistics, Table 5</a>.</p><p>Policy background: <a href="${escape(policy)}">NJ DFD Federal Changes to SNAP</a>. Policy dates are not attributed as causes of a particular data point.</p><p>Source checked: ${escape(m.checked)}. Published on NJ PBS.</p></footer></main></body></html>`;
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.snap-yoy-change{font-size:2.3rem;display:block}.snap-yoy-heading>span{font-weight:700}.snap-table-scroll{max-width:100%;overflow-x:auto}.snap-yoy-svg{display:block;width:100%;height:auto}.snap-yoy-table{width:100%;border-collapse:collapse;min-width:610px}caption{text-align:left;font-weight:bold;padding:1rem 0}th,td{padding:.6rem;border-bottom:1px solid #c8d2d8;text-align:right}th:first-child{text-align:left}.snap-yoy-details{margin:1rem 0}.snap-policy-context{margin-top:1.5rem;border-top:1px solid #c8d2d8;padding-top:1rem}.snap-policy-context li{margin:0 0 .8rem}.snap-policy-context li span{display:block}a{color:#085d92}.history-block__unit,.v7-reading{color:#38566b}@media (max-width:600px){.hub-wide-word{display:none}}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p>${escape(m.period)}</p>${content}<footer><p>SNAP data source: <a href="${escape(source)}">NJ DFD July 2026 Current Program Statistics, Table 5</a>.</p><p>Policy background: <a href="${escape(policy)}">NJ DFD Federal Changes to SNAP</a>. Policy dates are not attributed as causes of a particular data point.</p><p>Source checked: ${escape(m.checked)}. Published on NJ PBS.</p></footer></main></body></html>`;
   }
 
 
@@ -2118,29 +2151,31 @@
    return rows;
   }
 
-  function gradChartSVG(m,view="trend",instance="page"){
+  function gradChartSVG(m,view="trend",instance="page",phone=false){
    const rows=gradRows(m);
    if(!rows.length)return "";
    const C=chartPalette(instance),W=990,H=400,ink=C.ink,muted=C.secondary,grid=C.grid,blue=C.data,accent=C.highlight;
    const txt=(x,y,str,size=17,weight=520,anchor="start",fill=ink)=>`<text x="${x}" y="${y}" font-family="PBS Sans,Arial,sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${fill}">${escape(str)}</text>`;
    let shapes="";
    if(view==="trend"){
-     const left=135,right=880,top=50,bottom=310,max=1.2,low=0;
+     const left=phone?76:135,right=phone?368:880,top=phone?20:50,bottom=phone?270:310,max=1.2,low=0;
      const x=i=>left+(right-left)*i/(rows.length-1),y=v=>bottom-(v-low)/(max-low)*(bottom-top);
      for(const n of [0,0.3,0.6,0.9,1.2]){
       const yy=y(n);
       shapes+=`<line x1="${left}" y1="${yy.toFixed(1)}" x2="${right}" y2="${yy.toFixed(1)}" stroke="${grid}" stroke-width="1"/>`;
-      shapes+=txt(left-15,yy+5,(n>0?"+":"")+n.toFixed(1)+" pp",18,550,"end",muted);
+      shapes+=txt(left-(phone?10:15),yy+5,(n>0?"+":"")+n.toFixed(1)+" pp",phone?16:18,550,"end",muted);
      }
      const coords=rows.map((r,i)=>[x(i),y(Number((r.rate-rows[0].rate).toFixed(1)))]);
      shapes+=`<path d="${coords.map(([xx,yy],i)=>(i?"L":"M")+xx.toFixed(2)+" "+yy.toFixed(2)).join(" ")}" stroke="${blue}" stroke-width="4.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
      rows.forEach((r,i)=>{
       const [xx,yy]=coords[i],delta=Number((r.rate-rows[0].rate).toFixed(1));
       shapes+=`<circle cx="${xx}" cy="${yy}" r="7" fill="${i===3?accent:blue}" stroke="white" stroke-width="2"><title>${r.year}: ${r.rate.toFixed(1)}% state four-year graduation rate; ${(delta>=0?"+":"")+delta.toFixed(1)} percentage points since 2022</title></circle>`;
-      shapes+=txt(xx,355,String(r.year),20,600,"middle",muted);
-      shapes+=txt(xx,yy-21,(delta>0?"+":"")+delta.toFixed(1)+" pp",18,740,"middle",ink);
+      shapes+=txt(xx,bottom+(phone?30:45),String(r.year),phone?18:20,600,"middle",muted);
+      // On a phone the line climbs through a centered label, so the label ends at its point.
+      const ends=phone&&i>0&&i<rows.length-1;
+      shapes+=txt(ends?xx+4:xx,yy-(phone?16:21),(delta>0?"+":"")+delta.toFixed(1)+" pp",phone?17:18,740,ends?"end":"middle",ink);
      });
-   }else{
+   }else if(!phone){
      const groups=m.cohortGroupRates2025,left=350,right=800,width=right-left,max=100;
      groups.forEach((r,i)=>{
       const y=64+i*105,barY=y-15,w=width*r.rate/max;
@@ -2155,7 +2190,13 @@
    const id=`graduation-${instance}-${view}`,description=view==="trend"?
     "2022 state four-year adjusted cohort graduation rate 90.9 percent, 2023 91.1 percent, 2024 91.3 percent, 2025 91.8 percent. The chart plots percentage-point change since the 2022 cohort, not a zero-based absolute rate. Graduates all earn state-endorsed diplomas.":
     "Class of 2025 state four-year adjusted cohort rates: statewide 91.8 percent, economically disadvantaged students 88.9 percent, students with disabilities 82.4 percent. Groups overlap and cannot be summed.";
-   return `<svg class="graduation-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${view==="trend"?"State four-year graduation rates, cohort trend since 2022":"Four-year state graduation rates for student groups, class of 2025"}</title><desc id="${id}-desc">${escape(description)}</desc>${shapes}</svg>`;
+   const title=view==="trend"?"State four-year graduation rates, cohort trend since 2022":"Four-year state graduation rates for student groups, class of 2025";
+   if(phone&&view==="trend")return phoneSVG(id,title,description,312,shapes);
+   if(phone){
+     const bars=phoneBars(m.cohortGroupRates2025.map(r=>({label:r.label,value:r.rate,text:r.rate.toFixed(1)+"%"})),[0,50,100].map(n=>[n,n+"%"]),100,C);
+     return phoneSVG(id,title,description,bars.H,bars.marks);
+   }
+   return `<svg class="graduation-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${title}</title><desc id="${id}-desc">${escape(description)}</desc>${shapes}</svg>`;
   }
 
   function gradDisplay(m,view="trend",instance="page"){
@@ -2165,7 +2206,7 @@
    const link=safeUrl(trend?m.cohortSources.trend:m.cohortSources.groups),desc=trend?
     "The zero reference is the class of 2022 rate (90.9%). This chart shows percentage-point change since that cohort, not a zero graduation rate.":
     "Rates are calculated within each student group. Groups can overlap and are not shares of the statewide graduating class.";
-   return `<div class="graduation-chart-panel"><h4>${trend?"How have state four-year graduation rates changed?":"Four-year graduation rates by student group"}</h4><p class="graduation-chart-subtitle">${trend?"Class of 2022 through 2025 · change in percentage points":"Class of 2025 · exact state four-year rate for each group"}</p><div class="graduation-chart-scroll">${gradChartSVG(m,view,instance)}</div><p>${escape(desc)}</p><div class="graduation-table-scroll"><table class="graduation-exact-table"><caption>${trend?"NJ state-version four-year graduation rate by cohort":"2025 state-version four-year graduation rate by student group"}</caption><thead><tr><th scope="col">${trend?"Graduating class":"Student group"}</th><th scope="col">State four-year rate</th>${trend?"<th scope=\"col\">Change since 2022</th>":""}</tr></thead><tbody>${series.map((r,i)=>`<tr><th scope="row">${escape(r.name)}</th><td>${r.rate.toFixed(1)}%</td>${trend?`<td>${i===0?"0.0":"+"+Number((r.rate-rows[0].rate).toFixed(1)).toFixed(1)} pp</td>`:""}</tr>`).join("")}</tbody></table></div>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">Official NJDOE source for this view<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</div>`;
+   return `<div class="graduation-chart-panel"><h4>${trend?"How have state four-year graduation rates changed?":"Four-year graduation rates by student group"}</h4><p class="graduation-chart-subtitle">${trend?"Class of 2022 through 2025 · change in percentage points":"Class of 2025 · exact state four-year rate for each group"}</p><div class="graduation-chart-scroll">${gradChartSVG(m,view,instance)}${gradChartSVG(m,view,instance,true)}</div><p>${escape(desc)}</p><div class="graduation-table-scroll"><table class="graduation-exact-table"><caption>${trend?"NJ state-version four-year graduation rate by cohort":"2025 state-version four-year graduation rate by student group"}</caption><thead><tr><th scope="col">${trend?"Graduating class":"Student group"}</th><th scope="col">State four-year rate</th>${trend?"<th scope=\"col\">Change since 2022</th>":""}</tr></thead><tbody>${series.map((r,i)=>`<tr><th scope="row">${escape(r.name)}</th><td>${r.rate.toFixed(1)}%</td>${trend?`<td>${i===0?"0.0":"+"+Number((r.rate-rows[0].rate).toFixed(1)).toFixed(1)} pp</td>`:""}</tr>`).join("")}</tbody></table></div>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">Official NJDOE source for this view<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</div>`;
   }
 
   function gradMarkup(m,instance="page",exporting=false){
@@ -2215,7 +2256,7 @@
 
   function gradHTML(m,view="chart"){
    const content=view==="chart"?gradMarkup(m,"embed",true):`<p>Class of 2025 state four-year adjusted cohort rate: 91.8%.</p>`;
-   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.graduation-chart-scroll,.graduation-table-scroll{max-width:100%;overflow-x:auto}.graduation-svg{width:100%;height:auto;display:block}table{border-collapse:collapse;min-width:550px;width:100%}caption{text-align:left;font-weight:700;padding:.8rem 0}th,td{padding:.6rem;border-bottom:1px solid #cbd4d9;text-align:right}th:first-child{text-align:left}a{color:#066295}h4{font-size:1.2rem}.graduation-chart-subtitle{color:#49647a}@media(max-width:700px){.graduation-svg{min-width:760px;width:760px}}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${content}<footer><p>${escape(m.methodNote)}</p><p>Source: ${sourceAnchor(m.cohortSources.trend,"NJDOE state four-year cohort rates, classes 2022–2025")}; student groups: ${sourceAnchor(m.cohortSources.groups,"NJDOE 2025 student-group table")}.</p><p>Source checked November 9, 2026 · Published on NJ PBS.</p></footer></main></body></html>`;
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.graduation-table-scroll{max-width:100%;overflow-x:auto}.graduation-svg{width:100%;height:auto;display:block}table{border-collapse:collapse;min-width:550px;width:100%}caption{text-align:left;font-weight:700;padding:.8rem 0}th,td{padding:.6rem;border-bottom:1px solid #cbd4d9;text-align:right}th:first-child{text-align:left}a{color:#066295}h4{font-size:1.2rem}.graduation-chart-subtitle{color:#49647a}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${content}<footer><p>${escape(m.methodNote)}</p><p>Source: ${sourceAnchor(m.cohortSources.trend,"NJDOE state four-year cohort rates, classes 2022–2025")}; student groups: ${sourceAnchor(m.cohortSources.groups,"NJDOE 2025 student-group table")}.</p><p>Source checked November 9, 2026 · Published on NJ PBS.</p></footer></main></body></html>`;
   }
 
 
@@ -2227,7 +2268,7 @@
    return view==="regional"?d.geographies:[d.geographies[0],d.geographies[1]];
   }
 
-  function grossRentSVG(m,view="national",instance="page"){
+  function grossRentSVG(m,view="national",instance="page",phone=false){
    const rows=grossRentRows(m,view);
    if(!rows.length)return "";
    const C=chartPalette(instance),W=990,H=view==="national"?320:460,left=195,right=814,width=right-left,max=2200;
@@ -2246,14 +2287,19 @@
    chart+=`<line x1="${left}" y1="${axisY}" x2="${right}" y2="${axisY}" stroke="${C.grid}" stroke-width="1"/>`;
    for(const n of [0,1000,2000])chart+=tx(left+width*n/max,axisY+28,"$"+n.toLocaleString("en-US"),17,500,n===0?"start":"middle",C.secondary);
    const description=rows.map(r=>r.label+" $"+r.value+" per month, 90 percent margin of error plus or minus $"+r.moe).join("; ")+". Survey 2025 ACS 1-year Table B25064; zero-based bars.";
-   return `<svg class="gross-rent-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">2025 median gross monthly rent: ${view==="national"?"New Jersey versus United States":"New Jersey, New York, Pennsylvania and United States"}</title><desc id="${id}-desc">${escape(description)}</desc>${chart}</svg>`;
+   const title="2025 median gross monthly rent: "+(view==="national"?"New Jersey versus United States":"New Jersey, New York, Pennsylvania and United States");
+   if(phone){
+     const bars=phoneBars(rows.map(r=>({label:r.label,value:r.value,margin:r.moe,text:"$"+r.value.toLocaleString("en-US")+" ±$"+r.moe})),[0,1000,2000].map(n=>[n,"$"+n.toLocaleString("en-US")]),max,C);
+     return phoneSVG(id,title,description,bars.H,bars.marks);
+   }
+   return `<svg class="gross-rent-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${title}</title><desc id="${id}-desc">${escape(description)}</desc>${chart}</svg>`;
   }
 
   function grossRentDisplay(m,view="national",instance="page"){
    const rows=grossRentRows(m,view);
    if(!rows.length)return "<p>Gross-rent survey estimates require source checking.</p>";
    const explanation=view==="national"?"The difference between the NJ and U.S. medians is $328 (+21.1%) in 2025. This is not an individual renter's bill or an asking-rent comparison.":"Neighboring-state figures are from the same 2025 ACS one-year table, with their own survey margins of error.";
-   return `<div class="gross-rent-panel"><h4>${view==="national"?"Median gross rent: NJ vs. U.S.":"Median gross rent: regional context"}</h4><p>Renter-occupied units paying cash rent · 2025 ACS 1-year</p><div class="gross-rent-chart-scroll">${grossRentSVG(m,view,instance)}</div><p class="gross-rent-context">${escape(explanation)}</p><div class="gross-rent-table-scroll"><table class="gross-rent-table"><caption>2025 gross rent estimate and 90% sampling margin</caption><thead><tr><th scope="col">Geography</th><th scope="col">Median per month</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.label)}</th><td>$${r.value.toLocaleString("en-US")}</td><td>±$${r.moe}</td></tr>`).join("")}</tbody></table></div></div>`;
+   return `<div class="gross-rent-panel"><h4>${view==="national"?"Median gross rent: NJ vs. U.S.":"Median gross rent: regional context"}</h4><p>Renter-occupied units paying cash rent · 2025 ACS 1-year</p><div class="gross-rent-chart-scroll">${grossRentSVG(m,view,instance)}${grossRentSVG(m,view,instance,true)}</div><p class="gross-rent-context">${escape(explanation)}</p><div class="gross-rent-table-scroll"><table class="gross-rent-table"><caption>2025 gross rent estimate and 90% sampling margin</caption><thead><tr><th scope="col">Geography</th><th scope="col">Median per month</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.label)}</th><td>$${r.value.toLocaleString("en-US")}</td><td>±$${r.moe}</td></tr>`).join("")}</tbody></table></div></div>`;
   }
 
   function grossRentMarkup(m,instance="page",exporting=false){
@@ -2303,7 +2349,7 @@
 
   function grossRentHTML(m,view="chart"){
    const content=view==="chart"?grossRentMarkup(m,"embed",true):`<p>${escape(m.description)}</p>`;
-   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>body{background:white;color:#173447;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;margin:0;padding:clamp(1rem,4vw,2rem)}.gross-rent-svg{display:block;width:100%;height:auto}.gross-rent-chart-scroll,.gross-rent-table-scroll{max-width:100%;overflow-x:auto}table{width:100%;min-width:450px;border-collapse:collapse}th,td{padding:.65rem;border-bottom:1px solid #cbd6db}td{text-align:right}h4{font-size:1.2rem}caption{text-align:left;font-weight:700}.gross-rent-context{color:#445e70}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}a{color:#0b6499}@media(max-width:730px){.gross-rent-svg{min-width:760px;width:760px}}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${content}<p>${escape(m.methodNote)}</p><footer><p>Source: ${sourceAnchor(m.sourceUrl,"U.S. Census Bureau, 2025 ACS Table B25064")} · Checked November 9, 2026 · Published on NJ PBS.</p></footer></main></body></html>`;
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>body{background:white;color:#173447;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;margin:0;padding:clamp(1rem,4vw,2rem)}.gross-rent-svg{display:block;width:100%;height:auto}.gross-rent-table-scroll{max-width:100%;overflow-x:auto}table{width:100%;min-width:450px;border-collapse:collapse}th,td{padding:.65rem;border-bottom:1px solid #cbd6db}td{text-align:right}h4{font-size:1.2rem}caption{text-align:left;font-weight:700}.gross-rent-context{color:#445e70}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}a{color:#0b6499}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${content}<p>${escape(m.methodNote)}</p><footer><p>Source: ${sourceAnchor(m.sourceUrl,"U.S. Census Bureau, 2025 ACS Table B25064")} · Checked November 9, 2026 · Published on NJ PBS.</p></footer></main></body></html>`;
   }
 
 
@@ -2330,14 +2376,16 @@
    return [{label:"NY–Newark metro",rate:d.metroAnnualRate,sourceUrl:d.sourceMetro},{label:"United States",rate:d.usAnnualRate,sourceUrl:d.sourceUS}];
   }
 
-  function metroSVG(m,view="national",instance="page"){
+  function metroSVG(m,view="national",instance="page",phone=false){
    const data=metroRows(m,view);if(!data.length)return "";
-   const C=chartPalette(instance),W=980,H=354,left=133,right=866,top=40,bottom=279;
+   const C=chartPalette(instance),W=980,H=354,left=phone?46:133,right=phone?378:866,top=phone?24:40,bottom=phone?264:279;
    const highest=Math.max(...data.map(r=>r.rate??0)),step=highest>12?4:2,max=Math.max(6,Math.ceil(highest/step)*step);
    const ticks=Array.from({length:max/step+1},(_,i)=>i*step),span=metroSpan(m);
    const tx=(x,y,str,size=18,weight=520,anchor="start",color=C.ink)=>`<text x="${x}" y="${y}" font-size="${size}" font-family="PBS Sans,Arial,sans-serif" font-weight="${weight}" text-anchor="${anchor}" fill="${color}">${escape(str)}</text>`;
-   let draw="";
-   if(view==="national"){
+   let draw="",bars;
+   if(phone&&view==="national"){
+     bars=phoneBars(data.map(r=>({label:r.label,value:r.rate,text:r.rate.toFixed(1)+"%"})),ticks.map(n=>[n,n+"%"]),max,C);
+   }else if(view==="national"){
      const barStart=230,barEnd=800,w=barEnd-barStart;
      for(const n of ticks)draw+=tx(barStart+w*n/max,318,n+"%",18,520,n===0?"start":n===max?"end":"middle",C.secondary);
      data.forEach((r,i)=>{
@@ -2349,7 +2397,7 @@
    }else{
      const x=i=>left+(right-left)*i/(data.length-1),y=v=>bottom-v/max*(bottom-top);
      for(const n of ticks){
-       draw+=v7Line(left,y(n),right,y(n),C.grid,1)+tx(left-15,y(n)+6,n+"%",18,500,"end",C.secondary);
+       draw+=v7Line(left,y(n),right,y(n),C.grid,1)+tx(left-(phone?9:15),y(n)+6,n+"%",phone?17:18,500,"end",C.secondary);
      }
      const coords=data.map((r,i)=>[x(i),y(r.rate??0)]),shown=data.flatMap((r,i)=>r.rate===null?[]:[i]);
      // A month without a rate breaks the line.
@@ -2357,7 +2405,8 @@
      data.forEach((r,i)=>{
        const [xx,yy]=coords[i],name=metroMonth(r.month,'short',false);
        if(r.rate!==null)draw+=`<circle cx="${xx}" cy="${yy}" r="5" fill="${C.highlight}" stroke="${C.bg}" stroke-width="2"><title>${name} ${r.month.slice(0,4)}: ${r.rate.toFixed(1)}% year-over-year CPI-U in the NY–Newark metro</title></circle>`;
-       draw+=tx(xx,bottom+40,name,17,530,"middle",C.secondary);
+       // A phone has room for about five month names. The last month always has one.
+       if(!phone||(data.length-1-i)%Math.ceil((data.length-1)/4)===0)draw+=tx(xx,bottom+(phone?30:40),name,17,530,"middle",C.secondary);
        // The first rate stands beside the axis. It moves right when an axis label is at its height.
        const beside=i===0&&ticks.some(n=>Math.abs(yy-24-y(n))<18);
        if(i===shown[0]||i===data.length-1)draw+=tx(xx,yy-18,r.rate.toFixed(1)+"%",19,770,beside?"start":"middle",C.ink);
@@ -2366,14 +2415,16 @@
    const id=`metro-${instance}-${view}`;
    const desc=view==="national"?`The multi-state NY–Newark metro area CPI-U all-items rose ${data[0].rate.toFixed(1)} percent in the 12 months ending ${span.now}, versus ${data[1].rate.toFixed(1)} percent for the United States, both BLS CPI-U not seasonally adjusted.`:
     `Monthly twelve-month New York–Newark metro inflation rates ${span.inWords}: `+data.map(r=>r.month+" "+(r.rate===null?"not reported":r.rate.toFixed(1)+" percent")).join("; ")+". This is not New Jersey statewide inflation.";
-   return `<svg class="metro-cpi-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${view==="national"?span.now+" metro versus U.S. annual inflation":span.range+" NY–Newark metro annual inflation trend"}</title><desc id="${id}-desc">${escape(desc)}</desc>${draw}</svg>`;
+   const title=view==="national"?span.now+" metro versus U.S. annual inflation":span.range+" NY–Newark metro annual inflation trend";
+   if(phone)return phoneSVG(id,title,desc,bars?.H??304,bars?.marks??draw);
+   return `<svg class="metro-cpi-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${title}</title><desc id="${id}-desc">${escape(desc)}</desc>${draw}</svg>`;
   }
 
   function metroDisplay(m,view="national",instance="page"){
    const rows=metroRows(m,view);if(!rows.length)return "<p>Metro CPI comparison data require source review.</p>";
    const historic=view==="history",span=metroSpan(m),gap=metroGap(m),missing=rows.filter(r=>r.rate===null).map(r=>metroMonth(r.month));
    const t=`<div class="metro-cpi-data"><table><caption>${historic?"Metro area annual CPI-U changes by month":span.now+" annual CPI-U rates by geography"}</caption><thead><tr><th scope="col">${historic?"Reporting month":"Geography"}</th><th scope="col">12-month change</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${historic?escape(monthText(r.month)):escape(r.label)}</th><td>${metroRate(r.rate)}</td></tr>`).join("")}</tbody></table></div>`;
-   return `<div class="metro-cpi-panel"><h4>${historic?"How metro inflation changed "+span.heading:"Is NY–Newark metro inflation higher than U.S. inflation?"}</h4><p>CPI-U all items · 12-month change, not seasonally adjusted · ${historic?span.range:span.now}</p><div class="metro-cpi-plot">${metroSVG(m,view,instance)}</div>${t}<p>${historic?"Each point measures prices versus the same month a year earlier, not versus the preceding month."+(missing.length?` No rate is available for ${missing.join(", ")}; a gap in the line is not a zero.`:""):`The metro rate is ${gap===0?"the same as":`${Math.abs(gap).toFixed(1)} percentage ${Math.abs(gap)>1?"points":"point"} ${gap>0?"above":"below"}`} the national rate.`+" Both are comparable BLS CPI-U figures, but the metro area extends across NJ, NY and PA."}</p></div>`;
+   return `<div class="metro-cpi-panel"><h4>${historic?"How metro inflation changed "+span.heading:"Is NY–Newark metro inflation higher than U.S. inflation?"}</h4><p>CPI-U all items · 12-month change, not seasonally adjusted · ${historic?span.range:span.now}</p><div class="metro-cpi-plot">${metroSVG(m,view,instance)}${metroSVG(m,view,instance,true)}</div>${t}<p>${historic?"Each point measures prices versus the same month a year earlier, not versus the preceding month."+(missing.length?` No rate is available for ${missing.join(", ")}; a gap in the line is not a zero.`:""):`The metro rate is ${gap===0?"the same as":`${Math.abs(gap).toFixed(1)} percentage ${Math.abs(gap)>1?"points":"point"} ${gap>0?"above":"below"}`} the national rate.`+" Both are comparable BLS CPI-U figures, but the metro area extends across NJ, NY and PA."}</p></div>`;
   }
 
   function metroMarkup(m,instance="page",exporting=false){
@@ -2422,7 +2473,7 @@
   function metroHTML(m,view="chart"){
    const inner=view==="chart"?metroMarkup(m,"embed",true):`<p>${escape(m.description)}</p>`;
    const source=safeUrl(m.sourceUrl),national=safeUrl(m.metroCPI.sourceUS);
-   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#16374b;background:#fff;margin:0;padding:clamp(1rem,4vw,2rem)}.metro-cpi-svg{width:100%;height:auto;display:block}.metro-cpi-plot{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%}th,td{padding:.6rem;border-bottom:1px solid #cbd7df;text-align:left}td{text-align:right}h4{font-size:1.2rem}a{color:#075c96}@media(max-width:750px){.metro-cpi-svg{min-width:760px;width:760px}}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${inner}<footer><p>Source: <a href="${escape(source)}">BLS regional CPI-U</a> and <a href="${escape(national)}">BLS U.S. CPI-U</a>.</p><p>Checked ${escape(m.checked)} · Published on NJ PBS${creditText(m)}.${m.datasetRelease?' Latest published figure.':''}</p></footer></main></body></html>`;
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#16374b;background:#fff;margin:0;padding:clamp(1rem,4vw,2rem)}.metro-cpi-svg{width:100%;height:auto;display:block}table{border-collapse:collapse;width:100%}th,td{padding:.6rem;border-bottom:1px solid #cbd7df;text-align:left}td{text-align:right}h4{font-size:1.2rem}a{color:#075c96}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${inner}<footer><p>Source: <a href="${escape(source)}">BLS regional CPI-U</a> and <a href="${escape(national)}">BLS U.S. CPI-U</a>.</p><p>Checked ${escape(m.checked)} · Published on NJ PBS${creditText(m)}.${m.datasetRelease?' Latest published figure.':''}</p></footer></main></body></html>`;
   }
 
   // Chronic absenteeism by grade: 2024–25 NJDOE state rates only, K first, beside the K–12 rate.
@@ -2661,7 +2712,7 @@
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS data figure</title><style>${srOnlyStyle}:root{color-scheme:dark;font:400 16px/1.55 "PBS Sans","Avenir Next",Avenir,"Segoe UI",sans-serif;background:${palette['--bg-0']};color:${palette['--text']}}*{box-sizing:border-box}body{margin:0;padding:clamp(1rem,4vw,1.9rem)}h1{font-size:clamp(1.3rem,3vw,1.8rem);margin:0 0 .4rem}.value{font-size:clamp(2.4rem,6vw,4rem);font-weight:800;margin:.45rem 0}.period,.method{color:${palette['--color-data-hub-muted']}}a{color:${palette['--color-data-hub-link']}}a:focus-visible{outline:3px solid ${palette['--color-data-hub-focus']};outline-offset:4px}h4{font-size:1.15rem;margin:1.15rem 0 .5rem}dl{margin:0}.v10-benchmark{display:grid;grid-template-columns:1fr auto;gap:.4rem 1rem;border-top:1px solid ${palette['--color-data-hub-table-rule']};padding:.85rem 0}.v10-benchmark dt{color:${palette['--color-data-hub-muted']}}.v10-benchmark dd{margin:0;font-weight:800;font-variant-numeric:tabular-nums}.v10-benchmark .v10-benchmark__detail{grid-column:1/-1;text-align:left;font-weight:400;color:${palette['--color-data-hub-muted']};font-size:.95rem}table{border-collapse:collapse;width:100%;min-width:640px}th,td{padding:.55rem;border-bottom:1px solid ${palette['--color-data-hub-table-rule']};text-align:left}caption{font-weight:700;text-align:left;padding:.65rem 0}
 .nj-industry-count{font-weight:760;text-align:right;white-space:nowrap}.nj-industry-count--up{color:${palette['--color-data-hub-positive-text']}}.nj-industry-count--down{color:${palette['--color-data-hub-negative-text']}}
 .nj-industry-table th[scope=row]{font-weight:580}.nj-industry-bar-cell{min-width:116px;width:25%}.nj-job-axis{display:grid;grid-template-columns:1fr 1fr;height:1.1rem}.nj-job-axis__half{display:flex}.nj-job-axis__half--negative{justify-content:flex-end;border-right:1px solid ${palette['--color-data-hub-axis-edge']}}.nj-job-axis__half--positive{justify-content:flex-start}.nj-job-axis__half--negative span{display:block;height:100%;background:${palette['--color-data-hub-negative-bar']}}.nj-job-axis__half--positive span{display:block;height:100%;background:${palette['--color-data-hub-positive-bar']}}
-@media(max-width:620px){.nj-industry-table{min-width:0}.nj-industry-bar-heading,.nj-industry-bar-cell,.nj-industry-table tfoot td:last-child{display:none}.nj-industry-table th,.nj-industry-table td{white-space:normal}.nj-industry-count{text-align:right}}.v10-table-wrap,.county-explorer__table-wrapper{overflow-x:auto;max-width:100%}.county-explorer{margin-top:1.5rem}.absence-grade{margin:0 0 1.5rem}.absence-grade-svg{display:block;width:100%;max-width:500px;height:auto}.absence-grade-table{min-width:0}.absence-grade-table th,.absence-grade-table td{white-space:normal}.absence-grade-table td{text-align:right}.absence-grade-details{margin:1rem 0}footer{border-top:1px solid ${palette['--color-data-hub-table-rule']};margin-top:1.5rem;padding-top:1rem}.county-explorer__table{min-width:670px}.county-explorer__table td,.county-explorer__table th{white-space:nowrap}</style></head><body><main><h1>${escape(m.title)}</h1><p class="value">${escape(displayHeadline)}</p><p class="period">${escape(m.period)}</p>${summary}<footer><p><strong>Source:</strong> ${sourceHtml}</p><p class="method">${escape(m.methodNote||'')}</p><p>Published on NJ PBS${creditText(m)}${m.datasetRelease?'. Latest published figure.':'. This download preserves a dated snapshot and does not fetch live data.'}</p></footer></main></body></html>`;
+@media(max-width:620px){.nj-industry-table{min-width:0}.nj-industry-bar-heading,.nj-industry-bar-cell,.nj-industry-table tfoot td:last-child{display:none}.nj-industry-table th,.nj-industry-table td{white-space:normal}.nj-industry-count{text-align:right}}.v10-table-wrap,.county-explorer__table-wrapper{overflow-x:auto;max-width:100%}.county-explorer{margin-top:1.5rem}.absence-grade{margin:0 0 1.5rem}.absence-grade-svg{display:block;width:100%;max-width:500px;height:auto}.absence-grade-table{min-width:0}.absence-grade-table th,.absence-grade-table td{white-space:normal}.absence-grade-table td{text-align:right}.absence-grade-details{margin:1rem 0}footer{border-top:1px solid ${palette['--color-data-hub-table-rule']};margin-top:1.5rem;padding-top:1rem}.county-explorer__table{min-width:670px}.county-explorer__table td,.county-explorer__table th{white-space:nowrap}@media (max-width:620px){.county-explorer__table{min-width:0;font-size:.875rem}.county-explorer__table th,.county-explorer__table td{white-space:normal;padding-inline:.26rem}.county-explorer__table :is(th,td):nth-child(n+4){display:none}}</style></head><body><main><h1>${escape(m.title)}</h1><p class="value">${escape(displayHeadline)}</p><p class="period">${escape(m.period)}</p>${summary}<footer><p><strong>Source:</strong> ${sourceHtml}</p><p class="method">${escape(m.methodNote||'')}</p><p>Published on NJ PBS${creditText(m)}${m.datasetRelease?'. Latest published figure.':'. This download preserves a dated snapshot and does not fetch live data.'}</p></footer></main></body></html>`;
   };
   // Caption for a standalone scalar, never a fake geographic or historical chart.
   const v10OldAlt=v7AltText;

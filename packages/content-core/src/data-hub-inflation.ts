@@ -244,7 +244,7 @@ function builtPalette(shell: string): Palette {
     [track, highlight, , data] = fills("rect");
   return { secondary: text[0], ink: text.at(-1)!, track, highlight, data };
 }
-/** Same drawing as metroSVG in the reader; a test holds the two equal. */
+/** The wide and the phone drawing of metroSVG in the reader, side by side; a test holds them equal. */
 function chart(rows: { label: string; rate: number }[], month: string, color: Palette): string {
   const start = 230,
     end = 800,
@@ -275,8 +275,35 @@ function chart(rows: { label: string; rate: number }[], month: string, color: Pa
       bar(y, (width * row.rate) / maximum, index === 0 ? color.highlight : color.data) +
       text(953, y + 24, percent(row.rate), 25, 750, "end", color.ink);
   }
-  const id = "metro-embed-national";
-  return `<svg class="metro-cpi-svg" xmlns="http://www.w3.org/2000/svg" width="980" height="354" viewBox="0 0 980 354" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${month} metro versus U.S. annual inflation</title><desc id="${id}-desc">The multi-state NY–Newark metro area CPI-U all-items rose ${rows[0].rate.toFixed(1)} percent in the 12 months ending ${month}, versus ${rows[1].rate.toFixed(1)} percent for the United States, both BLS CPI-U not seasonally adjusted.</desc>${marks}</svg>`;
+  const label = (x: number, y: number, value: string, fontSize: number, weight: number, anchor: string, fill: string) =>
+    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${fill}" text-anchor="${anchor}" font-size="${fontSize}" font-weight="${weight}" font-family="PBS Sans,Avenir Next,Segoe UI,Arial,sans-serif">${value}</text>`;
+  const phoneBar = (y: number, length: number, fill: string) =>
+    `<rect x="0.0" y="${y.toFixed(1)}" width="${length.toFixed(1)}" height="30.0" fill="${fill}" />`;
+  let phone = "";
+  for (let tick = 0; tick <= maximum; tick += step)
+    phone += label(
+      (400 * tick) / maximum,
+      183,
+      `${tick}%`,
+      17,
+      500,
+      tick === 0 ? "start" : tick === maximum ? "end" : "middle",
+      color.secondary,
+    );
+  for (const [index, row] of rows.entries()) {
+    const y = 22 + index * 78;
+    phone +=
+      phoneBar(y + 10, 400, color.track) +
+      phoneBar(y + 10, (400 * row.rate) / maximum, index === 0 ? color.highlight : color.data) +
+      label(0, y, row.label, 18, 650, "start", color.ink) +
+      label(400, y, percent(row.rate), 18, 750, "end", color.ink);
+  }
+  const id = "metro-embed-national",
+    title = `${month} metro versus U.S. annual inflation`,
+    description = `The multi-state NY–Newark metro area CPI-U all-items rose ${rows[0].rate.toFixed(1)} percent in the 12 months ending ${month}, versus ${rows[1].rate.toFixed(1)} percent for the United States, both BLS CPI-U not seasonally adjusted.`;
+  const svg = (className: string, name: string, width: number, height: number, content: string) =>
+    `<svg class="${className}" xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${name}-title ${name}-desc"><title id="${name}-title">${title}</title><desc id="${name}-desc">${description}</desc>${content}</svg>`;
+  return svg("metro-cpi-svg", id, 980, 354, marks) + svg("hub-phone-svg", `${id}-phone`, 400, 192, phone);
 }
 /** Put one Hub record into the built embed document for the same view. */
 export function hubInflationEmbed(shell: string, metric: HubInflationMetric, view: "chart" | "number"): string {
