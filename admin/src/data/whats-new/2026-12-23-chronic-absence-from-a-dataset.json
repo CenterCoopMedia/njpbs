@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Update the Data Hub chronic absence rate from a dataset",
+  "body": "The Data Hub can show each new rate of students who are chronically absent from an approved dataset release. The release updates the statewide rate, the chart of the 13 grades and the change from the year before. Add the dataset to the Data Hub page as a data figure and select Latest approved release.",
+  "prs": []
+}

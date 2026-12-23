@@ -1,4 +1,5 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
+import { applyHubAbsence, hubAbsenceProblem, isHubAbsence } from "./data-hub-absence.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
 import { applyHubFamilyCare, hubFamilyCareProblem, isHubFamilyCare } from "./data-hub-familycare.ts";
 import { applyHubGraduation, hubGraduationProblem, isHubGraduation } from "./data-hub-graduation.ts";
@@ -95,6 +96,13 @@ const HUB_RELEASES = {
     problem: hubRentProblem,
     apply: applyHubRent,
   },
+  schoolabsence: {
+    name: "chronic absence rate",
+    short: "chronic absence",
+    is: isHubAbsence,
+    problem: hubAbsenceProblem,
+    apply: applyHubAbsence,
+  },
   snap: {
     name: "SNAP figure",
     short: "SNAP",
@@ -126,12 +134,13 @@ const HUB_RELEASES = {
 } as const;
 export type HubReleaseFigure = keyof typeof HUB_RELEASES;
 /** The jobs figure draws industries, the FamilyCare figure eligibility categories, the graduation figure student
- * groups, the uninsured rate age groups, and the climate figures normals. */
+ * groups, the absence rate grades, the uninsured rate age groups, and the climate figures normals. */
 const SHOW_CATEGORIES: HubReleaseFigure[] = [
   "familycare",
   "graduation",
   "industryjobs",
   "precipitation",
+  "schoolabsence",
   "temperature",
   "uninsured",
 ];

@@ -21,14 +21,20 @@ interface HubTextMetric {
 }
 
 /** Put one figure without a chart into the built embed document for the same view.
- * `extra` follows the comparisons. Tests hold this equal to the reader's document. */
-export function hubTextEmbed(shell: string, metric: HubTextMetric, view: "chart" | "number", extra = ""): string {
+ * `lead` stands before the comparisons and `extra` after them. Tests hold this equal to the reader's document. */
+export function hubTextEmbed(
+  shell: string,
+  metric: HubTextMetric,
+  view: "chart" | "number",
+  extra = "",
+  lead = "",
+): string {
   const out = (url: string, label: string) =>
     `<a href="${hubEscape(url)}" target="_blank" rel="noopener noreferrer">${hubEscape(label)}<span class="sr-only"> (opens in new tab)</span></a>`;
   const summary =
     view === "number"
       ? ""
-      : `<section class="v10-benchmarks" aria-label="${hubEscape(metric.title)} comparisons"><h4>Useful comparisons</h4><dl>${metric.comparisonsPublic
+      : `<section class="v10-benchmarks" aria-label="${hubEscape(metric.title)} comparisons">${lead}<h4>Useful comparisons</h4><dl>${metric.comparisonsPublic
           .map(
             (row) =>
               `<div class="v10-benchmark"><dt>${row.sourceUrl ? out(row.sourceUrl, row.label) : hubEscape(row.label)}</dt><dd>${row.value}</dd><dd class="v10-benchmark__detail">${row.detail} · ${row.period}</dd></div>`,

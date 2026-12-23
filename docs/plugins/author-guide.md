@@ -279,9 +279,9 @@ A release with categories has this field beside `points`:
 - `breakdowns` has 1 to 4 lists of categories. Use one list for each way to split the measure.
 - `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
-- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure and the grade rates of the chronic absence figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub chronic absence, FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -490,6 +490,20 @@ Extra rules for the Data Hub uninsured rate. Boardwalk applies them when `source
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows New Jersey beside the United States, and the two age groups in a second view. It calculates the difference between New Jersey and the United States. When the two margins are large enough to explain that difference, it says so.
+
+Extra rules for the Data Hub chronic absence rate. Boardwalk applies them when `source.seriesId` is `NJDOE-CHRONIC-ABSENCE-K12-STATE`, `unit` is `percent` and the geography is the state of New Jersey. The state gives this series no identifier, so the Data Hub defines this one:
+
+- Every rate is the share of public school students in New Jersey who were absent for at least 10% of their counted days. The source is the state detail file of the School Performance Reports, or another page of the state education department that has all the rates.
+- `source.url` starts with `https://www.nj.gov/education/`.
+- `period` is one school year, from July 1 to June 30. The first one is 2024–25, because the state changed which students count in that year. The text of the figure says that a student needs at least 90 days in the count. If the state changes this rule again, the figure needs a site change before the next release.
+- `value` is the statewide rate for kindergarten through grade 12.
+- `points` has the statewide rate of the school year and of the year before, each dated June 30 of its school year. It can start earlier, with no year missing, but not before 2024–25. A release for 2024–25 has one point.
+- `breakdowns` has one list, with the statewide rate of each grade in the school year of `period`. Its 13 `rows` have the labels `Kindergarten` and `Grade 1` to `Grade 12`, in any order. The statewide rate is between the lowest and the highest of them.
+- Each rate is a percent from 1 to 60 with one decimal at most, such as `14.4`.
+- `comparators` is an empty list.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows the 13 grades beside the statewide rate. It calculates the change from the year before and finds the grades with the highest and the lowest rate.
 
 ### Schema file
 
