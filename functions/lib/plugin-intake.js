@@ -270,6 +270,27 @@ const boundedProblems = (problems) =>
 const unstorable = (error) =>
   error?.code === 3 || /not a valid Firestore (?:document|value)/i.test(error?.message ?? "");
 
+const runAttempt = (claims) => claims.run_attempt ?? null;
+
+/**
+ * The workflow sends a build again when it gets no answer. The first record then stays, with its review.
+ * A run that staff start again has a new attempt number, so it still gets a new review.
+ */
+const isRepeatedBuild = (earlier, { plugin, build, claims }) =>
+  runAttempt(claims) !== null &&
+  earlier?.build?.runId === claims.run_id &&
+  earlier.build.runAttempt === runAttempt(claims) &&
+  earlier.build.digest === build.digest &&
+  earlier.build.baseVersionId === plugin.activeVersionId &&
+  earlier.repositoryId === plugin.repositoryId;
+
+const buildResult = (versionId, { build }) => ({
+  versionId,
+  passed: build.passed,
+  problems: build.problems,
+  accessIncrease: build.accessIncrease,
+});
+
 async function writeBuild({
   firestore,
   ref,
@@ -288,6 +309,8 @@ async function writeBuild({
     const [current, earlier] = (await Promise.all([transaction.get(ref), transaction.get(versionRef)])).map((row) =>
       row.data(),
     );
+    if (current && isRepeatedBuild(earlier, { plugin: current, build, claims }))
+      return buildResult(versionRef.id, earlier);
     // The access difference was measured against this active version, and the rollback version stays as reviewed.
     if (current?.activeVersionId !== plugin.activeVersionId || current.previousVersionId === versionRef.id) {
       fail("The active version changed during intake. Run intake again.", 409);
@@ -331,6 +354,7 @@ async function writeBuild({
         accessIncrease: checked.accessIncrease,
         baseVersionId: plugin.activeVersionId,
         runId: claims.run_id,
+        runAttempt: runAttempt(claims),
         workflowSha: String(claims.sha ?? ""),
         receivedAt: now,
       },
@@ -362,12 +386,7 @@ async function writeBuild({
         },
       }),
     );
-    return {
-      versionId: versionRef.id,
-      passed,
-      problems: record.build.problems,
-      accessIncrease: checked.accessIncrease,
-    };
+    return buildResult(versionRef.id, record);
   });
 }
 
