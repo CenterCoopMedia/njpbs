@@ -34,12 +34,12 @@ Measured on Dec. 23, 2026, with test datasets. The time starts when Boardwalk sh
 | Step | Where | Page, chart embed and number embed | API and CSV |
 | --- | --- | --- | --- |
 | Release 2 replaces release 1 | Development | 5 seconds | 48 seconds |
-| Back to the numbers of release 1 | Development | 2 to 5 seconds in two runs, more than 90 seconds in one run | 5 to 56 seconds |
+| Back to the numbers of release 1 | Development, two runs | 2 and 3 seconds | 56 and 3 seconds |
 | Release 2 replaces release 1 | Production, no page | Not measured | 41 seconds |
 | Back to the numbers of release 1 | Production, no page | Not measured | 37 seconds |
 
 The API and CSV addresses with `latest` can serve a stored copy for up to 60 seconds. Boardwalk verified the public
-update of one page about 2 minutes after an approval, and the next approval waits for that.
+update of one page 2 to 3 minutes after an approval, and the next approval waits for that.
 
 An address with `?revision=<n>` keeps the numbers of that revision after the correction.
 
