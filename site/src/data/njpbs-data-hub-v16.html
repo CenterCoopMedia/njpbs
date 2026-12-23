@@ -2264,57 +2264,84 @@
 
 
   let graduationView='trend';
+  // The built record names the class in the field.
+  const gradGroups=m=>m.cohortGroupRates||m.cohortGroupRates2025;
   function gradRows(m){
-   if(m?.id!=="graduation"||m.editorialOverride||m.status!=="verified"||!Array.isArray(m.cohortRates)||!Array.isArray(m.cohortGroupRates2025))return [];
-   const rows=m.cohortRates;
-   if(rows.length!==4||rows.some((r,i)=>r.year!==2022+i||!Number.isFinite(r.rate)||r.rate<0||r.rate>100)||rows.at(-1).rate!==m.value)return [];
-   if(m.cohortGroupRates2025.length!==3||m.cohortGroupRates2025.some(r=>!Number.isFinite(r.rate)||r.rate<0||r.rate>100)||m.cohortGroupRates2025[0].rate!==m.value)return [];
+   if(m?.id!=="graduation"||m.editorialOverride||m.status!=="verified"||!Array.isArray(m.cohortRates)||!Array.isArray(gradGroups(m)))return [];
+   const rows=m.cohortRates,groups=gradGroups(m);
+   if(rows.length<3||rows.length>6||rows.some((r,i)=>r.year!==rows[0].year+i||!Number.isFinite(r.rate)||r.rate<0||r.rate>100)||rows.at(-1).rate!==m.value)return [];
+   if(groups.length!==3||groups.some(r=>!Number.isFinite(r.rate)||r.rate<0||r.rate>100)||groups[0].rate!==m.value)return [];
    return rows;
+  }
+  const gradSigned=v=>(v>0?"+":v<0?"−":"")+Math.abs(v).toFixed(1);
+  const gradSince=(row,base)=>Number((row.rate-base.rate).toFixed(1));
+  // The words for the classes from the first one shown to the newest.
+  function gradSpan(m){
+   const rows=gradRows(m),first=rows[0],last=rows.at(-1),before=rows.at(-2);
+   const moved=v=>v===0?"no change":`${gradSigned(v)} percentage point${Math.abs(v)>1?"s":""}`;
+   return {first:first.year,last:last.year,before:before.year,base:first.rate.toFixed(1),rate:last.rate.toFixed(1),
+    sinceBefore:moved(gradSince(last,before)),sinceFirst:moved(gradSince(last,first))};
+  }
+  // The fewest steps that hold every change since the first class, with room for a label above, and below after a fall.
+  function gradScale(rows){
+   const tenths=rows.map(r=>Math.round(gradSince(r,rows[0])*10)),high=Math.max(...tenths),low=Math.min(...tenths),fell=tenths.some((v,i)=>i>0&&v<tenths[i-1]);
+   const up=n=>Math.ceil(high/n+.2),down=n=>fell?Math.ceil(-low/n+.6):0,step=[3,5,10,20,30,50,100].find(n=>up(n)+down(n)<=5);
+   return {max:up(step)*step/10,low:-down(step)*step/10,ticks:Array.from({length:up(step)+down(step)+1},(_,i)=>(i-down(step))*step/10)};
+  }
+  // A label is centered above its point unless the line would cross it. Then it ends or starts at the point, or stands below.
+  function gradLabelPlace(coords,i,text,phone){
+   const [x,y]=coords[i],half=text.length*(phone?4.1:4.4),room=phone?11.5:17;
+   const rise=other=>other?(y-other[1])/Math.abs(other[0]-x)*half:0,left=rise(coords[i-1]),right=rise(coords[i+1]);
+   if(left<=room&&right<=room)return [x,-1,"middle"];
+   if(right>room&&2*left<=room)return [x+4,-1,"end"];
+   if(i<coords.length-1&&2*right<=room)return [x-4,-1,"start"];
+   return [x,1,"middle"];
   }
 
   function gradChartSVG(m,view="trend",instance="page",phone=false){
    const rows=gradRows(m);
    if(!rows.length)return "";
-   const C=chartPalette(instance),W=990,H=400,ink=C.ink,muted=C.secondary,grid=C.grid,blue=C.data,accent=C.highlight;
+   const {first,last}=gradSpan(m),C=chartPalette(instance),W=990,H=400,ink=C.ink,muted=C.secondary,grid=C.grid,blue=C.data,accent=C.highlight;
    const txt=(x,y,str,size=17,weight=520,anchor="start",fill=ink)=>`<text x="${x}" y="${y}" font-family="PBS Sans,Arial,sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${fill}">${escape(str)}</text>`;
    let shapes="";
    if(view==="trend"){
-     const left=phone?76:135,right=phone?368:880,top=phone?20:50,bottom=phone?270:310,max=1.2,low=0;
+     const left=phone?76:135,right=phone?368:880,top=phone?20:50,bottom=phone?270:310,{max,low,ticks}=gradScale(rows);
      const x=i=>left+(right-left)*i/(rows.length-1),y=v=>bottom-(v-low)/(max-low)*(bottom-top);
-     for(const n of [0,0.3,0.6,0.9,1.2]){
+     for(const n of ticks){
       const yy=y(n);
       shapes+=`<line x1="${left}" y1="${yy.toFixed(1)}" x2="${right}" y2="${yy.toFixed(1)}" stroke="${grid}" stroke-width="1"/>`;
-      shapes+=txt(left-(phone?10:15),yy+5,(n>0?"+":"")+n.toFixed(1)+" pp",phone?16:18,550,"end",muted);
+      shapes+=txt(left-(phone?10:15),yy+5,gradSigned(n)+" pp",phone?16:18,550,"end",muted);
      }
-     const coords=rows.map((r,i)=>[x(i),y(Number((r.rate-rows[0].rate).toFixed(1)))]);
+     const coords=rows.map((r,i)=>[x(i),y(gradSince(r,rows[0]))]);
      shapes+=`<path d="${coords.map(([xx,yy],i)=>(i?"L":"M")+xx.toFixed(2)+" "+yy.toFixed(2)).join(" ")}" stroke="${blue}" stroke-width="4.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
      rows.forEach((r,i)=>{
-      const [xx,yy]=coords[i],delta=Number((r.rate-rows[0].rate).toFixed(1));
-      shapes+=`<circle cx="${xx}" cy="${yy}" r="7" fill="${i===3?accent:blue}" stroke="white" stroke-width="2"><title>${r.year}: ${r.rate.toFixed(1)}% state four-year graduation rate; ${(delta>=0?"+":"")+delta.toFixed(1)} percentage points since 2022</title></circle>`;
+      const [xx,yy]=coords[i],delta=gradSince(r,rows[0]);
+      shapes+=`<circle cx="${xx}" cy="${yy}" r="7" fill="${i===rows.length-1?accent:blue}" stroke="white" stroke-width="2"><title>${r.year}: ${r.rate.toFixed(1)}% state four-year graduation rate; ${delta===0?"+0.0":gradSigned(delta)} percentage points since ${rows[0].year}</title></circle>`;
       shapes+=txt(xx,bottom+(phone?30:45),String(r.year),phone?18:20,600,"middle",muted);
-      // On a phone the line climbs through a centered label, so the label ends at its point.
-      const ends=phone&&i>0&&i<rows.length-1;
-      shapes+=txt(ends?xx+4:xx,yy-(phone?16:21),(delta>0?"+":"")+delta.toFixed(1)+" pp",phone?17:18,740,ends?"end":"middle",ink);
+      // A phone has room for four labels. The table has every value.
+      if(phone&&rows.length>4&&(rows.length-1-i)%2)return;
+      const label=gradSigned(delta)+" pp",[at,side,anchor]=gradLabelPlace(coords,i,label,phone);
+      shapes+=txt(at,yy+(side<0?-(phone?16:21):phone?28:33),label,phone?17:18,740,anchor,ink);
      });
    }else if(!phone){
-     const groups=m.cohortGroupRates2025,left=350,right=800,width=right-left,max=100;
+     const groups=gradGroups(m),left=350,right=800,width=right-left,max=100;
      groups.forEach((r,i)=>{
       const y=64+i*105,barY=y-15,w=width*r.rate/max;
       shapes+=txt(16,y+9,r.label,20,640,"start",ink);
       shapes+=`<rect x="${left}" y="${barY}" width="${width}" height="29" fill="${C.track}"/>`;
-      shapes+=`<rect x="${left}" y="${barY}" width="${w.toFixed(1)}" height="29" fill="${i===0?accent:blue}"><title>${r.label}: ${r.rate.toFixed(1)}% state four-year adjusted cohort graduation rate in 2025</title></rect>`;
+      shapes+=`<rect x="${left}" y="${barY}" width="${w.toFixed(1)}" height="29" fill="${i===0?accent:blue}"><title>${r.label}: ${r.rate.toFixed(1)}% state four-year adjusted cohort graduation rate in ${last}</title></rect>`;
       shapes+=txt(838,y+9,r.rate.toFixed(1)+"%",21,750,"start",ink);
      });
      const y=350;shapes+=`<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="${grid}"/>`;
      for(const n of [0,50,100])shapes+=txt(left+(n/max)*width,y+34,n+"%",18,510,n===0?"start":n===100?"end":"middle",muted);
    }
    const id=`graduation-${instance}-${view}`,description=view==="trend"?
-    "2022 state four-year adjusted cohort graduation rate 90.9 percent, 2023 91.1 percent, 2024 91.3 percent, 2025 91.8 percent. The chart plots percentage-point change since the 2022 cohort, not a zero-based absolute rate. Graduates all earn state-endorsed diplomas.":
-    "Class of 2025 state four-year adjusted cohort rates: statewide 91.8 percent, economically disadvantaged students 88.9 percent, students with disabilities 82.4 percent. Groups overlap and cannot be summed.";
-   const title=view==="trend"?"State four-year graduation rates, cohort trend since 2022":"Four-year state graduation rates for student groups, class of 2025";
+    `${rows.map((r,i)=>`${r.year} ${i?"":"state four-year adjusted cohort graduation rate "}${r.rate.toFixed(1)} percent`).join(", ")}. The chart plots percentage-point change since the ${first} cohort, not a zero-based absolute rate. Graduates all earn state-endorsed diplomas.`:
+    `Class of ${last} state four-year adjusted cohort rates: ${gradGroups(m).map((r,i)=>`${["statewide","economically disadvantaged students","students with disabilities"][i]} ${r.rate.toFixed(1)} percent`).join(", ")}. Groups overlap and cannot be summed.`;
+   const title=view==="trend"?`State four-year graduation rates, cohort trend since ${first}`:`Four-year state graduation rates for student groups, class of ${last}`;
    if(phone&&view==="trend")return phoneSVG(id,title,description,312,shapes);
    if(phone){
-     const bars=phoneBars(m.cohortGroupRates2025.map(r=>({label:r.label,value:r.rate,text:r.rate.toFixed(1)+"%"})),[0,50,100].map(n=>[n,n+"%"]),100,C);
+     const bars=phoneBars(gradGroups(m).map(r=>({label:r.label,value:r.rate,text:r.rate.toFixed(1)+"%"})),[0,50,100].map(n=>[n,n+"%"]),100,C);
      return phoneSVG(id,title,description,bars.H,bars.marks);
    }
    return `<svg class="graduation-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${title}</title><desc id="${id}-desc">${escape(description)}</desc>${shapes}</svg>`;
@@ -2323,19 +2350,20 @@
   function gradDisplay(m,view="trend",instance="page"){
    const rows=gradRows(m);
    if(!rows.length)return "<p>Graduation cohort data require verification.</p>";
-   const trend=view==="trend",series=trend?rows.map(r=>({name:String(r.year),rate:r.rate})):m.cohortGroupRates2025.map(r=>({name:r.label,rate:r.rate}));
+   const {first,last,base}=gradSpan(m),trend=view==="trend",series=trend?rows.map(r=>({name:String(r.year),rate:r.rate})):gradGroups(m).map(r=>({name:r.label,rate:r.rate}));
    const link=safeUrl(trend?m.cohortSources.trend:m.cohortSources.groups),desc=trend?
-    "The zero reference is the class of 2022 rate (90.9%). This chart shows percentage-point change since that cohort, not a zero graduation rate.":
+    `The zero reference is the class of ${first} rate (${base}%). This chart shows percentage-point change since that cohort, not a zero graduation rate.`:
     "Rates are calculated within each student group. Groups can overlap and are not shares of the statewide graduating class.";
-   return `<div class="graduation-chart-panel"><h4>${trend?"How have state four-year graduation rates changed?":"Four-year graduation rates by student group"}</h4><p class="graduation-chart-subtitle">${trend?"Class of 2022 through 2025 · change in percentage points":"Class of 2025 · exact state four-year rate for each group"}</p><div class="graduation-chart-scroll">${gradChartSVG(m,view,instance)}${gradChartSVG(m,view,instance,true)}</div><p>${escape(desc)}</p><div class="graduation-table-scroll"><table class="graduation-exact-table"><caption>${trend?"NJ state-version four-year graduation rate by cohort":"2025 state-version four-year graduation rate by student group"}</caption><thead><tr><th scope="col">${trend?"Graduating class":"Student group"}</th><th scope="col">State four-year rate</th>${trend?"<th scope=\"col\">Change since 2022</th>":""}</tr></thead><tbody>${series.map((r,i)=>`<tr><th scope="row">${escape(r.name)}</th><td>${r.rate.toFixed(1)}%</td>${trend?`<td>${i===0?"0.0":"+"+Number((r.rate-rows[0].rate).toFixed(1)).toFixed(1)} pp</td>`:""}</tr>`).join("")}</tbody></table></div>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">Official NJDOE source for this view<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</div>`;
+   return `<div class="graduation-chart-panel"><h4>${trend?"How have state four-year graduation rates changed?":"Four-year graduation rates by student group"}</h4><p class="graduation-chart-subtitle">${trend?`Class of ${first} through ${last} · change in percentage points`:`Class of ${last} · exact state four-year rate for each group`}</p><div class="graduation-chart-scroll">${gradChartSVG(m,view,instance)}${gradChartSVG(m,view,instance,true)}</div><p>${escape(desc)}</p><div class="graduation-table-scroll"><table class="graduation-exact-table"><caption>${trend?"NJ state-version four-year graduation rate by cohort":`${last} state-version four-year graduation rate by student group`}</caption><thead><tr><th scope="col">${trend?"Graduating class":"Student group"}</th><th scope="col">State four-year rate</th>${trend?`<th scope="col">Change since ${first}</th>`:""}</tr></thead><tbody>${series.map((r,i)=>`<tr><th scope="row">${escape(r.name)}</th><td>${r.rate.toFixed(1)}%</td>${trend?`<td>${gradSigned(gradSince(r,rows[0]))} pp</td>`:""}</tr>`).join("")}</tbody></table></div>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">Official NJDOE source for this view<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</div>`;
   }
 
   function gradMarkup(m,instance="page",exporting=false){
-   if(gradRows(m).length!==4)return "<p>Comparable four-year graduation cohort rates are under review.</p>";
-   return `<section class="history-block v7-history graduation-figure" data-graduation-instance="${escape(instance)}"><p><strong>Class of 2025: 91.8%</strong> · +0.5 percentage point since the class of 2024 and +0.9 percentage point since the class of 2022.</p>
+   if(!gradRows(m).length)return "<p>Comparable four-year graduation cohort rates are under review.</p>";
+   const {first,before,last,rate,sinceBefore,sinceFirst}=gradSpan(m);
+   return `<section class="history-block v7-history graduation-figure" data-graduation-instance="${escape(instance)}"><p><strong>Class of ${last}: ${rate}%</strong> · ${sinceBefore} since the class of ${before} and ${sinceFirst} since the class of ${first}.</p>
      ${exporting?"":`<div class="graduation-toggle" role="group" aria-label="Choose graduation comparison"><button type="button" data-graduation-view="trend" aria-pressed="${graduationView==="trend"}">Cohort trend</button><button type="button" data-graduation-view="groups" aria-pressed="${graduationView==="groups"}">Student groups</button></div>`}
      <div class="graduation-panel">${gradDisplay(m,graduationView,instance)}</div>
-     <details class="v7-source-notes"><summary>Definition and 2021 source reconciliation</summary><p>${escape(m.methodNote)}</p><p>For the class of 2021, NJDOE's historical state-version chart and cohort table report <strong>90.6%</strong>. The May 2026 summary instead uses 90.9% as a four-years-earlier figure; 90.9% is the documented class-of-2022 value. We use 2022–2025 in the published trend and do not silently substitute one year for another.</p><p>${sourceAnchor(m.cohortSources.stateBoard,"NJDOE historical state-version chart")} · ${sourceAnchor(m.cohortSources.press,"May 2026 graduation announcement")}</p></details>
+     <details class="v7-source-notes"><summary>${m.datasetRelease?"Definition and limitations":"Definition and 2021 source reconciliation"}</summary><p>${escape(m.methodNote)}</p>${m.datasetRelease?"":`<p>For the class of 2021, NJDOE's historical state-version chart and cohort table report <strong>90.6%</strong>. The May 2026 summary instead uses 90.9% as a four-years-earlier figure; 90.9% is the documented class-of-2022 value. We use 2022–2025 in the published trend and do not silently substitute one year for another.</p><p>${sourceAnchor(m.cohortSources.stateBoard,"NJDOE historical state-version chart")} · ${sourceAnchor(m.cohortSources.press,"May 2026 graduation announcement")}</p>`}</details>
    </section>`;
   }
 
@@ -2344,7 +2372,7 @@
    const view=b.dataset.graduationView;
    if(view!=="trend"&&view!=="groups"||view===graduationView)return;
    const m=allMetrics().find(r=>r.id==="graduation");
-   if(!m||gradRows(m).length!==4)return;
+   if(!m||!gradRows(m).length)return;
    graduationView=view;
    document.querySelectorAll(".graduation-figure").forEach(section=>{
     section.querySelectorAll("button[data-graduation-view]").forEach(btn=>btn.setAttribute("aria-pressed",String(btn.dataset.graduationView===view)));
@@ -2354,30 +2382,31 @@
   }
 
   function gradCSV(m){
-   const rows=[["data_view","cohort","student_group","state_four_year_rate_percent","change_since_2022_percentage_points","source_name","source_url","source_checked"]];
-   for(const r of gradRows(m))rows.push(["trend",String(r.year),"Statewide",r.rate.toFixed(1),Number((r.rate-m.cohortRates[0].rate).toFixed(1)).toFixed(1),m.source,m.cohortSources.trend,m.checked]);
-   for(const r of m.cohortGroupRates2025)rows.push(["student_groups","2025",r.label,r.rate.toFixed(1),"",m.source,m.cohortSources.groups,m.checked]);
-   return rows.map(row=>row.map(quoteCSV).join(",")).join("\r\n")+"\r\n";
+   const rows=[["data_view","cohort","student_group","state_four_year_rate_percent",`change_since_${gradSpan(m).first}_percentage_points`,"source_name","source_url","source_checked"]];
+   for(const r of gradRows(m))rows.push(["trend",String(r.year),"Statewide",r.rate.toFixed(1),gradSince(r,m.cohortRates[0]).toFixed(1),plain(m.source),m.cohortSources.trend,m.checked]);
+   for(const r of gradGroups(m))rows.push(["student_groups",String(gradSpan(m).last),r.label,r.rate.toFixed(1),"",plain(m.source),m.cohortSources.groups,m.checked]);
+   return releaseCSV(m,rows);
   }
 
   function gradExportSVG(m){
    const plot=gradChartSVG(m,graduationView,"export");
    if(!plot)return "";
-   const C=chartPalette('export'),W=1200,H=815,subtitle=graduationView==="trend"?"Class of 2022–2025 · change since 2022":"Class of 2025 · comparable state-calculated student groups";
+   const {first,last,rate}=gradSpan(m),release=m.datasetRelease,C=chartPalette('export'),W=1200,subtitle=graduationView==="trend"?`Class of ${first}–${last} · change since ${first}`:`Class of ${last} · comparable state-calculated student groups`;
    const nested=plot.replace(/\swidth="990"\sheight="400"/,' x="64" y="215" width="1080" height="437"');
    const notes=[
     "State-version adjusted cohort graduation rates only; federal and 5-year rates excluded.",
-    graduationView==="trend"?"2022: 90.9% · 2023: 91.1% · 2024: 91.3% · 2025: 91.8%.":"Groups overlap; category rates cannot be added together.",
+    graduationView==="trend"?gradRows(m).map(r=>`${r.year}: ${r.rate.toFixed(1)}%`).join(" · ")+".":"Groups overlap; category rates cannot be added together.",
+    ...(release?[...v7WrapText(`Source: ${m.source}.`,110),...(release.credit?v7WrapText(release.credit,110):[]),`Source checked ${dateLabel(m.checked)}.`]:[
     "Historical 2021 state rate is 90.6%, not the 90.9% attributed to an earlier cohort in one summary.",
-    "Source: NJ Department of Education, official four-year cohort files · checked Nov. 9, 2026.",
+    "Source: NJ Department of Education, official four-year cohort files · checked Nov. 9, 2026."]),
      "Published on NJ PBS."
-   ];
-   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="grad-exp-title grad-exp-desc"><title id="grad-exp-title">NJ four-year adjusted cohort graduation rates · ${graduationView}</title><desc id="grad-exp-desc">${escape(m.methodNote)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/>${v7Text(69,82,"NJ high school graduation rate",47,780,"start",C.ink)}${v7Text(70,155,"91.8%",67,830,"start",C.ink)}${v7Text(70,198,subtitle,24,500,"start",C.secondary)}${nested}${notes.map((note,i)=>v7Text(74,679+i*30,note,17,450,"start",C.secondary)).join("")}</svg>`;
+   ],H=665+notes.length*30;
+   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="grad-exp-title grad-exp-desc"><title id="grad-exp-title">NJ four-year adjusted cohort graduation rates · ${graduationView}</title><desc id="grad-exp-desc">${escape(m.methodNote)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/>${v7Text(69,82,"NJ high school graduation rate",47,780,"start",C.ink)}${v7Text(70,155,rate+"%",67,830,"start",C.ink)}${v7Text(70,198,subtitle,24,500,"start",C.secondary)}${nested}${notes.map((note,i)=>v7Text(74,679+i*30,note,17,450,"start",C.secondary)).join("")}</svg>`;
   }
 
   function gradHTML(m,view="chart"){
-   const content=view==="chart"?gradMarkup(m,"embed",true):`<p>Class of 2025 state four-year adjusted cohort rate: 91.8%.</p>`;
-   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.graduation-table-scroll{max-width:100%;overflow-x:auto}.graduation-svg{width:100%;height:auto;display:block}table{border-collapse:collapse;min-width:550px;width:100%}caption{text-align:left;font-weight:700;padding:.8rem 0}th,td{padding:.6rem;border-bottom:1px solid #cbd4d9;text-align:right}th:first-child{text-align:left}a{color:#066295}h4{font-size:1.2rem}.graduation-chart-subtitle{color:#49647a}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${content}<footer><p>${escape(m.methodNote)}</p><p>Source: ${sourceAnchor(m.cohortSources.trend,"NJDOE state four-year cohort rates, classes 2022–2025")}; student groups: ${sourceAnchor(m.cohortSources.groups,"NJDOE 2025 student-group table")}.</p><p>Source checked November 9, 2026 · Published on NJ PBS.</p></footer></main></body></html>`;
+   const {last,rate}=gradSpan(m),content=view==="chart"?gradMarkup(m,"embed",true):`<p>Class of ${last} state four-year adjusted cohort rate: ${rate}%.</p>`;
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.graduation-table-scroll{max-width:100%;overflow-x:auto}.graduation-svg{width:100%;height:auto;display:block}table{border-collapse:collapse;min-width:550px;width:100%}caption{text-align:left;font-weight:700;padding:.8rem 0}th,td{padding:.6rem;border-bottom:1px solid #cbd4d9;text-align:right}th:first-child{text-align:left}a{color:#066295}h4{font-size:1.2rem}.graduation-chart-subtitle{color:#49647a}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${content}<footer><p>${escape(m.methodNote)}</p>${m.datasetRelease?`<p>Source: ${sourceAnchor(m.sourceUrl,m.source)}.</p><p>Source checked ${dateLabel(m.checked)} · Published on NJ PBS${creditText(m)}. Latest published figure.</p>`:`<p>Source: ${sourceAnchor(m.cohortSources.trend,"NJDOE state four-year cohort rates, classes 2022–2025")}; student groups: ${sourceAnchor(m.cohortSources.groups,"NJDOE 2025 student-group table")}.</p><p>Source checked November 9, 2026 · Published on NJ PBS.</p>`}</footer></main></body></html>`;
   }
 
 

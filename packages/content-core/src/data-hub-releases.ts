@@ -1,6 +1,7 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
 import { applyHubFamilyCare, hubFamilyCareProblem, isHubFamilyCare } from "./data-hub-familycare.ts";
+import { applyHubGraduation, hubGraduationProblem, isHubGraduation } from "./data-hub-graduation.ts";
 import { applyHubInflation, hubInflationProblem, isHubInflation } from "./data-hub-inflation.ts";
 import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubPermits, hubPermitsProblem, isHubPermits } from "./data-hub-permits.ts";
@@ -26,6 +27,13 @@ const HUB_RELEASES = {
     is: isHubFamilyCare,
     problem: hubFamilyCareProblem,
     apply: applyHubFamilyCare,
+  },
+  graduation: {
+    name: "graduation rate",
+    short: "graduation",
+    is: isHubGraduation,
+    problem: hubGraduationProblem,
+    apply: applyHubGraduation,
   },
   industryjobs: {
     name: "jobs figure",
@@ -92,8 +100,15 @@ const HUB_RELEASES = {
   },
 } as const;
 export type HubReleaseFigure = keyof typeof HUB_RELEASES;
-/** The jobs figure draws industries, the FamilyCare figure eligibility categories, and the climate figures normals. */
-const SHOW_CATEGORIES: HubReleaseFigure[] = ["familycare", "industryjobs", "precipitation", "temperature"];
+/** The jobs figure draws industries, the FamilyCare figure eligibility categories, the graduation figure student
+ * groups, and the climate figures normals. */
+const SHOW_CATEGORIES: HubReleaseFigure[] = [
+  "familycare",
+  "graduation",
+  "industryjobs",
+  "precipitation",
+  "temperature",
+];
 type Release = DatasetPublicProjection["release"];
 
 /** The Data Hub figure this release describes, or null. */

@@ -278,9 +278,9 @@ A release with categories has this field beside `points`:
 - `breakdowns` has 1 to 4 lists of categories. Use one list for each way to split the measure.
 - `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
-- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. The student groups of the graduation figure overlap and never add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub FamilyCare, jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, housing permits, metro inflation rate, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub FamilyCare, graduation, jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, housing permits, metro inflation rate, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -417,6 +417,20 @@ Extra rules for the Data Hub property tax bill. Boardwalk applies them when `sou
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the newest bill and the change from the year before, without a chart. The earlier years are in the JSON download of the figure.
+
+Extra rules for the Data Hub graduation rate. Boardwalk applies them when `source.seriesId` is `NJDOE-GRADUATION-4YEAR-STATE`, `unit` is `percent` and the geography is the state of New Jersey. The state gives this series no identifier, so the Data Hub defines this one:
+
+- Every rate is the state-calculated four-year adjusted cohort rate. Do not send federal, five-year or six-year rates.
+- `source.url` starts with `https://www.nj.gov/education/`.
+- `period` is the last school year of the newest class, from July 1 to June 30. For the class of 2026 it is `2025-07-01` to `2026-06-30`.
+- `points` has the rate of each class in a row, for 3 classes or more. Date each rate June 30 of its class year. A class cannot be missing.
+- Each rate is a percent from 10 to 100 with one decimal at most, such as `91.8`. Among the last six classes, each differs from the first by 9.9 percentage points at most.
+- `value` equals the newest point.
+- `breakdowns` has one list, with the rate of each student group in the newest class. Its `rows` have the labels `Economically disadvantaged` and `Students with disabilities`, in any order.
+- `comparators` is empty. The Data Hub compares the newest class with the class before it and with the first class in the chart, from `points`.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows the last six classes at most.
 
 ### Schema file
 
