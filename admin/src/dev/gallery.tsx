@@ -4512,6 +4512,19 @@ export const SHOTS: Shot[] = [
     ),
   },
   {
+    id: "record-locked",
+    title: "Content studio — another editor has this event",
+    note: "The event's version band stays above the notice, where the loading screen held its space, so the notice opens in place.",
+    render: () => (
+      <ShellSpecimen
+        editorLockClient={LOCKED_EDITOR_CLIENT}
+        initialEntry="/content/event/event-screening/edit"
+        loadRecord={galleryDelayed(loadLegacyEvent)}
+        surface={{ kind: "record", record: "event", id: "event-screening" }}
+      />
+    ),
+  },
+  {
     id: "record",
     title: "Content studio — record surface",
     note: "A create route for a program: structured fields, no blocks. The shell's Programs destination opens the list first; its New program action reaches this canvas.",
