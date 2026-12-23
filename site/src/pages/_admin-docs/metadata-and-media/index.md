@@ -119,6 +119,39 @@ You can edit or delete your own comments. A comment never appears on the public
 site. Save comments explicitly, and confirm a deletion. If a save fails, keep
 the draft and use the available reload or retry action.
 
+### Follow a comment to its end
+
+Each comment starts a thread. Staff who can comment on the item can reply. Type @ and a name to mention a colleague.
+Select **Mark resolved** when the work is done, or **Reopen** to continue. **Show** above the threads
+filters them: **Open**, **Resolved**, **Mine**, **Mentions me** or **All**.
+
+You can resolve, reopen or assign a thread when you wrote its first comment, uploaded the item, manage its
+media or have the thread assigned to you.
+
+To give a comment to one person, select **Assign**, choose a name under **Assign to** and select
+**Save assignee**. The comment then shows **Assigned to** with that name. Choose **No one** to take the
+assignment away. Boardwalk refuses a person who cannot open the item.
+
+A comment on a video can carry a time. Use **Use current time** or **Use current frame** before you
+select **Add comment**. To comment on spoken words, open the menu beside a transcript passage and choose
+**Comment on passage**. The comment keeps those words and their time. If someone corrects the
+transcript later, it says **The transcript changed after this comment**.
+
+Each comment also names the file it was made on. After the file is replaced, the comment shows
+**Earlier file** and the name of that file, so you can see that it is about another version.
+
+### Find the comments that need you
+
+The **Comments** tab in the Media library lists the open comments under **Assigned to you** and your
+new media alerts. Home shows the number of alerts in **Media alerts**. You get an alert when a colleague:
+
+- Assigns you a comment or mentions you
+- Replies in your thread, or marks it resolved or open again
+- Shares a private collection with you
+
+Boardwalk does not alert you about your own changes. To get these alerts by email too, turn on
+**Email me about media alerts** in Account settings.
+
 <figure class="admin-docs-screenshot">
   <p class="admin-docs-image-note">Screenshot omitted from this source distribution.</p>
   <figcaption><strong>Keep personal notes private.</strong> This synthetic example shows a video's private review.</figcaption>
@@ -338,7 +371,7 @@ actions** always show.
 
 On **Images**, choose **More actions → Recycle bin** to see deleted images in categories you can manage. The list shows each thumbnail, name, category, the name of the staff member who deleted it (when your account can view users), or **A staff member**, deletion time and days remaining in its 30-day retention period. Images due for removal soonest come first. **Due for removal** means the deadline has arrived or passed. The removal deadline marks eligibility; it does not confirm that storage removal has run.
 
-Choose **Restore** beside an image to return it to the active library. A success message confirms the restore. If a category is archived, restore the image's primary and assigned categories first. If the library is full, make room before trying again. If the image changed, choose **Refresh bin** and review it before retrying. **Being removed** means the image cannot be restored. There is no **Delete now** action in this view. PDFs and videos are outside this image bin.
+Choose **Restore** beside an image to return it to the active library. A success message confirms the restore. If a category is archived, restore the image's primary and assigned categories first. If the library is full, make room before trying again. If the image changed, choose **Refresh bin** and review it before retrying. **Being removed** means the image cannot be restored. There is no **Delete now** action in this view. The same bin also lists deleted videos, audio and collections that you can manage.
 
 If an upload in the Media library matches an existing file that cannot be opened in the active library, staff who can open the bin can choose **Find it in the Recycle bin**. The link keeps filters from Images only; uploads on other tabs open the bin without carried filters. Editor and post-template image pickers direct staff with bin access to the Media library's Recycle bin, so you can keep your editor open. If you cannot open the bin, ask a media manager to restore the image. Confirm leaving the upload form if you have unsaved changes. Restoring keeps the existing image's details; it does not apply the metadata entered for the refused upload.
 
@@ -757,7 +790,7 @@ The CMS metadata cannot make an inaccessible source document accessible.
 
 ## Replace an image file
 
-Open an uploaded image's details and choose **Replace file**. This action is available when you can manage media in the image's stored category. It is unavailable for videos, PDFs, items from Site build and items in the recycle bin. Save or discard unsaved metadata edits first.
+Open an uploaded image's details and choose **Replace file**. This action is available when you can manage media in the image's stored category. It is unavailable for PDFs, items from Site build and items in the recycle bin. For a video, see [Replace a video's file](/guide/shared-video-library#replace-a-videos-file-or-make-a-new-viewing-copy). Save or discard unsaved metadata edits first.
 
 Choose a JPEG, PNG, WebP, GIF or AVIF file, then confirm the replacement in the dialog. The dialog keeps the editor unavailable while replacement is in progress. **Optimize JPEG and PNG files and convert them to WebP** is on by default, as it is for upload. Turn it off to keep the original format. Other image formats stay unchanged. Boardwalk removes a GPS position from every image before it is published, and leaves the picture and the credit and copyright fields as they are. Staff profile photos always keep the original file and remain subject to the profile photo size and dimension limits.
 
@@ -766,3 +799,15 @@ The image keeps its ID, name, alt text, credit and usage, along with its other s
 The dialog names the content that uses the image. While published content uses it, the file cannot be replaced: upload the new file as a new image, then choose it in that content. When only drafts use the image, they show the new file after the replacement. Approved and scheduled content also blocks the replacement; the message after you confirm says so. For a stale version, choose **Reload asset** before choosing and confirming the file again. File type, staff profile and capacity refusals show the server's explanation. A recovery or lock refusal asks you to try again later.
 
 If the replacement matches a file that cannot be found in the active library, the message says it may be in the Recycle bin. Staff with bin access can choose **Find it in the Recycle bin** to look for that image, with their Images filters preserved. Other staff see **Ask a media manager to restore it**. The replacement dialog closes after the lookup finishes, before you follow the link.
+
+### See and use an earlier file
+
+Open the details of the image and expand **File history**. It lists every file the image has had, newest
+first, with its name, size, the dates it was in use and the person who added it.
+
+Boardwalk keeps an earlier file for 30 days, and its row shows the last day as **Kept until**. Before then, you
+can open the file or select **Use again**. Check the content named in the dialog, then select **Use this file**. The name, alt
+text, credit and tags stay the same. The focal point goes back to the center. As with **Replace file**, you
+cannot change the file while published content uses the image.
+
+**Used in** lists the content that uses the image. It also says when a draft was last saved with an earlier file.

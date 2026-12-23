@@ -448,6 +448,50 @@ the transfer first when you intend to continue it later.
   </div>
 </div>
 
+## Replace a video's file or make a new viewing copy
+
+Use **File versions**, near the end of the video's details, to change the file of a video and keep its
+place in the library. The video keeps its title, details and links. The control appears for staff who can
+manage videos. If the video is on the site or in scheduled content, you also need permission to publish all
+the content that uses it.
+
+- **Replace file** puts another file in place of the original, for example a corrected edit.
+- **Make a new viewing copy** makes the web copy again from the same original, for example when the
+  web copy is too quiet. The original, transcript and clips stay the same. If the original is archived,
+  restore it first.
+
+1. Save or discard any unsaved detail changes.
+2. Select **Replace file** and choose the new file, or select **Make a new viewing copy**.
+3. Read the dialog and select **Confirm replacement** or **Confirm new viewing copy**.
+4. During an upload, wait or select **Pause upload**. Select **Resume replacement** and choose the same file to continue.
+
+You can leave the video while Boardwalk prepares the new version. The current one stays in use. A
+media alert on Home tells you when the new version is ready to watch, is in use or failed.
+
+A video with a transcript gets a new transcript for its new file. Corrections to the current transcript
+do not move to it. A new viewing copy keeps the transcript and its corrections.
+
+### Watch the new version before readers get it
+
+A video that is on the site, or in scheduled content, keeps its current version until a staff member chooses
+the new one. Any other video changes when its new version is ready. To choose the new version:
+
+1. Open the video and select **Watch and choose** under **File versions**.
+2. Play the new version. The button to use it stays off until you do.
+3. Select **Use this file** or **Use this viewing copy**. On the site, readers get it a few minutes later.
+
+Select **Decide later** to leave it waiting. Select **Discard** to keep the current one. You cannot choose
+a discarded version later.
+
+### Restore the previous version
+
+You can restore the previous file or viewing copy for 14 days. Select **Restore previous file** or
+**Restore previous viewing copy**, then **Confirm rollback**. Boardwalk keeps one previous version for
+this, so another change removes the older choice. The previous file has its own transcript.
+
+**View file history** lists the latest files and viewing copies, the dates each was in use and the person
+who added, made or restored it. After many changes, the oldest ones are not listed.
+
 ## Delete a video from the library
 
 This control appears only for staff with permission to manage the whole
@@ -464,9 +508,8 @@ media library. Permission to upload does not include permission to delete.
 You can also choose **Delete from library** from a card's **More** menu. It
 opens the video at the same confirmation, so you still check the name first.
 
-The original and web copy remain stored for recovery. Boardwalk has no restore
-control. If a deletion was a mistake, report the video title and deletion time
-to an administrator. A private link opened before deletion can work until it
+The original and web copy remain stored for recovery. If a deletion was a mistake,
+choose **More actions → Recycle bin** on **Videos** and select **Restore** beside the video. A private link opened before deletion can work until it
 expires. If another person changed the video first, select **Reload details**,
 check the current video, and retry only if deletion is still needed.
 
