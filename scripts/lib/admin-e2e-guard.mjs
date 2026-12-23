@@ -60,7 +60,7 @@ export const PRODUCTION_BUILD_MARKERS = Object.freeze([
   "us-central1-njpbs-site.cloudfunctions.net",
 ]);
 
-const APPROVED_FUNCTIONS_ENV_LOCAL_SHA256 = "29bb0b73cffff31907632503ead11a6d65969eeed2f91f55cf5daf14fdac193d";
+const APPROVED_FUNCTIONS_ENV_LOCAL_SHA256 = "069697d5e4548cbf57086d98e34064635fcd33dc18035d48822ae7157583162f";
 const APPROVED_FUNCTIONS_DOTENV_FILES = Object.freeze([".env.example", ".env.local"]);
 // Firebase loads this file only for project njpbs-site-dev, never for the
 // demo-njpbs emulator project.

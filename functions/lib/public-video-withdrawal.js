@@ -10,6 +10,7 @@ const {
   scheduledVideoAssetIds,
 } = require("./public-video-references");
 const { PUBLIC_VIDEO_COLLECTION, PUBLIC_VIDEO_OPERATION_MS, PublicVideoError } = require("./public-video");
+const { heldPublicUrls } = require("./retired-video-copies");
 
 const MAX_CONTENT_RECORDS = 5_000;
 const REQUEST_COLLECTION = "cmsPublicVideoWithdrawals";
@@ -63,9 +64,11 @@ async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infini
       ...(record.pendingWithdrawalUrls ?? []),
       ...(record.operation?.kind === "withdraw" ? record.operation.urls : []),
     ]);
-    const outstanding = [...candidates];
     if (candidates.size === 0) return { ref, remainingUrls: [] };
+    const held = await heldPublicUrls({ firestore, transaction: tx, assetId, now });
     let scheduledUse = false;
+    let liveUse = false;
+    const usedUrls = new Set();
     for (const collection of ["cmsPosts", "cmsPages"]) {
       const content = await tx.get(
         firestore
@@ -94,10 +97,21 @@ async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infini
       }
       for (const document of content.docs) {
         const current = document.data();
-        for (const copy of publicCopies(current)) candidates.delete(copy.url);
+        for (const copy of publicCopies(current)) {
+          usedUrls.add(copy.url);
+          if (copy.assetId === assetId) liveUse = true;
+        }
         if (scheduledVideoAssetIds(current).includes(assetId)) scheduledUse = true;
       }
     }
+    // A replaced copy keeps its 14 days only while the video is still public. When staff
+    // take the video off every page, the copies that a replacement left behind go with it.
+    for (const url of held) {
+      if (liveUse || scheduledUse) candidates.delete(url);
+      else candidates.add(url);
+    }
+    const outstanding = [...candidates];
+    for (const url of usedUrls) candidates.delete(url);
     // Scheduling reads this same asset record transactionally, without storing
     // public URLs on the working draft. Retain only its usable current copy;
     // older withdrawn versions and already-revoked copies remain candidates.

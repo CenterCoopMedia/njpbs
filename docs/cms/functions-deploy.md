@@ -199,43 +199,28 @@ preflight instead of after the Functions deploy.
 
 ## Video replacement cleanup
 
-[template-v1.json](../../infrastructure/boardwalk-video-replacement/template-v1.json)
-defines the separate `njpbs-video-version-cleanup` role. Its trust uses the same
-configured Google runtime identity and audience as the media roles. Its policy
-allows `s3:DeleteObjectVersion` throughout the two named source and replica video
-buckets and the listed rendition/transcript prefixes. It permits version
-inventory only in those derived prefixes. It grants no object read/write,
-archive-bucket access, ordinary `s3:DeleteObject`, or Object Lock bypass.
-The policy does not enforce age, current-file or publication-reference checks;
-the application transactions enforce those limits. This shared runtime identity
-can assume the cleanup role as well as the media roles.
-
 `CMS_VIDEO_REPLACEMENT_ENABLED` shows **File versions** to staff, with file
-replacement, restore and new viewing copies. It does not turn on deletion. While
-cleanup is a dry run, every earlier file and viewing copy stays in storage and
-costs money, also after its 14 days for restore have ended. The first real cleanup
-then deletes all of them that are due.
+replacement, restore and new viewing copies. It does not turn on deletion.
 
-Deletion requires separate authorization. The cleanup role and
-replica bucket parameters default empty; cleanup defaults to dry run. An approved
-release must supply `CMS_VIDEO_REPLACEMENT_CLEANUP_ROLE_ARN` and
-`CMS_VIDEO_REPLACEMENT_REPLICA_BUCKET`, and set
-`CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN` exactly to `false` for deletion. The replica
-region is `us-west-2`. A template or parameter in source does not prove activation.
+A replacement never deletes a private file. The original, its replica, its viewing
+copies and its transcripts stay in private storage, also after the 14 days in which
+staff can restore the previous version.
 
-One previous file is available for rollback for 14 days. A further replacement
-makes the older previous file eligible for cleanup sooner; failed candidates can
-also become eligible immediately. Cleanup still defers while a file is current,
-selected for rollback, leased, referenced by published content, or used by
-unfinished work. Unresolved writers and pending S3 replication also defer it.
-The cleanup owner freezes the selected version before provider deletion.
+Only the old public copy is deleted. Each swap records the public addresses it
+replaced in `mediaRetiredVideoCopies`. They keep working for 14 days. The replacement
+tick then looks for those exact addresses in every published or scheduled record and
+in the shared settings. When one is still linked, it looks again a day later.
+Otherwise it asks the public-copy withdrawal owner to delete them. That owner checks
+the players of all Posts and pages in the transaction that claims the addresses,
+deletes the unused ones from R2, purges the cache and requires a public 404 or 410.
+When staff take a video off every page, its replaced copies are deleted at once
+with the current one.
 
-This is an exception to indefinite replica retention. The replica template keeps
-ordinary CMS/media-role denial, retained buckets, no completed-version expiration
-and no delete-marker propagation. Cleanup explicitly deletes the same exact
-version from the replica and source after removing eligible derived copies.
-R2 deletion uses its existing separate credentials. Installing this role does not
-change the ordinary replica policy or authorize a cleanup run.
+`CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN` defaults to `true`. In a dry run the tick
+logs each due copy once and deletes nothing, so replaced public copies stay
+reachable. Deletion requires separate authorization and the value `false`. It uses
+the R2 credentials and cache purge token of ordinary unpublishing. It needs no AWS
+role.
 
 ## Repairs and readiness
 

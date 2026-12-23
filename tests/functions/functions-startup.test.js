@@ -34,8 +34,7 @@ describe("replacement Function startup isolation", () => {
     });
     expect(JSON.parse(output)).toEqual([
       ...(moduleName === "source-media-uploads" ? ["CMS_EDGE_ORIGIN_SECRET"] : [
-        "CMS_MEDIA_CACHE_PURGE_TOKEN", "CMS_MEDIA_R2_ACCESS_KEY_ID", "CMS_MEDIA_R2_SECRET_ACCESS_KEY",
-        "CMS_PRIVATE_VIDEO_R2_WRITE_ACCESS_KEY_ID", "CMS_PRIVATE_VIDEO_R2_WRITE_SECRET_ACCESS_KEY",
+        "CMS_MEDIA_R2_ACCESS_KEY_ID", "CMS_MEDIA_R2_SECRET_ACCESS_KEY",
       ]),
     ]);
   });

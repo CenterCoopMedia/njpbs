@@ -11,8 +11,6 @@ const { makeHandler } = require("./source-media-uploads");
 const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
 const { cloudClientConfig } = require("./lib/cloud-client-limits");
-const { objectKeyWithinSource } = require("./lib/media-sources");
-const { createAmazonTranscriptReader } = require("./lib/video-transcript-processor");
 const {
   parseSourceMediaAsset,
   sourceMediaAssetDetail,
@@ -21,7 +19,6 @@ const {
 } = require("./lib/source-media-contract");
 const {
   REPLACEMENTS,
-  PURGE_QUEUE,
   replacementRef,
   requestVideoRollback,
   promoteReplacement,
@@ -32,26 +29,14 @@ const { requestViewingCopy } = require("./lib/video-viewing-copy");
 const { viewingCopyInUse } = require("./lib/video-viewing-copy-use");
 const { VIEWING_COPY } = require("./lib/video-preview-job");
 const { migrateVideoReferences } = require("./lib/source-video-replacement-publication");
-const { createVideoVersionStorage, cleanupVideoVersion } = require("./lib/source-video-replacement-cleanup");
+const { releaseRetiredCopies } = require("./lib/source-video-replacement-cleanup");
 const { acquirePublicVideoCopy, publishSourceVideo, PublicVideoError } = require("./lib/public-video");
 const { REQUEST_COLLECTION, withdrawalRequest } = require("./lib/public-video-withdrawal");
-const { WRITE_SECRETS, privateVideoStorage } = require("./lib/private-video-runtime");
 const R2_ACCESS_KEY_ID = defineSecret("CMS_MEDIA_R2_ACCESS_KEY_ID");
 const R2_SECRET_ACCESS_KEY = defineSecret("CMS_MEDIA_R2_SECRET_ACCESS_KEY");
-const MEDIA_CACHE_PURGE_TOKEN = defineSecret("CMS_MEDIA_CACHE_PURGE_TOKEN");
 
 const { videoReplacementRuntimeConfig } = require("./lib/media-source-runtime");
-const REPLICA_REGION = "us-west-2";
 const TRANSCRIPTION_UNAVAILABLE = "replacement_transcription_unavailable";
-const CLEANUP_RETRY_CODES = new Set([
-  "video_cleanup_configuration_missing",
-  "video_cleanup_replication_pending",
-  "video_cleanup_scope_invalid",
-  "video_cleanup_inventory_invalid",
-  "video_cleanup_inventory_incomplete",
-  "video_cleanup_public_scope_invalid",
-  "video_cleanup_lease_changed",
-]);
 
 function parseReplacementRequest(value, confirmedChange = false) {
   const fields = confirmedChange ? ["sourceId", "assetId", "expectedVersion", "confirmed"] : ["sourceId", "assetId"];
@@ -102,8 +87,7 @@ async function getReplacement({ firestore, request, now = Date.now() }) {
             expiresAt: new Date(previous.data().expiresAt).toISOString(),
           }
         : null,
-    previousDeleted: Boolean(record?.promotedAt) && !previous?.exists,
-    previousCleanupPending: Boolean(previous?.exists && previous.data().expiresAt <= now),
+    previousExpired: Boolean(previous?.exists && previous.data().expiresAt <= now),
     history: history.docs.slice(0, MAX_HISTORY).map((row) => row.data()),
     olderHistory: history.docs.length > MAX_HISTORY,
   };
@@ -282,14 +266,12 @@ async function processReplacement({
           firestore,
           ref,
           sessionId: owned.sessionId,
-          now,
           errorCode:
             error.code === "replacement_candidate_not_ready"
               ? error.code
               : error.status === 403
                 ? "replacement_permission_changed"
                 : "replacement_video_changed",
-          publicMedia: copy?.record?.media,
         });
       } else
         await firestore.runTransaction(async (tx) => {
@@ -340,63 +322,11 @@ async function processReplacement({
   }
 }
 
-function cleanupConfig() {
-  const replacement = videoReplacementRuntimeConfig();
-  return {
-    ...runtimeAwsConfig(),
-    source: runtimeRegistry().get("video-library"),
-    cleanupRoleArn: replacement.cleanupRoleArn,
-    publicOrigin: require("./media").MEDIA_PUBLIC_ORIGIN.value(),
-    replicaRegion: REPLICA_REGION,
-    replicaBucket: replacement.replicaBucket,
-  };
-}
-function removeVersion() {
-  return createVideoVersionStorage(cleanupConfig(), {
-    privateStorage: () => privateVideoStorage(true),
-    publicStorage: () => require("./source-video-publication").defaultR2(),
-    purge: (urls) => require("./source-video-publication").purgeVideoReplacementCopies(urls),
-  });
-}
-function createRetiredTranscriptStatusReader() {
-  let read;
-  return async (job) => {
-    const config = require("./video-transcripts").transcriptConfig();
-    if (
-      !config.enabled ||
-      !config.bucket ||
-      !config.controlRoleArn ||
-      config.source?.id !== job.sourceId ||
-      config.source?.bucket !== job.sourceBucket ||
-      !objectKeyWithinSource(config.source, job.sourceObjectKey)
-    )
-      return null;
-    read ??= createAmazonTranscriptReader(config);
-    return (await read(job))?.TranscriptionJobStatus;
-  };
-}
 const cleanupIsDryRun = () => videoReplacementRuntimeConfig().dryRun;
-// A dry run writes nothing to the purge queue, so it keeps the position of the
-// last row it reported. Real cleanup ignores that position and reads every due row.
-async function duePurgeRows({ firestore, scan, cursors, now, dryRun }) {
-  const purge = firestore
-    .collection(PURGE_QUEUE)
-    .where("expiresAt", "<=", now)
-    .orderBy("expiresAt")
-    .orderBy(require("firebase-admin/firestore").FieldPath.documentId());
-  const reported = dryRun ? cursors.purgeDryRun : null;
-  const rows = await (reported ? purge.startAfter(reported.expiresAt, reported.id) : purge).limit(10).get();
-  const last = rows.docs.at(-1);
-  if (dryRun && last)
-    await scan.set({ purgeDryRun: { expiresAt: last.data().expiresAt, id: last.id } }, { merge: true });
-  return rows;
-}
 
 async function processReplacements({
   firestore = db,
   source = runtimeRegistry().get("video-library"),
-  remove = null,
-  readAmazonStatus = null,
   log = logger,
   now = Date.now(),
   dryRun = cleanupIsDryRun(),
@@ -433,23 +363,8 @@ async function processReplacements({
       log.warn("Video replacement waiting for recovery", { assetId: row.id });
     }
   }
-  const cleanup = await duePurgeRows({ firestore, scan, cursors, now, dryRun });
-  for (const row of cleanup.docs) {
-    try {
-      await cleanupVideoVersion({
-        firestore,
-        queueRef: row.ref,
-        now,
-        dryRun,
-        readAmazonStatus,
-        remove: remove ?? (dryRun ? undefined : removeVersion()),
-        log,
-      });
-    } catch (error) {
-      const code = CLEANUP_RETRY_CODES.has(error?.message) ? error.message : "video_cleanup_failed";
-      log.warn("Video version cleanup will retry", { queueId: row.id, code });
-    }
-  }
+  const purgeDryRun = await releaseRetiredCopies({ firestore, now, dryRun, cursor: cursors.purgeDryRun, log });
+  if (purgeDryRun) await scan.set({ purgeDryRun }, { merge: true });
 }
 
 const options = {
@@ -459,10 +374,10 @@ const options = {
   memory: "512MiB",
   maxInstances: 1,
   concurrency: 1,
-  secrets: [...WRITE_SECRETS, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, MEDIA_CACHE_PURGE_TOKEN],
+  secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
 };
 const onSourceVideoReplacementTick = onSchedule({ ...options, schedule: "every 1 minutes", retryCount: 0 }, () =>
-  processReplacements({ readAmazonStatus: createRetiredTranscriptStatusReader() }),
+  processReplacements(),
 );
 module.exports = {
   cmsGetSourceVideoReplacement,
@@ -475,6 +390,5 @@ module.exports = {
   queueReplacementTranscript,
   processReplacement,
   processReplacements,
-  removeVersion,
   cleanupIsDryRun,
 };

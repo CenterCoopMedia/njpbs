@@ -17,16 +17,12 @@ const AWS_VIDEO_PREFIX = defineString("CMS_MEDIA_AWS_VIDEO_PREFIX", { default: "
 const AWS_VIDEO_ROLE_ARN = defineString("CMS_MEDIA_AWS_VIDEO_ROLE_ARN", { default: "" });
 const AWS_RENDITION_BUCKET = defineString("CMS_MEDIA_AWS_RENDITION_BUCKET", { default: "" });
 const REPLACEMENT_ENABLED = defineString("CMS_VIDEO_REPLACEMENT_ENABLED", { default: "false" });
-const REPLACEMENT_CLEANUP_ROLE = defineString("CMS_VIDEO_REPLACEMENT_CLEANUP_ROLE_ARN", { default: "" });
-const REPLACEMENT_REPLICA_BUCKET = defineString("CMS_VIDEO_REPLACEMENT_REPLICA_BUCKET", { default: "" });
 const REPLACEMENT_DRY_RUN = defineString("CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN", { default: "true" });
-/** Replacement can be on while the cleanup is a dry run. Every earlier file then stays in storage. */
+/** Replacement can be on while the cleanup is a dry run. Every replaced public copy then stays in the public store. */
 function videoReplacementRuntimeConfig() {
   return {
     enabled: REPLACEMENT_ENABLED.value() === "true",
     dryRun: REPLACEMENT_DRY_RUN.value() !== "false",
-    cleanupRoleArn: REPLACEMENT_CLEANUP_ROLE.value(),
-    replicaBucket: REPLACEMENT_REPLICA_BUCKET.value(),
   };
 }
 const AWS_ARCHIVE_ENABLED = defineString("CMS_MEDIA_AWS_ARCHIVE_ENABLED", { default: "false" });
