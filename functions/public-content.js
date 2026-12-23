@@ -34,6 +34,7 @@ const {
   sendJson,
 } = require("./lib/public-decision-cache");
 const { pageReuseUntil, keepPageReuse } = require("./lib/public-page-reuse");
+const { timePublicRead, timeStage, noteReadSource } = require("./lib/public-read-timing");
 
 const SHARED_REBUILD_MS = 5_000;
 
@@ -102,7 +103,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
   // Reads the validator before the decision, so a stored decision is never
   // older than the validator key it is stored under. Errors are not stored.
   const cachedDecision = async (req, res, requestKey, read, storable, duringSwitch = false) => {
-    const validator = decisionCache ? await readPublicDecisionValidator(firestore) : null;
+    const validator = decisionCache ? await timeStage("validator", () => readPublicDecisionValidator(firestore)) : null;
     const send = (entry, body, gzip) => {
       if (entry) res.set("x-njpbs-public-decision-valid-until", String(entry.expiresAt));
       const digest = entry?.reuseUntil && publicDecisionDigest(validator);
@@ -115,13 +116,19 @@ function createCmsGetPublicPageHandler(deps = {}) {
     const validatorKey = validator?.cacheable ? validator.key : duringSwitch ? validator?.switchKey : undefined;
     if (validatorKey) {
       const hit = decisionCache.get(requestKey, validatorKey);
-      if (hit) return send(hit, null);
+      if (hit) {
+        noteReadSource("stored");
+        return send(hit, null);
+      }
     }
     const rebuild = async () => {
-      const result = await read();
+      noteReadSource("rebuilt");
+      const result = await timeStage("read", read);
       if (!validatorKey || !storable(result)) return { result };
-      const body = JSON.stringify(result);
-      const gzip = gzipSync(body);
+      const [body, gzip] = await timeStage("pack", () => {
+        const json = JSON.stringify(result);
+        return [json, gzipSync(json)];
+      });
       // The admitted Post catalog follows validator documents. Page and Post
       // projections also depend on publication times and keep the shorter TTL.
       const postCatalog = validator.cacheable && result.kind === "receipts";
@@ -139,7 +146,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
     const flightKey = JSON.stringify([requestKey, validatorKey]);
     const open = flights.get(flightKey);
     if (open && Date.now() - open.startedAt < SHARED_REBUILD_MS) {
-      const shared = await open.work;
+      noteReadSource("joined");
+      const shared = await timeStage("shared", () => open.work);
       return answer(shared.body === undefined ? await rebuild() : shared);
     }
     const flight = { startedAt: Date.now(), work: rebuild() };
@@ -182,7 +190,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
     return result;
   };
 
-  return async (req, res) => {
+  const serve = async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (req.method !== "POST") {
       res.status(405).json({ error: "Method not allowed" });
@@ -385,13 +393,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
             true,
           );
         }
-        const result = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
-          firestore,
-          path,
-          rendererSha,
-          probe,
-          log,
-        });
+        const result = await timeStage("authority", () =>
+          (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({ firestore, path, rendererSha, probe, log }),
+        );
         if (result.kind === "background") {
           const identity = result.context ?? result.catalog ?? result.receipt;
           const owner = createPostBackgroundOutputs({
@@ -422,13 +426,15 @@ function createCmsGetPublicPageHandler(deps = {}) {
                     "x-njpbs-background-context-sha256": result.context.contextDigest,
                   },
                 })
-              : await owner.serve(new Request(`https://njpbs.org${path}`, { method }), {
-                  withdrawalCatalog: withdrawalCatalog === true,
-                  withdrawnAddresses: withdrawnAddresses === true,
-                  meaningWithdrawalSources: meaningWithdrawalSources === true,
-                  retainedAggregate: retainedAggregate === true,
-                  recordAuthority,
-                });
+              : await timeStage("output", () =>
+                  owner.serve(new Request(`https://njpbs.org${path}`, { method }), {
+                    withdrawalCatalog: withdrawalCatalog === true,
+                    withdrawnAddresses: withdrawnAddresses === true,
+                    meaningWithdrawalSources: meaningWithdrawalSources === true,
+                    retainedAggregate: retainedAggregate === true,
+                    recordAuthority,
+                  }),
+                );
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
           let live = null;
@@ -459,14 +465,16 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // An aggregate catalog reply compares only its admission revision, so
           // the check reads that authority, not every Post again (#1140).
           const authorityOnly = !result.context && !postSlugForPath(path);
-          const current = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
-            firestore,
-            path,
-            rendererSha,
-            probe,
-            log,
-            ...(authorityOnly ? { authorityOnly } : {}),
-          });
+          const current = await timeStage("recheck", () =>
+            (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
+              firestore,
+              path,
+              rendererSha,
+              probe,
+              log,
+              ...(authorityOnly ? { authorityOnly } : {}),
+            }),
+          );
           const currentIdentity = current.context ?? current.catalog ?? current.receipt;
           const identityField = result.context ? "contextDigest" : "admissionRevision";
           // Sealed bytes have their own receipt/freshness check in owner.serve.
@@ -529,8 +537,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
           if (!fileDigest || !acceptsGzip(req)) return reply(req, res, answer(bytes.toString("base64")));
           // The digest stands for the bytes, so the key names the whole reply.
           const key = JSON.stringify([method, answer(fileDigest)]);
-          const packed = listMemory.pack(fileDigest, key, () =>
-            gzipSync(JSON.stringify(answer(bytes.toString("base64")))),
+          const packed = await timeStage("pack", () =>
+            listMemory.pack(fileDigest, key, () => gzipSync(JSON.stringify(answer(bytes.toString("base64"))))),
           );
           return sendJson(req, res, undefined, packed);
         }
@@ -582,6 +590,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
       });
     }
   };
+  return (req, res) => timePublicRead(req.body, log, () => serve(req, res));
 }
 
 const cmsGetPublicPage = cmsOnRequest(
