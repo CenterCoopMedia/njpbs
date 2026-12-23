@@ -36,6 +36,9 @@ Post. `scripts/import-spotlight-archive.mjs` takes the same file and options, an
 writes each story to `spotlightArchiveStories` with the public snapshot that a
 published Post has. It leaves out stories that are already Posts.
 
+- An article dated before January 1, 2020 shows no photo or illustration, and its captions go too.
+  `--kept-photos kept.json`, a JSON list of WordPress attachment ids, names the maps that stay.
+  Old videos keep their stills, also a video in an article.
 - The public site serves an archive story at `/njspotlight/<slug>/` when no Post
   answers there.
 - In Boardwalk, **Posts > NJ Spotlight archive** searches titles, bylines and dates.

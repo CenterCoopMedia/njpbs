@@ -160,6 +160,7 @@ export async function archiveContext({
   only = null,
   linked = null,
   archiveMedia = false,
+  keptPhotos = [],
 }) {
   const { source, rows } = await readArchiveRows(file);
   const stories = rows.filter((row) => row.kind === "story");
@@ -174,6 +175,7 @@ export async function archiveContext({
   const context = {
     source,
     stories,
+    keptPhotos,
     lookup,
     media,
     slugs,

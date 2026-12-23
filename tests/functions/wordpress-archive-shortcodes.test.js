@@ -189,6 +189,10 @@ it("puts neighboring related stories in one row with their photos", () => {
   expect(blocks[0].data.cards).toEqual(["2", "3"].map(id => expect.objectContaining({
     title: `Story ${id}`, summary: "Energy & Environment", imageAssetId: "asset-9", href: `/njspotlight/story-${id}/`,
   })));
+  // An article before 2020 shows no photo, also not on a card in a later story.
+  const old = convert(story("1", { html: '[story id="2"]' }),
+    [{ ...related("2"), postType: "post", postDate: "2019-12-31T10:00:00" }, photo("9", "a.jpg")]);
+  expect(old.blocks.map(block => block.type)).toEqual(["link_card"]);
 });
 
 it("adds the author box that WordPress shows", () => {

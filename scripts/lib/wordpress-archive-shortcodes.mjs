@@ -89,6 +89,12 @@ function figure(attachment, caption = recordedCaption(attachment), size = "") {
   }</figure>`;
 }
 
+/**
+ * Articles before 2020 show no photo or illustration. Videos and their stills stay as they are.
+ */
+const PHOTOS_FROM = "2020-01-01";
+export const hidesPhotos = ({ postType, postDate }) => postType !== "njt_video" && postDate < PHOTOS_FROM;
+
 /** The player a WordPress video entry shows: the public YouTube copy first, then PBS. */
 export function storyVideoUrl({ meta }) {
   const youtube = meta._coveam_youtube_id;
@@ -320,7 +326,7 @@ export function storyBodyHtml(story, lookup) {
         .map(({ label }) => plainHtml(label))
         .join(", "),
       url: target.permalink,
-      photo: target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
+      photo: !hidesPhotos(target) && target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
     });
   let html = infogramFrames(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>

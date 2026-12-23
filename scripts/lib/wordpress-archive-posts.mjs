@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { DEV_TARGETS } from "../assert-dev-cms-targets.mjs";
 import { ArchiveInputError, sha256 } from "./wordpress-archive-interchange.mjs";
 import {
+  hidesPhotos,
   inCategory,
   isFileLabel,
   letters,
@@ -371,8 +372,9 @@ function bylineLine(story, names) {
 }
 
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
-export function convertStory(story, { source, lookup, media, links, names }) {
+function convertWithPhotos(story, { source, lookup, media, links, names, hidesPhoto }) {
   const options = {
+    hidesPhoto,
     permalink: story.permalink,
     sourceRef: { source, postId: story.postId },
     mediaByUrl: {
@@ -435,6 +437,41 @@ export function convertStory(story, { source, lookup, media, links, names }) {
     blocks: ordered(text),
     report,
     leadMedia: lead,
+  };
+}
+
+const PICTURE_FILE = /\/cms-media\/[^?#]+\.(?:gif|jpe?g|png|webp)$/i;
+
+/** Text without links to our picture files. Links to pictures on other sites stay. The words stay. */
+function withoutPictureLinks(node) {
+  const { marks, content } = node;
+  return {
+    ...node,
+    ...(marks && { marks: marks.filter(({ type, attrs }) => type !== "link" || !PICTURE_FILE.test(attrs.href)) }),
+    ...(content && { content: content.map(withoutPictureLinks) }),
+  };
+}
+
+/**
+ * A story's text and opening media. An article before 2020 keeps only the pictures in `keptPhotos`,
+ * the maps that NJ Spotlight made, and none of those is in a gallery. A caption goes with its picture.
+ */
+export function convertStory(story, { keptPhotos = [], ...context }) {
+  if (!hidesPhotos(story)) return convertWithPhotos(story, context);
+  const kept = new Set(keptPhotos.map((postId) => archiveMediaAssetId(context.source, postId)));
+  const converted = convertWithPhotos(story, { ...context, hidesPhoto: (assetId) => !kept.has(assetId) });
+  const lead = converted.leadMedia;
+  return {
+    ...converted,
+    blocks: converted.blocks
+      .filter(({ type, data }) => type !== "image_gallery" && (type !== "image" || kept.has(data.assetId)))
+      .map((block, order) => ({
+        ...block,
+        order,
+        ...(block.type === "prose" && { data: { ...block.data, content: withoutPictureLinks(block.data.content) } }),
+      })),
+    // A player keeps its still.
+    leadMedia: lead?.kind === "embed" || kept.has(lead?.data.assetId) ? lead : null,
   };
 }
 
