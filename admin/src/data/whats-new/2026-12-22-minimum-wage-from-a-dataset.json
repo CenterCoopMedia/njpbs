@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "title": "Update the Data Hub minimum wage from a dataset",
+  "body": "The Data Hub can show the minimum wage from an approved dataset release. Add the dataset to the Data Hub page as a data figure and select Latest approved release. You can approve an announced rate early. Readers see it as announced until its first day.",
+  "prs": []
+}

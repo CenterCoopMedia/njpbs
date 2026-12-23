@@ -71,7 +71,12 @@ draft; a draft preview and separate approval/publication are still future work.
 Creating a new Page binding and publishing it also requires explicit authorization.
 Source capability does not prove which binding is currently configured in production.
 
-For the other 17 figures, or when a reviewed source release is required, use a
+The minimum wage can use the same path. Its release holds one rate for each January 1.
+An announced rate shows as announced until its first day in New Jersey, then becomes the
+current rate without another approval. The author guide lists the rules for its dataset.
+When a release supplies the wage, the page and the latest embeds stop using the compiled rate.
+
+For the other 16 figures, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:
 
 1. An editor records the official source/table, exact series, period, geography,

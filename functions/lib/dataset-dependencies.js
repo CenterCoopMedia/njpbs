@@ -5,7 +5,7 @@ const { isDataFigureData } = require("./data-figure");
 const { isDatasetFigures, createDatasetFigureResolver, renderDataFigure } = require("./dataset-figures");
 const { visibleLayoutBlocks } = require("./content-layout");
 const { figureSelections } = require("./scroll-story");
-const { isHubElectricity, hubElectricityProblem } = require("./data-hub-electricity");
+const { hubReleaseFigure, hubReleaseName, hubReleaseProblem } = require("./data-hub-releases");
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object")
@@ -35,13 +35,19 @@ function validateFrozenDatasetFigures(snapshot, { complete = true } = {}) {
   if (!isDatasetFigures(figures) || figures.figures.length !== blocks.length)
     fail("The frozen data figures are invalid.");
   const resolve = createDatasetFigureResolver(figures);
-  // The public Hub shows one electricity figure, so its release must hold the four matched prices.
+  // The public Hub shows each figure once, and each release must hold what its figure needs.
   if (snapshot.blocks?.some((block) => block.type === "data_hub_section")) {
-    const resolved = blocks.map((block) => resolve(block.id, block.data));
-    const electricity = resolved.filter((item) => item && isHubElectricity(item.release));
-    if (electricity.length > 1) fail("The Data Hub shows one electricity price. Keep one electricity data figure.");
-    const problem = electricity[0] && hubElectricityProblem(electricity[0].release);
-    if (problem) fail(problem);
+    const shown = new Set();
+    for (const block of blocks) {
+      const release = resolve(block.id, block.data)?.release;
+      const figure = release && hubReleaseFigure(release);
+      if (!figure) continue;
+      const name = hubReleaseName(figure);
+      if (shown.has(figure)) fail(`The Data Hub shows one ${name}. Keep one ${name} data figure.`);
+      shown.add(figure);
+      const problem = hubReleaseProblem(release);
+      if (problem) fail(problem);
+    }
   }
   let htmlBytes = 0;
   for (const block of blocks) {

@@ -895,7 +895,8 @@
     }
     const rows=historySeries(m), points=cleanPoints(m.points);
     const records=rows.length?rows.map(r=>({period:r.date,value:r.value,source:r.sourceUrl||m.historySourceUrl||m.sourceUrl,kind:m.historyKind})):points.length?points.map(p=>({period:p.label,value:p.value,source:m.sourceUrl,kind:'selected_comparison'})):[{period:m.period||'',value:m.value,source:m.sourceUrl,kind:'headline'}];
-    const table=[['metric_id','metric_title','observation_period','value','unit','period_type','source_name','source_url','checked_as_of','status','source_note'],...records.map(r=>[m.id,m.title,r.period,r.value===null?'':r.value,m.unit||'',r.kind||'',rows.length?(m.historySource||m.source):sourceLine(m),r.source||'',m.checked||seed.asOf,r.value===null?'missing from source':reuseStatus(m),m.historyChartNote||m.methodNote||''])];
+    const release=m.datasetRelease,extra=release?[['credit',release.credit],...(release.license?[['license',release.license]]:[]),...(release.nextReleaseOn?[['next_release_on',release.nextReleaseOn]]:[])]:[];
+    const table=[['metric_id','metric_title','observation_period','value','unit','period_type','source_name','source_url','checked_as_of','status','source_note',...extra.map(x=>x[0])],...records.map(r=>[m.id,m.title,r.period,r.value===null?'':r.value,m.unit||'',r.kind||'',rows.length?(m.historySource||m.source):sourceLine(m),r.source||'',m.checked||seed.asOf,r.value===null?'missing from source':reuseStatus(m),m.historyChartNote||m.methodNote||'',...extra.map(x=>x[1])])];
     return table.map(row=>row.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
   }
 
@@ -1097,6 +1098,9 @@
     housingpermits:'Annual units permitted',voterregistration:'Voter-registration percentage changes',
     temperature:'Monthly temperature departure from normal'
   }[id]||'Source data');
+  // The label of an announced rate starts with its first day.
+  const wageAnnounced=m=>m.comparisons?.find(a=>a.future&&a.referenceValue!==undefined);
+  const wageAnnouncedDay=m=>wageAnnounced(m).label.split(' · ')[0];
   function voterChartCopy(m){
     const st=m.id==='voterregistration'&&v9VoterStats(m);
     if(!st)return {heading:'How voter registration changed',scope:'Statewide counts',reading:'These registration counts do not measure turnout.'};
@@ -1107,7 +1111,7 @@
     unemployment:{heading:'Five years of monthly unemployment',scope:'Seasonally adjusted · percent of the labor force',reading:'The line breaks at an unavailable October 2025 observation; the gap is not a zero.'},
     propertytax:{heading:'How the average bill has changed',scope:'Selected years only · nominal dollars',reading:'The pale section of the 2025 bar is the $475 increase since 2024. Unshown intervening years are not zero.'},
     precipitation:{heading:'Which months were wetter or drier than normal?',scope:'January–October 2026 · monthly departure from 1991–2020 normal · inches',reading:'January–June were drier than normal; July–September were wetter, followed by a drier October. The January–October total remained below normal. All values use one revised Rutgers nClimDiv statewide monthly table.'},
-    minimumwage:{heading:`Minimum hourly wage for most NJ workers, ${historySeries(m)[0]?.date}–${historySeries(m).at(-1)?.date}`,scope:'Actual rate effective January 1 each year · dollars per hour',reading:'Each zero-based bar is an effective historical January 1 rate for most workers.'+(m.comparisons?.some(a=>a.future)?' The $16.48 rate announced for January 1, 2027 is shown separately, not as an effective historical rate.':'')},
+    minimumwage:{heading:`Minimum hourly wage for most NJ workers, ${historySeries(m)[0]?.date}–${historySeries(m).at(-1)?.date}`,scope:'Actual rate effective January 1 each year · dollars per hour',reading:'Each zero-based bar is an effective historical January 1 rate for most workers.'+(wageAnnounced(m)?` The $${Number(wageAnnounced(m).referenceValue).toFixed(2)} rate announced for ${wageAnnouncedDay(m).replace('Jan.','January')} is shown separately, not as an effective historical rate.`:'')},
     electricity:{heading:electricMonth(m)+' electricity prices: '+electricRows(m).map(r=>r.year).join(' and '),scope:'New Jersey vs. United States · residential cents per kilowatt-hour',reading:'Both years and both geographies are from EIA Table 5.6.A. Prices per kWh are not average monthly household bills.'},
     medianrent:{heading:'Uncertainty around the 2024 rent estimate',scope:'ACS one-year survey · no prior series published yet',reading:'The margin describes sampling uncertainty, not the spread of rents households pay.'},
     medianincome:{heading:incomeView==='regional'?'Regional median household income':'New Jersey vs. United States',scope:'2025 ACS one-year estimates · 2025 inflation-adjusted dollars · zero-based scale',reading:'Both views use the same Census survey and reporting year. Medians are not adjusted for regional living costs; 90% sampling margins are shown for every estimate.'},
@@ -1363,11 +1367,11 @@
     else if(m.id==='minimumwage'){
       // Actual effective January 1 rates as independent zero-based bars.
       // An announced rate is not an effective observation and is not a bar.
-      const future=m.comparisons?.find(a=>a.future&&a.referenceValue!==undefined);
+      const future=wageAnnounced(m);
       // The announcement needs two more lines below the years.
       H=future?(compact?367:382):(compact?317:337);
-      const maximum=20,y=value=>bottom-value/maximum*(bottom-top),step=(right-left)/rows.length;
-      marks+=yGrid([0,5,10,15,20],y,n=>'$'+n);
+      const maximum=Math.max(20,Math.ceil(Math.max(...rows.map(r=>r.value))/5)*5),y=value=>bottom-value/maximum*(bottom-top),step=(right-left)/rows.length;
+      marks+=yGrid(Array.from({length:maximum/5+1},(_,i)=>i*5),y,n=>'$'+n);
       rows.forEach((r,i)=>{
         const center=left+step*(i+.5),bw=Math.min(compact?36:74,step*.67),yy=y(r.value);
         marks+=`<g><title>${escape(r.date+': $'+r.value.toFixed(2)+' hourly minimum wage effective January 1 for most workers')}</title>${v7Rect(center-bw/2,yy,bw,bottom-yy,i===rows.length-1?C.highlight:C.data)}</g>`;
@@ -1375,7 +1379,7 @@
         if(i===0||i===rows.length-1)marks+=v7Text(center,yy-11,'$'+r.value.toFixed(2),compact?15:19,730,'middle',C.ink);
       });
       if(future){
-        const announcement='Announced for Jan. 1, 2027: $'+Number(future.referenceValue).toFixed(2)+'/hr';
+        const announcement='Announced for '+wageAnnouncedDay(m)+': $'+Number(future.referenceValue).toFixed(2)+'/hr';
         if(compact){
           marks+=v7Text(left,bottom+62,announcement,14,600,'start',C.secondary);
           marks+=v7Text(left,bottom+85,'Not yet effective',14,600,'start',C.secondary);
@@ -1595,7 +1599,7 @@
       }
       if(m.id==='propertytax'&&r.length>1){const last=r.at(-1),previous=r.at(-2),delta=last.value-previous.value;return `$${v7Num(Math.abs(delta))} ${delta>0?'higher':delta<0?'lower':'unchanged'} than ${previous.date}`;}
       if(m.id==='precipitation'&&Number.isFinite(m.historyBaseline)){const change=m.value-m.historyBaseline;return `${Math.abs(change).toFixed(2)} inches ${change>0?'above':change<0?'below':'equal to'} the 30-year normal`;}
-      if(m.id==='minimumwage'){const future=m.comparisons?.find(a=>a.future&&a.referenceValue!==undefined);if(future)return `${unitFormat(future.referenceValue,m.unit)} announced for ${future.period||Number(r.at(-1).date)+1}; not in effect`;const prior=r.at(-2);return `${unitFormat(m.value-prior.value,m.unit)} more than in ${prior.date}`;}
+      if(m.id==='minimumwage'){const future=wageAnnounced(m);if(future)return `${unitFormat(future.referenceValue,m.unit)} announced for ${future.period||Number(r.at(-1).date)+1}; not in effect`;const prior=r.at(-2);return `${unitFormat(m.value-prior.value,m.unit)} more than in ${prior.date}`;}
       return '';
     };
     document.querySelectorAll('#stats-overview .quick-stat').forEach(a=>{

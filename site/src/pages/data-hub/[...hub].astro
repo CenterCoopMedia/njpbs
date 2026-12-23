@@ -9,8 +9,8 @@ import { isDefaultDataHubComposition } from "../../../../packages/content-core/s
 import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro";
 import { dataHubPageEnabled } from "../../lib/build-target";
 import dataHubHtml from "../../data/njpbs-data-hub-v16.html?raw";
-import { hubElectricityBinding } from "../../lib/data-hub-figure-binding";
-import { applyHubElectricity } from "../../../../packages/content-core/src/data-hub-electricity";
+import { hubReleaseBinding } from "../../lib/data-hub-figure-binding";
+import { applyHubRelease } from "../../../../packages/content-core/src/data-hub-releases";
 import { publicationTarget } from "../../../../functions/lib/publication-target.js";
 import "../../styles/data-hub.css";
 import { resolveNjDecidesSocialImage } from "../../lib/nj-decides-social-images";
@@ -22,17 +22,15 @@ const context = Astro.locals.cmsRender;
 const storedPage = context
   ? renderPage(context, "data-hub")
   : (await getCollection("cmsPages")).find((entry) => entry.data.pageId === "data-hub");
-// An approved electricity release replaces the compiled record; its block draws no second chart.
-const electricity = storedPage ? hubElectricityBinding(storedPage.data) : undefined;
+// An approved release replaces the compiled record of its figure; its block draws no second chart.
+const released = storedPage ? hubReleaseBinding(storedPage.data) : undefined;
 const page =
-  storedPage && electricity ? { ...storedPage, data: { ...storedPage.data, blocks: electricity.blocks } } : storedPage;
-const figuresHtml = electricity
-  ? applyHubElectricity(
-      dataHubHtml,
-      electricity.projection,
-      publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT).origin,
-    )
-  : dataHubHtml;
+  storedPage && released ? { ...storedPage, data: { ...storedPage.data, blocks: released.blocks } } : storedPage;
+const downloadOrigin = publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT).origin;
+const figuresHtml = (released?.projections ?? []).reduce(
+  (html, projection) => applyHubRelease(html, projection, downloadOrigin),
+  dataHubHtml,
+);
 const sources = context && "dataHubSources" in context.content ? context.content.dataHubSources : undefined;
 const collected = context ? context.content.posts : (await getCollection("cmsPosts")).map((entry) => entry.data);
 const posts =

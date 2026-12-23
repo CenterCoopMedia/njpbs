@@ -1,0 +1,33 @@
+import type { DatasetPublicProjection } from "./data-figure.ts";
+import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
+import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
+
+/** Data Hub figures that an approved dataset release can replace, by figure id. */
+const HUB_RELEASES = {
+  electricity: {
+    name: "electricity price",
+    is: isHubElectricity,
+    problem: hubElectricityProblem,
+    apply: applyHubElectricity,
+  },
+  minimumwage: { name: "minimum wage", is: isHubWage, problem: hubWageProblem, apply: applyHubWage },
+} as const;
+export type HubReleaseFigure = keyof typeof HUB_RELEASES;
+type Release = DatasetPublicProjection["release"];
+
+/** The Data Hub figure this release describes, or null. */
+export function hubReleaseFigure(release: Release): HubReleaseFigure | null {
+  return (Object.keys(HUB_RELEASES) as HubReleaseFigure[]).find((id) => HUB_RELEASES[id].is(release)) ?? null;
+}
+export const hubReleaseName = (id: HubReleaseFigure): string => HUB_RELEASES[id].name;
+/** Staff message for a release the Hub cannot show, or null. */
+export function hubReleaseProblem(release: Release): string | null {
+  const id = hubReleaseFigure(release);
+  return id && HUB_RELEASES[id].problem(release);
+}
+/** Replace the compiled record of the figure this release describes. */
+export function applyHubRelease(html: string, projection: DatasetPublicProjection, downloadOrigin?: string): string {
+  const id = hubReleaseFigure(projection.release);
+  if (!id) throw new Error("This release does not describe a Data Hub figure.");
+  return HUB_RELEASES[id].apply(html, projection, downloadOrigin);
+}

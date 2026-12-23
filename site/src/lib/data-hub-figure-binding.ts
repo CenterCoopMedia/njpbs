@@ -1,33 +1,38 @@
-import { isHubElectricity, hubElectricityProblem } from "../../../packages/content-core/src/data-hub-electricity.ts";
+import { hubReleaseFigure, hubReleaseProblem } from "../../../packages/content-core/src/data-hub-releases.ts";
 import { createDatasetFigureResolver } from "../../../packages/content-core/src/dataset-figures.ts";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout.ts";
 import type { PageBlock } from "../../../packages/content-core/src/content-model.ts";
 import type { DatasetPublicProjection } from "../../../packages/content-core/src/data-figure.ts";
 
-/** The approved electricity release frozen with the Hub Page. The Page blocks leave out its data figure
- * when the electricity section shows the release; otherwise that block stays as an ordinary chart. */
-export function hubElectricityBinding(page: {
+/** The approved releases frozen with the Hub Page, one for each figure they replace. The Page blocks leave out
+ * a data figure when its Hub section shows the release; otherwise that block stays as an ordinary chart. */
+export function hubReleaseBinding(page: {
   dataHubCompositionVersion?: 1;
   datasetFigures?: unknown;
   blocks: readonly PageBlock[];
-}): { projection: DatasetPublicProjection; blocks: PageBlock[] } | undefined {
+}): { projections: DatasetPublicProjection[]; blocks: PageBlock[] } | undefined {
   if (page.dataHubCompositionVersion !== 1) return undefined;
   const resolve = createDatasetFigureResolver(page.datasetFigures);
   const visible = visibleLayoutBlocks(page.blocks);
-  const section = visible.some((block) => block.type === "data_hub_section" && block.data.sectionId === "electricity");
+  const found = new Map<string, DatasetPublicProjection>();
+  const replaced = new Set<string>();
   for (const block of visible) {
     if (block.type !== "data_figure") continue;
     const projection = resolve(block.id, block.data);
-    if (!projection || !isHubElectricity(projection.release) || hubElectricityProblem(projection.release)) continue;
-    return {
-      projection,
-      blocks: !section
-        ? [...page.blocks]
-        : page.blocks
-            .filter((item) => item.id !== block.id)
-            .sort((a, b) => a.order - b.order)
-            .map((item, order) => ({ ...item, order })),
-    };
+    const figure = projection && hubReleaseFigure(projection.release);
+    if (!figure || found.has(figure) || hubReleaseProblem(projection.release)) continue;
+    found.set(figure, projection);
+    if (visible.some((item) => item.type === "data_hub_section" && item.data.sectionId === figure))
+      replaced.add(block.id);
   }
-  return undefined;
+  if (!found.size) return undefined;
+  return {
+    projections: [...found.values()],
+    blocks: !replaced.size
+      ? [...page.blocks]
+      : page.blocks
+          .filter((item) => !replaced.has(item.id))
+          .sort((a, b) => a.order - b.order)
+          .map((item, order) => ({ ...item, order })),
+  };
 }

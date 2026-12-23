@@ -19,7 +19,7 @@ export interface HubElectricityRow {
   nj: number;
   us: number;
 }
-interface Published {
+export interface HubPublished {
   releaseId: string;
   revision: number;
   approvedOn: string;
@@ -40,7 +40,7 @@ export interface HubElectricityMetric {
   sourceUrl: string;
   methodNote: string;
   electricityComparison: HubElectricityRow[];
-  datasetRelease: Published;
+  datasetRelease: HubPublished;
   [field: string]: unknown;
 }
 const MONTHS = [
@@ -57,7 +57,7 @@ const MONTHS = [
   "November",
   "December",
 ];
-const SOURCE_DATA = /(<script id="source-data" type="application\/json">)([\s\S]*?)(<\/script>)/;
+export const HUB_SOURCE_DATA = /(<script id="source-data" type="application\/json">)([\s\S]*?)(<\/script>)/;
 
 export function isHubElectricity(release: ElectricityRelease): boolean {
   return (
@@ -66,6 +66,19 @@ export function isHubElectricity(release: ElectricityRelease): boolean {
     release.geography.level === "state" &&
     release.geography.code === "NJ"
   );
+}
+/** Rights and credit rules for every release the Hub shows. */
+export function hubReuseProblem(reuse: Pick<DatasetRelease["reuse"], "exports" | "note">): string | null {
+  // The Hub offers downloads and third-party embeds for every figure it shows.
+  if (reuse.exports !== "allowed") return "reuse.exports: Clear export rights before the Data Hub shows this figure.";
+  // Image downloads draw the credit on fixed lines. Other scripts have characters wider than the line allows.
+  if (
+    !/^[\t\n\r\u0020-\u007e\u00a0-\u017e\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac\u2122]*$/.test(
+      reuse.note.normalize("NFC"),
+    )
+  )
+    return "reuse.note: Use Latin letters, digits and common punctuation in the public credit. Image downloads cannot draw other characters reliably.";
+  return null;
 }
 function rows(release: ElectricityRelease): [HubElectricityRow, HubElectricityRow] | string {
   const month = release.period.start.slice(0, 7);
@@ -103,17 +116,8 @@ function rows(release: ElectricityRelease): [HubElectricityRow, HubElectricityRo
     );
   if (pair[1].nj !== release.value)
     return "value: The electricity price must equal the New Jersey observation for its reporting month.";
-  // The Hub offers downloads and third-party embeds for every figure it shows.
-  if (release.reuse.exports !== "allowed")
-    return "reuse.exports: Clear export rights before the Data Hub shows this price.";
-  // Image downloads draw the credit on fixed lines. Other scripts have characters wider than the line allows.
-  if (
-    !/^[\t\n\r\u0020-\u007e\u00a0-\u017e\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac\u2122]*$/.test(
-      release.reuse.note.normalize("NFC"),
-    )
-  ) {
-    return "reuse.note: Use Latin letters, digits and common punctuation in the public credit. Image downloads cannot draw other characters reliably.";
-  }
+  const reuse = hubReuseProblem(release.reuse);
+  if (reuse) return reuse;
   return [pair[0], pair[1]];
 }
 /** Staff message for an electricity release the Hub cannot show, or null. */
@@ -136,6 +140,7 @@ const DEFINITION =
 const GUIDANCE = "Check the “Definition and notes” link under any measure.";
 const CONNECTED_GUIDANCE =
   "Check the notes under any measure, such as “Definition and notes” or “Method and limitations.”";
+export const connectedHubGuidance = (html: string) => html.replace(GUIDANCE, CONNECTED_GUIDANCE);
 /** The page prints the source beside the credit, so a credit that opens with the same source starts after it. */
 function creditAfterSource(note: string, publisher: string): string {
   const opening = `Source: ${publisher}`;
@@ -153,7 +158,7 @@ export function applyHubElectricity(
   const { release } = projection;
   const pair = rows(release);
   if (typeof pair === "string") throw new Error(pair);
-  const seed = JSON.parse(SOURCE_DATA.exec(html)![2]);
+  const seed = JSON.parse(HUB_SOURCE_DATA.exec(html)![2]);
   const base = seed.metrics.find((metric: { id: string }) => metric.id === "electricity");
   const metric = hubElectricityMetric(base, projection, pair, downloadOrigin);
   const index = seed.metrics.indexOf(base);
@@ -172,15 +177,11 @@ export function applyHubElectricity(
     year: "numeric",
   }).format(new Date(`${release.releasedOn}T00:00:00Z`));
   const gap = side(pair[1].nj, pair[1].us);
-  const finding = `<li data-latest-metric="electricity"><time datetime="${release.releasedOn}">Source released ${released}</time><h3><a href="#metric-electricity" data-go-figure="electricity">NJ electricity prices were ${gap} the U.S. average</a></h3><p>${escape(metric.insight)} This is not an average bill.</p><p class="latest-findings__period">Data: ${metric.period}</p></li>`;
-  const row = `<tr><th scope="row">${escape(metric.title)}</th><td>${metric.display}</td><td>${metric.period}</td><td><a href="${escape(metric.sourceUrl)}">${escape(metric.source)}</a>${credit(metric)}${downloads(metric)}</td></tr>`;
-  return swap(
-    swap(
-      swap(
-        html.replace(GUIDANCE, CONNECTED_GUIDANCE),
-        SOURCE_DATA,
-        (_all, open, _json, close) => open + payload + close,
-      ),
+  const finding = `<li data-latest-metric="electricity"><time datetime="${release.releasedOn}">Source released ${released}</time><h3><a href="#metric-electricity" data-go-figure="electricity">NJ electricity prices were ${gap} the U.S. average</a></h3><p>${hubEscape(metric.insight)} This is not an average bill.</p><p class="latest-findings__period">Data: ${metric.period}</p></li>`;
+  const row = `<tr><th scope="row">${hubEscape(metric.title)}</th><td>${metric.display}</td><td>${metric.period}</td><td><a href="${hubEscape(metric.sourceUrl)}">${hubEscape(metric.source)}</a>${hubCredit(metric)}${hubDownloads(metric)}</td></tr>`;
+  return hubSwap(
+    hubSwap(
+      hubSwap(connectedHubGuidance(html), HUB_SOURCE_DATA, (_all, open, _json, close) => open + payload + close),
       /<li data-latest-metric="electricity">[\s\S]*?<\/li>/,
       () => finding,
     ),
@@ -188,9 +189,37 @@ export function applyHubElectricity(
     () => row,
   );
 }
-function swap(html: string, pattern: RegExp, next: (...parts: string[]) => string): string {
-  if (!pattern.test(html)) throw new Error("The compiled Data Hub electricity slot is missing.");
+/** Replace one compiled part of the Hub page or a built embed. */
+export function hubSwap(html: string, pattern: RegExp, next: (...parts: string[]) => string): string {
+  if (!pattern.test(html)) throw new Error("A compiled Data Hub part is missing.");
   return html.replace(pattern, next);
+}
+/** What the Hub page and its embeds say about the approved release behind a figure. */
+export function hubPublished(
+  { release, ...projection }: DatasetPublicProjection,
+  downloadOrigin: string,
+): HubPublished {
+  return {
+    releaseId: projection.releaseId,
+    revision: projection.revision,
+    credit: creditAfterSource(release.reuse.note.normalize("NFC"), release.source.publisher.normalize("NFC")),
+    approvedOn: new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/New_York",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(projection.approvedAt)),
+    ...(release.nextReleaseOn ? { nextReleaseOn: release.nextReleaseOn } : {}),
+    ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}),
+    ...(datasetReleaseDownloadable(release.reuse)
+      ? {
+          downloads: {
+            csv: new URL(datasetDownloadHref(projection, "csv"), downloadOrigin).href,
+            json: new URL(datasetDownloadHref(projection, "json"), downloadOrigin).href,
+          },
+        }
+      : {}),
+  };
 }
 function hubElectricityMetric(
   base: Record<string, unknown>,
@@ -284,50 +313,31 @@ function hubElectricityMetric(
       ),
     ],
     electricityComparison: pair,
-    datasetRelease: {
-      releaseId: projection.releaseId,
-      revision: projection.revision,
-      credit: creditAfterSource(release.reuse.note.normalize("NFC"), release.source.publisher.normalize("NFC")),
-      approvedOn: new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/New_York",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date(projection.approvedAt)),
-      ...(release.nextReleaseOn ? { nextReleaseOn: release.nextReleaseOn } : {}),
-      ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}),
-      ...(datasetReleaseDownloadable(release.reuse)
-        ? {
-            downloads: {
-              csv: new URL(datasetDownloadHref(projection, "csv"), downloadOrigin).href,
-              json: new URL(datasetDownloadHref(projection, "json"), downloadOrigin).href,
-            },
-          }
-        : {}),
-    },
+    datasetRelease: hubPublished(projection, downloadOrigin),
   };
 }
 
-/** The electricity record in a served Hub page, only when it came from a dataset release. */
-export function readHubElectricity(html: string): HubElectricityMetric | null {
-  const json = SOURCE_DATA.exec(html)?.[2];
-  const metric = json && JSON.parse(json).metrics.find((item: { id: string }) => item.id === "electricity");
+/** One figure's record in a served Hub page, only when it came from a dataset release. */
+export function readHubRelease<T extends { datasetRelease: HubPublished }>(html: string, id: string): T | null {
+  const json = HUB_SOURCE_DATA.exec(html)?.[2];
+  const metric = json && JSON.parse(json).metrics.find((item: { id: string }) => item.id === id);
   return metric?.datasetRelease ? metric : null;
 }
+export const readHubElectricity = (html: string) => readHubRelease<HubElectricityMetric>(html, "electricity");
 
-function escape(value: unknown): string {
+export function hubEscape(value: unknown): string {
   return String(value ?? "").replace(
     /[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!,
   );
 }
-const credit = (metric: HubElectricityMetric) =>
-  metric.datasetRelease.credit ? ` · ${escape(metric.datasetRelease.credit)}` : "";
-const downloads = (metric: HubElectricityMetric) =>
+export const hubCredit = (metric: { datasetRelease: HubPublished }) =>
+  metric.datasetRelease.credit ? ` · ${hubEscape(metric.datasetRelease.credit)}` : "";
+export const hubDownloads = (metric: { datasetRelease: HubPublished }) =>
   metric.datasetRelease.downloads
-    ? ` · Download the data: <a href="${escape(metric.datasetRelease.downloads.csv)}" download>CSV</a> <a href="${escape(metric.datasetRelease.downloads.json)}" download>JSON</a>`
+    ? ` · Download the data: <a href="${hubEscape(metric.datasetRelease.downloads.csv)}" download>CSV</a> <a href="${hubEscape(metric.datasetRelease.downloads.json)}" download>JSON</a>`
     : "";
-const dateLabel = (value: string) =>
+export const hubDateLabel = (value: string) =>
   new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
     new Date(`${value}T12:00:00Z`),
   );
@@ -358,7 +368,7 @@ function chart(pair: HubElectricityRow[], month: string, compact: boolean, color
     width = end - start;
   const max = Math.max(30, Math.ceil(Math.max(...pair.flatMap((row) => [row.nj, row.us])) / 10) * 10);
   const text = (x: number, y: number, value: string, fontSize: number, weight: number, anchor: string, fill: string) =>
-    `<text x="${f(x)}" y="${f(y)}" fill="${fill}" text-anchor="${anchor}" font-size="${fontSize}" font-weight="${weight}" font-family="PBS Sans,Avenir Next,Segoe UI,Arial,sans-serif">${escape(value)}</text>`;
+    `<text x="${f(x)}" y="${f(y)}" fill="${fill}" text-anchor="${anchor}" font-size="${fontSize}" font-weight="${weight}" font-family="PBS Sans,Avenir Next,Segoe UI,Arial,sans-serif">${hubEscape(value)}</text>`;
   const rect = (x: number, y: number, w: number, h: number, fill: string) =>
     `<rect x="${f(x)}" y="${f(y)}" width="${f(Math.max(0, w))}" height="${f(Math.max(0, h))}" fill="${fill}" />`;
   let parts = "";
@@ -398,7 +408,7 @@ function chart(pair: HubElectricityRow[], month: string, compact: boolean, color
   const detail = pair
     .map((row) => `${month} ${row.year}: NJ ${cents(row.nj)}¢/kWh, U.S. ${cents(row.us)}¢/kWh`)
     .join("; ");
-  return `<svg class="history-svg--${compact ? "mobile" : "desktop"} v7-viz" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">New Jersey and U.S. residential electricity prices, ${month} ${pair[0].year} and ${pair[1].year}</title><desc id="${id}-desc">${escape(detail)}. Source: EIA Table 5.6.A, residential sector. The bars begin at zero.</desc>${parts}</svg>`;
+  return `<svg class="history-svg--${compact ? "mobile" : "desktop"} v7-viz" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">New Jersey and U.S. residential electricity prices, ${month} ${pair[0].year} and ${pair[1].year}</title><desc id="${id}-desc">${hubEscape(detail)}. Source: EIA Table 5.6.A, residential sector. The bars begin at zero.</desc>${parts}</svg>`;
 }
 /** Put one Hub record into the built embed document for the same view. */
 export function hubElectricityEmbed(shell: string, metric: HubElectricityMetric, view: "chart" | "number"): string {
@@ -406,15 +416,15 @@ export function hubElectricityEmbed(shell: string, metric: HubElectricityMetric,
     [before, now] = pair;
   const month = metric.period.split(" ")[0],
     color = view === "chart" ? builtPalette(shell) : undefined,
-    link = escape(metric.sourceUrl);
+    link = hubEscape(metric.sourceUrl);
   const opens = '<span class="sr-only"> (opens in new tab)</span></a>';
   const gap = side(now.nj, now.us);
   const body =
     view === "number"
       ? ""
-      : `<p class="context">${escape(metric.insight)}</p><div class="history-block v7-history"><div class="history-block__head"><p class="history-block__title">${month} electricity prices: ${before.year} and ${now.year}</p><p class="history-block__unit">New Jersey vs. United States · residential cents per kilowatt-hour</p></div><div class="history-plot">${chart(pair, month, false, color!)}${chart(pair, month, true, color!)}</div><p class="v7-reading">Since ${month} ${before.year}, NJ's average price changed ${signed(percent(now.nj, before.nj))}%; the U.S. price changed ${signed(percent(now.us, before.us))}%. In ${month} ${now.year}, ${gap === "the same as" ? "New Jersey's price was the same as the U.S. price." : `New Jersey was ${cents(Math.abs(now.nj - now.us))}¢/kWh (${size(percent(now.nj, now.us))}%) ${gap} the U.S.`}</p><p class="v7-reading">Prices per kilowatt-hour, not average monthly utility bills.</p><details><summary>View all four source prices as a table</summary><div class="history-table-scroller"><table><caption>${month} residential electricity prices · EIA Table 5.6.A · cents per kilowatt-hour</caption><thead><tr><th scope="col">Month</th><th scope="col">New Jersey</th><th scope="col">United States</th></tr></thead><tbody>${pair.map((row) => `<tr><th scope="row">${month} ${row.year}</th><td>${cents(row.nj)}¢/kWh</td><td>${cents(row.us)}¢/kWh</td></tr>`).join("")}</tbody></table></div></details><details class="v7-source-notes"><summary>Method and limitations</summary><p>${escape(metric.methodNote)}</p><p><a href="${link}" target="_blank" rel="noopener noreferrer">Official EIA source${opens}</p></details></div>`;
-  const main = `<main><h1>${escape(metric.title)}</h1><p class="value">${escape(metric.display)}</p><p class="period">${escape(metric.period)}</p>${body}
-      <footer class="meta"><p><strong>Source:</strong> <a href="${link}" target="_blank" rel="noopener noreferrer">${escape(metric.source)}${opens}</p><p><strong>Checked:</strong> ${dateLabel(metric.checked)}. Latest published figure.</p><p class="note">Published on NJ PBS${credit(metric)}</p></footer>
-    <footer class="njpbs-figure-credit"><p>Data snapshot: <time datetime="${metric.datasetRelease.approvedOn}">${dateLabel(metric.datasetRelease.approvedOn)}</time> · <a href="https://njpbs.org/data-hub/" target="_blank" rel="noopener noreferrer">NJ PBS Data Hub${opens}</p></footer></main>`;
-  return swap(shell, /<main>[\s\S]*<\/main>/, () => main);
+      : `<p class="context">${hubEscape(metric.insight)}</p><div class="history-block v7-history"><div class="history-block__head"><p class="history-block__title">${month} electricity prices: ${before.year} and ${now.year}</p><p class="history-block__unit">New Jersey vs. United States · residential cents per kilowatt-hour</p></div><div class="history-plot">${chart(pair, month, false, color!)}${chart(pair, month, true, color!)}</div><p class="v7-reading">Since ${month} ${before.year}, NJ's average price changed ${signed(percent(now.nj, before.nj))}%; the U.S. price changed ${signed(percent(now.us, before.us))}%. In ${month} ${now.year}, ${gap === "the same as" ? "New Jersey's price was the same as the U.S. price." : `New Jersey was ${cents(Math.abs(now.nj - now.us))}¢/kWh (${size(percent(now.nj, now.us))}%) ${gap} the U.S.`}</p><p class="v7-reading">Prices per kilowatt-hour, not average monthly utility bills.</p><details><summary>View all four source prices as a table</summary><div class="history-table-scroller"><table><caption>${month} residential electricity prices · EIA Table 5.6.A · cents per kilowatt-hour</caption><thead><tr><th scope="col">Month</th><th scope="col">New Jersey</th><th scope="col">United States</th></tr></thead><tbody>${pair.map((row) => `<tr><th scope="row">${month} ${row.year}</th><td>${cents(row.nj)}¢/kWh</td><td>${cents(row.us)}¢/kWh</td></tr>`).join("")}</tbody></table></div></details><details class="v7-source-notes"><summary>Method and limitations</summary><p>${hubEscape(metric.methodNote)}</p><p><a href="${link}" target="_blank" rel="noopener noreferrer">Official EIA source${opens}</p></details></div>`;
+  const main = `<main><h1>${hubEscape(metric.title)}</h1><p class="value">${hubEscape(metric.display)}</p><p class="period">${hubEscape(metric.period)}</p>${body}
+      <footer class="meta"><p><strong>Source:</strong> <a href="${link}" target="_blank" rel="noopener noreferrer">${hubEscape(metric.source)}${opens}</p><p><strong>Checked:</strong> ${hubDateLabel(metric.checked)}. Latest published figure.</p><p class="note">Published on NJ PBS${hubCredit(metric)}</p></footer>
+    <footer class="njpbs-figure-credit"><p>Data snapshot: <time datetime="${metric.datasetRelease.approvedOn}">${hubDateLabel(metric.datasetRelease.approvedOn)}</time> · <a href="https://njpbs.org/data-hub/" target="_blank" rel="noopener noreferrer">NJ PBS Data Hub${opens}</p></footer></main>`;
+  return hubSwap(shell, /<main>[\s\S]*<\/main>/, () => main);
 }
