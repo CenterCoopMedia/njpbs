@@ -143,7 +143,7 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
     }
     if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success" && archiveAuthors)
       // Loaded here: production does not use it. A failure repeats this event.
-      await require("./lib/spotlight-authors").followStory(firestore, queue.postId);
+      await require("./lib/spotlight-authors").followStory(firestore, queue.noBuildPost.postId);
     if (
       queue?.transport !== TRANSPORT ||
       (!postProofDue(queue, Date.now()) &&

@@ -118,7 +118,8 @@ async function readArchiveAuthor(firestore, path) {
 /**
  * Bring the author lists in line with one story after staff published, corrected or removed its
  * Post. It reads the current state, so a late or repeated call gives the same result. A new name
- * that a staff page holds gets no list: a person must first confirm that both are the same person.
+ * that a staff page or another author holds gets no list: a person must first confirm that both
+ * are the same person.
  */
 async function followStory(firestore, postId) {
   const authors = firestore.collection(AUTHORS);
@@ -148,7 +149,7 @@ async function followStory(firestore, postId) {
       if (list?.moved) {
         slug = AUTHOR_PATH.exec(list.moved)[1];
         list = lists.get(slug) ?? (await tx.get(authors.doc(slug))).data();
-      }
+      } else if (list && !list.staff && list.name !== name) continue;
       if (!list && (await tx.get(firestore.doc(`cmsAuthorSlugs/${slug}`))).exists) continue;
       lists.set(slug, list ?? { name, slug, staff: false, rows: "[]" });
       wanted.add(slug);

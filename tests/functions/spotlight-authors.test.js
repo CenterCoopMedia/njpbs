@@ -93,7 +93,7 @@ it("follows a publish, a corrected byline and an unpublish without another index
   const confirm = async (postId, before = "pending") => createNoBuildPostConfirmationHandler({ firestore, archiveAuthors: true })({
     params: { queueId: "q" }, data: {
       before: { data: () => ({ status: before }) },
-      after: { data: () => ({ transport: "post-no-build-v1", status: "success", postId }) } } });
+      after: { data: () => ({ transport: "post-no-build-v1", status: "success", noBuildPost: { postId } }) } } });
   const publish = (publiclyVisible, ...names) => firestore.doc(`cmsPosts/${id}`).set({ ...story(1, ...names), firstPublishedAt: "2026-01-01", publiclyVisible });
   const totals = async () => Object.fromEntries((await firestore.collection("spotlightArchiveAuthors").get()).docs
     .filter(doc => doc.data().rows).map(doc => [doc.id, doc.data().total]));
@@ -102,7 +102,7 @@ it("follows a publish, a corrected byline and an unpublish without another index
   await publish(true, "Ann B. Reed", "Cole Dean", "New Hire");
   await confirm(id);
   expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
-  await publish(true, "Lee Park");
+  await publish(true, "Lee Park", "Cole Dean.");
   await confirm(id, "success");
   expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
   await confirm(id);
