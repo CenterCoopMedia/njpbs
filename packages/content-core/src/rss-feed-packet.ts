@@ -107,7 +107,11 @@ export function rssPathForJsonFeed(jsonPath: string): string | null {
   return name ? `/feeds/${name}.xml` : null;
 }
 
-export function renderJsonFeed(feed: RssFeed, origin: string, entries: readonly RssEntry[]): PublicJsonFeed {
+export function renderJsonFeed(
+  feed: RssFeed,
+  origin: string,
+  entries: readonly Pick<RssEntry, "modifiedAt" | "xml">[],
+): PublicJsonFeed {
   const href = (path: string) => new URL(path, origin).href;
   return {
     apiVersion: 1,

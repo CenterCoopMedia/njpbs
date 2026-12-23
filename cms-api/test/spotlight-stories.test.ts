@@ -126,6 +126,25 @@ it("finds stories by words, topic and year, best match or newest first", async (
   ]);
 });
 
+it("gives the ten newest stories without videos to the feed, sections before tags", async () => {
+  const story = (n: number, changes = {}) => {
+    const id = `feed-${n}`;
+    return { id, row: { ...row(id, id), publishedAt: `2030-01-${n}T05:00:00Z`, ...changes } };
+  };
+  const image = { url: "https://media.example.org/a.jpg", mimeType: "image/jpeg", width: 900, height: 600 };
+  await post([
+    ...Array.from({ length: 11 }, (_, n) => story(n + 10)),
+    story(21, { video: true }),
+    story(22, { image, categories: ["Water", "Budget"], tags: ["Bridges", "Water"] }),
+  ]);
+  const feed = await reader().getSpotlightFeed("192.0.2.5");
+  if (!Array.isArray(feed)) throw new Error("No answer");
+  expect(feed.map(({ slug }) => slug)).toEqual([22, 20, 19, 18, 17, 16, 15, 14, 13, 12].map((n) => `feed-${n}`));
+  expect(feed[0]).toMatchObject({ guid: "urn:feed-22", image, topics: ["Budget", "Water", "Bridges"] });
+  expect(feed[1].image).toBeNull();
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightFeed("192.0.2.5")).toBeNull();
+});
+
 it("limits the searches of one connection, and has no answer outside development", async () => {
   const replies = await Promise.all(Array.from({ length: 70 }, () => reader().searchSpotlight(all, "192.0.2.2")));
   expect(replies.filter((reply) => reply && "retryAfterSeconds" in reply).length).toBeGreaterThan(5);

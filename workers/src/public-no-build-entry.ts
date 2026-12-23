@@ -17,6 +17,7 @@ import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
 import { createPublicContentLastGood } from "./public-content-last-good";
 import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { archiveAuthorResponse } from "./public-archive-author";
+import { archiveFeedResponse } from "./public-archive-lists";
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
 import { archiveStoryResponse } from "./public-archive-story";
 import { pendingAuthorResponse } from "./public-author-pending";
@@ -95,6 +96,10 @@ async function serve(
     waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (download) return download;
+  if (target.environment === "development") {
+    const feed = await archiveFeedResponse(request, (address) => env.CMS_API.getSpotlightFeed(address));
+    if (feed) return feed;
+  }
   const assets = (assetRequest: Request) => env.ASSETS.fetch(assetRequest);
   const fetchAsset = env.DURABLE_POST_WITHDRAWALS
     ? createContentBaselineAssetReader({
