@@ -9,6 +9,7 @@ const { readNoBuildPageDecision } = require("./lib/no-build-page-serving");
 const { readSelectedNoBuildPageProjection } = require("./lib/no-build-page-source");
 const { createPostBackgroundOutputs } = require("./lib/post-background-outputs");
 const { createPostBackgroundStorage } = require("./lib/post-background-storage");
+const { createPostListMemory } = require("./lib/post-list-memory");
 const { readPublicBackgroundContextInTransaction, publicContextDigest } = require("./lib/public-context-revision");
 const { deploymentPublicationTarget, publicationPostCacheTag } = require("./lib/publication-target");
 const logger = require("firebase-functions/logger");
@@ -90,6 +91,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
   const now = deps.now ?? (() => new Date());
 
   const decisionCache = deps.decisionCache ?? null;
+  const listMemory = createPostListMemory();
   const flights = new Map();
   const reply = (req, res, result) => {
     if (!acceptsGzip(req)) return res.status(200).json(result);
@@ -331,6 +333,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           outputForPath,
           isBackgroundAssetPath,
           WITHDRAWN_ADDRESSES_HEADER,
+          FILE_DIGEST_HEADER,
         } = require("./lib/post-background-outputs");
         // Only detail and receipt reads repeat expensive Post authority reads.
         // Background bytes keep their own post-serve authority check.
@@ -380,6 +383,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
             postIds: [],
             contentApiEnabled: true,
             artifacts: deps.backgroundArtifacts ?? createPostBackgroundStorage(result.backgroundBucket, app),
+            listMemory,
             readContextInTransaction: (transaction) => readPublicBackgroundContextInTransaction(transaction, firestore),
           });
           const recordAuthority = result.record?.visible
@@ -468,12 +472,14 @@ function createCmsGetPublicPageHandler(deps = {}) {
           if (live && !contentLinkReadFits(live, 2 * 1024 * 1024)) throw new Error("Published Program read too large");
           const withdrawn = response.headers.get(WITHDRAWN_ADDRESSES_HEADER);
           response.headers.delete(WITHDRAWN_ADDRESSES_HEADER);
-          return reply(req, res, {
+          const fileDigest = response.headers.get(FILE_DIGEST_HEADER);
+          response.headers.delete(FILE_DIGEST_HEADER);
+          const answer = (encoded) => ({
             ...(live
               ? { kind: "record", published: live }
               : {
                   kind: "background",
-                  bytes: bytes.toString("base64"),
+                  bytes: encoded,
                   ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}),
                 }),
             status: response.status,
@@ -502,6 +508,13 @@ function createCmsGetPublicPageHandler(deps = {}) {
               "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background"),
             },
           });
+          if (!fileDigest || !acceptsGzip(req)) return reply(req, res, answer(bytes.toString("base64")));
+          // The digest stands for the bytes, so the key names the whole reply.
+          const key = JSON.stringify([method, answer(fileDigest)]);
+          const packed = listMemory.pack(fileDigest, key, () =>
+            gzipSync(JSON.stringify(answer(bytes.toString("base64")))),
+          );
+          return sendJson(req, res, undefined, packed);
         }
         delete result.backgroundBucket;
         if (!contentLinkReadFits(result, 2 * 1024 * 1024, "published")) throw new Error("Published read too large");

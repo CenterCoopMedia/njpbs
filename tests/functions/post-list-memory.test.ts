@@ -1,0 +1,145 @@
+import { beforeAll, beforeEach, expect, it } from "vitest";
+import { gunzipSync } from "node:zlib";
+import type { Transaction } from "firebase-admin/firestore";
+import { db } from "../../functions/lib/firebase.js";
+import context from "../../functions/lib/public-context-revision.js";
+import publication from "../../functions/lib/public-context-publication.js";
+import background from "../../functions/lib/post-background-outputs.js";
+import deployment from "../../functions/lib/public-deployment.js";
+import listMemory from "../../functions/lib/post-list-memory.js";
+import publicContent from "../../functions/public-content.js";
+
+const release = "a".repeat(40), runtime = { owner: "cloudflare" as const, release };
+const taken = { postId: "taken-post", slugs: ["taken-story"] };
+const paths = { listings: "/posts/", feed: "/feeds/_catalog.json" };
+const objects = new Map<string, Buffer>();
+let fileReads: string[] = [], onFileRead: (() => Promise<void>) | null = null;
+const artifacts = {
+  async put(key: string, bytes: Uint8Array) { objects.set(key, Buffer.from(bytes)); },
+  async get(key: string) { fileReads.push(key); await onFileRead?.(); return objects.get(key) ?? null; },
+};
+
+/** Publishes both list files with this text, from the current public context. */
+async function publish(id: string, text: string) {
+  const { revision } = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()!;
+  await db.runTransaction(async transaction => {
+    const accepted = await publication.enqueuePublicContextInTransaction({ transaction, firestore: db,
+      operationId: id.repeat(20), runtime, reason: "context", contextRevision: revision });
+    accepted.write();
+  });
+  await background.createPostBackgroundOutputs({ firestore: db, enabled: true, runtime, recoveryOutputs: Object.keys(paths), artifacts,
+    readContextInTransaction: (transaction: Transaction) => context.readPublicBackgroundContextInTransaction(transaction, db),
+    build: async (task: { output: keyof typeof paths }) => ({ input: { kind: "public-background", rendererSha: release,
+      contextDigest: context.publicContextDigest(revision), routes: [] }, assets: [],
+      files: [paths[task.output], ...(task.output === "feed" ? ["/feeds/news.xml"] : [])].map(path => (
+        { path, bytes: Buffer.from(`${path}: ${text}`), contentType: "text/plain" })) }),
+  }).recover();
+  fileReads = [];
+}
+const takeDown = () => db.runTransaction(async transaction => {
+  const state = (await transaction.get(db.doc(context.PUBLIC_CONTEXT_PATH))).data()!;
+  const counts = { withdrawalRevision: 0, postWithdrawalRevision: 0, ...state };
+  context.bumpPublicContextRevision(transaction, db, { withdrawal: true, postWithdrawal: counts, withdrawnAddresses: taken });
+});
+type Reply = { status: number; bytes?: string; headers: Record<string, string>; withdrawn?: unknown };
+function reader(options = {}) {
+  const handler = publicContent.createCmsGetPublicPageHandler({ firestore: db, backgroundArtifacts: artifacts,
+    log: { error() {}, warn() {} }, ...options });
+  return async (path: string, { gzip = true, ...body }: Record<string, unknown> = {}) => {
+    const response = { statusCode: 200, body: undefined as Reply | undefined, headersSent: false, set() { return this; },
+      status(code: number) { this.statusCode = code; return this; }, json(value: Reply) { this.body = value; return this; },
+      send(value: Buffer) { this.body = JSON.parse(gunzipSync(value).toString()); return this; } };
+    await handler({ method: "POST", headers: gzip ? { "accept-encoding": "gzip" } : {},
+      body: { mode: "no-build-post-v1", path, rendererSha: release, ...body } }, response);
+    return { status: response.statusCode === 200 ? response.body!.status : response.statusCode, reply: response.body!,
+      text: response.body?.bytes === undefined ? null : Buffer.from(response.body.bytes, "base64").toString() };
+  };
+}
+
+beforeAll(() => {
+  if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) throw new Error("Use a local demo Firestore emulator");
+});
+beforeEach(async () => {
+  await Promise.all(["cmsPublishQueue", "cmsBackgroundOutputs", "cmsPosts"].map(name => db.recursiveDelete(db.collection(name))));
+  await db.recursiveDelete(db.doc("system/publicDeployment"));
+  await db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
+    activeCommitSha: release, activeDeploymentId: "fixture-release", lastReservedGeneration: 1,
+    newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture-release" });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1 });
+  await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: release, serializerId: "cloudflare-publisher" });
+  objects.clear();
+  fileReads = [];
+  onFileRead = null;
+});
+
+it.each(Object.values(paths))("reads %s once for many requests and gives each the same reply as an unpacked read", async path => {
+  await publish("A", "taken-story");
+  const read = reader();
+  const replies = await Promise.all(Array.from({ length: 10 }, () => read(path)));
+  expect(fileReads).toHaveLength(1);
+  const fresh = await reader()(path, { gzip: false });
+  expect(fresh.text).toContain("taken-story");
+  expect(fresh.reply.headers).not.toHaveProperty("x-njpbs-background-file-digest");
+  for (const reply of replies) expect(JSON.stringify(reply.reply)).toBe(JSON.stringify(fresh.reply));
+});
+
+it.each(Object.values(paths))("never returns %s from memory as current after a Post in it is taken down", async path => {
+  await publish("A", "taken-story");
+  const read = reader();
+  const before = await read(path, { withdrawnAddresses: true });
+  expect(before.text).toContain("taken-story");
+  expect(before.reply).not.toHaveProperty("withdrawn");
+
+  await takeDown();
+  // A caller that cannot remove the Post gets no bytes, packed or not.
+  for (const gzip of [true, false]) expect(await read(path, { gzip })).toMatchObject({ status: 503 });
+  expect((await read(path)).text).not.toContain("taken-story");
+  // The Worker that removes the Post gets its address with the bytes, not the reply packed before.
+  expect((await read(path, { withdrawnAddresses: true })).reply.withdrawn).toMatchObject({ revision: 1, posts: [taken] });
+  expect(fileReads).toHaveLength(1);
+
+  await publish("B", "other-story");
+  const after = await read(path, { withdrawnAddresses: true });
+  expect(after).toMatchObject({ status: 200 });
+  expect(after.text).toContain("other-story");
+  expect(after.text).not.toContain("taken-story");
+});
+
+it("refuses bytes from memory when a Post is taken down after they are chosen", async () => {
+  await publish("A", "taken-story");
+  const post = (await import("../../functions/lib/no-build-post-publication.js")).default;
+  let decisions = 0, race = false;
+  const read = reader({ readNoBuildPostFn: async (fields: Parameters<typeof post.readNoBuildPostDecision>[0]) => {
+    // The second decision of a request follows the choice of its bytes.
+    if (++decisions % 2 === 0 && race) await takeDown();
+    return post.readNoBuildPostDecision(fields);
+  } });
+  expect((await read("/posts/", { withdrawnAddresses: true })).status).toBe(200);
+  race = true;
+  const raced = await read("/posts/", { withdrawnAddresses: true });
+  expect(fileReads).toHaveLength(1);
+  expect(raced).toMatchObject({ status: 503, text: null });
+});
+
+it("tries again after a failed or damaged file read", async () => {
+  await publish("A", "taken-story");
+  const read = reader();
+  onFileRead = async () => { throw new Error("storage is unavailable"); };
+  expect((await read("/posts/")).status).toBe(503);
+  onFileRead = null;
+  const [key] = fileReads, bytes = objects.get(key)!;
+  objects.set(key, Buffer.from("damaged"));
+  expect((await read("/posts/")).status).toBe(503);
+  objects.set(key, bytes);
+  expect((await read("/posts/")).text).toContain("taken-story");
+});
+
+it("keeps only the current version of a file and the one before it", async () => {
+  const memory = listMemory.createPostListMemory();
+  let loads = 0;
+  const read = (digest: string) => memory.read({ path: "/posts/", digest }, async () => { loads++; return Buffer.from(digest); });
+  for (const digest of ["one", "two", "one", "two", "three", "two"]) await read(digest);
+  expect(loads).toBe(3);
+  await read("one");
+  expect(loads).toBe(4);
+});
