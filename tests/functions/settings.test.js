@@ -552,6 +552,24 @@ describe("cmsGetPublishedSettings", () => {
     expect(JSON.stringify(unpublished.body)).not.toContain("Working only");
   });
 
+  it("leaves out an unknown field of the published snapshot", async () => {
+    await db.collection("cmsSettings").doc("site-brand").set({
+      schemaVersion: 2,
+      values: { headline: "Private draft", gallery: [] },
+      version: 2,
+      published: {
+        schemaVersion: 2,
+        values: { headline: "Public headline", gallery: [], extra: "private" },
+        sourceVersion: 1,
+        publishedAt: "2026-08-14T15:00:00.000Z",
+      },
+    });
+    const res = await call(createCmsGetPublishedSettingsHandler(handlerDeps()), { id: "site-brand" });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ found: true, published: { values: { headline: "Public headline", gallery: [] } } });
+    expect(JSON.stringify(res.body)).not.toMatch(/private/i);
+  });
+
   it("fails safely to found false for an invalid published snapshot", async () => {
     const log = { error: vi.fn(), warn: vi.fn() };
     await db.collection("cmsSettings").doc("site-brand").set({
@@ -560,7 +578,7 @@ describe("cmsGetPublishedSettings", () => {
       version: 2,
       published: {
         schemaVersion: 2,
-        values: { headline: "Unsafe snapshot", gallery: [], extra: "private" },
+        values: { headline: 7, gallery: [], extra: "private" },
         sourceVersion: 1,
         publishedAt: "2026-08-14T15:00:00.000Z",
       },

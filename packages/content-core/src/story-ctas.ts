@@ -1,8 +1,4 @@
-import {
-  STORY_CTAS_SETTINGS_ID,
-  projectPublishedCmsSettings,
-  type CmsSettingsPublishedSnapshot,
-} from "./cms-settings.ts";
+import { STORY_CTAS_SETTINGS_ID, readPublishedCmsSettings, type CmsSettingsPublishedSnapshot } from "./cms-settings.ts";
 import { validateStoryCtaRules, type StoryCtasSettingsValues } from "./story-cta-rules.ts";
 
 export interface StoryCtasBuildData extends StoryCtasSettingsValues {
@@ -17,7 +13,7 @@ export function projectStoryCtas(
 ): { data: StoryCtasBuildData; publishedSnapshot: CmsSettingsPublishedSnapshot } | null {
   if (!document || typeof document !== "object" || Array.isArray(document)) return null;
   try {
-    const published = projectPublishedCmsSettings({ documentId: STORY_CTAS_SETTINGS_ID, document });
+    const published = readPublishedCmsSettings({ documentId: STORY_CTAS_SETTINGS_ID, document });
     if (!published) return null;
     return {
       data: {

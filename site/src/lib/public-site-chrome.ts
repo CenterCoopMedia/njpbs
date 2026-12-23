@@ -8,7 +8,7 @@ import { createCmsPreviewContentSource, type CmsPreviewContentSource } from "./c
 import {
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   type CmsSettingsPublishedSnapshot,
   type PublicSiteChromeSettingsValues,
 } from "../../../packages/content-core/src/cms-settings.ts";
@@ -67,7 +67,7 @@ export function projectPublicSiteChromeArtifact(
   }
   let snapshot: CmsSettingsPublishedSnapshot | null;
   try {
-    snapshot = projectPublishedCmsSettings({
+    snapshot = readPublishedCmsSettings({
       documentId: PUBLIC_SITE_CHROME_SETTINGS_ID,
       document,
     });

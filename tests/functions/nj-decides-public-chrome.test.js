@@ -102,7 +102,15 @@ describe("published NJ Decides chrome", () => {
     records.set("cmsSettings/public-homepage-banner", { version: 3, published: { ...published,
       values: { ...published.values, message: 42 } } });
     expect((await readPublishedChrome(firestore, transaction, new Date("2026-10-26T18:00:00Z"))).settings).toEqual([]);
-    await expect(readPublishedChrome(firestore, transaction, new Date("2026-10-26T18:00:00Z"), { strictBanner: true })).rejects.toThrow();
+  });
+  it("sends the banner of a newer release without its unknown field", async () => {
+    const values = { njDecides: false, standard: { enabled: true, message: "Join us" }, election: { enabled: false, message: "" } };
+    const published = { schemaVersion: 6, sourceVersion: 4, publishedAt: "2026-12-23T17:00:00.000Z", values };
+    const newer = { ...published, schemaVersion: 7, values: { ...values, standard: { ...values.standard, ribbon: "gold" } } };
+    const { firestore, transaction } = store(new Map([["cmsSettings/public-homepage-banner", { version: 4, published: newer }]]));
+    const result = await readPublishedChrome(firestore, transaction, new Date("2026-12-23T18:00:00Z"));
+    expect(result.settings).toMatchObject([{ id: "public-homepage-banner", version: 4, published }]);
+    expect(JSON.stringify(result.settings)).not.toContain("ribbon");
   });
   it("carries both frozen banner links through the build-free shared settings reader", async () => {
     const published = { schemaVersion: 4, sourceVersion: 7, publishedAt: "2026-11-03T19:00:00.000Z",
@@ -110,7 +118,7 @@ describe("published NJ Decides chrome", () => {
         secondLinkLabel: "Watch live", secondLinkHref: "https://live.njpbs.org/" } };
     const { firestore, transaction } = store(new Map([["cmsSettings/public-homepage-banner", { schemaVersion: 4, version: 8, published,
       values: { enabled: false, message: "PRIVATE", secondLinkLabel: "PRIVATE" } }]]));
-    const result = await readPublishedChrome(firestore, transaction, new Date("2026-11-03T19:00:00Z"), { strictBanner: true });
+    const result = await readPublishedChrome(firestore, transaction, new Date("2026-11-03T19:00:00Z"));
     expect(result.settings).toEqual([{ id: "public-homepage-banner", version: 7, published }]);
   });
   it("ignores invalid saved branding instead of failing a Page or Post", async () => {

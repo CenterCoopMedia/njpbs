@@ -1843,3 +1843,83 @@ export function projectPublishedCmsSettings({
     publishedAt: document.published.publishedAt,
   });
 }
+
+/** Paths of the fields that `kept` no longer has, for example `standard.newField`. */
+function droppedFields(stored: unknown, kept: unknown, path = ""): string[] {
+  if (Array.isArray(stored) && Array.isArray(kept)) {
+    return stored.flatMap((item, index) => droppedFields(item, kept[index], `${path}[${index}]`));
+  }
+  if (!plainObject(stored) || !plainObject(kept)) return [];
+  return Object.keys(stored).flatMap((field) => {
+    const child = path ? `${path}.${field}` : field;
+    return Object.hasOwn(kept, field) ? droppedFields(stored[field], kept[field], child) : [child];
+  });
+}
+
+/** The published snapshot with only the fields of the newest schema that this release knows. */
+function knownPublishedSnapshot(documentId: unknown, schemas: CmsSettingsSchemaCatalog, published: unknown) {
+  if (!plainObject(published) || !plainObject(published.values)) return null;
+  const current = currentCmsSettingsSchemaFor(documentId, schemas);
+  const newer = current && Number(published.schemaVersion) > current.schemaVersion;
+  const schema = newer ? current : cmsSettingsSchemaFor(documentId, published.schemaVersion, schemas);
+  if (!schema) return null;
+  try {
+    return {
+      schemaVersion: schema.schemaVersion,
+      values: cloneSettingsValues(schema, published.values),
+      sourceVersion: published.sourceVersion,
+      publishedAt: published.publishedAt,
+    };
+  } catch {
+    // A nested link or column has a shape that this release cannot copy.
+    return null;
+  }
+}
+
+const reportedPublishedSettings = new Set<string>();
+
+function reportPublishedSetting(documentId: unknown, published: unknown, result: string) {
+  const { schemaVersion, sourceVersion } = plainObject(published) ? published : {};
+  const message = `Published setting ${documentId} (schema ${schemaVersion}, version ${sourceVersion}): ${result}`;
+  if (reportedPublishedSettings.has(message)) return;
+  reportedPublishedSettings.add(message);
+  console.warn(message);
+}
+
+/**
+ * Read a published setting for a public page.
+ *
+ * A newer release can publish a field or a schema version that this release
+ * does not know, and the site can return to this release afterwards. The reader
+ * then drops the unknown fields and keeps the rest. It throws only when the
+ * known fields are not valid, and the caller shows the page without the setting.
+ * Save and publish must use the strict projectPublishedCmsSettings.
+ */
+export function readPublishedCmsSettings(input: {
+  documentId: unknown;
+  schemas?: CmsSettingsSchemaCatalog;
+  document: unknown;
+}): CmsSettingsPublishedSnapshot | null {
+  try {
+    return projectPublishedCmsSettings(input);
+  } catch (error) {
+    const { documentId, schemas = CMS_SETTINGS_SCHEMAS, document } = input;
+    const { version, published } = plainObject(document) ? document : {};
+    const known = knownPublishedSnapshot(documentId, schemas, published);
+    try {
+      if (!known) throw error;
+      const snapshot = projectPublishedCmsSettings({ documentId, schemas, document: { version, published: known } });
+      const fields = droppedFields(published, known).map((field) => field.replace(/^values\./, ""));
+      const without = fields.length ? ` without ${fields.join(", ")}` : "";
+      reportPublishedSetting(documentId, published, `read as schema ${known.schemaVersion}${without}`);
+      return snapshot;
+    } catch (invalid) {
+      reportPublishedSetting(
+        documentId,
+        published,
+        `left out: ${invalid instanceof Error ? invalid.message : invalid}`,
+      );
+      throw invalid;
+    }
+  }
+}

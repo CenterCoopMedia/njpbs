@@ -259,8 +259,8 @@ function publicSnapshot(snapshot, cardsOnly = false) {
 // Settings, chrome pages and content links are the same for every public page, so they are
 // read once per public context revision (public-revision-cache.js). Branding media and the
 // deployment documents stay live reads, in the same order as before on a first read.
-async function readPublishedChromeMedia(firestore, tx, records, options) {
-  const ids = chrome.publishedChromeAssetIds(chrome.publishedChromeSettings(records, options));
+async function readPublishedChromeMedia(firestore, tx, records) {
+  const ids = chrome.publishedChromeAssetIds(chrome.publishedChromeSettings(records));
   if (!ids.length) return;
   const paths = pairedAssetPaths(ids),
     media = await tx.getAll(...paths.map((path) => firestore.doc(path)));
@@ -303,9 +303,8 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
       if (row.exists) own.set(`cmsSettings/${row.id}`, row.data());
     });
     for (const [path, value] of own) records.set(path, value);
-    await readPublishedChromeMedia(firestore, tx, records, options);
+    await readPublishedChromeMedia(firestore, tx, records);
     brandMediaRead = true;
-    // A strict banner check only throws for Home; it never changes which documents are read.
     const pageIds = chrome.publishedChromePageIds(chrome.publishedChromeSettings(own));
     const [pages, news] = await Promise.all([
       tx.getAll(...pageIds.map((id) => firestore.doc(`cmsPages/${id}`))),
@@ -343,7 +342,7 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
     return own;
   });
   for (const [path, value] of shared) if (!records.has(path)) records.set(path, value);
-  if (!brandMediaRead) await readPublishedChromeMedia(firestore, tx, records, options);
+  if (!brandMediaRead) await readPublishedChromeMedia(firestore, tx, records);
   for (const record of records.values()) noteRecordClock(tx, record);
   // Content links follow the active renderer, read at most once per Post read
   // and only when a labeled Post is linked.
