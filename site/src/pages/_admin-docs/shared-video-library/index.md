@@ -452,7 +452,8 @@ the transfer first when you intend to continue it later.
 
 Use **File versions**, near the end of the video's details, to change the file of a video and keep its
 place in the library. The video keeps its title, details and links. The control appears for staff who can
-manage videos. If the video is on the site, you also need permission to publish all the content that uses it.
+manage videos. If the video is on the site or in scheduled content, you also need permission to publish all
+the content that uses it.
 
 - **Replace file** puts another file in place of the original, for example a corrected edit.
 - **Make a new viewing copy** makes the web copy again from the same original, for example when the
@@ -470,14 +471,14 @@ media alert on Home tells you when the new version is ready to watch, is in use 
 A video with a transcript gets a new transcript for its new file. Corrections to the current transcript
 do not move to it. A new viewing copy keeps the transcript and its corrections.
 
-### Watch the new version of a video that is on the site
+### Watch the new version before readers get it
 
-A video that is not on the site changes when the new version is ready. For a video on the site, readers keep
-the current one until a staff member chooses the new one:
+A video that is on the site, or in scheduled content, keeps its current version until a staff member chooses
+the new one. Any other video changes when its new version is ready. To choose the new version:
 
 1. Open the video and select **Watch and choose** under **File versions**.
 2. Play the new version. The button to use it stays off until you do.
-3. Select **Use this file** or **Use this viewing copy**. Readers get it a few minutes later.
+3. Select **Use this file** or **Use this viewing copy**. On the site, readers get it a few minutes later.
 
 Select **Decide later** to leave it waiting. Select **Discard** to keep the current one. You cannot choose
 a discarded version later.
