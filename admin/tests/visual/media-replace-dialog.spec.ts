@@ -13,6 +13,13 @@ for (const width of [1280, 390]) {
     const cancel = dialog.getByRole("button", { name: "Cancel" });
     await expect(confirm).toBeDisabled();
     await expect(cancel).toBeFocused();
+    await page.evaluate(() => {
+      const shifts: number[] = [];
+      Object.assign(window, { replaceShifts: shifts });
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) shifts.push((entry as PerformanceEntry & { value: number }).value);
+      }).observe({ type: "layout-shift" });
+    });
     const before = [await dialog.boundingBox(), await confirm.boundingBox(), await cancel.boundingBox()];
 
     await expect(dialog.getByText(/Published content uses this image/)).toBeVisible();
@@ -20,6 +27,7 @@ for (const width of [1280, 390]) {
     await expect(confirm).toBeDisabled();
     await expect(cancel).toBeFocused();
     expect([await dialog.boundingBox(), await confirm.boundingBox(), await cancel.boundingBox()]).toEqual(before);
+    expect(await page.evaluate(() => (window as unknown as { replaceShifts: number[] }).replaceShifts)).toEqual([]);
     expect(before[0]!.x).toBeGreaterThanOrEqual(0);
     expect(before[0]!.x + before[0]!.width).toBeLessThanOrEqual(width);
   });

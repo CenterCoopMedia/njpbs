@@ -296,6 +296,19 @@ describe("MediaReplaceButton", () => {
       await waitFor(() => expect(replace).toHaveBeenCalledOnce());
     });
 
+    it("checks again for the next file, with the focus on Cancel", async () => {
+      const loadUsage = vi.fn(async () => ({ posts: tenPosts(false), more: false }));
+      show({ loadUsage });
+      choose();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Confirm replacement" })).toBeEnabled());
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      loadUsage.mockImplementation(() => new Promise(() => {}));
+      choose();
+      expect(loadUsage).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("button", { name: "Confirm replacement" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    });
+
     it("still offers the replacement when the usage cannot be read, because the server decides", async () => {
       show({ loadUsage: async () => Promise.reject(new HttpError(500, "Usage failed")) });
       choose();

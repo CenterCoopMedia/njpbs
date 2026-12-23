@@ -19,9 +19,11 @@ export function useMediaUsageCheck(
   latest.current = { load, onError };
   useEffect(() => {
     const read = latest.current.load;
-    if (!active || !read) return;
-    const controller = new AbortController();
+    if (!read) return;
+    // Also after a check ends, so the next one never starts with the answer of the last one.
     setUsage("loading");
+    if (!active) return;
+    const controller = new AbortController();
     read(controller.signal).then(
       (summary) => {
         if (!controller.signal.aborted) setUsage(summary);
