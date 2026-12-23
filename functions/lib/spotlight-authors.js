@@ -67,15 +67,13 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
 
 /**
  * What readers see of an archive story: the fields of the Post that took it over, null when staff
- * removed that Post, or undefined while the archive copy counts. `own` is the Post made from the
- * story and `target` the NJ PBS Post that replaced it. Until staff publish the replacement, the
- * archive copy counts. The same order as in readArchiveStory.
+ * removed it, or undefined while the archive copy counts. `own` is the Post made from the story
+ * and `target` the NJ PBS Post that replaces it as soon as staff publish the replacement.
  */
 function takenOver(own, target) {
+  if (target?.publiclyVisible && target.published.metadata.spotlightNews) return target.published.metadata;
   if (own?.firstPublishedAt) return own.publiclyVisible ? own.published.metadata : null;
-  if (!target) return undefined;
-  if (!target.publiclyVisible) return null;
-  return target.published.metadata.spotlightNews ? target.published.metadata : undefined;
+  return target && !target.publiclyVisible ? null : undefined;
 }
 
 /** One page of an author's stories as readers see them now, or null. */

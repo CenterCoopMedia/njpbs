@@ -73,6 +73,9 @@ it("keeps the archive copy until staff publish the Post that replaces it", async
   expect(await titles()).toEqual(["Story 1"]);
   await target(true, { spotlightNews: true, credits: [{ kind: "custom", name: "Ann Reed" }] });
   expect(await titles()).toEqual(["NJ PBS title"]);
+  // Staff unpublish the Post made from the story when the NJ PBS Post replaces it.
+  await firestore.doc("cmsPosts/wp-example-news-1").set({ firstPublishedAt: "2026-01-01", publiclyVisible: false });
+  expect(await titles()).toEqual(["NJ PBS title"]);
   await target(false, { spotlightNews: true });
   expect(await titles()).toEqual([]);
 });
