@@ -662,17 +662,19 @@ it("reads the Data Hub reporting input through the preview runtime's storage", a
     queries: {},
     pins: { key: "", checkedAt: null, failed: false, stories: [] },
   };
-  const read = vi.spyOn(reporting, "readReportingContext").mockImplementation(async (options: any) => ({
-    cutoffAt: now.toISOString(),
-    posts: [],
-    spotlight: JSON.parse((await options.readProviderInput("spotlight-news.json")).toString()),
-  }));
+  const read = vi.spyOn(reporting, "readReportingContext").mockImplementation(async (...args: unknown[]) => {
+    const { readProviderInput } = args[0] as { readProviderInput: (key: string) => Promise<Buffer> };
+    const bytes = await readProviderInput("spotlight-news.json");
+    return { cutoffAt: now.toISOString(), posts: [], spotlight: JSON.parse(bytes.toString()) };
+  });
   try {
     const test = await fixture();
     test.queue.pageId = "data-hub";
     Object.assign(test.queue.snapshot, { id: "data-hub", dataHubReporting: {} });
     Object.assign(test.firestore, { runTransaction: (run: (transaction: unknown) => unknown) => run({}) });
-    const readReportingInput = vi.fn(async (_key: string) => Buffer.from(JSON.stringify(spotlight)));
+    const readReportingInput = vi.fn<(key: string) => Promise<Buffer>>(async () =>
+      Buffer.from(JSON.stringify(spotlight)),
+    );
     Object.assign(test.dependencies, { readReportingInput });
     expect(await test.run()).toEqual({ status: "ready" });
     expect(readReportingInput).toHaveBeenCalledExactlyOnceWith("spotlight-news.json");
