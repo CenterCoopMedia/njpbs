@@ -1,5 +1,6 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
+import { applyHubInflation, hubInflationProblem, isHubInflation } from "./data-hub-inflation.ts";
 import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
 import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
@@ -19,6 +20,13 @@ const HUB_RELEASES = {
     is: isHubJobs,
     problem: hubJobsProblem,
     apply: applyHubJobs,
+  },
+  inflationmetro: {
+    name: "metro inflation rate",
+    short: "metro inflation",
+    is: isHubInflation,
+    problem: hubInflationProblem,
+    apply: applyHubInflation,
   },
   minimumwage: {
     name: "minimum wage",

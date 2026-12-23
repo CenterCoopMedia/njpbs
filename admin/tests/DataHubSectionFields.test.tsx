@@ -67,6 +67,11 @@ it("tells editors how an approved jobs release reaches the Data Hub", () => {
   expect(screen.getByText(/NJDOL-NONFARM-JOBS-MONTHLY-CHANGE/)).toHaveTextContent("The release also updates the featured finding.");
 });
 
+it("tells editors how an approved inflation rate reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "prices"), data: { sectionId: "inflationmetro", heading: "", introduction: "" } }} usedSections={["inflationmetro"]} onChange={() => {}} />);
+  expect(screen.getByText(/CUURS12ASA0/)).toHaveTextContent("the U.S. rate from series CUUR0000SA0");
+});
+
 it("tells editors how an approved unemployment rate reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "jobs"), data: { sectionId: "unemployment", heading: "", introduction: "" } }} usedSections={["unemployment"]} onChange={() => {}} />);
   expect(screen.getByText(/LASST340000000000003/)).toHaveTextContent("one rate for each of the last 61 months or more");
