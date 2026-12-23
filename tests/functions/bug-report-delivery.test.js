@@ -1099,7 +1099,7 @@ describe("Telegram callback boundary", () => {
           id: "callback-1",
           from: { id: 100000001 },
           message: { message_id: 42, chat: { id: -1001 } },
-          data: delivery.callbackData("a", REPORT_ID),
+          data: delivery.callbackData("a", stored),
         },
       },
     };
@@ -1131,7 +1131,7 @@ describe("Telegram callback boundary", () => {
         callback_query: {
           ...req.body.callback_query,
           id: "callback-2",
-          data: delivery.callbackData("t", REPORT_ID),
+          data: delivery.callbackData("t", { ...stored, status: "acknowledged" }),
         },
       },
     }, deniedResponse);
@@ -1173,7 +1173,7 @@ describe("Telegram callback boundary", () => {
           id: "callback-refresh-failure",
           from: { id: 100000001 },
           message: { message_id: 42, chat: { id: -1001 } },
-          data: delivery.callbackData("a", REPORT_ID),
+          data: delivery.callbackData("a", stored),
         },
       },
     }, result);
@@ -1185,6 +1185,83 @@ describe("Telegram callback boundary", () => {
       "callback-refresh-failure",
       "Report saved. Open the CMS report for current status.",
     );
+  });
+
+  it("changes nothing when the pressed card shows an older status (#1921)", async () => {
+    const shown = report();
+    // A coworker resolved the report after this card was sent.
+    const stored = report({ status: "resolved", version: 3 });
+    const reportRef = db.collection("bug_reports").doc(stored.id);
+    await reportRef.set(stored);
+    await db.collection("users").doc("admin-1").set({
+      email: "admin@example.org",
+      accessTier: "admin",
+      active: true,
+    });
+    await db.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
+    const client = {
+      answerCallbackQuery: vi.fn(async () => null),
+      editMessage: vi.fn(async () => null),
+      editKeyboard: vi.fn(async () => null),
+    };
+    const handler = await delivery.createTelegramWebhookHandler({
+      firestore: db,
+      client,
+      webhookSecret: "webhook-secret-value",
+      chatId: "-1001",
+      adminMap: { "100000001": "admin-1" },
+      adminOrigin: "https://admin.example.org",
+      now: () => NOW.toISOString(),
+    });
+    const press = async (id, data) => {
+      const result = response();
+      await handler({
+        method: "POST",
+        headers: { "x-telegram-bot-api-secret-token": "webhook-secret-value" },
+        body: {
+          callback_query: {
+            id,
+            from: { id: 100000001 },
+            message: { message_id: 42, chat: { id: -1001 } },
+            data,
+          },
+        },
+      }, result);
+      expect(result.statusCode).toBe(200);
+    };
+    const expectUnchanged = async () => {
+      expect((await reportRef.get()).data()).toEqual(stored);
+      expect(await rows("admin_logs")).toHaveLength(0);
+      expect(await rows("bugReportDeliveryOutbox")).toHaveLength(0);
+    };
+    const outOfDate = "This card was out of date. Nothing was changed. Check the updated card, then press again.";
+
+    // "Start work" would open the resolved report again. The second value is a button from a card sent before buttons held a status.
+    for (const [index, data] of [delivery.callbackData("ip", shown), `br:1:ip:${REPORT_ID}`].entries()) {
+      await press(`old-card-${index}`, data);
+      await expectUnchanged();
+      expect(client.answerCallbackQuery).toHaveBeenLastCalledWith(`old-card-${index}`, outOfDate);
+      expect(client.editMessage).toHaveBeenLastCalledWith(
+        "-1001",
+        42,
+        delivery.renderTelegramCard(stored),
+        delivery.telegramKeyboard(stored, "primary", "https://admin.example.org"),
+      );
+    }
+
+    // Opening a menu on an old card updates the text as well as the buttons.
+    await press("old-menu", delivery.callbackData("s", shown));
+    expect(client.editKeyboard).not.toHaveBeenCalled();
+    expect(client.editMessage).toHaveBeenLastCalledWith(
+      "-1001",
+      42,
+      delivery.renderTelegramCard(stored),
+      delivery.telegramKeyboard(stored, "status", "https://admin.example.org"),
+    );
+    await expectUnchanged();
+
+    await press("current-card", delivery.callbackData("ip", stored));
+    expect((await reportRef.get()).data()).toMatchObject({ status: "in_progress", version: 4 });
   });
 
   it("rejects a bad webhook secret before answering a callback", async () => {
