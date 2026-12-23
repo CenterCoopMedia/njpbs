@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Staff access waits for the full staff list",
+  "body": "Staff access no longer shows a list with only you in it while the other accounts load, and the page no longer moves when they arrive. The Actions column also fits on a laptop screen. On Reports, Boardwalk usage analytics looks like a button again.",
+  "prs": []
+}

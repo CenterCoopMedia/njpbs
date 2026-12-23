@@ -261,7 +261,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4em;
-  vertical-align: middle;
+  /* Middle alignment makes the line a fraction taller than the text that replaces it. */
+  vertical-align: top;
   color: inherit;
   font-size: inherit;
   line-height: inherit;

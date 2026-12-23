@@ -34,6 +34,7 @@ import {
   InlineMessage,
   StatusBadge,
   TableFrame,
+  buttonClassName,
 } from "../components/ui/Primitives";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { ReportProgressSteps } from "../components/ReportProgressSteps";
@@ -1165,7 +1166,7 @@ function ConnectedReports() {
         </div>
       </div>
       <div className="reports-toolbar">
-        <Link className="button" to={`${ROUTE_PATHS.reports}/usage`}>
+        <Link className={buttonClassName("secondary")} to={`${ROUTE_PATHS.reports}/usage`}>
           Boardwalk usage analytics
         </Link>
         {admin || sharedReportsActive ? (
