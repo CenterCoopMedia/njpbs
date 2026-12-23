@@ -61,7 +61,7 @@ const hasCredits = credits.length > 0;
             )}
           </>
         );
-      })}{(published || (updated && updatedAt)) && <span class="post-byline__sep" aria-hidden="true">{"\u00a0·"}</span>}
+      })}
     </span>
   )}
   {published && (
@@ -73,7 +73,7 @@ const hasCredits = credits.length > 0;
         data-pagefind-meta={archive ? "archiveDate[datetime]" : undefined}
       >
         {published}
-      </time>{updated && updatedAt && <span class="post-byline__sep" aria-hidden="true">{"\u00a0·"}</span>}
+      </time>
     </span>
   )}
   {updated && updatedAt && (
@@ -110,7 +110,8 @@ const hasCredits = credits.length > 0;
   }
 
   /* The dot belongs to the part before it, so a date that wraps never starts its line with a dot. */
-  .post-byline__sep {
+  .post-byline > :not(:last-child)::after {
+    content: "\00a0·" / "";
     color: var(--text-quiet);
   }
 </style>
