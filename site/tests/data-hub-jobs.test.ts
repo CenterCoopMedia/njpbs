@@ -6,6 +6,7 @@ import type { DatasetPublicProjection } from "../../packages/content-core/src/da
 import { validateDatasetRelease } from "../../packages/content-core/src/datasets";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
 import { applyHubRelease, hubReleaseProblem } from "../../packages/content-core/src/data-hub-releases";
+import { dataHubSectionHtml } from "../src/lib/data-hub-composition-render";
 import { dataHubEmbedPages } from "../src/lib/data-hub-embed-pages";
 import { JOBS_CHANGES, JOBS_INDUSTRIES, jobsProjection } from "./fixtures/hub-jobs";
 import { unemploymentProjection } from "./fixtures/hub-unemployment";
@@ -159,6 +160,10 @@ describe("Data Hub jobs by industry from an approved dataset release", () => {
       "Example &lt;credit&gt;",
     ])
       expect(article).toContain(text);
+    // A Page with its own section order prints this copy for readers without JavaScript.
+    const copy = dataHubSectionHtml(html, { sectionId: "featured", heading: "", introduction: "" }, 2);
+    expect(copy).toContain("5,300 jobs in April");
+    expect(copy).not.toMatch(COMPILED);
     const page = mount(html);
     try {
       expect(page.count("#featured-plot .nj-industry-table tbody tr")).toBe(10);
