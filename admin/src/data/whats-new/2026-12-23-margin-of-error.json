@@ -2,6 +2,6 @@
   "date": "2026-12-23",
   "kind": "new",
   "title": "Add margins of error to a dataset release",
-  "body": "A dataset release can hold the margin of error of each estimate at the 90% confidence level. In the dataset form, fill in Margin of error beside the main value, an observation, a category or a comparison. Readers see it in words below the main value, in the tables, and in the CSV and JSON files. On the Data Hub, only the median rent shows margins from a dataset.",
+  "body": "A dataset release can hold the margin of error of each estimate at the 90% confidence level. In the dataset form, fill in Margin of error beside the main value, an observation, a category or a comparison. Readers see it in words below the main value, in the tables, and in the CSV and JSON files. On the Data Hub, only the household income and the median rent show margins from a dataset.",
   "prs": []
 }

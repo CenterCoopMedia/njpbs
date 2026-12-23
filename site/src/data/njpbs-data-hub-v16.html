@@ -1150,13 +1150,15 @@
     minimumwage:{heading:`Minimum hourly wage for most NJ workers, ${historySeries(m)[0]?.date}–${historySeries(m).at(-1)?.date}`,scope:'Actual rate effective January 1 each year · dollars per hour',reading:'Each zero-based bar is an effective historical January 1 rate for most workers.'+(wageAnnounced(m)?` The $${Number(wageAnnounced(m).referenceValue).toFixed(2)} rate announced for ${wageAnnouncedDay(m).replace('Jan.','January')} is shown separately, not as an effective historical rate.`:'')},
     electricity:{heading:electricMonth(m)+' electricity prices: '+electricRows(m).map(r=>r.year).join(' and '),scope:'New Jersey vs. United States · residential cents per kilowatt-hour',reading:'Both years and both geographies are from EIA Table 5.6.A. Prices per kWh are not average monthly household bills.'},
     medianrent:{heading:'Uncertainty around the 2024 rent estimate',scope:'ACS one-year survey · no prior series published yet',reading:'The margin describes sampling uncertainty, not the spread of rents households pay.'},
-    medianincome:{heading:incomeView==='regional'?'Regional median household income':'New Jersey vs. United States',scope:'2025 ACS one-year estimates · 2025 inflation-adjusted dollars · zero-based scale',reading:'Both views use the same Census survey and reporting year. Medians are not adjusted for regional living costs; 90% sampling margins are shown for every estimate.'},
+    medianincome:{heading:incomeView==='regional'?'Regional median household income':'New Jersey vs. United States',scope:`${incomeYear(m)} ACS one-year estimates · ${incomeYear(m)} inflation-adjusted dollars · zero-based scale`,reading:'Both views use the same Census survey and reporting year. Medians are not adjusted for regional living costs; 90% sampling margins are shown for every estimate.'},
     housingpermits:housingChartCopy(m),
     voterregistration:voterChartCopy(m),
     temperature:temperatureChartCopy(m)
   }[m.id]||{heading:m.chartTitle||m.title,scope:m.period||'',reading:m.historyChartNote||''});
 
   let incomeView='national';
+  // The survey year is the newest year in the history. All amounts are in its dollars.
+  const incomeYear=m=>m.history?.at(-1)?.date;
   function incomeViewRows(m) {
     const keys = incomeView === 'regional' ? ['nj','ny','us','pa'] : ['nj','us'];
     const geographies = Array.isArray(m.incomeGeographies) ? m.incomeGeographies : [];
@@ -1168,7 +1170,7 @@
     const rows=incomeViewRows(m);
     if(!rows.length)return '';
     const C=chartPalette(instance),W=compact?480:1000,left=compact?28:44,right=W-(compact?30:58),span=right-left;
-    const y0=52,step=compact?91:97,axisY=y0+rows.length*step+2,H=axisY+55,max=120000;
+    const y0=52,step=compact?91:97,axisY=y0+rows.length*step+2,H=axisY+55,max=Math.ceil(Math.max(...m.incomeGeographies.map(r=>r.value))/20000)*20000;
     let marks='';
     rows.forEach((r,i)=>{
       const y=y0+i*step;
@@ -1179,13 +1181,13 @@
       marks+=v7Text(left,y+63,'90% margin of error: ±$'+v7Num(r.moe),compact?16:18,450,'start',C.secondary);
     });
     marks+=v7Line(left,axisY,right,axisY,C.grid,1);
-    for(const n of [0,60000,120000]){
+    for(const n of [0,max/2,max]){
       const x=left+span*n/max;
       marks+=v7Line(x,axisY-4,x,axisY+4,C.grid,1);
       marks+=v7Text(x,axisY+31,n===0?'$0':'$'+n/1000+'k',compact?17:18,450,n===0?'start':n===max?'end':'middle',C.secondary);
     }
     const id='viz-medianincome-'+instance+'-'+(compact?'mobile':'desktop');
-    const description='2025 ACS one-year median household incomes in 2025 dollars, using a zero-based scale. '+
+    const description=`${incomeYear(m)} ACS one-year median household incomes in ${incomeYear(m)} dollars, using a zero-based scale. `+
       rows.map(r=>r.label+': $'+v7Num(r.value)+'; 90% margin of error ±$'+v7Num(r.moe)).join('. ')+
       '. These income figures are not adjusted for geographic differences in living costs.';
     return `<svg class="${compact?'history-svg--mobile':'history-svg--desktop'} v7-viz" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${escape(incomeView==='regional'?'Regional median household income comparison':'New Jersey vs. U.S. median household income')}</title><desc id="${id}-desc">${escape(description)}</desc>${marks}</svg>`;
@@ -1193,15 +1195,16 @@
 
   function incomeTableHTML(m) {
     const rows=incomeViewRows(m);
-    return `<details class="income-data-table"><summary>View source values and survey uncertainty</summary><div class="history-table-scroller"><table><caption>2025 median household income by geography, in 2025 dollars</caption><thead><tr><th scope="col">Geography</th><th scope="col">Median income</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.label)}</th><td>$${escape(v7Num(r.value))}</td><td>±$${escape(v7Num(r.moe))}</td></tr>`).join('')}</tbody></table></div></details>`;
+    return `<details class="income-data-table"><summary>View source values and survey uncertainty</summary><div class="history-table-scroller"><table><caption>${incomeYear(m)} median household income by geography, in ${incomeYear(m)} dollars</caption><thead><tr><th scope="col">Geography</th><th scope="col">Median income</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.label)}</th><td>$${escape(v7Num(r.value))}</td><td>±$${escape(v7Num(r.moe))}</td></tr>`).join('')}</tbody></table></div></details>`;
   }
 
-  function incomeToggleHTML(staticExport=false) {
-    if(staticExport)return `<p class="income-export-view">Showing ${incomeView==='regional'?'regional comparison':'New Jersey vs. United States'} · 2025 ACS</p>`;
+  function incomeToggleHTML(m,staticExport=false) {
+    if(staticExport)return `<p class="income-export-view">Showing ${incomeView==='regional'?'regional comparison':'New Jersey vs. United States'} · ${incomeYear(m)} ACS</p>`;
     return `<div class="income-switch" role="group" aria-label="Choose household income comparison"><button type="button" data-income-view="national" aria-pressed="${incomeView==='national'}">NJ vs. U.S.</button><button type="button" data-income-view="regional" aria-pressed="${incomeView==='regional'}">Regional view</button></div>`;
   }
 
   function incomeHistoryNote(m) {
+    if(m.incomeNote)return `<p class="income-history-note">${escape(m.incomeNote)}</p>`;
     const nj=m.incomeGeographies.find(r=>r.id==='nj'),us=m.incomeGeographies.find(r=>r.id==='us');
     const prior=m.history.find(row=>row.date==='2024');
     const current=m.history.find(row=>row.date==='2025');
@@ -1214,7 +1217,7 @@
   function incomeMarkup(m,staticExport=false,instance='page') {
     const copy=v7ChartCopy(m);
     const src=safeUrl(m.sourceUrl);
-    return `<div class="history-block v7-history income-visual" data-income-instance="${escape(instance)}">${incomeToggleHTML(staticExport)}<div class="history-block__head"><p class="history-block__title">${escape(copy.heading)}</p><p class="history-block__unit">${escape(copy.scope)}</p></div><div class="history-plot">${incomeChartSVG(m,false,instance)}${incomeChartSVG(m,true,instance)}</div><p class="v7-reading">${escape(copy.reading)}</p>${incomeHistoryNote(m)}${incomeTableHTML(m)}<details class="v7-source-notes"><summary>Definition, method and limitations</summary><p>${escape(m.methodNote||'')}</p>${src?`<p><a href="${escape(src)}" target="_blank" rel="noopener noreferrer">Census source and published margins<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details></div>`;
+    return `<div class="history-block v7-history income-visual" data-income-instance="${escape(instance)}">${incomeToggleHTML(m,staticExport)}<div class="history-block__head"><p class="history-block__title">${escape(copy.heading)}</p><p class="history-block__unit">${escape(copy.scope)}</p></div><div class="history-plot">${incomeChartSVG(m,false,instance)}${incomeChartSVG(m,true,instance)}</div><p class="v7-reading">${escape(copy.reading)}</p>${incomeHistoryNote(m)}${incomeTableHTML(m)}<details class="v7-source-notes"><summary>Definition, method and limitations</summary><p>${escape(m.methodNote||'')}</p>${src?`<p><a href="${escape(src)}" target="_blank" rel="noopener noreferrer">Census source and published margins<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details></div>`;
   }
 
   function onIncomeViewClick(event) {
@@ -1234,10 +1237,11 @@
   }
 
   function incomeCSVRows(m) {
+    const year=incomeYear(m);
     const rows=[['record_type','comparison_view','geography_or_year','median_income_usd','margin_of_error_90pct_usd','period','dollar_basis','source_url','source_checked']];
-    for(const r of incomeViewRows(m))rows.push(['geography',incomeView,r.label,r.value,r.moe,'2025 ACS 1-year','2025 inflation-adjusted dollars',m.sourceUrl,m.checked]);
-    for(const r of m.history)rows.push(['NJ historical estimate',incomeView,r.date,r.value,r.date==='2025'?m.incomeGeographies.find(row=>row.id==='nj').moe:1023,r.date+' ACS 1-year','2025 inflation-adjusted dollars',m.sourceUrl,m.checked]);
-    return rows.map(row=>row.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
+    for(const r of incomeViewRows(m))rows.push(['geography',incomeView,r.label,r.value,r.moe,year+' ACS 1-year',year+' inflation-adjusted dollars',m.sourceUrl,m.checked]);
+    for(const r of m.history)rows.push(['NJ historical estimate',incomeView,r.date,r.value,r.date===year?m.incomeGeographies.find(row=>row.id==='nj').moe:r.moe??1023,r.date+' ACS 1-year',year+' inflation-adjusted dollars',m.sourceUrl,m.checked]);
+    return releaseCSV(m,rows);
   }
   function electricMonth(m){return escape(String(m?.period||'').split(' ')[0]);}
   function electricChange(to,from){const value=((to/from-1)*100).toFixed(1);return (Number(value)>0?'+':'')+value;}

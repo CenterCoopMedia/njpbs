@@ -1,6 +1,7 @@
 import { hubElectricityEmbed, readHubElectricity, readHubRelease } from "./data-hub-electricity.ts";
 import { hubFamilyCareEmbed, type HubFamilyCareMetric } from "./data-hub-familycare.ts";
 import { hubGraduationEmbed, type HubGraduationMetric } from "./data-hub-graduation.ts";
+import { hubIncomeEmbed, type HubIncomeMetric } from "./data-hub-income.ts";
 import { hubInflationEmbed, type HubInflationMetric } from "./data-hub-inflation.ts";
 import { hubJobsEmbed, type HubJobsMetric } from "./data-hub-jobs.ts";
 import { HUB_SCHEDULED_FIGURES, hubMetricOn, newJerseyDate } from "./data-hub-schedule.ts";
@@ -56,6 +57,10 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
     const metric = readHubRelease<HubPropertyTaxMetric>(hub, "propertytax");
     return metric ? hubPropertyTaxEmbed(shell, metric, view) : shell;
   },
+  medianincome(shell, hub, view) {
+    const metric = readHubRelease<HubIncomeMetric>(hub, "medianincome");
+    return metric ? hubIncomeEmbed(shell, metric, view) : shell;
+  },
   medianrent(shell, hub, view) {
     const metric = readHubRelease<HubRentMetric>(hub, "medianrent");
     return metric ? hubRentEmbed(shell, metric, view) : shell;
@@ -75,9 +80,9 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
 };
 
 /** Only the script-free public figure documents allow third-party framing.
- * The latest electricity, FamilyCare, graduation, jobs, housing permits, median rent, metro inflation,
- * minimum wage, precipitation, property tax, SNAP, temperature and unemployment embeds show the record in the Hub page
- * being served.
+ * The latest electricity, FamilyCare, graduation, household income, jobs, housing permits, median rent,
+ * metro inflation, minimum wage, precipitation, property tax, SNAP, temperature and unemployment embeds show the record
+ * in the Hub page being served.
  * The latest embed of a figure with an announced value changes on that value's first New Jersey day. */
 export function serveDataHubEmbed(
   request: Request,
