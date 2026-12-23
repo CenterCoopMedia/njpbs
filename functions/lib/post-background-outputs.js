@@ -454,7 +454,7 @@ function createPostBackgroundOutputs({
   runtime,
   build,
   artifacts,
-  listMemory,
+  listMemory = null,
   readContextInTransaction,
   searchFileCount = 0,
   now = () => Date.now(),
