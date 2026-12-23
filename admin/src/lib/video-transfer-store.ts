@@ -49,6 +49,7 @@ export interface TransferDraft {
   metadataRequestOverridden?: boolean;
   nameOverridden?: boolean;
   descriptionOverridden?: boolean;
+  shootLocationOverridden?: boolean;
   tagsOverridden?: boolean;
   rightsStatus: "pending" | "complete";
 }
@@ -71,7 +72,6 @@ export interface TransferState {
 export interface BatchAssignment {
   name: string;
   description: string;
-  /** Used at the start of each video that has no place of its own. */
   shootLocation?: string;
   tags: UploadMediaTagDraft;
   metadataUpdateRequested: boolean;
@@ -131,7 +131,10 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
     credit: typeof candidate.credit === "string" && candidate.credit.length <= 500 ? candidate.credit : "",
     license: typeof candidate.license === "string" && candidate.license.length <= 500 ? candidate.license : "",
     ...(typeof candidate.shootLocation === "string" && candidate.shootLocation.length <= MAX_SHOOT_LOCATION_LENGTH
-      ? { shootLocation: candidate.shootLocation }
+      ? {
+          shootLocation: candidate.shootLocation,
+          shootLocationOverridden: candidate.shootLocationOverridden === true,
+        }
       : {}),
     tags: { committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) },
     metadataUpdateRequested: candidate.metadataUpdateRequested === true,
@@ -516,6 +519,9 @@ export class VideoTransferQueue {
               : {}),
             ...(next.description !== previous.description && !draft.descriptionOverridden
               ? { description: next.description }
+              : {}),
+            ...(next.shootLocation !== previous.shootLocation && !draft.shootLocationOverridden
+              ? { shootLocation: next.shootLocation }
               : {}),
             ...(next.tags !== previous.tags && !draft.tagsOverridden ? { tags: next.tags } : {}),
             ...(next.metadataUpdateRequested !== previous.metadataUpdateRequested && !draft.metadataRequestOverridden
@@ -925,6 +931,7 @@ export class VideoTransferQueue {
           ...defaultDraft(file.name),
           ...(assignment.name.trim() ? { name: assignment.name } : {}),
           description: assignment.description,
+          shootLocation: assignment.shootLocation,
           tags: assignment.tags,
           metadataUpdateRequested: assignment.metadataUpdateRequested,
           ...(collection ? { collection } : {}),

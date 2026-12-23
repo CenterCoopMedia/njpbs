@@ -450,6 +450,22 @@ describe("upload dialog", () => {
     await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
   });
 
+  it("saves the shared place in a video that has not started, so a reload keeps it (#832)", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([video(), new File(["b"], "second.mp4", { type: "video/mp4", lastModified: 43 })]));
+    const own = await screen.findByRole("combobox", { name: "Where it was shot" });
+    const shared = screen.getByRole("combobox", { name: "Where the photos and videos were shot" });
+    const saved = () => JSON.parse(localStorage.getItem(SAVED_TRANSFERS) ?? "[]")[0].draft.shootLocation;
+    await waitFor(() => expect(shared).toBeEnabled());
+    fireEvent.change(shared, { target: { value: "Essex County" } });
+    await waitFor(() => expect(saved()).toBe("Essex County"));
+    // A place typed for the video itself stays when the shared one changes.
+    fireEvent.change(own, { target: { value: "Newark City, Essex County" } });
+    fireEvent.change(shared, { target: { value: "Hudson County" } });
+    await waitFor(() => expect(own).toHaveValue("Newark City, Essex County"));
+    expect(saved()).toBe("Newark City, Essex County");
+  });
+
   it("offers a saved video transfer whose file a reload lost: choose the file again, or cancel it", async () => {
     localStorage.setItem(
       SAVED_TRANSFERS,

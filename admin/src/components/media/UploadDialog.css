@@ -281,6 +281,7 @@
 
 .upload-dialog-grid > label,
 .upload-dialog-grid > div > label,
+.upload-dialog-grid .media-upload-tag-field > label,
 .upload-dialog-grid .video-inspector-field {
   display: grid;
   gap: 0.25rem;
@@ -288,6 +289,11 @@
   font-size: var(--cms-font-sm);
   font-weight: 600;
   color: var(--cms-ink-secondary);
+}
+
+.upload-dialog-grid .media-upload-tag-field {
+  display: grid;
+  gap: 0.25rem;
 }
 
 .upload-dialog-grid .field-control {

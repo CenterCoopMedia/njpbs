@@ -42,6 +42,11 @@
   box-sizing: border-box;
 }
 
+/* Browsers indent a legend 2px, which puts a group's name out of line with its fields. */
+:where(legend) {
+  padding-inline: 0;
+}
+
 html,
 body,
 #root {

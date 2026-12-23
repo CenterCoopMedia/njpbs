@@ -1476,7 +1476,9 @@ function VideoDetails({
             value={draft.shootLocation ?? ""}
             placeholder={assignment.shootLocation}
             disabled={disabled}
-            onChange={(shootLocation) => queue.updateDraft(row.id, { shootLocation })}
+            onChange={(shootLocation) =>
+              queue.updateDraft(row.id, { shootLocation, shootLocationOverridden: Boolean(shootLocation.trim()) })
+            }
           />
         </div>
         {inLibrary ? (
