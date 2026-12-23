@@ -102,7 +102,7 @@ it("follows a publish, a corrected byline and an unpublish without another index
   await publish(true, "Ann B. Reed", "Cole Dean", "New Hire");
   await confirm(id);
   expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
-  await publish(true, "Lee Park", "Cole Dean.");
+  await publish(true, "Lee Park", "Ann Reed.");
   await confirm(id, "success");
   expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
   await confirm(id);

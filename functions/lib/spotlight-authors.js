@@ -149,9 +149,13 @@ async function followStory(firestore, postId) {
       if (list?.moved) {
         slug = AUTHOR_PATH.exec(list.moved)[1];
         list = lists.get(slug) ?? (await tx.get(authors.doc(slug))).data();
-      } else if (list && !list.staff && list.name !== name) continue;
+      } else if (list && !list.staff && list.name !== name) {
+        if (list.ids.some((id) => id !== storyId)) continue;
+        // Only this story had the old spelling, so the list takes the corrected one.
+        list = { ...list, name };
+      }
       if (!list && (await tx.get(firestore.doc(`cmsAuthorSlugs/${slug}`))).exists) continue;
-      lists.set(slug, list ?? { name, slug, staff: false, rows: "[]" });
+      lists.set(slug, list ?? { name, slug, staff: false, ids: [], rows: "[]" });
       wanted.add(slug);
     }
     for (const [slug, { name, staff, rows }] of lists) {
