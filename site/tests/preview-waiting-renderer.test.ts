@@ -26,7 +26,7 @@ function child(args: string[], env: Record<string, string>) {
     stdin: new PassThrough(),
     ref: vi.fn(),
     unref: vi.fn(),
-    kill: vi.fn((_signal: string) => process.emit("close", null)),
+    kill: vi.fn(() => process.emit("close", null)),
   });
   const input = host("/preview/input.json");
   const settings = text(process.stdin).then(async (value) => {
