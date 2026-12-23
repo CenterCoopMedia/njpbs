@@ -9,6 +9,7 @@ const {
   parseSourceMediaMarkers,
   parseSourceMediaParent,
 } = require("./source-media-contract");
+const { shootLocationProblem } = require("./shoot-location");
 const { DOCUMENT_ID_PATTERN } = require("./media-collections");
 
 const MIB = 1024 * 1024;
@@ -93,6 +94,7 @@ function normalizeMetadata(value, originalName, { partial = false } = {}) {
       "description",
       "credit",
       "license",
+      "shootLocation",
       "tags",
       "rightsStatus",
       "markers",
@@ -125,6 +127,11 @@ function normalizeMetadata(value, originalName, { partial = false } = {}) {
       throw new SourceMediaValidationError("Maintainer must fit on one line");
     }
     output.steward = steward;
+  }
+  if (value.shootLocation !== undefined) {
+    const problem = shootLocationProblem(value.shootLocation);
+    if (problem) throw new SourceMediaValidationError(problem);
+    output.shootLocation = value.shootLocation?.trim() || null;
   }
   if (!partial || value.tags !== undefined) output.tags = normalizeTags(value.tags);
   if (value.markers !== undefined) output.markers = parseSourceMediaMarkers(value.markers);

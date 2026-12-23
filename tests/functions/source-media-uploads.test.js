@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 import uploads from "../../functions/source-media-uploads.js";
+import sourceContract from "../../functions/lib/source-media-contract.js";
 import uploadContract from "../../functions/lib/source-media-upload-contract.js";
 import previewJob from "../../functions/lib/video-preview-job.js";
 import s3Upload from "../../functions/lib/s3-media-upload.js";
@@ -1219,13 +1220,14 @@ describe("source media metadata", () => {
         sourceId: "video-library",
         assetId,
         expectedVersion: 1,
-        changes: { name: "New", description: "New description", steward: "  Archive team  " },
+        changes: { name: "New", description: "New description", steward: "  Archive team  ",
+          shootLocation: " Newark City, Essex County " },
       }),
       source: source(),
     });
     const stored = firestore.records.get(`mediaSourceAssets/${assetId}`);
     expect(result.asset).toMatchObject({ name: "New", description: "New description", version: 2,
-      steward: "Archive team", uploadedBy: { uid: original.createdBy } });
+      steward: "Archive team", shootLocation: "Newark City, Essex County", uploadedBy: { uid: original.createdBy } });
     expect(stored).toMatchObject({ steward: "Archive team", createdBy: original.createdBy, createdAt: original.createdAt });
     expect(stored.objectKey).toBe(original.objectKey);
     expect(stored.objectVersionId).toBe(original.objectVersionId);
@@ -1234,9 +1236,30 @@ describe("source media metadata", () => {
       actorUid: "staff-1",
       actorEmail: "staff-1@example.org",
       target: `mediaSourceAssets/${assetId}`,
-      before: expect.objectContaining({ name: "Old", version: 1, steward: null }),
-      after: expect.objectContaining({ name: "New", version: 2, steward: "Archive team" }),
+      before: expect.objectContaining({ name: "Old", version: 1, steward: null, shootLocation: null }),
+      after: expect.objectContaining({ name: "New", version: 2, steward: "Archive team", shootLocation: "Newark City, Essex County" }),
     }));
+  });
+
+  it("leaves the parsed video without a place unchanged, so its search shard stays current (#832)", () => {
+    const parse = (fields) => sourceContract.parseSourceMediaAsset("asset-1", existingVideo(fields));
+    expect(parse({})).not.toHaveProperty("shootLocation");
+    expect(JSON.stringify(parse({ shootLocation: null }))).toBe(JSON.stringify(parse({})));
+    expect(parse({ shootLocation: "Trenton" }).shootLocation).toBe("Trenton");
+    expect(sourceContract.sourceMediaAssetSummary(parse({})).shootLocation).toBeNull();
+  });
+
+  it("takes an optional place for a video, and refuses coordinates (#832)", () => {
+    const request = { sourceId: "video-library", assetId: "asset-1", expectedVersion: 1 };
+    const update = (shootLocation) => uploadContract.parseMetadataUpdateRequest({ ...request, changes: { shootLocation } }).changes;
+    expect(update("  Trenton ")).toEqual({ shootLocation: "Trenton" });
+    expect(update("")).toEqual({ shootLocation: null });
+    expect(() => update("40.7357, -74.1724")).toThrow("not coordinates");
+    const start = (metadata) => uploadContract.parseStartUploadRequest({
+      sourceId: "video-library", originalName: "a.mp4", mimeType: "video/mp4", sizeBytes: 5, lastModified: 0, metadata,
+    }).metadata;
+    expect(start({ shootLocation: "Trenton City, Mercer County" })).toMatchObject({ shootLocation: "Trenton City, Mercer County" });
+    expect(start({})).not.toHaveProperty("shootLocation");
   });
 
   it("bounds the maintainer label and keeps upload attribution outside the metadata patch", () => {

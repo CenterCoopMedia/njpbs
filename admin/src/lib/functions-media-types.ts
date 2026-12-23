@@ -51,6 +51,8 @@ export interface MediaAssetSummary {
   metadataUpdateRequested?: boolean;
   license: string | null;
   credit: string | null;
+  /** The place a photo was shot, as staff typed it. Absent or null means not recorded (#832). */
+  shootLocation?: string | null;
   /** The person or team that maintains the file. Absent means unassigned (#381). */
   steward?: string;
   /** Where new crops of this image start, as 0..1 fractions. Absent means center (#1490). */

@@ -6,6 +6,8 @@ export const mediaLabels = {
   title: "Title",
   /** The image's suggested alt text field. Editors confirm alt text in context. */
   altText: "Alt text",
+  /** The place a photo or video was shot: a name, never coordinates (#832). */
+  shootLocation: "Where it was shot",
   /** The person or team that maintains an item, for every media type. Not the uploader. */
   steward: "Maintained by",
   /** The inspector section that holds the title, description and similar basics. */

@@ -189,7 +189,7 @@ function assertRecordSeed(seed, owner) {
   assertFields(
     seed.metadata,
     ["name", "category", "description", "altText", "license", "credit", "tags"],
-    ["categories", "metadataUpdateRequested"],
+    ["categories", "metadataUpdateRequested", "shootLocation"],
   );
   assertExactFields(seed.dimensions, ["width", "height"]);
   assertActor(seed.actor);

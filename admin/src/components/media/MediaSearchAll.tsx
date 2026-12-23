@@ -64,7 +64,7 @@ const LIBRARY_FIELDS = [
   "id",
 ];
 const CURRENT_COVERAGE: Record<string, Pick<MediaSearchSource, "id" | "label" | "fields">> = {
-  "media-library": { id: "media-library", label: "Images and documents", fields: LIBRARY_FIELDS },
+  "media-library": { id: "media-library", label: "Images and documents", fields: [...LIBRARY_FIELDS, "shootLocation"] },
   "audio-library": { id: "audio-library", label: "Audio", fields: [...LIBRARY_FIELDS, "voiceover"] },
 };
 const listFormat = new Intl.ListFormat("en-US", { type: "conjunction" });

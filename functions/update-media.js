@@ -39,6 +39,7 @@ const {
   withMediaDiscovery,
 } = require("./lib/media-discovery");
 const { MAX_STEWARD_LENGTH, STEWARD_LINE_BREAK } = require("./lib/source-media-contract");
+const { shootLocationProblem } = require("./lib/shoot-location");
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { createImagePurgeEntry, mediaPurgeRef, purgeAfterFor } = require("./lib/media-bin");
 const { setPrivateNoStore } = require("./list-media");
@@ -54,6 +55,8 @@ const EDITABLE_METADATA_FIELDS = Object.freeze([
   "credit",
   // Who maintains the file (#381). It never changes createdBy, who uploaded it.
   "steward",
+  // Where a photo was shot: a place name, never coordinates (#832).
+  "shootLocation",
   "tags",
   "categories",
   // Where new crops of an image start; null clears it back to center (#1490).
@@ -128,6 +131,8 @@ function validateMediaMetadataPatch(body) {
   if (body.metadata.steward && STEWARD_LINE_BREAK.test(body.metadata.steward.trim())) {
     return "steward must fit on one line";
   }
+  const locationProblem = shootLocationProblem(body.metadata.shootLocation);
+  if (locationProblem) return locationProblem;
   if (
     body.metadata.metadataUpdateRequested !== undefined &&
     typeof body.metadata.metadataUpdateRequested !== "boolean"
@@ -251,11 +256,12 @@ async function prepareMediaMetadataUpdate({
       categories: storedCategories,
     };
   }
-  // The upload normalizer has no focal point or maintainer; they are carried here and validated by the patch check.
+  // The upload normalizer has no focal point, maintainer or place; they are carried here and validated by the patch check.
   canonicalBefore = {
     ...canonicalBefore,
     focalPoint: mediaFocalPoint(stored.focalPoint),
     steward: stored.steward ?? null,
+    shootLocation: stored.shootLocation ?? null,
   };
   if (metadata.focalPoint !== undefined && metadata.focalPoint !== null && stored.kind !== "image") {
     throw new UpdateMediaRejection(409, "Only images have a focal point.");
@@ -273,6 +279,8 @@ async function prepareMediaMetadataUpdate({
     originalName: nextOriginalName,
     focalPoint: metadata.focalPoint === undefined ? canonicalBefore.focalPoint : mediaFocalPoint(metadata.focalPoint),
     steward: metadata.steward === undefined ? canonicalBefore.steward : metadata.steward?.trim() || null,
+    shootLocation:
+      metadata.shootLocation === undefined ? canonicalBefore.shootLocation : metadata.shootLocation?.trim() || null,
   };
   const comparableBefore = editableMetadata(canonicalBefore);
   const after = editableMetadata(normalized);
@@ -297,9 +305,10 @@ async function prepareMediaMetadataUpdate({
     updatedAt: timestamp,
     updatedBy: user.uid,
   };
-  // Absent means center, or no maintainer, so clearing removes the field instead of storing null.
+  // Absent means center, no maintainer or no place, so clearing removes the field instead of storing null.
   if (updatedRecord.focalPoint === null) delete updatedRecord.focalPoint;
   if (updatedRecord.steward === null) delete updatedRecord.steward;
+  if (updatedRecord.shootLocation === null) delete updatedRecord.shootLocation;
   const summary = mediaAssetSummary(assetId, updatedRecord);
   if (!summary) {
     throw new UpdateMediaRejection(409, "This media asset record is invalid.");

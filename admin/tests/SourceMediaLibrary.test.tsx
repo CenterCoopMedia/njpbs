@@ -1624,7 +1624,8 @@ describe("private video library", () => {
   });
 
   it("undoes one confirmed video details save with its post-save version", async () => {
-    const saved = { ...asset, name: "Saved newsroom title", steward: "Archive team", rightsStatus: "complete" as const, version: 2 };
+    const saved = { ...asset, name: "Saved newsroom title", steward: "Archive team",
+      shootLocation: "Philadelphia, Pa.", rightsStatus: "complete" as const, version: 2 };
     const restored = { ...asset, version: 3 };
     vi.mocked(updateSourceMediaMetadata)
       .mockResolvedValueOnce({ success: true, asset: saved })
@@ -1635,12 +1636,13 @@ describe("private video library", () => {
     const maintainer = screen.getByRole("textbox", { name: "Maintained by" });
     expect(maintainer).toHaveValue("");
     fireEvent.change(maintainer, { target: { value: "  Archive team  " } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Where it was shot" }), { target: { value: "Philadelphia, Pa. " } });
     fireEvent.change(screen.getByRole("combobox", { name: "Rights review" }), { target: { value: "complete" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     const notice = screen.getByRole("region", { name: "Notifications" });
     const undo = await within(notice).findByRole("button", { name: "Undo" });
     expect(updateSourceMediaMetadata).toHaveBeenNthCalledWith(1, "staff-token", "video-library", "video-1", 1,
-      expect.objectContaining({ steward: saved.steward }), { preserveVideoSearchCache: true });
+      expect.objectContaining({ steward: saved.steward, shootLocation: saved.shootLocation }), { preserveVideoSearchCache: true });
     await waitFor(() => expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled());
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 0)); });
 
@@ -1652,6 +1654,7 @@ describe("private video library", () => {
         name: "News update",
         description: "",
         steward: null,
+        shootLocation: null,
         credit: "",
         license: "",
         tags: [],

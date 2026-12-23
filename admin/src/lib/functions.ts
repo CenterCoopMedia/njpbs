@@ -1668,6 +1668,8 @@ export interface UpdateMediaMetadata {
   credit?: string | null;
   tags?: string[];
   categories?: string[];
+  /** Null clears the place. */
+  shootLocation?: string | null;
   /** Null clears the maintainer. */
   steward?: string | null;
   /** Null clears the library focal point back to center. */
@@ -1701,6 +1703,7 @@ export interface UploadMediaMetadata {
   altText?: string;
   license?: string;
   credit?: string;
+  shootLocation?: string;
   tags?: string[];
   imageProcessing?: "webp";
 }

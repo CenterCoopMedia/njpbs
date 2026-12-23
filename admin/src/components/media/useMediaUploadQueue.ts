@@ -18,6 +18,7 @@ import {
   uploadSavedMessage,
   type MediaUploader,
 } from "../../lib/library-upload";
+import { shootLocationProblem } from "../../lib/shoot-location";
 import { dropUploadFile, keepUploadFile, noteUploadFailure } from "../../lib/upload-file-store";
 import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import { routeChosenFiles } from "../../lib/upload-router";
@@ -98,6 +99,7 @@ interface MediaUploadQueueItem {
   license: string;
   licenseOverridden: boolean;
   credit: string;
+  shootLocation: string;
   tags: UploadMediaTagDraft;
   metadataUpdateRequested: boolean;
   metadataRequestOverridden: boolean;
@@ -127,6 +129,7 @@ interface MediaUploadFormDraft {
   nextItemId: number;
   batchTitle: string;
   batchDescription: string;
+  batchShootLocation: string;
   batchMetadataRequested: boolean;
   batchLicense: string;
   initialBatchLicense: string;
@@ -200,6 +203,7 @@ function itemMatchesInitialState(item: MediaUploadQueueItem, initial: MediaUploa
     item.altText === initial.altText &&
     item.license === initial.license &&
     item.credit === initial.credit &&
+    item.shootLocation === initial.shootLocation &&
     item.tags.committed === initial.tags.committed &&
     item.tags.draft === initial.tags.draft &&
     item.metadataUpdateRequested === initial.metadataUpdateRequested &&
@@ -219,6 +223,7 @@ function itemIsBlankPlaceholder(item: MediaUploadQueueItem, defaultCategory: str
     item.license === batchLicense &&
     !item.licenseOverridden &&
     item.credit === "" &&
+    item.shootLocation === "" &&
     !uploadMediaTagsText(item.tags) &&
     !item.metadataUpdateRequested &&
     item.optimizeToWebp &&
@@ -292,6 +297,7 @@ export function useMediaUploadQueue({
   const [batchLicense, setBatchLicense] = useState(restored?.batchLicense ?? initialBatchLicense.current);
   const [batchTitle, setBatchTitle] = useState(restored?.batchTitle ?? "");
   const [batchDescription, setBatchDescription] = useState(restored?.batchDescription ?? "");
+  const [batchShootLocation, setBatchShootLocation] = useState(restored?.batchShootLocation ?? "");
   const [batchMetadataRequested, setBatchMetadataRequested] = useState(restored?.batchMetadataRequested ?? false);
   const makeItem = (file: File | null, seed?: Partial<MediaUploadQueueItem>): MediaUploadQueueItem => ({
     id: `media-upload-${itemCounter.current++}`,
@@ -304,6 +310,7 @@ export function useMediaUploadQueue({
     license: seed?.license ?? batchLicense,
     licenseOverridden: seed?.licenseOverridden ?? false,
     credit: seed?.credit ?? "",
+    shootLocation: seed?.shootLocation ?? "",
     tags: seed?.tags ?? EMPTY_UPLOAD_MEDIA_TAGS,
     metadataUpdateRequested: seed?.metadataUpdateRequested ?? batchMetadataRequested,
     metadataRequestOverridden: seed?.metadataRequestOverridden ?? false,
@@ -359,6 +366,7 @@ export function useMediaUploadQueue({
     (!uploadingBatch &&
       (batchTitle !== "" ||
         batchDescription !== "" ||
+        batchShootLocation !== "" ||
         batchMetadataRequested ||
         batchLicense !== initialBatchLicense.current)) ||
     pendingIncoming.length > 0 ||
@@ -545,6 +553,7 @@ export function useMediaUploadQueue({
             license: placeholder.license,
             licenseOverridden: placeholder.licenseOverridden,
             credit: placeholder.credit,
+            shootLocation: placeholder.shootLocation,
             tags: placeholder.tags,
             metadataUpdateRequested: placeholder.metadataUpdateRequested,
             metadataRequestOverridden: placeholder.metadataRequestOverridden,
@@ -571,6 +580,7 @@ export function useMediaUploadQueue({
     uploadingBatch,
     batchTitle,
     batchDescription,
+    batchShootLocation,
     batchMetadataRequested,
     batchLicense,
     appliedIncoming,
@@ -582,6 +592,7 @@ export function useMediaUploadQueue({
     uploadingBatch,
     batchTitle,
     batchDescription,
+    batchShootLocation,
     batchMetadataRequested,
     batchLicense,
     appliedIncoming,
@@ -618,6 +629,7 @@ export function useMediaUploadQueue({
         nextItemId: itemCounter.current,
         batchTitle: state.batchTitle,
         batchDescription: state.batchDescription,
+        batchShootLocation: state.batchShootLocation,
         batchMetadataRequested: state.batchMetadataRequested,
         batchLicense: state.batchLicense,
         initialBatchLicense: initialBatchLicense.current,
@@ -680,7 +692,7 @@ export function useMediaUploadQueue({
     }
   }
 
-  /** The details staff entered, with the batch title and description where the file has none. */
+  /** The details staff entered, with the batch title, description and place where the file has none. */
   function typedDetails(item: MediaUploadQueueItem) {
     return {
       ...item,
@@ -688,6 +700,7 @@ export function useMediaUploadQueue({
       asset: null,
       name: item.name.trim() || batchTitle.trim(),
       description: item.description.trim() || batchDescription.trim(),
+      shootLocation: item.shootLocation.trim() || batchShootLocation.trim(),
     };
   }
 
@@ -709,7 +722,11 @@ export function useMediaUploadQueue({
     const additionalCategories = item.assignedCategories
       .filter((id) => id !== category && categories.some((candidate) => candidate.id === id && candidate.active))
       .slice(0, 7);
-    const { name, description } = typedDetails(item);
+    const { name, description, shootLocation: typedLocation } = typedDetails(item);
+    // Only a photo was shot somewhere: a place typed for every file leaves out the PDFs and audio.
+    const shootLocation = item.file.type.startsWith("image/") ? typedLocation : "";
+    const locationProblem = shootLocationProblem(shootLocation);
+    if (locationProblem) return { metadata: null, error: locationProblem };
     return {
       error: null,
       metadata: {
@@ -721,6 +738,7 @@ export function useMediaUploadQueue({
         altText: item.file.type === AUDIO_UPLOAD_MIME_TYPE ? undefined : item.altText.trim() || undefined,
         license: item.license.trim() || undefined,
         credit: item.credit.trim() || undefined,
+        shootLocation: shootLocation || undefined,
         tags: tagResult.tags,
         imageProcessing:
           item.optimizeToWebp && (item.file.type === "image/jpeg" || item.file.type === "image/png")
@@ -949,6 +967,7 @@ export function useMediaUploadQueue({
     setIntakeErrors([]);
     setBatchTitle("");
     setBatchDescription("");
+    setBatchShootLocation("");
     setBatchMetadataRequested(false);
     setBatchLicense(initialBatchLicense.current);
   }
@@ -956,6 +975,7 @@ export function useMediaUploadQueue({
     activeFileNumber,
     addFiles,
     batchDescription,
+    batchShootLocation,
     batchLicense,
     batchMetadataRequested,
     batchTitle,
@@ -987,6 +1007,7 @@ export function useMediaUploadQueue({
     setCollectionForAll,
     resolvedUploadScope,
     setBatchDescription,
+    setBatchShootLocation,
     setBatchMetadataRequested,
     setBatchTitle,
     setCurrentIndex,

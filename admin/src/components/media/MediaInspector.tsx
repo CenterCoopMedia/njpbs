@@ -24,6 +24,8 @@ import { DeleteMediaDialog, type MediaUsageSummary } from "./DeleteMediaDialog";
 import { ImageFileHistorySection } from "./ImageFileHistorySection";
 import { MediaUsageSection } from "./MediaUsageSection";
 import { deleteFailureMessage, deleteKindFor, logDeleteUsageError } from "../../lib/media-delete";
+import { shootLocationProblem } from "../../lib/shoot-location";
+import { ShootLocationField } from "./ShootLocationField";
 import { mediaLabels } from "../../lib/media-labels";
 import "./MediaViewerFrame.css";
 import type { Token } from "../ui/TokenInput";
@@ -256,6 +258,8 @@ function MediaInspectorContent({
   const [credit, setCredit] = useState(asset.credit ?? "");
   const [steward, setSteward] = useState(asset.steward ?? "");
   const stewardChanged = steward.trim() !== (asset.steward ?? "");
+  const [shootLocation, setShootLocation] = useState(asset.shootLocation ?? "");
+  const shootLocationChanged = shootLocation.trim() !== (asset.shootLocation ?? "");
   const [tags, setTags] = useState<Token[]>(() => tagsToTokens(asset.tags));
   const [tagDraft, setTagDraft] = useState("");
   const [assignedCategories, setAssignedCategories] = useState(asset.categories);
@@ -279,6 +283,7 @@ function MediaInspectorContent({
     setLicense(asset.license ?? "");
     setCredit(asset.credit ?? "");
     setSteward(asset.steward ?? "");
+    setShootLocation(asset.shootLocation ?? "");
     setTags(tagsToTokens(asset.tags));
     setTagDraft("");
     setAssignedCategories(asset.categories);
@@ -303,6 +308,7 @@ function MediaInspectorContent({
     license !== (asset.license ?? "") ||
     credit !== (asset.credit ?? "") ||
     stewardChanged ||
+    shootLocationChanged ||
     tagDraft.trim() !== "" ||
     JSON.stringify(currentTags) !== JSON.stringify(asset.tags) ||
     JSON.stringify(assignedCategories) !== JSON.stringify(asset.categories) ||
@@ -329,6 +335,7 @@ function MediaInspectorContent({
     setLicense(asset.license ?? "");
     setCredit(asset.credit ?? "");
     setSteward(asset.steward ?? "");
+    setShootLocation(asset.shootLocation ?? "");
     setTags(tagsToTokens(asset.tags));
     setTagDraft("");
     setAssignedCategories(asset.categories);
@@ -341,6 +348,7 @@ function MediaInspectorContent({
   function previousMetadata(restoreOriginalName: boolean, restoreFocalPoint: boolean): UpdateMediaMetadata {
     return {
       ...(stewardChanged ? { steward: asset.steward ?? null } : {}),
+      ...(shootLocationChanged ? { shootLocation: asset.shootLocation ?? null } : {}),
       ...(restoreFocalPoint ? { focalPoint: asset.focalPoint ?? null } : {}),
       ...(restoreOriginalName ? { originalName: asset.originalName } : {}),
       name: asset.name,
@@ -398,6 +406,11 @@ function MediaInspectorContent({
       setError(tagResult.error);
       return;
     }
+    const locationProblem = shootLocationProblem(shootLocation);
+    if (locationProblem) {
+      setError(locationProblem);
+      return;
+    }
     if (
       assignedCategories.length < 1 ||
       assignedCategories.length > 8 ||
@@ -423,6 +436,7 @@ function MediaInspectorContent({
       categories: [asset.category, ...assignedCategories.filter((category) => category !== asset.category)],
       // Sent only when they changed, so an older server never sees the fields otherwise.
       ...(stewardChanged ? { steward: steward.trim() || null } : {}),
+      ...(shootLocationChanged ? { shootLocation: shootLocation.trim() || null } : {}),
       ...(focalChanged ? { focalPoint: focalDraft.value } : {}),
     };
 
@@ -444,6 +458,7 @@ function MediaInspectorContent({
       setLicense(response.asset.license ?? "");
       setCredit(response.asset.credit ?? "");
       setSteward(response.asset.steward ?? "");
+      setShootLocation(response.asset.shootLocation ?? "");
       setTags(tagsToTokens(response.asset.tags));
       setTagDraft("");
       setAssignedCategories(response.asset.categories);
@@ -794,6 +809,17 @@ function MediaInspectorContent({
                     </span>
                   </div>
                 ) : null}
+                {asset.kind === "image" ? (
+                  <div className="media-inspector-field">
+                    <label htmlFor={`${descriptionId}-shot`}>{mediaLabels.shootLocation}</label>
+                    <ShootLocationField
+                      disabled={fieldsLocked}
+                      id={`${descriptionId}-shot`}
+                      onChange={setShootLocation}
+                      value={shootLocation}
+                    />
+                  </div>
+                ) : null}
                 <label className="media-inspector-field">
                   {mediaLabels.steward}
                   <TextInput
@@ -811,6 +837,9 @@ function MediaInspectorContent({
                 {asset.source === "upload" ? <ReadOnlyField label="Filename" value={originalName} /> : null}
                 <ReadOnlyField label="Description" value={description} />
                 {asset.kind !== "audio" ? <ReadOnlyField label={mediaLabels.altText} value={altText} /> : null}
+                {asset.kind === "image" ? (
+                  <ReadOnlyField label={mediaLabels.shootLocation} value={asset.shootLocation ?? ""} />
+                ) : null}
                 <ReadOnlyField label={mediaLabels.steward} value={asset.steward ?? "Unassigned"} />
               </>
             )}

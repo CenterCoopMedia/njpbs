@@ -1,0 +1,10 @@
+/* Room for the focus ring between the field and its message. */
+.shoot-location-field {
+  display: grid;
+  gap: var(--cms-space-2);
+}
+
+/* The list opens inside a bold field label group. */
+.shoot-location-field .staff-picker-popup {
+  font-weight: 400;
+}

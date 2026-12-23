@@ -1,5 +1,7 @@
 "use strict";
 
+const { shootLocationProblem } = require("./shoot-location");
+
 const ASSET_ID_MAX_BYTES = 128;
 const DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_CONFIGURED_UPLOAD_BYTES = DEFAULT_MAX_UPLOAD_BYTES;
@@ -183,6 +185,9 @@ function normalizeUploadMetadata(fields, originalName) {
   ) {
     throw new MediaValidationError("metadataUpdateRequested must be a boolean");
   }
+  const locationProblem = shootLocationProblem(source.shootLocation);
+  if (locationProblem) throw new MediaValidationError(locationProblem);
+  const shootLocation = source.shootLocation?.trim();
   return {
     ...(source.metadataUpdateRequested !== undefined
       ? {
@@ -198,6 +203,8 @@ function normalizeUploadMetadata(fields, originalName) {
     altText: optionalString(source.altText, "Alt text suggestion", 500),
     license: optionalString(source.license, "License", 120),
     credit: optionalString(source.credit, "Credit", 300),
+    // Present only when staff entered one, so records without a place keep their shape.
+    ...(shootLocation ? { shootLocation } : {}),
     tags: normalizeTags(source.tags),
   };
 }

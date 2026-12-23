@@ -2,6 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { parseSourceMediaRendition, sourceMediaViewingCopySummary } = require("./source-media-rendition");
+const { MAX_SHOOT_LOCATION_LENGTH } = require("./shoot-location");
 const { METADATA_BOUND_FIELDS, parseMetadataBounds } = require("./media-browse-metadata");
 
 /** @typedef {import("./media-browse-metadata").MediaMetadataBounds} MediaMetadataBounds */
@@ -467,6 +468,7 @@ function parseSourceMediaAsset(id, value) {
   } catch {
     return null;
   }
+  const shootLocation = nullableText(value.shootLocation, MAX_SHOOT_LOCATION_LENGTH);
   const asset = {
     id,
     sourceId: value.sourceId,
@@ -483,6 +485,9 @@ function parseSourceMediaAsset(id, value) {
     preview: value.preview,
     license: nullableText(value.license),
     credit: nullableText(value.credit),
+    // Present only when recorded: the video search stamp hashes this object (assetStamp in
+    // video-search-shards.js), so a new empty field would make every stored shard stale.
+    ...(shootLocation ? { shootLocation } : {}),
     tags: value.tags.map((tag) => tag.trim()),
     markers,
     parentSource,
@@ -564,6 +569,7 @@ function sourceMediaAssetSummary(asset) {
     preview: asset.preview,
     license: asset.license,
     credit: asset.credit,
+    shootLocation: asset.shootLocation ?? null,
     tags: asset.tags,
     parentSource: asset.parentSource ?? null,
     rightsStatus: asset.rightsStatus,

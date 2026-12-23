@@ -90,6 +90,37 @@ describe("MediaInspector viewer modes", () => {
     expect(screen.getByText("Maintained by").parentElement).toHaveTextContent("Unassigned");
   });
 
+  it("records where a photo was shot from the New Jersey list or as typed (#832)", async () => {
+    const saveMetadata = vi.fn(async (item: MediaAssetSummary, metadata) => ({
+      success: true as const, changed: true, asset: { ...item, ...metadata, etag: `${item.etag}+`, version: item.version + 1 },
+    }));
+    const onSaveReceipt = vi.fn();
+    const props = { ...commonProps, saveMetadata, onSaveReceipt, onClose: vi.fn() };
+    const { rerender } = render(<MediaInspector {...props} />);
+    const field = () => screen.getByRole("combobox", { name: "Where it was shot" });
+    fireEvent.change(field(), { target: { value: "montc" } });
+    expect(screen.getByRole("option", { name: "Montclair Township, Essex County" })).toBeInTheDocument();
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(field()).toHaveValue("Montclair Township, Essex County");
+    expect(field()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.submit(field().closest("form")!);
+    await waitFor(() => expect(onSaveReceipt).toHaveBeenCalledOnce());
+    expect(saveMetadata.mock.calls[0][1]).toMatchObject({ shootLocation: "Montclair Township, Essex County" });
+    expect(onSaveReceipt.mock.calls[0][0].previous).toMatchObject({ shootLocation: null });
+
+    fireEvent.change(field(), { target: { value: "40.7357, -74.1724" } });
+    expect(field()).toHaveAccessibleDescription(/not coordinates/);
+    fireEvent.submit(field().closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not coordinates/);
+    expect(saveMetadata).toHaveBeenCalledOnce();
+
+    rerender(<MediaInspector {...props} asset={{ ...asset, id: "report", kind: "document", mimeType: "application/pdf" }} />);
+    expect(screen.queryByRole("combobox", { name: "Where it was shot" })).not.toBeInTheDocument();
+    rerender(<MediaInspector {...props} canEdit={false} />);
+    expect(screen.getByText("Where it was shot").parentElement).toHaveTextContent("Not recorded");
+  });
+
   it("opens the full-size viewer from the standalone preview", () => {
     const onOpenFullSize = vi.fn();
     render(

@@ -1,3 +1,4 @@
+import { MAX_SHOOT_LOCATION_LENGTH, shootLocationProblem } from "./shoot-location";
 import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "./media-tags";
 import {
   startVideoUpload,
@@ -41,12 +42,14 @@ export interface TransferDraft {
   description: string;
   credit: string;
   license: string;
+  shootLocation?: string;
   tags: UploadMediaTagDraft;
   collection?: UploadCollection;
   metadataUpdateRequested: boolean;
   metadataRequestOverridden?: boolean;
   nameOverridden?: boolean;
   descriptionOverridden?: boolean;
+  shootLocationOverridden?: boolean;
   tagsOverridden?: boolean;
   rightsStatus: "pending" | "complete";
 }
@@ -69,6 +72,7 @@ export interface TransferState {
 export interface BatchAssignment {
   name: string;
   description: string;
+  shootLocation?: string;
   tags: UploadMediaTagDraft;
   metadataUpdateRequested: boolean;
 }
@@ -126,6 +130,12 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
       typeof candidate.description === "string" && candidate.description.length <= 2_000 ? candidate.description : "",
     credit: typeof candidate.credit === "string" && candidate.credit.length <= 500 ? candidate.credit : "",
     license: typeof candidate.license === "string" && candidate.license.length <= 500 ? candidate.license : "",
+    ...(typeof candidate.shootLocation === "string" && candidate.shootLocation.length <= MAX_SHOOT_LOCATION_LENGTH
+      ? {
+          shootLocation: candidate.shootLocation,
+          shootLocationOverridden: candidate.shootLocationOverridden === true,
+        }
+      : {}),
     tags: { committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) },
     metadataUpdateRequested: candidate.metadataUpdateRequested === true,
     metadataRequestOverridden: candidate.metadataRequestOverridden === true,
@@ -163,12 +173,14 @@ export function metadataFor(transfer: Transfer): VideoUploadMetadata {
   const description = draft.description.trim();
   const credit = draft.credit.trim();
   const license = draft.license.trim();
+  const shootLocation = draft.shootLocation?.trim();
   return {
     name: draft.name.trim(),
     ...(draft.metadataUpdateRequested ? { metadataUpdateRequested: true } : {}),
     ...(description ? { description } : {}),
     ...(credit ? { credit } : {}),
     ...(license ? { license } : {}),
+    ...(shootLocation ? { shootLocation } : {}),
     ...(tags.length ? { tags } : {}),
     rightsStatus: draft.rightsStatus,
   };
@@ -178,7 +190,7 @@ function metadataErrorFor(transfer: Transfer): string | undefined {
   if (!metadata.name) return "Enter a title before uploading.";
   if ((metadata.tags?.length ?? 0) > 30) return "Enter no more than 30 tags.";
   if (metadata.tags?.some((tag) => tag.length > 80)) return "Keep each tag at 80 characters or fewer.";
-  return undefined;
+  return shootLocationProblem(metadata.shootLocation) ?? undefined;
 }
 function savedTransfers(key: string): Transfer[] {
   try {
@@ -508,6 +520,9 @@ export class VideoTransferQueue {
             ...(next.description !== previous.description && !draft.descriptionOverridden
               ? { description: next.description }
               : {}),
+            ...(next.shootLocation !== previous.shootLocation && !draft.shootLocationOverridden
+              ? { shootLocation: next.shootLocation }
+              : {}),
             ...(next.tags !== previous.tags && !draft.tagsOverridden ? { tags: next.tags } : {}),
             ...(next.metadataUpdateRequested !== previous.metadataUpdateRequested && !draft.metadataRequestOverridden
               ? { metadataUpdateRequested: next.metadataUpdateRequested }
@@ -694,6 +709,7 @@ export class VideoTransferQueue {
         ...draft,
         name: draft.name.trim() ? draft.name : this.assignment.name,
         description: draft.description.trim() ? draft.description : this.assignment.description,
+        shootLocation: draft.shootLocation?.trim() ? draft.shootLocation : this.assignment.shootLocation,
       },
     };
   }
@@ -915,6 +931,7 @@ export class VideoTransferQueue {
           ...defaultDraft(file.name),
           ...(assignment.name.trim() ? { name: assignment.name } : {}),
           description: assignment.description,
+          shootLocation: assignment.shootLocation,
           tags: assignment.tags,
           metadataUpdateRequested: assignment.metadataUpdateRequested,
           ...(collection ? { collection } : {}),

@@ -51,6 +51,7 @@ export interface SourceMediaAssetSummary {
   name: string;
   description: string | null;
   steward?: string | null;
+  shootLocation?: string | null;
   originalName: string;
   mimeType: string;
   kind: "video";
@@ -371,6 +372,7 @@ export async function updateSourceMediaMetadata(
     name?: string;
     description?: string;
     steward?: string | null;
+    shootLocation?: string | null;
     credit?: string;
     license?: string;
     tags?: string[];
