@@ -156,9 +156,13 @@ export function isDatasetDownloadRequest(value: unknown): value is DatasetDownlo
 export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports">): boolean {
   return reuse.exports !== "denied";
 }
-/** Allowed export rights open the downloads at approval. Unknown ones wait until a public page uses the dataset. */
-export function datasetDownloadBeforeUse(reuse: Pick<DatasetRelease["reuse"], "exports">): boolean {
-  return reuse.exports === "allowed";
+/**
+ * Allowed export rights with a license open the downloads at approval, so that approval needs the publisher right.
+ * Without either, the files wait until a public page uses the dataset. Staff without that right may have approved such
+ * a release while it had no public file, and nothing records whether they had it.
+ */
+export function datasetDownloadBeforeUse(reuse: Pick<DatasetRelease["reuse"], "exports" | "license">): boolean {
+  return reuse.exports === "allowed" && Boolean(reuse.license?.trim());
 }
 
 /** One dataset in the public list: the latest approved release, without its numbers. */
