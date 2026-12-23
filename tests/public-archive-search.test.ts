@@ -28,6 +28,11 @@ it("puts the results and the choices of the reader into the built page", async (
     expect(html).not.toContain(gone);
 });
 
+it("keeps a tag that the list of topics does not have", async () => {
+  const html = await (await answer("/search/spotlight-archive/?topic=Newark", async () => reply)).text();
+  expect(html).toContain('<option value="">All topics</option><option value="Newark" selected>Newark</option>');
+});
+
 it("says in plain words why there are no results, and keeps the form", async () => {
   const text = async (response: Response) => [response.status, /search-status"[^>]*>([^<]*)/.exec(await response.text())![1]];
   const none = async () => ({ ...reply, total: 0, pages: 0, stories: [] });

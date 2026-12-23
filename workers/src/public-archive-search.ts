@@ -68,10 +68,12 @@ function withResults(page: Response, search: SpotlightSearch, reply: Reply): Res
   const remove = { element: (element: Element) => void element.remove() };
   const select = (name: string, all: string, values: readonly string[], selected: string) => ({
     element(element: Element) {
+      // A link from a story can ask for a tag. The list has only the sections, and the form must keep the tag.
+      const choices = selected && !values.includes(selected) ? [selected, ...values] : values;
       element.setAttribute("name", name);
-      if (values.length) element.removeAttribute("disabled");
+      if (choices.length) element.removeAttribute("disabled");
       element.setInnerContent(
-        option("", all, selected) + values.map((value) => option(value, value, selected)).join(""),
+        option("", all, selected) + choices.map((value) => option(value, value, selected)).join(""),
         { html: true },
       );
     },
