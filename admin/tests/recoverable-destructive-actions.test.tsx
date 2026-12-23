@@ -583,6 +583,8 @@ describe("recovering a removed collection item (#1035)", () => {
     // The card picker resolves the chosen asset's name before the notice can use it.
     await screen.findByText(pickerImage.name);
     fireEvent.click(screen.getByRole("button", { name: "Remove card image 1" }));
+    // The pressed button is gone, so the focus moves to the button beside it (#1947).
+    expect(screen.getByRole("button", { name: "Choose card image 1" })).toHaveFocus();
     doneEditing();
     expect(removalNotice()!).toHaveTextContent(
       `Removed image “${pickerImage.name}”.`,

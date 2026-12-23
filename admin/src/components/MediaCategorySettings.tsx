@@ -1,5 +1,5 @@
 import { useSettingsDirty } from "./SettingsWorkspace";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type {
   ListMediaCategoriesResponse,
   MediaCategoryDefinition,
@@ -30,6 +30,8 @@ function replaceCategory(categories: MediaCategoryDefinition[], category: MediaC
   return sortCategories([...categories.filter((candidate) => candidate.id !== category.id), category]);
 }
 
+const editButton = (id: string) => `[data-category-edit="${id}"]`;
+
 export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTransport) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -46,6 +48,16 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Each press here replaces the pressed button with something else, so it names the element that
+  // takes the focus once that is drawn (#1947).
+  const focusNext = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const target =
+      focusNext.current && document.querySelector<HTMLElement>(`.media-category-settings ${focusNext.current}`);
+    if (!target) return;
+    focusNext.current = null;
+    target.focus();
+  });
 
   const editing = state.status === "ready" ? state.categories.find((category) => category.id === editingId) : undefined;
   useSettingsDirty(
@@ -76,6 +88,7 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
   }, [attempt, load]);
 
   function beginEdit(category: MediaCategoryDefinition) {
+    focusNext.current = ".media-category-list input:enabled";
     setEditingId(category.id);
     setConfirmingArchive(null);
     setLabel(category.label);
@@ -87,6 +100,7 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
 
   async function runMutation(request: MutateMediaCategoryRequest, etag?: string): Promise<boolean> {
     if (saving || state.status !== "ready") return false;
+    const pressed = document.activeElement;
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -96,6 +110,9 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
         status: "ready",
         categories: replaceCategory(state.categories, response.category),
       });
+      // A person can move on while the save runs; then the focus stays with them.
+      const active = document.activeElement;
+      if (active === pressed || active === document.body) focusNext.current = editButton(response.category.id);
       setEditingId(null);
       setConfirmingArchive(null);
       setCreating(false);
@@ -194,7 +211,14 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
           </p>
         </div>
         {!creating ? (
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button
+            variant="primary"
+            data-category-add=""
+            onClick={() => {
+              focusNext.current = ".media-category-form input";
+              setCreating(true);
+            }}
+          >
             Add category
           </Button>
         ) : null}
@@ -251,7 +275,13 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
               type="submit"
               variant="primary"
             />
-            <Button type="button" onClick={() => setCreating(false)}>
+            <Button
+              type="button"
+              onClick={() => {
+                focusNext.current = "[data-category-add]";
+                setCreating(false);
+              }}
+            >
               Cancel
             </Button>
           </div>
@@ -307,7 +337,13 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
                     type="submit"
                     variant="primary"
                   />
-                  <Button type="button" onClick={() => setEditingId(null)}>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      focusNext.current = editButton(category.id);
+                      setEditingId(null);
+                    }}
+                  >
                     Cancel
                   </Button>
                 </div>
@@ -327,21 +363,39 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
                   <span>Order {category.order}</span>
                 </div>
                 <div className="media-category-actions">
-                  <Button onClick={() => beginEdit(category)}>Edit</Button>
+                  <Button data-category-edit={category.id} onClick={() => beginEdit(category)}>
+                    Edit
+                  </Button>
                   {!category.reserved && category.active ? (
                     confirmingArchive === category.id ? (
                       <>
                         <Button
                           variant="danger"
+                          data-category-confirm=""
                           disabled={saving}
                           onClick={() => void runMutation({ action: "archive", id: category.id }, category.etag)}
                         >
                           Confirm archive
                         </Button>
-                        <Button onClick={() => setConfirmingArchive(null)}>Cancel</Button>
+                        <Button
+                          onClick={() => {
+                            focusNext.current = `[data-category-archive="${category.id}"]`;
+                            setConfirmingArchive(null);
+                          }}
+                        >
+                          Cancel
+                        </Button>
                       </>
                     ) : (
-                      <Button onClick={() => setConfirmingArchive(category.id)}>Archive</Button>
+                      <Button
+                        data-category-archive={category.id}
+                        onClick={() => {
+                          focusNext.current = "[data-category-confirm]";
+                          setConfirmingArchive(category.id);
+                        }}
+                      >
+                        Archive
+                      </Button>
                     )
                   ) : !category.reserved ? (
                     <Button

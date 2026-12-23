@@ -7,6 +7,7 @@ import { installPointerFocusTracking } from "./lib/input-modality";
 import { initConsoleCapture } from "./lib/console-capture";
 import { installClientErrorReports } from "./lib/client-error-reports";
 import { publishPerfProbe } from "./lib/perf-receipts";
+import { installKeepFocus } from "./lib/keep-focus";
 import { politeAnnouncer } from "./lib/polite-announcer";
 import "./styles.css";
 
@@ -26,6 +27,7 @@ if (!root) {
 installPointerFocusTracking();
 // Results announce through this region, so it must exist before the first one arrives.
 politeAnnouncer();
+installKeepFocus();
 
 createRoot(root).render(
   <StrictMode>

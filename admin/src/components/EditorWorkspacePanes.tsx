@@ -16,6 +16,7 @@ export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const modalState = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const visible = Boolean(view && (pane === "outline" ? view.outlineOpen : view.detailsOpen));
   const modal = Boolean(view?.phone && visible);
   useLayoutEffect(() => {
@@ -25,6 +26,9 @@ export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
     const active = element.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     if (wasModal && !modal) element.close();
     if (modal && !wasModal) {
+      // The dialog can open from a block as well as from the toolbar, and closes back to it (#1947).
+      const from = document.activeElement;
+      opener.current = from instanceof HTMLElement && from !== document.body && !element.contains(from) ? from : null;
       // Showing the pane again puts it above dialogs opened from inside it (a lead media or block
       // dialog); show those again in order so they stay on top and keep their focus.
       const nested = [...element.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter(isModalDialog);
@@ -39,7 +43,10 @@ export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
     } else if (!modal) element.open = visible;
     if (wasModal && !modal && active) {
       if (visible) active.focus({ preventScroll: true });
-      else (pane === "outline" ? view?.outlineTrigger : view?.detailsTrigger)?.current?.focus({ preventScroll: true });
+      else {
+        const trigger = pane === "outline" ? view?.outlineTrigger : view?.detailsTrigger;
+        (opener.current?.isConnected ? opener.current : trigger?.current)?.focus({ preventScroll: true });
+      }
     }
     modalState.current = modal;
   }, [visible, modal, pane, view?.outlineTrigger, view?.detailsTrigger]);
@@ -156,7 +163,15 @@ export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
               />
             </div>
             <div hidden={!view.historyOpen}>
-              <Button variant="ghost" size="compact" onClick={() => view.setHistoryOpen(false)}>
+              <Button
+                variant="ghost"
+                size="compact"
+                onClick={() => {
+                  view.setHistoryOpen(false);
+                  // This button goes away with the history.
+                  heading.current?.focus({ preventScroll: true });
+                }}
+              >
                 Back to details
               </Button>
               <div ref={view.setHistoryTarget} />

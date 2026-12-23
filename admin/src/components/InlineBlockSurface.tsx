@@ -1599,6 +1599,7 @@ function InlineCardImage({
 }: InlineCardImageProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const chooseButton = useRef<HTMLButtonElement>(null);
   const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(null);
   const resolvedAsset = useResolvedMediaAsset(assetId, loadMedia);
   const displayedAsset = selectedAsset?.id === assetId ? selectedAsset : resolvedAsset;
@@ -1675,6 +1676,7 @@ function InlineCardImage({
             <span>{displayedAsset?.name ?? (assetId ? "Saved image" : "No image selected")}</span>
             <div className="inline-image-picker-actions">
               <Button
+                ref={chooseButton}
                 aria-label={`${assetId ? "Change" : "Choose"} card image ${itemNumber}`}
                 onClick={() => setPickerOpen(true)}
               >
@@ -1687,6 +1689,8 @@ function InlineCardImage({
                   onClick={() => {
                     // The same one-click media removal the image block and the gallery make, so
                     // it reports itself the same way and gets the same way back (#1035).
+                    // This button goes away with the image, so the focus moves first (#1947).
+                    chooseButton.current?.focus();
                     setSelectedAsset(null);
                     onChange("");
                     noticeRemoval(removedAssetName(displayedAsset?.name));
