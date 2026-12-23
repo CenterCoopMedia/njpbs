@@ -21,8 +21,10 @@ const CENSUS_HOSTS = ["https://data.census.gov/", "https://www.census.gov/", "ht
 interface CensusRules {
   /** The figure in a message, such as "median rent". */
   name: string;
-  /** The Census table that the source address names. */
-  table: string;
+  /** The Census table that the source address names. A figure from a Census report has none. */
+  table?: string;
+  /** The figure compares the survey year with the year before. */
+  yearBefore?: boolean;
   places: CensusPlace[];
   isEstimate: (row: { value: number | null } & DatasetMargin) => boolean;
   /** What isEstimate accepts, as one or more sentences. */
@@ -35,28 +37,40 @@ export const isNewJersey = (release: Pick<DatasetRelease, "geography">): boolean
 export const censusDiffers = (first: CensusEstimate, second: CensusEstimate): boolean =>
   Math.abs(first.value - second.value) > Math.hypot(first.moe, second.moe);
 
+/** A sentence about two estimates that the margins of error cannot tell apart, or nothing. A space comes first. */
+export function censusMarginNote(first: CensusEstimate, second: CensusEstimate, measure: string): string {
+  if (first.value === second.value) return ` Each estimate has a margin of error, so the true ${measure} can differ.`;
+  return censusDiffers(first, second)
+    ? ""
+    : " This difference is not statistically significant at the 90% confidence level.";
+}
+
 /** The survey year, then New Jersey and each place in order, or a staff message. A field path before the colon marks
  * that field in Boardwalk. */
 export function censusEstimates(
   release: CensusRelease,
-  { name, table, places, isEstimate, limits }: CensusRules,
-): { year: number; rows: CensusEstimate[] } | string {
+  { name, table, yearBefore = false, places, isEstimate, limits }: CensusRules,
+): { year: number; rows: CensusEstimate[]; before: CensusEstimate | undefined } | string {
   const year = Number(release.period.start.slice(0, 4)),
     { url } = release.source;
   if (release.period.start !== `${year}-01-01` || release.period.end !== `${year}-12-31`)
     return `period: The Data Hub ${name} needs a period of one full calendar year, the survey year.`;
-  if (!CENSUS_HOSTS.some((host) => url.startsWith(host)) || !url.toUpperCase().includes(table))
-    return `source.url: The Data Hub ${name} needs the address of table ${table} on data.census.gov, www.census.gov or www2.census.gov.`;
+  if (!CENSUS_HOSTS.some((host) => url.startsWith(host)) || (table && !url.toUpperCase().includes(table)))
+    return `source.url: The Data Hub ${name} needs the address of ${table ? `table ${table}` : "the Census report or table"} on data.census.gov, www.census.gov or www2.census.gov.`;
   if (!isEstimate(release))
     return `${release.marginOfError === undefined ? "marginOfError" : "value"}: The Data Hub ${name} needs an estimate and its margin of error. ${limits}`;
-  const point = release.points[0];
+  const point = release.points.at(-1),
+    first = yearBefore ? release.points[0] : undefined;
   if (
-    release.points.length !== 1 ||
+    release.points.length !== (yearBefore ? 2 : 1) ||
+    !point ||
     point.period !== `${year}-01-01` ||
     point.value !== release.value ||
     point.marginOfError !== release.marginOfError
   )
-    return `points: The Data Hub ${name} needs one observation, dated January 1 of the survey year, with the value and the margin of error of the release.`;
+    return `points: The Data Hub ${name} needs ${yearBefore ? "two observations, one for the year before and then one" : "one observation"} for the survey year. The survey year is dated January 1 and has the value and the margin of error of the release.`;
+  if (first && (first.period !== `${year - 1}-01-01` || !isEstimate(first)))
+    return `points.0: The Data Hub ${name} needs the estimate for the year before and its margin of error, dated January 1 of that year. ${limits}`;
   const found = places.map((place) =>
     release.comparators.find(({ geography }) => geography.level === place.level && geography.code === place.code),
   );
@@ -73,6 +87,7 @@ export function censusEstimates(
     return `comparators.${wrong}: The Data Hub ${name} needs an estimate and its margin of error from the same table and the same year. Use the same source address. ${limits}`;
   return {
     year,
+    before: first && { id: "NJ", label: "New Jersey", value: first.value!, moe: first.marginOfError! },
     rows: [
       { id: "NJ", label: "New Jersey", value: release.value, moe: release.marginOfError! },
       ...places.map(({ code, label }, index) => ({

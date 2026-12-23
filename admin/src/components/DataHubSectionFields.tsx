@@ -11,6 +11,7 @@ import {
 } from "../../../packages/content-core/src/data-hub-inflation";
 import { HUB_FAMILYCARE_SERIES } from "../../../packages/content-core/src/data-hub-familycare";
 import { HUB_GRADUATION_SERIES } from "../../../packages/content-core/src/data-hub-graduation";
+import { HUB_INCOME_SERIES } from "../../../packages/content-core/src/data-hub-income";
 import { HUB_JOBS_LEVEL_SERIES, HUB_JOBS_SERIES } from "../../../packages/content-core/src/data-hub-jobs";
 import { HUB_NORMALS_TITLE } from "../../../packages/content-core/src/data-hub-normals";
 import { HUB_PERMITS_SERIES } from "../../../packages/content-core/src/data-hub-permits";
@@ -29,9 +30,9 @@ import { dataHubSectionSource } from "../lib/data-hub-section-source";
 import { FieldRenderer } from "./FieldRenderer";
 
 /** Use the Page field controls; compiled source data has no editing field.
- * An approved electricity, FamilyCare, graduation, jobs, housing permits, median rent, metro inflation,
- * minimum wage, precipitation, property tax, SNAP, temperature or unemployment dataset on this Page replaces that record
- * in public. */
+ * An approved electricity, FamilyCare, graduation, household income, jobs, housing permits, median rent,
+ * metro inflation, minimum wage, precipitation, property tax, SNAP, temperature or unemployment dataset on this Page
+ * replaces that record in public. */
 export function DataHubSectionFields({
   block,
   usedSections,
@@ -120,6 +121,15 @@ export function DataHubSectionFields({
           To change the public number, add a Data figure block to this Page, choose the property tax dataset (Source
           series {HUB_PROPERTY_TAX_SERIES}) and select Latest approved release. The dataset holds the average bill for
           the newest year and the year before it, and can hold earlier years. The number shown here is the built-in one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "medianincome" ? (
+        <p className="block-preview-note">
+          To change the public number, add a Data figure block to this Page, choose the household income dataset (Source
+          series {HUB_INCOME_SERIES}) and select Latest approved release. The dataset holds the median income of New
+          Jersey for the survey year and the year before, with the United States, New York and Pennsylvania as
+          comparisons, each with its margin of error. All amounts are in dollars of the survey year. The number shown
+          here is the built-in one.
         </p>
       ) : null}
       {block.data.sectionId === "medianrent" ? (

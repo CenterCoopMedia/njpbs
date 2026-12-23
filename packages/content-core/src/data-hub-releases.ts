@@ -2,6 +2,7 @@ import type { DatasetPublicProjection } from "./data-figure.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
 import { applyHubFamilyCare, hubFamilyCareProblem, isHubFamilyCare } from "./data-hub-familycare.ts";
 import { applyHubGraduation, hubGraduationProblem, isHubGraduation } from "./data-hub-graduation.ts";
+import { applyHubIncome, hubIncomeProblem, isHubIncome } from "./data-hub-income.ts";
 import { applyHubInflation, hubInflationProblem, isHubInflation } from "./data-hub-inflation.ts";
 import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubPermits, hubPermitsProblem, isHubPermits } from "./data-hub-permits.ts";
@@ -79,6 +80,13 @@ const HUB_RELEASES = {
     problem: hubPropertyTaxProblem,
     apply: applyHubPropertyTax,
   },
+  medianincome: {
+    name: "household income",
+    short: "household income",
+    is: isHubIncome,
+    problem: hubIncomeProblem,
+    apply: applyHubIncome,
+  },
   medianrent: {
     name: "median rent",
     short: "median rent",
@@ -119,7 +127,7 @@ const SHOW_CATEGORIES: HubReleaseFigure[] = [
   "temperature",
 ];
 /** Figures that draw the margin of error of every estimate in a release. */
-const SHOW_MARGINS: HubReleaseFigure[] = ["medianrent"];
+const SHOW_MARGINS: HubReleaseFigure[] = ["medianincome", "medianrent"];
 type Release = DatasetPublicProjection["release"];
 
 /** The Data Hub figure this release describes, or null. */

@@ -4,8 +4,8 @@ import {
   CENSUS_PA,
   CENSUS_US,
   censusCalendar,
-  censusDiffers,
   censusEstimates,
+  censusMarginNote,
   isNewJersey,
   type CensusEstimate,
   type CensusRelease,
@@ -98,12 +98,7 @@ export function applyHubRent(
     share = `${((100 * Math.abs(difference)) / us.value).toFixed(1)}%`,
     signedShare = `${difference < 0 ? "−" : "+"}${share}`,
     // A sampling margin can explain a small difference, or hide one.
-    test =
-      difference === 0
-        ? " Each estimate has a margin of error, so the true medians can differ."
-        : censusDiffers(nj, us)
-          ? ""
-          : " This difference is not statistically significant at the 90% confidence level.";
+    test = censusMarginNote(nj, us, "medians");
   const source = `${release.source.publisher}, ${release.source.title}`,
     sourceUrl = release.source.url;
   const place = (row: CensusEstimate, label: string, kind: string, detail: string): HubTextComparison => ({
