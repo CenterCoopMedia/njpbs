@@ -66,11 +66,6 @@ const hasCredits = credits.length > 0;
   )}
   {published && (
     <span class="post-byline__date">
-      {hasCredits && (
-        <span class="post-byline__sep" aria-hidden="true">
-          {" · "}
-        </span>
-      )}
       {archive && "Originally published "}
       <time
         datetime={displayDate}
@@ -83,11 +78,6 @@ const hasCredits = credits.length > 0;
   )}
   {updated && updatedAt && (
     <span class="post-byline__date">
-      {(hasCredits || published) && (
-        <span class="post-byline__sep" aria-hidden="true">
-          {" · "}
-        </span>
-      )}
       Updated <time datetime={updatedAt}>{updated}</time>
     </span>
   )}
@@ -119,8 +109,9 @@ const hasCredits = credits.length > 0;
     color: var(--color-link);
   }
 
-  .post-byline__sep {
-    margin-right: 0.4rem;
+  /* The dot belongs to the part before it, so a date that wraps never starts its line with a dot. */
+  .post-byline > :not(:last-child)::after {
+    content: "\00a0·" / "";
     color: var(--text-quiet);
   }
 </style>
