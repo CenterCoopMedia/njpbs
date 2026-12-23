@@ -66,6 +66,9 @@ it("sends another address of a person to the right page", async () => {
   deps.readAuthor.mockResolvedValue({ moved: "/authors/ann-reed/" });
   const response = await answer(shell(), deps, "/authors/ann-b-reed/");
   expect([response.status, response.headers.get("location")]).toEqual([301, "/authors/ann-reed/"]);
+  // No staff page answers this address now, but it can come back.
+  deps.readAuthor.mockResolvedValue({ moved: "/authors/ann-reed/njspotlight/", temporary: true });
+  expect((await answer(shell(), deps)).status).toBe(302);
 });
 
 it("adds the archive line to a staff page from its own copy, and keeps the page without one", async () => {

@@ -5,6 +5,8 @@ import { renderInShell, siteShell } from "./public-shell";
 /** Another address of a person, for example with a middle initial. */
 interface MovedAuthor {
   moved: string;
+  /** True while a staff page can come back to this address. */
+  temporary?: true;
 }
 
 interface ArchiveAuthor {
@@ -131,7 +133,7 @@ export async function archiveAuthorResponse(
     if (author && "moved" in author) {
       if (!AUTHOR_PATH.test(author.moved)) throw new Error("Invalid author address");
       return new Response(null, {
-        status: 301,
+        status: author.temporary ? 302 : 301,
         headers: {
           ...SECURITY_HEADER_BASELINE,
           location: author.moved,

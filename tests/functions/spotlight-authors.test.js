@@ -35,7 +35,7 @@ it("lists a person's stories on one page, and keeps organizations and staff page
   expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toEqual({ stories: 4, authors: 3, staff: 1 });
   expect(await readArchiveAuthor(firestore, "/authors/ann-reed/")).toMatchObject({
     name: "Ann Reed", total: 2, page: 1, pages: 1, stories: [{ title: "Story 2" }, { title: "Story 1" }] });
-  expect(await readArchiveAuthor(firestore, "/authors/lee-park/")).toBeNull();
+  expect(await readArchiveAuthor(firestore, "/authors/lee-park/")).toEqual({ moved: "/authors/lee-park/njspotlight/", temporary: true });
   expect(await readArchiveAuthor(firestore, "/authors/lee-park/njspotlight/")).toMatchObject({ total: 1 });
   expect(await readArchiveAuthor(firestore, "/authors/cole-odea-example-radio/")).toMatchObject({ total: 1 });
   for (const path of ["/authors/ann-reed/1/", "/authors/ann-reed/2/", "/authors/ann-reed/njspotlight/", "/authors/wnyc/"])
