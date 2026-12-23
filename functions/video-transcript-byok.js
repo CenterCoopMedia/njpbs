@@ -257,8 +257,7 @@ async function admit({
       ];
     for (const [, record, limits] of reservations) {
       const view = budgetView(record, limits);
-      if (view.remainingSubmissions < 1 || view.remainingAudioSeconds < seconds)
-        throw fail(429, "Daily transcription budget is reserved or used");
+      if (view.remainingAudioSeconds < seconds) throw fail(429, "Daily transcription budget is reserved or used");
     }
     Object.assign(job, {
       requestedAuthTime: actor.authTime,

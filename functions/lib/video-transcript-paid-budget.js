@@ -4,9 +4,10 @@ const { createHash } = require("node:crypto");
 const { REQUESTER_DAILY_AUDIO_SECONDS, STATION_DAILY_AUDIO_SECONDS } = require("./video-transcript-fallback-policy");
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+// Minutes are the only daily limit. Submission counters stay as a record.
 const LIMITS = {
-  requester: { submissions: 5, audioSeconds: REQUESTER_DAILY_AUDIO_SECONDS, outstanding: 1 },
-  global: { submissions: 20, audioSeconds: STATION_DAILY_AUDIO_SECONDS },
+  requester: { audioSeconds: REQUESTER_DAILY_AUDIO_SECONDS, outstanding: 1 },
+  global: { audioSeconds: STATION_DAILY_AUDIO_SECONDS },
 };
 
 function budgetRefs(firestore, uid, day) {
@@ -27,10 +28,15 @@ function counters(record = {}) {
 }
 function budgetView(record, limits) {
   const value = counters(record);
+  const remainingAudioSeconds = Math.max(
+    0,
+    limits.audioSeconds - value.reservedAudioSeconds - value.consumedAudioSeconds,
+  );
   return {
     ...value,
-    remainingSubmissions: Math.max(0, limits.submissions - value.reservedSubmissions - value.consumedSubmissions),
-    remainingAudioSeconds: Math.max(0, limits.audioSeconds - value.reservedAudioSeconds - value.consumedAudioSeconds),
+    remainingAudioSeconds,
+    // A Boardwalk tab opened before #2044 still needs a request count above zero to allow a paid request.
+    remainingSubmissions: Math.ceil(remainingAudioSeconds / 60),
   };
 }
 
@@ -61,7 +67,7 @@ async function admitAmazon({ tx, firestore, job, now }) {
   ];
   for (const [, record, limits] of records) {
     const view = budgetView(record, limits);
-    if (view.remainingSubmissions < 1 || view.remainingAudioSeconds < seconds) return null;
+    if (view.remainingAudioSeconds < seconds) return null;
   }
   for (const [ref, record] of records) {
     const value = counters(record);

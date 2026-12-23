@@ -1,0 +1,16 @@
+/* Fixed in place and in width, so that neither a wait nor its countdown moves anything. */
+.inline-message.rate-limit-notice {
+  position: fixed;
+  inset: auto var(--space-3) var(--space-3);
+  z-index: 100;
+  width: min(31rem, calc(100% - 2 * var(--space-3)));
+  margin: 0 auto;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+@media print {
+  .inline-message.rate-limit-notice {
+    display: none;
+  }
+}

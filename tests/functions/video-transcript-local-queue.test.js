@@ -79,17 +79,13 @@ describe('free local transcript queue', () => {
     expect((await enqueue('email-name', { actor: { ...actor, displayName: 'staff@example.test' } })).job.requesterDisplayName).toBeNull();
   });
 
-  it('does not replace an old paid counter with an incomplete mixed daily sample', async () => {
+  it('admits a paid request when the day has a full mixed sample of 500 jobs', async () => {
     const batch = firestore.batch();
     for (let i = 0; i < 499; i++) batch.set(jobRef(`free-${i}`), { provider: 'local', active: false, createdAt: new Date(now - i).toISOString() });
     batch.set(jobRef('older-paid'), { provider: 'amazon-transcribe', active: false, requestedBy: actor.uid, createdAt: new Date(now - 1000).toISOString() });
-    const day = firestore.collection(jobs.TRANSCRIPT_LIMITS).doc('day-2026-10-20');
-    batch.set(day, { count: 5 });
     batch.set(firestore.collection(jobs.TRANSCRIPT_LIMITS).doc('outstanding'), { activeIds: ['free-0'] });
     await batch.commit(); await seed('new-paid');
-    await expect(enqueue('new-paid', { localEnabled: false })).rejects.toMatchObject({ status: 429 });
-    expect((await day.get()).data().count).toBe(5);
-    expect((await enqueue('new-paid')).job.provider).toBe('local');
+    expect((await enqueue('new-paid', { localEnabled: false })).job.provider).toBe('amazon-transcribe');
   });
 
   it('returns one job and slot for duplicate concurrent requests, even at the ceiling', async () => {
@@ -190,7 +186,7 @@ describe('free local transcript queue', () => {
     expect(claimed.id).toBe(broken.id);
     await worker.failLocalJob({ firestore, source, now: now + 1001, fallbackEnabled: true,
       request: { jobId: claimed.id, leaseToken: claimed.localLeaseToken, errorCode: 'local_input_failed' } });
-    await paid.budgetRefs(firestore, actor.uid, '2026-10-20').requester.set({ consumedSubmissions: 5 });
+    await paid.budgetRefs(firestore, actor.uid, '2026-10-20').requester.set({ consumedAudioSeconds: 14400 });
     expect(await amazon(broken.id)).toBeNull();
     expect((await jobRef(broken.id).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending',
       requestedAt: broken.createdAt });
@@ -201,7 +197,7 @@ describe('free local transcript queue', () => {
     await seed('broken', duration);
     const job = (await enqueue('broken')).job;
     const { requester } = paid.budgetRefs(firestore, actor.uid, '2026-10-20');
-    await requester.set({ consumedSubmissions: 5 });
+    await requester.set({ consumedAudioSeconds: 14400 });
     for (let attempt = 0; attempt < 3; attempt++) {
       const at = now + 1000 + attempt * 600000;
       const claimed = await worker.claimLocalJob({ firestore, source, now: at });
@@ -214,7 +210,7 @@ describe('free local transcript queue', () => {
     // No free worker takes it a fourth time. It goes to the paid provider when there is room.
     const later = now + 1000 + 3 * 600000;
     expect(await worker.claimLocalJob({ firestore, source, now: later })).toBeNull();
-    await requester.set({ consumedSubmissions: 0 });
+    await requester.set({ consumedAudioSeconds: 0 });
     expect(await amazon(job.id, later + 300000)).toMatchObject({ provider: 'amazon-transcribe' });
   });
 
@@ -229,7 +225,7 @@ describe('free local transcript queue', () => {
 });
 
 describe('paid fallback cannot spend a local batch past the existing caps', () => {
-  it.each(['missing', 'old-local'])('ignores free work when %s legacy paid counters initialize', async mode => {
+  it.each(['missing', 'old-local'])('ignores free work with %s paid counters', async mode => {
     const { createHash } = await import('node:crypto');
     const batch = firestore.batch();
     const ids = Array.from({ length: 30 }, (_, i) => `free-${i}`);
@@ -244,7 +240,6 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     await batch.commit(); await seed('paid-after-free');
     const result = await enqueue('paid-after-free', { localEnabled: false });
     expect(result).toMatchObject({ cached: false, job: { provider: 'amazon-transcribe', active: true } });
-    expect((await firestore.collection(jobs.TRANSCRIPT_LIMITS).doc('day-2026-10-20').get()).data().count).toBe(1);
   });
 
   it('gives a two-hour video the paid backup', async () => {
@@ -254,7 +249,7 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     expect((await enqueue('long-paid', { localEnabled: false })).job.provider).toBe('amazon-transcribe');
   });
 
-  it('keeps one outstanding paid request and at most five daily submissions per person', async () => {
+  it('keeps one outstanding paid request and sets no daily count per person', async () => {
     const ids = [];
     for (let i = 0; i < 7; i++) { await seed(`paid-${i}`); ids.push((await enqueue(`paid-${i}`)).job.id); }
     const first = await amazon(ids[0]);
@@ -262,32 +257,24 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     expect(await amazon(ids[1])).toBeNull();
     expect((await jobRef(ids[1]).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending' });
     await jobs.saveTranscript(firestore, jobRef(first.id), first, { active: false, phase: 'ready' });
-    for (let i = 1; i < 5; i++) {
+    for (let i = 1; i < 7; i++) {
       const claim = await amazon(ids[i]); expect(claim).toBeTruthy();
       await jobs.saveTranscript(firestore, jobRef(claim.id), claim, { active: false, phase: 'ready' });
     }
-    expect(await amazon(ids[5])).toBeNull();
-    expect(await amazon(ids[6])).toBeNull();
-    expect((await jobRef(ids[5]).get()).data()).toMatchObject({ active: true, phase: 'pending', provider: 'local' });
     const refs = paid.budgetRefs(firestore, actor.uid, '2026-10-20');
-    expect((await refs.requester.get()).data().consumedSubmissions).toBe(5);
+    expect((await refs.requester.get()).data().consumedSubmissions).toBe(7);
   });
 
-  it('enforces the station 20-submission budget across staff', async () => {
+  it('sets no daily count for the station', async () => {
     for (let i = 0; i < 21; i++) {
       await seed(`station-${i}`);
       await firestore.doc(`users/staff-${Math.floor(i / 5)}`).set({ active: true, accessTier: 'contributor' });
       const job = (await enqueue(`station-${i}`, { actor: { uid: `staff-${Math.floor(i / 5)}` } })).job;
       const claimed = await amazon(job.id);
-      if (i === 20) {
-        expect(claimed).toBeNull();
-        expect((await jobRef(job.id).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending' });
-      } else {
-        expect(claimed).toBeTruthy();
-        await jobs.saveTranscript(firestore, jobRef(job.id), claimed, { active: false, phase: 'ready' });
-      }
+      expect(claimed).toBeTruthy();
+      await jobs.saveTranscript(firestore, jobRef(job.id), claimed, { active: false, phase: 'ready' });
     }
-    expect((await paid.budgetRefs(firestore, actor.uid, '2026-10-20').global.get()).data().consumedSubmissions).toBe(20);
+    expect((await paid.budgetRefs(firestore, actor.uid, '2026-10-20').global.get()).data().consumedSubmissions).toBe(21);
   });
 
   it.each(['requester', 'global'])('keeps local work queued when the %s audio-second budget is used', async scope => {
@@ -356,7 +343,7 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     await firestore.collection('users').doc(actor.uid).set({ active: true, accessTier: 'contributor' });
     const identity = credentials.credentialIdentity(actor, { scope: 'organization', provider: 'elevenlabs' });
     await firestore.collection(credentials.CREDENTIAL_COLLECTION).doc(identity.id).set({ ...identity, enabled: true, revision: 1 });
-    if (reason === 'budget') await paid.budgetRefs(firestore, actor.uid, '2026-10-22').requester.set({ consumedSubmissions: 5 });
+    if (reason === 'budget') await paid.budgetRefs(firestore, actor.uid, '2026-10-22').requester.set({ consumedAudioSeconds: 14400 });
     else await firestore.doc('system/billing').set({ disabled: true });
     await worker.routeLocalFallback({ firestore, source, ref: jobRef(job.id), fallbackEnabled: true, now: now + 2 * 86400000 });
     expect(await fallback.routePaidFallback({ firestore, source, ref: jobRef(job.id),

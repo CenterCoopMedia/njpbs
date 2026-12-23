@@ -54,37 +54,39 @@ function gateway(ip: string) {
 }
 
 describe("transcript save upload admission", () => {
-  it("limits an actor to eight saves, refills after 30 seconds and keeps reads available", async () => {
+  it("limits an actor to a burst of 200 saves, refills and keeps reads available", async () => {
     const api = gateway("203.0.113.101");
-    for (let index = 0; index < 8; index++) expect((await api.save()).status).toBe(200);
+    expect((await api.save()).status).toBe(200);
+    await leaveOneRateToken("actor", "upload", "203.0.113.101", 199, 1_000);
+    expect((await api.save()).status).toBe(200);
     const blocked = await api.save();
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("x-rate-limit-scope")).toBe("actor");
-    expect(blocked.headers.get("retry-after")).toBe("30");
-    expect(api.forwarded).toBe(8);
+    expect(blocked.headers.get("retry-after")).toBe("1");
+    expect(api.forwarded).toBe(2);
     expect((await api.save(undefined, "cmsGetVideoTranscript")).status).toBe(200);
-    api.advance(30_000);
+    api.advance(1_000);
     expect((await api.save()).status).toBe(200);
   });
 
-  it("shares the save IP budget across actors and limits it to 32 saves", async () => {
+  it("shares the save IP budget across actors and fits 50 people behind one address", async () => {
     const api = gateway("203.0.113.102");
     expect((await api.save("ip-budget-actor-first")).status).toBe(200);
-    await leaveOneRateToken("ip", "upload", "203.0.113.102", 31, 1_000);
+    await leaveOneRateToken("ip", "upload", "203.0.113.102", 9_999, 1_000);
     expect((await api.save("ip-budget-actor-last")).status).toBe(200);
     const blocked = await api.save("ip-budget-extra");
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("x-rate-limit-scope")).toBe("ip");
-    expect(blocked.headers.get("retry-after")).toBe("8");
+    expect(blocked.headers.get("retry-after")).toBe("1");
     expect(api.forwarded).toBe(2);
   });
 
   it("shares the existing upload budget with video upload starts", async () => {
     const api = gateway("203.0.113.103");
-    for (let index = 0; index < 8; index++) {
-      expect((await api.save(undefined, "cmsStartSourceMediaUpload")).status).toBe(200);
-    }
+    expect((await api.save(undefined, "cmsStartSourceMediaUpload")).status).toBe(200);
+    await leaveOneRateToken("actor", "upload", "203.0.113.103", 199, 1_000);
+    expect((await api.save(undefined, "cmsStartSourceMediaUpload")).status).toBe(200);
     expect((await api.save()).status).toBe(429);
-    expect(api.forwarded).toBe(8);
+    expect(api.forwarded).toBe(2);
   });
 });

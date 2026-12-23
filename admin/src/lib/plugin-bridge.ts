@@ -2,6 +2,7 @@
  * What Boardwalk answers to a sealed plugin screen (docs/cms/plugins.md, "Sealed staff screens"). The
  * message channel itself is in packages/content-core/src/plugin-frame.ts.
  */
+import { rateLimitMessage } from "./rate-limit";
 import { PluginCallError, type PluginCall } from "../../../packages/content-core/src/plugin-frame";
 import type { DatasetApi } from "./datasets";
 import { HttpError } from "./functions";
@@ -48,7 +49,8 @@ function fromHttp(error: unknown): PluginCallError {
   if (status === 403) return new PluginCallError("forbidden", "This account cannot do that.");
   if (status === 404) return new PluginCallError("not-found", "This dataset is not available.");
   if (status === 409) return new PluginCallError("conflict", "The data changed. Read it again before saving.");
-  if (status === 429) return new PluginCallError("rate-limited", "Too many requests. Wait a moment.");
+  if (status === 429)
+    return new PluginCallError("rate-limited", rateLimitMessage(error) ?? "Too many requests. Wait a moment.");
   return new PluginCallError("unavailable", "Boardwalk could not finish this call. Try again.");
 }
 

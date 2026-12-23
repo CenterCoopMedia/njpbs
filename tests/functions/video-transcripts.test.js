@@ -281,12 +281,10 @@ describe('transcript identity, authorization and durable claims',()=>{
     expect([...store.rows.keys()].filter(x=>x.startsWith(jobs.TRANSCRIPT_JOBS+'/'))).toHaveLength(1);
     expect([...store.rows.keys()].filter(x=>x.startsWith('admin_logs/'))).toHaveLength(1);
   });
-  it('enforces durable actor, daily and outstanding transcript limits',async()=>{
+  it('enforces durable actor and outstanding transcript limits',async()=>{
     const day='2026-09-16';const now=Date.parse(`${day}T12:00:00Z`);
     const actorLimitId=createHash('sha256').update(actor.uid).digest('hex');
     for(const [setup,existingJobs] of [
-      [(store)=>store.rows.set(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`,{day,count:5}),0],
-      [(store)=>store.rows.set(`${jobs.TRANSCRIPT_LIMITS}/day-${day}`,{count:20}),0],
       [(store)=>{store.rows.set(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`,{day,count:1,activeId:'other'});
         store.rows.set(`${jobs.TRANSCRIPT_JOBS}/other`,{active:true,phase:'pending'});},
       1],
@@ -297,10 +295,6 @@ describe('transcript identity, authorization and durable claims',()=>{
       [(store)=>{
         store.rows.set(`${jobs.TRANSCRIPT_JOBS}/other`,{active:true,phase:'pending',requestedBy:actor.uid,createdAt:`${day}T01:00:00.000Z`});
       },1],
-      [(store)=>{
-        for(let index=0;index<20;index++)store.rows.set(`${jobs.TRANSCRIPT_JOBS}/day-${index}`,{
-          active:false,phase:'ready',requestedBy:'other',createdAt:`${day}T01:00:00.000Z`});
-      },20],
       [(store)=>{
         for(let index=0;index<20;index++)store.rows.set(`${jobs.TRANSCRIPT_JOBS}/queue-${index}`,{
           active:true,phase:'pending',requestedBy:'other',createdAt:'2026-09-15T01:00:00.000Z'});
@@ -314,6 +308,18 @@ describe('transcript identity, authorization and durable claims',()=>{
       await expect(jobs.requestTranscript({firestore:store.firestore,source,request,actor,audit,now})).rejects.toMatchObject({status:429});
       expect([...store.rows.keys()].filter(key=>key.startsWith(`${jobs.TRANSCRIPT_JOBS}/`))).toHaveLength(existingJobs);
     }
+  });
+  it('sets no daily request count: old counters and 20 finished jobs today do not refuse a paid request',async()=>{
+    const day='2026-09-16';const now=Date.parse(`${day}T12:00:00Z`);
+    const actorLimitId=createHash('sha256').update(actor.uid).digest('hex');
+    const store=memoryStore();
+    store.rows.set(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`,{day,count:5});
+    store.rows.set(`${jobs.TRANSCRIPT_LIMITS}/day-${day}`,{count:20});
+    for(let index=0;index<20;index++)store.rows.set(`${jobs.TRANSCRIPT_JOBS}/day-${index}`,{
+      active:false,phase:'ready',requestedBy:actor.uid,createdAt:`${day}T01:00:00.000Z`});
+    const result=await jobs.requestTranscript({firestore:store.firestore,source,request,actor,audit,now});
+    expect(result).toMatchObject({cached:false,job:{provider:'amazon-transcribe',active:true}});
+    expect(store.rows.get(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`)).toMatchObject({activeId:result.job.id});
   });
   it('refuses unsupported ready copy size, duration and missing preview before any intent',async()=>{
     for(const edit of [a=>{a.rendition=null;},a=>{a.rendition.web.sizeBytes=2_000_000_001;},a=>{a.rendition.web.durationSeconds=7201;},a=>{delete a.rendition.web.durationSeconds;}]){
@@ -953,9 +959,9 @@ describe('provider-specific attempts at the callable boundary', () => {
     expect(direct.statusCode).toBe(200);
     expect(store.rows.get(oldPath)).toEqual(original);
     const actorLimitId = createHash('sha256').update(actor.uid).digest('hex');
-    expect(store.rows.get(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`)).toMatchObject({ count: 2, activeId: direct.body.transcript.id });
+    expect(store.rows.get(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`)).toEqual({ activeId: direct.body.transcript.id });
     expect((await call(handler, { ...request, provider: 'amazon-transcribe', newAttemptOf: store.job.id })).body.cached).toBe(true);
-    expect(store.rows.get(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`).count).toBe(2);
+    expect(store.rows.get(`${jobs.TRANSCRIPT_LIMITS}/${actorLimitId}`)).toEqual({ activeId: direct.body.transcript.id });
     expect(store.rows.get(`${jobs.TRANSCRIPT_JOBS}/${direct.body.transcript.id}`)).toMatchObject({ provider: 'amazon-transcribe', previousTranscriptId: store.job.id });
   });
   it('selects the newest ready attempt for reads and downloads while retaining explicit old results', async () => {

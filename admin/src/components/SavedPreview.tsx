@@ -5,6 +5,7 @@ import {
   createSavedPreviewOperation,
   PreviewOperationError,
   type PreviewJob,
+  type PreviewProgress,
   type PreviewTarget,
 } from "../lib/saved-preview-operation";
 import {
@@ -14,6 +15,7 @@ import {
   previewSessionSlowMessage,
 } from "./SavedPreviewProgress";
 import type { PreviewSessionResult } from "../lib/staff-site";
+import { rateLimitMessage, retryAfterRateLimit, tooManyTries } from "../lib/rate-limit";
 import { WorkspaceFeedback } from "./WorkspaceActions";
 import { AsyncActionButton, InlineMessage } from "./ui/Primitives";
 
@@ -50,15 +52,19 @@ function job(receipt: SavedPreviewRequestResponse | PreviewStatusResponse): Prev
 
 // Only the idempotent exact acceptance and addressed reads retry. An uncertain
 // content save is never replayed here; its existing save owner preserves it.
-async function previewTransport<T>(signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+async function previewTransport<T>(
+  signal: AbortSignal,
+  read: () => Promise<T>,
+  onWait: (seconds: number) => void,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     if (signal.aborted) throw signal.reason;
     try {
-      return await read();
+      return await retryAfterRateLimit(read, signal, onWait);
     } catch (error) {
       const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
       const transient = error instanceof TypeError || [408, 429, 500, 502, 503, 504].includes(status as number);
-      if (!transient || attempt >= 2 || signal.aborted) throw error;
+      if (!transient || rateLimitMessage(error) || attempt >= 2 || signal.aborted) throw error;
       await new Promise<void>((resolve, reject) => {
         const abort = () => {
           clearTimeout(timer);
@@ -173,8 +179,13 @@ export function SavedPreview(props: SavedPreviewProps) {
     };
     const preparation = new AbortController();
     let prepared: Promise<PreviewTarget>;
+    let stage: PreviewProgress = "requesting";
+    const onWait = (seconds: number) => {
+      if (ownsTab()) progress.pause(`${tooManyTries(seconds)} Boardwalk will try again by itself.`);
+    };
     const operation = createSavedPreviewOperation({
       onProgress: (state) => {
+        stage = state;
         if (ownsTab()) progress.update(state);
       },
       ensureSaved: async (signal) => {
@@ -189,17 +200,27 @@ export function SavedPreview(props: SavedPreviewProps) {
       },
       request: async (target, signal) =>
         job(
-          await previewTransport(signal, () => {
-            stillOwnsOperation();
-            return current.current.requestPreview(target);
-          }),
+          await previewTransport(
+            signal,
+            () => {
+              stillOwnsOperation();
+              progress.update(stage);
+              return current.current.requestPreview(target);
+            },
+            onWait,
+          ),
         ),
       read: async (queueId, signal, observedStatus) =>
         job(
-          await previewTransport(signal, () => {
-            stillOwnsOperation();
-            return current.current.loadPreviewStatus(queueId, { signal, waitMs: 5000, observedStatus });
-          }),
+          await previewTransport(
+            signal,
+            () => {
+              stillOwnsOperation();
+              progress.update(stage);
+              return current.current.loadPreviewStatus(queueId, { signal, waitMs: 5000, observedStatus });
+            },
+            onWait,
+          ),
         ),
     });
     const cancel = () => {
@@ -251,7 +272,10 @@ export function SavedPreview(props: SavedPreviewProps) {
         if (active.current !== running || !ownsTab()) return;
         const rendererUpdating = isPreviewRendererUpdating(reason);
         const contextRefreshing = reason instanceof PreviewOperationError && reason.code === "refreshing";
-        let message = "Preview is temporarily unavailable. Your edits remain in the editor.";
+        const limited = rateLimitMessage(reason);
+        let message = limited
+          ? `${limited} Your edits remain in the editor.`
+          : "Preview is temporarily unavailable. Your edits remain in the editor.";
         let state: "updating" | "refresh-failed" | "error" = "error";
         if (rendererUpdating) {
           message = previewRendererUpdatingMessage.editor;
@@ -262,7 +286,7 @@ export function SavedPreview(props: SavedPreviewProps) {
         }
         setError(message);
         try {
-          progress.update(state);
+          progress.update(state, limited ? `${limited} Return to Boardwalk and select Preview.` : undefined);
         } catch {
           /* Do not write to a tab that navigated away while the request ran. */
         }

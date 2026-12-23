@@ -43,10 +43,7 @@ const LEASE_MS = 5 * 60 * 1000;
 // Cached-export HTTP functions have a 60-second deadline. Keep a lost writer
 // fenced past that deadline; concurrent exports own separate claims.
 const EXPORT_WRITE_LEASE_MS = 15 * 60 * 1000;
-const ACTOR_DAILY_LIMIT = 5;
-const GLOBAL_DAILY_LIMIT = 20;
 const GLOBAL_OUTSTANDING_LIMIT = 20;
-const LEGACY_DAILY_READ_LIMIT = 500;
 const MAX_RECOVERY_ANCESTRY_DEPTH = 20;
 
 function activeAsset(snapshot, source) {
@@ -59,14 +56,6 @@ function activeAsset(snapshot, source) {
 
 function occupiesTranscriptSlot(job) {
   return Boolean(job?.active || job?.phase === "needs_reconciliation");
-}
-
-function utcDayRange(day) {
-  const startMs = Date.parse(`${day}T00:00:00Z`);
-  return {
-    start: new Date(startMs).toISOString(),
-    end: new Date(startMs + 24 * 60 * 60 * 1000).toISOString(),
-  };
 }
 
 function legacyPaidJob(job) {
@@ -173,29 +162,6 @@ async function listLegacyOutstandingIds(tx, firestore) {
   ].slice(0, GLOBAL_OUTSTANDING_LIMIT);
 }
 
-async function countLegacyDailyJobs(tx, firestore, day, actorUid) {
-  const { start, end } = utcDayRange(day);
-  const snapshot = await tx.get(
-    firestore
-      .collection(TRANSCRIPT_JOBS)
-      .where("createdAt", ">=", start)
-      .where("createdAt", "<", end)
-      .limit(LEGACY_DAILY_READ_LIMIT),
-  );
-  const today = snapshot.docs.map((doc) => doc.data()).filter(legacyPaidJob);
-  // A full mixed sample cannot prove the paid allowance. Never lower its counter.
-  if (snapshot.size === LEGACY_DAILY_READ_LIMIT && today.length < GLOBAL_DAILY_LIMIT) {
-    throw new SourceMediaValidationError(
-      "The paid transcript allowance cannot be verified. Ask an administrator to check paid limits or enable local processing",
-      429,
-    );
-  }
-  return {
-    actorCount: today.filter((job) => job.requestedBy === actorUid).length,
-    globalCount: today.length,
-  };
-}
-
 async function readReadyLocalAttempt(tx, firestore, asset, source, request) {
   const web = asset.rendition.web;
   const page = await tx.get(
@@ -259,7 +225,6 @@ async function requestTranscript({
     .collection(TRANSCRIPT_LIMITS)
     .doc(createHash("sha256").update(actor.uid).digest("hex"));
   const day = new Date(now).toISOString().slice(0, 10);
-  const dayLimitRef = firestore.collection(TRANSCRIPT_LIMITS).doc(`day-${day}`);
   const outstandingLimitRef = firestore.collection(TRANSCRIPT_LIMITS).doc("outstanding");
   return firestore.runTransaction(async (tx) => {
     await assertTranscriptAuthority(tx, firestore, actor.uid);
@@ -287,13 +252,10 @@ async function requestTranscript({
     }
     const input = transcriptInput(asset);
     const localIds = useLocal ? await readLocalQueue(tx, firestore) : null;
-    let actorCount = 0,
-      globalCount = 0,
-      activeIds = [];
+    let activeIds = [];
     if (!useLocal) {
-      const [actorLimitSnapshot, dayLimitSnapshot, outstandingLimitSnapshot] = await Promise.all([
+      const [actorLimitSnapshot, outstandingLimitSnapshot] = await Promise.all([
         tx.get(actorLimitRef),
-        tx.get(dayLimitRef),
         tx.get(outstandingLimitRef),
       ]);
       const actorLimit = actorLimitSnapshot.data() ?? {};
@@ -341,8 +303,6 @@ async function requestTranscript({
         directlyReplaces(job) || (replacementId !== null && id === replacementId && job?.id === id);
       const outstanding = retained.filter(({ id, job }) => !replaces(id, job));
       activeIds = outstanding.map(({ id }) => id);
-      const actorWasLocal = Boolean(actorJob && !legacyPaidJob(actorJob));
-      const oldQueueHadLocal = outstandingJobs.some((snapshot) => snapshot.exists && !legacyPaidJob(snapshot.data()));
       const actorBusy =
         actorLimitSnapshot.exists && actorLimit.activeId
           ? actorSlot && !replaces(actorLimit.activeId, actorJob)
@@ -361,16 +321,6 @@ async function requestTranscript({
             : "Wait for your current transcript to finish",
           429,
         );
-      }
-      actorCount = actorLimitSnapshot.exists && actorLimit.day === day ? (actorLimit.count ?? 0) : 0;
-      globalCount = dayLimitSnapshot.exists ? (dayLimitSnapshot.data()?.count ?? 0) : 0;
-      if (!actorLimitSnapshot.exists || !dayLimitSnapshot.exists || actorWasLocal || oldQueueHadLocal) {
-        const legacy = await countLegacyDailyJobs(tx, firestore, day, actor.uid);
-        if (!actorLimitSnapshot.exists || actorWasLocal) actorCount = legacy.actorCount;
-        if (!dayLimitSnapshot.exists || oldQueueHadLocal) globalCount = legacy.globalCount;
-      }
-      if (actorCount >= ACTOR_DAILY_LIMIT || globalCount >= GLOBAL_DAILY_LIMIT) {
-        throw new SourceMediaValidationError("The daily transcript limit has been reached", 429);
       }
       if (activeIds.length >= GLOBAL_OUTSTANDING_LIMIT) {
         throw new SourceMediaValidationError("The transcript queue is full", 429);
@@ -413,8 +363,8 @@ async function requestTranscript({
       reserveLocalQueue(tx, firestore, localIds, id);
       if (freeRetryLimits) reserveFreeRetryLimits(tx, freeRetryLimits, request.newAttemptOf, id);
     } else {
-      tx.set(actorLimitRef, { day, count: actorCount + 1, activeId: id });
-      tx.set(dayLimitRef, { count: globalCount + 1 });
+      // The paid minutes per person and per station are reserved when the job is claimed.
+      tx.set(actorLimitRef, { activeId: id });
       tx.set(outstandingLimitRef, { activeIds: [...activeIds, id] });
     }
     tx.create(

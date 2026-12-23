@@ -1,3 +1,4 @@
+import { rateLimitMessage } from "./rate-limit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HttpError, postFunction } from "./functions";
 import { BULK_SAVE_INTERVAL_MS, type MetadataPatch } from "./source-media-bulk";
@@ -235,7 +236,7 @@ export function useMetadataBatch(
           command.onRejected?.();
         const message =
           error instanceof HttpError && error.status === 429
-            ? "The request limit was reached. Wait, then check the batch status."
+            ? (rateLimitMessage(error) ?? "The request limit was reached. Wait, then check the batch status.")
             : "The batch status could not be confirmed. Check the latest results before continuing.";
         update({ error: message });
       } finally {
