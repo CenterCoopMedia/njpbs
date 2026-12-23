@@ -144,7 +144,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "media.video.export.stray": "Late video export upload found after its deadline",
   "media.video.replace": "Video file replaced",
   "media.video.rollback": "Previous video file restored",
-  "media.video.public_copy.expire": "Previous public video copy sent for deletion after 14 days",
+  "media.video.public_copy.expire": "Previous public video copy deleted after its 14 days",
   "media.video.viewing_copy.replace": "New viewing copy put in use",
   "media.video.viewing_copy.rollback": "Previous viewing copy restored",
   "media.video.version.reconcile": "Previous video processing reconciled for cleanup",

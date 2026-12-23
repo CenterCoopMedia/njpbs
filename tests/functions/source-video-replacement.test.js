@@ -7,6 +7,7 @@ import uploadContract from "../../functions/lib/source-media-upload-contract.js"
 import versions from "../../functions/lib/source-video-replacement.js";
 import cleanup from "../../functions/lib/source-video-replacement-cleanup.js";
 import retired from "../../functions/lib/retired-video-copies.js";
+import writtenAddresses from "../../functions/lib/written-video-addresses.js";
 import runtime from "../../functions/source-video-replacement.js";
 import viewingCopies from "../../functions/lib/video-viewing-copy.js";
 import previews from "../../functions/video-previews.js";
@@ -173,9 +174,9 @@ function publicCopyProviders() {
     },
     prepareCopy: input => runtime.preparePublicCopy({ ...input, s3, r2,
       config: { renditionBucket: "fixture-derived", renditionExpectedBucketOwner: source.expectedBucketOwner } }),
-    recover: (at = Date.now() + 2 * publicVideo.PUBLIC_VIDEO_OPERATION_MS) => withdrawals.createPublicVideoWithdrawalRecoveryHandler({ firestore: db, r2Fn: () => r2,
+    recover: (at = Date.now() + 2 * publicVideo.PUBLIC_VIDEO_OPERATION_MS, fetchImpl = publicRead) => withdrawals.createPublicVideoWithdrawalRecoveryHandler({ firestore: db, r2Fn: () => r2,
       purgeConfigFn: () => ({ zoneId: "c".repeat(32), token: "fixture" }), now: () => at,
-      fetchImpl: publicRead, log: { info() {}, warn() {}, error() {} } })(),
+      fetchImpl, log: { info() {}, warn() {}, error() {} } })(),
     withdraw: (event, at = Date.now()) => withdrawals.createPublicVideoWithdrawalHandler({ firestore: db, r2Fn: () => r2,
       purgeConfigFn: () => ({ zoneId: "c".repeat(32), token: "fixture" }), now: () => at,
       fetchImpl: publicRead, log: { info() {}, warn() {}, error() {} } })(event),
@@ -1539,7 +1540,7 @@ describe("the public copy that a replacement leaves behind", () => {
     await move(from, to);
     return { from, to };
   }
-  const expire = async (at = clock) => { await purge(at); await providers.recover(at + publicVideo.PUBLIC_VIDEO_OPERATION_MS); };
+  const expire = async () => { await purge(); clock += publicVideo.PUBLIC_VIDEO_OPERATION_MS; await providers.recover(clock); };
   beforeEach(async () => {
     providers = publicCopyProviders();
     await postRef().set(post(await providers.seed((await assetRef().get()).data())));
@@ -1552,9 +1553,10 @@ describe("the public copy that a replacement leaves behind", () => {
     expect(await retiredCopies()).toEqual([{ assetId, urls: [from.url, from.posterUrl], expiresAt: clock + 14 * 86_400_000 }]);
     // The page no longer uses the old address, and no request waits for it.
     expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
-    clock += 14 * 86_400_000 - 1; await expire();
+    const { expiresAt } = (await retiredCopies())[0];
+    clock = expiresAt - 1; await expire();
     expect(served(from)).toEqual([true, true]);
-    clock++; await expire();
+    clock = expiresAt; await expire();
     expect(served(from)).toEqual([false, false]);
     expect(served(to)).toEqual([true, true]);
     expect(await retiredCopies()).toEqual([]);
@@ -1619,8 +1621,41 @@ describe("the public copy that a replacement leaves behind", () => {
     clock += 14 * 86_400_000; await expire();
     expect(served(from)).toEqual([true, true]);
     expect((await retiredCopies())[0].expiresAt).toBe(clock + 86_400_000);
+    expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
     await db.doc(path).delete();
     clock += 86_400_000; await expire();
+    expect(served(from)).toEqual([false, false]);
+  });
+  it("stays when staff add the address after the 14 days ended and before the deletion", async () => {
+    const { from } = await swap();
+    clock += 14 * 86_400_000; await purge();
+    await db.doc("cmsPosts/program").set({ type: "program", status: "published", publiclyVisible: true, published: { watchUrl: from.url } });
+    clock += publicVideo.PUBLIC_VIDEO_OPERATION_MS; await providers.recover(clock);
+    expect(served(from)).toEqual([true, true]);
+    expect((await retiredCopies()).map(row => row.expiresAt)).toEqual([clock + 86_400_000]);
+  });
+  it("finds an address in each record that changed between the scan and the claim", async () => {
+    const url = "https://media.njpbs.org/cms-media/video/old.mp4";
+    const inUse = scan => db.runTransaction(async transaction => [...await writtenAddresses.addressesInUse({ firestore: db, transaction, scan })]);
+    await db.doc("cmsPages/about").set({ status: "published", published: { blocks: [] } });
+    const scan = await writtenAddresses.scanAddresses(db, [url]);
+    await db.doc("cmsPages/about").set({ status: "published", published: { blocks: [{ type: "text" }] } });
+    expect(await inUse(scan)).toEqual([]);
+    for (const [path, record] of [["cmsPages/about", { status: "published", published: { blocks: [{ href: url }] } }],
+      ["cmsPosts/new-newsletter", { type: "newsletter", status: "scheduled", href: url }], ["cmsSettings/story-ctas", { href: url }]]) {
+      await db.doc(path).set(record);
+      expect(await inUse(scan)).toEqual([url]);
+      await db.doc(path).delete();
+    }
+  });
+  it("keeps its record until the deletion is proven, then writes one audit entry", async () => {
+    const { from } = await swap();
+    const audit = async () => (await db.collection("admin_logs").where("action", "==", "media.video.public_copy.expire").get()).size;
+    clock += 14 * 86_400_000; await purge();
+    clock += publicVideo.PUBLIC_VIDEO_OPERATION_MS; await providers.recover(clock, async () => Response.json({ success: false }));
+    expect([await retiredCopies(), await audit()]).toEqual([[{ assetId, urls: [from.url, from.posterUrl], expiresAt: null }], 0]);
+    clock += publicVideo.PUBLIC_VIDEO_OPERATION_MS; await providers.recover(clock);
+    expect([await retiredCopies(), await audit()]).toEqual([[], 1]);
     expect(served(from)).toEqual([false, false]);
   });
   it("ignores the address in a draft, a deleted record and the history of a settled publication", async () => {
@@ -1640,7 +1675,7 @@ describe("the public copy that a replacement leaves behind", () => {
     expect(await retiredCopies()).toEqual(rows);
     expect(served(from)).toEqual([true, true]);
     await tick(false);
-    expect(await retiredCopies()).toEqual([]);
+    expect((await retiredCopies()).map(row => row.expiresAt)).toEqual([null]);
     expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).data().urls).toEqual([from.url, from.posterUrl]);
   });
 });

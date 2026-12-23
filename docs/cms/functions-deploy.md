@@ -208,11 +208,11 @@ staff can restore the previous version.
 
 Only the old public copy is deleted. Each swap records the public addresses it
 replaced in `mediaRetiredVideoCopies`. They keep working for 14 days. The replacement
-tick then looks for those exact addresses in every published or scheduled record and
-in the shared settings. When one is still linked, it looks again a day later.
-Otherwise it asks the public-copy withdrawal owner to delete them. That owner checks
-the players of all Posts and pages in the transaction that claims the addresses,
-deletes the unused ones from R2, purges the cache and requires a public 404 or 410.
+tick then hands those exact addresses to the public-copy withdrawal owner, which runs
+every 15 minutes. In the transaction that claims the deletion, that owner proves that
+no published or scheduled record and no shared setting has one of the addresses, also
+as a plain link. When one is still linked, the copy stays for another day. Otherwise
+the owner deletes it from R2, purges the cache and requires a public 404 or 410.
 When staff take a video off every page, its replaced copies are deleted at once
 with the current one.
 

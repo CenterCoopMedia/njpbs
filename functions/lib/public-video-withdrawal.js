@@ -10,7 +10,9 @@ const {
   scheduledVideoAssetIds,
 } = require("./public-video-references");
 const { PUBLIC_VIDEO_COLLECTION, PUBLIC_VIDEO_OPERATION_MS, PublicVideoError } = require("./public-video");
-const { heldPublicUrls } = require("./retired-video-copies");
+const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
+const { RECHECK_MS, releasingUrls, retiredCopies } = require("./retired-video-copies");
+const { addressesInUse, scanAddresses } = require("./written-video-addresses");
 
 const MAX_CONTENT_RECORDS = 5_000;
 const REQUEST_COLLECTION = "cmsPublicVideoWithdrawals";
@@ -46,7 +48,21 @@ async function persistRequests({ firestore, removed, now, log }) {
   return requests;
 }
 
-async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infinity }) {
+/**
+ * Sorts the replaced copies whose 14 days are over. A copy that is still written somewhere gets another
+ * day and leaves this withdrawal. A copy that the scan did not cover waits for the next attempt.
+ */
+async function proveReleasing({ firestore, transaction, releasing, scan }) {
+  if (!releasing.length) return { stillWritten: [], unproven: [] };
+  const scanned = (row) => row.data().urls.every((url) => scan?.urls.has(url));
+  const inUse = scan ? await addressesInUse({ firestore, transaction, scan }) : new Set();
+  return {
+    stillWritten: releasing.filter((row) => scanned(row) && row.data().urls.some((url) => inUse.has(url))),
+    unproven: releasing.filter((row) => !scanned(row)).flatMap((row) => row.data().urls),
+  };
+}
+
+async function claimWithdrawal({ firestore, assetId, urls, now, scan, maxUrls = Infinity }) {
   const ref = firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(assetId);
   const requestRef = firestore.collection(REQUEST_COLLECTION).doc(assetId);
   return firestore.runTransaction(async (tx) => {
@@ -65,8 +81,9 @@ async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infini
       ...(record.operation?.kind === "withdraw" ? record.operation.urls : []),
     ]);
     // A canceled schedule names no address, and it can be the last use of a replaced video.
-    const held = await heldPublicUrls({ firestore, transaction: tx, assetId, now });
+    const { docs: retired, held, releasing } = await retiredCopies({ firestore, transaction: tx, assetId, now });
     if (candidates.size === 0 && held.size === 0) return { ref, remainingUrls: [] };
+    const { stillWritten, unproven } = await proveReleasing({ firestore, transaction: tx, releasing, scan });
     let scheduledUse = false;
     let liveUse = false;
     const usedUrls = new Set();
@@ -111,8 +128,12 @@ async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infini
       if (liveUse || scheduledUse) candidates.delete(url);
       else candidates.add(url);
     }
+    for (const row of stillWritten) {
+      for (const url of row.data().urls) candidates.delete(url);
+      tx.update(row.ref, { expiresAt: now + RECHECK_MS });
+    }
     const outstanding = [...candidates];
-    for (const url of usedUrls) candidates.delete(url);
+    for (const url of [...usedUrls, ...unproven]) candidates.delete(url);
     // Scheduling reads this same asset record transactionally, without storing
     // public URLs on the working draft. Retain only its usable current copy;
     // older withdrawn versions and already-revoked copies remain candidates.
@@ -127,7 +148,7 @@ async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infini
     if (deferred.length) record.pendingWithdrawalUrls = deferred;
     if (candidates.size === 0) {
       if (deferred.length || snapshot.data()?.pendingWithdrawalUrls) tx.set(ref, record);
-      return { ref, remainingUrls };
+      return { ref, remainingUrls, stillWritten: stillWritten.length };
     }
     const operation = {
       id: randomUUID(),
@@ -140,7 +161,13 @@ async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infini
       operation,
       revoked: record.revoked === true || candidates.has(record.media?.url) || candidates.has(record.media?.posterUrl),
     });
-    return { ref, operation, remainingUrls };
+    // This operation deletes the last addresses of these replaced copies.
+    const finished = retired.filter(
+      (row) =>
+        row.data().urls.some((url) => selected.includes(url)) &&
+        !row.data().urls.some((url) => remainingUrls.includes(url)),
+    );
+    return { ref, operation, remainingUrls, finished, stillWritten: stillWritten.length };
   });
 }
 
@@ -201,6 +228,22 @@ function withdrawalFailure(log, assetId, stage, error) {
   throw new PublicVideoError("Public video withdrawal is pending. It will retry.", 503);
 }
 
+/** The copies are gone, so their row goes too. The audit log names the ones that kept their 14 days. */
+function finishRetiredCopy({ firestore, transaction, row }) {
+  const { assetId, urls, expiresAt } = row.data();
+  transaction.delete(row.ref);
+  if (expiresAt !== null) return;
+  transaction.create(
+    firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+    adminLogEntry({
+      actorUid: "system:video-replacement-cleanup",
+      action: "media.video.public_copy.expire",
+      target: `mediaSourceAssets/${assetId}`,
+      after: { urls },
+    }),
+  );
+}
+
 // Both event delivery and scheduled recovery run this one cleanup path.
 function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = fetch, now = Date.now, log = console }) {
   return async ({ ref: requestRef, request }, { maxUrls = Infinity, deadline = Infinity } = {}) => {
@@ -216,13 +259,17 @@ function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = f
       validatePurgeConfig(config);
       const r2 = r2Fn();
       stage = "claim";
+      const releasing = await releasingUrls({ firestore, assetId });
+      const scan = releasing.length ? await scanAddresses(firestore, releasing) : undefined;
       const claim = await claimWithdrawal({
         firestore,
         assetId,
         urls: request.urls,
         now: now(),
+        scan,
         maxUrls,
       });
+      if (claim.stillWritten) log.warn("Replaced public video copy is still linked", { assetId });
       if (claim.operation) {
         stage = "delete";
         for (const url of claim.operation.urls) {
@@ -249,6 +296,7 @@ function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = f
           const record = current.data();
           delete record.operation;
           tx.set(claim.ref, record);
+          for (const row of claim.finished) finishRetiredCopy({ firestore, transaction: tx, row });
         });
       }
       stage = "acknowledge";
