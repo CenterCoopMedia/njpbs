@@ -150,6 +150,8 @@ describe("Data Hub SNAP from an approved dataset release", () => {
     ["January only", grow(0.95, 1), "January 2028 compared with the same 2027 month", "35,000 fewer"],
     ["12 months", grow(0.95, 12), "January–December 2028", "36,100 fewer"],
     ["a large rise and a large fall", [1050000, 1000000, 400000, 360000, 360000], "−348,000 people", "(−49.2%)"],
+    ["gains and one month without a change", [721000, 702000, 725120, 727180, 729240], "+21,240 people", "21,240 more"],
+    ["a loss close to the end of the scale", [1050000, 635000, 704000, 706000, 708000], "0 people", "the same number"],
     ["a large rise", grow(1.5), "+354,000 people", "(+50.0%)"],
   ] as [string, number[], string, string][])(
     "draws the same embed as the page for %s",
@@ -165,6 +167,10 @@ describe("Data Hub SNAP from an approved dataset release", () => {
         const wide = served.match(/<svg class="snap-yoy-svg"[\s\S]*?<\/svg>/)![0];
         const bars = [...wide.matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/g)];
         expect(bars).toHaveLength(now.length);
+        // Each value stays above the names of the months.
+        const labels = [...wide.matchAll(/<text x="[\d.]+" y="([\d.]+)"[^>]*font-weight="750"/g)];
+        expect(labels).toHaveLength(now.length);
+        for (const [, y] of labels) expect(Number(y)).toBeLessThanOrEqual(340);
         for (const [, y, height] of bars) {
           expect(Number(y)).toBeGreaterThanOrEqual(50);
           expect(Number(y) + Number(height)).toBeLessThanOrEqual(326);

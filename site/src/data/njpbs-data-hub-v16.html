@@ -2102,7 +2102,7 @@
    rows.forEach((r,i)=>{
     const value=r.percentChange??0,cx=x(i);
     body+=`<g><title>${tip(r)}</title>${v7Rect(cx-w/2,Math.min(y(0),y(value)),w,Math.abs(y(value)-y(0)),r===last?C.highlight:C.data)}</g>`;
-    body+=v7Text(cx,value>0?y(value)-9:y(value)+23,r.difference===null?"No data":snapPercent(value),17,750,"middle",C.ink);
+    body+=v7Text(cx,value<0?Math.min(y(value)+23,340):y(value)-9,r.difference===null?"No data":snapPercent(value),17,750,"middle",C.ink);
     body+=v7Text(cx,bottom+34,r.month,19,600,"middle",C.secondary);
    });
    return `<svg class="snap-yoy-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${title}</title><desc id="${id}-desc">${escape(desc)}</desc>${body}</svg>`;

@@ -295,7 +295,7 @@ function charts(rows: Pair[], source: string, color: Palette): string {
       center = 105 + slot * (index + 0.5);
     wide +=
       `<g><title>${tip(row)}</title>${bar(center - width / 2, Math.min(y(0), y(value)), width, Math.abs(y(value) - y(0)), fill(row))}</g>` +
-      text(center, value > 0 ? y(value) - 9 : y(value) + 23, label(row), 17, 750, "middle", color.ink) +
+      text(center, value < 0 ? Math.min(y(value) + 23, 340) : y(value) - 9, label(row), 17, 750, "middle", color.ink) +
       text(center, 359, shortMonth(row.date), 19, 600, "middle", color.secondary);
   }
 
