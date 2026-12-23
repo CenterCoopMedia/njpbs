@@ -39,7 +39,14 @@ const readbackOptions = () => ({
 });
 
 function createNoBuildPostConfirmationHandler(deps = {}) {
-  const { firestore = db, config = purgeConfigFn, readback = readbackOptions, ...network } = deps;
+  const {
+    firestore = db,
+    config = purgeConfigFn,
+    readback = readbackOptions,
+    // The author pages of the NJ Spotlight archive are on development only (#1395).
+    archiveAuthors = DEVELOPMENT,
+    ...network
+  } = deps;
   return async (event) => {
     const queue = event.data?.after.data();
     const before = event.data?.before?.data();
@@ -134,6 +141,9 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       await recoverNoBuildPageDetail({ firestore, ...readback(), ...network, operationId: event.params.queueId });
       return;
     }
+    if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success" && archiveAuthors)
+      // Loaded here: production does not use it. A failure repeats this event.
+      await require("./lib/spotlight-authors").followStory(firestore, queue.postId);
     if (
       queue?.transport !== TRANSPORT ||
       (!postProofDue(queue, Date.now()) &&

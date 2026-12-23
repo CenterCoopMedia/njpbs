@@ -3,7 +3,9 @@ import { beforeEach, expect, it } from "vitest";
 import { indexSpotlightAuthors } from "../../scripts/index-spotlight-authors.mjs";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
-const { authorDocuments, readArchiveAuthor } = createRequire(import.meta.url)("../../functions/lib/spotlight-authors.js");
+const require = createRequire(import.meta.url);
+const { authorDocuments, readArchiveAuthor } = require("../../functions/lib/spotlight-authors.js");
+const { createNoBuildPostConfirmationHandler } = require("../../functions/no-build-post-confirmation.js");
 const firestore = isolatedFirestore("spotlight-authors");
 const map = {
   same: { "Ann B. Reed": "Ann Reed" },
@@ -81,6 +83,43 @@ it("keeps the archive copy until staff publish the Post that replaces it", async
   expect(await titles()).toEqual(["NJ PBS title"]);
   await target(false, { spotlightNews: true });
   expect(await titles()).toEqual([]);
+});
+
+it("follows a publish, a corrected byline and an unpublish without another index run", async () => {
+  await Promise.all([save(1, "Ann B. Reed"), save(2, "Ann Reed"), save(3, "Lee Park")]);
+  await Promise.all(["lee-park", "new-hire"].map(slug => firestore.doc(`cmsAuthorSlugs/${slug}`).set({})));
+  await indexSpotlightAuthors({ firestore, map, apply: true });
+  const id = "wp-example-news-1";
+  const confirm = async (postId, before = "pending") => createNoBuildPostConfirmationHandler({ firestore, archiveAuthors: true })({
+    params: { queueId: "q" }, data: {
+      before: { data: () => ({ status: before }) },
+      after: { data: () => ({ transport: "post-no-build-v1", status: "success", postId }) } } });
+  const publish = (publiclyVisible, ...names) => firestore.doc(`cmsPosts/${id}`).set({ ...story(1, ...names), firstPublishedAt: "2026-01-01", publiclyVisible });
+  const totals = async () => Object.fromEntries((await firestore.collection("spotlightArchiveAuthors").get()).docs
+    .filter(doc => doc.data().rows).map(doc => [doc.id, doc.data().total]));
+
+  // The old spelling leads to one person, a new name gets a page, and a staff address stays untouched.
+  await publish(true, "Ann B. Reed", "Cole Dean", "New Hire");
+  await confirm(id);
+  expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
+  await publish(true, "Lee Park");
+  await confirm(id, "success");
+  expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
+  await confirm(id);
+  await confirm(id);
+  expect(await totals()).toEqual({ "ann-reed": 1, "lee-park": 2 });
+  await publish(false, "Lee Park");
+  await confirm(id);
+  expect(await totals()).toEqual({ "ann-reed": 1, "lee-park": 1 });
+
+  // An NJ PBS Post that replaces a story takes the story's row with it.
+  await firestore.doc("wordpressArchivePosts/wp-example-news-2").set({ postId: "post-1" });
+  await firestore.doc("cmsPosts/post-1").set({ firstPublishedAt: "2020-01-01", publiclyVisible: true, published: { metadata: {
+    title: "NJ PBS title", slug: "nj-pbs", date: "2020-01-02", spotlightNews: true, credits: [{ kind: "custom", name: "Cole Dean" }] } } });
+  await confirm("post-1");
+  await confirm("post-without-a-story");
+  expect(await totals()).toEqual({ "cole-dean": 1, "lee-park": 1 });
+  expect(await readArchiveAuthor(firestore, "/authors/cole-dean/")).toMatchObject({ stories: [{ slug: "nj-pbs" }] });
 });
 
 it("divides many stories over pages and refuses an address with two owners", async () => {
