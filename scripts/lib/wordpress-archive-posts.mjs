@@ -9,6 +9,7 @@ import {
   isFileLabel,
   letters,
   storyBodyHtml,
+  wholeSentences,
   storySummary,
   storyVideoUrl,
 } from "./wordpress-archive-shortcodes.mjs";
@@ -372,7 +373,9 @@ export function convertStory(story, { source, lookup, media, links, names }) {
     : body;
   const useRecorded = (!repeated || text !== body) && !isFileLabel(recorded, attachment);
   const alt = (repeated?.data.alt || termLabel(image.altText)).slice(0, LEAD_ALT_MAX);
-  const caption = (repeated?.data.caption || (useRecorded ? recorded : "")).slice(0, LEAD_CAPTION_MAX);
+  // An opening photo cannot hold a longer caption. The photo in the text can, so it stays there.
+  if (repeated?.data.caption?.length > LEAD_CAPTION_MAX) return { blocks, report, leadMedia: null };
+  const caption = wholeSentences(repeated?.data.caption || (useRecorded ? recorded : ""), LEAD_CAPTION_MAX);
   const lead = {
     kind: "image",
     data: { assetId: image.assetId, alt, ...(alt ? {} : { altDecorative: true }), ...(caption ? { caption } : {}) },
