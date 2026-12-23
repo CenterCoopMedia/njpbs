@@ -107,6 +107,19 @@ function checkedOutRevision(): string | null {
   }
 }
 
+/**
+ * Node's server closes a connection that has been idle for a few seconds. Playwright reuses its
+ * connections, so a request sent at that moment failed with ECONNRESET (#1809).
+ */
+function keepDevConnectionsPlugin(): Plugin {
+  return {
+    name: "keep-dev-connections",
+    configureServer(server) {
+      if (server.httpServer && "keepAliveTimeout" in server.httpServer) server.httpServer.keepAliveTimeout = 0;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const emulatorConfig = resolveFirebaseEmulatorConfig(firebaseConfig);
   const { auth, firestore, functions } = emulatorConfig.emulators;
@@ -132,6 +145,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       whatsNewIdPlugin(),
       homeHeroCatalogPlugin(),
+      keepDevConnectionsPlugin(),
       njDecidesAssetsPlugin(),
       publicFontsPlugin(),
       boardwalkGuideContentPlugin(),

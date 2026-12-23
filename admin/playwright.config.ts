@@ -29,7 +29,7 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 const DEV_PORT = Number(process.env.ADMIN_GALLERY_DEV_PORT ?? 5198);
 const DEV_BASE_URL = `http://127.0.0.1:${DEV_PORT}`;
 const DEV_SERVER_SPECS = [
-  "admin-update-notice", "boardwalk-polish", "boardwalk-usage", "brand-forced-colors", "deferred-editor",
+  "boardwalk-polish", "boardwalk-usage", "brand-forced-colors", "deferred-editor",
   "editor-media-rights", "election-results-contrast", "home-add-menu", "image-viewing-controls",
   "live-production-layout", "live-production-update", "media-collections", "report-progress-responsive",
   "shell-video-tray", "upload-notice", "whats-new", "workspace-cold-load",
