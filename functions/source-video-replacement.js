@@ -24,6 +24,8 @@ const {
   promoteReplacement,
   failReplacementPromotion,
   holdForReview,
+  needsChoice,
+  choiceRequired,
   chooseReplacement,
   sameBinary,
 } = require("./lib/source-video-replacement");
@@ -166,12 +168,25 @@ const cmsRequestVideoViewingCopy = cmsOnRequest(
   }),
 );
 
-async function preparePublicCopy({ firestore, asset, source, actorUid, config = runtimeAwsConfig(), s3, r2 }) {
+/** @param {{ firestore: any, asset: any, source: any, actorUid: string, awaitsChoice: boolean, config?: any, s3?: any, r2?: any }} input */
+async function preparePublicCopy({
+  firestore,
+  asset,
+  source,
+  actorUid,
+  awaitsChoice,
+  config = runtimeAwsConfig(),
+  s3,
+  r2,
+}) {
   // Own the public-copy slot even for a private asset: a first publication must
   // not finish an old copy across the atomic binary-pointer change.
   const copy = await acquirePublicVideoCopy({ firestore, assetId: asset.id, freshGeneration: true });
   if (!copy.previous?.media || copy.previous.revoked) return { ...copy, record: null };
   try {
+    // The video became public after its new file was ready. No public address may hold a file that staff
+    // did not choose, so this check comes before the first copied byte.
+    if (awaitsChoice) throw choiceRequired();
     s3 ??= new S3Client(
       cloudClientConfig(
         {
@@ -280,7 +295,13 @@ async function processReplacement({
       if (!candidate?.rendition || candidate.rendition.state !== "ready") {
         throw Object.assign(Error("replacement_candidate_not_ready"), { code: "replacement_candidate_not_ready" });
       }
-      copy = await prepareCopy({ firestore, asset: candidate, source, actorUid: owned.actor.uid });
+      copy = await prepareCopy({
+        firestore,
+        asset: candidate,
+        source,
+        actorUid: owned.actor.uid,
+        awaitsChoice: needsChoice(owned),
+      });
       await promoteReplacement({ firestore, assetId: ref.id, sessionId: owned.sessionId, now, publicCopy: copy });
     } catch (error) {
       if (copy) await copy.release();

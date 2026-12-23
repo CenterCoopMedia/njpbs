@@ -1763,8 +1763,9 @@ describe("the choice before a new file of a public video goes into use", () => {
     expect(await record()).toMatchObject({ state: "review" });
     expect(await publicRecord()).toMatchObject({ media: current });
     expect((await publicRecord()).operation).toBeUndefined();
-    await providers.recover();
+    // The file that nobody chose was never copied to a public address.
     expect(providers.publicObjects.size).toBe(2);
+    expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
   });
   it("lets a colleague choose, checks their permission, and tells the person who asked", async () => {
     await wait();

@@ -374,6 +374,8 @@ async function fileTranscriptSettings(tx, firestore, assetId, asset) {
 /** Readers can open this video on the site now, or a scheduled publication already has its public copy. */
 const hasPublicCopy = (publicRecord) => Boolean(publicRecord?.media && !publicRecord.revoked);
 const needsChoice = (record) => !record.rollbackPreviousId && !record.chosen;
+const choiceRequired = () =>
+  Object.assign(Error("replacement_choice_required"), { code: "replacement_choice_required" });
 
 /**
  * Stops a ready replacement of a public video until staff watch it and choose it. Readers keep the
@@ -487,8 +489,7 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     if (record.sessionId !== sessionId || record.state !== "promoting" || !sameBinary(asset, record.base))
       refuse("Replacement changed before promotion");
     // The video became public after its replacement was ready, so staff did not watch it yet.
-    if (publicCopy?.record && needsChoice(record))
-      throw Object.assign(Error("replacement_choice_required"), { code: "replacement_choice_required" });
+    if (publicCopy?.record && needsChoice(record)) throw choiceRequired();
     const copyOnly = record.scope === VIEWING_COPY;
     if (copyOnly && (await viewingCopyInUse(firestore, assetId, tx)))
       throw Object.assign(Error("viewing_copy_in_use"), { code: "viewing_copy_in_use" });
@@ -735,5 +736,7 @@ module.exports = {
   failReplacementPromotion,
   requestVideoRollback,
   holdForReview,
+  needsChoice,
+  choiceRequired,
   chooseReplacement,
 };
