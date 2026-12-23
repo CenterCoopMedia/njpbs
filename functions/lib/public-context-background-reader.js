@@ -8,6 +8,7 @@ const {
   backgroundOutputForPath: outputForPath,
   isBackgroundAssetPath,
   lastGood,
+  SUPPORTED_OUTPUTS,
 } = require("./post-background-outputs");
 const {
   CHECKPOINT_FAMILIES,
@@ -21,7 +22,8 @@ const { publicationTarget } = require("./publication-target");
 const { outputWithdrawalDelta } = require("./listed-withdrawal");
 
 /** The registered aggregate namespaces keep their own cloud authority. Detail Post
- * ownership and new-operation admission do not govern their public readers. */
+ * ownership and new-operation admission do not govern their public readers.
+ * @returns {Promise<{ kind: string, record?: any, context?: any, aggregateAuthority?: any, backgroundBucket?: string } | null>} */
 async function readPublicContextBackgroundInTransaction({ firestore, transaction, path, rendererSha }) {
   const output = outputForPath(path);
   const videoCatalog = output === VIDEO_CATALOG_OUTPUT;
@@ -69,9 +71,9 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
   }
   if (asset) {
     const states = await transaction.getAll(
-      ...outputs.map((family) => firestore.doc(`cmsBackgroundOutputs/${family}`)),
+      ...SUPPORTED_OUTPUTS.map((family) => firestore.doc(`cmsBackgroundOutputs/${family}`)),
     );
-    const owned = states.some((row) =>
+    const owners = states.filter((row) =>
       [row.data()?.receipt, row.data()?.lastGood?.receipt, row.data()?.previousAssets?.good?.receipt].some(
         (receipt) =>
           receipt?.assets?.some((file) => file.path === path) ||
@@ -80,8 +82,10 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
             recordManifestOwnsAsset(receipt, path)),
       ),
     );
-    // Bounded path hashes keep unrelated asset misses out of artifact IO.
-    if (!owned) return null;
+    // No manifest names this file, so no output can serve it. Without this answer the caller
+    // reads every Post to reach the same result, and the Worker's 3 s limit ends that read (#1771).
+    if (!owners.length) return { kind: "pass" };
+    if (!owners.some((row) => outputs.includes(row.id))) return null;
   }
   if (output) {
     const state = (await transaction.get(firestore.doc(`cmsBackgroundOutputs/${output}`))).data();

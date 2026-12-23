@@ -208,6 +208,8 @@ it("keeps a static-only asset on its original route after a record manifest is p
     return response;
   }
   reads = 0;
+  // A damaged Post owner refuses a full Post list read, so a pass proves that no list was read.
+  await db.doc("system/publicDeployment/noBuildPostOwners/damaged").set({ operationId: 1 });
   const unowned = await request("/_astro/static-only.js");
   expect(unowned.statusCode).toBe(200); expect(unowned.body).toEqual({ kind: "pass" }); expect(reads).toBe(0);
   const selected = await request("/_astro/program.css");

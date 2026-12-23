@@ -133,6 +133,32 @@ describe("Home retained sources in a fresh authority transaction", () => {
     expect(getBytes.mock.calls.map(([key]) => key)).toEqual(Object.values(externalInputs.files).map(file => file.key));
   });
 
+  it("keeps the prepared provider snapshot until its inputs or its publication change, and still checks authority", async () => {
+    const files = (operationId: string) => Object.fromEntries(Object.entries(externalInputs.files).map(([name, file]) =>
+      [name, { ...file, key: `post-background-v1/external-inputs/${operationId}/${name}` }]));
+    const inputs = (operationId: string) => ({ ...externalInputs, operationId, files: files(operationId) });
+    rows.set(contextPath, { ...context, externalInputs: inputs("PROVIDERrefreshop002") });
+    getBytes.mockImplementation(async key => externalBytes[key.split("/").at(-1)!]);
+    const first = await read();
+    expect(getBytes).toHaveBeenCalledTimes(3);
+    const expected = structuredClone(first.homeSources);
+    first.homeSources.publication.commitSha = "changed by a caller";
+    rows.set(contextPath, { ...context, revision: 10, externalInputs: inputs("PROVIDERrefreshop002") });
+    const second = await read();
+    expect(second.homeSources).toEqual(expected);
+    expect(second.publicContextRevision).toBe(10);
+    expect(getBytes).toHaveBeenCalledTimes(3);
+    rows.set("cmsPages/home", { ...home, publiclyVisible: false });
+    await expect(read()).rejects.toMatchObject({ status: 409 });
+    rows.set("cmsPages/home", home);
+    rows.set("system/publicDeployment", { ...pointer, activeGeneration: 24 });
+    expect((await read()).homeSources.publication.generation).toBe(24);
+    expect(getBytes).toHaveBeenCalledTimes(6);
+    rows.set(contextPath, { ...context, externalInputs: inputs("PROVIDERrefreshop003") });
+    await read();
+    expect(getBytes).toHaveBeenCalledTimes(9);
+  });
+
   it("refuses broken prepared sources without reading legacy bytes or selecting the baseline", async () => {
     rows.set(contextPath, { ...context, externalInputs: { ...externalInputs, contentDigest: "f".repeat(64) } });
     getBytes.mockImplementation(async key => externalBytes[key.split("/").at(-1)!]);
