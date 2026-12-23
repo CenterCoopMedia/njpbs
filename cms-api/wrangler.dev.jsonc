@@ -20,10 +20,12 @@
   },
   "durable_objects": {
     "bindings": [{ "name": "RATE_LIMITERS", "class_name": "CmsRateLimiter" },
-      { "name": "LIVE_PRODUCTION_RELAYS", "class_name": "LiveProductionRelay" }]
+      { "name": "LIVE_PRODUCTION_RELAYS", "class_name": "LiveProductionRelay" },
+      { "name": "SPOTLIGHT_STORIES", "class_name": "SpotlightStories" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CmsRateLimiter"] },
-    { "tag": "v2-live-production-relay", "new_sqlite_classes": ["LiveProductionRelay"] }],
+    { "tag": "v2-live-production-relay", "new_sqlite_classes": ["LiveProductionRelay"] },
+    { "tag": "v3-spotlight-stories", "new_sqlite_classes": ["SpotlightStories"] }],
   "services": [{ "binding": "PREVIEW_RENDERER", "service": "template-dev-cms-preview-renderer" }],
   "routes": [{ "pattern": "dev-api.example.org", "custom_domain": true }]
 }

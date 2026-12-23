@@ -53,6 +53,10 @@ published Post has. It leaves out stories that are already Posts.
   `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy
   into the NJ PBS Post as a draft. After staff publish it, the Post keeps its address and version
   history, and `/posts/<slug>/` redirects to `/njspotlight/<slug>/`. The archive copy is not shown again.
+- `scripts/fill-spotlight-stories.mjs --project njpbs-site-dev --apply` puts each story that readers see in
+  one small database for the search, the feed and the sitemap (`cms-api/src/spotlight-stories.ts`). It needs
+  `CMS_DEV_API_ORIGIN` and `CMS_EDGE_ORIGIN_SECRET`. Run it after each archive load. Later publishes and
+  removals change the database without this script.
 - The collection, its endpoint, the public read and the Boardwalk screen work on
   development only until management approves the move (#1395).
 

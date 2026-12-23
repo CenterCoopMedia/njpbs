@@ -29,6 +29,7 @@ import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOp
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
 import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
+import { handleSpotlightStories, SpotlightStories } from "./spotlight-stories";
 import {
   PUBLIC_CONTENT_FUNCTION,
   PublicContentRpcError,
@@ -44,7 +45,7 @@ import {
 } from "../../packages/content-core/src/datasets";
 import { isDatasetPublicProjection } from "../../packages/content-core/src/data-figure-render";
 
-export { CmsRateLimiter, LiveProductionRelay };
+export { CmsRateLimiter, LiveProductionRelay, SpotlightStories };
 
 export type CmsApiEnv = PreviewPairWakeEnvironment &
   Omit<
@@ -71,6 +72,8 @@ export type CmsApiEnv = PreviewPairWakeEnvironment &
     FIREBASE_WEB_API_KEY?: string;
     RATE_LIMITERS: DurableObjectNamespace<CmsRateLimiter>;
     LIVE_PRODUCTION_RELAYS?: DurableObjectNamespace<LiveProductionRelay>;
+    /** Development only (#1395). */
+    SPOTLIGHT_STORIES?: DurableObjectNamespace<SpotlightStories>;
     LIVE_PRODUCTION_STREAM_ENABLED?: string;
     PREVIEW_RENDERER?: PreviewPairBinding & RecordCodeBinding;
   };
@@ -1156,6 +1159,9 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       if (pathname === "/_internal/record-code") {
         return handlePrivateRecordCode(request, env);
       }
+      // The Functions and the fill script save the published NJ Spotlight stories here.
+      if (pathname === "/_internal/spotlight-stories" && env.SPOTLIGHT_STORIES)
+        return handleSpotlightStories(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
       if (pluginFile) {
         if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) return respond(new Response(null, { status: 503 }), "cmsPluginFile");
         try {
