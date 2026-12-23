@@ -1,5 +1,6 @@
 {
   "entries": {
+    "archive-authors-contract": "packages/content-core/src/archive-authors.ts",
     "author-profile-contract": "packages/content-core/src/author-profiles.ts",
     "bio-profiles": "packages/content-core/src/bio-profiles.ts",
     "block-content-validation": "packages/content-core/src/block-content-validation.ts",

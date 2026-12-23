@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const { parseFragment } = require("parse5");
 const { embedPlayer } = require("../../functions/lib/embed-player.js");
 const { mediaFrame } = require("../../functions/lib/media-frame.js");
+const { archiveAuthorSlug } = require("../../functions/lib/archive-authors-contract.js");
 const { SECTION_BLOCK_MAX } = require("../../functions/lib/editor-section-contract.js");
 const { wordpressTypography } = require("../../functions/wordpress-typography.js");
 
@@ -126,19 +127,18 @@ function authorCards(story, lookup) {
     if (!biography || !(setting === "1" || (setting !== "0" && inCategory(story, "opinion")))) continue;
     const assetId = photoId && lookup.imageAsset(lookup.attachment(photoId)?.attachmentUrl);
     const name = plainHtml(author.displayName);
-    const summary = wholeSentences(biography, 600);
+    const page = archiveAuthorSlug(name);
+    const old = new URL(`/author/${encodeURIComponent(author.login)}/`, story.permalink).href;
     cards.set(author.login, {
       profileId: author.login.replace(/[^\w-]/g, "-").slice(0, 120),
       kind: "person",
       name,
       role: (plainHtml(meta["cap-title"]) || "Author").slice(0, 180),
-      summary,
-      sourceUrl: new URL(`/author/${encodeURIComponent(author.login)}/`, story.permalink).href.replace(
-        /^http:/,
-        "https:",
-      ),
-      // The author page has the whole text of a biography that is longer than a card allows.
-      sourceLabel: summary === biography ? "NJ Spotlight News" : "Read more at NJ Spotlight News",
+      summary: wholeSentences(biography, 600),
+      // An organization has no author page, so its source stays the page on the old site.
+      ...(page
+        ? { sourceUrl: `https://njpbs.org/authors/${page}/`, sourceLabel: `All stories by ${name}`.slice(0, 120) }
+        : { sourceUrl: old.replace(/^http:/, "https:"), sourceLabel: "NJ Spotlight News" }),
       ...(assetId ? { image: { assetId, alt: name } } : {}),
     });
   }

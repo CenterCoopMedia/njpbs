@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Write one document for each author of the NJ Spotlight archive, for the author pages.
 // Preview by default; --apply writes. Run it after each archive load: a rerun replaces all
-// documents. The author map is a private file with the organizations, the spellings of one
-// person and the staff pages that a person checked.
+// documents. The author map is a private file with the spellings of one person and the staff
+// pages that a person checked.
 
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
@@ -59,7 +59,11 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
     await writer.close();
     await stored;
   }
-  return { stories: stories.size, authors: documents.length, staff: documents.filter((author) => author.staff).length };
+  return {
+    stories: stories.size,
+    authors: documents.filter((author) => author.rows).length,
+    staff: documents.filter((author) => author.staff).length,
+  };
 }
 
 async function main() {

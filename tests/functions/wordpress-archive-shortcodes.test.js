@@ -206,13 +206,12 @@ it("adds the author box that WordPress shows", () => {
   const { data } = box(by("ann"), { allow_guest_author_bio: "1" });
   expect(data).toMatchObject({
     name: "Ann Writer", role: "Author", summary: "Ann covers water.", image: { assetId: "asset-9" },
-    sourceLabel: "NJ Spotlight News",
+    sourceUrl: "https://njpbs.org/authors/ann-writer/", sourceLabel: "All stories by Ann Writer",
   });
+  expect(renderBioCard(data)).toContain('href="/authors/ann-writer/"');
   // Nobody checked these facts on a known day, so the card names none.
   expect(renderBioCard(data)).toContain("Ann covers water.");
   expect(renderBioCard(data)).not.toContain("Checked");
-  expect(box(by("ann"), { allow_guest_author_bio: "1", "cap-description": "Ann covers water. ".repeat(40) }).data)
-    .toMatchObject({ sourceLabel: "Read more at NJ Spotlight News" });
   expect(box(by("ann"), {})).toBeUndefined();
   expect(box(by("ann", "opinion"), {})).toBeDefined();
   expect(box(by("ann", "opinion"), { allow_guest_author_bio: "0" })).toBeUndefined();
