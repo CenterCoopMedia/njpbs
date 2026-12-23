@@ -151,6 +151,7 @@ export const ENDPOINTS = Object.freeze({
   cmsSourceMediaMetadataBatch: { contentType: "json", maxBytes: 4 * MIB, rateClass: "metadata" },
   cmsGetSourceVideoReplacement: { contentType: "json", maxBytes: 4 * KIB, rateClass: "read" },
   cmsRollbackSourceVideoReplacement: { contentType: "json", maxBytes: 4 * KIB, rateClass: "metadata" },
+  cmsChooseSourceVideoReplacement: { contentType: "json", maxBytes: 4 * KIB, rateClass: "metadata" },
   cmsRequestVideoViewingCopy: { contentType: "json", maxBytes: 4 * KIB, rateClass: "metadata" },
   cmsListMediaUsage: { contentType: "json", maxBytes: 4 * KIB, rateClass: "read" },
   cmsListMediaCategories: { contentType: "json", maxBytes: 4 * KIB, rateClass: "read" },

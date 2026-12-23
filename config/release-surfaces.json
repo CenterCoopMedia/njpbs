@@ -77,6 +77,10 @@
           "module": "functions/video-transcript-alignment.js"
         },
         {
+          "name": "cmsChooseSourceVideoReplacement",
+          "module": "functions/source-video-replacement.js"
+        },
+        {
           "name": "cmsCollectBoardwalkUsage",
           "module": "functions/boardwalk-usage.js"
         },
@@ -925,7 +929,7 @@
     {"id":"ema-alignment","kind":"media","sources":["functions/lib/video-transcript-alignment-job.js"],"states":["queued","running","complete","unavailable","cancelled","stale","needs_reconciliation"]},
     {"id":"ema-alignment-selection","kind":"media","sources":["functions/lib/video-transcript-alignment-job.js","functions/lib/video-transcript-job.js"],"states":["queued","processing","partial","unavailable","review_required","ready","cancelled","stale","needs_reconciliation"]},
     {"id":"ema-clip","kind":"media","sources":["functions/video-clips.js"],"states":["pending","running","ready","failed","cancelled","needs_reconciliation","expired"]},
-    {"id":"ema-video-replacement","kind":"media","sources":["functions/lib/source-video-replacement.js","functions/source-video-replacement.js"],"states":["uploading","processing","ready","promoting","complete","failed","canceled"]},
+    {"id":"ema-video-replacement","kind":"media","sources":["functions/lib/source-video-replacement.js","functions/source-video-replacement.js"],"states":["uploading","processing","review","ready","promoting","complete","failed","canceled"]},
     {"id":"ema-replacement-followup","kind":"media","sources":["functions/source-video-replacement.js"],"states":["migration_pending","migration_failed","migration_done","transcript_pending","transcript_done"]},
     {"id":"ema-video-retention","kind":"media","sources":["functions/lib/source-video-replacement-cleanup.js","functions/lib/source-video-replacement.js"],"states":["retained","restoring","restored","superseded"]},
     {"id":"ema-original-availability","kind":"media","sources":["functions/lib/source-original-state.js"],"states":["available","archived","restoring","restored"]},

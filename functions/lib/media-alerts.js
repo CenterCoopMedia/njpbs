@@ -71,20 +71,30 @@ function writeCollectionSharedAlert({ uid, actorUid, collectionId, ...event }) {
 }
 
 /**
- * Tells the person who asked that the video's new file or viewing copy is in use, or that it failed.
- * `record` is their request, before this change. One request writes one alert, however often its work runs again.
+ * One request has one alert, however often its work runs again. A colleague can choose the new file, and
+ * the person who asked for it still gets the alert.
  */
-function writeVideoVersionAlert({ firestore, transaction, assetId, record, outcome, errorCode = null }) {
+function videoVersionAlert({ assetId, record }) {
   const ref = { backend: "s3", sourceId: record.sourceId, id: assetId };
   const canonicalRef = canonicalMediaAssetRef(ref);
+  const eventId = createHash("sha256").update(`${canonicalRef}:${record.sessionId}`, "utf8").digest("hex");
+  return { ref, canonicalRef, eventId, uid: record.requesterUid ?? record.actor.uid };
+}
+
+/**
+ * Tells the person who asked that the video's new file or viewing copy waits for their choice, is in use, or
+ * failed. `record` is their request, before this change.
+ */
+function writeVideoVersionAlert({ firestore, transaction, assetId, record, outcome, errorCode = null }) {
+  const { ref, canonicalRef, eventId, uid } = videoVersionAlert({ assetId, record });
   const event = {
     firestore,
     transaction,
-    eventId: createHash("sha256").update(`${canonicalRef}:${record.sessionId}`, "utf8").digest("hex"),
+    eventId,
     actorUid: record.actor.uid,
     timestamp: FieldValue.serverTimestamp(),
   };
-  writeAlert(event, record.actor.uid, VIDEO_VERSION, {
+  writeAlert(event, uid, VIDEO_VERSION, {
     ref,
     canonicalRef,
     outcome,
@@ -92,6 +102,12 @@ function writeVideoVersionAlert({ firestore, transaction, assetId, record, outco
     restores: Boolean(record.rollbackPreviousId),
     errorCode,
   });
+}
+
+/** Removes the alert of a new file that staff discarded. */
+function deleteVideoVersionAlert({ firestore, transaction, assetId, record }) {
+  const { eventId, uid } = videoVersionAlert({ assetId, record });
+  transaction.delete(mediaAlerts(firestore, uid).doc(eventId));
 }
 
 /** What a stored alert says beside its kind, or null when it does not have the fields of that kind. */
@@ -102,7 +118,7 @@ function storedAlertFields(value) {
   if (!ref) return null;
   if (value.kind === VIDEO_VERSION) {
     const { outcome, scope, restores, errorCode } = value;
-    const valid = ["in_use", "failed"].includes(outcome) && ["file", "viewing_copy"].includes(scope);
+    const valid = ["review", "in_use", "failed"].includes(outcome) && ["file", "viewing_copy"].includes(scope);
     return valid ? { ref, outcome, scope, restores: restores === true, errorCode: errorCode ?? null } : null;
   }
   return COMMENT_ALERT_KINDS.includes(value.kind) && typeof value.commentId === "string"
@@ -260,6 +276,7 @@ module.exports = {
   VIDEO_VERSION,
   clearMediaAlerts,
   commentAlertRecipients,
+  deleteVideoVersionAlert,
   mediaAlerts,
   readAlertForEmail,
   readMediaAlerts,

@@ -59,6 +59,33 @@
   flex: none;
 }
 
+/* The box has its size before the video opens, so the buttons below it stay in place. */
+.video-replacement-review-player {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--cms-space-2);
+  aspect-ratio: 16 / 9;
+  border-radius: var(--cms-radius-control);
+  background: var(--cms-surface-muted);
+  overflow: hidden;
+}
+
+.video-replacement-review-player > p {
+  margin: 0;
+  padding-inline: var(--cms-space-3);
+  text-align: center;
+}
+
+.video-replacement-review-player > video {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
 .video-replace-history {
   display: grid;
   inline-size: 100%;

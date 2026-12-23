@@ -116,6 +116,7 @@ describe("media alerts", () => {
   it.each([
     [{ outcome: "in_use", scope: "file" }, "The new file is in use", null],
     [{ outcome: "in_use", scope: "viewing_copy" }, "The new viewing copy is in use", null],
+    [{ outcome: "review", scope: "file" }, "The new file is ready to watch", /^Readers still get the current video\./],
     [{ outcome: "in_use", scope: "file", restores: true }, "The previous file is in use again", null],
     [{ outcome: "failed", scope: "file", errorCode: "processing_failed" }, "The new file did not go into use",
       "The replacement could not be processed. The previous file is still live. Choose Replace file to try again."],

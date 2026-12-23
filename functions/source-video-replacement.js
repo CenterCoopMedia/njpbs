@@ -23,6 +23,8 @@ const {
   requestVideoRollback,
   promoteReplacement,
   failReplacementPromotion,
+  holdForReview,
+  chooseReplacement,
   sameBinary,
 } = require("./lib/source-video-replacement");
 const { requestViewingCopy } = require("./lib/video-viewing-copy");
@@ -55,6 +57,15 @@ function parseReplacementRequest(value, confirmedChange = false) {
   return value;
 }
 
+/** `replacementId` names the waiting file that the person watched, so a later file cannot take its place. */
+function parseReplacementChoice(value) {
+  const { replacementId, action, ...video } = value ?? {};
+  if (!ID_PATTERN.test(replacementId ?? "") || !["use", "discard"].includes(action)) {
+    throw new SourceMediaValidationError("Choose whether to use or discard the new file");
+  }
+  return { ...parseReplacementRequest(video), replacementId, action };
+}
+
 const MAX_HISTORY = 20;
 
 async function getReplacement({ firestore, request, now = Date.now() }) {
@@ -78,6 +89,8 @@ async function getReplacement({ firestore, request, now = Date.now() }) {
     lastAction: record?.lastAction ?? null,
     migrationPending: Boolean(record?.migrationPending),
     transcriptPending: Boolean(record?.transcriptPending),
+    candidate:
+      record?.state === "review" ? { id: record.sessionId, originalName: record.candidate.originalName } : null,
     previous:
       previous?.data()?.state === "retained" && previous.data().expiresAt > now
         ? {
@@ -119,6 +132,18 @@ const cmsRollbackSourceVideoReplacement = cmsOnRequest(
         ...request,
         sessionId: randomUUID(),
       }),
+    }),
+  }),
+);
+const cmsChooseSourceVideoReplacement = cmsOnRequest(
+  httpOptions,
+  makeHandler({
+    maxBytes: 4096,
+    parse: parseReplacementChoice,
+    operation: "metadata",
+    usesUploader: false,
+    run: async ({ firestore, actor, source, request }) => ({
+      asset: await chooseReplacement({ firestore, actor, source, ...request }),
     }),
   }),
 );
@@ -231,6 +256,7 @@ async function processReplacement({
 }) {
   let record = (await ref.get()).data();
   if (!record) return;
+  if (record.state === "ready" && (await holdForReview({ firestore, ref, sessionId: record.sessionId }))) return;
   if (record.scope === VIEWING_COPY && record.state === "ready" && (await viewingCopyInUse(firestore, ref.id))) {
     // The next tick looks again. Record the reason once, so waiting writes nothing.
     if (record.errorCode !== "viewing_copy_in_use") await ref.update({ errorCode: "viewing_copy_in_use" });
@@ -258,6 +284,11 @@ async function processReplacement({
       await promoteReplacement({ firestore, assetId: ref.id, sessionId: owned.sessionId, now, publicCopy: copy });
     } catch (error) {
       if (copy) await copy.release();
+      if (
+        error.code === "replacement_choice_required" &&
+        (await holdForReview({ firestore, ref, sessionId: owned.sessionId }))
+      )
+        return;
       if (
         [403, 404].includes(error.status) ||
         ["replacement_base_changed", "replacement_candidate_not_ready"].includes(error.code)
@@ -382,10 +413,12 @@ const onSourceVideoReplacementTick = onSchedule({ ...options, schedule: "every 1
 module.exports = {
   cmsGetSourceVideoReplacement,
   cmsRollbackSourceVideoReplacement,
+  cmsChooseSourceVideoReplacement,
   cmsRequestVideoViewingCopy,
   onSourceVideoReplacementTick,
   getReplacement,
   parseReplacementRequest,
+  parseReplacementChoice,
   preparePublicCopy,
   queueReplacementTranscript,
   processReplacement,

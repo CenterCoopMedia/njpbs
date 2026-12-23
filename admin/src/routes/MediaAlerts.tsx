@@ -23,6 +23,7 @@ type VideoVersionAlert = Extract<MediaAlert, { kind: "video_version" }>;
 function videoVersionText({ outcome, scope, restores }: VideoVersionAlert): string {
   const version = scope === "viewing_copy" ? "viewing copy" : "file";
   if (restores) return `The previous ${version} ${outcome === "in_use" ? "is in use again" : "was not restored"}`;
+  if (outcome === "review") return `The new ${version} is ready to watch`;
   return `The new ${version} ${outcome === "in_use" ? "is in use" : "did not go into use"}`;
 }
 
@@ -38,10 +39,17 @@ export function mediaAlertLink(alert: MediaAlert): string {
     : itemCommentLink(alert.ref, alert.itemKind, alert.commentId);
 }
 
-/** A failed video version shows its whole reason, because that says what to do next. A comment opens in full. */
+/** A video version that waits or failed says what to do next. A comment opens in full. */
 function MediaAlertDetail({ alert }: { alert: MediaAlert }) {
   if (alert.kind === "collection_shared") return null;
   if (alert.kind !== "video_version") return <p className="media-comment-text">{alert.text}</p>;
+  if (alert.outcome === "review")
+    return (
+      <p>
+        Readers still get the current video. Open the video and choose Watch and choose, under File versions in its
+        details.
+      </p>
+    );
   if (alert.outcome !== "failed") return null;
   return <p>{videoVersionFailure(alert.scope === "viewing_copy", alert.errorCode)}</p>;
 }

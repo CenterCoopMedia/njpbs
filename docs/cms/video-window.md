@@ -50,6 +50,7 @@ column. Other sources show the player beside the details.
 | Add a title, description, rights or tags | The **Details** tab | **Save details** follows the fields. |
 | Comment on a moment | The **Comments** tab, or C with the player focused | The comment also shows on the player's timeline and beside its passage. |
 | Replace or delete a video | The end of the **Details** tab | Delete is last, after Save details, and asks for confirmation. |
+| Choose the new file of a video that is on the site | **Watch and choose** under **File versions**, in the **Details** tab | Readers keep the current video until staff play the new one and use it. |
 | Share a video with a colleague | **Copy link** in the header | The link opens this video at the current time, for signed-in staff only. |
 
 The window has no publish or embed action. Staff add a library video to a page or

@@ -393,15 +393,20 @@ function parseSourceMediaListRequest(value) {
 }
 
 function parseSourceMediaReadRequest(value) {
-  rejectUnknownFields(value, new Set(["sourceId", "assetId", "action"]), "Request");
+  rejectUnknownFields(value, new Set(["sourceId", "assetId", "action", "replacementId"]), "Request");
   const action = value.action;
   if (!["preview", "download", "poster", "download_web"].includes(action)) {
     throw new SourceMediaValidationError("Action must be preview, download, poster, or download_web");
+  }
+  if (value.replacementId !== undefined && action !== "preview") {
+    throw new SourceMediaValidationError("A waiting replacement has a preview only");
   }
   return {
     sourceId: requiredId(value.sourceId, "Source id"),
     assetId: requiredId(value.assetId, "Asset id"),
     action,
+    // The new file of a public video, which staff watch before readers get it.
+    ...(value.replacementId === undefined ? {} : { replacementId: requiredId(value.replacementId, "Replacement id") }),
   };
 }
 
@@ -498,7 +503,9 @@ function parseSourceMediaAsset(id, value) {
   return {
     ...asset,
     rendition: parseSourceMediaRendition(value.rendition, asset),
-    ...(["uploading", "processing", "ready", "promoting", "complete", "failed"].includes(value.replacement?.state)
+    ...(["uploading", "processing", "review", "ready", "promoting", "complete", "failed"].includes(
+      value.replacement?.state,
+    )
       ? {
           replacement: {
             ...(value.replacement.scope === "viewing_copy" ? { scope: "viewing_copy" } : {}),

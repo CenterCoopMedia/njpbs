@@ -73,7 +73,7 @@ export interface SourceMediaAssetSummary {
   replacement?: {
     /** Present when only the viewing copy is changing. */
     scope?: "viewing_copy";
-    state: "uploading" | "processing" | "ready" | "promoting" | "complete" | "failed";
+    state: "uploading" | "processing" | "review" | "ready" | "promoting" | "complete" | "failed";
     requestedAt: string | null;
     requestedBy: string | null;
     errorCode?: string;
@@ -329,11 +329,14 @@ export async function createSourceMediaRead(
   sourceId: string,
   assetId: string,
   action: "preview" | "download" | "poster" | "download_web",
+  /** Reads the new file that waits for a choice, in place of the current one. Preview only. */
+  replacementId?: string,
 ) {
   const response = await postFunction<{ success: true; access: SourceMediaRead }>("cmsCreateSourceMediaRead", token, {
     sourceId,
     assetId,
     action,
+    ...(replacementId ? { replacementId } : {}),
   });
   return response.access;
 }

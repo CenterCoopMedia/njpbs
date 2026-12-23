@@ -1,8 +1,0 @@
-{
-  "date": "2026-12-21",
-  "kind": "new",
-  "requires": "video-replacement",
-  "title": "Make a new viewing copy of a video",
-  "body": "If a video's viewing copy has a problem, open the video and choose Make a new viewing copy. Boardwalk makes it from the original file and keeps the transcript, clips and placements. The current copy stays in use until the new one is ready, and you can restore it for 14 days.",
-  "prs": []
-}

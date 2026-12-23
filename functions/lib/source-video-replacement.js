@@ -10,7 +10,7 @@ const {
   sourceMediaAssetDetail,
   sourceMediaFileVersion,
 } = require("./source-media-contract");
-const { writeVideoVersionAlert } = require("./media-alerts");
+const { deleteVideoVersionAlert, writeVideoVersionAlert } = require("./media-alerts");
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
 const { REQUEST_COLLECTION } = require("./public-video-withdrawal");
 const { retirePublicCopy } = require("./retired-video-copies");
@@ -19,7 +19,7 @@ const { viewingCopyInUse } = require("./video-viewing-copy-use");
 
 const REPLACEMENTS = "mediaSourceReplacements";
 const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
-const BUSY_STATES = ["uploading", "processing", "ready", "promoting"];
+const BUSY_STATES = ["uploading", "processing", "review", "ready", "promoting"];
 const BINARY_FIELDS = [
   "originalName",
   "mimeType",
@@ -371,6 +371,104 @@ async function fileTranscriptSettings(tx, firestore, assetId, asset) {
   return newest ? { languageCode: newest.languageCode, maxSpeakers: newest.maxSpeakers } : null;
 }
 
+/** Readers can open this video on the site now, or a scheduled publication already has its public copy. */
+const hasPublicCopy = (publicRecord) => Boolean(publicRecord?.media && !publicRecord.revoked);
+const needsChoice = (record) => !record.rollbackPreviousId && !record.chosen;
+
+/**
+ * Stops a ready replacement of a public video until staff watch it and choose it. Readers keep the
+ * current copy. Returns false when the video needs no choice, so the replacement can go into use.
+ */
+async function holdForReview({ firestore, ref, sessionId }) {
+  return firestore.runTransaction(async (tx) => {
+    const assetRef = firestore.doc(`mediaSourceAssets/${ref.id}`);
+    const [row, assetRow, publicRow] = await tx.getAll(ref, assetRef, firestore.doc(`cmsPublicVideos/${ref.id}`));
+    const record = row.data();
+    if (record?.sessionId !== sessionId || !["ready", "promoting"].includes(record.state)) return false;
+    if (!needsChoice(record) || !hasPublicCopy(publicRow.data())) return false;
+    // A deleted video or a changed file is refused with the other promotion failures.
+    if (assetRow.data()?.lifecycle !== "active" || !sameBinary(assetRow.data(), record.base)) return false;
+    tx.update(ref, { state: "review", leaseUntil: 0, errorCode: FieldValue.delete() });
+    tx.update(assetRef, { replacement: replacementSummary({ ...record, state: "review", errorCode: null }) });
+    writeVideoVersionAlert({ firestore, transaction: tx, assetId: ref.id, record, outcome: "review" });
+    return true;
+  });
+}
+
+/** Staff watched the waiting replacement of a public video. They put it into use, or discard it. */
+async function chooseReplacement({ firestore, actor, source, assetId, replacementId, action, now = Date.now() }) {
+  requireReplacePermission(actor, source);
+  return firestore.runTransaction(async (tx) => {
+    const ref = replacementRef(firestore, assetId);
+    const assetRef = firestore.collection("mediaSourceAssets").doc(assetId);
+    const [row, assetRow, publicRow] = await tx.getAll(ref, assetRef, firestore.doc(`cmsPublicVideos/${assetId}`));
+    const record = row.data();
+    const asset = assetRow.data();
+    if (asset?.lifecycle !== "active" || asset.sourceId !== source.id) refuse("Media asset not found", 404);
+    const detail = (changes) => sourceMediaAssetDetail(parseSourceMediaAsset(assetId, { ...asset, ...changes }));
+    const waiting = record?.sessionId === replacementId && record.state === "review";
+    if (!waiting) {
+      // A repeated request gets the answer of the first one.
+      const repeated =
+        record?.sessionId === replacementId && (action === "use" ? record.chosen : record.state === "canceled");
+      if (repeated) return detail({});
+      refuse("This file is no longer waiting for a choice. Reload the video to see its current file.");
+    }
+    if (action === "use") {
+      await requirePublicationPermission({
+        firestore,
+        transaction: tx,
+        actor,
+        assetId,
+        publicRecord: publicRow.data(),
+      });
+      // The person who chooses it publishes it, so the promotion checks their permission again.
+      const next = {
+        ...record,
+        state: "ready",
+        chosen: true,
+        actor: replacementActor(actor),
+        requesterUid: record.actor.uid,
+      };
+      const replacement = replacementSummary(next);
+      tx.set(ref, next);
+      tx.update(assetRef, { replacement });
+      return detail({ replacement });
+    }
+    const at = new Date(now).toISOString();
+    const copyOnly = record.scope === VIEWING_COPY;
+    tx.set(ref.collection("versions").doc(`failed-${replacementId}`), {
+      ...scopeOf(record),
+      assetId,
+      sourceId: record.sourceId,
+      binary: record.candidate,
+      state: "superseded",
+    });
+    tx.update(ref, { state: "canceled", candidate: FieldValue.delete() });
+    tx.update(assetRef, { replacement: FieldValue.delete() });
+    deleteVideoVersionAlert({ firestore, transaction: tx, assetId, record });
+    tx.create(ref.collection("history").doc(), {
+      ...scopeOf(record),
+      action: "discard",
+      at,
+      by: replacementActor(actor).name,
+      originalName: record.candidate.originalName,
+    });
+    tx.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntry({
+        actorUid: actor.uid,
+        actorEmail: actor.email ?? null,
+        action: copyOnly ? "media.video.viewing_copy.discard" : "media.video.discard",
+        target: assetRef.path,
+        before: binary(record.candidate),
+        after: binary(asset),
+      }),
+    );
+    return detail({ replacement: null });
+  });
+}
+
 /** Promotion and rollback change binary pointers only. Staff edits and placements stay intact. */
 async function promoteReplacement({ firestore, assetId, sessionId, now = Date.now(), publicCopy, previousChecksum }) {
   return firestore.runTransaction(async (tx) => {
@@ -388,6 +486,9 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       refuse("The previous file is no longer available for rollback");
     if (record.sessionId !== sessionId || record.state !== "promoting" || !sameBinary(asset, record.base))
       refuse("Replacement changed before promotion");
+    // The video became public after its replacement was ready, so staff did not watch it yet.
+    if (publicCopy?.record && needsChoice(record))
+      throw Object.assign(Error("replacement_choice_required"), { code: "replacement_choice_required" });
     const copyOnly = record.scope === VIEWING_COPY;
     if (copyOnly && (await viewingCopyInUse(firestore, assetId, tx)))
       throw Object.assign(Error("viewing_copy_in_use"), { code: "viewing_copy_in_use" });
@@ -598,6 +699,9 @@ async function requestVideoRollback({
       base: binary(asset),
       rollbackPreviousId: previousRef.id,
       actor: replacementActor(actor),
+      // A choice belongs to the replacement before this restore, and so does the person who asked for it.
+      chosen: false,
+      requesterUid: null,
       requestedAt: new Date(now).toISOString(),
       leaseUntil: 0,
     };
@@ -630,4 +734,6 @@ module.exports = {
   promoteReplacement,
   failReplacementPromotion,
   requestVideoRollback,
+  holdForReview,
+  chooseReplacement,
 };

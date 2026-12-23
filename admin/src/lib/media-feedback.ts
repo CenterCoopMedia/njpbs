@@ -219,7 +219,7 @@ export type MediaAlert = { id: string; itemName: string; by: MediaCommentPerson;
       ref: MediaAssetRef & { backend: "s3" };
       itemKind: "video";
       itemThumbnail: null;
-      outcome: "in_use" | "failed";
+      outcome: "review" | "in_use" | "failed";
       scope: "file" | "viewing_copy";
       restores: boolean;
       errorCode: string | null;
