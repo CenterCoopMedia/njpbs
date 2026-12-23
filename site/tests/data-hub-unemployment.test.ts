@@ -229,7 +229,9 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
     ])
       expect(html).toContain(text);
   });
+});
 
+describe("Data Hub unemployment releases that Boardwalk refuses", () => {
   const release = unemploymentProjection().release;
   const [us] = release.comparators;
   it.each([
