@@ -61,16 +61,11 @@ const hasCredits = credits.length > 0;
             )}
           </>
         );
-      })}
+      })}{(published || (updated && updatedAt)) && <span class="post-byline__sep" aria-hidden="true">{"\u00a0·"}</span>}
     </span>
   )}
   {published && (
     <span class="post-byline__date">
-      {hasCredits && (
-        <span class="post-byline__sep" aria-hidden="true">
-          {" · "}
-        </span>
-      )}
       {archive && "Originally published "}
       <time
         datetime={displayDate}
@@ -78,16 +73,11 @@ const hasCredits = credits.length > 0;
         data-pagefind-meta={archive ? "archiveDate[datetime]" : undefined}
       >
         {published}
-      </time>
+      </time>{updated && updatedAt && <span class="post-byline__sep" aria-hidden="true">{"\u00a0·"}</span>}
     </span>
   )}
   {updated && updatedAt && (
     <span class="post-byline__date">
-      {(hasCredits || published) && (
-        <span class="post-byline__sep" aria-hidden="true">
-          {" · "}
-        </span>
-      )}
       Updated <time datetime={updatedAt}>{updated}</time>
     </span>
   )}
@@ -119,8 +109,8 @@ const hasCredits = credits.length > 0;
     color: var(--color-link);
   }
 
+  /* The dot belongs to the part before it, so a date that wraps never starts its line with a dot. */
   .post-byline__sep {
-    margin-right: 0.4rem;
     color: var(--text-quiet);
   }
 </style>
