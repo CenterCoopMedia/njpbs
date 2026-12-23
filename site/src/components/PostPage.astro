@@ -25,7 +25,7 @@ import { getImage } from "astro:assets";
 import { renderContentGroups } from "../../../packages/content-core/src/content-row-render";
 import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
 import { resolveCmsPostAssets, responsiveImageKey } from "../lib/cms-responsive-image";
-import { choosePostLayout, pageEyebrow, pagePost } from "../lib/post-layout";
+import { choosePostLayout, isWordPressStory, pageEyebrow, pagePost } from "../lib/post-layout";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postPrintVideoUrls } from "../lib/post-print-videos";
 import { postIndexFilterHref } from "../lib/post-index-links";
@@ -69,6 +69,7 @@ const eyebrow = pageEyebrow(post);
 const categories = publicPostCategories(post.categories);
 const tags = publicPostTopics(post.tags);
 const archive = post.spotlightArchive === true;
+const wordPressStory = isWordPressStory(post);
 const readingLayout = post.publishedLayout === "reading" && !post.liveBlog && !archive;
 const readingSections = readingLayout ? createReadingSections() : undefined;
 const readingRelatedLinks = readingLayout ? (relatedLinks ?? []) : [];
@@ -113,7 +114,8 @@ const newsletters = await newsletterSignupResolution(
   recordCards,
 );
 // The importer names an old table "Table" when WordPress shows no title for it.
-const withoutPlaceholderTitle = (html: string) => (archive ? html.replace("<caption>Table</caption>", "") : html);
+const withoutPlaceholderTitle = (html: string) =>
+  wordPressStory ? html.replace("<caption>Table</caption>", "") : html;
 const renderGroups = (blocks: typeof post.blocks, allBlocks: typeof post.blocks = blocks, indexOffset = 0) =>
   renderContentGroups(blocks, (block, index) => ({
     generatedHeadingLevel: generatedHeadingLevelAt(allBlocks, index + indexOffset),
@@ -144,7 +146,7 @@ const sidebarGroups = groupLinkCardDirectories(
 );
 ---
 
-<article class={`post post--${layout}`} data-layout={layout} data-archive={archive ? "" : undefined}>
+<article class={`post post--${layout}`} data-layout={layout} data-wordpress-story={wordPressStory ? "" : undefined}>
   <header class:list={["post-masthead", "branded-masthead", { "cms-hero-surface": Boolean(post.heroBackgroundImage) }]}>
     <CmsHeroBackground
       image={post.heroBackgroundImage}
@@ -363,7 +365,7 @@ const sidebarGroups = groupLinkCardDirectories(
   }
 
   /* Old election results have many tables of a few rows. A search box helps from 15 rows. */
-  .post[data-archive]
+  .post[data-wordpress-story]
     :global(.cms-data-table:not(:has(tbody tr:nth-child(15))) :is(.cms-data-table__search, .cms-data-table__status)) {
     display: none;
   }

@@ -92,6 +92,9 @@ export function postEyebrow(categories: readonly string[], tags: readonly string
   };
 }
 
+/** True for a story that came from the NJ Spotlight WordPress site, in the archive or as a Post. */
+export const isWordPressStory = (post: { postId: string }) => post.postId.startsWith("wp-njspotlight-news-");
+
 /**
  * The line above the headline on a Post's own page. An archive story from WordPress has its
  * tags in alphabetical order, so the first one says little: show only the Area, or nothing.
@@ -101,7 +104,7 @@ export function pageEyebrow(post: {
   categories: readonly string[];
   tags: readonly string[];
 }): PostEyebrow | null {
-  if (!post.postId.startsWith("wp-njspotlight-news-")) return postEyebrow(post.categories, post.tags);
+  if (!isWordPressStory(post)) return postEyebrow(post.categories, post.tags);
   const category = firstNonEmpty(post.categories);
   return category ? { category, tag: null } : null;
 }

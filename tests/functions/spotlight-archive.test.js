@@ -50,7 +50,7 @@ it("serves a story that no Post holds, in the shape the public renderer reads", 
   const read = await readArchiveStory(firestore, slug);
   const content = projectPublishedPostRead(read, slug, "a".repeat(40), new Date());
   expect(content.target).toMatchObject({ documentId: id, pagePath: `/njspotlight/${slug}/` });
-  expect(content.posts[0]).toMatchObject({ slug, summary: "Riders get a new line" });
+  expect(content.posts[0]).toMatchObject({ postId: id, slug, summary: "Riders get a new line" });
   expect(await readArchiveStory(firestore, "no-such-story")).toBeNull();
   expect((await firestore.collection("cmsPosts").get()).size).toBe(0);
 });
