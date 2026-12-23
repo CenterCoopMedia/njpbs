@@ -107,6 +107,27 @@ const loading = imageLoading(image, "lcp");
   }
 
   @media (max-width: 45em) {
+    /*
+     * On a phone, the title of a Post covers most of its photo, and signs or faces in the photo
+     * compete with the words. The photo reaches past the frame, so the blur has no light edge.
+     */
+    :is(.post-masthead, .interactive-data__masthead, .special-report__masthead, .multimedia-feature__masthead)
+      > .cms-hero-background
+      > .cms-hero-background__image {
+      inset: -30px;
+      width: calc(100% + 60px);
+      height: calc(100% + 60px);
+      max-width: none;
+      filter: blur(10px);
+    }
+
+    /* The byline keeps a contrast of 4.5 to 1 also over a white photo. */
+    :is(.post-masthead, .interactive-data__masthead, .special-report__masthead, .multimedia-feature__masthead)
+      > .cms-hero-background
+      > .cms-hero-background__overlay {
+      opacity: 0.73;
+    }
+
     .cms-hero-background--faded {
       --hero-art-opacity: 0.18;
     }
