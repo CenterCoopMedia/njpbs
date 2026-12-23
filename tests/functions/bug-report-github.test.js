@@ -363,6 +363,23 @@ describe("GitHub handoff presentation", () => {
     })).toEqual({ issueNumbers: [], pullRequestNumbers: [1500] });
   });
 
+  it("opens an operator issue once, also when the answer to the first request was lost", async () => {
+    const issues = [];
+    const client = {
+      getAuthenticatedUser: async () => ({ id: 7 }),
+      listIssues: async () => issues,
+      createIssue: vi.fn(async (issue) => {
+        issues.push({ ...issue, number: 1, state: "open", user: { id: 7 } });
+        throw new Error("answer lost");
+      }),
+    };
+    const issue = { id: "transcription-node-1", createdAt: "2026-12-23T12:00:00.000Z", title: "Worker failed", body: "Details" };
+    await expect(github.openOperatorIssue(client, issue)).rejects.toThrow("answer lost");
+    await github.openOperatorIssue(client, issue);
+    expect(client.createIssue).toHaveBeenCalledTimes(1);
+    expect(issues[0]).toMatchObject({ title: "Worker failed", body: `${github.githubIssueMarker("transcription-node-1")}\nDetails` });
+  });
+
   it("uses event triggers for new work and an hourly recovery schedule", () => {
     expect(github.onBugReportGithubOutboxCreated.__endpoint.eventTrigger).toBeTruthy();
     expect(github.onBugReportGithubSync.__endpoint.scheduleTrigger.schedule)

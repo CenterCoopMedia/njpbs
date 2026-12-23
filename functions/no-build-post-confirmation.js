@@ -241,19 +241,16 @@ const onNoBuildPostConfirmationRecovery = onSchedule(
     try {
       await recoverNoBuildPublications();
     } finally {
-      if (!DEVELOPMENT) {
-        const send = (message) => {
-          const client = productionAlerts.createTelegramClient({
-            fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5_000) }),
-          });
-          return client.sendMessage(productionAlerts.TELEGRAM_CHAT_ID.value(), message);
-        };
-        try {
-          await require("./lib/post-background-alerts").checkPostBackgroundAlerts({ firestore: db, send });
-        } finally {
-          await require("./lib/local-transcript-failures").checkLocalTranscriptAlerts({ firestore: db, send });
-        }
-      }
+      if (!DEVELOPMENT)
+        await require("./lib/post-background-alerts").checkPostBackgroundAlerts({
+          firestore: db,
+          send: (message) => {
+            const client = productionAlerts.createTelegramClient({
+              fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5_000) }),
+            });
+            return client.sendMessage(productionAlerts.TELEGRAM_CHAT_ID.value(), message);
+          },
+        });
     }
   },
 );

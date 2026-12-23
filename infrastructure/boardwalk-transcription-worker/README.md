@@ -36,7 +36,7 @@ The worker prints one line for each job. The relay's service journal adds the ti
 
 The lines never hold a URL, a file name, transcript text or an exception message. The job id is cut to its first 12 characters. After each deployment, wait for the first `Worker job completed` line before you call the deployment good.
 
-Boardwalk counts the recordings that each worker failed since its last finished transcript, in `mediaTranscriptWorkerFailures/<worker id>`. A lease that ends without a result counts as a failure with the code `worker_stopped`. After 3 different recordings in a row, production sends one alert to the operator chat. A finished transcript ends the count, and a later run sends a new alert. Word alignment does not count.
+Boardwalk counts the recordings that each worker failed since its last finished transcript, in `mediaTranscriptWorkerFailures/<worker id>`. A lease that ends without a result counts as a failure with the code `worker_stopped`. After 3 different recordings in a row, production opens one issue in the private staff reports repository, within the hour. A finished transcript ends the count, and a later run opens a new issue. Word alignment does not count.
 
 The job's Firestore record says in `localInputStorage` which copy Boardwalk gave the worker at its last claim: `private-r2`, or `s3` when no usable private R2 copy existed.
 
