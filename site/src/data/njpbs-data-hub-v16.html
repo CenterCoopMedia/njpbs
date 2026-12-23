@@ -762,8 +762,8 @@
     const regex = kind === 'monthly' ? /^\d{4}-(0[1-9]|1[0-2])$/ : /^\d{4}$/;
     const result=m.history.slice(0,180).filter(r=>r && regex.test(String(r.date)) &&
       (r.value===null || numberOrNull(r.value)!==null)).map(r=>({date:String(r.date),value:r.value,sourceUrl:r.sourceUrl}));
-    // Each housing permits month stands beside the year before, so January alone is a comparison.
-    const least=m.id==='housingpermits'?1:2;
+    // Each month of these figures stands beside the year before, so January alone is a comparison.
+    const least=m.id==='housingpermits'||m.id==='precipitation'?1:2;
     if (result.length<least || result.filter(r=>r.value!==null).length<least) return [];
     for (let i=1;i<result.length;i++) if (result[i].date<=result[i-1].date) return [];
     return result;
@@ -880,18 +880,18 @@
   }
   function csvRows(m) {
     if(m.id==='precipitation'&&v9PrecipTotals(m)){
-      const cols=[['month','precip_2026_in','precip_2025_in','normal_1991_2020_in','2026_departure_from_normal_in','source_url','editorial_status']];
-      for(const row of m.monthlyReference)cols.push([row.date,row.value,row.previousYear,row.normal,row.departure,m.historySourceUrl,'preliminary source-verified snapshot']);
-      cols.push(['JAN_OCT_TOTAL',m.ytd.total,m.ytd.priorYearTotal,m.ytd.normalTotal,m.ytd.differenceFromNormal,m.historySourceUrl,'preliminary source-verified snapshot']);
-      return cols.map(r=>r.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
+      const span=ytdSpan(m),status=m.datasetRelease?'see method note':'preliminary source-verified snapshot';
+      const cols=[['month',`precip_${span.year}_in`,`precip_${span.prior}_in`,'normal_1991_2020_in',span.year+'_departure_from_normal_in','source_url','editorial_status']];
+      for(const row of m.monthlyReference)cols.push([row.date,row.value,row.previousYear,row.normal,row.departure,m.historySourceUrl,status]);
+      cols.push([ytdTotalName(span),m.ytd.total,m.ytd.priorYearTotal,m.ytd.normalTotal,m.ytd.differenceFromNormal,m.historySourceUrl,status]);
+      return releaseCSV(m,cols);
     }
     if(m.id==='housingpermits'&&v9HousingTotals(m)){
-      const span=housingSpan(m),release=m.datasetRelease,status=release?'see method note':'preliminary source-verified snapshot';
-      const extra=release?[['method_note',plain(m.methodNote)],['credit',plain(release.credit)],...(release.license?[['license',plain(release.license)]]:[]),...(release.nextReleaseOn?[['next_release_on',release.nextReleaseOn]]:[])]:[];
+      const span=ytdSpan(m),status=m.datasetRelease?'see method note':'preliminary source-verified snapshot';
       const cols=[['month','housing_units_'+span.year,'housing_units_'+span.prior,'source_url','editorial_status']];
       for(const row of m.monthlyReference)cols.push([row.date,row.value,row.previousYear,m.historySourceUrl,status]);
-      cols.push([span.short.replace(/\./g,'').replace('–','_').toUpperCase()+'_TOTAL',m.ytd.total,m.ytd.priorYearTotal,m.historySourceUrl,status]);
-      return cols.map((r,i)=>[...r,...extra.map(x=>x[i?1:0])].map(quoteCSV).join(',')).join('\r\n')+'\r\n';
+      cols.push([ytdTotalName(span),m.ytd.total,m.ytd.priorYearTotal,m.historySourceUrl,status]);
+      return releaseCSV(m,cols);
     }
     if(m.id==='voterregistration'&&reviewedCountyRows){
       const [y,p,c]=voterGeo.periods,label=voterGeo.periodLabels||{},column=k=>label[k]?label[k].toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,''):new Date(k+'-01T00:00:00Z').toLocaleString('en-US',{month:'short',timeZone:'UTC'}).toLowerCase()+'_'+k.slice(0,4),sources=[y,p,c].map(k=>voterGeo.sources[k]);
@@ -1144,7 +1144,7 @@
   const v7ChartCopy=(m)=>({
     unemployment:{heading:'Five years of monthly unemployment',scope:'Seasonally adjusted · percent of the labor force',reading:unemploymentReading(m)},
     propertytax:{heading:'How the average bill has changed',scope:'Selected years only · nominal dollars',reading:'The pale section of the 2025 bar is the $475 increase since 2024. Unshown intervening years are not zero.'},
-    precipitation:{heading:'Which months were wetter or drier than normal?',scope:'January–October 2026 · monthly departure from 1991–2020 normal · inches',reading:'January–June were drier than normal; July–September were wetter, followed by a drier October. The January–October total remained below normal. All values use one revised Rutgers nClimDiv statewide monthly table.'},
+    precipitation:precipChartCopy(m),
     minimumwage:{heading:`Minimum hourly wage for most NJ workers, ${historySeries(m)[0]?.date}–${historySeries(m).at(-1)?.date}`,scope:'Actual rate effective January 1 each year · dollars per hour',reading:'Each zero-based bar is an effective historical January 1 rate for most workers.'+(wageAnnounced(m)?` The $${Number(wageAnnounced(m).referenceValue).toFixed(2)} rate announced for ${wageAnnouncedDay(m).replace('Jan.','January')} is shown separately, not as an effective historical rate.`:'')},
     electricity:{heading:electricMonth(m)+' electricity prices: '+electricRows(m).map(r=>r.year).join(' and '),scope:'New Jersey vs. United States · residential cents per kilowatt-hour',reading:'Both years and both geographies are from EIA Table 5.6.A. Prices per kWh are not average monthly household bills.'},
     medianrent:{heading:'Uncertainty around the 2024 rent estimate',scope:'ACS one-year survey · no prior series published yet',reading:'The margin describes sampling uncertainty, not the spread of rents households pay.'},
@@ -1331,7 +1331,7 @@
     let H=compact?322:354;
     let marks='';
     const chartCopy=v7ChartCopy(m);
-    const lineTitle=m.id==='housingpermits'?chartCopy.heading:v7DrawingName(m.id);
+    const lineTitle=m.id==='housingpermits'?chartCopy.heading:m.id==='precipitation'&&v9PrecipTotals(m)?`${ytdSpan(m).year} monthly departures from normal`:v7DrawingName(m.id);
     // Consistent axis and data values are reused across page, embed, and SVG/PNG export.
     const yGrid=(values,project,format)=>values.map(n=>v7Line(left,project(n),right,project(n),C.grid,1)+v7Text(left-11,project(n)+5,format(n),compact?17:17,400,'end')).join('');
     const tickLabel=(x,y,label,anchor='middle')=>v7Text(x,y,label,compact?18:17,400,anchor,C.secondary);
@@ -1367,19 +1367,21 @@
       // All months use Rutgers' single revised NClimDiv monthly source table.
       if(!v9PrecipTotals(m))return '';
       H=compact?330:352;
-      const zero=160,range=3.2,unitPixels=100/range;
+      const {year}=ytdSpan(m),high=Math.max(...m.monthlyReference.map(r=>Math.abs(r.departure))),scale=[1,2,5,10].find(n=>high<=3.2*n);
+      const zero=160,range=3.2*scale,unitPixels=100/range;
       const x=i=>left+(right-left)*(i+.5)/rows.length,step=(right-left)/rows.length;
       [-3,-2,-1,0,1,2,3].forEach(n=>{
-        const py=zero-n*unitPixels;
+        const py=zero-n*scale*unitPixels;
         marks+=v7Line(left,py,right,py,n===0?C.highlight:C.grid,n===0?2:1);
         if(n%2!==0&&n!==0)return;
-        marks+=v7Text(left-11,py+5,(n>0?'+':'')+n+' in.',compact?15:17,450,'end',C.secondary);
+        marks+=v7Text(left-11,py+5,(n>0?'+':'')+n*scale+' in.',compact?15:17,450,'end',C.secondary);
       });
       m.monthlyReference.forEach((r,i)=>{
         const diff=Number((r.value-r.normal).toFixed(2)),bw=Math.min(compact?28:58,step*.66),xx=x(i)-bw/2;
         const endY=zero-diff*unitPixels;
-        marks+=`<g><title>${escape(r.month+' 2026: '+r.value.toFixed(2)+' inches; normal '+r.normal.toFixed(2)+'; departure '+v9Signed(diff)+' inches.')}</title>${v7Rect(xx,Math.min(zero,endY),bw,Math.abs(endY-zero),diff>0?C.highlight:C.data)}</g>`;
-        marks+=tickLabel(x(i),bottom+32,r.month);
+        marks+=`<g><title>${escape(r.month+' '+year+': '+r.value.toFixed(2)+' inches; normal '+r.normal.toFixed(2)+'; departure '+v9Signed(diff)+' inches.')}</title>${v7Rect(xx,Math.min(zero,endY),bw,Math.abs(endY-zero),diff>0?C.highlight:C.data)}</g>`;
+        // A narrow chart has no room for more than ten names, so it names every second month.
+        if(!compact||rows.length<11||(rows.length-i)%2===1)marks+=tickLabel(x(i),bottom+32,r.month);
       });
     }
     else if(m.id==='temperature'){
@@ -1442,7 +1444,7 @@
     else if(m.id==='housingpermits'){
       // Both series share one NJBPPRIV monthly vintage; each month's two bars share a zero baseline.
       if(!v9HousingTotals(m))return '';
-      const {year,prior}=housingSpan(m),high=Math.max(...m.monthlyReference.flatMap(r=>[r.value,r.previousYear])),tick=[1000,2000,5000].find(n=>high<=n*4);
+      const {year,prior}=ytdSpan(m),high=Math.max(...m.monthlyReference.flatMap(r=>[r.value,r.previousYear])),tick=[1000,2000,5000].find(n=>high<=n*4);
       const max=Math.max(4,Math.ceil(high/tick))*tick,y=v=>bottom-(v/max)*(bottom-top);
       const step=(right-left)/m.monthlyReference.length;
       marks+=yGrid(Array.from({length:max/tick+1},(_,i)=>i*tick),y,n=>n===0?'0':n/1000+'k');
@@ -1492,10 +1494,20 @@
     const [year,priorReport,latest]=periods.map(voterPeriodLabel);
     return {current,prior,previousMonth,yearDelta:current-prior,monthDelta:current-previousMonth,yearPct:(current-prior)/prior*100,monthPct:(current-previousMonth)/previousMonth*100,labels:{year,prior:priorReport,current:latest}};
   }
+  function precipChartCopy(m){
+    if(m.id!=='precipitation'||!Array.isArray(m.monthlyReference)||!m.monthlyReference.length)return {};
+    const {year,range}=ytdSpan(m),names=test=>m.monthlyReference.filter(r=>test(r.departure)).map(r=>metroMonth(r.date).split(' ')[0]).join(', ');
+    const groups=[['Wetter than normal',names(d=>d>0)],['Drier than normal',names(d=>d<0)],['Equal to normal',names(d=>d===0)]].filter(x=>x[1]).map(x=>`${x[0]}: ${x[1]}.`).join(' ');
+    return {heading:'Which months were wetter or drier than normal?',scope:`${range} ${year} · monthly departure from 1991–2020 normal · inches`,
+      reading:m.datasetRelease?`${groups} The ${range} total was ${precipNormal(m.ytd)} normal. Monthly values can be revised.`:'January–June were drier than normal; July–September were wetter, followed by a drier October. The January–October total remained below normal. All values use one revised Rutgers nClimDiv statewide monthly table.'};
+  }
+  const precipNormal=t=>t.differenceFromNormal===0?'equal to':`${Math.abs(t.differenceFromNormal).toFixed(2)} inches ${t.differenceFromNormal<0?'below':'above'}`;
+  const precipPercent=(change,base,words,same)=>{const n=(Math.abs(change)/base*100).toFixed(1);return n==='0.0'?same:`${n}% ${words[change<0?0:1]}`;};
   function v9PrecipTotals(m){
     const rows=m.monthlyReference,ys=m.ytd;
-    if(!Array.isArray(rows)||rows.length!==10||!ys||m.editorialOverride||m.status!=='verified')return null;
-    if(!rows.every((row,i)=>row.date===`2026-${String(i+1).padStart(2,'0')}`&&[row.value,row.previousYear,row.normal,row.departure].every(Number.isFinite)))return null;
+    if(!Array.isArray(rows)||!rows.length||rows.length>12||!ys||m.editorialOverride||m.status!=='verified')return null;
+    const year=String(rows[0].date).slice(0,4);
+    if(!rows.every((row,i)=>row.date===`${year}-${String(i+1).padStart(2,'0')}`&&[row.value,row.previousYear,row.normal,row.departure].every(Number.isFinite)))return null;
     const sum=key=>Math.round(rows.reduce((v,r)=>v+r[key],0)*100)/100;
     if(Math.abs(sum('value')-ys.total)>.001||Math.abs(sum('previousYear')-ys.priorYearTotal)>.001||Math.abs(sum('normal')-ys.normalTotal)>.001||rows.some(row=>Math.abs(Math.round((row.value-row.normal)*100)/100-row.departure)>.001))return null;
     return ys;
@@ -1518,43 +1530,59 @@
   function v9PrecipComparisonHTML(m){
     const t=v9PrecipTotals(m);
     if(!t)return '<p>Monthly reference checks are incomplete. No comparison is shown.</p>';
-    return `<dl class="v9-numeric-deltas" aria-label="January through October comparison">
-      <div><dt>Same months in 2025 · ${unitFormat(t.priorYearTotal,'in')}</dt><dd class="v9-number">${v9Signed(t.differenceFrom2025)} in.</dd><dd class="v9-explainer">2026 is ${((t.differenceFrom2025/t.priorYearTotal)*100).toFixed(1)}% wetter than January–October 2025.</dd></div>
-      <div><dt>1991–2020 normal for Jan.–Oct. · ${unitFormat(t.normalTotal,'in')}</dt><dd class="v9-number">${v9Signed(t.differenceFromNormal)} in.</dd><dd class="v9-explainer">2026 remains ${(Math.abs(t.differenceFromNormal)/t.normalTotal*100).toFixed(1)}% below the long-term January–October normal.</dd></div>
+    const {year,prior,range,short,several}=ytdSpan(m),change=t['differenceFrom'+prior];
+    return `<dl class="v9-numeric-deltas" aria-label="${range.replace('–',' through ')} comparison">
+      <div><dt>Same ${several?'months':'month'} in ${prior} · ${unitFormat(t.priorYearTotal,'in')}</dt><dd class="v9-number">${v9Signed(change)} in.</dd><dd class="v9-explainer">${year} is ${precipPercent(change,t.priorYearTotal,['drier than','wetter than'],'about as wet as')} ${range} ${prior}.</dd></div>
+      <div><dt>1991–2020 normal for ${short} · ${unitFormat(t.normalTotal,'in')}</dt><dd class="v9-number">${v9Signed(t.differenceFromNormal)} in.</dd><dd class="v9-explainer">${year} ${m.datasetRelease?'is':'remains'} ${precipPercent(t.differenceFromNormal,t.normalTotal,['below','above'],'about equal to')} the long-term ${range} normal.</dd></div>
     </dl>`;
   }
   function v9PrecipTable(m){
     const rows=m.monthlyReference;
     if(!v9PrecipTotals(m))return '';
-    const td=(n)=>escape(Number(n).toFixed(2));
-    return `<details class="v9-precip-archive"><summary>View all monthly totals and the matching 2025 figures</summary><div class="history-table-scroller"><table class="v9-history-table"><caption class="sr-only">Statewide monthly precipitation in inches: 2026, 2025, and 1991–2020 normal</caption>
-      <thead><tr><th scope="col">Month</th><th scope="col">2026</th><th scope="col">2025</th><th scope="col">30-year normal</th><th scope="col">2026 minus normal</th></tr></thead>
+    const td=(n)=>escape(Number(n).toFixed(2)),{year,prior,short}=ytdSpan(m);
+    return `<details class="v9-precip-archive"><summary>View all monthly totals and the matching ${prior} figures</summary><div class="history-table-scroller"><table class="v9-history-table"><caption class="sr-only">Statewide monthly precipitation in inches: ${year}, ${prior}, and 1991–2020 normal</caption>
+      <thead><tr><th scope="col">Month</th><th scope="col">${year}</th><th scope="col">${prior}</th><th scope="col">30-year normal</th><th scope="col">${year} minus normal</th></tr></thead>
       <tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.month)}</th><td>${td(r.value)}</td><td>${td(r.previousYear)}</td><td>${td(r.normal)}</td><td>${r.departure>0?'+':''}${td(r.departure)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><th scope="row">Jan.–Oct.</th><td>${td(m.ytd.total)}</td><td>${td(m.ytd.priorYearTotal)}</td><td>${td(m.ytd.normalTotal)}</td><td>${td(m.ytd.differenceFromNormal)}</td></tr></tfoot></table></div></details>`;
+      <tfoot><tr><th scope="row">${short}</th><td>${td(m.ytd.total)}</td><td>${td(m.ytd.priorYearTotal)}</td><td>${td(m.ytd.normalTotal)}</td><td>${td(m.ytd.differenceFromNormal)}</td></tr></tfoot></table></div></details>`;
   }
   function v9PrecipMarkup(m,staticExport=false,instance='page'){
-    const copy=v7ChartCopy(m),src=safeUrl(m.historySourceUrl)||safeUrl(m.sourceUrl);
-    return `<section class="history-block v7-history v9-precip-context" aria-label="2026 precipitation and comparison periods">
+    if(!v9PrecipTotals(m))return v9PrecipComparisonHTML(m);
+    const copy=v7ChartCopy(m),src=safeUrl(m.historySourceUrl)||safeUrl(m.sourceUrl),{last,year,prior,now}=ytdSpan(m);
+    return `<section class="history-block v7-history v9-precip-context" aria-label="${year} precipitation and comparison periods">
       ${v9PrecipComparisonHTML(m)}
       <div class="history-block__head"><p class="history-block__title">${escape(copy.heading)}</p><p class="history-block__unit">${escape(copy.scope)}</p></div>
       <div class="history-plot">${v7Viz(m,false,instance)}${v7Viz(m,true,instance)}</div>
       <p class="v7-reading">${escape(copy.reading)}</p>
-      <p class="v9-period-note">October 2026 received <strong>2.69 inches</strong>, versus <strong>3.45 inches in October 2025</strong> and a <strong>4.19-inch October normal</strong>. Values are preliminary; earlier months may be revised.</p>
+      <p class="v9-period-note">${now} ${year} received <strong>${last.value.toFixed(2)} inches</strong>, versus <strong>${last.previousYear.toFixed(2)} inches in ${now} ${prior}</strong> and a <strong>${last.normal.toFixed(2)}-inch ${now} normal</strong>. Values are preliminary; earlier months may be revised.</p>
       ${v9PrecipTable(m)}
-      <details class="v7-source-notes"><summary>Method and revisions</summary><p>${escape(m.historyChartNote||m.methodNote||'')}</p>${src?`<p><a href="${escape(src)}" target="_blank" rel="noopener noreferrer">Rutgers monthly statewide climate table<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details>
+      <details class="v7-source-notes"><summary>Method and revisions</summary><p>${escape(m.historyChartNote||m.methodNote||'')}</p>${src?`<p><a href="${escape(src)}" target="_blank" rel="noopener noreferrer">${m.datasetRelease?escape(m.historySource):'Rutgers monthly statewide climate table'}<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details>
     </section>`;
   }
   // Months from January to the newest month, and the words that name them.
-  function housingSpan(m){
+  function ytdSpan(m){
     const rows=m.monthlyReference,last=rows.at(-1),year=Number(last.date.slice(0,4)),count=rows.length;
     const name=(date,month)=>new Date(date+'-01T00:00:00Z').toLocaleString('en-US',{month,timeZone:'UTC'}),dot=text=>text==='May'?text:text+'.';
     const word=['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'][count-1];
-    return {last,year,prior:year-1,now:name(last.date,'long'),range:(count>1?'January–':'')+name(last.date,'long'),short:(count>1?'Jan.–':'')+dot(name(last.date,'short')),same:count>1?`${word} months`:'month',all:count>1?`all ${word} months`:'the month'};
+    return {last,year,prior:year-1,several:count>1,now:name(last.date,'long'),range:(count>1?'January–':'')+name(last.date,'long'),short:(count>1?'Jan.–':'')+dot(name(last.date,'short')),same:count>1?`${word} months`:'month',all:count>1?`all ${word} months`:'the month'};
   }
   function housingChartCopy(m){
     if(m.id!=='housingpermits'||!Array.isArray(m.monthlyReference)||!m.monthlyReference.length)return {};
-    const {year,prior,now,range}=housingSpan(m);
+    const {year,prior,now,range}=ytdSpan(m);
     return {heading:`Monthly housing units authorized, ${prior} vs. ${year}`,scope:`${range} · unadjusted monthly units · same Census series`,reading:`Each pair compares the same month in ${prior} and ${year}, showing proposed housing units authorized, not completed homes. ${m.datasetRelease?'Monthly values can be revised.':`${now} ${year} is preliminary.`}`};
+  }
+  function precipExportNotes(m){
+    const {year,prior,short,several}=ytdSpan(m),t=m.ytd,change=t['differenceFrom'+prior],size=n=>Math.abs(n).toFixed(2)+' in.';
+    // The built record keeps its plus sign.
+    const received=!m.datasetRelease?`${v9Signed(change)} in. more`:change===0?'the same amount':`${size(change)} ${change<0?'less':'more'}`;
+    return [`Same ${several?'months':'month'} in ${prior}: ${unitFormat(t.priorYearTotal,'in')}; ${year} received ${received}.`,`${short} 1991–2020 normal: ${unitFormat(t.normalTotal,'in')}; ${year} was ${t.differenceFromNormal===0?'equal to':`${size(t.differenceFromNormal)} ${t.differenceFromNormal<0?'below':'above'}`} normal.`];
+  }
+  const ytdShort=m=>ytdSpan(m).short.replace(/\./g,'');
+  const ytdTotalName=span=>span.short.replace(/\./g,'').replace('–','_').toUpperCase()+'_TOTAL';
+  // A release adds its method, credit, license and next date to every row.
+  function releaseCSV(m,cols){
+    const release=m.datasetRelease;
+    const extra=release?[['method_note',plain(m.methodNote)],['credit',plain(release.credit)],...(release.license?[['license',plain(release.license)]]:[]),...(release.nextReleaseOn?[['next_release_on',release.nextReleaseOn]]:[])]:[];
+    return cols.map((r,i)=>[...r,...extra.map(x=>x[i?1:0])].map(quoteCSV).join(',')).join('\r\n')+'\r\n';
   }
   const housingPercent=(t,digits)=>v9Signed(Number(t.pctChange.toFixed(digits)),digits)+'%';
   const housingChange=(change,same)=>change===0?same:`${numberCount(Math.abs(change))} ${change<0?'fewer':'more'}`;
@@ -1569,7 +1597,7 @@
   function v9HousingMarkup(m,staticExport=false,instance='page'){
     const t=v9HousingTotals(m),copy=v7ChartCopy(m);
     if(!t)return '<p>Monthly permit totals require source review before comparison.</p>';
-    const source=safeUrl(m.historySourceUrl||m.sourceUrl),{last,year,prior,now,short,same,all}=housingSpan(m);
+    const source=safeUrl(m.historySourceUrl||m.sourceUrl),{last,year,prior,now,short,same,all}=ytdSpan(m);
     // January has no earlier month in the chart, so it stands beside the January before.
     const before=m.monthlyReference.at(-2),monthChange=last.value-(before?before.value:last.previousYear),earlier=before?metroMonth(before.date):`${now} ${prior}`;
     return `<section class="history-block v7-history v9-housing-context" aria-label="${year} housing permits and comparison periods">
@@ -1622,7 +1650,7 @@
     const W=1200,plot=v7Viz(m,false,"export"),plotH=Number((plot.match(/height="(\d+)"/)||[])[1]||354);
     const placeY=356,visualH=Math.round(plotH*1.1),footerY=placeY+visualH+26;
     const copy=v7ChartCopy(m), title=v7WrapText(m.title,45),note=v7WrapText(copy.reading,105),source=v7WrapText('Source: '+(m.historySource||m.source||'Official public source'),102),period=v7WrapText(m.period||'',95);
-    const foot=[...(m.id==='precipitation'&&v9PrecipTotals(m)?[ `Same months in 2025: ${unitFormat(m.ytd.priorYearTotal,'in')}; 2026 received ${v9Signed(m.ytd.differenceFrom2025)} in. more.`, `Jan.–Oct. 1991–2020 normal: ${unitFormat(m.ytd.normalTotal,'in')}; 2026 was ${Math.abs(m.ytd.differenceFromNormal).toFixed(2)} in. below normal.` ]:[]),...(m.id==='housingpermits'&&v9HousingTotals(m)?[`Same ${m.monthlyReference.length>1?'months':'month'} in ${housingSpan(m).prior}: ${numberCount(m.ytd.priorYearTotal)} authorized units; ${housingSpan(m).year} change: ${housingPercent(m.ytd,2)}.`]:[]),...note,...source,...(m.datasetRelease?.credit?v7WrapText(m.datasetRelease.credit,50):[]),'Checked: '+dateLabel(m.checked||seed.asOf)+' · Published on NJ PBS'];
+    const foot=[...(m.id==='precipitation'&&v9PrecipTotals(m)?precipExportNotes(m):[]),...(m.id==='housingpermits'&&v9HousingTotals(m)?[`Same ${m.monthlyReference.length>1?'months':'month'} in ${ytdSpan(m).prior}: ${numberCount(m.ytd.priorYearTotal)} authorized units; ${ytdSpan(m).year} change: ${housingPercent(m.ytd,2)}.`]:[]),...note,...source,...(m.datasetRelease?.credit?v7WrapText(m.datasetRelease.credit,50):[]),'Checked: '+dateLabel(m.checked||seed.asOf)+' · Published on NJ PBS'];
     const H=footerY+26+foot.length*29+33;
     const nested=plot.replace(/\swidth="\d+"\sheight="\d+"/,'').replace('<svg ',`<svg x="55" y="${placeY}" width="1090" height="${visualH}" `);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="v7-fig-title v7-fig-desc"><title id="v7-fig-title">${escape(m.title)} — ${escape(unitFormat(m.value,m.unit))}</title><desc id="v7-fig-desc">${escape(copy.reading)} ${escape(m.period)}. Source: ${escape(m.historySource||m.source||'Official source')}. Published on NJ PBS.</desc><rect width="${W}" height="${H}" fill="${v7Palette.bg}"/>${title.map((t,i)=>v7Text(64,75+i*55,t,47,750,'start',v7Palette.ink)).join('')}${v7Text(64,192,unitFormat(m.value,m.unit),75,800,'start',v7Palette.ink)}${period.map((t,i)=>v7Text(64,232+i*29,t,25,450,'start',v7Palette.secondary)).join('')}${v7Line(62,275,1138,275,v7Palette.grid,1)}${v7Text(64,315,copy.heading,27,650,'start',v7Palette.ink)}${nested}${v7Line(62,footerY,1138,footerY,v7Palette.grid,1)}${foot.map((t,i)=>v7Text(64,footerY+30+i*29,t,21,450,'start',v7Palette.secondary)).join('')}</svg>`;
@@ -1630,9 +1658,9 @@
   function historyFigureSVG(m){return v7FigureSVG(m);}
   function v7ReportingNote(m){
     const rows=compareToHistory(m),parts=[`${m.title}: ${unitFormat(m.value,m.unit)} (${m.period}).`];
-    if(m.id==='precipitation'&&v9PrecipTotals(m))parts.push(`Same months 2025: ${unitFormat(m.ytd.priorYearTotal,'in')}. 1991–2020 Jan–Oct normal: ${unitFormat(m.ytd.normalTotal,'in')}. Same Jan–Oct window in both years; source values preliminary and subject to revision.`);
+    if(m.id==='precipitation'&&v9PrecipTotals(m))parts.push(`Same months ${ytdSpan(m).prior}: ${unitFormat(m.ytd.priorYearTotal,'in')}. 1991–2020 ${ytdShort(m)} normal: ${unitFormat(m.ytd.normalTotal,'in')}. Same ${ytdShort(m)} window in both years; source values preliminary and subject to revision.`);
     if(m.id==='voterregistration'){const x=v9VoterStats(m);if(x)parts.push(`${x.labels.year} to ${x.labels.current}: ${v9Signed(x.yearPct)}% (${signedCount(x.yearDelta)} registrations). ${x.labels.prior} to ${x.labels.current}: ${v9Signed(x.monthPct)}% (${signedCount(x.monthDelta)}). 21-county roster verified. Not turnout.`);}
-    if(m.id==='housingpermits'&&v9HousingTotals(m))parts.push(`For ${housingSpan(m).range} ${housingSpan(m).year}, ${numberCount(m.ytd.total)} new private housing units authorized; same ${m.monthlyReference.length>1?'months':'month'} ${housingSpan(m).prior}: ${numberCount(m.ytd.priorYearTotal)}. Difference: ${housingPercent(m.ytd,2)}; this is a preliminary monthly series, not the separate official final annual series.`);
+    if(m.id==='housingpermits'&&v9HousingTotals(m))parts.push(`For ${ytdSpan(m).range} ${ytdSpan(m).year}, ${numberCount(m.ytd.total)} new private housing units authorized; same ${m.monthlyReference.length>1?'months':'month'} ${ytdSpan(m).prior}: ${numberCount(m.ytd.priorYearTotal)}. Difference: ${housingPercent(m.ytd,2)}; this is a preliminary monthly series, not the separate official final annual series.`);
     if(rows.length)parts.push('Comparisons: '+rows.map(r=>r.name+' ('+yearOrMonthText(r.date)+'): '+(r.value===null?'unavailable':unitFormat(r.value,m.unit))+'; '+deltaText(m,r)).join(' | ')+'.');
     if(m.uncertaintyNote)parts.push(m.uncertaintyNote);
     parts.push(m.historyChartNote||m.methodNote||'');
@@ -2589,7 +2617,7 @@
       const comparison=m.editorialOverride || !featuredRow ? escape(snapshot)
         : `${escape(featuredRow.label)}: <strong>${escape(featuredRow.value)}</strong>`;
       const subtitle=m.id==='inflationmetro'?'NY–NJ–PA metro area; not NJ-only':
-        m.id==='electricity'?'Price per kWh, not a utility bill':m.id==='industryjobs'?'Industry payroll changes, not occupations':m.id==='unemployment'?'Statewide seasonally adjusted rate':m.id==='precipitation'?'Jan–Oct 2026; same-month comparisons':
+        m.id==='electricity'?'Price per kWh, not a utility bill':m.id==='industryjobs'?'Industry payroll changes, not occupations':m.id==='unemployment'?'Statewide seasonally adjusted rate':m.id==='precipitation'?`${ytdShort(m)} ${ytdSpan(m).year}; same-month comparisons`:
         m.id==='medianincome'?'2024 Census estimate':m.id==='uninsured'?'2025 ACS one-year survey':m.id==='snap'?'People; not households':m.period;
       return `<a class="quick-stat" href="#metric-${escape(m.id)}" aria-label="${escape(m.title)}: ${escape(m.display)}. ${escape(snapshot)}">
         <span class="quick-stat__label">${escape(m.title)}</span>
@@ -2635,7 +2663,7 @@
       content+=`<details open class="v10-annual-history"><summary>Completed annual statewide temperatures, 2015–2025</summary><div class="v10-table-wrap"><table class="v10-reference-table"><caption>New Jersey completed annual average temperatures, Rutgers nClimDiv</caption><thead><tr><th scope="col">Year</th><th scope="col">Average</th></tr></thead><tbody>${m.annualHistory.map(r=>`<tr><th scope="row">${r.year}</th><td>${r.meanTempF.toFixed(1)}°F</td></tr>`).join('')}</tbody></table></div><p>Completed calendar years only; no annual figure for 2026 yet.</p></details>`;
     }
     if(m.id==='housingpermits'&&Array.isArray(m.monthlyReference)){
-      content+=`<p class="v10-table-note">Same ${housingSpan(m).range} window in both years; preliminary monthly estimates are not the final annual series.</p><div class="v10-table-wrap"><table class="v10-reference-table"><caption>Monthly new housing units authorized</caption><thead><tr><th scope="col">Month</th><th scope="col">${housingSpan(m).year} units</th><th scope="col">${housingSpan(m).prior} units</th></tr></thead><tbody>${m.monthlyReference.map(r=>`<tr><th scope="row">${escape(monthText(r.date))}</th><td>${numberCount(r.value)}</td><td>${numberCount(r.previousYear)}</td></tr>`).join('')}</tbody></table></div>`;
+      content+=`<p class="v10-table-note">Same ${ytdSpan(m).range} window in both years; preliminary monthly estimates are not the final annual series.</p><div class="v10-table-wrap"><table class="v10-reference-table"><caption>Monthly new housing units authorized</caption><thead><tr><th scope="col">Month</th><th scope="col">${ytdSpan(m).year} units</th><th scope="col">${ytdSpan(m).prior} units</th></tr></thead><tbody>${m.monthlyReference.map(r=>`<tr><th scope="row">${escape(monthText(r.date))}</th><td>${numberCount(r.value)}</td><td>${numberCount(r.previousYear)}</td></tr>`).join('')}</tbody></table></div>`;
     }
     if(m.id==='voterregistration')content+=countyExplorerHTML(exporting);
     return content+'</section>';

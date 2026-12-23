@@ -5,8 +5,8 @@ The Data Hub needs rapid, reviewed data updates. Merged
 approved electricity dataset to the Hub and its latest embeds through the existing
 dataset refresh and Page owner. Boardwalk's dataset library handles draft, review
 and approval; the Page editor handles composition and related reporting. The
-minimum wage, unemployment, jobs, metro inflation, SNAP and housing permits figures use the same path. The
-other 11 figures still use the compiled source.
+minimum wage, unemployment, jobs, metro inflation, SNAP, housing permits and precipitation figures use the
+same path. The other 10 figures still use the compiled source.
 
 This increment adds a stricter private review-input contract and a read-only
 migration inventory. The contract is not wired into existing save/approve actions:
@@ -100,7 +100,13 @@ January of the year before to the newest month, and the total for the newest yea
 the title changes with the release. A heading that staff wrote for that section stays, so check it
 after the first release of a year. Every month needs a number, because the figure adds the months.
 
-For the other 11 figures, or when a reviewed source release is required, use a
+The precipitation figure can use the same path. Its release holds the inches for each month from
+January of the year before to the newest month, the total for the newest year so far, and the
+1991–2020 normal for each of the 12 months as categories. The chart shows how far each month is from
+its normal. The year in the title changes with the release. A heading that staff wrote for that
+section stays, so check it after the first release of a year.
+
+For the other 10 figures, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:
 
 1. An editor records the official source/table, exact series, period, geography,
