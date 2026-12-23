@@ -1,0 +1,186 @@
+---
+// The list at the end of a story that is in one (#351). StoryListLine.astro
+// shows the same record under the headline.
+import { formatEditorialDate } from "../../../packages/content-core/src/editorial-date-format.ts";
+import { storyCount, storyListProp } from "../lib/story-list.ts";
+
+const list = storyListProp(Astro.props);
+const pictures = list?.items.some((item) => item.image);
+---
+
+{list && (
+  <section
+    class:list={["story-list-box", { "story-list-box--pictures": pictures }]}
+    aria-labelledby="story-list-title"
+    data-pagefind-ignore
+  >
+    <p class="story-list-box__count">{storyCount(list.items.length)}</p>
+    <h2 id="story-list-title">{list.name}</h2>
+    <ol>
+      {list.items.map((item, index) => (
+        <li aria-current={item.current ? "page" : undefined}>
+          <span class="story-list-box__number" aria-hidden="true">
+            {index + 1}
+          </span>
+          {pictures && (
+            <span class="story-list-box__picture">
+              {item.image && (
+                <img
+                  src={item.image.url}
+                  width={item.image.width}
+                  height={item.image.height}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
+            </span>
+          )}
+          <div>
+            {item.current ? (
+              <>
+                <span class="story-list-box__title">{item.title}</span>
+                <p class="story-list-box__here">You are reading this</p>
+              </>
+            ) : (
+              <>
+                <a class="story-list-box__title" href={item.path}>
+                  {item.title}
+                </a>
+                {item.date && (
+                  <p>
+                    <time datetime={item.date}>{formatEditorialDate(item.date)}</time>
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+)}
+
+<style>
+  .story-list-box {
+    margin-block-start: clamp(2rem, 4vw, 3rem);
+    padding-block-start: 1.5rem;
+    border-block-start: 3px solid var(--color-link);
+    color: var(--text);
+  }
+
+  .story-list-box__count {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 0.95rem;
+  }
+
+  .story-list-box h2 {
+    margin: 0.15rem 0 1.1rem;
+    font-size: clamp(1.5rem, 2.4vw, 2rem);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .story-list-box ol {
+    margin: 0;
+    padding: 0;
+    border-block-start: 1px solid var(--color-border-strong);
+    list-style: none;
+  }
+
+  .story-list-box li {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    gap: 1.1rem;
+    align-items: center;
+    padding-block: 0.9rem;
+    border-block-end: 1px solid var(--color-border-strong);
+    line-height: 1.3;
+  }
+
+  .story-list-box--pictures li {
+    grid-template-columns: 2rem 148px minmax(0, 1fr);
+  }
+
+  .story-list-box__number {
+    font-size: 1.3rem;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .story-list-box__picture {
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 4px;
+    background: var(--color-border);
+  }
+
+  .story-list-box__picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .story-list-box__title {
+    display: block;
+    padding-block: 0.15rem;
+    font-size: 1.2rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  a.story-list-box__title {
+    color: var(--color-link);
+    text-decoration: none;
+  }
+
+  a.story-list-box__title:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  a.story-list-box__title:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset);
+  }
+
+  .story-list-box li p {
+    margin: 0.3rem 0 0;
+    color: var(--text-dim);
+    font-size: 0.95rem;
+    line-height: 1.35;
+  }
+
+  .story-list-box li .story-list-box__here {
+    color: var(--color-link);
+    font-weight: 700;
+  }
+
+  @media (max-width: 600px) {
+    .story-list-box li {
+      grid-template-columns: 1.4rem minmax(0, 1fr);
+      gap: 0.75rem;
+    }
+
+    .story-list-box--pictures li {
+      grid-template-columns: 1.4rem 96px minmax(0, 1fr);
+    }
+
+    .story-list-box__title {
+      font-size: 1.05rem;
+    }
+  }
+
+  @media print {
+    .story-list-box__picture {
+      display: none;
+    }
+
+    .story-list-box--pictures li {
+      grid-template-columns: 2rem minmax(0, 1fr);
+    }
+  }
+</style>

@@ -1,0 +1,126 @@
+---
+// The line under the headline of a story that is in a list (#351). It opens the
+// same list that StoryListBox.astro shows at the end of the story.
+import { storyListProp } from "../lib/story-list.ts";
+
+const list = storyListProp(Astro.props);
+const part = list ? list.items.findIndex((item) => item.current) + 1 : 0;
+---
+
+{list && (
+  <details class="story-list-line" data-pagefind-ignore>
+    <summary>
+      <span>
+        Part {part} of {list.items.length}: <strong>{list.name}</strong>
+      </span>
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        aria-hidden="true"
+      >
+        <path d="m5 9 7 7 7-7"></path>
+      </svg>
+    </summary>
+    <ol>
+      {list.items.map((item) => (
+        <li aria-current={item.current ? "page" : undefined}>
+          {item.current ? (
+            <span>
+              {item.title}
+              <small>You are reading this</small>
+            </span>
+          ) : (
+            <a href={item.path}>{item.title}</a>
+          )}
+        </li>
+      ))}
+    </ol>
+  </details>
+)}
+
+<style>
+  .story-list-line {
+    margin-block-start: 1.1rem;
+    border-block: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .story-list-line summary {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding-block: 0.4rem;
+    cursor: pointer;
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+
+  .story-list-line summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .story-list-line :is(summary, a):focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset);
+  }
+
+  .story-list-line svg {
+    flex: none;
+  }
+
+  .story-list-line[open] svg {
+    transform: rotate(180deg);
+  }
+
+  .story-list-line ol {
+    margin: 0;
+    padding: 0.4rem 0 0.6rem;
+    list-style: none;
+    counter-reset: story;
+  }
+
+  .story-list-line li {
+    display: grid;
+    grid-template-columns: 1.8rem minmax(0, 1fr);
+    align-items: center;
+    min-height: 44px;
+    counter-increment: story;
+  }
+
+  .story-list-line li::before {
+    content: counter(story);
+  }
+
+  .story-list-line li[aria-current] {
+    font-weight: 700;
+  }
+
+  .story-list-line small {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 400;
+  }
+
+  .story-list-line a {
+    display: block;
+    padding-block: 0.5rem;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+  }
+
+  @media print {
+    .story-list-line {
+      display: none;
+    }
+  }
+</style>

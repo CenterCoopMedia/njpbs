@@ -31,6 +31,9 @@ import { postPrintVideoUrls } from "../lib/post-print-videos";
 import { postIndexFilterHref } from "../lib/post-index-links";
 import { groupLinkCardDirectories } from "../../../packages/content-core/src/link-card-directory-groups";
 import PostByline from "./PostByline.astro";
+import StoryListLine from "./StoryListLine.astro";
+import StoryListBox from "./StoryListBox.astro";
+import type { StoryListView } from "../lib/story-list";
 import PostShareControls from "./PostShareControls.astro";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
 import PostLeadPlayer from "./PostLeadPlayer.astro";
@@ -58,9 +61,11 @@ interface Props {
   canonicalUrl: string;
   /** Live related Posts, resolved by the route from the published ids. */
   relatedLinks?: readonly RelatedPostLink[];
+  /** The published list that holds this story, with its live members only. */
+  storyList?: StoryListView;
 }
 
-const { entry, credits, canonicalUrl, relatedLinks } = Astro.props as Props;
+const { entry, credits, canonicalUrl, relatedLinks, storyList } = Astro.props as Props;
 const post = pagePost(entry.data);
 const settings =
   Astro.locals.cmsRender?.content.settings ?? (await getCollection("cmsPublicSiteChrome")).map((item) => item.data);
@@ -176,6 +181,7 @@ const sidebarGroups = groupLinkCardDirectories(
           <PostPublication spotlightNews={post.spotlightNews} coverageLabelId={post.coverageLabelId} />
         )}
         <h1>{post.title}</h1>
+        <StoryListLine list={storyList} />
         {videoSummary ? (
           <p class="post-video-jump">
             <a href="#post-summary">Read the summary</a>
@@ -310,6 +316,7 @@ const sidebarGroups = groupLinkCardDirectories(
       </div>
     )}
 
+    <StoryListBox list={storyList} />
     <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
 
     {printVideoUrls.length > 0 && (

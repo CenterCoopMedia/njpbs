@@ -503,6 +503,17 @@ async function readPublishedPost({
     const relatedLinks = cardsOnly
       ? []
       : await readRelatedLinks(firestore, tx, owner.id, published.metadata, now, contractFor);
+    const storyList = cardsOnly
+      ? null
+      : await require("./lib/story-list-reader").readStoryList({
+          firestore,
+          transaction: tx,
+          postId: owner.id,
+          document: { ...owner.data(), publiclyVisible: true },
+          now,
+          contractFor,
+          deployment,
+        });
     const authors = await readPublishedAuthors(firestore, tx, published.metadata);
     const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: published });
     if (assetIds.length > 100) throw readerFailure("reader_invalid_snapshot");
@@ -605,7 +616,9 @@ async function readPublishedPost({
       if (!require("./lib/content-link").contentLinkReadFits(result, maxBytes)) joinedRecords.pop();
     }
     if (!require("./lib/content-link").contentLinkReadFits(result, maxBytes)) throw responseTooLarge();
-    return result;
+    // The list is an extra, so it never makes a page too large to serve.
+    const listed = storyList ? { ...result, storyList } : result;
+    return require("./lib/content-link").contentLinkReadFits(listed, maxBytes) ? listed : result;
   };
   return transaction ? read(transaction) : runReadOnlyTransaction(firestore, read);
 }

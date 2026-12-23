@@ -41,7 +41,7 @@ async function codeAuthority({ firestore, transaction, rendererSha, code }) {
   return { pointer, manifest: stored };
 }
 
-/** Immutable Posts with joined cards, related links or global CTA settings need this adapter. Dynamic
+/** Immutable Posts with joined cards, related links, a story list or global CTA settings need this adapter. Dynamic
  * Post owners retain their existing publication and withdrawal reader. */
 async function selectCodePost({ firestore, transaction, path }) {
   const slug = typeof path === "string" && postSlugForPath(path);
@@ -66,7 +66,12 @@ async function selectCodePost({ firestore, transaction, path }) {
     );
     // Retain request-time rendering when all rules are disabled, so an appeal
     // from the immutable build cannot reappear after staff turns it off.
-    if (!ctas.exists && !alternate.data()?.published) return null;
+    if (
+      !ctas.exists &&
+      !alternate.data()?.published &&
+      !(await require("./story-list-reader").hasPublishedStoryList(firestore, transaction, row.id))
+    )
+      return null;
   }
   const owner = await readNoBuildPostOwner({ firestore, transaction, postId: row.id });
   if (owner.state && owner.state.mode !== "static") return null;

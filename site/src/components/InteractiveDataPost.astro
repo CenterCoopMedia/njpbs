@@ -5,6 +5,9 @@ import type { CollectionEntry } from "astro:content";
 import PostPublication from "./PostPublication.astro";
 import PostBlockList from "./PostBlockList.astro";
 import PostByline from "./PostByline.astro";
+import StoryListLine from "./StoryListLine.astro";
+import StoryListBox from "./StoryListBox.astro";
+import type { StoryListView } from "../lib/story-list";
 import PostShareControls from "./PostShareControls.astro";
 import UnderwritingSlot from "./UnderwritingSlot.astro";
 import { postUnderwriting } from "../lib/underwriting-source";
@@ -27,9 +30,10 @@ interface Props {
   entry: CollectionEntry<"cmsPosts">;
   credits: readonly PublicCredit[];
   canonicalUrl: string;
+  storyList?: StoryListView;
 }
 
-const { entry, credits, canonicalUrl } = Astro.props as Props;
+const { entry, credits, canonicalUrl, storyList } = Astro.props as Props;
 const post = entry.data;
 const underwriting = await postUnderwriting(Astro.locals, post);
 const topics = publicPostTopics(post.tags);
@@ -72,6 +76,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     <div class="interactive-data__introduction">
       <PostPublication spotlightNews={post.spotlightNews} coverageLabelId={post.coverageLabelId} />
       <h1>{post.title}</h1>
+      <StoryListLine list={storyList} />
       {post.summary && <p class="interactive-data__summary">{post.summary}</p>}
       <PostByline
         credits={credits}
@@ -159,6 +164,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
         inArticleUnderwriting={underwriting.inArticle}
       />
       <UnderwritingSlot placements={underwriting.rail} variant="inline" />
+      <StoryListBox list={storyList} />
       <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
     </div>
   </div>

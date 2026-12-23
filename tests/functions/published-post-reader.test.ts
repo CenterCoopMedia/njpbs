@@ -104,6 +104,67 @@ describe("published Post reader with the real Firestore emulator", () => {
     expect(none).not.toHaveProperty("relatedLinks");
     expect(projectPublishedPostRead(none, "shadow-fixture", "a".repeat(40), now)).not.toHaveProperty("relatedLinks");
   });
+  it("shows a published story list with its live members only, in list order (#351)", async () => {
+    const member = (slug: string, title: string, overrides = {}) => {
+      const value = document(overrides);
+      Object.assign(value.published.metadata, { slug, title, date: "2026-10-05" });
+      return value;
+    };
+    await put("cmsPosts/reader-fixture", document());
+    await put("cmsPosts/member-a", member("member-a", "First story"));
+    await put("cmsPosts/member-b", member("member-b", "Draft story", { publiclyVisible: false }));
+    const own = fixture.document.published.metadata.title;
+    const content = { name: "The cost of clean water", postIds: ["member-a", "member-b", "gone", "reader-fixture"] };
+    const list = async () => {
+      const read = await readPublishedFixture();
+      return projectPublishedPostRead(read, "shadow-fixture", "a".repeat(40), now)?.storyList;
+    };
+    // A draft list is not public.
+    await put("cmsStoryLists/water", { version: 1, ...content });
+    expect(await list()).toBeUndefined();
+    await db.doc("cmsStoryLists/water").update({ published: { ...content, sourceVersion: 1 } });
+    const shown = await list();
+    expect(shown?.name).toBe("The cost of clean water");
+    expect(shown?.items.map(({ title, path, date, current }) => ({ title, path, date, current }))).toEqual([
+      { title: "First story", path: "/posts/member-a/", date: "2026-10-05", current: undefined },
+      { title: own, path: "/posts/shadow-fixture/", date: expect.any(String), current: true },
+    ]);
+    // A story that is published later takes its place; the stored list does not change.
+    await db.doc("cmsPosts/member-b").update({ publiclyVisible: true });
+    expect((await list())?.items.map((item) => item.title)).toEqual(["First story", "Draft story", own]);
+    // The list goes when this is the only live story in it, and the page stays.
+    await db.doc("cmsPosts/member-a").update({ deleted: true });
+    await db.doc("cmsPosts/member-b").update({ publiclyVisible: false });
+    expect(await list()).toBeUndefined();
+  });
+  it.each([
+    ["no name", { name: "", postIds: ["member-a", "reader-fixture"] }],
+    ["a repeated story", { name: "Water", postIds: ["reader-fixture", "reader-fixture"] }],
+    ["an unusable id", { name: "Water", postIds: ["reader-fixture", "a/b"] }],
+  ])("serves the story without a list that has %s (#351)", async (_, published) => {
+    await put("cmsPosts/reader-fixture", document());
+    const value = document();
+    value.published.metadata.slug = "member-a";
+    await put("cmsPosts/member-a", value);
+    await put("cmsStoryLists/water", { version: 1, published });
+    const read = await readPublishedFixture();
+    expect(read).not.toHaveProperty("storyList");
+  });
+  it("shows a list without a member's picture that may not be public (#351)", async () => {
+    const value = document();
+    Object.assign(value.published.metadata, { slug: "member-a", title: "First story", heroImage: "private-picture" });
+    await put("cmsPosts/reader-fixture", document());
+    await put("cmsPosts/member-a", value);
+    await put("cmsStoryLists/water", { version: 1, published: { name: "Water", postIds: ["member-a", "reader-fixture"] } });
+    const read = await readPublishedFixture();
+    expect(read.storyList.items[0]).toMatchObject({ title: "First story" });
+    expect(read.storyList.assets.map((asset: { id: string }) => asset.id)).not.toContain("private-picture");
+    const page = projectPublishedPostRead(read, "shadow-fixture", "a".repeat(40), now);
+    expect(page?.storyList?.items[0]).not.toHaveProperty("image");
+    // Unusable list data from the reader never takes the page down.
+    for (const storyList of [{}, { name: "Water", items: [] }, { ...read.storyList, items: [{ title: "x" }] }, "list"])
+      expect(projectPublishedPostRead({ ...read, storyList }, "shadow-fixture", "a".repeat(40), now)?.posts).toHaveLength(1);
+  });
   it("passes the original UTC time from the approved archive snapshot to the renderer", async () => {
     const value = document({ archivePublishedAt: "2026-10-07T12:00:00Z" });
     Object.assign(value.published.metadata, {

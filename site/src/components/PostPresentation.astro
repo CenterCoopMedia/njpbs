@@ -7,6 +7,7 @@ import PostPage from "./PostPage.astro";
 import PostBioEnhancement from "./PostBioEnhancement.astro";
 import SpecialReportPost from "./SpecialReportPost.astro";
 import { postPresentationError, resolvePostPresentation } from "../lib/post-formats";
+import type { StoryListView } from "../lib/story-list";
 import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
@@ -16,9 +17,10 @@ interface Props {
   credits: readonly PublicCredit[];
   canonicalUrl: string;
   relatedLinks?: readonly RelatedPostLink[];
+  storyList?: StoryListView;
 }
 
-const { entry, credits, canonicalUrl, relatedLinks } = Astro.props as Props;
+const { entry, credits, canonicalUrl, relatedLinks, storyList } = Astro.props as Props;
 const requestedPresentation = resolvePostPresentation(entry.data.tags);
 // Older immutable snapshots may predate the publication requirements. Keep them readable.
 // Multimedia keeps its layout if a now-unavailable optional lead was its only media.
@@ -31,13 +33,19 @@ const presentation =
 ---
 
 {presentation === "special-report" ? (
-  <SpecialReportPost entry={entry} credits={credits} canonicalUrl={canonicalUrl} />
+  <SpecialReportPost entry={entry} credits={credits} canonicalUrl={canonicalUrl} storyList={storyList} />
 ) : presentation === "multimedia" ? (
-  <MultimediaFeaturePost entry={entry} credits={credits} canonicalUrl={canonicalUrl} />
+  <MultimediaFeaturePost entry={entry} credits={credits} canonicalUrl={canonicalUrl} storyList={storyList} />
 ) : presentation === "interactive" ? (
-  <InteractiveDataPost entry={entry} credits={credits} canonicalUrl={canonicalUrl} />
+  <InteractiveDataPost entry={entry} credits={credits} canonicalUrl={canonicalUrl} storyList={storyList} />
 ) : (
-  <PostPage entry={entry} credits={credits} canonicalUrl={canonicalUrl} relatedLinks={relatedLinks} />
+  <PostPage
+    entry={entry}
+    credits={credits}
+    canonicalUrl={canonicalUrl}
+    relatedLinks={relatedLinks}
+    storyList={storyList}
+  />
 )}
 
 <PostBioEnhancement />
