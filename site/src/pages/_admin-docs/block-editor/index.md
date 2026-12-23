@@ -197,6 +197,20 @@ provider default: 9:16 for TikTok and Instagram or Facebook Reels, 16:9 for othe
 fit a narrow page or row without changing its shape. Use a player shape from
 portrait 9:16 through wide 21:9.
 
+### Add a chart, podcast, audio track or document
+
+The video or embed block also shows Infogram charts, Podbean and SoundCloud
+players, and DocumentCloud documents.
+
+1. In that service, open the share menu and copy the embed code (the iframe).
+2. Paste it into **Video or embed link** in a video or embed block. Do not use
+   Custom HTML: these players do not start there.
+3. Enter a **Caption** if you want a heading above the player.
+4. Preview the page. If the player scrolls inside its box, enter a larger
+   **Player height**.
+
+Pages with these players omit site analytics.
+
 ### Put a Google Form on a page or post
 
 1. In Google Forms, publish the form and let anyone with the link respond.

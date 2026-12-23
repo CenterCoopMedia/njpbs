@@ -22,8 +22,16 @@ export const VIDEO_HOSTS: ReadonlySet<string> = new Set([
   "platform.twitter.com",
   "platform.x.com",
 ]);
-// AP results and Google Forms frames use the same site-analytics exclusion as player pages.
-const PLAYER_HOSTS = new Set([...VIDEO_HOSTS, "interactives.apelections.org", "docs.google.com"]);
+// AP results, Google Forms and the media-frame.ts players use the same site-analytics exclusion as player pages.
+const PLAYER_HOSTS = new Set([
+  ...VIDEO_HOSTS,
+  "interactives.apelections.org",
+  "docs.google.com",
+  "e.infogram.com",
+  "www.podbean.com",
+  "w.soundcloud.com",
+  "embed.documentcloud.org",
+]);
 
 // A tag's attributes up to its closing ">", skipping any ">" inside a quoted
 // value, as in title="Before > after".

@@ -7,6 +7,7 @@ import {
 } from "./analytics-consent-head";
 import { CMS_MEDIA_ORIGIN } from "../../../packages/content-core/src/media-origin";
 import { googleFormLinkError, isGoogleFormFrameSrc } from "../../../packages/content-core/src/google-form";
+import { isMediaFrameHost, mediaFrame } from "../../../packages/content-core/src/media-frame";
 import { isKidsPath } from "./analytics-page-policy";
 import { visibleLayoutBlocks, type LayoutBlock } from "../../../packages/content-core/src/content-layout";
 
@@ -57,6 +58,8 @@ function resourceIssue(tag: string, source: string, origin: string): string | un
         : tag === "link"
           ? new Set<string>()
           : IMAGE_HOSTS;
+  if (tag === "iframe" && isMediaFrameHost(url.hostname))
+    return `${url.hostname} does not work in Custom HTML. Paste its embed code into a video or embed plank instead`;
   if (!allowed.has(url.hostname)) return `Unreviewed ${tag} resource host: ${url.hostname}`;
 }
 
@@ -187,6 +190,8 @@ export function publishedResourceIssues(
     for (const [kind, source] of declaredResources(tag, attrs)) {
       // Only the frame that the Embed block builds; Custom HTML and other Google addresses stay refused.
       if (tag === "iframe" && !custom && "data-google-form" in attrs && isGoogleFormFrameSrc(source)) continue;
+      // The Embed block also builds these. In Custom HTML the outer sandbox stops the players.
+      if (tag === "iframe" && !custom && "data-media-frame" in attrs && mediaFrame(source)?.src === source) continue;
       const issue = resourceIssue(kind, source, origin);
       if (issue) issues.push(issue);
     }

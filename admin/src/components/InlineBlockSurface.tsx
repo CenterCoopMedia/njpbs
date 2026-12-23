@@ -39,11 +39,13 @@ import { outlineTypeLabel } from "../lib/content-outline";
 import {
   apResultsEditorFields,
   googleFormEditorFields,
+  mediaFrameEditorFields,
   editorFieldsForBlock,
   type EditorField,
 } from "../../../packages/content-core/src/editor-admin";
 import { apResultsLayoutSrc, embedPlayer, xVideoLink } from "../../../packages/content-core/src/embed-player";
 import { googleForm, googleFormLinkError } from "../../../packages/content-core/src/google-form";
+import { mediaFrame } from "../../../packages/content-core/src/media-frame";
 import { homePassportHeading } from "../../../packages/content-core/src/home-composition-contract";
 import type { AdminBlock } from "../lib/block-factory";
 import { adminFieldsForBlock, homeLayoutsEnabled } from "../lib/home-layouts";
@@ -2599,11 +2601,12 @@ function InlineHtml({ block, hasError, onChange }: Pick<BlockSurfaceProps, "bloc
   );
 }
 
-type EmbedKind = "map" | "form" | "player";
+type EmbedKind = "map" | "form" | "frame" | "player";
 
 function embedKind(url: string): EmbedKind | null {
   if (apResultsLayoutSrc(url)) return "map";
   if (googleForm(url)) return "form";
+  if (mediaFrame(url)) return "frame";
   return embedPlayer(url) || xVideoLink(url) ? "player" : null;
 }
 
@@ -2613,7 +2616,13 @@ function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) 
   const url = String(block.data.url ?? "");
   const kind = embedKind(url);
   const layoutFieldsFor = (kind: EmbedKind | null) =>
-    kind === "map" ? apResultsEditorFields() : kind === "form" ? googleFormEditorFields() : dimensionFields;
+    kind === "map"
+      ? apResultsEditorFields()
+      : kind === "form"
+        ? googleFormEditorFields()
+        : kind === "frame"
+          ? mediaFrameEditorFields()
+          : dimensionFields;
   const layoutFields = layoutFieldsFor(kind);
   // A form and a player both use height, so a change of kind clears it. The ref
   // remembers the last kind while a partial link is typed, and follows an undo.
