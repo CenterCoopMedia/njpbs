@@ -6,7 +6,7 @@ const { randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const logger = require("firebase-functions/logger");
 const { FieldPath } = require("firebase-admin/firestore");
-const { masterObjectKey } = require("./lib/r2-media-masters");
+const { isMasterObjectKey } = require("./lib/media-master-contract");
 const { assertMutableOwner } = require("./media-recovery");
 const {
   cleanupUploadMaster,
@@ -53,8 +53,7 @@ function validIntent(id, entry) {
   )
     return false;
   try {
-    const mimeType = entry.key?.endsWith(".jpg") ? "image/jpeg" : "image/png";
-    return entry.key === masterObjectKey({ contentHash: entry.contentHash, mimeType });
+    return isMasterObjectKey(entry.key, entry.contentHash);
   } catch {
     return false;
   }

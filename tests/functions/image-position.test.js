@@ -63,6 +63,29 @@ describe("the GPS position of an image that is published unchanged", () => {
     }
   });
 
+  it.each([
+    ["another prefix as attributes", `<rdf:Description xmlns:camera="http://ns.adobe.com/exif/1.0/" camera:GPSLatitude="40,44.15N"\n camera:GPSLongitude = '74,10.33W' camera:Note="Shore desk"/>`],
+    ["another prefix as elements", `<rdf:Description xmlns:c-1='http://ns.adobe.com/exif/1.0/'><c-1:GPSLatitude>40,44.15N</c-1:GPSLatitude><c-1:GPSLongitude>74,10.33W</c-1:GPSLongitude><c-1:Note>Shore desk</c-1:Note></rdf:Description>`],
+    ["the default namespace", `<rdf:Description><GPSLatitude xmlns="http://ns.adobe.com/exif/1.0/">40,44.15N</GPSLatitude><GPSLongitude xmlns="http://ns.adobe.com/exif/1.0/">74,10.33W</GPSLongitude><rdf:value>Shore desk</rdf:value></rdf:Description>`],
+    ["a value with a description around it", `<rdf:Description ${NAMESPACES}><exif:GPSLatitude rdf:parseType="Resource"><rdf:value>40,44.15N</rdf:value></exif:GPSLatitude><exif:GPSLongitude>74,10.33W</exif:GPSLongitude><dc:source>Shore desk</dc:source></rdf:Description>`],
+    ["two prefixes in one file", `<rdf:Description ${NAMESPACES} exif:GPSLatitude="40,44.15N"/><rdf:Description xmlns:b="http://ns.adobe.com/exif/1.0/" b:GPSLongitude="74,10.33W" b:Note="Shore desk"/>`],
+  ])("finds the position in XMP with %s", async (_name, inner) => {
+    for (const format of ["jpeg", "png"]) {
+      const original = await photo(format, { xmpText: xmp(inner) });
+      expect((await sharp(original).metadata()).xmp.toString()).toMatch(/40,44\.15N[^]*74,10\.33W/);
+      const kept = (await sharp(withoutPosition(original)).metadata()).xmp.toString();
+      expect(kept).toContain("Shore desk");
+      expect(kept).not.toMatch(/40,44|74,10/);
+      expect(kept).toHaveLength(xmp(inner).length);
+    }
+  });
+
+  it("leaves a field of the same name in another namespace", async () => {
+    const other = `<rdf:Description xmlns:app="https://example.org/app/" app:GPSNote="Shore desk"/>`;
+    const original = await photo("jpeg", { xmpText: xmp(other) });
+    expect(withoutPosition(original)).toBe(original);
+  });
+
   it("returns the same file when it has no position or its details are damaged", async () => {
     const plain = await photo("jpeg", { exif: { IFD0: CREDITS } });
     expect(withoutPosition(plain)).toBe(plain);

@@ -20,6 +20,11 @@ function masterObjectKey({ contentHash, mimeType }) {
   return `masters/${contentHash.slice(0, 2)}/${contentHash}.${MASTER_EXTENSIONS[mimeType]}`;
 }
 
+/** Whether a key is the one that an original with this hash has, in any format that is kept. */
+function isMasterObjectKey(key, contentHash) {
+  return Object.keys(MASTER_EXTENSIONS).some((mimeType) => key === masterObjectKey({ contentHash, mimeType }));
+}
+
 function retainedOriginal(master) {
   if (
     !master ||
@@ -35,4 +40,4 @@ function retainedOriginal(master) {
   }
 }
 
-module.exports = { MASTER_EXTENSIONS, masterObjectKey, retainedOriginal };
+module.exports = { MASTER_EXTENSIONS, isMasterObjectKey, masterObjectKey, retainedOriginal };

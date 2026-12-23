@@ -9,7 +9,7 @@ const { deflateSync, inflateSync } = require("node:zlib");
 const GPS_IFD_TAG = 0x8825;
 const LAST_GPS_TAG = 0x1f;
 const TIFF_HEADERS = [Buffer.from("II*\0", "latin1"), Buffer.from("MM\0*", "latin1")];
-const XMP_POSITION = Buffer.from("exif:GPS", "latin1");
+const EXIF_NAMESPACE = Buffer.from("http://ns.adobe.com/exif/1.0/", "latin1");
 const XMP_KEYWORD = Buffer.from("XML:com.adobe.xmp\0", "latin1");
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // Bytes in one value of each EXIF type.
@@ -56,12 +56,47 @@ function exifPositionRanges(bytes, start) {
   return [[start + gps.offset, start + gps.end], ...values];
 }
 
-/** The value of one XMP GPS property, as an attribute or as an element. */
-function xmpPositionRange(bytes, at) {
-  const text = bytes.subarray(at, at + MAX_FIELD_BYTES).toString("latin1");
-  const match =
-    /^(exif:GPS\w+\s*=\s*(["']))([^"'<>]*)\2/.exec(text) ?? /^(exif:GPS(\w+)[^<>]*>)([^<>]*)<\/exif:GPS\2/.exec(text);
-  return match?.[3] ? [at + match[1].length, at + match[1].length + match[3].length] : null;
+/** The names that XMP gives the EXIF namespace here. An empty name is the default namespace. */
+function exifPrefixes(bytes) {
+  const prefixes = new Set();
+  for (const at of positionsOf(bytes, EXIF_NAMESPACE)) {
+    const before = bytes.toString("latin1", Math.max(0, at - 200), at);
+    const declaration = /\sxmlns(?::([^\s=:"'<>/]+))?\s*=\s*["']$/.exec(before);
+    if (declaration) prefixes.add(declaration[1] ?? "");
+  }
+  // The usual name counts also when its declaration is damaged or in another part of the file.
+  return prefixes.add("exif");
+}
+
+/** The byte ranges of the value of one XMP GPS property, as an attribute or as an element. */
+function xmpValueRanges(bytes, at) {
+  const before = bytes.toString("latin1", at - 1, at);
+  const text = bytes.toString("latin1", at, at + MAX_FIELD_BYTES);
+  const name = /^[^\s=<>"'/]+/.exec(text)[0];
+  if (before === "<") {
+    const end = text.indexOf(`</${name}`);
+    // Every text inside the element, also when the value has a description around it.
+    return end < 0
+      ? []
+      : [...text.slice(0, end + 1).matchAll(/>([^<>]+)(?=<)/g)].map(({ 1: value, index }) => [
+          at + index + 1,
+          at + index + 1 + value.length,
+        ]);
+  }
+  const attribute = /\s/.test(before) && /^\s*=\s*(?:"([^"<]+)"|'([^'<]+)')/.exec(text.slice(name.length));
+  if (!attribute) return [];
+  const end = at + name.length + attribute[0].length - 1;
+  return [[end - (attribute[1] ?? attribute[2]).length, end]];
+}
+
+function xmpPositionRanges(bytes) {
+  return [...exifPrefixes(bytes)].flatMap((prefix) =>
+    // The default namespace names elements only.
+    [...positionsOf(bytes, Buffer.from(prefix ? `${prefix}:GPS` : "<GPS", "latin1"))]
+      .map((at) => (prefix ? at : at + 1))
+      .filter((at) => at > 0)
+      .flatMap((at) => xmpValueRanges(bytes, at)),
+  );
 }
 
 function crc32(bytes) {
@@ -78,7 +113,7 @@ function blanked(bytes) {
   const exif = TIFF_HEADERS.flatMap((header) => [...positionsOf(bytes, header)]).flatMap((start) =>
     exifPositionRanges(bytes, start),
   );
-  const xmp = [...positionsOf(bytes, XMP_POSITION)].map((at) => xmpPositionRange(bytes, at)).filter(Boolean);
+  const xmp = xmpPositionRanges(bytes);
   if (!exif.length && !xmp.length) return bytes;
   const cleaned = Buffer.from(bytes);
   for (const [start, end] of exif) cleaned.fill(0, start, end);
