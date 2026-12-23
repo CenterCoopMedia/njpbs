@@ -1,5 +1,6 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
+import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
 import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
 
 /** Data Hub figures that an approved dataset release can replace, by figure id. */
@@ -17,6 +18,13 @@ const HUB_RELEASES = {
     is: isHubWage,
     problem: hubWageProblem,
     apply: applyHubWage,
+  },
+  unemployment: {
+    name: "unemployment rate",
+    short: "unemployment",
+    is: isHubUnemployment,
+    problem: hubUnemploymentProblem,
+    apply: applyHubUnemployment,
   },
 } as const;
 export type HubReleaseFigure = keyof typeof HUB_RELEASES;

@@ -1109,8 +1109,15 @@
     const l=st.labels;
     return {heading:'How voter registration changed',scope:`${l.year} to ${l.current} · statewide counts`,reading:`Registrations changed ${v9Signed(st.yearPct)}% from ${l.year} to ${l.current} and ${v9Signed(st.monthPct)}% from ${l.prior} to ${l.current}. These registration snapshots do not measure turnout.`};
   }
+  function unemploymentReading(m){
+    const month=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format;
+    const missing=historySeries(m).filter(r=>r.value===null).map(r=>month(new Date(`${r.date}-01T00:00:00Z`)));
+    if(!missing.length)return 'Each point on the line is the rate for one month.';
+    return missing.length===1?`The line breaks at an unavailable ${missing[0]} observation; the gap is not a zero.`
+      :`The line breaks at unavailable observations for ${missing.slice(0,-1).join(', ')} and ${missing.at(-1)}; the gaps are not zeros.`;
+  }
   const v7ChartCopy=(m)=>({
-    unemployment:{heading:'Five years of monthly unemployment',scope:'Seasonally adjusted · percent of the labor force',reading:'The line breaks at an unavailable October 2025 observation; the gap is not a zero.'},
+    unemployment:{heading:'Five years of monthly unemployment',scope:'Seasonally adjusted · percent of the labor force',reading:unemploymentReading(m)},
     propertytax:{heading:'How the average bill has changed',scope:'Selected years only · nominal dollars',reading:'The pale section of the 2025 bar is the $475 increase since 2024. Unshown intervening years are not zero.'},
     precipitation:{heading:'Which months were wetter or drier than normal?',scope:'January–October 2026 · monthly departure from 1991–2020 normal · inches',reading:'January–June were drier than normal; July–September were wetter, followed by a drier October. The January–October total remained below normal. All values use one revised Rutgers nClimDiv statewide monthly table.'},
     minimumwage:{heading:`Minimum hourly wage for most NJ workers, ${historySeries(m)[0]?.date}–${historySeries(m).at(-1)?.date}`,scope:'Actual rate effective January 1 each year · dollars per hour',reading:'Each zero-based bar is an effective historical January 1 rate for most workers.'+(wageAnnounced(m)?` The $${Number(wageAnnounced(m).referenceValue).toFixed(2)} rate announced for ${wageAnnouncedDay(m).replace('Jan.','January')} is shown separately, not as an effective historical rate.`:'')},
@@ -1305,8 +1312,8 @@
     const tickLabel=(x,y,label,anchor='middle')=>v7Text(x,y,label,compact?18:17,400,anchor,C.secondary);
     const missing=rows.filter(r=>r.value===null).map(r=>r.date);
     if(m.id==='unemployment'){
-      const max=8,y=v=>bottom-(v/max)*(bottom-top),x=i=>left+(right-left)*i/Math.max(1,rows.length-1);
-      marks+=yGrid([0,2,4,6,8],y,n=>n+'%');
+      const high=Math.max(...rows.map(r=>r.value??0)),step=high>12?4:2,max=Math.max(8,Math.ceil(high/step)*step),y=v=>bottom-(v/max)*(bottom-top),x=i=>left+(right-left)*i/Math.max(1,rows.length-1);
+      marks+=yGrid(Array.from({length:max/step+1},(_,i)=>i*step),y,n=>n+'%');
       let path=[];for(const [i,r] of rows.entries()){if(r.value===null){if(path.length){marks+=`<path d="${path.join(' ')}" fill="none" stroke="${C.data}" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>`;path=[];}continue;}path.push(`${path.length?'L':'M'}${v7F(x(i))} ${v7F(y(r.value))}`);}if(path.length)marks+=`<path d="${path.join(' ')}" fill="none" stroke="${C.data}" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>`;
       const marksIdx=compact?[0,24,48,rows.length-1]:[0,12,24,36,48,rows.length-1];
       marks+=marksIdx.map(i=>tickLabel(x(i),bottom+35,rows[i].date.slice(0,4),i===0?'start':i===rows.length-1?'end':'middle')).join('');
@@ -1595,7 +1602,7 @@
     const summaryHint=(m)=>{
       const r=historySeries(m);if(!r.length)return '';
       if(m.id==='unemployment'&&r.length>1){const last=r.at(-1),previous=r.at(-2);if(previous?.value===null)return '';
-        const change=Number((last.value-previous.value).toFixed(2));return `${Math.abs(change).toFixed(1)} percentage point${Math.abs(change)===1?'':'s'} ${change>0?'higher':change<0?'lower':'unchanged'} than ${yearOrMonthText(previous.date)}`;
+        const change=Number((last.value-previous.value).toFixed(2));if(!change)return `Unchanged from ${yearOrMonthText(previous.date)}`;return `${Math.abs(change).toFixed(1)} percentage point${Math.abs(change)===1?'':'s'} ${change>0?'higher':change<0?'lower':'unchanged'} than ${yearOrMonthText(previous.date)}`;
       }
       if(m.id==='propertytax'&&r.length>1){const last=r.at(-1),previous=r.at(-2),delta=last.value-previous.value;return `$${v7Num(Math.abs(delta))} ${delta>0?'higher':delta<0?'lower':'unchanged'} than ${previous.date}`;}
       if(m.id==='precipitation'&&Number.isFinite(m.historyBaseline)){const change=m.value-m.historyBaseline;return `${Math.abs(change).toFixed(2)} inches ${change>0?'above':change<0?'below':'equal to'} the 30-year normal`;}
