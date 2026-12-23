@@ -22,7 +22,7 @@ import ScheduleNowNext from "./ScheduleNowNext.astro";
 import { renderSchedule } from "../lib/cms-render-context";
 import { loadScheduleData } from "../lib/build/schedule-data";
 import type { CmsServicePageProjection } from "../lib/cms-service-page";
-import { renderOrderedServiceBody, renderServiceIntroduction, renderServiceNotice, renderServiceBody, servicePageClass } from "../lib/cms-service-render";
+import { renderServiceBody, renderServiceIntroduction, servicePageClass } from "../lib/cms-service-render";
 import { njDecidesServiceHeading } from "../../../packages/content-core/src/nj-decides-page";
 import NjDecidesPageHeading from "./NjDecidesPageHeading.astro";
 import type { PageTheme } from "../../../packages/content-core/src/content-model";
@@ -442,7 +442,7 @@ const detail = details[page.slug] ?? {
 
 const cardGridClass = [
   "public-page__cards",
-  (cmsService?.cards.length ?? detail.cards.length) === 4
+  detail.cards.length === 4
     ? "public-page__cards--four"
     : "",
 ]
@@ -554,8 +554,6 @@ const articleClass = [
       </aside>
     )
   }
-
-  {cmsService && <Fragment set:html={renderServiceNotice(cmsService)} />}
 
   {/* Cross-origin player failures cannot be detected here. Keep both live
       alternatives visible even when PBS rejects or cannot load the embed. */}
@@ -705,17 +703,17 @@ const articleClass = [
     )
   }
 
-  {cmsService?.orderedBody && cmsEntry ? <section class="public-page__body public-page__body--ordered" aria-label={`${page.title} details`}>
-    {renderOrderedServiceBody(cmsService.orderedBody).map((run) =>
+  {cmsService && cmsEntry ? <section class="public-page__body public-page__body--ordered" aria-label={`${page.title} details`}>
+    {renderServiceBody(cmsService).map((run) =>
       "html" in run ? (
-        <div class="public-page__copy" set:html={run.html} />
+        <div class={run.className} set:html={run.html} />
       ) : (
         <div class="public-page__blocks">
           <CmsBlocks entry={{ ...cmsEntry, data: { ...cmsEntry.data, blocks: run.blocks } }} precedingBlocks={run.preceding} contained={false} />
         </div>
       )
     )}
-  </section> : cmsService ? <Fragment set:html={renderServiceBody(cmsService)} /> : <section class="public-page__body" aria-label={`${page.title} details`}>
+  </section> : <section class="public-page__body" aria-label={`${page.title} details`}>
     <div class="public-page__copy">
       {(
         <>
@@ -761,8 +759,7 @@ const articleClass = [
     {page.destinationCards && <div class="public-page__side">
       <div class={cardGridClass}>
         {
-          !cmsService &&
-            detail.cards.map((card) => (
+          detail.cards.map((card) => (
               <a
                 class="public-page__card"
                 href={card.href}

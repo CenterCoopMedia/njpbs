@@ -15,7 +15,7 @@ export function usesOrderedGivingBlocks(pageId: string | undefined): boolean {
 
 /** Pages that keep their own public layout and show every block in the saved order. */
 export function usesOrderedServiceFrame(pageId: string | undefined): boolean {
-  return pageId === "about";
+  return pageId !== undefined && ["watch", "live", "kids", "about"].includes(pageId);
 }
 
 export function givingDonationBlock<B extends LayoutBlock>(

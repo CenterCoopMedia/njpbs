@@ -1475,9 +1475,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
           block.type === "cta_row" &&
           (usesOrderedServiceFrame(pageId)
             ? !block.layout && firstVisibleBlockId !== block.id
-            : ["caption-actions", "broadcast-actions", "contact-actions", "transition-actions"].includes(
-                block.section ?? "",
-              ))
+            : ["contact-actions", "transition-actions"].includes(block.section ?? ""))
         }
         regionLabel={
           pageId === "home" && block.type === "promotion_playlist"
