@@ -337,7 +337,7 @@ service cloud.firestore {
     function validNavigationArrangement(data, custom) {
       let ids = navigationEntryIds(custom);
       let allowedIds = ids.concat([
-        'home', 'pages', 'posts', 'library', 'media', 'editorial-queue', 'cuez-storydesk', 'activity',
+        'home', 'pages', 'posts', 'library', 'media', 'story-lists', 'editorial-queue', 'cuez-storydesk', 'activity',
         'live-production', 'resources', 'staff-profiles', 'staff-access', 'analytics',
         'reports', 'plugins', 'admin-settings'
       ]);

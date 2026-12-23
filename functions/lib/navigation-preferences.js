@@ -13,6 +13,7 @@ const BUILTIN_NAVIGATION_IDS = Object.freeze([
   "posts",
   "library",
   "media",
+  "story-lists",
   "editorial-queue",
   "cuez-storydesk",
   "activity",

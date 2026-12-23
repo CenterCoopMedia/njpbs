@@ -168,6 +168,7 @@ describe("Story lists page", () => {
     expect(await screen.findByText("Someone else changed this list. Reload it before you change it.")).toBeInTheDocument();
     expect(await nameField()).toHaveValue("My name");
     fireEvent.click(button("Reload the list"));
+    expect(screen.queryByRole("textbox", { name: "Name of the list" })).toBeNull();
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Name of the list" })).toHaveValue("Clean water"));
     expect(transport.get).toHaveBeenCalledTimes(2);
   });

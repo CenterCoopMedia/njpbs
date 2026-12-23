@@ -385,7 +385,11 @@ function useStoryListDraft({
     removed,
     loadError,
     send,
-    reload: () => setAttempt((value) => value + 1),
+    reload: () => {
+      // The form leaves the page during the read, so nobody types into content that it replaces.
+      setBaseline(null);
+      setAttempt((value) => value + 1);
+    },
   };
 }
 type StoryListDraft = ReturnType<typeof useStoryListDraft>;
