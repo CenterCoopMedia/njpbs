@@ -6,8 +6,9 @@ approved electricity dataset to the Hub and its latest embeds through the existi
 dataset refresh and Page owner. Boardwalk's dataset library handles draft, review
 and approval; the Page editor handles composition and related reporting. The
 minimum wage, unemployment, jobs, metro inflation, SNAP, housing permits, precipitation, temperature,
-FamilyCare, property tax, graduation, median rent, household income, uninsured, chronic absence
-and state budget figures use the same path. The voter registration figure still uses the compiled source.
+FamilyCare, property tax, graduation, median rent, household income, uninsured, chronic absence,
+state budget and voter registration figures use the same path. A figure uses the compiled source until its
+Page holds an approved dataset.
 
 This increment adds a stricter private review-input contract and a read-only
 migration inventory. The contract is not wired into existing save/approve actions:
@@ -151,7 +152,12 @@ The state budget figure can use the same path. Its release holds one enacted bud
 and the departments as two lists of categories. It updates both views. Boardwalk refuses a release when a list
 does not add up to the total. A budget proposal is not an enacted budget, so do not approve one for this figure.
 
-For the voter registration figure, or when a reviewed source release is required, use a
+The voter registration figure can use the same path. Its release holds three dated reports: the newest one, the
+one before it, and the report of the same month a year before. Each report has the 21 counties as a list of
+categories. Boardwalk refuses a release when the counties do not add up to the total of their report. If the
+state publishes a report with counties that do not add up, use another report for the comparison.
+
+For a figure without an approved dataset, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:
 
 1. An editor records the official source/table, exact series, period, geography,

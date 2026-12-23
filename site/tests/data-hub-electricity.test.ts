@@ -294,8 +294,6 @@ describe("Data Hub electricity price from an approved dataset release", () => {
     expect((await embed("electricity/embed/?revision=2026-11-19", hub)).html).toBe(
       built("electricity", "2026-11-19/chart"),
     );
-    // A figure without a dataset does not read the Hub.
-    expect((await embed("voterregistration/embed/", hub)).html).toBe(built("voterregistration"));
   });
 
   it("reads only a visible frozen release and keeps the reviewed page layout", () => {

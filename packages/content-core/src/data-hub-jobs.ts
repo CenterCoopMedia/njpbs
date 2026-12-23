@@ -288,4 +288,4 @@ function industryTable(metric: HubJobsMetric): string {
 }
 /** Put one Hub record into the built embed document for the same view. */
 export const hubJobsEmbed = (shell: string, metric: HubJobsMetric, view: "chart" | "number"): string =>
-  hubTextEmbed(shell, metric, view, industryTable(metric));
+  hubTextEmbed(shell, metric, view, { extra: industryTable(metric) });

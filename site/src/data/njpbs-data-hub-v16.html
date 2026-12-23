@@ -900,7 +900,7 @@
       const cols=[['county',column(y),column(p),column(c),'year_change_count','year_change_pct','month_change_count','month_change_pct',column(y)+'_source_url',column(p)+'_source_url',column(c)+'_source_url','editorial_status']];
       for(const r of reviewedCountyRows)cols.push([r.county,r[y],r[p],r[c],r[c]-r[y],Number(((r[c]-r[y])/r[y]*100).toFixed(4)),r[c]-r[p],Number(((r[c]-r[p])/r[p]*100).toFixed(4)),...sources,'source-verified snapshot']);
       const t=v9VoterStats(m);cols.push(['STATEWIDE',t.prior,t.previousMonth,t.current,t.yearDelta,Number(t.yearPct.toFixed(4)),t.monthDelta,Number(t.monthPct.toFixed(4)),...sources,'source-verified snapshot']);
-      return cols.map(r=>r.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
+      return releaseCSV(m,cols);
     }
     const rows=historySeries(m), points=cleanPoints(m.points);
     const records=rows.length?rows.map(r=>({period:r.date,value:r.value,source:r.sourceUrl||m.historySourceUrl||m.sourceUrl,kind:m.historyKind})):points.length?points.map(p=>({period:p.label,value:p.value,source:m.sourceUrl,kind:'selected_comparison'})):[{period:m.period||'',value:m.value,source:m.sourceUrl,kind:'headline'}];
@@ -926,8 +926,10 @@
       if (g.rows.reduce((s,r)=>s+r[period],0)!==g.statewideTotals[period])return null;
     }
     // County totals must match the statewide figure history for the same report dates.
-    const history=new Map((seed.metrics.find(x=>x.id==='voterregistration')?.history||[]).map(r=>[r.date,r.value]));
+    const metric=seed.metrics.find(x=>x.id==='voterregistration'),history=new Map((metric?.history||[]).map(r=>[r.date,r.value]));
     if(periods.some(k=>history.get(k)!==g.statewideTotals[k]))return null;
+    // A release holds no party counts.
+    if(metric.datasetRelease)return g.rows;
     const current=periods[2],partyTotals=g.partyTotals||g.partyTotal2026_10;// Snapshots before 2026-12-01 use partyTotal2026_10.
     for(const party of ['UNA','DEM','REP']){
       if(!g.rows.every(r=>Number.isSafeInteger(r[current+'-'+party])))return null;

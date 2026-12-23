@@ -112,6 +112,11 @@ it("tells editors how an approved state budget reaches the Data Hub", () => {
   expect(screen.getByText(/NJOLS-APPROPRIATIONS-ACT-STATE-FUNDS/)).toHaveTextContent("2 lists of categories");
 });
 
+it("tells editors how an approved voter registration count reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "voters"), data: { sectionId: "voterregistration", heading: "", introduction: "" } }} usedSections={["voterregistration"]} onChange={() => {}} />);
+  expect(screen.getByText(/NJDOS-REGISTERED-VOTERS/)).toHaveTextContent("21 counties as categories");
+});
+
 it("tells editors how an approved uninsured rate reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "health"), data: { sectionId: "uninsured", heading: "", introduction: "" } }} usedSections={["uninsured"]} onChange={() => {}} />);
   expect(screen.getByText(/ACS1-S2701_C05_001E-NJ/)).toHaveTextContent("2 age groups as categories");

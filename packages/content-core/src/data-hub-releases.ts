@@ -15,6 +15,7 @@ import { applyHubSnap, hubSnapProblem, isHubSnap } from "./data-hub-snap.ts";
 import { applyHubTemperature, hubTemperatureProblem, isHubTemperature } from "./data-hub-temperature.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
 import { applyHubUninsured, hubUninsuredProblem, isHubUninsured } from "./data-hub-uninsured.ts";
+import { applyHubVoters, hubVotersProblem, isHubVoters } from "./data-hub-voters.ts";
 import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
 import type { DatasetMargin } from "./datasets.ts";
 
@@ -139,10 +140,16 @@ const HUB_RELEASES = {
     problem: hubUninsuredProblem,
     apply: applyHubUninsured,
   },
+  voterregistration: {
+    name: "voter registration",
+    short: "voter registration",
+    is: isHubVoters,
+    problem: hubVotersProblem,
+    apply: applyHubVoters,
+  },
 } as const;
 export type HubReleaseFigure = keyof typeof HUB_RELEASES;
-/** The jobs figure draws industries, the FamilyCare figure eligibility categories, the graduation figure student
- * groups, the absence rate grades, the state budget its parts, the uninsured rate age groups, and the climate figures normals. */
+/** Figures that draw the categories of a release: industries, grades, age groups, counties, climate normals and others. */
 const SHOW_CATEGORIES: HubReleaseFigure[] = [
   "familycare",
   "graduation",
@@ -152,6 +159,7 @@ const SHOW_CATEGORIES: HubReleaseFigure[] = [
   "statebudget",
   "temperature",
   "uninsured",
+  "voterregistration",
 ];
 /** Figures that draw the margin of error of every estimate in a release. */
 const SHOW_MARGINS: HubReleaseFigure[] = ["medianincome", "medianrent", "uninsured"];

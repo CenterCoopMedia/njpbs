@@ -272,4 +272,4 @@ function gradeSection(metric: HubAbsenceMetric, color: Palette): string {
 
 /** Put one Hub record into the built embed document for the same view. */
 export const hubAbsenceEmbed = (shell: string, metric: HubAbsenceMetric, view: "chart" | "number"): string =>
-  hubTextEmbed(shell, metric, view, "", view === "chart" ? gradeSection(metric, builtPalette(shell)) : "");
+  hubTextEmbed(shell, metric, view, view === "chart" ? { lead: gradeSection(metric, builtPalette(shell)) } : {});

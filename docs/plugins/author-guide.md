@@ -279,9 +279,9 @@ A release with categories has this field beside `points`:
 - `breakdowns` has 1 to 4 lists of categories. Use one list for each way to split the measure.
 - `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
-- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare, jobs and state budget figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure and the grade rates of the chronic absence figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare, jobs, state budget and voter registration figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure and the grade rates of the chronic absence figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub chronic absence, FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The state budget figure needs two lists. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub chronic absence, FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The state budget figure needs two lists, and the voter registration figure needs three. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -520,6 +520,20 @@ Extra rules for the Data Hub state budget. Boardwalk applies them when `source.s
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the five spending types in one view. The second view has the six largest departments and accounts, one group for all the others, and a table with every one of them.
+
+Extra rules for the Data Hub voter registration. Boardwalk applies them when `source.seriesId` is `NJDOS-REGISTERED-VOTERS`, `unit` is `people` and the geography is the state of New Jersey. The state gives this series no identifier, so the Data Hub defines this one. A release holds three county reports of the Division of Elections: this report, the report before it, and the report of the same month a year before:
+
+- `period` starts and ends on the date of this report, such as `2026-12-01`. `value` is its statewide total.
+- `points` has three points in date order, one for each report, with the report date and the statewide total. The report before this one is 1 to 3 months earlier.
+- `comparators` has the two earlier reports for New Jersey. Each one has the report date as the start and the end of its `period`, the statewide total as `value`, and the address of its own report as `source.url`. Boardwalk asks for a `comparisonNote`, because the date is not the date of the release.
+- `source.url` and the two addresses in `comparators` are different, and each starts with `https://www.nj.gov/state/elections/`.
+- `breakdowns` has three lists, in any order. The title of each list is the date of its report, such as `December 1, 2026`.
+- Each list has 21 `rows`, one for each county, in any order. The label is the name only, such as `Cape May`. The counties add up to the statewide total of that report exactly. If a report does not add up, use another report.
+- Each count is a whole number above 0. The statewide totals are from 3 million to 12 million. The state and each county change by 25% at most between the reports.
+- Party counts have no place in the release, because the Data Hub does not show them.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub calculates the two statewide changes and the change of each county from the year before. It links to all three reports.
 
 ### Schema file
 
