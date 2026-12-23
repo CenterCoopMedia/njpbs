@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Keyboard focus stays in place after you press a button",
+  "body": "Refresh, Try again, Search and similar buttons keep the keyboard focus when their work is done. In Media categories the focus moves to the form or the confirm button that opens. On a phone, closing Details brings you back to the block you were editing.",
+  "prs": []
+}

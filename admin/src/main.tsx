@@ -8,6 +8,7 @@ import { installKeepFocusInView } from "./lib/keep-focus-in-view";
 import { initConsoleCapture } from "./lib/console-capture";
 import { installClientErrorReports } from "./lib/client-error-reports";
 import { publishPerfProbe } from "./lib/perf-receipts";
+import { installKeepFocus } from "./lib/keep-focus";
 import { politeAnnouncer } from "./lib/polite-announcer";
 import "./styles.css";
 
@@ -28,6 +29,7 @@ installPointerFocusTracking();
 installKeepFocusInView();
 // Results announce through this region, so it must exist before the first one arrives.
 politeAnnouncer();
+installKeepFocus();
 
 createRoot(root).render(
   <StrictMode>

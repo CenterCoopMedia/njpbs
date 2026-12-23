@@ -242,9 +242,12 @@ export function EditorWorkspaceViewProvider({ kind, children }: { kind: EditorKi
     setRequested((current) => ({ ...current, [pane]: false }));
     writeLayoutDisclosure(pane === "details" ? "inspector" : "outline", true);
     if (returnFocus)
-      requestAnimationFrame(() =>
-        (pane === "outline" ? outlineTrigger : detailsTrigger).current?.focus({ preventScroll: true }),
-      );
+      requestAnimationFrame(() => {
+        // On a phone the pane is a dialog that has already given the focus back to its opener.
+        const active = document.activeElement;
+        if (active && active !== document.body && active.getClientRects().length) return;
+        (pane === "outline" ? outlineTrigger : detailsTrigger).current?.focus({ preventScroll: true });
+      });
   }, []);
   const togglePane = useCallback(
     (pane: Pane) => {

@@ -52,4 +52,61 @@ describe("MediaCategorySettings", () => {
       "Local newsroom images",
     );
   });
+
+  // #1947: each press replaces the pressed button, so the screen must place the focus.
+  it("moves the focus with each step of adding, editing and archiving", async () => {
+    const category = {
+      id: "news", label: "News", description: "", order: 10, active: true, reserved: false, etag: "1",
+    };
+    const mutate = vi.fn().mockResolvedValue({
+      success: true, changed: true, category: { ...category, active: false },
+    });
+    render(
+      <MediaCategorySettings
+        load={vi.fn().mockResolvedValue({ success: true, categories: [category] })}
+        mutate={mutate}
+      />,
+    );
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add category" }));
+    expect(screen.getByRole("textbox", { name: "Category ID" })).toHaveFocus();
+    press("Cancel");
+    expect(screen.getByRole("button", { name: "Add category" })).toHaveFocus();
+
+    press("Edit");
+    expect(screen.getByRole("textbox", { name: "Label" })).toHaveFocus();
+    press("Cancel");
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
+
+    press("Archive");
+    expect(screen.getByRole("button", { name: "Confirm archive" })).toHaveFocus();
+    press("Cancel");
+    expect(screen.getByRole("button", { name: "Archive" })).toHaveFocus();
+
+    press("Archive");
+    press("Confirm archive");
+    expect(await screen.findByRole("button", { name: "Restore" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
+  it("leaves the focus alone when the person moves on before the save ends", async () => {
+    const category = {
+      id: "news", label: "News", description: "", order: 10, active: true, reserved: false, etag: "1",
+    };
+    let finish!: (value: unknown) => void;
+    render(
+      <MediaCategorySettings
+        load={vi.fn().mockResolvedValue({ success: true, categories: [category] })}
+        mutate={vi.fn().mockReturnValue(new Promise((resolve) => { finish = resolve; }))}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
+    const add = screen.getByRole("button", { name: "Add category" });
+    add.focus();
+    finish({ success: true, changed: true, category: { ...category, active: false } });
+    expect(await screen.findByRole("button", { name: "Restore" })).toBeVisible();
+    expect(add).toHaveFocus();
+  });
 });
