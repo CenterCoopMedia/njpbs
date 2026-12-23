@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NewsroomHome } from "../src/components/NewsroomHome";
+import { yourWorkOnHome } from "../src/lib/your-work-access";
 import { YourWork, type YourWorkProps } from "../src/components/YourWork";
 import { DEFAULT_CONTENT_QUERY } from "../src/lib/content-query";
 import { selectLibraryRecords } from "../src/lib/content-library";
@@ -167,6 +168,14 @@ describe("Your work on Home", () => {
       </MemoryRouter>,
     );
 
+  it("leaves Home as it was where the section is off", async () => {
+    home({});
+    expect(await screen.findByRole("heading", { name: "Your work" })).toBeVisible();
+    expect(screen.queryByText("Uploads and transcripts")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "The whole newsroom" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "My links" })).toBeNull();
+  });
+
   it("starts only after the rest of Home has loaded, and never delays it", async () => {
     let finishRecords!: () => void;
     const loadYourWork = vi.fn(() => new Promise<YourWorkResponse>(() => {}));
@@ -197,5 +206,18 @@ describe("Your work on Home", () => {
     home({ canBrowseRecords: false, loadYourWork: async () => ({ ...nothing, files: [file({})] }) });
     await row("Harbor");
     expect(screen.queryByRole("heading", { name: "The whole newsroom" })).toBeNull();
+  });
+});
+
+describe("where Your work shows", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["development", true],
+    ["", false],
+    ["production", false],
+  ])("the %j site: %s", (environment, shown) => {
+    vi.stubEnv("VITE_CMS_DEPLOYMENT_ENVIRONMENT", environment);
+    expect(yourWorkOnHome()).toBe(shown);
   });
 });

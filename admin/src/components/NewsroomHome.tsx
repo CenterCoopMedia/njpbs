@@ -120,6 +120,8 @@ export function NewsroomHome({
   // Newsroom home is where most sessions start, so the editor opened from it should come back to
   // it rather than to a record list nobody chose (#1036).
   const origin = listOriginState(useLocation());
+  // Two headings with one name would confuse, so the links give the name to the section above them.
+  const linksHeading = loadYourWork ? "My links" : "Your work";
   const [attempt, setAttempt] = useState(0);
   const [publishAttempt, setPublishAttempt] = useState(0);
   const [state, setState] = useState<HomeState>({ status: "loading" });
@@ -437,7 +439,7 @@ export function NewsroomHome({
                 />
               ) : null}
               <Panel className="newsroom-next-panel" tone="soft">
-                <h3>My links</h3>
+                <h3>{linksHeading}</h3>
                 <ul className="newsroom-next-links">
                   <li>
                     <Link
@@ -545,7 +547,7 @@ export function NewsroomHome({
         <>
           {mediaAlertsLink ? (
             <Panel className="newsroom-next-panel" tone="soft">
-              <h3>My links</h3>
+              <h3>{linksHeading}</h3>
               <ul className="newsroom-next-links">{mediaAlertsLink}</ul>
             </Panel>
           ) : null}
