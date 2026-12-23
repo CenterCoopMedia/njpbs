@@ -227,6 +227,18 @@ export function sameDraft<T extends object>(draft: T | undefined, previous: T): 
   return draft !== undefined && (Object.keys(previous) as Array<keyof T>).every((key) => draft[key] === previous[key]);
 }
 
+/** The draft after a refresh. A coworker can save what a draft holds, and then there is nothing left to keep. */
+export function keptDraft<T extends { baseRevision: string }>(draft: T, saved: T): T {
+  const text = (value: unknown, field: string) => {
+    const cents = field.endsWith("Amount") ? centsFromInput(String(value)) : undefined;
+    return cents === undefined ? value : moneyInput(cents);
+  };
+  const equal = (Object.keys(saved) as Array<keyof T & string>).every(
+    (field) => field === "baseRevision" || text(draft[field], field) === text(saved[field], field),
+  );
+  return equal ? saved : draft;
+}
+
 export function message(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }

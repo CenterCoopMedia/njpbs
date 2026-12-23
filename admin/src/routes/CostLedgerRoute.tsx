@@ -52,6 +52,7 @@ import {
   freshnessLabel,
   lineAmount,
   hardwareDraft,
+  keptDraft,
   rebaseHardwareDraft,
   hardwareConflictError,
   parseHardwareDraft,
@@ -239,7 +240,10 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               const draft = current[row.id];
               const edited = draft && oldRow && !sameDraft(draft, comparisonDraft(oldRow));
               const wasSaved = wasReconciled(`comparison-${row.id}`);
-              return [row.id, preserve && edited && !wasSaved ? draft : comparisonDraft(row)];
+              return [
+                row.id,
+                preserve && edited && !wasSaved ? keptDraft(draft, comparisonDraft(row)) : comparisonDraft(row),
+              ];
             }),
           ),
         );
@@ -250,7 +254,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               const draft = current[row.id];
               const edited = draft && oldRow && !sameDraft(draft, lineDraft(oldRow));
               const wasSaved = wasReconciled(`line-${row.id}`);
-              return [row.id, preserve && edited && !wasSaved ? draft : lineDraft(row)];
+              return [row.id, preserve && edited && !wasSaved ? keptDraft(draft, lineDraft(row)) : lineDraft(row)];
             }),
           ),
         );

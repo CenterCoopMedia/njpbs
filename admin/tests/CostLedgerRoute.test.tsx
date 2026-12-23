@@ -1376,6 +1376,31 @@ describe("Costs save coordinator", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Someone else changed this"));
     expect(screen.getByRole("textbox", { name: "Claude notes" })).toHaveValue("Kept draft");
   });
+  it("has nothing left to save when a coworker saved what the drafts hold (#1921)", async () => {
+    const savedView = ledger(true);
+    const mutate = vi.fn(async (request: any) => {
+      if (request.action !== "savePeriodAmount") return { success: true };
+      savedView.lines[0].monthlyCents = request.amountCents;
+      Object.assign(savedView.lines[0], { notes: "Same note", revision: "claude-2" });
+      Object.assign(savedView.comparisons[0], { monthlyCents: 2000, revision: "reference-2" });
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    reference();
+    change("Ghost(Pro) Starter monthly amount", "20");
+    standing();
+    change("Claude notes", "Same note");
+    fireEvent.click(screen.getByRole("button", { name: "Save amount" }));
+    await saved();
+    expect(screen.queryByText(/pending change/)).toBeNull();
+    // The next edit starts from the coworker's save, so it is not refused.
+    change("Claude notes", "Next note");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+    expect(mutate.mock.calls[1][0]).toMatchObject({ action: "saveLine", line: { notes: "Next note", baseRevision: "claude-2" } });
+  });
   it("keeps the amount that a kept amount draft started from when another save reloads the ledger (#1921)", async () => {
     const savedView = ledger(true);
     const started = savedView.lines[0].monthlyCents;
