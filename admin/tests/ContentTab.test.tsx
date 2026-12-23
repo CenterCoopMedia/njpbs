@@ -1813,10 +1813,10 @@ describe("ContentTab", () => {
 
   it("opens the seeded About hero actions for editing", async () => {
     mockMissingContent();
-    render(<ContentTab principal={editor} surface={{ kind: "page", pageId: "about", section: "programLanding" }} />);
-    expect(await screen.findByLabelText("Edit Hero actions", { selector: "button" }, { timeout: 10_000 })).toBeVisible();
+    render(<ProductionContentTab principal={editor} surface={{ kind: "page", pageId: "about", section: "programLanding" }} />);
+    expect(await screen.findByLabelText("Edit buttons 1", { selector: "button" }, { timeout: 10_000 })).toBeVisible();
     expect(screen.getByDisplayValue("About NJ PBS")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Edit Hero actions", { selector: "button" }));
+    fireEvent.click(screen.getByLabelText("Edit buttons 1", { selector: "button" }));
     expect(openComponentEditor().getByRole("button", { name: "Support NJ PBS" })).toBeTruthy();
     fireEvent.click(textButton("Done", document.querySelector<HTMLDialogElement>(".component-editor-dialog[open]")!));
     expect(document.querySelector(".component-editor-dialog[open]")).toBeNull();
