@@ -129,6 +129,7 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
 
   it.each([
     ["no missing month", UNEMPLOYMENT_RATES.map((rate) => rate ?? 6), 4.4],
+    ["one month between two missing months", ending(null, 5.6, null, 5.3), 4.4],
     ["three missing months", ending(null, null, 5.3), 4.4],
     ["a missing month one year ago", UNEMPLOYMENT_RATES.map((rate, index) => (index === 51 ? null : rate)), 4.4],
     ["no change", ending(5.3, 5.3), 5.3],
@@ -170,6 +171,12 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
       expect(insight).toContain(national);
     },
   );
+
+  it("draws a dot for a month between two missing months", async () => {
+    const html = applyHubRelease(reader, unemploymentProjection({}, { rates: ending(null, 5.6, null, 5.3) }));
+    const lines = [...(await embed("", html)).html.matchAll(/<path d="M([\d. ]+) L([\d. ]+)"/g)];
+    expect(lines.filter(([, from, to]) => from === to)).toHaveLength(4);
+  });
 
   it("says that the rate is unchanged in the overview", async () => {
     const page = mount(applyHubRelease(reader, unemploymentProjection({}, { rates: ending(5.3, 5.3) })));

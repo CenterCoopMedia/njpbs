@@ -1314,7 +1314,11 @@
     if(m.id==='unemployment'){
       const high=Math.max(...rows.map(r=>r.value??0)),step=high>12?4:2,max=Math.max(8,Math.ceil(high/step)*step),y=v=>bottom-(v/max)*(bottom-top),x=i=>left+(right-left)*i/Math.max(1,rows.length-1);
       marks+=yGrid(Array.from({length:max/step+1},(_,i)=>i*step),y,n=>n+'%');
-      let path=[];for(const [i,r] of rows.entries()){if(r.value===null){if(path.length){marks+=`<path d="${path.join(' ')}" fill="none" stroke="${C.data}" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>`;path=[];}continue;}path.push(`${path.length?'L':'M'}${v7F(x(i))} ${v7F(y(r.value))}`);}if(path.length)marks+=`<path d="${path.join(' ')}" fill="none" stroke="${C.data}" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+      let path=[];
+      // A month between two gaps has no line. Its round caps draw a dot.
+      const drawPath=()=>{if(path.length===1)path.push(path[0].replace('M','L'));if(path.length)marks+=`<path d="${path.join(' ')}" fill="none" stroke="${C.data}" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>`;path=[];};
+      for(const [i,r] of rows.entries()){if(r.value===null)drawPath();else path.push(`${path.length?'L':'M'}${v7F(x(i))} ${v7F(y(r.value))}`);}
+      drawPath();
       const marksIdx=compact?[0,24,48,rows.length-1]:[0,12,24,36,48,rows.length-1];
       marks+=marksIdx.map(i=>tickLabel(x(i),bottom+35,rows[i].date.slice(0,4),i===0?'start':i===rows.length-1?'end':'middle')).join('');
       const last=rows.at(-1);

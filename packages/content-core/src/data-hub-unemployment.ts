@@ -330,6 +330,8 @@ function chart(metric: HubUnemploymentMetric, compact: boolean, color: Palette):
       text(left - 11, y(tick) + 5, `${tick}%`, 17, 400, "end", color.secondary);
   let line: string[] = [];
   const draw = () => {
+    // A month between two gaps has no line. Its round caps draw a dot.
+    if (line.length === 1) line.push(line[0].replace("M", "L"));
     if (line.length)
       marks += `<path d="${line.join(" ")}" fill="none" stroke="${color.data}" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>`;
     line = [];

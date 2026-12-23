@@ -1,0 +1,9 @@
+---
+import { getImage } from "astro:assets";
+import { newsletterSignupResolution } from "../../../../src/lib/newsletter-signup.ts";
+import { renderResolvedImage } from "../../../../../packages/content-core/src/content-render.ts";
+const post = {"title":"Offline Post","blocks":[{"type":"newsletter_signup","visible":true,"data":{"newsletterIds":["cms","brand"]}}]};
+const newsletters = await newsletterSignupResolution(post.blocks, getImage, [{"kind":"newsletter","id":"cms","newsletter":{"card":{"signupUrl":"https://example.test/join","imageAssetId":"cms"},"image":{"url":"https://media.njpbs.org/cms-media/fixture/original.jpg","mimeType":"image/jpeg","width":640,"height":360}}},{"kind":"newsletter","id":"brand","newsletter":{"card":{"signupUrl":"https://example.test/join","imageAssetId":"brand"},"image":{"url":"https://njpbs.org/brand/spotlight/watch.jpg","mimeType":"image/jpeg","width":640,"height":360}}}]);
+const images = [...newsletters.images.values()].map(image => renderResolvedImage("fixture", "Retained Post image", image));
+---
+<html lang="en"><body><article><h1>{post.title}</h1><div set:html={images.join("")} /></article></body></html>
