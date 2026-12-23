@@ -274,6 +274,45 @@ it("shows the opening photo once, without file labels or a repeated headline or 
   expect(lead({ html, width: 300 }).body).toContain("archive-photo");
 });
 
+it("shows no photo in an article before 2020, except a map that the newsroom made", () => {
+  const file = (name) => `https://example.org/wp-content/uploads/2019/12/${name}`;
+  const asset = (postId, name) => ({ assetId: archiveMediaAssetId("example-news", postId), kind: "image", altText: "",
+    description: "", credit: "", width: 1200, sourceUrl: file(name), publicUrl: `https://media.example.org/cms-media/${name}` });
+  const media = mediaIndex([asset("2", "photo.jpg"), asset("3", "map.png")]);
+  const story = { postId: "1", postType: "post", title: "Trains", permalink: "https://example.org/trains/", meta: {}, taxonomy: [],
+    featuredAttachmentId: "2", html: `<p>Text with <a href="${file("photo.jpg")}">a picture</a>, <a href="https://example.org/a.pdf">a report</a>, <a href="https://flyers.example/wp-content/uploads/flyer.jpg">a flyer</a>.</p>
+<figure><img src="${file("photo.jpg")}"><figcaption>Riders wait</figcaption></figure><figure><img src="${file("photo.jpg")}"><figcaption>Photo by <em>Ann Example</em></figcaption></figure><p>Between.</p><figure><img src="${file("map.png")}"></figure>` };
+  const convert = (changes, keptPhotos) => {
+    const { blocks, leadMedia } = convertStory({ ...story, ...changes }, { source: "example-news", media, keptPhotos,
+      lookup: { ...storyLookup([]), attachment: () => ({ attachmentUrl: file("photo.jpg"), title: "Photo" }) },
+      links: { get: (url) => media.find(url)?.publicUrl } });
+    expect(blocks.map(({ order }) => order)).toEqual(blocks.map((_, order) => order));
+    return { leadMedia, blocks: blocks.map(({ type }) => type).join(), body: JSON.stringify(blocks) };
+  };
+  const old = { postDate: "2019-12-31T23:59:59" };
+
+  const hidden = convert(old);
+  expect(hidden).toMatchObject({ leadMedia: null, blocks: "prose,prose" });
+  expect(hidden.body).not.toMatch(/Riders wait|Ann Example|photo\.jpg|map\.png/);
+  expect(hidden.body).toContain("a picture");
+  expect(hidden.body).toContain("a.pdf");
+  expect(hidden.body).toContain("flyer.jpg");
+  expect(convert(old, ["3"]).blocks).toBe("prose,prose,image");
+  expect(convert(old, ["2"]).leadMedia.data.assetId).toBe(asset("2", "").assetId);
+
+  const player = { meta: { _coveam_cove_player_id: "3000000001" } };
+  expect(convert({ ...old, ...player })).toMatchObject({ leadMedia: { kind: "embed", posterAssetId: asset("2", "").assetId },
+    blocks: "prose,prose" });
+  expect(convert({ ...old, ...player, postType: "njt_video" }).blocks).toContain("image");
+  const gallery = { html: `<figure class="wp-block-gallery"><img src="${file("photo.jpg")}"><img src="${file("map.png")}"><figcaption>Two pictures</figcaption></figure><p>Text.</p>` };
+  expect(convert({ postDate: "2020-01-01T00:00:00", ...gallery }).blocks).toBe("image_gallery,prose");
+  expect(convert({ ...old, ...gallery })).toMatchObject({ leadMedia: null, blocks: "prose" });
+  expect(convert({ ...old, ...gallery }).body).not.toContain("Two pictures");
+  const later = convert({ postDate: "2020-01-01T00:00:00" });
+  expect(later).toMatchObject({ leadMedia: { kind: "image" }, blocks: "prose,image,prose,image" });
+  expect(later.body).toContain("Ann Example");
+});
+
 it("wires active registered archive media into body image blocks, draft leadMedia, and working mediaUsage", async () => {
   const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);
   const assetId = archiveMediaAssetId("example-news", "63");
