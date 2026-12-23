@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "A record that is open elsewhere shows its version",
+  "body": "When you open an event, program, sponsor card or newsletter card that is being edited in another tab or by another person, the page now shows its working version and its public site status above the notice. The page no longer jumps when the notice appears.",
+  "prs": []
+}

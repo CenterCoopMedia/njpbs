@@ -55,6 +55,7 @@ import { RevisionHistory } from "./RevisionHistory";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { LivePostAction } from "./LivePostAction";
 import { LifecycleActionsPanel } from "./LifecycleActionsPanel";
+import { LockedVersionBand } from "./LifecycleVersionState";
 import { hasVisibleElectionResults } from "../lib/approval-scope";
 import {
   EditorWorkspacePagePanels,
@@ -3828,6 +3829,16 @@ function EditorWorkspaceContent({
                 !activeRecoveryOffer &&
                 !activeSurfaceDirty ? (
                 <>
+                  {surface.kind === "record" &&
+                  surface.id !== null &&
+                  holdsVersionBand(surface) &&
+                  recordLoad.status === "ready" ? (
+                    <LockedVersionBand
+                      documentId={surface.id}
+                      record={recordLoad.record}
+                      card={surface.record === "sponsor" || surface.record === "newsletter"}
+                    />
+                  ) : null}
                   {lockedSurfaceMessage(editorLock.blockingLock, editorLock, surface, editorLockActor)}
                   {lockedElectionSources()}
                 </>

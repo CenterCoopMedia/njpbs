@@ -28,6 +28,7 @@ import {
   useWorkspaceSecondaryActionsAvailable,
 } from "./WorkspaceActions";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
+import { LifecycleVersionState } from "./LifecycleVersionState";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { usePublicationMetadata } from "../context/PublicContentStatusContext";
 import { useShownAgainCount, useVideoRightsWarnings, type VideoRightsWarning } from "../lib/video-rights";
@@ -897,25 +898,9 @@ export function LifecycleActionsPanel({
           {liveSourceVersion !== undefined ? publicationDetails : null}
         </div>
       ) : liveSourceVersion !== undefined ? (
-        <dl className="lifecycle-version-state" aria-label="Publication status" aria-live="polite">
-          <div>
-            <dt>Working version</dt>
-            <dd>
-              {baseVersion ? (
-                <>
-                  <span className="lifecycle-version-label">Version {contentVersion}</span> ·{" "}
-                </>
-              ) : (
-                "Version not recorded · "
-              )}
-              {displayContentStatus(status)}
-            </dd>
-          </div>
-          <div>
-            <dt>Public site</dt>
-            <dd>{publicationDetails}</dd>
-          </div>
-        </dl>
+        <LifecycleVersionState version={baseVersion} contentVersion={contentVersion} status={status}>
+          {publicationDetails}
+        </LifecycleVersionState>
       ) : null}
     </div>
   );

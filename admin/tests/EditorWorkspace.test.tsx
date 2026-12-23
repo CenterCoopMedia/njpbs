@@ -5374,6 +5374,30 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     ).toBeTruthy();
   });
 
+  it("shows the version of a record that another tab is editing, with no action", async () => {
+    const locks = fakeEditorLockClient(courtesyLock("c", "Casey Contributor"));
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={contributor}
+          editorLockActor={{ id: "c", name: "Casey Contributor" }}
+          editorLockClient={locks.client}
+          loadRecord={async () => ({
+            status: "ready",
+            record: { version: 9, contentVersion: 4, status: "draft", title: "Budget town hall" },
+          })}
+          surface={{ kind: "record", record: "event", id: "event-1" }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("You are editing this in another tab or window")).toBeTruthy();
+    const band = await screen.findByLabelText("Publication status");
+    expect(band).toHaveTextContent("Version 4 · Draft");
+    expect(within(band).getByText("Public site")).toBeTruthy();
+    expect(within(band).queryByRole("button")).toBeNull();
+  });
+
   it("preserves a local draft when another editor takes over", async () => {
     const locks = fakeEditorLockClient();
     render(
