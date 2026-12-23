@@ -1,6 +1,10 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { NJ_PBS_LOGO, isHomepageBannerArtwork } from "../../packages/content-core/src/homepage-banner-artwork";
+import {
+  NJ_PBS_LOGO,
+  homepageBannerArtwork,
+  isHomepageBannerArtwork,
+} from "../../packages/content-core/src/homepage-banner-artwork";
 import { homepageBannerWindow } from "../../packages/content-core/src/homepage-banner-window";
 import { renderHomepageAnnouncement } from "../../packages/content-core/src/homepage-announcement-render";
 import {
@@ -219,6 +223,9 @@ describe("public homepage banner projection", () => {
         ...(backgroundColor ? { backgroundColor, textColor: "#000000", linkColor: "#000000" } : {}),
       });
     expect(logo().artwork).toEqual(NJ_PBS_LOGO.white);
+    expect(homepageBannerArtwork({ artworkNjPbsLogo: true, backgroundColor: null as never }, new Map())).toEqual(
+      NJ_PBS_LOGO.white,
+    );
     expect(logo("#ffffff").artwork).toEqual(NJ_PBS_LOGO.color);
     expect(publicHomepageBannerEntry.parse(logo())).toEqual(logo());
     expect(isHomepageBannerArtwork(logo("#ffffff").artwork)).toBe(true);

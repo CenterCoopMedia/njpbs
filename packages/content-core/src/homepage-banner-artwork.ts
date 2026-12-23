@@ -38,11 +38,13 @@ export function homepageBannerArtwork(
     artworkAlt,
     artworkAltDecorative,
     artworkNjPbsLogo,
-    backgroundColor = DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS.backgroundColor,
+    backgroundColor,
   }: StandardHomepageBannerArtwork & Partial<StandardHomepageBannerColors>,
   assets: ReadonlyMap<string, unknown>,
 ): HomepageBannerArtwork | undefined {
-  if (artworkNjPbsLogo) return { ...njPbsLogoFor(backgroundColor) };
+  if (artworkNjPbsLogo) {
+    return { ...njPbsLogoFor(backgroundColor || DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS.backgroundColor) };
+  }
   if (!artworkAssetId) return undefined;
   const asset = assets.get(artworkAssetId);
   const image = resolveNjDecidesImage(asset);
