@@ -118,7 +118,6 @@ export interface DatasetRecord {
   /** An approver can bring back an archived dataset that was never approved. */
   canRestore?: boolean;
   refreshJobId?: string;
-  refreshStatus?: "preparing" | "pending" | "partial" | "success";
 }
 export class DatasetError extends Error {
   readonly status: number;

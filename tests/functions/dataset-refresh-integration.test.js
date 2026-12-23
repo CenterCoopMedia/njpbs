@@ -1101,6 +1101,8 @@ describe("durable dataset correction refresh", () => {
     const approved = await transition(record, "approve", { expectedUseCount: 1 });
     expect(approved.status, approved.body.error).toBe(200);
     await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: approved.body.dataset.refreshJobId });
+    // The job holds the refresh status. A copy on the dataset would stay at "preparing".
+    expect(approved.body.dataset).not.toHaveProperty("refreshStatus");
     const [task] = [...(await ownerTasks(approved.body.dataset.refreshJobId)).values()];
     expect(task, task.error ?? "").toMatchObject({ status: "pending", error: null });
     expect(await shown()).toBe(25.1);

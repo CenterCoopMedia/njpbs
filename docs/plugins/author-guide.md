@@ -257,7 +257,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - `breakdowns` is optional: the value split into categories, such as jobs by industry. It is a list, because a measure can be split in more than one way. See the example below.
 - `marginOfError` is optional: the published margin of error of an estimate. It can stand beside `value` in the release, in a comparator, in a point that has a number, and in a row of `breakdowns`. See the rules below.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
-- `reuse.display` is `allowed` or `unknown`. A release with `denied` is refused. `evidence` is optional. Boardwalk shows staff a reminder while either one is open.
+- `reuse.display` is `allowed` or `unknown`. A release with `denied` is refused. `evidence` must be present and may be an empty string. Boardwalk shows staff a reminder while either one is open.
 - `reuse.license` is optional, up to 300 characters: the terms on which the public may reuse the data. The Data Hub electricity CSV and JSON downloads state it.
 - `changeKind` must be `new_release`. A `correction` does not publish by itself; Boardwalk holds it for staff.
 - No extra fields at any level.

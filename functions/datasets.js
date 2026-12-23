@@ -328,7 +328,6 @@ async function mutateDataset(firestore, actor, request) {
         after.archived = true;
       }
       after.refreshJobId = refresh.ref.id;
-      after.refreshStatus = refresh.job.status;
       refresh.write();
     }
     // These steps have written nothing yet, so the transaction can still read.
