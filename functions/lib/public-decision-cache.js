@@ -1,5 +1,6 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
 const { gzipSync, gunzipSync } = require("node:zlib");
 const { PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
 const { ADMISSION_PATH } = require("./no-build-post-admission");
@@ -50,6 +51,10 @@ async function readPublicDecisionValidator(firestore) {
   return { key, cacheable: false, switchKey: `${key}|${documentVersion(candidate)}` };
 }
 
+/** The identity of every control document a stable decision was built under. */
+const publicDecisionDigest = (validator) =>
+  validator?.cacheable ? createHash("sha256").update(validator.key).digest("hex") : null;
+
 /** In-instance reply cache. An entry serves only while every validator
  * document is unchanged and its age is under the TTL. Stores gzip bytes. */
 function createPublicDecisionCache({
@@ -79,10 +84,11 @@ function createPublicDecisionCache({
       entries.set(requestKey, entry);
       return entry;
     },
-    set(requestKey, validatorKey, body, gzip = gzipSync(body), postCatalog = false) {
+    set(requestKey, validatorKey, body, gzip = gzipSync(body), postCatalog = false, reuseUntil = undefined) {
       remove(requestKey);
       if (gzip.length > maxBytes) return;
-      const entry = { validatorKey, gzip, expiresAt: clock() + (postCatalog ? POST_CATALOG_TTL_MS : ttlMs) };
+      const expiresAt = clock() + (postCatalog ? POST_CATALOG_TTL_MS : ttlMs);
+      const entry = { validatorKey, gzip, expiresAt, reuseUntil };
       entries.set(requestKey, entry);
       bytes += gzip.length;
       while (entries.size > maxEntries || bytes > maxBytes) remove(entries.keys().next().value);
@@ -124,6 +130,7 @@ module.exports = {
   VALIDATOR_PATHS,
   DEFAULT_TTL_MS,
   readPublicDecisionValidator,
+  publicDecisionDigest,
   createPublicDecisionCache,
   acceptsGzip,
   sendJson,

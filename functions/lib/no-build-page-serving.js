@@ -18,6 +18,7 @@ const { ADMISSION_PATH } = require("./no-build-post-admission");
 const { readPublicContextInTransaction, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
 const { oncePerDocument, readTogether } = require("./transaction-documents");
 const { pagePublicationTarget } = require("./no-build-page-target");
+const { startPageReuse, finishPageReuse } = require("./public-page-reuse");
 
 async function readPageAuthorityInTransaction({ firestore, transaction, state, rendererSha, target, release = null }) {
   pagePublicationTarget({ firestore, target });
@@ -86,18 +87,21 @@ async function readNoBuildPageDecision({
   )
     refuse();
   const read = () =>
-    runReadOnlyTransaction(firestore, (transaction) =>
-      readNoBuildPageDecisionInTransaction({
+    runReadOnlyTransaction(firestore, async (direct) => {
+      const transaction = oncePerDocument(direct);
+      startPageReuse(transaction);
+      const result = await readNoBuildPageDecisionInTransaction({
         firestore,
-        transaction: oncePerDocument(transaction),
+        transaction,
         path,
         rendererSha,
         target,
         scheduleCapture,
         legacyStaffServing,
         pageStatus,
-      }),
-    );
+      });
+      return finishPageReuse(transaction, result);
+    });
   try {
     return await read();
   } catch (error) {

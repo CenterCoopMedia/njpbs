@@ -13,6 +13,7 @@ const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { assertMediaPublicationReady } = require("./public-deployment-pointer");
 const { mediaReplacementRef } = require("./media-replacement");
 const { pagePublicationTarget } = require("./no-build-page-target");
+const { noteRecordClock } = require("./public-page-reuse");
 
 /** Selected snapshots in each exact environment use the same strict reader.
  * A malformed selected snapshot cannot escape through an older read. */
@@ -31,6 +32,7 @@ async function readSelectedNoBuildPageProjection({ firestore, pageId, now = new 
 async function readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now = new Date(), document }) {
   const snapshot = document === undefined ? await transaction.get(firestore.doc(`cmsPages/${pageId}`)) : null;
   document = document === undefined ? (snapshot.exists ? snapshot.data() : null) : document;
+  noteRecordClock(transaction, document);
   // A legacy block-only snapshot has never owned this reader's Page body.
   // Preserve the shared projector's unmanaged result until canonical republish.
   if (document?.published && !legacyBlockOnlySnapshot(document.published)) {

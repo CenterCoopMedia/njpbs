@@ -65,7 +65,7 @@ describe("public Page decisions", () => {
   let firestore;
   let packetFixture;
   let packetBoundary;
-  afterEach(async () => { await packetFixture?.close(); packetFixture = undefined; });
+  afterEach(async () => { vi.useRealTimers(); await packetFixture?.close(); packetFixture = undefined; });
   const page = (path = "/") => ({ mode: "no-build-page-v1", path, rendererSha, method: "GET" });
   beforeAll(async () => {
     if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) throw new Error("Use the local Firestore emulator");
@@ -246,6 +246,131 @@ describe("public Page decisions", () => {
     await firestore.doc("system/publicDeployment").update({ state: "candidate" });
     await measured(cached, page("/contact/"));
     expect((await measured(cached, page("/contact/"))).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
+  });
+
+  const TEN_MINUTES = 10 * 60_000;
+  // A fixed noon keeps these tests away from midnight in New York, which ends every reuse time.
+  const noon = Date.parse("2026-12-23T17:00:00.000Z");
+  const stopClock = () => vi.useFakeTimers({ toFake: ["Date"], now: noon });
+  const digestOf = reply => reply.headers["x-njpbs-public-decision-digest"];
+  const reuseUntil = reply => Number(reply.headers["x-njpbs-public-decision-reuse-until"]);
+  const isCurrent = async (handler, digest) => {
+    const { body, reads: used } = await measured(handler, { mode: "public-decision-current-v1", digest });
+    return [body.current, used];
+  };
+  const checks = cache.VALIDATOR_PATHS.length;
+
+  it.each([["context Home", "/", false], ["context Page", "/contact/", false], ["owned Home", "/", true]])(
+    "names the digest and the reuse time of a %s", async (_name, path, owned) => {
+      if (owned) await seedOwnedHomeDecisionFixture(firestore);
+      stopClock();
+      const { fresh, cached } = handlers();
+      const miss = await measured(cached, page(path));
+      const hit = await measured(cached, page(path));
+      expect(digestOf(miss)).toMatch(/^[a-f0-9]{64}$/);
+      expect(reuseUntil(miss)).toBe(noon + TEN_MINUTES);
+      expect([digestOf(hit), reuseUntil(hit)]).toEqual([digestOf(miss), reuseUntil(miss)]);
+      expect(digestOf(await measured(fresh, page(path)))).toBeUndefined();
+      expect(await isCurrent(cached, digestOf(miss))).toEqual([true, checks]);
+    });
+
+  it("ends the digest at an edit, a withdrawal, a pause and a release, and refuses an unknown request", async () => {
+    const { cached } = handlers();
+    const digest = async () => digestOf(await measured(cached, page("/contact/")));
+    let known = await digest();
+    for (const change of [
+      () => bump(transaction => transaction.update(firestore.doc("cmsPages/contact"), { version: 9 })),
+      () => bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-00"), { publiclyVisible: false }), { withdrawal: true }),
+      () => firestore.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 8, enabled: false }),
+    ]) {
+      expect((await isCurrent(cached, known))[0]).toBe(true);
+      await change();
+      expect((await isCurrent(cached, known))[0]).toBe(false);
+      known = await digest();
+    }
+    // A draft save changes no public document.
+    await firestore.doc("cmsPages/contact").update({ title: "Another working title" });
+    expect((await isCurrent(cached, known))[0]).toBe(true);
+    await firestore.doc("system/publicDeployment").update({ state: "candidate" });
+    expect((await isCurrent(cached, known))[0]).toBe(false);
+    expect(await digest()).toBeUndefined();
+    for (const body of [{ digest: "x" }, { digest: known, path: "/" }, {}]) {
+      expect((await measured(cached, { mode: "public-decision-current-v1", ...body })).statusCode).toBe(400);
+    }
+  });
+
+  it("ends the reuse time of Home at a scheduled Post, a pin end and a banner start", async () => {
+    stopClock();
+    const { cached } = handlers();
+    const soon = minutes => new Date(noon + minutes * 60_000).toISOString();
+    const scheduled = soon(6);
+    await bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-01"), { publishAt: scheduled }));
+    const waiting = await measured(cached, page("/"));
+    expect(waiting.text).not.toContain("fixture-post-01");
+    expect(reuseUntil(waiting)).toBe(Date.parse(scheduled));
+    // Another Page does not show Home's Posts, so their times do not limit it.
+    expect(reuseUntil(await measured(cached, page("/contact/")))).toBe(noon + TEN_MINUTES);
+    const pinned = soon(4);
+    await bump(transaction => transaction.update(firestore.doc("cmsPages/home"), {
+      "published.metadata.homeHero": { mode: "tag", source: "cms_posts", value: "home",
+        pins: [{ source: "cms_posts", sourceId: "fixture-post-02", endsAt: pinned }] } }));
+    const pins = await measured(cached, page("/"));
+    expect(pins.statusCode, JSON.stringify(pins.body).slice(0, 300)).toBe(200);
+    expect(reuseUntil(pins)).toBe(Date.parse(pinned));
+    const banner = soon(2);
+    await bump(transaction => transaction.set(firestore.doc("cmsSettings/public-homepage-banner"), { version: 3,
+      published: { schemaVersion: 2, sourceVersion: 2, publishedAt: "2026-10-26T17:00:00.000Z",
+        values: { enabled: true, njDecides: true, message: "", liveLabel: "Live", startsAt: banner } } }));
+    for (const path of ["/", "/contact/"])
+      expect(reuseUntil(await measured(cached, page(path)))).toBe(Date.parse(banner));
+  });
+
+  it("shows a Post on time when it is scheduled for 90 seconds later", async () => {
+    stopClock();
+    const { cached } = handlers();
+    const scheduled = noon + 90_000;
+    await bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-01"), { publishAt: new Date(scheduled).toISOString() }));
+    const before = await measured(cached, page("/"));
+    expect([before.text.includes("fixture-post-01"), reuseUntil(before)]).toEqual([false, scheduled]);
+    vi.setSystemTime(scheduled);
+    const after = await measured(cached, page("/"));
+    expect([after.text.includes("fixture-post-01"), reuseUntil(after)]).toEqual([true, scheduled + TEN_MINUTES]);
+    // No write happened, so only the reuse time separates the two pages.
+    expect(digestOf(after)).toBe(digestOf(before));
+  });
+
+  it("gives no reuse time to Home when the newsletters cannot be read", async () => {
+    const batch = firestore.batch();
+    for (let index = 0; index <= 1000; index++) {
+      batch.set(firestore.doc(`cmsPosts/newsletter-${index}`), { type: "newsletter", status: "archived", version: 1 });
+    }
+    await batch.commit();
+    await bump();
+    const { cached } = handlers();
+    const home = await measured(cached, page("/"));
+    expect(home.body.renderContext.homeNewsletters).toEqual({ status: "error" });
+    expect([digestOf(home), home.headers["x-njpbs-public-decision-reuse-until"]]).toEqual([undefined, undefined]);
+  });
+
+  it("gives no reuse time to Staff", async () => {
+    const { cached } = handlers();
+    const staff = await measured(cached, page("/staff/"));
+    expect(staff.body.kind).toBe("context-page");
+    expect(digestOf(staff)).toBeUndefined();
+  });
+
+  it.each(["/live/", "/schedule/"])("names the digest and the reuse time of %s until the lineup changes", async path => {
+    packetFixture = await schedulePacketFixture({ firestore, rendererSha, generation: 5, boundary: packetBoundary });
+    const cached = content.createCmsGetPublicPageHandler({ firestore, log: { error() {} },
+      currentCodeRequest: packetFixture.request, decisionCache: cache.createPublicDecisionCache() });
+    const first = await measured(cached, page(path));
+    expect(reuseUntil(first)).toBeLessThanOrEqual(Date.now() + TEN_MINUTES);
+    expect(reuseUntil(first)).toBeGreaterThan(Date.now());
+    expect(await isCurrent(cached, digestOf(first))).toEqual([true, checks]);
+    expect(reuseUntil(await measured(cached, page(path)))).toBe(reuseUntil(first));
+    // The 7 AM and 7 PM lineup refresh writes the public context.
+    await bump();
+    expect((await isCurrent(cached, digestOf(first)))[0]).toBe(false);
   });
 
   it("sends gzip only when the caller accepts it", async () => {
