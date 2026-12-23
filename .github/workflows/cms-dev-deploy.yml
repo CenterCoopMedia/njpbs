@@ -106,13 +106,6 @@ jobs:
           ref: ${{ github.sha }}
           path: .configuration-render-gate
           persist-credentials: false
-          sparse-checkout: |
-            scripts/render-development-config.mjs
-            scripts/cms-debug-browser.mjs
-            scripts/lib/development-install-credentials.mjs
-            scripts/smoke-signed-in-preview.mjs
-            config/development-inputs.json
-          sparse-checkout-cone-mode: false
       - name: Render deployment resource configuration
         working-directory: ${{ github.workspace }}
         run: |
