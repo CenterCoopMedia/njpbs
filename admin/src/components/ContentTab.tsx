@@ -363,35 +363,43 @@ export function ContentTab({
       load: loadDirectoryPages,
       create: async ({ title, slug, section, idempotencyKey }) => {
         const idToken = await getIdToken();
-        const document = { title, template: "genericPage", blocks: [] };
-        let request: SaveContentRequest = {
+        const create: SaveContentRequest = {
           collection: "cmsPages",
           slug,
           section,
           idempotencyKey,
-          document,
+          document: { title, template: "genericPage", blocks: [] },
         };
+        let request = create;
         // As for records (#1921): find the page that the unanswered create made, then edit that page.
         const unanswered = unansweredPage.current;
-        if (
-          unanswered?.idempotencyKey === idempotencyKey &&
-          unanswered.section === section &&
-          !recordsEqual({ ...unanswered }, { ...request })
-        ) {
-          const first = await cmsSaveContent(idToken, unanswered).catch((error: unknown) => {
-            // Refused as invalid, so the earlier create made nothing.
-            if (error instanceof HttpError && error.status === 400) return null;
-            throw error;
-          });
-          if (first) {
-            const { id, version } = first.document as { id: string; version: number };
-            request = { collection: "cmsPages", id, slug, document: { title }, baseVersion: version };
-          }
-        }
         let response;
         try {
+          if (
+            unanswered?.idempotencyKey === idempotencyKey &&
+            unanswered.section === section &&
+            !recordsEqual({ ...unanswered }, { ...create })
+          ) {
+            request = unanswered;
+            const first = await cmsSaveContent(idToken, request).catch((error: unknown) => {
+              // Refused as invalid, so the earlier create made nothing.
+              if (error instanceof HttpError && error.status === 400) return null;
+              throw error;
+            });
+            request = create;
+            if (first) {
+              const { id, version } = first.document as { id: string; version: number };
+              request = { collection: "cmsPages", id, slug, document: { title }, baseVersion: version };
+            }
+          }
           response = await cmsSaveContent(idToken, request);
         } catch (error) {
+          const conflict = error instanceof HttpError ? error.data : {};
+          // The page was made and then changed, and an answer was lost. Open the page as it is now.
+          if (conflict.conflict === "create-replay-advanced" && typeof conflict.recordId === "string") {
+            unansweredPage.current = null;
+            return { id: conflict.recordId };
+          }
           if (request.id === undefined && !(error instanceof HttpError && error.status < 500)) {
             unansweredPage.current = request;
           }

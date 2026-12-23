@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import type { ComponentProps } from "react";
 import { ContentTab as ProductionContentTab } from "../src/components/ContentTab";
 import { HttpError } from "../src/lib/functions";
@@ -3152,6 +3152,30 @@ describe("ContentTab records (cmsPosts)", () => {
     const bodies = functionsMocks.cmsSaveContent.mock.calls.map((call) => call[1]);
     expect(bodies[1]).toEqual(bodies[0]);
     expect(bodies[2]).toEqual({ collection: "cmsPages", id, slug: "budget-vote", document: { title: "Budget vote" }, baseVersion: 1 });
+  });
+
+  it("opens the page when the edit after a repeated create was stored but not answered (#1921)", async () => {
+    const id = "page-44444444444444444444444444444444";
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce({ success: true, collection: "cmsPages", id, created: true, document: { id, version: 1 } })
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new HttpError(409, "This record changed after it was created.", { conflict: "create-replay-advanced", recordId: id }));
+    function Path() { return <output data-testid="path">{useLocation().pathname}</output>; }
+    render(<MemoryRouter><ContentTab principal={siteWideEditor} surface={{ kind: "page-list" }} /><Path /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Add page" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Area" }), { target: { value: "watch" } });
+    // Each press loses an answer: the create, its repeat, and the edit of the page it made.
+    for (const [title, calls] of [["Budget", 1], ["Budget vote", 2], ["Budget vote 2", 4], ["Budget vote 3", 5]] as const) {
+      fireEvent.change(screen.getByRole("textbox", { name: "Page title" }), { target: { value: title } });
+      fireEvent.click(screen.getByRole("button", { name: "Create page" }));
+      await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(calls));
+      if (calls < 5) await waitFor(() => expect(screen.getByRole("button", { name: "Create page" })).toBeEnabled());
+    }
+    await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent(`/content/pages/${id}/edit`));
+    const bodies = functionsMocks.cmsSaveContent.mock.calls.map((call) => call[1]);
+    for (const repeat of [bodies[1], bodies[2], bodies[4]]) expect(repeat).toEqual(bodies[0]);
   });
 
   it("reviews and saves newer text when the edit after a repeated create was stored but not answered (#1921)", async () => {
