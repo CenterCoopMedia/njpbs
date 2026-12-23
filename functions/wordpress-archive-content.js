@@ -733,7 +733,9 @@ function convertWordPressStory({
   function titleTable(data) {
     const above = prose.at(-1);
     const title = ["heading", "paragraph"].includes(above?.type) ? plainText([above]).trim() : "";
-    if (!title || tableRows.has(above) || title.length > 100 || /[.:;,!?…]["”’)]*$|\n/.test(title)) return;
+    // A title cannot hold a link.
+    const linked = above?.content?.some(({ marks }) => marks?.some(({ type }) => type === "link"));
+    if (!title || linked || tableRows.has(above) || title.length > 100 || /[.:;,!?…]["”’)]*$|\n/.test(title)) return;
     data.title = title.replace(/\s+/g, " ");
     prose.pop();
   }
