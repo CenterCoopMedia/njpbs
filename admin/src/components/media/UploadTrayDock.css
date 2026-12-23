@@ -13,7 +13,7 @@
   gap: var(--cms-space-2);
   min-width: 0;
   /* At the top of a page the dock cannot rise above the workspace, which starts below the header. */
-  max-height: calc(100dvh - var(--cms-header-height) - var(--cms-space-8));
+  max-height: calc(100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--publishing-line-height, 0px));
   pointer-events: none;
 }
 
@@ -35,7 +35,10 @@
 }
 
 .shell-upload-dock > .media-upload-tray-dock + .media-upload-tray-dock > .inline-message {
-  max-height: calc((100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--cms-space-2)) / 2);
+  max-height: calc(
+    (100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--cms-space-2) - var(--publishing-line-height, 0px)) /
+      2
+  );
 }
 
 .shell-upload-dock > .media-upload-tray-dock + .media-upload-tray-dock > .media-upload-tray {
@@ -67,7 +70,7 @@
 
 .media-upload-tray-dock > .inline-message {
   max-width: min(28rem, 100%);
-  max-height: calc(100dvh - var(--cms-space-8));
+  max-height: calc(100dvh - var(--cms-space-8) - var(--publishing-line-height, 0px));
   margin: 0;
   overflow: auto;
   box-shadow: var(--cms-shadow-menu);

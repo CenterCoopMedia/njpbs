@@ -4,13 +4,20 @@ import { PUBLICATION_TIME_ZONE } from "../../../packages/content-core/src/public
 import { db } from "./firebase";
 
 // The publishing alarm writes system/publishingStatus (functions/lib/publishing-status.js). The shell
-// shows a line only while that record proves that publishing is down. No record, an unreadable or
+// shows a line only while that record proves that new stories do not reach the homepage or the lists. No record, an unreadable or
 // malformed one, and one that the alarm stopped refreshing all show nothing.
 
 export interface PublishingDown {
   /** When the first change that did not reach the site was made, in milliseconds. */
   since: number;
+  /** What new stories have not reached, in the words staff use. */
+  behind: string;
 }
+
+const PLACES = [
+  ["home", "the homepage"],
+  ["listings", "the story lists"],
+] as const;
 
 // The alarm refreshes the record every five minutes while publishing is down.
 export const STATUS_MAX_AGE_MS = 12 * 60_000;
@@ -19,10 +26,13 @@ const RETRY_MS = 5 * 60_000;
 
 export function readPublishingDown(value: unknown, now: number): PublishingDown | null {
   if (value === null || typeof value !== "object") return null;
-  const { down, since, checkedAt } = value as Record<string, unknown>;
+  const { down, since, checkedAt, failedAt } = value as Record<string, unknown>;
   if (down !== true || typeof since !== "number" || typeof checkedAt !== "number") return null;
   if (!Number.isFinite(since) || !(Math.abs(now - checkedAt) <= STATUS_MAX_AGE_MS)) return null;
-  return { since };
+  if (failedAt === null || typeof failedAt !== "object") return null;
+  const places = PLACES.flatMap(([output, name]) => (Object.hasOwn(failedAt, output) ? [name] : []));
+  // The line names what is behind, so a record that does not say so shows nothing.
+  return places.length ? { since, behind: places.join(" and ") } : null;
 }
 
 /** "1:40 PM" today, and with the date on any other day. New Jersey time, as on every story. */

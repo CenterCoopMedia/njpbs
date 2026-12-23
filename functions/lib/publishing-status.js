@@ -1,6 +1,6 @@
 "use strict";
 
-// The one line that tells all staff that publishing is down (#2011). The minute alarm in
+// The one line that tells all staff that new stories do not reach the homepage or the lists (#2011). The minute alarm in
 // post-background-alerts.js computes the health of the public site. This module turns that health
 // into a small record that every admitted staff account can read.
 //

@@ -9,7 +9,7 @@ for (const width of [1440, 390]) {
       await openSpecimen(page, { id, title: "Home", width, presentation: "icons" }, { normalizeGeneratedIds: false });
       const send = (down: boolean) =>
         page.evaluate((value) => {
-          const status = value ? { down: true, since: Date.now() - 60_000, checkedAt: Date.now() } : null;
+          const status = value ? { down: true, since: Date.now() - 60_000, checkedAt: Date.now(), failedAt: { home: 1, listings: 1 } } : null;
           window.dispatchEvent(new CustomEvent("gallery-publishing-status", { detail: status }));
         }, down);
       const places = () =>
@@ -48,3 +48,24 @@ for (const width of [1440, 390]) {
     });
   }
 }
+
+test("a tall upload dock stays between the header and the publishing line", async ({ page }) => {
+  await openSpecimen(page, { id: "shell-home", title: "Home", width: 390, presentation: "icons" }, { normalizeGeneratedIds: false });
+  await page.evaluate(() => {
+    const status = { down: true, since: Date.now(), checkedAt: Date.now(), failedAt: { home: 1 } };
+    window.dispatchEvent(new CustomEvent("gallery-publishing-status", { detail: status }));
+  });
+  const line = page.locator(".publishing-down-line");
+  await expect(line).toBeVisible();
+  const dock = await page.evaluate(() => {
+    const element = document.createElement("div");
+    element.className = "shell-upload-dock";
+    element.innerHTML = '<div style="flex: none; height: 3000px"></div>';
+    document.body.append(element);
+    const { top, bottom } = element.getBoundingClientRect();
+    return { top, bottom };
+  });
+  const header = (await page.locator(".workspace-header").boundingBox())!;
+  expect(dock.top).toBeGreaterThanOrEqual(header.y + header.height);
+  expect(dock.bottom).toBeLessThanOrEqual((await line.boundingBox())!.y);
+});

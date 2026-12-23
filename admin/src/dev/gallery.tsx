@@ -2536,7 +2536,7 @@ function bannerDocument(heading: string, version: number): MutateSettingsRespons
 function useGalleryPublishingStatus(): unknown {
   const [status, setStatus] = useState<unknown>(() =>
     new URLSearchParams(window.location.search).has("publishingDown")
-      ? { down: true, since: Date.now() - 20 * 60_000, checkedAt: Date.now() }
+      ? { down: true, since: Date.now() - 20 * 60_000, checkedAt: Date.now(), failedAt: { home: Date.now() } }
       : null,
   );
   useEffect(() => {
