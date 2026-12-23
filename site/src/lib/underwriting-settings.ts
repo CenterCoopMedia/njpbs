@@ -1,7 +1,7 @@
 import {
   PUBLIC_UNDERWRITING_SETTINGS_ID,
   currentCmsSettingsSchemaFor,
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   validateCmsSettingsValues,
   type CmsSettingsPublishedSnapshot,
 } from "../../../packages/content-core/src/cms-settings.ts";
@@ -28,7 +28,7 @@ export function projectUnderwritingSettings(
   | { status: "invalid"; sourceVersion: number | null } {
   if (!document) return { status: "missing" };
   try {
-    const snapshot = projectPublishedCmsSettings({ documentId: PUBLIC_UNDERWRITING_SETTINGS_ID, document });
+    const snapshot = readPublishedCmsSettings({ documentId: PUBLIC_UNDERWRITING_SETTINGS_ID, document });
     if (!snapshot) return { status: "unpublished" };
     const values = snapshot.values as unknown as PublicUnderwritingSettingsValues;
     const selected: Record<string, NonNullable<ReturnType<typeof resolveNjDecidesImage>>> = {};

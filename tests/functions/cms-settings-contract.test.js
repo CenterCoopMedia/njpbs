@@ -1029,3 +1029,70 @@ describe("CMS settings contract", () => {
     }
   });
 });
+
+describe("the reader of published settings for public pages", () => {
+  const { readPublishedCmsSettings, DEFAULT_SITE_NAVIGATION, DEFAULT_PUBLIC_SITE_CHROME_SETTINGS } = settingsContract;
+  const document = (values, schemaVersion, extra = {}) => ({
+    version: 9,
+    published: { schemaVersion, values, sourceVersion: 8, publishedAt: "2026-12-23T17:00:00.000Z", ...extra },
+  });
+  const settings = [
+    ["site-navigation", 2, structuredClone(DEFAULT_SITE_NAVIGATION)],
+    ["public-site-chrome", 1, { ...DEFAULT_PUBLIC_SITE_CHROME_SETTINGS }],
+    [NJ_DECIDES_SETTINGS_ID, 1, { ...DEFAULT_NJ_DECIDES_SETTINGS }],
+    ["public-underwriting", 1, { label: "Support provided by", items: [] }],
+    ["story-ctas", 2, { rules: [] }],
+    ["coverage-labels", 1, { labels: [] }],
+    [PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, 6, {
+      njDecides: false, standard: { enabled: true, message: "Join us" }, election: { enabled: false, message: "" },
+    }],
+  ];
+
+  it.each(settings)("reads %s from a newer release and keeps the strict check for publishing", (documentId, version, values) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const expected = projectPublishedCmsSettings({ documentId, document: document(values, version) });
+    expect(readPublishedCmsSettings({ documentId, document: document(values, version) })).toEqual(expected);
+    expect(warn).not.toHaveBeenCalled();
+
+    const newer = document({ ...values, newField: "PRIVATE-VALUE" }, version + 1, { newReceipt: true });
+    expect(() => projectPublishedCmsSettings({ documentId, document: newer })).toThrow(CmsSettingsContractError);
+    expect(readPublishedCmsSettings({ documentId, document: newer })).toEqual(expected);
+    readPublishedCmsSettings({ documentId, document: newer });
+    expect(warn.mock.calls).toEqual([[
+      `Published setting ${documentId} (schema ${version + 1}, version 8): read as schema ${version} without newField, newReceipt`,
+    ]]);
+    warn.mockRestore();
+  });
+
+  it("drops unknown fields inside banner content and menu links", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const banner = settings.at(-1)[2];
+    expect(readPublishedCmsSettings({
+      documentId: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+      document: document({ ...banner, standard: { ...banner.standard, ribbon: "gold" } }, 6),
+    }).values).toEqual(banner);
+    const navigation = structuredClone(DEFAULT_SITE_NAVIGATION);
+    navigation.header[0].badge = "New";
+    navigation.footer[0].links[0].target.newKey = true;
+    expect(readPublishedCmsSettings({ documentId: "site-navigation", document: document(navigation, 2) }).values)
+      .toEqual(DEFAULT_SITE_NAVIGATION);
+    expect(warn.mock.calls.map(([line]) => line.split(" without ")[1])).toEqual([
+      "standard.ribbon", "header[0].badge, footer[0].links[0].target.newKey",
+    ]);
+    warn.mockRestore();
+  });
+
+  it("still refuses known fields that are not valid, and an unknown field on one booking", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const banner = settings.at(-1)[2];
+    for (const [documentId, values, version] of [
+      [PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, { ...banner, standard: { enabled: "yes", message: "Join us" } }, 6],
+      ["site-navigation", { ...DEFAULT_SITE_NAVIGATION, header: [{ id: "a", label: "A" }] }, 2],
+      ["public-underwriting", { label: "Support provided by", items: [{ onlyForAges: "18+" }] }, 1],
+    ]) {
+      expect(() => readPublishedCmsSettings({ documentId, document: document(values, version) })).toThrow();
+    }
+    expect(warn.mock.calls.every(([line]) => line.includes("left out: "))).toBe(true);
+    warn.mockRestore();
+  });
+});

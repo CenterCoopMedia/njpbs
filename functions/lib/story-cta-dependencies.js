@@ -1,11 +1,11 @@
 "use strict";
-const { STORY_CTAS_SETTINGS_ID, projectPublishedCmsSettings } = require("./cms-settings-contract");
+const { STORY_CTAS_SETTINGS_ID, readPublishedCmsSettings } = require("./cms-settings-contract");
 const { shapeJoinedRecord, readLibraryHistory, joinedRecordIds } = require("./joined-records");
 
 function storyCtaNewsletterIds(document) {
   let snapshot;
   try {
-    snapshot = projectPublishedCmsSettings({ documentId: STORY_CTAS_SETTINGS_ID, document });
+    snapshot = readPublishedCmsSettings({ documentId: STORY_CTAS_SETTINGS_ID, document });
   } catch {
     return [];
   }

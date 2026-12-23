@@ -72,14 +72,6 @@ it.each(modes)("keeps legacy live-reader JSON byte-identical and frozen projecti
   expect(JSON.stringify(current)).toBe(JSON.stringify(original));
   expect(JSON.stringify(core.projectPublishedChromeRecords(input, now))).toBe(JSON.stringify(original));
 });
-it("keeps the strict banner refusal unchanged", async () => {
-  const input = records(); input.set("cmsSettings/public-homepage-banner", { version: 1, published: { invalid: true } });
-  const read = store(input);
-  await expect(legacy.readPublishedChrome(read.firestore, read.transaction, now, { strictBanner: true })).rejects.toThrow();
-  await expect(live.readPublishedChrome(read.firestore, read.transaction, now, { strictBanner: true })).rejects.toThrow();
-  expect(() => core.projectPublishedChromeRecords(input, now, { strictBanner: true })).toThrow();
-});
-
 it("preserves the existing invalid home URL refusal", async () => {
   const input = records(); input.set("cmsPages/home", document("home", "incorrect-home-slug"));
   const read = store(input);

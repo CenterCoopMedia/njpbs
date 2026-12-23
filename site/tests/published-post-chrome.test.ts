@@ -64,21 +64,25 @@ describe("published Post chrome release compatibility", () => {
     expect(JSON.stringify(content)).not.toContain("future-chrome");
   });
 
-  it.each([0, 1, 2, 3])("still refuses an invalid published snapshot for known setting %i", (index) => {
+  it.each([0, 1, 2, 3])("leaves out only known setting %i when its published snapshot is not valid", (index) => {
     const settings = fourSettings();
+    const others = settings.filter((_, position) => position !== index).map((setting) => setting.id);
     settings[index].published.sourceVersion = 0;
-    expect(() => projectChrome({ settings: [...settings, { id: "future-chrome" }] })).toThrow();
+    expect(projectChrome({ settings }).settings.map((setting) => setting.settingId)).toEqual(others);
+    settings[index].published = { ...settings[index].published, sourceVersion: 3, values: { unrecognized: true } } as never;
+    expect(projectChrome({ settings }).settings.map((setting) => setting.settingId)).toEqual(others);
+  });
+
+  it.each([0, 1, 2, 3])("shows known setting %i from a newer release without the unknown field", (index) => {
+    const settings = fourSettings();
+    const expected = projectChrome({ settings }).settings;
+    Object.assign(settings[index].published.values, { fieldFromNewerRelease: "new" });
+    expect(projectChrome({ settings }).settings).toEqual(expected);
   });
 
   it.each([0, 1, 2, 3])("still refuses duplicate known setting %i", (index) => {
     const settings = fourSettings();
     expect(() => projectChrome({ settings: [...settings, settings[index]] })).toThrow("Duplicate published chrome");
-  });
-
-  it.each([0, 1, 2, 3])("still validates the values of known setting %i", (index) => {
-    const settings = fourSettings();
-    Object.assign(settings[index].published, { values: { unrecognized: true } });
-    expect(() => projectChrome({ settings: [...settings, { id: "future-chrome" }] })).toThrow();
   });
 
   it.each([null, [], {}, { id: 1 }, { id: "" }])("refuses a malformed setting identity %j", (document) => {

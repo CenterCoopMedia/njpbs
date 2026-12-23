@@ -1,7 +1,7 @@
 import {
   NJ_DECIDES_SETTINGS_ID,
   currentCmsSettingsSchemaFor,
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   validateCmsSettingsValues,
   type CmsSettingsPublishedSnapshot,
   type NjDecidesSettingsValues,
@@ -24,7 +24,7 @@ export function projectNjDecidesSettings(
   | { status: "invalid"; sourceVersion: number | null } {
   if (!document) return { status: "missing" };
   try {
-    const snapshot = projectPublishedCmsSettings({ documentId: NJ_DECIDES_SETTINGS_ID, document });
+    const snapshot = readPublishedCmsSettings({ documentId: NJ_DECIDES_SETTINGS_ID, document });
     if (!snapshot) return { status: "unpublished" };
     const values = snapshot.values as unknown as NjDecidesSettingsValues;
     const selected: Record<string, NonNullable<ReturnType<typeof resolveNjDecidesImage>>> = {};

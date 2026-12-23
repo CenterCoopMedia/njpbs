@@ -3,7 +3,7 @@ import type { Loader } from "astro/loaders";
 import { createCmsPreviewContentSource, type CmsPreviewContentSource } from "./cms-preview-content.ts";
 import {
   SITE_NAVIGATION_SETTINGS_ID,
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   type CmsSettingsPublishedSnapshot,
   type SiteNavigationColumn,
   type SiteNavigationLink,
@@ -69,7 +69,7 @@ export function projectSiteNavigationArtifact(document: SiteNavigationDocument |
   }
   let snapshot: CmsSettingsPublishedSnapshot | null;
   try {
-    snapshot = projectPublishedCmsSettings({
+    snapshot = readPublishedCmsSettings({
       documentId: SITE_NAVIGATION_SETTINGS_ID,
       document,
     });
