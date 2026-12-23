@@ -79,11 +79,21 @@ export async function copySpotlightArchiveMedia({
   );
   const library = await firestore.collection("media_assets").where("archiveImport.source", "==", source).get();
   const inLibrary = new Set(library.docs.map((doc) => doc.id));
-  // WordPress shows the files of a published story, and files that were uploaded without a story.
+  // WordPress shows the files of a published story, the files that its text names, and files that
+  // were uploaded without a story.
+  const shown = new Set(
+    rows
+      .filter(({ kind, sourceStatus }) => kind === "story" && sourceStatus === "publish")
+      .flatMap(({ featuredAttachmentId, html }) => [
+        featuredAttachmentId,
+        ...[...html.matchAll(/\bwp-image-(\d+)|"image":(\d+)/g)].map(([, inText, inBlock]) => inText ?? inBlock),
+      ]),
+  );
   const statuses = new Map(rows.filter(({ kind }) => kind === "story").map((row) => [row.postId, row.sourceStatus]));
-  const isPublic = ({ sourceStatus, parentPostId }) =>
+  const isPublic = ({ postId, sourceStatus, parentPostId }) =>
     sourceStatus === "publish" ||
-    (sourceStatus === "inherit" && (parentPostId === null || statuses.get(parentPostId) === "publish"));
+    (sourceStatus === "inherit" &&
+      (parentPostId === null || statuses.get(parentPostId) === "publish" || shown.has(postId)));
   const counts = { copied: 0, alreadyStored: 0, bytes: 0, review: {} };
   for (const { sizeBytes } of stored.values()) counts.bytes += sizeBytes;
   const storage = apply ? await getStorage() : null;

@@ -137,10 +137,14 @@ it("sends a byline term with no name in the export to review", async () => {
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
 });
 
+it("sends a story over the converter's limits to review, not an empty Post", async () => {
+  const file = await changedFixture({ html: `${"<div>".repeat(501)}Deep${"</div>".repeat(501)}` });
+  await expect(importArchivePosts({ firestore, only, file, apply: true }))
+    .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "body-limit": 1 } });
+});
+
 it("sends a draft that Firestore would nest too deep to review", async () => {
-  // The history row holds the Post one level down, so a three-level list passes the
-  // Post's own depth check and still fails there.
-  const file = await changedFixture({ html: "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>" });
+  const file = await changedFixture({ html: `${"<blockquote>".repeat(8)}Deep${"</blockquote>".repeat(8)}` });
   await expect(importArchivePosts({ firestore, only, file, apply: true }))
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "draft-depth-limit": 1 } });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);

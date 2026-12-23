@@ -65,7 +65,7 @@ export async function importSpotlightArchive({
   const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
   for (const id of (await replacedStories(firestore)).keys()) posts.add(id);
   const context = await archiveContext({ firestore, file, extraBylines, only, archiveMedia: true });
-  const counts = { archived: 0, alreadyPosts: 0, review: {} };
+  const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };
   const writes = [];
   const loaded = [];
   const writer = apply ? firestore.bulkWriter() : null;
@@ -83,6 +83,9 @@ export async function importSpotlightArchive({
       continue;
     }
     counts.archived++;
+    // The number of stories with each kind of content that the converter could not keep as it was.
+    for (const code of Object.keys(built.story.record.conversion.issues))
+      counts.conversionIssues[code] = (counts.conversionIssues[code] ?? 0) + 1;
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
       loaded.push({ id, slug: built.story.slug, assetIds: built.usage.assetIds });

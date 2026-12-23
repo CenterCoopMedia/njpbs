@@ -202,7 +202,7 @@ it("records a durable review for a source record above the Firestore size budget
 
 it("keeps the source when only the derived blocks exceed the Firestore depth limit", async () => {
   const file = await tempFile();
-  const html = '<ul><li>First<ul><li>Second<ul><li><a href="https://example.org/news">Third</a></li></ul></li></ul></li></ul>';
+  const html = `${"<blockquote>".repeat(8)}Deep${"</blockquote>".repeat(8)}`;
   const original = sourceRevision(await loadStory(), { html });
   await writeArchive(file, original);
   await expect(stageWordPressArchive({ firestore, file, apply: true })).resolves.toEqual({ create: 1, skip: 0, review: 0 });

@@ -11,8 +11,8 @@ const { publishedBlockResourceError } = require("./lib/published-resource-check"
 const { escapeHtml, safeHref } = require("./lib/safe-href");
 const { wordpressTypography } = require("./wordpress-typography");
 
-const MAX_HTML = 512_000;
-const GROUPS = new Set(["article", "div", "section", "main", "aside", "header", "footer"]);
+const MAX_HTML = 1_000_000;
+const GROUPS = new Set(["article", "div", "form", "section", "main", "aside", "header", "footer"]);
 const CLASSIC_CONTAINERS = new Set(["p", "blockquote", "li"]);
 const INLINE = new Set(["a", "span", "cite", "strong", "b", "em", "i", "code"]);
 // Services that closed. Each address answered 404 or 410, or its host is gone (December 2026).
@@ -32,7 +32,6 @@ const INTERACTIVE = new Set([
   "svg",
   "math",
   "template",
-  "form",
   "input",
   "button",
   "select",
@@ -87,7 +86,19 @@ const attr = (node, name) => node.attrs?.find((item) => item.name === name)?.val
 const hasClass = (node, name) => attr(node, "class")?.split(/\s+/).includes(name);
 const textNode = (text, marks = []) => ({ type: "text", text, ...(marks.length ? { marks } : {}) });
 const isInline = (node) => ["text", "hardBreak", "classicBreak"].includes(node.type);
+const isList = (node) => node.type === "bulletList" || node.type === "orderedList";
 const visibleInline = (node) => node.type === "hardBreak" || (node.type === "text" && node.text.trim());
+
+/** Without text, media or a prepared block. */
+const isEmpty = (node) => {
+  if (node.nodeName === "#comment") return !node.data.startsWith("archive-block:");
+  if (node.nodeName === "#text") return !node.value.trim();
+  return !["img", "iframe", "audio", "video"].includes(node.tagName) && children(node).every(isEmpty);
+};
+const isBold = (node) =>
+  ["strong", "b", "th"].includes(node.tagName) ||
+  isEmpty(node) ||
+  (children(node).length > 0 && children(node).every(isBold));
 
 function isHidden(node) {
   const style = attr(node, "style")?.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "") ?? "";
@@ -153,7 +164,7 @@ function plainText(pieces) {
 function enforceTreeLimit(fragment) {
   let count = 0;
   function visit(node, depth) {
-    return ++count <= 10_000 && depth <= 50 && children(node).every((child) => visit(child, depth + 1));
+    return ++count <= 50_000 && depth <= 500 && children(node).every((child) => visit(child, depth + 1));
   }
   return visit(fragment, 0);
 }
@@ -365,15 +376,33 @@ function convertWordPressStory({
       ? [{ type: "paragraph", content: [textNode(post ? "View post on X" : raw, [{ type: "link", attrs: { href } }])] }]
       : [];
   }
+  /** The rows of a table that no table block can show: one line of text for each, then its photos. */
+  function tableLines(cells) {
+    return cells.flatMap((row) => {
+      const line = [];
+      const other = [];
+      for (const cell of row) {
+        const pieces = paragraphs(children(cell).flatMap((child) => convert(child)));
+        const text = pieces.filter(({ type }) => type === "paragraph");
+        if (text.length && line.length) line.push(textNode(" · "));
+        line.push(...text.flatMap(({ content }, index) => (index ? [{ type: "hardBreak" }, ...content] : content)));
+        other.push(...pieces.filter(({ type }) => type !== "paragraph"));
+      }
+      return [...(line.length ? [{ type: "paragraph", content: line }] : []), ...other];
+    });
+  }
   function table(node) {
     const direct = children(node);
     const rows = direct
       .flatMap((child) => (["thead", "tbody", "tfoot"].includes(child.tagName) ? children(child) : [child]))
       .filter((child) => child.tagName === "tr");
-    const cells = rows.map((row) => children(row).filter((cell) => ["th", "td"].includes(cell.tagName)));
+    const all = rows.map((row) => children(row).filter((cell) => ["th", "td"].includes(cell.tagName)));
+    // Old pages used empty columns as space.
+    const used = (_, column) => all.some((row) => row[column] && !isEmpty(row[column]));
+    const cells = all.map((row) => row.filter(used)).filter((row) => !row.every(isEmpty));
     const simple =
       cells[0]?.length &&
-      (rows[0].parentNode.tagName === "thead" || cells[0].every((cell) => cell.tagName === "th")) &&
+      (rows[0].parentNode.tagName === "thead" || cells[0].every(isBold)) &&
       !direct.some(isHidden) &&
       !rows.some(isHidden) &&
       cells.every((row, index) =>
@@ -381,8 +410,8 @@ function convertWordPressStory({
           (cell) =>
             (index === 0 || cell.tagName === "td") &&
             !isHidden(cell) &&
-            attr(cell, "rowspan") === undefined &&
-            attr(cell, "colspan") === undefined,
+            (attr(cell, "rowspan") ?? "1") === "1" &&
+            (attr(cell, "colspan") ?? "1") === "1",
         ),
       );
     const caption = direct.find((child) => child.tagName === "caption");
@@ -409,7 +438,7 @@ function convertWordPressStory({
     };
     if (!simple || !isDataTableData(data, true)) {
       flag("unsupported_table", node.sourceCodeLocation);
-      return [];
+      return [...(caption ? paragraphs(convert(caption)) : []), ...tableLines(cells)];
     }
     return [{ ...block("data_table", data, node), hasCaption: Boolean(caption) }];
   }
@@ -585,6 +614,18 @@ function convertWordPressStory({
         customNumbering
       )
         flag("list_layout", location);
+      // Firestore cannot hold a Post with three levels of lists. The third joins the second.
+      for (const inner of items.flatMap((item) => item.content.filter(isList))) {
+        inner.content = inner.content.flatMap((item) => {
+          const own = item.content.filter((piece) => !isList(piece));
+          const lists = item.content.filter(isList);
+          if (!lists.length) return [item];
+          return [
+            ...(plainText(own).trim() ? [{ ...item, content: own }] : []),
+            ...lists.flatMap(({ content }) => content),
+          ];
+        });
+      }
       return items.length ? [{ type: tag === "ul" ? "bulletList" : "orderedList", content: items }] : [];
     }
     if (!INLINE.has(tag)) flag("unsupported_markup", location);
