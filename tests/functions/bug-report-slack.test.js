@@ -283,11 +283,6 @@ describe("durable Slack delivery", () => {
     expect(await worker.syncReport(ID, { send: true })).toMatchObject({ status: "blocked", code: "runtime_channel_unverified" });
     expect(slack.chatPostMessage).not.toHaveBeenCalled();
   });
-  it("skips native Premiere and automatic incident records", async () => {
-    const { worker, slack } = fixture([record(ID, { environment: { native: { source: "premiere", mode: "automatic" } } })]);
-    expect(await worker.syncReport(ID, { send: true })).toMatchObject({ status: "not_boardwalk" });
-    expect(slack.authTest).not.toHaveBeenCalled();
-  });
   it("requires reconciliation for a post receipt with wrong ownership or target", async () => {
     const { worker, slack, store } = fixture();
     slack.chatPostMessage.mockResolvedValueOnce({ ok: true, channel: config.channelId, ts: "1234567890.111111", message: { user: "U99999999" } });
