@@ -99,6 +99,8 @@ describe("progressive public search", () => {
     expect(root.querySelector(".search-status")!.textContent).toBe(
       "3 results for “budget”. Showing 2. Some results could not load.",
     );
+    // Every match was read, so another request cannot add a result.
+    expect(root.querySelector<HTMLElement>("[data-search-more]")!.hidden).toBe(true);
     expect(root.querySelector<HTMLElement>("[data-search-recovery]")!.hidden).toBe(true);
   });
 

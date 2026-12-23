@@ -71,7 +71,12 @@ async function loadResults(term: string, limit: number, filters: Record<string, 
       if (!loaded.length) break;
     }
     if (failure && !results.length) throw failure;
-    return { results: results.slice(0, limit), total: matches.length - withdrawn, partial: Boolean(failure) };
+    return {
+      results: results.slice(0, limit),
+      total: matches.length - withdrawn,
+      partial: Boolean(failure),
+      remaining: results.length > limit || next < matches.length,
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -198,6 +203,7 @@ export function mountSiteSearch(root: HTMLElement): void {
       let keywordUnavailable = false;
       let movedFocus = false;
       let partial = false;
+      let remaining = false;
       function render(results: SearchResult[], total: number) {
         const focused =
           document.activeElement instanceof HTMLAnchorElement && list.contains(document.activeElement)
@@ -210,7 +216,7 @@ export function mountSiteSearch(root: HTMLElement): void {
             .map((item) => item.querySelector("a"))
             .find((link) => link?.href === focused)
             ?.focus();
-        more.hidden = results.length >= total;
+        more.hidden = !remaining || results.length >= total;
         more.disabled = false;
         const queryLabel = term
           ? `for “${term}”`
@@ -249,12 +255,13 @@ export function mountSiteSearch(root: HTMLElement): void {
       ]).catch((error) => {
         if (filtered || !meaning?.ready) throw error;
         keywordUnavailable = true;
-        return { results: [] as SearchResult[], total: 0, partial: false };
+        return { results: [] as SearchResult[], total: 0, partial: false, remaining: false };
       });
       if (keywordPendingRevision === request) keywordPendingRevision = null;
       clearTimeout(timeout);
       if (request !== revision) return;
       partial = keyword.partial;
+      remaining = keyword.remaining;
       if (record && !keywordUnavailable && !filtered) recordSiteSearch(term, keyword.total);
       // Successful keyword results must not wait for local model inference.
       render(keyword.results, keyword.total);
@@ -295,6 +302,7 @@ export function mountSiteSearch(root: HTMLElement): void {
           .map((hit) => hit.result)
           .slice(0, limit);
         total = Math.max(keyword.total, merged.size);
+        remaining ||= merged.size > limit;
         render(results, total);
       }
     } catch {
