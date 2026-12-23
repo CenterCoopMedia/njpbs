@@ -25,7 +25,7 @@ import { getImage } from "astro:assets";
 import { renderContentGroups } from "../../../packages/content-core/src/content-row-render";
 import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
 import { resolveCmsPostAssets, responsiveImageKey } from "../lib/cms-responsive-image";
-import { choosePostLayout, pagePost, postEyebrow } from "../lib/post-layout";
+import { choosePostLayout, pageEyebrow, pagePost } from "../lib/post-layout";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postPrintVideoUrls } from "../lib/post-print-videos";
 import { postIndexFilterHref } from "../lib/post-index-links";
@@ -65,7 +65,7 @@ const post = pagePost(entry.data);
 const settings =
   Astro.locals.cmsRender?.content.settings ?? (await getCollection("cmsPublicSiteChrome")).map((item) => item.data);
 const layout = choosePostLayout(post);
-const eyebrow = postEyebrow(post.categories, post.tags);
+const eyebrow = pageEyebrow(post);
 const categories = publicPostCategories(post.categories);
 const tags = publicPostTopics(post.tags);
 const archive = post.spotlightArchive === true;
@@ -149,15 +149,17 @@ const sidebarGroups = groupLinkCardDirectories(
     />
     <div class="post-masthead__inner">
       <div class="post-head">
-        <p class="post-head__eyebrow">
-          <span>{eyebrow.category}</span>{" "}
-          {eyebrow.tag && (
-            <>
-              <span class="post-head__eyebrow-separator" aria-hidden="true"></span>
-              <span>{eyebrow.tag}</span>
-            </>
-          )}
-        </p>
+        {eyebrow && (
+          <p class="post-head__eyebrow">
+            <span>{eyebrow.category}</span>{" "}
+            {eyebrow.tag && (
+              <>
+                <span class="post-head__eyebrow-separator" aria-hidden="true"></span>
+                <span>{eyebrow.tag}</span>
+              </>
+            )}
+          </p>
+        )}
         {archive ? (
           <p>
             <a href={SPOTLIGHT_ARCHIVE_SEARCH_PATH} data-pagefind-filter="archive" data-pagefind-meta="archive">
