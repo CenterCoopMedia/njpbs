@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { usePublicationMetadata } from "../context/PublicContentStatusContext";
 import { displayContentStatus, livePublishedSourceVersion } from "../lib/content-status";
+import type { ContentPublicationMetadata } from "../lib/functions";
 import { CARD_PUBLICATION_NOTE } from "./EditorSkeleton";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { InlineMessage } from "./ui/Primitives";
@@ -40,6 +42,38 @@ export function LifecycleVersionState({
   );
 }
 
+/** The public state of a sponsor or newsletter card. `children` is an action such as a retry. */
+export function CardPublicationStatus({
+  receipt,
+  children,
+}: {
+  receipt: ContentPublicationMetadata["libraryCardPublication"];
+  children?: ReactNode;
+}) {
+  return (
+    <InlineMessage
+      tone={receipt?.warning ? "warning" : "info"}
+      title={
+        receipt?.status === "success"
+          ? receipt.withdrawal
+            ? "Card removed"
+            : "Card update confirmed"
+          : receipt
+            ? "Card update pending"
+            : CARD_PUBLICATION_NOTE.title
+      }
+    >
+      {receipt?.warning ??
+        (receipt?.status === "success"
+          ? "The public card update is confirmed."
+          : receipt
+            ? "The saved card update is waiting for public confirmation."
+            : CARD_PUBLICATION_NOTE.text)}
+      {children}
+    </InlineMessage>
+  );
+}
+
 function wholeVersion(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : undefined;
 }
@@ -59,6 +93,8 @@ export function LockedVersionBand({
 }) {
   const version = wholeVersion(record.version);
   const contentVersion = wholeVersion(record.contentVersion) ?? version;
+  const cardReceipt = usePublicationMetadata(card ? "cmsPosts" : undefined, documentId, version)?.data
+    ?.libraryCardPublication;
   const published = record.published as { sourceVersion?: unknown } | null | undefined;
   return (
     <WorkspaceFeedback>
@@ -69,9 +105,7 @@ export function LockedVersionBand({
           status={typeof record.status === "string" ? record.status : undefined}
         >
           {card ? (
-            <InlineMessage tone="info" title={CARD_PUBLICATION_NOTE.title}>
-              {CARD_PUBLICATION_NOTE.text}
-            </InlineMessage>
+            <CardPublicationStatus receipt={cardReceipt} />
           ) : (
             <PublishedVersionStatus
               compact

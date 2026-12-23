@@ -19,7 +19,6 @@ import { instantToStationLocal } from "../../../packages/content-core/src/statio
 import { formatPublicationTime, resolvePublicationSchedule } from "../lib/publication-schedule";
 import { contentStatusTone, displayContentStatus } from "../lib/content-status";
 import { AsyncActionButton, Button, InlineMessage, Panel, Select, StatusBadge, TextInput } from "./ui/Primitives";
-import { CARD_PUBLICATION_NOTE } from "./EditorSkeleton";
 import {
   WorkspaceActions,
   WorkspaceFeedback,
@@ -28,7 +27,7 @@ import {
   useWorkspaceSecondaryActionsAvailable,
 } from "./WorkspaceActions";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
-import { LifecycleVersionState } from "./LifecycleVersionState";
+import { CardPublicationStatus, LifecycleVersionState } from "./LifecycleVersionState";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { usePublicationMetadata } from "../context/PublicContentStatusContext";
 import { useShownAgainCount, useVideoRightsWarnings, type VideoRightsWarning } from "../lib/video-rights";
@@ -790,24 +789,7 @@ export function LifecycleActionsPanel({
   ) : null;
 
   const publicationDetails = cardPublication ? (
-    <InlineMessage
-      tone={cardReceipt?.warning ? "warning" : "info"}
-      title={
-        cardReceipt?.status === "success"
-          ? cardReceipt.withdrawal
-            ? "Card removed"
-            : "Card update confirmed"
-          : cardReceipt
-            ? "Card update pending"
-            : CARD_PUBLICATION_NOTE.title
-      }
-    >
-      {cardReceipt?.warning ??
-        (cardReceipt?.status === "success"
-          ? "The public card update is confirmed."
-          : cardReceipt
-            ? "The saved card update is waiting for public confirmation."
-            : CARD_PUBLICATION_NOTE.text)}
+    <CardPublicationStatus receipt={cardReceipt}>
       {cardReceipt?.warning && permissionFor(cardReceipt.action) ? (
         <Button
           disabled={submitting || Boolean(sharedReason)}
@@ -818,7 +800,7 @@ export function LifecycleActionsPanel({
           Retry card update
         </Button>
       ) : null}
-    </InlineMessage>
+    </CardPublicationStatus>
   ) : (
     <PublishedVersionStatus
       compact

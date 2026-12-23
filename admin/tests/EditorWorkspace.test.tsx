@@ -5398,6 +5398,31 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(within(band).queryByRole("button")).toBeNull();
   });
 
+  it("shows a failed card update on a locked card, with no retry", async () => {
+    const locks = fakeEditorLockClient(courtesyLock("c", "Casey Contributor"));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, found: true,
+      publication: { workingVersion: 4, workingStatus: "draft", publishedSourceVersion: 3,
+        publicSourceVersion: 3, publiclyVisible: true, publicUpdatePending: true,
+        publicBuildQueueId: "accepted-card", queueStatus: "failed",
+        libraryCardPublication: { queueId: "accepted-card", sourceVersion: 3, action: "approve",
+          withdrawal: false, status: "failed", missingConsumers: ["posts"], warning: "The card update failed." } } }),
+    { status: 200, headers: { "Content-Type": "application/json" } })));
+    try {
+      render(<MemoryRouter><PublicContentStatusProvider getIdToken={async () => "test-token"}>
+        <EditorWorkspace principal={admin} editorLockActor={{ id: "c", name: "Casey Contributor" }}
+          editorLockClient={locks.client}
+          loadRecord={async () => ({ status: "ready", record: { id: "spo-1", type: "sponsor", status: "draft", version: 4 } })}
+          surface={{ kind: "record", record: "sponsor", id: "spo-1" }} />
+      </PublicContentStatusProvider></MemoryRouter>);
+      const band = await screen.findByLabelText("Publication status");
+      expect(await within(band).findByText("The card update failed.")).toBeTruthy();
+      expect(within(band).queryByRole("button")).toBeNull();
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("preserves a local draft when another editor takes over", async () => {
     const locks = fakeEditorLockClient();
     render(
