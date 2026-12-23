@@ -58,15 +58,17 @@ describe("readMediaUsage", () => {
 describe("readMediaUsage completeness", () => {
   const item = (documentId: string) => ({ collection: "cmsPosts" as const, documentId, recordType: "post", title: documentId });
 
-  it("reads every page of a file that many drafts use", async () => {
-    vi.mocked(cmsListMediaUsage).mockImplementation(async (_token, _asset, state, page) => ({
-      items: state === "published" ? [] : Array.from({ length: page === 3 ? 10 : 25 }, (_, index) => item(`draft-${page}-${index}`)),
-      page,
-      pageCount: state === "published" ? 0 : 3,
+  it("asks once for each list, so a change between pages cannot drop a use", async () => {
+    vi.mocked(cmsListMediaUsage).mockClear();
+    vi.mocked(cmsListMediaUsage).mockImplementation(async (_token, _asset, state) => ({
+      items: state === "published" ? [] : Array.from({ length: 60 }, (_, index) => item(`draft-${index}`)),
+      page: 1,
+      pageCount: 1,
     }));
     const usage = await readMediaUsage("token", "photo", new AbortController().signal);
     expect(usage.posts).toHaveLength(60);
     expect(usage.more).toBe(false);
+    expect(cmsListMediaUsage).toHaveBeenCalledTimes(2);
   });
 
   it.each([

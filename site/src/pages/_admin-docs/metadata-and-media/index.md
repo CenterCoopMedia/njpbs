@@ -641,10 +641,19 @@ A decorative image should use the CMS's decorative treatment when one is
 available, not an invented empty description that bypasses required editorial
 review.
 
+Each Page and Post keeps its own alt text for an image. When you change the alt
+text in the library, content that already uses the image does not change, also
+after you publish it again. To correct it there, edit the alt text in the Page or
+Post. The **Used in** section of the image's details lists that content.
+
 ## Write credits and captions
 
 A credit answers who created or supplied the asset. A caption explains what the
 reader should know about it. They are not interchangeable.
+
+Unlike alt text, the credit comes from the library. When you change the credit of
+an image, published Posts that use it as their lead image show the new credit
+without another publication.
 
 - Preserve exact required credit language.
 - Identify people, place, and date when editorial context requires them.

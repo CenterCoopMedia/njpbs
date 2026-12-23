@@ -1,8 +1,9 @@
 import { HttpError } from "./functions";
 import { HIDDEN_DUPLICATE_MESSAGE } from "./media-upload";
 
+// The server gives one reason for published content and for content that only the live site still shows.
 const PUBLISHED_USE_MESSAGE =
-  "Published content uses this image, so its file cannot be replaced. Upload the new file as a new image, then choose it in that content.";
+  "Published content or the live site uses this image, so its file cannot be replaced. Upload the new file as a new image, then choose it where you need it.";
 
 /** Why the server refused a new file for an image, with the step that gets past it. */
 export function replaceRefusalMessage(error: unknown): string {

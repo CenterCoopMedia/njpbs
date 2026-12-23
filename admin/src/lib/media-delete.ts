@@ -11,16 +11,6 @@ function contentPlace(item: Parameters<typeof mediaUsagePath>[0] & { inRecycleBi
   return { ...(path ? { path } : {}), ...(item.inRecycleBin ? { inRecycleBin: true } : {}) };
 }
 
-async function allUsage(idToken: string, assetId: string, state: "published" | "working", signal: AbortSignal) {
-  const first = await cmsListMediaUsage(idToken, assetId, state, 1, signal);
-  const items = [...first.items];
-  // The server reads at most 500 uses of one file, so the pages end.
-  for (let page = 2; page <= first.pageCount; page += 1) {
-    items.push(...(await cmsListMediaUsage(idToken, assetId, state, page, signal)).items);
-  }
-  return { items, hidden: first.hidden ?? 0 };
-}
-
 /** All published and working usage for an active image or audio file, published first. */
 export async function readMediaUsage(
   idToken: string,
@@ -28,8 +18,8 @@ export async function readMediaUsage(
   signal: AbortSignal,
 ): Promise<MediaUsageSummary> {
   const [published, working] = await Promise.all([
-    allUsage(idToken, assetId, "published", signal),
-    allUsage(idToken, assetId, "working", signal),
+    cmsListMediaUsage(idToken, assetId, "published", signal),
+    cmsListMediaUsage(idToken, assetId, "working", signal),
   ]);
   const seen = new Map<string, MediaUsageSummary["posts"][number]>();
   const posts: MediaUsageSummary["posts"] = [];
@@ -57,8 +47,9 @@ export async function readMediaUsage(
     }
   }
   // The server counts content that is hidden in both lists only as published.
-  const count = published.hidden + working.hidden;
-  return { posts, more: false, ...(count ? { hidden: { count, published: published.hidden > 0 } } : {}) };
+  const hiddenPublished = published.hidden ?? 0;
+  const count = hiddenPublished + (working.hidden ?? 0);
+  return { posts, more: false, ...(count ? { hidden: { count, published: hiddenPublished > 0 } } : {}) };
 }
 
 /**

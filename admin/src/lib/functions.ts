@@ -1576,15 +1576,18 @@ export function cmsListBinnedAudioUsage(
   return postFunction("cmsListMediaUsage", idToken, { scope: "audio-bin", assetId, state, page }, {}, { signal });
 }
 
-/** Usage of an active image or audio file the reader may use, as the delete dialog shows it. */
+/**
+ * Usage of an active image or audio file the reader may use, as the delete dialog shows it. The
+ * server reads every use for each request, so one page of its largest size (500) is one read at one
+ * moment. It refuses a file with more uses.
+ */
 export function cmsListMediaUsage(
   idToken: string,
   assetId: string,
   state: MediaUsageState,
-  page: number,
   signal: AbortSignal,
 ): Promise<MediaUsagePage> {
-  return postFunction("cmsListMediaUsage", idToken, { scope: "active", assetId, state, page }, {}, { signal });
+  return postFunction("cmsListMediaUsage", idToken, { scope: "active", assetId, state, pageSize: 500 }, {}, { signal });
 }
 
 /** An earlier file of an image that can go back into use. */

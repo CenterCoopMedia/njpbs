@@ -48,7 +48,7 @@ function parseUsageRequest(body) {
     page > MAX_USAGE_SCAN ||
     !Number.isSafeInteger(pageSize) ||
     pageSize < 1 ||
-    pageSize > 50
+    pageSize > MAX_USAGE_SCAN
   ) {
     throw new MediaUsageReadError(400, "The media usage request is invalid.");
   }

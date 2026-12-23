@@ -248,6 +248,10 @@ function MediaInspectorContent({
   const [originalName, setOriginalName] = useState(asset.originalName);
   const [description, setDescription] = useState(asset.description ?? "");
   const [altText, setAltText] = useState(asset.altText ?? "");
+  const altHelp =
+    asset.kind === "image"
+      ? "Pages and Posts keep their own alt text. To change it there, edit the Page or Post."
+      : "Editors confirm alt text in context.";
   const [license, setLicense] = useState(asset.license ?? "");
   const [credit, setCredit] = useState(asset.credit ?? "");
   const [steward, setSteward] = useState(asset.steward ?? "");
@@ -773,7 +777,7 @@ function MediaInspectorContent({
                   <div className="media-inspector-field">
                     <div className="editor-field-label-row">
                       <label htmlFor={`${descriptionId}-alt-input`}>{mediaLabels.altText}</label>
-                      <InfoTooltip label="About alt text" content="Editors confirm alt text in context." />
+                      <InfoTooltip label="About alt text" content={altHelp} />
                     </div>
                     <Textarea
                       aria-describedby={`${descriptionId}-alt`}
@@ -785,8 +789,8 @@ function MediaInspectorContent({
                       rows={3}
                       value={altText}
                     />
-                    <span className="sr-only" id={`${descriptionId}-alt`}>
-                      Editors confirm alt text in context.
+                    <span className="media-inspector-field-help" id={`${descriptionId}-alt`}>
+                      {altHelp}
                     </span>
                   </div>
                 ) : null}
