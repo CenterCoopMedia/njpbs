@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Upload more than 20 files at once",
+  "body": "The upload window takes any number of photos, PDFs and audio files at once. Before, it took 20 and left out the rest. The files upload one after another, and you can keep working while they do. A file that cannot upload, for example because it is too large, now stays in the Uploads list with its name and the reason. Videos keep their limit of 20.",
+  "prs": []
+}

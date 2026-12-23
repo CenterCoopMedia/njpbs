@@ -13,7 +13,6 @@ import { uploadUnanswered } from "./upload-failure";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
-export const MAX_MEDIA_UPLOAD_BATCH_FILES = 20;
 
 export const IMAGE_UPLOAD_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 
