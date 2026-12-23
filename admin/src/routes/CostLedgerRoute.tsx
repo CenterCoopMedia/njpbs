@@ -716,6 +716,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             void execute(view.periodStatus === "open" ? "close" : "reopen", {
               action: view.periodStatus === "open" ? "closeMonth" : "reopenMonth",
               period: view.period,
+              baseRevision: view.periodRevision,
             });
           }}
         />

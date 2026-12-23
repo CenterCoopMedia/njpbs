@@ -376,6 +376,7 @@ describe("cost ledger manual API", () => {
         vendor: "Anthropic",
         notes: "Team plan",
         enabled: true,
+        baseRevision: (await store.loadView(db, "2026-09")).lines.find((line) => line.id === "claude").revision,
       },
     }), saved);
     expect(saved.statusCode).toBe(200);
@@ -391,7 +392,7 @@ describe("cost ledger manual API", () => {
     const malformed = response();
     await handler("super_admin")(request({
       action: "saveLine",
-      line: { id: "a/b", label: "Broken", category: "ai", project: "tooling", cadence: "monthly", amountCents: null, vendor: "", notes: "", enabled: true },
+      line: { id: "a/b", label: "Broken", category: "ai", project: "tooling", cadence: "monthly", amountCents: null, vendor: "", notes: "", enabled: true, baseRevision: null },
     }), malformed);
     expect(malformed.statusCode).toBe(400);
     const automatic = response();
@@ -407,6 +408,7 @@ describe("cost ledger manual API", () => {
         vendor: "Amazon Web Services",
         notes: "",
         enabled: true,
+        baseRevision: (await store.loadView(db, "2026-09")).lines.find((line) => line.id === "aws-s3").revision,
       },
     }), automatic);
     expect(automatic.statusCode).toBe(400);
@@ -483,13 +485,91 @@ describe("cost ledger manual API", () => {
     });
   });
 
+  describe("two people and old tabs (#1921)", () => {
+    const refusal = "Someone else changed this after you opened it. Reload the page, then make your change again.";
+    const post = async (body) => {
+      const res = response();
+      await handler("super_admin")(request(body), res);
+      return res;
+    };
+    const view = () => store.loadView(db, "2026-09");
+    const lineRequest = (row, change) => {
+      const { id, label, category, project, cadence, vendor, notes, enabled } = row;
+      return { action: "saveLine", line: { id, label, category, project, cadence, vendor, notes, enabled,
+        amountCents: row.standingCents, baseRevision: row.revision, ...change } };
+    };
+    beforeEach(async () => { await post({ action: "seed" }); });
+
+    it("does not put back a coworker's line text, and accepts a repeat of the same save", async () => {
+      const opened = (await view()).lines.find((row) => row.id === "claude");
+      const first = lineRequest(opened, { vendor: "First editor" });
+      expect((await post(first)).statusCode).toBe(200);
+      expect((await post(first)).statusCode).toBe(200);
+      const late = await post(lineRequest(opened, { notes: "Second editor" }));
+      expect(late.statusCode).toBe(409);
+      expect(late.body.error).toBe(refusal);
+      const current = (await view()).lines.find((row) => row.id === "claude");
+      expect(current).toMatchObject({ vendor: "First editor", notes: opened.notes });
+      // A freshness update from the scheduled pull is not an edit.
+      const automatic = (await view()).lines.find((row) => row.id === "aws-s3");
+      await store.writeLineFreshness(db, "aws-s3", "fresh", "2026-09-15T16:00:00.000Z");
+      expect((await post(lineRequest(automatic, { notes: "Bucket for the CMS" }))).statusCode).toBe(200);
+    });
+
+    it("does not put back an older amount, price reference or hardware assumption", async () => {
+      const opened = await view();
+      const amount = (amountCents, baseAmountCents) => ({ action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents, baseAmountCents });
+      expect((await post(amount(4000, null))).statusCode).toBe(200);
+      expect((await post(amount(4000, null))).statusCode).toBe(200);
+      expect((await post(amount(5000, null))).body.error).toBe(refusal);
+      expect((await post(amount(5000, 4000))).statusCode).toBe(200);
+
+      const { revision, excludes: _excludes, ...row } = opened.comparisons.find((item) => item.id === "ghost-publisher");
+      const reference = (change) => ({ action: "saveComparison", comparison: { ...row, excludes: "labor", baseRevision: revision, ...change } });
+      expect((await post(reference({ notes: "First editor" }))).statusCode).toBe(200);
+      expect((await post(reference({ priceLabel: "Old tab" }))).statusCode).toBe(409);
+      expect((await view()).comparisons.find((item) => item.id === "ghost-publisher")).toMatchObject({ notes: "First editor", priceLabel: row.priceLabel });
+
+      const fleet = (change) => ({ action: "saveHardware", hardware: { ...hardwareInput(change), baseRevision: opened.hardware.revision } });
+      expect((await post(fleet({ "node-gpu-b": { watts: 100, hoursPerMonth: 100, centsPerKwh: 10 } }))).statusCode).toBe(200);
+      expect((await post(fleet({}))).statusCode).toBe(409);
+    });
+
+    it("does not close or reopen a month that changed after the page was opened", async () => {
+      const opened = await view();
+      const month = (action, baseRevision) => post({ action, period: "2026-09", baseRevision });
+      await post({ action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 4000, baseAmountCents: null });
+      expect((await month("closeMonth", opened.periodRevision)).body.error).toBe(refusal);
+      const reviewed = await view();
+      expect((await month("closeMonth", reviewed.periodRevision)).body.changed).toBe(true);
+      // The answer was lost, so the same request is sent again.
+      expect((await month("closeMonth", reviewed.periodRevision)).body.changed).toBe(false);
+      const closed = await view();
+      expect((await month("reopenMonth", closed.periodRevision)).body.changed).toBe(true);
+      await post({ action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 6000, baseAmountCents: 4000 });
+      expect((await month("closeMonth", (await view()).periodRevision)).body.changed).toBe(true);
+      expect((await month("reopenMonth", closed.periodRevision)).statusCode).toBe(409);
+      expect((await view()).periodStatus).toBe("closed");
+    });
+
+    it("asks a page from before this rule to reload", async () => {
+      const row = (await view()).lines.find((item) => item.id === "claude");
+      for (const body of [lineRequest(row, { baseRevision: undefined }), { action: "closeMonth", period: "2026-09" },
+        { action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 1 }]) {
+        const res = await post(body);
+        expect(res.statusCode).toBe(400);
+        expect(res.body.error).toBe("Reload the page, then try again.");
+      }
+    });
+  });
+
   it("refuses a period edit after close and an editor view", async () => {
     await handler("super_admin")(request({ action: "seed" }), response());
     const closed = response();
-    await handler("super_admin")(request({ action: "closeMonth", period: "2026-09" }), closed);
+    await handler("super_admin")(request({ action: "closeMonth", period: "2026-09", baseRevision: null }), closed);
     expect(closed.body.changed).toBe(true);
     const again = response();
-    await handler("super_admin")(request({ action: "closeMonth", period: "2026-09" }), again);
+    await handler("super_admin")(request({ action: "closeMonth", period: "2026-09", baseRevision: null }), again);
     expect(again.body.changed).toBe(false);
     expect((await auditRows(db)).filter((row) => row.action === "costLedger.closeMonth")).toHaveLength(1);
     const edit = response();
@@ -498,6 +578,7 @@ describe("cost ledger manual API", () => {
       lineId: "claude",
       period: "2026-09",
       amountCents: 100,
+      baseAmountCents: null,
     }), edit);
     expect(edit.statusCode).toBe(409);
     const editor = response();

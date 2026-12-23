@@ -1,5 +1,6 @@
 export type LedgerLine = {
   id: string;
+  revision: string;
   label: string;
   category: string;
   project: string;
@@ -17,6 +18,7 @@ export type LedgerLine = {
 
 export type LedgerComparison = {
   id: string;
+  revision: string;
   vendor: string;
   product: string;
   status: "published" | "quote-required";
@@ -48,6 +50,7 @@ export type CostLedgerView = {
   currentPeriod?: string;
   period: string;
   periodStatus: "open" | "closed";
+  periodRevision: string | null;
   monthlyCents: number;
   annualRunRateCents: number;
   yearToDateCents: number;
@@ -67,7 +70,7 @@ export type CostLedgerView = {
     blankLineCount: number;
   }>;
   periods: Array<{ id: string; status: "open" | "closed" }>;
-  hardware: { machines: HardwareMachine[] };
+  hardware: { machines: HardwareMachine[]; revision: string | null };
   csv: string;
 };
 
@@ -87,11 +90,11 @@ export type CostLedgerMutation =
       lineId: string;
       period: string;
       amountCents: number | null;
+      baseAmountCents: number | null;
     }
-  | { action: "saveHardware"; hardware: { machines: HardwareMachine[] } }
-  | { action: "saveComparison"; comparison: LedgerComparison }
-  | { action: "closeMonth"; period: string }
-  | { action: "reopenMonth"; period: string };
+  | { action: "saveHardware"; hardware: { machines: HardwareMachine[]; baseRevision: string | null } }
+  | { action: "saveComparison"; comparison: Omit<LedgerComparison, "revision"> & { baseRevision: string } }
+  | { action: "closeMonth" | "reopenMonth"; period: string; baseRevision: string | null };
 
 export interface CostLedgerTransport {
   load: (period?: string) => Promise<CostLedgerView>;
@@ -112,16 +115,20 @@ export type HardwareDraft = Pick<HardwareMachine, "id" | "label"> & {
   internetShare: string;
 };
 
-export type ComparisonDraft = Omit<LedgerComparison, "monthlyCents" | "annualCents"> & {
+// A draft keeps the revision it started from, also when a refresh keeps the draft.
+export type ComparisonDraft = Omit<LedgerComparison, "monthlyCents" | "annualCents" | "revision"> & {
+  baseRevision: string;
   monthlyAmount: string;
   annualAmount: string;
 };
 
-export type LineDraft = Pick<LedgerLine, "category" | "project" | "vendor" | "notes" | "enabled">;
+export type LineDraft = Pick<LedgerLine, "category" | "project" | "vendor" | "notes" | "enabled"> & {
+  baseRevision: string;
+};
 
 export function lineDraft(line: LedgerLine): LineDraft {
-  const { category, project, vendor, notes, enabled } = line;
-  return { category, project, vendor, notes, enabled };
+  const { category, project, vendor, notes, enabled, revision } = line;
+  return { category, project, vendor, notes, enabled, baseRevision: revision };
 }
 
 export function money(cents: number | null | undefined): string {
@@ -207,9 +214,10 @@ export function hardwareDraft(machine: HardwareMachine): HardwareDraft {
 }
 
 export function comparisonDraft(row: LedgerComparison): ComparisonDraft {
-  const { monthlyCents, annualCents, ...details } = row;
+  const { monthlyCents, annualCents, revision, ...details } = row;
   return {
     ...details,
+    baseRevision: revision,
     monthlyAmount: moneyInput(monthlyCents),
     annualAmount: moneyInput(annualCents),
   };

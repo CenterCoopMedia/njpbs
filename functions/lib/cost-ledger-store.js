@@ -8,13 +8,18 @@ const {
   buildView,
   centsOrNull,
   comparisonDocument,
+  comparisonRevision,
   freezePeriod,
   hasValidManualOverride,
   isPeriodLineEligible,
   hardwareDocument,
   hardwareMonthlyCents,
+  hardwareRevision,
   lineDocument,
+  lineMonthlyCents,
+  lineRevision,
   periodFor,
+  periodRevision,
   reopenPeriod,
   snapshotDocument,
   validId,
@@ -48,6 +53,13 @@ function rejection(status, message) {
   const error = new Error(message);
   error.status = status;
   return error;
+}
+
+// `base` is what the page showed when the change began. A scheduled job passes none. A retry whose
+// first answer was lost finds its own values stored already, so it is not refused.
+function assertUnchanged(base, currentValue, nextValue) {
+  if (base === undefined || base === currentValue || currentValue === nextValue) return;
+  throw rejection(409, "Someone else changed this after you opened it. Reload the page, then make your change again.");
 }
 
 async function readCollection(db, name) {
@@ -192,8 +204,9 @@ async function saveLine(db, input, actor, nowIso) {
       updatedAt: nowIso,
       updatedBy: person.uid,
     };
-    write(ref, next);
     const after = { id: input.id, ...next };
+    assertUnchanged(input.baseRevision, lineRevision(existing), lineRevision(after));
+    write(ref, next);
     write(
       db.collection(ADMIN_LOGS).doc(randomUUID()),
       auditRecord(person, AUDIT_ACTIONS.saveLine, `${LINES}/${input.id}`, existing, after, nowIso),
@@ -212,7 +225,8 @@ async function savePeriodAmount(db, input, actor, nowIso) {
   }
   return transact(db, async (reader, write) => {
     const lineRef = db.collection(LINES).doc(input.lineId);
-    if (!(await reader.get(lineRef)).exists) {
+    const line = stored(await reader.get(lineRef), input.lineId);
+    if (!line) {
       throw rejection(404, "That cost line does not exist.");
     }
     const ref = db.collection(PERIODS).doc(input.period);
@@ -221,6 +235,7 @@ async function savePeriodAmount(db, input, actor, nowIso) {
       throw rejection(409, "That month is closed. Reopen it before changing an amount.");
     }
     const entries = { ...(current?.entries || {}) };
+    assertUnchanged(input.baseAmountCents, lineMonthlyCents(line, entries[input.lineId]), input.amountCents);
     entries[input.lineId] = {
       amountCents: input.amountCents,
       source: "manual",
@@ -264,6 +279,7 @@ async function saveHardware(db, input, actor, nowIso) {
     const assumptionsRef = db.collection(ASSUMPTIONS).doc("hardware");
     const before = stored(await reader.get(assumptionsRef), "hardware");
     const next = { machines, updatedAt: nowIso, updatedBy: person.uid };
+    assertUnchanged(input.baseRevision, hardwareRevision(before), hardwareRevision(next));
     const lines = [];
     for (const machine of machines) {
       const lineId = `hardware-${machine.id}`;
@@ -317,8 +333,9 @@ async function saveComparison(db, input, actor, nowIso) {
       updatedAt: nowIso,
       updatedBy: person.uid,
     };
-    write(ref, next);
     const after = { id: input.id, ...next };
+    assertUnchanged(input.baseRevision, comparisonRevision(before), comparisonRevision(after));
+    write(ref, next);
     write(
       db.collection(ADMIN_LOGS).doc(randomUUID()),
       auditRecord(person, AUDIT_ACTIONS.saveComparison, `${COMPARISONS}/${input.id}`, before, after, nowIso),
@@ -368,6 +385,7 @@ async function closeMonth(db, period, actor, nowIso, options = {}) {
 
     const frozen = freezePeriod(lines, current, period, person.uid, nowIso);
     if (!frozen.changed) return { changed: false, period: current };
+    assertUnchanged(options.baseRevision, periodRevision(current));
     write(ref, frozen.period);
     const after = { id: period, ...frozen.period };
     write(
@@ -378,7 +396,7 @@ async function closeMonth(db, period, actor, nowIso, options = {}) {
   });
 }
 
-async function reopenMonth(db, period, actor, nowIso) {
+async function reopenMonth(db, period, actor, nowIso, options = {}) {
   const person = actorFrom(actor);
   if (!validPeriod(period)) throw rejection(400, "Period must be YYYY-MM.");
   return transact(db, async (reader, write) => {
@@ -386,6 +404,7 @@ async function reopenMonth(db, period, actor, nowIso) {
     const current = stored(await reader.get(ref), period);
     const opened = reopenPeriod(current, nowIso);
     if (!opened.changed) return { changed: false, period: current };
+    assertUnchanged(options.baseRevision, periodRevision(current));
     const next = withoutId(opened.period);
     write(ref, next);
     const after = { id: period, ...next };
@@ -414,7 +433,7 @@ async function loadView(db, period) {
   return {
     ...view,
     csv: buildCsv(view),
-    hardware: hardware || { machines: [] },
+    hardware: { ...(hardware || { machines: [] }), revision: hardwareRevision(hardware) },
   };
 }
 

@@ -21,6 +21,21 @@ const WRITE_ACTIONS = new Set([
   "reopenMonth",
 ]);
 
+// Every change says what the page showed when it began. A page from before this rule must reload.
+function requireBase(body) {
+  const base = {
+    saveLine: body.line?.baseRevision,
+    saveHardware: body.hardware?.baseRevision,
+    saveComparison: body.comparison?.baseRevision,
+    savePeriodAmount: body.baseAmountCents,
+    closeMonth: body.baseRevision,
+    reopenMonth: body.baseRevision,
+  };
+  if (Object.hasOwn(base, body.action) && base[body.action] === undefined) {
+    throw rejection(400, "Reload the page, then try again.");
+  }
+}
+
 function topLevelRole(user) {
   const grant = user?.principal?.grants?.find((item) => item?.role === "admin" || item?.role === "super_admin");
   return grant?.role || null;
@@ -77,6 +92,7 @@ function createCmsCostLedgerHandler(deps = {}) {
       if (WRITE_ACTIONS.has(action) && !canEdit) {
         throw rejection(403, OWNER_ACCESS_REQUIRED);
       }
+      requireBase(body);
       const clock = now();
       const nowIso = clock.toISOString();
       const actor = { uid: user.uid, email: user.email ?? null, source: req.ip || null };
@@ -93,8 +109,10 @@ function createCmsCostLedgerHandler(deps = {}) {
       else if (action === "saveHardware") result = await ledger.saveHardware(firestore, body.hardware, actor, nowIso);
       else if (action === "saveComparison")
         result = await ledger.saveComparison(firestore, body.comparison, actor, nowIso);
-      else if (action === "closeMonth") result = await ledger.closeMonth(firestore, body.period, actor, nowIso);
-      else result = await ledger.reopenMonth(firestore, body.period, actor, nowIso);
+      else if (action === "closeMonth")
+        result = await ledger.closeMonth(firestore, body.period, actor, nowIso, { baseRevision: body.baseRevision });
+      else
+        result = await ledger.reopenMonth(firestore, body.period, actor, nowIso, { baseRevision: body.baseRevision });
       res.status(200).json({ success: true, canEdit, ...result });
     } catch (error) {
       sendFailure(res, error, log, req.body?.action);

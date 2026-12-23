@@ -7,6 +7,7 @@ export const base: CostLedgerView = {
   currentPeriod: "2026-09",
   period: "2026-09",
   periodStatus: "open",
+  periodRevision: "period-1",
   monthlyCents: 163423,
   annualRunRateCents: 1961076,
   yearToDateCents: 1470807,
@@ -18,6 +19,7 @@ export const base: CostLedgerView = {
   lines: [
     {
       id: "gcp",
+      revision: "gcp-1",
       label: "Google Cloud Platform",
       category: "cloud",
       project: "cms",
@@ -34,6 +36,7 @@ export const base: CostLedgerView = {
     },
     {
       id: "claude",
+      revision: "claude-1",
       label: "Claude",
       category: "ai",
       project: "tooling",
@@ -50,6 +53,7 @@ export const base: CostLedgerView = {
     },
     {
       id: "domains",
+      revision: "domains-1",
       label: "Domain registrations",
       category: "cloud",
       project: "hosting",
@@ -66,6 +70,7 @@ export const base: CostLedgerView = {
     },
     {
       id: "airtable",
+      revision: "airtable-1",
       label: "Airtable",
       category: "saas",
       project: "spotlight",
@@ -84,6 +89,7 @@ export const base: CostLedgerView = {
   comparisons: [
     {
       id: "ghost",
+      revision: "ghost-1",
       vendor: "Ghost",
       product: "Ghost(Pro) Business",
       status: "published",
@@ -98,6 +104,7 @@ export const base: CostLedgerView = {
     },
     {
       id: "vip",
+      revision: "vip-1",
       vendor: "WordPress VIP",
       product: "WordPress VIP",
       status: "quote-required",
@@ -134,6 +141,7 @@ export const base: CostLedgerView = {
     { id: "2026-09", status: "open" },
   ],
   hardware: {
+    revision: "hardware-1",
     machines: ["node-services", "node-compute", "node-gpu-a", "node-gpu-b", "node-offsite"].map((id) => ({
       id,
       label: id,

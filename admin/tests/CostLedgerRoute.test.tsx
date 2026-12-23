@@ -52,6 +52,7 @@ function machine(id: string) {
   };
 }
 
+const withBase = ({ revision, ...row }: CostLedgerView["comparisons"][number]) => ({ ...row, baseRevision: revision });
 function ledger(
   canEdit: boolean,
   options: Partial<Pick<CostLedgerView, "period" | "periodStatus">> = {},
@@ -63,6 +64,7 @@ function ledger(
     currentPeriod: "2026-09",
     period: options.period ?? "2026-09",
     periodStatus: options.periodStatus ?? "open",
+    periodRevision: "period-1",
     monthlyCents: 0,
     annualRunRateCents: 0,
     yearToDateCents: 12345,
@@ -74,6 +76,7 @@ function ledger(
     lines: [
       {
         id: "claude",
+        revision: "claude-1",
         label: "Claude",
         category: "ai",
         project: "tooling",
@@ -90,6 +93,7 @@ function ledger(
       },
       {
         id: "domains",
+        revision: "domains-1",
         label: "Domain registrations",
         category: "cloud",
         project: "hosting",
@@ -106,6 +110,7 @@ function ledger(
       },
       {
         id: "aws-s3",
+        revision: "aws-s3-1",
         label: "AWS S3",
         category: "cloud",
         project: "cms",
@@ -124,6 +129,7 @@ function ledger(
     comparisons: [
       {
         id: "ghost-starter",
+        revision: "ghost-starter-1",
         vendor: "Ghost",
         product: "Ghost(Pro) Starter",
         status: "published",
@@ -138,6 +144,7 @@ function ledger(
       },
       {
         id: "wordpress-vip",
+        revision: "wordpress-vip-1",
         vendor: "WordPress VIP",
         product: "WordPress VIP",
         status: "quote-required",
@@ -166,6 +173,7 @@ function ledger(
       { id: "2026-09", status: "open" },
     ],
     hardware: {
+      revision: "hardware-1",
       machines: [
         machine("node-services"),
         machine("node-compute"),
@@ -325,6 +333,7 @@ describe("Cost ledger route", () => {
             vendor: "Updated vendor",
             notes: "Unused service",
             enabled: false,
+            baseRevision: line.revision,
           },
         }),
       );
@@ -468,6 +477,7 @@ describe("Cost ledger route", () => {
         lineId: "claude",
         period: "2026-09",
         amountCents: cents,
+        baseAmountCents: ledger(true).lines[0].monthlyCents,
       }),
     );
     await saved();
@@ -512,6 +522,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: "saveHardware",
         hardware: {
+          baseRevision: "hardware-1",
           machines: [
             {
               ...machine("node-services"),
@@ -548,6 +559,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledWith({
         action: "saveHardware",
         hardware: {
+          baseRevision: "hardware-1",
           machines: [
             { ...machine("node-services"), watts: 222, internetShareCents: 1234 },
             ...latest.hardware.machines.slice(1),
@@ -618,7 +630,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledWith({
         action: "saveComparison",
         comparison: {
-          ...ledger(true).comparisons[1],
+          ...withBase(ledger(true).comparisons[1]),
           monthlyCents: null,
           annualCents: null,
         },
@@ -707,6 +719,7 @@ describe("Cost ledger route", () => {
         expect(mutate).toHaveBeenCalledExactlyOnceWith({
           action,
           period: "2026-08",
+          baseRevision: "period-1",
         }),
       );
       await saved();
@@ -731,7 +744,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: "saveComparison",
         comparison: {
-          ...ledger(true).comparisons[0],
+          ...withBase(ledger(true).comparisons[0]),
           monthlyCents: 1925,
           annualCents: 21600,
         },
@@ -1221,6 +1234,7 @@ it.each(["fresh", "intervening", "offline"] as const)(
     expect(mutate.mock.calls.at(-1)![0]).toEqual({
       action: "saveHardware",
       hardware: {
+        baseRevision: "hardware-1",
         machines: [
           { ...latest.hardware.machines[0], internetShareCents: 1234 },
           ...latest.hardware.machines.slice(1),
@@ -1339,6 +1353,28 @@ describe("Costs save coordinator", () => {
       "saveComparison",
     ]);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+  it("keeps the revision that a kept draft started from when another save reloads the ledger (#1921)", async () => {
+    const savedView = ledger(true);
+    const mutate = vi.fn(async (request: any) => {
+      if (request.action !== "savePeriodAmount") throw new Error("Someone else changed this after you opened it.");
+      savedView.lines[0].monthlyCents = request.amountCents;
+      // A coworker saved this line in the meantime.
+      Object.assign(savedView.lines[0], { vendor: "Coworker vendor", revision: "claude-2" });
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    standing();
+    change("Claude notes", "Kept draft");
+    fireEvent.click(screen.getByRole("button", { name: "Save amount" }));
+    await saved();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+    expect(mutate.mock.calls[1][0]).toMatchObject({ action: "saveLine", line: { notes: "Kept draft", baseRevision: "claude-1" } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Someone else changed this"));
+    expect(screen.getByRole("textbox", { name: "Claude notes" })).toHaveValue("Kept draft");
   });
   it("distinguishes confirmed writes from reload failure and prevents duplicate submission", async () => {
     const savedView = ledger(true);
@@ -1510,6 +1546,7 @@ describe("Costs save coordinator", () => {
       lineId: "claude",
       period: "2026-09",
       amountCents: -1234,
+      baseAmountCents: ledger(true).lines[0].monthlyCents,
     });
   });
   it.each(["standing", "closed"] as const)(
@@ -1570,6 +1607,7 @@ describe("Costs save coordinator", () => {
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: "closeMonth",
         period: "2026-09",
+        baseRevision: "period-1",
       }),
     );
   });
@@ -1884,6 +1922,7 @@ it.each(["independent", "conflicting"] as const)(
       expect(mutate.mock.calls[1][0]).toEqual({
         action: "saveHardware",
         hardware: {
+          baseRevision: "hardware-1",
           machines: [
             { ...latest.hardware.machines[0], internetShareCents: 1234 },
             ...latest.hardware.machines.slice(1),
@@ -1994,6 +2033,7 @@ it("refreshes an untouched automatic hardware amount after saving assumptions", 
       lineId: "hardware-node-services",
       period: "2026-09",
       amountCents: 2500,
+      baseAmountCents: 2500,
     }),
   );
   await saved();
@@ -2574,6 +2614,7 @@ it.each(["close", "reopen", "reload", "period"] as const)(
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: operation === "close" ? "closeMonth" : "reopenMonth",
         period: view.period,
+        baseRevision: "period-1",
       });
     }
   },
@@ -2854,6 +2895,7 @@ it.each(["close", "reopen"] as const)(
     expect(mutate).toHaveBeenCalledExactlyOnceWith({
       action: operation === "close" ? "closeMonth" : "reopenMonth",
       period: view.period,
+      baseRevision: "period-1",
     });
   },
 );

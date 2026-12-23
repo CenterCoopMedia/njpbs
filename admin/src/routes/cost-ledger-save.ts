@@ -144,6 +144,7 @@ export function captureCostOperations(
         lineId: line.id,
         period: view.period,
         amountCents: amount,
+        baseAmountCents: line.monthlyCents,
       };
     });
     const draft = drafts.lines[line.id] ?? lineDraft(line);
@@ -176,7 +177,7 @@ export function captureCostOperations(
       if (conflict) throw new HardwareConflictError(conflict);
       return {
         action: "saveHardware",
-        hardware: { machines: machines as HardwareMachine[] },
+        hardware: { machines: machines as HardwareMachine[], baseRevision: view.hardware.revision },
       };
     },
   );
@@ -229,7 +230,7 @@ export function mergeLatestHardware(
   });
   const request: CostLedgerMutation = {
     action: "saveHardware",
-    hardware: { machines },
+    hardware: { machines, baseRevision: latest.hardware.revision },
   };
   validateCostRequest(request);
   return { ...operation, request };

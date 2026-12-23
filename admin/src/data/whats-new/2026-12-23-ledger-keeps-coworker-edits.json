@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "The cost ledger does not replace a coworker's change",
+  "body": "If someone else changed the same cost line, amount or month after you opened it, Boardwalk stops your save and asks you to reload first.",
+  "prs": []
+}
