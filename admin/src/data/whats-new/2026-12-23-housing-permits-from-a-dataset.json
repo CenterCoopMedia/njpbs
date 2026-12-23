@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Update the Data Hub housing permits from a dataset",
+  "body": "The Data Hub can show each new month of housing permits from an approved dataset release. The chart, the total and the title follow the newest year. Add the dataset to the Data Hub page as a data figure and select Latest approved release.",
+  "prs": []
+}
