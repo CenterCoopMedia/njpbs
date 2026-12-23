@@ -13,12 +13,17 @@ HTTPS. The content security policy starts in report-only mode.
 ## Permitted frames
 
 The `frame-src` directive includes the published player origins, the two
-election-map origins and Google Forms:
+election-map origins, Google Forms, and chart, audio and document players:
 
 - `datawrapper.dwcdn.net`: Datawrapper maps in Custom HTML.
 - `interactives.apelections.org`: Direct AP election layout frames from Embed.
 - `docs.google.com/forms/`: Google Forms frames from Embed. No other Google
   Docs address is allowed.
+- `e.infogram.com`, `www.podbean.com`, `w.soundcloud.com` and
+  `embed.documentcloud.org`: Charts, audio and documents from Embed
+  (`packages/content-core/src/media-frame.ts`). Each frame is sandboxed. It keeps
+  its own origin, because these players need their own storage. In Custom HTML
+  they get no origin and stay blank, so the publish check refuses them there.
 - `flo.uri.sh`: Flourish chart and story frames.
 - `player.pbs.org`: PBS and livestream players.
 - `www.youtube-nocookie.com` and `www.youtube.com`: YouTube players.
@@ -28,8 +33,8 @@ election-map origins and Google Forms:
 - `notifications.wisepops.com` and `wisepops.net`: Newsletter frames.
 
 Pages with native video, a supported player, or sandboxed HTML that can load an
-external frame or script omit site analytics. Pages with an election or Google
-Forms frame omit it too.
+external frame or script omit site analytics. Pages with an election,
+Google Forms, chart, audio or document frame omit it too.
 
 ## Other directives
 

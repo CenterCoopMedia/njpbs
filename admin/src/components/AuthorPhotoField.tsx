@@ -322,6 +322,7 @@ export function AuthorPhotoField({
             <FocalPointControl
               disabled={disabled}
               onChange={({ x, y }) => onChange({ ...value, focalX: x, focalY: y })}
+              size={value}
               src={mediaDisplayUrl(value, 288, 288)}
               value={{ x: value.focalX, y: value.focalY }}
             />

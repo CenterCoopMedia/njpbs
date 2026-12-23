@@ -75,6 +75,7 @@ import { clampHeadingLevel } from "./heading-outline";
 import { HTML_FRAME_HEIGHT_MESSAGE, HTML_FRAME_MEASURE_MESSAGE } from "./html-frame-controls";
 import { apResultsLayoutSrc, embedPlayer, xVideoLink } from "./embed-player.ts";
 import { googleForm, googleFormHeights } from "./google-form.ts";
+import { mediaFrame } from "./media-frame.ts";
 export { embedPlayer, xVideoLink, youtubePlayerSrc } from "./embed-player.ts";
 
 // Reports the frame document's content height to the page that installed
@@ -249,6 +250,8 @@ export function renderResolvedImage(
     draggable?: boolean;
     imageLoading?: PageImageLoading;
     placement?: ImageLoadingPlacement;
+    /** Never show the image wider than its file. */
+    ownSize?: boolean;
   } = {},
 ): string {
   const width = Number.isInteger(resolved.width) && (resolved.width ?? 0) > 0 ? ` width="${resolved.width}"` : "";
@@ -258,7 +261,8 @@ export function renderResolvedImage(
   const className = options.className?.trim() ? ` class="${escapeHtml(options.className)}"` : "";
   const loading = options.imageLoading?.(resolved, options.placement ?? "content") ?? lazyImageLoading;
   const priority = loading.fetchpriority === "high" ? ' fetchpriority="high"' : "";
-  const image = `<img${className}${options.draggable === false ? ' draggable="false"' : ""} data-asset-id="${escapeHtml(assetId)}" src="${escapeHtml(resolved.url)}"${srcset}${sizes}${width}${height} loading="${loading.loading}"${priority} decoding="async" alt="${escapeHtml(alt)}">`;
+  const ownSize = options.ownSize && width ? ` style="max-width:min(100%, ${resolved.width}px)"` : "";
+  const image = `<img${className}${ownSize}${options.draggable === false ? ' draggable="false"' : ""} data-asset-id="${escapeHtml(assetId)}" src="${escapeHtml(resolved.url)}"${srcset}${sizes}${width}${height} loading="${loading.loading}"${priority} decoding="async" alt="${escapeHtml(alt)}">`;
   const sources = (resolved.sources ?? [])
     .filter((source) => source.type.trim() !== "" && source.srcset.trim() !== "")
     .map((source) => `<source type="${escapeHtml(source.type)}" srcset="${escapeHtml(source.srcset)}"${sizes}>`)
@@ -274,7 +278,11 @@ function renderImageFigure(
 ): string {
   const resolved = options.resolveAsset?.(image.assetId, placement) ?? null;
   const imageMarkup = resolved
-    ? renderResolvedImage(image.assetId, image.alt, resolved)
+    ? // Many NJ Spotlight archive photos (#1395) are 300 pixels wide or less. The importer gives this
+      // id prefix, so photos that staff upload do not change.
+      renderResolvedImage(image.assetId, image.alt, resolved, {
+        ownSize: placement === "content" && image.assetId.startsWith("archive-"),
+      })
     : `<img data-asset-id="${escapeHtml(image.assetId)}" alt="${escapeHtml(image.alt)}">`;
   // A caption of spaces is not a caption: it renders an empty figcaption and reads as
   // nothing. Treated as absent here for the same reason the embed label below falls back
@@ -762,6 +770,17 @@ export function renderBlock(block: PageBlock, options: RenderBlockOptions = {}):
         const title = caption ? `${caption} - Google Form` : "Google Form";
         const { height, narrowHeight } = googleFormHeights(form, block.data);
         return `<div class="google-form">${heading}<p class="google-form__link"><a href="${escapeHtml(form.href)}" target="_blank" rel="noopener">Open the form in a new tab</a></p><iframe class="google-form__frame" data-google-form src="${escapeHtml(form.src)}" title="${escapeHtml(title)}" width="100%" height="${height}" style="--google-form-height:${height}px;--google-form-narrow-height:${narrowHeight}px" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div>`;
+      }
+      const frame = mediaFrame(block.data.url);
+      if (frame) {
+        const caption = block.data.caption?.trim() ?? "";
+        const heading = caption
+          ? `<h${generatedHeadingLevel} class="embed__heading">${escapeHtml(caption)}</h${generatedHeadingLevel}>`
+          : "";
+        const title = caption ? `${caption} - ${frame.title}` : frame.title;
+        const height = validEmbedDimension(block.data.height, EMBED_HEIGHT_LIMITS) ? block.data.height : frame.height;
+        // These players need their own storage, so the frame keeps its own origin. That origin is never ours.
+        return `<div class="embed embed--media">${heading}<iframe class="embed__media" data-media-frame src="${escapeHtml(frame.src)}" title="${escapeHtml(title)}" width="100%" height="${height}" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div>`;
       }
       const player = embedPlayer(block.data.url, options.disableVideoAutoplay !== true);
       if (player !== null) {

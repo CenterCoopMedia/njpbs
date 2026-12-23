@@ -333,6 +333,7 @@ export function LeadImagePlacementField({
             </Select>
           </div>
           <FocalPointControl
+            size={asset}
             src={mediaPreviewUrl(asset, 640)}
             value={focal}
             onChange={setFocal}

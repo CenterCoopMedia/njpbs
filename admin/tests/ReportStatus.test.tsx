@@ -26,7 +26,7 @@ describe("report status in the list", () => {
     ["received", 1, "new"], ["acknowledged", 1, "working"], ["queued", 1, "working"], ["reopened", 1, "working"],
     ["in_progress", 2, "working"], ["ready_for_review", 3, "working"], ["merged", 3, "working"],
     ["changes_requested", 3, "stuck"], ["checks_failed", 3, "stuck"], ["blocked", 1, "stuck"], ["needs_attention", 1, "stuck"],
-    ["live", 4, "action"], ["closed", 1, "action"], ["resolved", 4, "fixed"],
+    ["live", 4, "action"], ["resolved", 4, "fixed"],
   ])("shows %s with %i confirmed parts", (phase, step, tone) => {
     const { container } = render(<ReportStatusSummary report={sample(phase)} />);
     const bar = screen.getByRole("img", { name: `Step ${step} of 4: ${PARTS[step - 1]}` });
@@ -39,6 +39,17 @@ describe("report status in the list", () => {
     render(<ReportStatusSummary report={sample("resolved", 1)} />);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.getByText("Fixed")).toBeVisible();
+  });
+  it.each(["closed", "resolved"])("has no bar beside a %s report whose linked fixes were not all confirmed live", (phase) => {
+    const report = sample(phase);
+    const [pull] = sample("live").progress!.pullRequests;
+    for (const pullRequests of [[], [{ ...pull, merged: false, live: false }], [{ ...pull, live: false }]]) {
+      const { unmount } = render(<ReportStatusSummary report={{ ...report, progress: { ...report.progress!, pullRequests } }} />);
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(screen.getByText(LABELS[phase as BugReportProgress["phase"]][0])).toBeVisible();
+      expect(screen.getByText(report.progress!.detail)).toBeVisible();
+      unmount();
+    }
   });
   it.each(["open", "unavailable"] as const)("does not show live while another fix is %s", (state) => {
     const report = sample("live");

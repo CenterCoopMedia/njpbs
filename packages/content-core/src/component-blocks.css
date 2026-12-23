@@ -277,6 +277,15 @@ section.support-appeal--dark .support-appeal__button {
   }
 }
 
+/* Charts and documents are drawn for a white page in both themes. */
+.cms-block .embed--media .embed__media {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  background: var(--color-paper);
+}
+
 .html-frame__frame {
   display: block;
   width: 100%;

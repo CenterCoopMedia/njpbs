@@ -1,5 +1,5 @@
 import type { BugReportSummary } from "../lib/functions";
-import { REPORT_BAR_PARTS, reportProgressStep, reportStatusView, type ReportTone } from "../lib/report-progress";
+import { REPORT_BAR_PARTS, reportBarStep, reportStatusView, type ReportTone } from "../lib/report-progress";
 import { StatusBadge, type StatusTone } from "./ui/Primitives";
 
 const BADGE_TONES: Record<ReportTone, StatusTone> = {
@@ -23,13 +23,11 @@ export function ReportStatusChip({ report }: { report: ReportState }) {
   );
 }
 
-/** The status cell of a Reports list row: the label, the four-part bar and one sentence. */
+/** The status cell of a Reports list row: the label, the four-part bar when it applies, and one sentence. */
 export function ReportStatusSummary({ report }: { report: ReportState }) {
   const { progress } = report;
   const { tone } = reportStatusView(report);
-  const confirmed = progress && progress.phase !== "dismissed" ? reportProgressStep(progress) : null;
-  // A fixed report without a linked pull request has no recorded steps, so it has no bar.
-  const step = progress?.phase === "resolved" && confirmed === 1 ? null : confirmed;
+  const step = progress ? reportBarStep(progress) : null;
   return (
     <div className="report-status" data-report-tone={tone}>
       <ReportStatusChip report={report} />

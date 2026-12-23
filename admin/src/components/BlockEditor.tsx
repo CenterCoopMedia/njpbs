@@ -12,6 +12,7 @@ import {
 } from "../../../packages/content-core/src/content-model";
 import { apResultsLayoutSrc } from "../../../packages/content-core/src/embed-player";
 import { googleForm } from "../../../packages/content-core/src/google-form";
+import { mediaFrame } from "../../../packages/content-core/src/media-frame";
 import {
   homeCompositionGroups,
   homeContentAreas,
@@ -69,6 +70,7 @@ import {
   editorFieldsForBlock,
   apResultsEditorFields,
   googleFormEditorFields,
+  mediaFrameEditorFields,
   validateSection,
   type SectionId,
 } from "../../../packages/content-core/src/editor-admin";
@@ -285,6 +287,9 @@ function validationFieldsForBlock(block: AdminBlock) {
   }
   if (block.type === "embed" && typeof block.data.url === "string" && googleForm(block.data.url)) {
     return [...fields.filter((field) => field.kind !== "number"), ...googleFormEditorFields()];
+  }
+  if (block.type === "embed" && typeof block.data.url === "string" && mediaFrame(block.data.url)) {
+    return [...fields.filter((field) => field.kind !== "number"), ...mediaFrameEditorFields()];
   }
   if (block.type === "content_shelf") {
     const presentation = fields.find((field) => field.key === "presentation");

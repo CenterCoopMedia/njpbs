@@ -1070,6 +1070,7 @@ const PRIVACY_SEED = seed(
       section(
         "Third-party services",
         "This website links to services that are hosted or controlled by other organizations. Watching on watch.njpbs.org, the PBS app, PBS.org, PBS Passport pages, PBS donation forms, social media platforms, and the NJ Spotlight News website may be governed by their own privacy notices and account terms.",
+        "Some pages show a chart, podcast, audio track or document from Infogram, Podbean, SoundCloud or DocumentCloud. Your browser loads it from that service when you open the page or scroll near it, and the service then receives technical information such as your IP address and browser type, and may use cookies.",
         "Some pages show a form made with Google Forms. Your browser loads the form from Google when you scroll near it, and Google then receives technical information such as your IP address and browser type, and may use cookies. Google stores the answers you submit, and NJ PBS uses them for the purpose the form describes. Google's privacy policy is at policies.google.com/privacy.",
       ),
     ),

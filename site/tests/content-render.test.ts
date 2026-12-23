@@ -1155,6 +1155,17 @@ describe("renderBlock", () => {
   });
 });
 
+it("shows an imported archive photo no wider than its file, and leaves other photos alone", () => {
+  const resolveAsset = () => ({ url: "https://media.example.org/logo.png", width: 110, height: 70 });
+  const image = (assetId: string) =>
+    renderBlock(
+      { id: "one", type: "image", visible: true, order: 0, data: { assetId, alt: "Logo" } },
+      { resolveAsset },
+    );
+  expect(image("archive-1")).toContain('style="max-width:min(100%, 110px)"');
+  expect(image("photo-1")).not.toContain("style=");
+});
+
 describe("a linked image", () => {
   const image = (data: Record<string, unknown>) =>
     block("image", { assetId: "asset-1", alt: "Watch the newscast", ...data });

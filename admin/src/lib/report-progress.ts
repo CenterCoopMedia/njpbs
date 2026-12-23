@@ -63,6 +63,17 @@ export function reportProgressStep({ phase, stage, pullRequests }: BugReportProg
   return pullRequests.length > 0 ? 2 : 1;
 }
 
+/**
+ * The filled parts of the bar in the Reports list, or null for no bar. The label and the bar show the
+ * same state: "Check and close" after work has ended, and "Fixed", have a bar only when the record
+ * confirms every part. Work can end without a linked fix, and then the parts say nothing about it.
+ */
+export function reportBarStep(progress: BugReportProgress): 1 | 2 | 3 | 4 | null {
+  if (progress.phase === "dismissed") return null;
+  const step = reportProgressStep(progress);
+  return ["closed", "resolved"].includes(progress.phase) && step < 4 ? null : step;
+}
+
 export function reportStatusView(report: Pick<BugReportSummary, "status" | "progress">): {
   label: string;
   tone: ReportTone;

@@ -1761,7 +1761,7 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
     {
       key: "url",
       label: "Video or embed link",
-      help: "Paste a video player link or iframe code, a Google Forms link or embed code, or an AP published results layout link. AP results use a direct embed; put the link here instead of in Custom HTML. X/Twitter videos show as cards. Other links show as links.",
+      help: "Paste a video player link or iframe code, a Google Forms link or embed code, the embed code of an Infogram chart, a Podbean or SoundCloud player or a DocumentCloud document, or an AP published results layout link. AP results use a direct embed; put the link here instead of in Custom HTML. X/Twitter videos show as cards. Other links show as links.",
       kind: "url",
       required: true,
     },
@@ -1880,6 +1880,20 @@ export function editorFieldsForBlock(type: BlockType): EditorField[] {
   // an `EditorField` list, but `.map` needs the one settled element type.
   const fields: readonly EditorField[] = BLOCK_FIELDS[type];
   return fields.map(cloneField);
+}
+
+/** The controls for a media-frame.ts player in the Embed plank. */
+export function mediaFrameEditorFields(): EditorField[] {
+  return [
+    {
+      key: "height",
+      label: "Player height",
+      help: "Optional height in pixels. Leave blank to use the height in the embed code. If the player scrolls inside its box, enter a larger number.",
+      kind: "number",
+      required: false,
+      ...EMBED_HEIGHT_LIMITS,
+    },
+  ];
 }
 
 /** The controls for a Google Form in the Embed plank. */
