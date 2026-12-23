@@ -20,6 +20,7 @@ import { assertDevArchiveProject, uploadPath } from "./lib/wordpress-archive-pos
 import { readRegularFile } from "./lib/wordpress-archive-staging.mjs";
 
 const require = createRequire(import.meta.url);
+const { assertBillingEnabled } = require("../functions/lib/billing-state.js");
 const { ARCHIVE_MEDIA } = require("../functions/lib/spotlight-archive-media.js");
 const { DEFAULT_MAX_UPLOAD_BYTES } = require("../functions/lib/media-contract.js");
 const media = require("../functions/media.js");
@@ -77,7 +78,12 @@ export async function copySpotlightArchiveMedia({
     (await firestore.collection(ARCHIVE_MEDIA).get()).docs.map((doc) => [doc.id, doc.data().record]),
   );
   const library = await firestore.collection("media_assets").where("archiveImport.source", "==", source).get();
-  for (const doc of library.docs) stored.set(doc.id, doc.data());
+  const inLibrary = new Set(library.docs.map((doc) => doc.id));
+  // WordPress shows the files of a published story, and files that were uploaded without a story.
+  const statuses = new Map(rows.filter(({ kind }) => kind === "story").map((row) => [row.postId, row.sourceStatus]));
+  const isPublic = ({ sourceStatus, parentPostId }) =>
+    sourceStatus === "publish" ||
+    (sourceStatus === "inherit" && (parentPostId === null || statuses.get(parentPostId) === "publish"));
   const counts = { copied: 0, alreadyStored: 0, bytes: 0, review: {} };
   for (const { sizeBytes } of stored.values()) counts.bytes += sizeBytes;
   const storage = apply ? await getStorage() : null;
@@ -86,24 +92,32 @@ export async function copySpotlightArchiveMedia({
     const { assetId } = targetFor(firestore, source, { postId: row.postId });
     const path = join(originals, uploadPath(row.attachmentUrl));
     const size = (await stat(path).catch(() => null))?.size;
-    const held = stored.get(assetId);
-    if (held && held.sizeBytes === size && held.archiveImport.revisionSha256 === row.revision.sha256) {
-      counts.alreadyStored++;
-      return;
-    }
     const review = (reason) => {
       counts.review[reason] = (counts.review[reason] ?? 0) + 1;
       return report({ postId: row.postId, action: "review", reason });
     };
+    if (!isPublic(row)) return review("not-public");
+    const held = stored.get(assetId);
+    if (
+      inLibrary.has(assetId) ||
+      (held && held.sizeBytes === size && held.archiveImport.revisionSha256 === row.revision.sha256)
+    ) {
+      counts.alreadyStored++;
+      return;
+    }
     if (size === undefined) return review("missing-original");
     const bytes = await readRegularFile(path, DEFAULT_MAX_UPLOAD_BYTES);
     if (!bytes) return review("empty-or-too-large");
     const now = new Date();
     const { claim, reason } = await describe(firestore, source, row, bytes, now);
     if (reason) return review(reason);
-    if (counts.bytes + size > maxTotalBytes) throw new ArchiveInputError("The copy would pass the storage limit.");
-    counts.bytes += size;
+    // The stored original cannot be replaced, and a second one would not count toward the limit.
+    if (held && held.contentHash !== claim.contentHash) return review("original-changed");
+    const added = held ? 0 : size;
+    if (counts.bytes + added > maxTotalBytes) throw new ArchiveInputError("The copy would pass the storage limit.");
+    counts.bytes += added;
     if (apply) {
+      await assertBillingEnabled(firestore);
       const { contentHash, finalKey, mimeType } = claim;
       await media.putOrConfirm({
         storage,

@@ -1,4 +1,5 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
 import { importSpotlightArchive } from "../../scripts/import-spotlight-archive.mjs";
 import { importArchivePosts } from "../../scripts/import-wordpress-archive-posts.mjs";
+import { uploadPath } from "../../scripts/lib/wordpress-archive-posts.mjs";
 import { projectPublishedPostRead } from "../../site/src/lib/published-post-shadow.ts";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
@@ -165,6 +167,16 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(await copy()).toMatchObject({ copied: 1 });
   expect(await copy()).toMatchObject({ copied: 0, alreadyStored: 1 });
   expect(objects.size).toBe(1);
+  // A file of an unpublished story stays private.
+  const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n");
+  const { revision, ...story } = { ...JSON.parse(lines[2]), sourceStatus: "private" };
+  const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
+  const sha256 = createHash("sha256").update(canonical).digest("hex");
+  lines[2] = JSON.stringify({ ...story, revision: { ...revision, sha256 } });
+  await writeFile(join(uploads, "private.ndjson"), `${lines.join("\n")}\n`);
+  expect(await copySpotlightArchiveMedia({ firestore: isolatedFirestore("spotlight-archive-private"),
+    file: join(uploads, "private.ndjson"), originals: uploads })).toMatchObject({ copied: 0, review: { "not-public": 1 } });
+  expect(uploadPath("https://example.org/wp-content/uploads/%20../private.pdf")).toBeNull();
   await expect(copySpotlightArchiveMedia({ firestore: isolatedFirestore("spotlight-archive-full"), file: fixture,
     originals: uploads, maxTotalBytes: 10 })).rejects.toThrow("storage limit");
 

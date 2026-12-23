@@ -14,9 +14,9 @@ const { enqueueThumbnailJob, isRetryableThumbnailAsset, jobRef } = require("./me
 const ARCHIVE_MEDIA = "spotlightArchiveMedia";
 
 /** Each file as the public reader expects it: from the library, else from the archive. */
-async function readArchiveMedia(firestore, assetIds) {
+async function readArchiveMedia(firestore, assetIds, tx) {
   if (!assetIds.length) return [];
-  const read = (collection) => firestore.getAll(...assetIds.map((id) => firestore.doc(`${collection}/${id}`)));
+  const read = (collection) => tx.getAll(...assetIds.map((id) => firestore.doc(`${collection}/${id}`)));
   const [library, projections, archive] = await Promise.all(
     ["media_assets", "media_assets_public", ARCHIVE_MEDIA].map(read),
   );

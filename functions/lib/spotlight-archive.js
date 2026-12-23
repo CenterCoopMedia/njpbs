@@ -182,7 +182,7 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
       slug,
       now,
       documentId: doc.id,
-      readMedia: (assetIds) => readArchiveMedia(firestore, assetIds),
+      readMedia: (assetIds, tx) => readArchiveMedia(firestore, assetIds, tx),
       nextDocument: {
         status: "published",
         publiclyVisible: true,
