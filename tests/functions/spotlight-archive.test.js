@@ -209,7 +209,8 @@ it("puts a story into the NJ PBS Post of the same story, which keeps its address
   expect((await replace({ baseVersion: 2 })).code).toBe(409);
   await firestore.doc("cmsPosts/other-copy").set({ type: "post", version: 1 });
   await claimReplacement(firestore, id, { postId: "other-copy" });
-  expect((await replace()).value.error).toContain("another Post");
+  expect((await replace()).value.error).toContain("another replacement");
+  await expect(claimReplacement(firestore, "wp-njspotlight-news-1", { postId: "other-copy" })).rejects.toThrow("another replacement");
   await firestore.doc(`wordpressArchivePosts/${id}`).delete();
   expect((await replace({ post: "missing" })).code).toBe(400);
   expect((await replace()).value).toEqual({ id: post, version: 4 });

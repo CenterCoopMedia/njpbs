@@ -173,12 +173,19 @@ async function planReplacement(firestore, id, postId, baseVersion, { now = new D
   return { document, record: { ...(record.data() ?? story.data()?.record), postId } };
 }
 
-/** Bind a story to the one Post that it replaces, before that Post is saved. */
+/**
+ * Bind one story and one Post to each other before that Post is saved. When the save then fails,
+ * the pair stays bound: the same request can be sent again, and no other story can take the Post.
+ */
 async function claimReplacement(firestore, id, record) {
-  const ref = firestore.doc(`${IMPORT_RECORDS}/${id}`);
+  const records = firestore.collection(IMPORT_RECORDS);
+  const ref = records.doc(id);
   await firestore.runTransaction(async (tx) => {
-    const held = replacedPost(id, await tx.get(ref));
-    if (held && held !== record.postId) throw new ArchiveError(409, "This story already replaces another Post.");
+    const own = await tx.get(ref);
+    const claims = await tx.get(records.where("postId", "==", record.postId).limit(2));
+    const held = replacedPost(id, own);
+    if ((held && held !== record.postId) || claims.docs.some((claim) => claim.id !== id))
+      throw new ArchiveError(409, "This story or this Post already belongs to another replacement.");
     tx.set(ref, record);
   });
 }
