@@ -41,7 +41,7 @@ it("asks for a warm renderer without naming a story or queueing a preview", asyn
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, waking: true }) });
   vi.stubGlobal("fetch", fetchMock);
   vi.useFakeTimers();
-  const send = vi.fn(async (_batch: { events: UsageEvent[] }) => {});
+  const send = vi.fn<(batch: { events: UsageEvent[] }) => Promise<void>>(async () => {});
   const usage = startUsageAnalytics({ enabled: true, send, pathname: "/content/post/story/edit" });
   await cmsWakePreviewRenderer("token");
   fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true, waking: false }) });
