@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertCmsPreviewSourceCheckout } from "./cms-publication-runtime-guard.ts";
 import { assertProductionFirestoreRouting } from "./cms-publication-credentials.ts";
-import { assertPreviewSandboxAvailable, parsePreviewOperatorArguments } from "./cms-preview-operator-checks.ts";
+import { assertPreviewSandboxAvailable, parsePreviewOperatorArguments, readTrackedFilesAhead } from "./cms-preview-operator-checks.ts";
 import { verifyCompiledRenderer } from "./compiled-renderer-release.mjs";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
@@ -34,14 +34,10 @@ export async function runCmsPreviewCloud(mode: string, environment = process.env
   const measure = previewDiagnostics({ rendererSha, serializerId, startupId, processStartedAtMs });
   const startup = () => ({ startupId, processStartedAtMs,
     timingsMs: { ...measure.timings(), "node-startup": nodeStartupMs } });
-  // Git reads every file of a fresh image, about 6 seconds. The runtime bundle has
-  // its own exact digest check, so it can load beside this one. The service waits
-  // for the source check before it claims a preview or reports health.
-  const sourceChecked = measure("source-check", () => assertCmsPreviewSourceCheckout(rendererSha));
-  void sourceChecked.catch(() => undefined);
+  void readTrackedFilesAhead(fileURLToPath(new URL("../..", import.meta.url)));
+  await measure("source-check", () => assertCmsPreviewSourceCheckout(rendererSha));
   await measure("package-check", () => verifyCompiledRenderer(fileURLToPath(new URL("../.compiled-renderer", import.meta.url)), rendererSha));
   await measure("sandbox-check", () => assertPreviewSandboxAvailable());
-  if (preflight || pairMode !== undefined) await sourceChecked;
   if (preflight) return;
 
   let pairRuntime;
@@ -62,7 +58,7 @@ export async function runCmsPreviewCloud(mode: string, environment = process.env
     /* @vite-ignore */ new URL("../.compiled-renderer/runtime/cloud.mjs", import.meta.url).href
   ));
   await runtime.serveCmsPreviewCloud({ rawAccount, rawStorage, rendererSha, serializerId, nodeStartupMs, measure, startup,
-    deploymentEnvironment: environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production", publicationAccess, pairRuntime, sourceChecked });
+    deploymentEnvironment: environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production", publicationAccess, pairRuntime });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

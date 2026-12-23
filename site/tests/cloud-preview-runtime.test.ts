@@ -60,14 +60,8 @@ vi.mock("../scripts/process-cms-preview.ts", () => ({
 vi.mock("../scripts/preview-schedule-capture.ts", () => ({ capturePreviewSchedule: mocks.schedule }));
 import { serveCmsPreviewCloud } from "../scripts/cms-preview-cloud-runtime.ts";
 import { previewDiagnostics } from "../scripts/preview-diagnostics.ts";
-function start(
-  deploymentEnvironment = "production",
-  project = "njpbs-site",
-  serializerId = "cloudflare-preview",
-  sourceChecked: Promise<void> = Promise.resolve(),
-) {
+function start(deploymentEnvironment = "production", project = "njpbs-site", serializerId = "cloudflare-preview") {
   return serveCmsPreviewCloud({
-    sourceChecked,
     rawAccount: JSON.stringify({
       type: "service_account",
       project_id: project,
@@ -123,26 +117,6 @@ it("starts with code context even when new editorial input is unavailable", asyn
   expect(mocks.storageClose).toHaveBeenCalledOnce();
   expect(mocks.removeApp).toHaveBeenCalledOnce();
   expect(mocks.editorialContext).not.toHaveBeenCalled();
-});
-it("claims nothing and reports no health until the source check passes", async () => {
-  const source = deferred();
-  mocks.listener.mockResolvedValue({ stop: vi.fn(), closed: Promise.resolve() });
-  const accepted = start("production", "njpbs-site", "cloudflare-preview", source.promise);
-  await vi.waitFor(() => expect(mocks.index).toHaveBeenCalledOnce());
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  expect(mocks.context).toHaveBeenCalledOnce();
-  expect(mocks.listener).not.toHaveBeenCalled();
-  expect(mocks.ready).not.toHaveBeenCalled();
-  source.resolve();
-  await accepted;
-  expect(mocks.listener).toHaveBeenCalledOnce();
-
-  vi.clearAllMocks();
-  const refused = Promise.reject(new Error("source rejected"));
-  await expect(start("production", "njpbs-site", "cloudflare-preview", refused)).rejects.toThrow("source rejected");
-  expect(mocks.listener).not.toHaveBeenCalled();
-  expect(mocks.ready).not.toHaveBeenCalled();
-  expect(mocks.storageClose).toHaveBeenCalledOnce();
 });
 it.each([0, 1, 2])("drains every read after probe %s fails before cleanup or listener startup", async (failed) => {
   const probes = pendingProbes();

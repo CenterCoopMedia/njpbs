@@ -937,13 +937,15 @@ async function released(withdrawalRevision = 4) {
     publication: { ...publication, generation: publication.generation - 1 },
   });
   const history = vi.fn(async () => ({ schemaVersion: 1, revision: 1, withdrawalRevision }) as unknown);
-  const live = f.firestore.runTransaction.bind(f.firestore) as (...args: any[]) => Promise<any>;
-  (f.firestore as any).runTransaction = async (fn: any, options?: any) => {
-    if (!options?.readTime) return live(fn, options);
+  type Run = (read: (transaction: unknown) => unknown, options?: { readTime?: unknown }) => Promise<unknown>;
+  const live = f.firestore.runTransaction.bind(f.firestore) as unknown as Run;
+  const run: Run = async (read, options) => {
+    if (!options?.readTime) return live(read, options);
     expect(options).toEqual({ readOnly: true, readTime: reservation.cutoffAt });
     const data = await history();
-    return fn({ get: async () => ({ data: () => data }) });
+    return read({ get: async () => ({ data: () => data }) });
   };
+  Object.assign(f.firestore, { runTransaction: run });
   return { ...f, publication, releaseContext: context, releaseKey: key, history };
 }
 

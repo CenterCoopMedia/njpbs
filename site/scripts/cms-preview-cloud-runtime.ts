@@ -16,9 +16,7 @@ const require = createRequire(import.meta.url);
 const { publicationTarget } = require("../../functions/lib/publication-target.js");
 const STATE_DIRECTORY = "/var/lib/njpbs-cms-preview";
 
-/** Called only after sealed package and sandbox admission succeed. The source
- * check may still run; no preview is claimed and no health is reported before it
- * passes. */
+/** Called only after source, sealed package and sandbox admission succeed. */
 export async function serveCmsPreviewCloud({
   rawAccount,
   rawStorage,
@@ -30,10 +28,7 @@ export async function serveCmsPreviewCloud({
   publicationAccess,
   pairRuntime,
   startup,
-  sourceChecked,
 }: {
-  /** Settles when the exact clean checkout is proven. Nothing is claimed before. */
-  sourceChecked: Promise<void>;
   pairRuntime?: { workerVersion: string; readSecret: () => string; createTransport: PreviewPairCodeTransportFactory };
   rawAccount: string;
   rawStorage: string;
@@ -117,10 +112,9 @@ export async function serveCmsPreviewCloud({
       server.once("error", reject);
       server.listen(8080, "0.0.0.0", resolve);
     });
-    // Package and sandbox admission have completed. These read-only probes share
-    // no results; drain all before processing or cleanup.
+    // Trusted source/package/sandbox admission has already completed. These
+    // read-only probes share no results; drain all before processing or cleanup.
     const probes = await Promise.allSettled([
-      sourceChecked,
       measure("runtime-check", () => assertPreviewRuntimeIdentity(firestore, rendererSha, serializerId)),
       measure("public-context", () => storage.readStartContext(firestore)),
       // A newly deployed index must be usable before admission opens.
@@ -135,7 +129,7 @@ export async function serveCmsPreviewCloud({
           .get(),
       ),
     ]);
-    // Keep error priority deterministic: source, identity, public context, then index.
+    // Keep error priority deterministic: identity, public context, then index.
     for (const probe of probes) if (probe.status === "rejected") throw probe.reason;
     runtime = await measure("listener-start", () =>
       startCmsPreviewSerializerService({
