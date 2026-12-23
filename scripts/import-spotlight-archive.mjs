@@ -5,6 +5,7 @@
 
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -59,6 +60,7 @@ export async function importSpotlightArchive({
   file,
   apply = false,
   extraBylines = null,
+  keptPhotos = [],
   only = null,
   report = async () => {},
 }) {
@@ -70,6 +72,7 @@ export async function importSpotlightArchive({
     firestore,
     file,
     extraBylines,
+    keptPhotos,
     only,
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
@@ -164,13 +167,14 @@ async function main() {
       options: {
         project: { type: "string" },
         "byline-map": { type: "string" },
+        "kept-photos": { type: "string" },
         post: { type: "string", multiple: true },
         apply: { type: "boolean", default: false },
       },
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--post <id>]... [--apply]",
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--post <id>]... [--apply]",
       );
     }
     assertDevArchiveProject(values.project);
@@ -180,6 +184,8 @@ async function main() {
       file: positionals[0],
       apply: values.apply,
       extraBylines: values["byline-map"] ? await loadBylineMap(values["byline-map"]) : null,
+      // The WordPress ids of the pictures that articles before 2020 may show.
+      keptPhotos: values["kept-photos"] ? JSON.parse(await readFile(values["kept-photos"], "utf8")) : [],
       only: values.post ? new Set(values.post) : null,
       report: writeArchiveReportRow,
     });

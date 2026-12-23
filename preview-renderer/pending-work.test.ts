@@ -50,6 +50,19 @@ function responses(...values: Response[]) {
 }
 
 describe("cloud preview pending work", () => {
+  it("lets an open editor start a ready renderer without a job, and no other renderer", async () => {
+    const early = { ...options, startWhenReady: true };
+    const ready = responses(token(), runtime());
+    expect(await hasPendingPreviewWork(early, ready)).toBe(true);
+    // A paused renderer still starts only for accepted work.
+    expect(await hasPendingPreviewWork(early, responses(token(), runtime("paused"), absent(), json([])))).toBe(false);
+    await expect(
+      hasPendingPreviewWork(
+        early,
+        responses(token(), runtime("ready", { rendererSha: { stringValue: "b".repeat(40) } })),
+      ),
+    ).rejects.toThrow("runtime control is invalid");
+  });
   it("signs a short-lived datastore assertion and requests only projected server identities", async () => {
     const request = responses(token(), runtime(), absent(), json([]));
     const before = Math.floor(Date.now() / 1000);

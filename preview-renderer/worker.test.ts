@@ -100,6 +100,12 @@ describe("private renderer wake", () => {
     await disabled.scheduled();
     expect(mocks.stop).toHaveBeenCalledOnce();
   });
+  it("passes an open editor's early start to the work check, and never from a Preview or cron", async () => {
+    await worker().wake(sha, undefined, true);
+    await worker().wake(sha);
+    await worker().scheduled();
+    expect(mocks.pending.mock.calls.map(([input]) => input.startWhenReady)).toEqual([true, false, false]);
+  });
   it("does not start without pending work", async () => {
     mocks.pending.mockResolvedValue(false);
     await worker().wake(sha);

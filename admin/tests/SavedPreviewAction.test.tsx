@@ -31,6 +31,32 @@ describe("one Preview action", () => {
     expect(screen.getByRole("button",{name:"Preview"})).toBeEnabled();
     expect(screen.queryByRole("link")).toBeNull();
   });
+  it("asks for a warm renderer once the saved draft loads and after each save", () => {
+    const wakeRenderer = vi.fn();
+    const input = props({ wakeRenderer });
+    const view = render(<SavedPreview {...input} />);
+    expect(wakeRenderer).not.toHaveBeenCalled();
+    view.rerender(<SavedPreview {...input} savedVersion={7} />);
+    view.rerender(<SavedPreview {...input} savedVersion={7} enabled={false} />);
+    expect(wakeRenderer).toHaveBeenCalledTimes(1);
+    view.rerender(<SavedPreview {...input} savedVersion={8} />);
+    expect(wakeRenderer).toHaveBeenCalledTimes(2);
+    expect(input.requestPreview).not.toHaveBeenCalled();
+  });
+  it("sends no wake from a hidden tab, and one when staff look at it", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const wakeRenderer = vi.fn();
+    const view = render(<SavedPreview {...props({ wakeRenderer, savedVersion: 7 })} />);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(wakeRenderer).not.toHaveBeenCalled();
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(wakeRenderer).toHaveBeenCalledTimes(1);
+    view.unmount();
+    fireEvent(document, new Event("visibilitychange"));
+    expect(wakeRenderer).toHaveBeenCalledTimes(1);
+  });
   it.each(["cmsPages", "cmsPosts"])("explains unavailable Preview for %s through a focusable control", collection => {
     const input = props({ collection, enabled: false, disabledReason: "Finish or cancel the media changes before previewing." });
     render(<SavedPreview {...input} />);

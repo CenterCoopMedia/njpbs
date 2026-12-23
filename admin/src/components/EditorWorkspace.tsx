@@ -480,6 +480,7 @@ interface EditorWorkspaceProps {
   mediaPickerUnavailable?: boolean;
   autoSaveEnabled?: boolean;
   requestSavedPreview?: SavedPreviewProps["requestPreview"];
+  wakePreviewRenderer?: SavedPreviewProps["wakeRenderer"];
   preparePreviewSession?: SavedPreviewProps["prepareSession"];
   loadPagePreviewStatus?: SavedPreviewProps["loadPreviewStatus"];
   // Revision summaries and full rows stay behind the same authenticated
@@ -632,6 +633,7 @@ function EditorWorkspaceContent({
   mediaPickerUnavailable = false,
   autoSaveEnabled = false,
   requestSavedPreview,
+  wakePreviewRenderer,
   preparePreviewSession,
   loadPagePreviewStatus,
   loadRevisions,
@@ -2138,7 +2140,8 @@ function EditorWorkspaceContent({
 
   function savedPreviewFor(collection: SavedPreviewProps["collection"], documentId: string, canSave: boolean) {
     if (!requestSavedPreview || !loadPagePreviewStatus) return null;
-    const hasReceipt = previewReceipts.current.has(surfaceKey(surface));
+    const receipt = previewReceipts.current.get(surfaceKey(surface));
+    const hasReceipt = receipt !== undefined;
     const enabled = !mediaPickerDirty && (activeSurfaceDirty ? canSave : hasReceipt);
     const disabledReason = mediaPickerDirty
       ? "Finish or cancel the media changes before previewing."
@@ -2155,6 +2158,8 @@ function EditorWorkspaceContent({
         enabled={enabled}
         disabledReason={disabledReason}
         preparePreview={preparePreview}
+        savedVersion={receipt?.sourceVersion}
+        wakeRenderer={wakePreviewRenderer}
         requestPreview={requestSavedPreview}
         prepareSession={preparePreviewSession}
         loadPreviewStatus={loadPagePreviewStatus}

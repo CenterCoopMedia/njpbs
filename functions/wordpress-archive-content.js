@@ -188,6 +188,7 @@ function convertWordPressStory({
   permalink,
   mediaByUrl = new Map(),
   linkByUrl = new Map(),
+  hidesPhoto = /** @type {(assetId: string) => boolean} */ (() => false),
   inserts = [],
 }) {
   const { source, postId } = sourceRef ?? {};
@@ -455,7 +456,9 @@ function convertWordPressStory({
     }));
     const content = paragraphs(parts.filter((part) => !part.caption).flatMap((part) => part.pieces));
     const captions = parts.filter((part) => part.caption);
-    if (!captions.length) return content;
+    // The importer takes a hidden photo out afterwards. Its caption, also a rich one, goes here.
+    if (!captions.length || content.some(({ blockType, data }) => blockType === "image" && hidesPhoto(data.assetId)))
+      return content;
     const [only] = content;
     const [{ caption, pieces }] = captions;
     if (

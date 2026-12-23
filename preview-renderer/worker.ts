@@ -51,13 +51,13 @@ export default class extends WorkerEntrypoint<Env> {
         serializerId: identity.serializerId, workerVersion: health.workerVersion };
     } catch { return refused; }
   }
-  async wake(rendererSha: string, requestId?: string): Promise<void> {
+  async wake(rendererSha: string, requestId?: string, startWhenReady = false): Promise<void> {
     if (this.env.PREVIEW_RENDERER_ENABLED !== "true") return;
     if (!/^[a-f0-9]{40}$/.test(rendererSha) || rendererSha !== this.env.PREVIEW_RENDERER_SHA) {
       throw new Error("Cloud preview wake release differs");
     }
     const measure = wakeDiagnostics(this.env, requestId);
-    await measure("wake", () => startPendingRenderer(this.env, measure));
+    await measure("wake", () => startPendingRenderer(this.env, measure, startWhenReady));
   }
   async scheduled(): Promise<void> {
     const measure = wakeDiagnostics(this.env);
@@ -65,7 +65,7 @@ export default class extends WorkerEntrypoint<Env> {
   }
 }
 
-async function startPendingRenderer(env: Env, measure: ReturnType<typeof wakeDiagnostics>): Promise<void> {
+async function startPendingRenderer(env: Env, measure: ReturnType<typeof wakeDiagnostics>, startWhenReady = false): Promise<void> {
   if (env.PREVIEW_PAIR_MODE !== undefined) {
     if (env.PREVIEW_PAIR_MODE !== "true") throw new Error("Invalid private preview mode");
     if (env.PREVIEW_RENDERER_ENABLED !== "true") return;
@@ -76,7 +76,7 @@ async function startPendingRenderer(env: Env, measure: ReturnType<typeof wakeDia
     const target = previewOutputTarget(env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production", env.FIREBASE_PROJECT_ID ?? "njpbs-site");
     if (!await measure("pending-work", () => hasPendingPreviewWork({ account: env.FIREBASE_SERVICE_ACCOUNT, rendererSha: env.PREVIEW_RENDERER_SHA,
       serializerId: env.PREVIEW_SERIALIZER_ID, workerVersion: env.PREVIEW_WORKER_VERSION?.id,
-      deploymentEnvironment: target.environment, projectId: target.projectId }))) return;
+      deploymentEnvironment: target.environment, projectId: target.projectId, startWhenReady }))) return;
     if (!await retained()) return;
     await measure("container-request", () => pairContainerHealth(env, "/wake", measure.requestId));
     return;
@@ -97,7 +97,7 @@ async function startPendingRenderer(env: Env, measure: ReturnType<typeof wakeDia
   if (!await measure("pending-work", () => hasPendingPreviewWork({ account: env.FIREBASE_SERVICE_ACCOUNT,
     rendererSha: env.PREVIEW_RENDERER_SHA, serializerId: env.PREVIEW_SERIALIZER_ID,
     workerVersion: env.PREVIEW_WORKER_VERSION?.id,
-    deploymentEnvironment: target.environment, projectId: target.projectId }))) return;
+    deploymentEnvironment: target.environment, projectId: target.projectId, startWhenReady }))) return;
   await measure("container-request", async () => {
     const response = await renderer.fetch("http://container/health", { headers: { "x-njpbs-preview-request-id": measure.requestId } });
     if (!response.ok) throw new Error("Cloud preview renderer is not ready");

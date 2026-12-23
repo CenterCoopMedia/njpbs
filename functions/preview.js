@@ -834,7 +834,13 @@ function createCmsPreviewHandler(deps = {}) {
 }
 
 function createCmsPreviewStatusHandler(deps = {}) {
-  const { requirePrincipalFn = requirePrincipal, firestore = db, now = () => Date.now(), log = logger } = deps;
+  const {
+    requirePrincipalFn = requirePrincipal,
+    firestore = db,
+    now = () => Date.now(),
+    log = logger,
+    assertBillingEnabledFn = assertBillingEnabled,
+  } = deps;
   return async (req, res) => {
     if (req.method !== "POST") {
       res.status(405).json({ error: "Method not allowed" });
@@ -843,6 +849,18 @@ function createCmsPreviewStatusHandler(deps = {}) {
     try {
       let actor = await requirePrincipalFn(req, { previewStaff: true });
       assertPreviewReadCapability(actor.principal);
+      if (req.body?.wake === true) {
+        // An open editor asks for a warm renderer. This queues nothing. The edge
+        // sends the private wake after the reply, and only for a 202 with a marker.
+        await assertBillingEnabledFn(firestore);
+        const renderer = await previewPairs.readyRenderer(firestore);
+        if (renderer) {
+          res.set("x-njpbs-preview-wake", renderer.rendererSha);
+          if (renderer.schemaVersion === 2) res.set("x-njpbs-preview-pair", renderer.selectedPairId);
+        }
+        res.status(renderer ? 202 : 200).json({ success: true, waking: Boolean(renderer) });
+        return;
+      }
       if (req.body?.pageId !== undefined) {
         const collection = req.body.collection ?? "cmsPages";
         const pageId = req.body.pageId;

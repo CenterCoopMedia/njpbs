@@ -17,7 +17,6 @@ const {
   MAX_SCREENSHOTS,
   evidenceDocumentId,
   reportForReporter,
-  shouldEmailBugReport,
 } = require("./lib/bug-report-contract");
 const {
   AdminStatusRevisionError,
@@ -396,7 +395,7 @@ async function persistBugReport({ firestore, record, screenshots = [], now, sour
         createdAt: now,
         updatedAt: now,
       });
-    if (queueDelivery && shouldEmailBugReport(storedRecord))
+    if (queueDelivery)
       transaction.create(emailOutboxRef, {
         reportId: record.id,
         eventType: "report_received",

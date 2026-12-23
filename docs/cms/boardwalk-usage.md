@@ -28,6 +28,8 @@ saved page or record.
 
 - `content.publish.request`, `content.schedule.request` and `preview.request`
   are recorded where staff start them.
+- `preview.wake` counts the automatic requests that keep the preview renderer
+  ready for an open editor. Its count is the running-cost check for that feature.
 - Failed content saves, transcript requests and clip requests are recorded at
   the shared Functions transport (`measureEndpointUsage` in
   `admin/src/lib/boardwalk-usage.ts`).

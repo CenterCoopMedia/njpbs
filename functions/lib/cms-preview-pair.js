@@ -108,6 +108,17 @@ function parseSelector(value) {
     fail();
   return value;
 }
+/** The live renderer that an open editor may start before its first Preview, or null. */
+async function readyRenderer(firestore) {
+  const runtime = (await firestore.doc(SELECTOR_PATH).get()).data();
+  if (runtime?.phase !== "ready") return null;
+  if (runtime.schemaVersion === 1) return matches(SHA, runtime.rendererSha) ? runtime : null;
+  try {
+    return parseSelector(runtime);
+  } catch {
+    return null;
+  }
+}
 function assertProjection(selector, pair) {
   parseSelector(selector);
   parsePair(pair);
@@ -377,6 +388,7 @@ module.exports = {
   digest,
   parsePair,
   parseSelector,
+  readyRenderer,
   assertProjection,
   parseReader,
   assertReaderSupports,

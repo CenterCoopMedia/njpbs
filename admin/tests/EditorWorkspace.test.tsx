@@ -5231,6 +5231,23 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     }
   });
 
+  it("asks for a warm preview renderer when a story opens and after its save", async () => {
+    const wakePreviewRenderer = vi.fn();
+    const saveRecord = vi.fn(async (_kind: string, record: Record<string, unknown>) => ({ ...record, version: 2 }));
+    render(<MemoryRouter><EditorWorkspace principal={admin} wakePreviewRenderer={wakePreviewRenderer}
+      requestSavedPreview={vi.fn()} loadPagePreviewStatus={vi.fn()} saveRecord={saveRecord}
+      loadRecord={async () => ({ status: "ready", record: { id: "story-1", type: "post", title: "Story", slug: "story", status: "draft", version: 1 } })}
+      surface={{ kind: "record", record: "post", id: "story-1" }}
+    /></MemoryRouter>);
+    const title = await screen.findByRole("textbox", { name: "Post title" });
+    await waitFor(() => expect(wakePreviewRenderer).toHaveBeenCalledTimes(1));
+    fireEvent.change(title, { target: { value: "Edited story" } });
+    expect(wakePreviewRenderer).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(saveRecord).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(wakePreviewRenderer).toHaveBeenCalledTimes(2));
+  });
+
   it.each(["page", "post"])("does not autosave or build a preview for an archived %s", async (kind) => {
     const requestSavedPreview = vi.fn();
     const loadPagePreviewStatus = vi.fn().mockResolvedValue({ success: true, latest: null, ready: null });

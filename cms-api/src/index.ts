@@ -7,7 +7,7 @@
 
 import { CONTENT_LINK_DIRECTORY_MAX_BYTES } from "../../packages/content-core/src/content-link.ts";
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
-import { wakeAcceptedPreviewPair, type PreviewPairWakeEnvironment } from "./preview-pair-wake";
+import { wakeAcceptedPreviewPair, type PreviewPairBinding, type PreviewPairWakeEnvironment } from "./preview-pair-wake";
 import { parseSelectorReceipt, type SelectorReceipt } from "../../packages/content-core/src/public-release-routing";
 import { consumeReleaseRate, ReleaseRateRefusal, reportReleaseRateRefusal } from "./public-release-rate-control";
 import type { ReleaseAdmissionReply } from "../../workers/src/public-release-rate-control";
@@ -72,7 +72,7 @@ export type CmsApiEnv = PreviewPairWakeEnvironment &
     RATE_LIMITERS: DurableObjectNamespace<CmsRateLimiter>;
     LIVE_PRODUCTION_RELAYS?: DurableObjectNamespace<LiveProductionRelay>;
     LIVE_PRODUCTION_STREAM_ENABLED?: string;
-    PREVIEW_RENDERER?: { wake(rendererSha: string, requestId?: string): Promise<void> } & RecordCodeBinding;
+    PREVIEW_RENDERER?: PreviewPairBinding & RecordCodeBinding;
   };
 
 interface HandlerDependencies {
@@ -928,7 +928,16 @@ function scheduleAcceptedPreviewWake({
   const wakePair = headers.get("x-njpbs-preview-pair");
   headers.delete("x-njpbs-preview-wake");
   headers.delete("x-njpbs-preview-pair");
-  if (endpoint === "cmsPreview" && status === 202 && wakeSha && /^[a-f0-9]{40}$/.test(wakeSha) && ctx) {
+  // cmsPreviewStatus answers 202 only to an open editor that asks for a ready
+  // renderer. No job is queued yet, so the renderer may start without one.
+  const startWhenReady = endpoint === "cmsPreviewStatus";
+  if (
+    (endpoint === "cmsPreview" || startWhenReady) &&
+    status === 202 &&
+    wakeSha &&
+    /^[a-f0-9]{40}$/.test(wakeSha) &&
+    ctx
+  ) {
     // Acceptance is already durable. Missing bindings, old targets and wake
     // failures leave this response intact; cron recovers the existing queue.
     try {
@@ -936,15 +945,16 @@ function scheduleAcceptedPreviewWake({
         Promise.resolve()
           .then(async () => {
             const wakeStartedAt = now();
-            if (wakePair !== null) await wakeAcceptedPreviewPair(env, wakePair, wakeSha, requestId);
+            if (wakePair !== null) await wakeAcceptedPreviewPair(env, wakePair, wakeSha, requestId, startWhenReady);
             else {
               if (!env.PREVIEW_RENDERER) throw new Error("Wake binding unavailable");
-              await env.PREVIEW_RENDERER.wake(wakeSha, requestId);
+              await env.PREVIEW_RENDERER.wake(wakeSha, requestId, startWhenReady);
             }
             logEvent({
               event: "cms_preview_wake_completed",
               requestId,
               rendererSha: wakeSha,
+              reason: startWhenReady ? "editor" : "preview",
               durationMs: Math.max(0, now() - wakeStartedAt),
             });
           })

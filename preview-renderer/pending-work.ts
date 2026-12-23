@@ -123,6 +123,7 @@ export async function hasPendingPreviewWork(
     workerVersion,
     deploymentEnvironment = "production",
     projectId = "njpbs-site",
+    startWhenReady = false,
   }: {
     account: string;
     rendererSha: string;
@@ -130,6 +131,8 @@ export async function hasPendingPreviewWork(
     workerVersion?: string;
     deploymentEnvironment?: string;
     projectId?: string;
+    /** An editor is open, so a ready renderer may start before its first job. */
+    startWhenReady?: boolean;
   },
   request = fetch,
 ): Promise<boolean> {
@@ -192,7 +195,7 @@ export async function hasPendingPreviewWork(
     throw new Error("Cloud preview runtime control is invalid");
   }
   // Starting boots the real runtime for preflight without admitting a fake job.
-  if (phase === "starting") return true;
+  if (phase === "starting" || (startWhenReady && phase === "ready")) return true;
   // Paused admission must still drain work already in the journal or queue.
   const journal = await request(
     `${DOCUMENTS}/cmsPreviewSerializerJournals/${serializerId}?mask.fieldPaths=job.queueId&mask.fieldPaths=job.commitSha`,

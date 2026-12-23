@@ -165,7 +165,7 @@ async function fixture(persistent = false, inputStorage?: Parameters<typeof proc
   const upload = vi.fn(async () => {
     order.push("upload");
   });
-  const run = (startup?: Parameters<typeof processCmsPreview>[0]["startup"]) =>
+  const run = (startup?: Parameters<typeof processCmsPreview>[0]["startup"], newJob?: boolean) =>
     processCmsPreview({
       firestore: firestore as never,
       claim,
@@ -177,6 +177,7 @@ async function fixture(persistent = false, inputStorage?: Parameters<typeof proc
       inputStorage,
       dependencies,
       startup,
+      newJob,
     });
   return {
     run,
@@ -685,4 +686,75 @@ it("reads the Data Hub reporting input through the preview runtime's storage", a
   } finally {
     read.mockRestore();
   }
+});
+
+function held<T>() {
+  let settle!: { resolve(value: T): void; reject(error: Error): void };
+  const promise = new Promise<T>((resolve, reject) => {
+    settle = { resolve, reject };
+  });
+  return { promise, ...settle };
+}
+
+it("loads the context beside the claim and freezes a new job beside its render, but uploads only frozen bytes", async () => {
+  const freeze = held<Buffer>();
+  const inputStorage = {
+    read: vi.fn(async () => null),
+    freeze: vi.fn<(id: string, bytes: Buffer) => Promise<Buffer>>(() => freeze.promise),
+  };
+  const test = await fixture(false, inputStorage);
+  const claiming = held<{ outcome: string }>();
+  test.dependencies.claim.mockImplementation(() => claiming.promise);
+  const running = test.run(undefined, true);
+  await vi.waitFor(() => expect(test.dependencies.readPublicContext).toHaveBeenCalledOnce());
+  expect(test.dependencies.build).not.toHaveBeenCalled();
+  claiming.resolve({ outcome: "claimed" });
+  await vi.waitFor(() => expect(test.dependencies.build).toHaveBeenCalledOnce());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(test.dependencies.prepare).not.toHaveBeenCalled();
+  const bytes = inputStorage.freeze.mock.calls[0][1];
+  expect(await readFile(test.dependencies.build.mock.calls[0][0].CMS_PREVIEW_INPUT_PATH)).toEqual(bytes);
+  freeze.resolve(Buffer.from(bytes));
+  expect(await running).toEqual({ status: "ready" });
+  expect(inputStorage.read).not.toHaveBeenCalled();
+  expect(test.upload).toHaveBeenCalledOnce();
+});
+
+it("uploads nothing when the durable input differs from the rendered one", async () => {
+  const inputStorage = { read: vi.fn(async () => null), freeze: vi.fn(async () => Buffer.from("another draft")) };
+  const test = await fixture(false, inputStorage);
+  expect(await test.run(undefined, true)).toEqual({ status: "failed" });
+  expect(test.dependencies.prepare).not.toHaveBeenCalled();
+  expect(test.upload).not.toHaveBeenCalled();
+});
+
+it("waits for the freeze to end before it records a failed render", async () => {
+  const freeze = held<Buffer>();
+  const inputStorage = { read: vi.fn(async () => null), freeze: vi.fn(() => freeze.promise) };
+  const test = await fixture(false, inputStorage);
+  test.dependencies.build.mockRejectedValue(new Error("failed renderer"));
+  const running = test.run(undefined, true);
+  await vi.waitFor(() => expect(test.dependencies.build).toHaveBeenCalledOnce());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(test.dependencies.finish).not.toHaveBeenCalled();
+  freeze.reject(new Error("storage unavailable"));
+  expect(await running).toEqual({ status: "failed" });
+  expect(test.upload).not.toHaveBeenCalled();
+});
+
+it("does not report or wait for a context refresh when the claim is refused", async () => {
+  const setRefreshing = vi.fn();
+  const test = await fixture();
+  const refused = held<Error>();
+  test.dependencies.claim.mockResolvedValue({ outcome: "busy" });
+  Object.assign(test.dependencies, {
+    setRefreshing,
+    readPublicContext: async (onRefreshing: () => Promise<void>) => {
+      await onRefreshing().catch(refused.resolve);
+      throw new Error("abandoned");
+    },
+  });
+  expect(await test.run(undefined, true)).toEqual({ outcome: "busy" });
+  expect((await refused.promise).message).toBe("Preview context is not needed");
+  expect(setRefreshing).not.toHaveBeenCalled();
 });
