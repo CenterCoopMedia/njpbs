@@ -444,8 +444,8 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
         ) : null}
         {placeAssets.length && withoutPlace ? (
           <p className="media-bulk-help">
-            Only photos record where they were shot. The other {withoutPlace === 1 ? "file" : `${withoutPlace} files`}{" "}
-            in this selection {withoutPlace === 1 ? "stays" : "stay"} the same.
+            Only photos record where they were shot. This place is not saved on the other{" "}
+            {withoutPlace === 1 ? "file" : `${withoutPlace} files`}.
           </p>
         ) : null}
       </InspectorSection>

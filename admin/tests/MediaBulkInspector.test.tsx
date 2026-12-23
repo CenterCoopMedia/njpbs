@@ -154,7 +154,7 @@ describe("MediaBulkInspector", () => {
 
     // The PDF has no place, so it does not make the photos' value mixed.
     expect(screen.getByRole("textbox", { name: "Where it was shot, current value" })).toHaveTextContent("Trenton City, Mercer County");
-    expect(screen.getByText("Only photos record where they were shot. The other file in this selection stays the same.")).toBeInTheDocument();
+    expect(screen.getByText("Only photos record where they were shot. This place is not saved on the other file.")).toBeInTheDocument();
     choose("Where it was shot: Leave unchanged", "Set the same value");
     const field = screen.getByRole("combobox", { name: "Where it was shot for all selected photos" });
     fireEvent.change(field, { target: { value: "40.73, -74.17" } });
