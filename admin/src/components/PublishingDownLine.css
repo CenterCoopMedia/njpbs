@@ -41,6 +41,13 @@
   margin: 0;
 }
 
+/* A short window needs its height for work, so the line keeps to what is behind and since when. */
+@media (max-height: 500px) {
+  .publishing-down-line p {
+    display: none;
+  }
+}
+
 @media print {
   .publishing-down-line {
     display: none;

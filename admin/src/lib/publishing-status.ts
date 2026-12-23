@@ -90,7 +90,7 @@ export function usePublishingDown(injected: unknown, live: boolean): PublishingD
       setStored(null);
     };
   }, [watching]);
-  const down = readPublishingDown(injected === undefined ? stored : injected, now);
+  const down = injected === undefined ? readPublishingDown(stored, now) : readPublishingDown(injected, Date.now());
   // The record can go stale with no new one to say so.
   const waiting = down !== null;
   useEffect(() => {

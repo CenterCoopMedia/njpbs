@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { openSpecimen } from "./capture";
+import { VIDEO_LIBRARY_RECORD } from "./video-library-fixtures";
 
 // The line must not move the page (#2011): it takes space only after the end of a page, and from
 // below in an editor.
@@ -68,4 +69,33 @@ test("a tall upload dock stays between the header and the publishing line", asyn
   const header = (await page.locator(".workspace-header").boundingBox())!;
   expect(dock.top).toBeGreaterThanOrEqual(header.y + header.height);
   expect(dock.bottom).toBeLessThanOrEqual((await line.boundingBox())!.y);
+});
+
+test("the selection bar in a short window stays between the page tools and the line", async ({ page }) => {
+  const records = Array.from({ length: 24 }, (_, index) => ({
+    ...VIDEO_LIBRARY_RECORD,
+    id: `video-${index + 1}`,
+    name: `County interview ${index + 1}`,
+  }));
+  await page.route("**/cmsListSourceMedia", (route) =>
+    route.fulfill({ json: { success: true, records, nextCursor: null, hasMore: false, total: 24, posters: [] } }),
+  );
+  await page.route("**/cmsListMediaFavorites", (route) => route.fulfill({ json: { success: true, states: [] } }));
+  await page.setViewportSize({ width: 390, height: 320 });
+  await page.goto("/gallery.html?embed=shell-video-library&presentation=text&publishingDown=1");
+  await page.getByRole("checkbox", { name: "Select County interview 1", exact: true }).check();
+  const line = (await page.locator(".publishing-down-line").boundingBox())!;
+  const bar = page.locator(".media-selection-bar");
+  // Enough actions to reach the bar's height limit, whatever this account can do.
+  await bar.evaluate((element) => {
+    const rows = document.createElement("div");
+    rows.style.cssText = "flex: 0 0 100%; height: 300px";
+    element.append(rows);
+  });
+  await bar.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  await page.getByRole("button", { name: /^County interview 12, video/ }).scrollIntoViewIfNeeded();
+  const box = (await bar.boundingBox())!;
+  const chrome = (await page.locator(".workspace-chrome").boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(chrome.y + chrome.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(line.y);
 });

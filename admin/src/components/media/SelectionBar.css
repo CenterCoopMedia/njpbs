@@ -20,7 +20,10 @@
   max-width: 100%;
   max-height: max(
     var(--cms-control-standard-target),
-    calc(100dvh - var(--workspace-header-height, 0px) - var(--media-chrome-height, 0px) - 2 * var(--cms-space-4))
+    calc(
+      100dvh - var(--workspace-header-height, 0px) - var(--media-chrome-height, 0px) -
+        var(--publishing-line-height, 0px) - 2 * var(--cms-space-4)
+    )
   );
   overflow-y: auto;
   overscroll-behavior: contain;
