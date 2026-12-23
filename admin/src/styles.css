@@ -4914,12 +4914,12 @@
 }
 
 .inline-cta-row .btn:focus-visible {
-  outline: var(--focus-outline-dark);
+  outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
 .inline-cta-row .btn[aria-expanded="true"] {
-  outline: var(--focus-outline-dark);
+  outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
@@ -4950,7 +4950,7 @@
 
 .inline-cta-empty {
   margin: 0;
-  color: var(--color-sidebar-muted);
+  color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
 
@@ -9259,7 +9259,8 @@
   padding-bottom: var(--space-4);
 }
 
-.admin-settings-group-heading .eyebrow {
+.admin-settings-group-heading .eyebrow,
+.media-category-settings .eyebrow {
   color: var(--color-brand-strong);
 }
 

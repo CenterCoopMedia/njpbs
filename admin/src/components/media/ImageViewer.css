@@ -85,6 +85,9 @@
   color: var(--cms-sidebar-text);
   justify-self: center;
 }
+.image-viewer-document a:focus-visible {
+  outline: var(--cms-focus-outline-dark);
+}
 
 .image-viewer-document-mark {
   display: grid;

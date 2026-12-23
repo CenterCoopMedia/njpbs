@@ -65,7 +65,34 @@ function cssBlocks(source: string, marker: string): string[] {
   }
 }
 
+// The declared value of one property in the rule for exactly this selector.
+function ruleColor(source: string, selector: string, property: string): string {
+  const rule = source.match(new RegExp(`(?:^|\\n|,\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*(?:,[^{]*)?\\{([^}]*)\\}`))?.[1];
+  const token = rule?.match(new RegExp(`(?:^|[\\s;])${property}:\\s*var\\(--([a-z0-9-]+)\\)`))?.[1];
+  if (!token) throw new Error(`No ${property} token in ${selector}`);
+  return tokenValue(token).match(/#[0-9a-f]{6}/i)![0];
+}
+
 describe("admin design tokens", () => {
+  it("keeps text and focus outlines readable on the ground they sit on", () => {
+    const file = (name: string) => readFileSync(resolve(process.cwd(), "src", name), "utf8");
+    const workspace = file("styles.css");
+    const picker = file("components/RecordPickerDialog.css");
+    const viewer = file("components/media/ImageViewer.css");
+    // The public site's --color-text-on-surface is a light ink, so an Admin rule on white never uses it.
+    const text = [
+      [ruleColor(picker, ".record-picker-dialog", "color"), ruleColor(picker, ".record-picker-dialog", "background")],
+      [ruleColor(workspace, ".inline-cta-empty", "color"), colorToken("cms-surface")],
+      [ruleColor(workspace, ".media-category-settings .eyebrow", "color"), colorToken("cms-surface")],
+    ];
+    for (const [ink, ground] of text) expect(contrastRatio(ink, ground)).toBeGreaterThanOrEqual(4.5);
+    const outlines = [
+      [ruleColor(workspace, ".inline-cta-row .btn:focus-visible", "outline"), colorToken("cms-surface")],
+      [ruleColor(viewer, ".image-viewer-document a:focus-visible", "outline"), ruleColor(viewer, ".image-viewer-document", "background")],
+    ];
+    for (const [ring, ground] of outlines) expect(contrastRatio(ring, ground)).toBeGreaterThanOrEqual(3);
+  });
+
   it("keeps control borders at 3:1 contrast on action surfaces", () => {
     for (const surface of ["cms-surface", "cms-surface-field", "cms-surface-context", "cms-surface-muted", "cms-brand-soft"]) {
       expect(contrastRatio(colorToken("cms-control-border"), colorToken(surface)))

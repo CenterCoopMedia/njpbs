@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Pale text is readable again",
+  "body": "The search and type labels in \"Choose a record\" were almost invisible. They are now dark, as are the note in an empty buttons block and the line above Media categories. The outline on \"Open original\" for a PDF is easier to see when you move by keyboard.",
+  "prs": []
+}
