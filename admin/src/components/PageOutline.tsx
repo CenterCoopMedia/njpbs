@@ -1,5 +1,3 @@
-import { useVideoRightsWarnings } from "../lib/video-rights";
-import { useOptionalShell } from "../routes/ShellContext";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { BlockType } from "../../../packages/content-core/src/content-model";
@@ -79,15 +77,6 @@ export function PageOutline({
   onInsert,
 }: PageOutlineProps) {
   const view = useEditorWorkspaceView();
-  const tokenAvailable = Boolean(useOptionalShell()?.getIdToken);
-  const videoIds = useMemo(
-    () =>
-      blocks.flatMap((block) =>
-        block.type === "video" && typeof block.data.assetId === "string" ? [block.data.assetId] : [],
-      ),
-    [blocks],
-  );
-  const videoWarnings = useVideoRightsWarnings(videoIds);
   const sharedPost = view?.kind === "post";
   const sharedHome = Boolean(view?.kind && pageId === "home" && includeSectionBoundariesInMoves);
   const shell = useRef<HTMLDialogElement | null>(null);
@@ -252,17 +241,13 @@ export function PageOutline({
           }
           navigationDetail={
             navigationOnly
-              ? sharedPost &&
-                block.type === "video" &&
-                (!tokenAvailable || videoWarnings.some((warning) => warning.assetId === block.data.assetId))
-                ? "Rights need review"
-                : sharedHome && block.section === "home-passport-copy"
-                  ? "Copy + action · move together"
-                  : sharedHome && block.type === "embed"
-                    ? String(block.data.url).includes("youtu")
-                      ? "YouTube embed"
-                      : "Embedded media"
-                    : undefined
+              ? sharedHome && block.section === "home-passport-copy"
+                ? "Copy + action · move together"
+                : sharedHome && block.type === "embed"
+                  ? String(block.data.url).includes("youtu")
+                    ? "YouTube embed"
+                    : "Embedded media"
+                  : undefined
               : undefined
           }
           block={block}

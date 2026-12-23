@@ -94,7 +94,7 @@ it("clears the title for changed or mismatched releases without changing saved b
 
 it("keeps opaque pointers out of unresolved outline summaries", () => {
   expect(outlineSummary(block)).toBe("Data figure");
-  expect(outlineSummary({ ...block, data: { ...block.data, datasetId: "" } })).toBe("Choose an approved dataset");
+  expect(outlineSummary({ ...block, data: { ...block.data, datasetId: "" } })).toBe("Choose a dataset");
 });
 
 it("keeps keyboard focus on a read-only figure's retry while the dataset reloads", async () => {

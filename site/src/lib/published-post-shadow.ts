@@ -10,7 +10,7 @@ import { projectCoverageLabels } from "../../../packages/content-core/src/covera
 import { projectStoryCtas } from "../../../packages/content-core/src/story-ctas.ts";
 import { STORY_CTAS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
 import {
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   type PublicSiteChromeSettingsValues,
 } from "../../../packages/content-core/src/cms-settings.ts";
 import {
@@ -169,7 +169,8 @@ export function projectChrome(input: Record<string, unknown>) {
       throw new Error("Invalid published setting");
     }
     // A newer CMS can add settings this renderer does not consume. Discard
-    // them before projection; known documents still use their strict contracts.
+    // them before projection.
+    // A known setting that is not readable is left out, so no setting can stop a page.
     // The complete published read retains its two-megabyte transport bound.
     if (!knownIds.includes(document.id)) return [];
     if (document.id === STORY_CTAS_SETTINGS_ID) {
@@ -177,28 +178,34 @@ export function projectChrome(input: Record<string, unknown>) {
       return projected ? [projected.data] : [];
     }
     if (document.id === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID) {
-      const banner = projectPublicHomepageBanner({ ...document, id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID });
-      if (!banner) throw new Error("Invalid published election banner");
-      return [banner];
+      try {
+        const banner = projectPublicHomepageBanner({ ...document, id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID });
+        return banner ? [banner] : [];
+      } catch {
+        return [];
+      }
     }
     if (document.id === NJ_DECIDES_SETTINGS_ID) {
       const projected = projectNjDecidesSettings(
         { ...document, id: NJ_DECIDES_SETTINGS_ID },
         new Map(Object.entries(object(document.assets) ? document.assets : {})),
       );
-      if (projected.status !== "published") throw new Error("Invalid published NJ Decides setting");
-      return [projected.data];
+      return projected.status === "published" ? [projected.data] : [];
     }
     if (document.id === PUBLIC_UNDERWRITING_SETTINGS_ID) {
-      // Underwriting never blocks a page: an unreadable document renders no slots.
       const projected = projectUnderwritingSettings(
         { ...document, id: PUBLIC_UNDERWRITING_SETTINGS_ID },
         new Map(Object.entries(object(document.assets) ? document.assets : {})),
       );
       return projected.status === "published" ? [projected.data] : [];
     }
-    const snapshot = projectPublishedCmsSettings({ documentId: document.id, document });
-    if (!snapshot) throw new Error("Missing published setting");
+    let snapshot: ReturnType<typeof readPublishedCmsSettings>;
+    try {
+      snapshot = readPublishedCmsSettings({ documentId: document.id, document });
+    } catch {
+      return [];
+    }
+    if (!snapshot) return [];
     const receipt = { sourceVersion: snapshot.sourceVersion, publishedAt: snapshot.publishedAt };
     return [
       document.id === "site-navigation"

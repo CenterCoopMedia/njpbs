@@ -471,6 +471,21 @@ describe("op-level validity: insert revalidates, remove and move are monotonic",
     expect(validateSection("home", second.blocks)).toBeNull();
   });
 
+  it("restores the only Data Hub section of a Page that holds more than 40 blocks", () => {
+    const figures = Array.from({ length: 59 }, (_, i) => block(`f${i}`, "data_figure"));
+    const page = [...figures, block("hub-housing", "data_hub_section", { section: "housing" })];
+    const removed = applyEditorOp("genericPage", page, { kind: "remove", id: "hub-housing" });
+    if ("error" in removed) throw new Error("removing the section should succeed");
+    const undo = applyEditorOp("genericPage", removed.blocks, removed.inverse);
+    if ("error" in undo) throw new Error(undo.error.reason);
+    expect(undo.blocks.map((b) => b.id)).toEqual(page.map((b) => b.id));
+    // An ordinary block does not raise the limit.
+    expect(
+      "error" in
+        applyEditorOp("genericPage", figures.slice(0, 40), { kind: "insert", block: block("x", "prose"), index: 0 }),
+    ).toBe(true);
+  });
+
   it("still rejects an insert that leaves an inserted empty id (the retained backstop)", () => {
     const result = applyEditorOp("home", [block("a", "prose")], {
       kind: "insert",

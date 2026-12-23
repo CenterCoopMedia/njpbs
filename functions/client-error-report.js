@@ -2,11 +2,12 @@
 
 // Boardwalk sends one compact report when a staff session hits an uncaught error, a route crash, a
 // failed app file, or a failed guide request (admin/src/lib/client-error-reports.ts). Reports group
-// by fingerprint: build, kind, message, route, and the status and path of a failed file. A new fingerprint raises one Telegram alert to
-// the private administrator chat, and a fingerprint that 2 or more staff hit within 10 minutes
-// raises one more. A lost connection on a staff device raises no new-fingerprint alert: all such
-// reports for one build share a group, and it alerts only when 2 or more staff hit it within the
-// window, which means an outage. Staff never see these alerts.
+// by fingerprint: build, kind, message, route, and the status and path of a failed file. A new
+// fingerprint raises one alert for the fleet coordinator, and a fingerprint that 2 or more staff
+// hit within 10 minutes raises one more (lib/staff-access-notification.js). A lost connection on a
+// staff device raises no new-fingerprint alert: all such reports for one build share a group, and
+// it alerts only when 2 or more staff hit it within the window, which means an outage. Staff never
+// see these alerts.
 //
 // The client redacts every text field with the console-capture redaction before it sends it.
 

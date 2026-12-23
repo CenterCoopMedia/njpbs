@@ -250,7 +250,8 @@
 }
 
 .users-table {
-  min-width: 62rem;
+  /* Fits a 1280 px window beside the open rail, so the Actions column is not cut off. */
+  min-width: 58rem;
   table-layout: fixed;
 }
 

@@ -81,3 +81,61 @@ it("requests Page status data only for an explicit HEAD probe", async () => {
     { ...request, pageStatus: true },
   ]);
 });
+
+const digest = "d".repeat(64);
+const reuseHeaders = (now: number, reuse: Record<string, string> = {}) => ({
+  "x-njpbs-public-decision-valid-until": String(now + 60_000),
+  "x-njpbs-public-decision-digest": digest,
+  "x-njpbs-public-decision-reuse-until": String(now + 602_000),
+  ...reuse,
+});
+it("carries the digest and at most ten minutes of reuse to a Worker that asks for them", async () => {
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(reply(), { headers: reuseHeaders(now) })),
+  );
+  const asked = await entrypoint().getNoBuildPage("/contact/", rendererSha, "GET", true, false, false, true);
+  expect([asked.decisionDigest, asked.decisionReuseUntil]).toEqual([digest, now + 600_000]);
+  // An older Worker compares whole replies, so it must not see the new fields.
+  const older = await entrypoint().getNoBuildPage("/contact/", rendererSha, "GET", true, false, false);
+  expect(Object.keys(older).sort()).toEqual(["contextReceipt", "decisionCacheUntil", "kind", "renderContext"]);
+});
+it.each([
+  ["a digest of another shape", { "x-njpbs-public-decision-digest": "short" }],
+  ["a past time", { "x-njpbs-public-decision-reuse-until": "1" }],
+  ["a time that is too late", { "x-njpbs-public-decision-reuse-until": String(Date.now() + 3_600_000) }],
+  ["no lease", { "x-njpbs-public-decision-valid-until": "1" }],
+])("ignores reuse with %s", async (_name, headers) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        { ...reply(), decisionDigest: digest, decisionReuseUntil: Date.now() + 1_000 },
+        { headers: reuseHeaders(Date.now(), headers) },
+      ),
+    ),
+  );
+  const value = await entrypoint().getNoBuildPage("/contact/", rendererSha, "GET", true, false, false, true);
+  expect([value.decisionDigest, value.decisionReuseUntil]).toEqual([undefined, undefined]);
+});
+it("asks the origin about one digest and accepts only a plain yes", async () => {
+  const fetching = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+  fetching.mockResolvedValueOnce(Response.json({ kind: "decision-current", current: true }));
+  vi.stubGlobal("fetch", fetching);
+  expect(await entrypoint().isPublicDecisionCurrent(digest)).toBe(true);
+  expect(JSON.parse(String(fetching.mock.calls[0][1].body))).toEqual({ mode: "public-decision-current-v1", digest });
+  for (const body of [
+    { kind: "decision-current", current: false },
+    { kind: "decision-current" },
+    { current: true },
+    null,
+  ]) {
+    fetching.mockResolvedValueOnce(Response.json(body));
+    expect(await entrypoint().isPublicDecisionCurrent(digest)).toBe(false);
+  }
+  fetching.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(entrypoint().isPublicDecisionCurrent(digest)).rejects.toThrow("Public decision service is unavailable");
+  await expect(entrypoint().isPublicDecisionCurrent("short")).rejects.toThrow("Public decision request was refused");
+});

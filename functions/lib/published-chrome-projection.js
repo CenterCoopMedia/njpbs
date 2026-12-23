@@ -1,7 +1,7 @@
 "use strict";
 const { isPostRouteSlug, postPathFor } = require("./post-slug-contract");
 const {
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   SITE_NAVIGATION_SETTINGS_ID,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
@@ -26,17 +26,17 @@ const PUBLIC_CHROME_SETTINGS_IDS = Object.freeze([
 const MEDIA_FIELD_KINDS = new Set(["assetId", "assetIdList", "underwritingItems"]);
 /** Pure projection over raw public read records. Both the live reader and
  * frozen replay use this owner; it has no database, SDK or transport handle. */
-function publishedChromeSettings(records, { strictBanner = false } = {}) {
-  /** @type {{ id: string, version: any, published: NonNullable<ReturnType<typeof projectPublishedCmsSettings>>, assets?: Record<string, unknown> }[]} */
+function publishedChromeSettings(records) {
+  /** @type {{ id: string, version: any, published: NonNullable<ReturnType<typeof readPublishedCmsSettings>>, assets?: Record<string, unknown> }[]} */
   const settings = [];
   for (const id of PUBLIC_CHROME_SETTINGS_IDS) {
     const document = records.get(`cmsSettings/${id}`);
     if (!document) continue;
     let published;
     try {
-      published = projectPublishedCmsSettings({ documentId: id, document });
-    } catch (error) {
-      if (id === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID && strictBanner) throw error;
+      published = readPublishedCmsSettings({ documentId: id, document });
+    } catch {
+      // A setting that is not readable is left out. It never refuses the page.
       continue;
     }
     if (published) settings.push({ id, version: published.sourceVersion, published });
@@ -109,7 +109,7 @@ function projectPublishedContentLinks(records, now, contract) {
   });
 }
 function projectPublishedChromeRecords(records, now, options) {
-  const settings = publishedChromeSettings(records, options);
+  const settings = publishedChromeSettings(records);
   const snapshot = (path) => ({ exists: records.has(path), data: () => records.get(path) });
   const ids = publishedChromeAssetIds(settings);
   let uploadedMediaReady = false;

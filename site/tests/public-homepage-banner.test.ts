@@ -215,7 +215,6 @@ describe("public homepage banner projection", () => {
       },
     ],
     [{ ...published, sourceVersion: 0 }],
-    [{ ...published, extra: true }],
   ])("rejects an invalid published snapshot", (invalidPublished) => {
     expect(() =>
       projectPublicHomepageBanner({
@@ -224,6 +223,16 @@ describe("public homepage banner projection", () => {
         published: invalidPublished,
       }),
     ).toThrow(/homepage banner/i);
+  });
+
+  it("shows the banner of a newer release without its unknown fields", () => {
+    const document = { id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, version: 7, published };
+    expect(
+      projectPublicHomepageBanner({
+        ...document,
+        published: { ...published, extra: true, values: { ...published.values, ribbon: "gold" } },
+      }),
+    ).toEqual(projectPublicHomepageBanner(document));
   });
 
   it("rejects every document id except the fixed public setting", () => {

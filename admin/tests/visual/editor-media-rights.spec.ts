@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import { join } from "node:path";
 
-for (const entry of ["editor", "readonly", "details"] as const)
+for (const entry of ["editor", "readonly"] as const)
 for (const width of entry === "editor" ? [390, 1280, 1920] : [390, 1280])
 for (const height of entry === "editor" && width === 1920 ? [700] : [1000]) {
   test(`editor rights review from ${entry} retains the draft at ${width}px${height === 1000 ? "" : ` with ${height}px height`}`, async ({ page }) => {
@@ -37,19 +37,13 @@ for (const height of entry === "editor" && width === 1920 ? [700] : [1000]) {
     const title = page.getByRole("textbox", { name: "Headline", exact: true });
     await title.fill("My unsaved boardwalk headline");
     const video = page.locator(".block-card-video");
-    const warning = video.locator(".editor-resource-warning");
-    await expect(warning).toContainText("could not be checked");
-    let review = warning.getByRole("button", { name: "Review", exact: true });
-    let returnTarget = video;
-    if (entry === "details") {
-      await video.getByRole("button", { name: /^Edit uploaded video/ }).click();
-      returnTarget = page.locator(".video-block-editor:visible");
-      review = returnTarget.getByRole("button", { name: "Review rights", exact: true });
-      await expect(review).toBeVisible();
-      if (process.env.EDITOR_RIGHTS_EVIDENCE) await page.screenshot({
-        path: join(process.env.EDITOR_RIGHTS_EVIDENCE, `details-${width}.png`), fullPage: true, animations: "disabled", caret: "hide", scale: "css",
-      });
-    }
+    // A Story card does not mention video rights, even when they cannot be read.
+    await expect(video.getByRole("button", { name: /^Edit uploaded video/ })).toBeVisible();
+    await expect(video.locator(".editor-resource-warning")).toHaveCount(0);
+    await video.getByRole("button", { name: /^Edit uploaded video/ }).click();
+    const details = page.locator(".video-block-editor:visible");
+    const review = details.getByRole("button", { name: "Review rights", exact: true });
+    await expect(review).toBeVisible();
     await review.scrollIntoViewIfNeeded();
     const scroll = await page.locator(".content-area").evaluate(element => element.scrollTop);
     const videoTop = async () => (await page.locator(".block-card-video").boundingBox())!.y;
@@ -77,7 +71,7 @@ for (const height of entry === "editor" && width === 1920 ? [700] : [1000]) {
       await dialog.getByLabel("Credit", { exact: true }).fill("NJ PBS News");
       await dialog.getByLabel("License", { exact: true }).fill("Station owned");
     }
-    if (process.env.EDITOR_RIGHTS_EVIDENCE && !process.env.EDITOR_RIGHTS_BEFORE && entry !== "details") await page.screenshot({
+    if (process.env.EDITOR_RIGHTS_EVIDENCE && !process.env.EDITOR_RIGHTS_BEFORE) await page.screenshot({
       path: join(process.env.EDITOR_RIGHTS_EVIDENCE, `${readonly ? "readonly" : "editor"}-${width}.png`), fullPage: true,
       animations: "disabled", caret: "hide", scale: "css",
     });
@@ -88,8 +82,6 @@ for (const height of entry === "editor" && width === 1920 ? [700] : [1000]) {
     if (!readonly) {
       await dialog.getByRole("button", { name: "Save rights", exact: true }).click();
       await expect(dialog.getByRole("status")).toContainText("Video rights saved.");
-      await expect(warning).toHaveCount(0);
-      await expect(page.getByText("Rights need review", { exact: true })).toHaveCount(0);
     }
     if (readonly) await dialog.locator("footer").getByRole("button", { name: "Close", exact: true }).click();
     else {
@@ -97,10 +89,9 @@ for (const height of entry === "editor" && width === 1920 ? [700] : [1000]) {
       await page.keyboard.press("Escape");
     }
     await expect(dialog).toHaveCount(0);
-    await expect(readonly || entry === "details" ? review : returnTarget).toBeFocused();
+    await expect(review).toBeFocused();
     await expect(title).toHaveValue("My unsaved boardwalk headline");
-    // The saved warning leaves the top of the scrolling pane, and the video that staff worked on stays
-    // where it was on the screen.
+    // The video that staff worked on stays where it was on the screen.
     expect(Math.abs(await videoTop() - placeBefore)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => window.__RIGHTS_EDITOR_FIXTURE__?.postSaves)).toBe(0);
     expect(writes).toBe(readonly ? 0 : 1);
@@ -190,8 +181,10 @@ test("keeps the draft mounted if the deferred rights dialog cannot open", async 
   await title.fill("Keep this draft through a loading failure");
   const original = await title.elementHandle();
   const video = page.locator(".block-card-video");
-  await video.getByRole("button", { name: "Review", exact: true }).click();
-  const alert = video.getByRole("alert");
+  await video.getByRole("button", { name: /^Edit uploaded video/ }).click();
+  const details = page.locator(".video-block-editor:visible");
+  await details.getByRole("button", { name: "Review rights", exact: true }).click();
+  const alert = details.getByRole("alert");
   await expect(alert).toContainText("Video rights could not open. Your document is still open.");
   await alert.getByRole("button", { name: "Retry video rights", exact: true }).click();
   await expect(alert).toContainText("Save your changes before reloading to try again.");

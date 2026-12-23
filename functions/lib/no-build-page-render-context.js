@@ -239,7 +239,7 @@ async function readPageRenderDependenciesInTransaction({
     ]),
   );
   const safeAssets = selectedAssets({ assetIds: ids }, assets);
-  const chrome = await readPublishedChrome(firestore, transaction, now, { strictBanner: pageId === "home" });
+  const chrome = await readPublishedChrome(firestore, transaction, now);
   const navigationPages = [
     ...chrome.navigationPages.filter((page) => page.pageId !== pageId),
     ...(page ? [{ pageId, path: page.path }] : []),

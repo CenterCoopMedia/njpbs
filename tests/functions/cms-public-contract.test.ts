@@ -251,9 +251,11 @@ beforeAll(async () => {
     const schema = await readFile(schemaFile, "utf8");
     const needle = "): CmsSettingsSchema | null {\n  if (!positiveVersion(schemaVersion))";
     if (!schema.includes(needle)) throw new Error("Native renderer schema fixture unavailable");
+    const newest = "currentVersion: 6,";
+    if (schema.split(newest).length !== 2) throw new Error("Native renderer banner version fixture unavailable");
     // A genuine fixture commit/build models R without banner v6. C0 and C1
     // retain identical full backend inputs; no module or successful reply is mocked.
-    await writeFile(schemaFile, schema.replace(needle, "): CmsSettingsSchema | null {\n  if (documentId === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID && schemaVersion === 6) return null;\n  if (!positiveVersion(schemaVersion))"));
+    await writeFile(schemaFile, schema.replace(newest, "currentVersion: 5,").replace(needle, "): CmsSettingsSchema | null {\n  if (documentId === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID && schemaVersion === 6) return null;\n  if (!positiveVersion(schemaVersion))"));
     await execute("git", ["add", "packages/content-core/src/cms-settings.ts"], { cwd: older });
     await execute("git", ["-c", "user.name=Contract fixture", "-c", "user.email=contract@example.test", "commit", "--quiet", "-m", "Model a renderer without banner six"], { cwd: older });
     unsupportedSha = (await execute("git", ["rev-parse", "HEAD"], { cwd: older })).stdout.trim();
@@ -416,7 +418,7 @@ it.each(CONTRACT_SETTINGS)("runs real C1 settings publication and a C0 read/writ
 
 // Fixture-identity acceptance is a separate mode from the sealed live corpus:
 // it builds its own incompatible R and never substitutes it for a live archive.
-if (!inputs) it("refuses accepted C1 banner output only at R semantics while C1/C0 backend inputs stay equal", async () => {
+if (!inputs) it("shows accepted C1 banner output in an older R that does not know its schema", async () => {
   const mounted = ui.render(React.createElement(c1Client.PublicHomepageBannerSettings, {
     load: () => c1Client.cmsGetSettings(token, { id: "public-homepage-banner" }),
     save: (request: unknown) => c1Client.cmsSaveSettings(token, request), publish: (request: unknown) => c1Client.cmsPublishSettings(token, request),
@@ -430,7 +432,8 @@ if (!inputs) it("refuses accepted C1 banner output only at R semantics while C1/
   const accepted = await nativePost();
   expect(accepted.kind).toBe("post");
   expect(accepted.published.settings.find((row: any) => row.id === "public-homepage-banner").published.values.standard.message).toBe("Accepted candidate banner");
-  expect(() => unsupportedReader.projectPublishedPostRead(accepted.published, postSlug, unsupportedSha, new Date())).toThrow();
+  const older = unsupportedReader.projectPublishedPostRead(accepted.published, postSlug, unsupportedSha, new Date());
+  expect(older.settings.find((row: { settingId: string }) => row.settingId === "public-homepage-banner").message).toBe("Accepted candidate banner");
 });
 
 async function capturedFixture() {
@@ -520,11 +523,11 @@ it("uses the real Firebase client SDK and unchanged rules to refuse direct publi
   expect((await db.doc("cmsSettings/public-site-chrome").get()).data()!.values.newsletterLabel).not.toBe("Unadmitted direct write");
 });
 
-it("refuses invalid known settings rather than treating native omission as reader compatibility", async () => {
+it("leaves out an invalid known setting in the native reply and in the reader", async () => {
   const source = { ...chromeSettings()[0], published: { schemaVersion: 1, sourceVersion: 0, values: {} } };
   const result = native("./functions/lib/cms-published-settings-reply.js").publishedSettingsReply({ id: source.id, document: source });
   expect(result.found).toBe(false);
-  expect(() => reader.projectChrome({ settings: [source] })).toThrow();
+  expect(reader.projectChrome({ settings: [source] }).settings).toEqual([]);
 });
 
 it("publishes a candidate Page save, then reads capability markers and its native content rather than a fallback success", async () => {

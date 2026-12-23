@@ -46,12 +46,14 @@ function safeFile(value) {
   return value;
 }
 
-function rewriteCss(source, rewrite, context = "stylesheet") {
+export function rewriteCss(source, rewrite, context = "stylesheet") {
   const ast = css.parse(source, {
     context,
     positions: true,
-    onParseError: (error) => {
-      throw error;
+    // No node means that the parser tries a second reading: a nested container or media
+    // condition is first read as a single feature. A node means that it gave up on that text.
+    onParseError: (error, unread) => {
+      if (unread) throw error;
     },
   });
   const edits = [];

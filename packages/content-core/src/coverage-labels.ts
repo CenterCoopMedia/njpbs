@@ -2,7 +2,7 @@ export { postCoverageLabelId } from "./coverage-label-id.ts";
 import {
   COVERAGE_LABELS_SETTINGS_ID,
   isCoverageLabelId,
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   validateCoverageLabels,
   type CoverageLabel,
   type CmsSettingsPublishedSnapshot,
@@ -21,7 +21,7 @@ export function projectCoverageLabels(
 ): { data: CoverageLabelsBuildData; publishedSnapshot: CmsSettingsPublishedSnapshot } | null {
   if (!document || typeof document !== "object" || Array.isArray(document)) return null;
   try {
-    const published = projectPublishedCmsSettings({ documentId: COVERAGE_LABELS_SETTINGS_ID, document });
+    const published = readPublishedCmsSettings({ documentId: COVERAGE_LABELS_SETTINGS_ID, document });
     if (!published) return null;
     return {
       data: {

@@ -74,16 +74,18 @@ it("answers rollback proof reads only on development", async () => {
   expect(schedule.status).toBe(200);
   expect(schedule.headers.get("x-njpbs-worker-version")).toBe(version);
   expect(await schedule.json()).toEqual({ scheduleProof: true });
-  expect(getNoBuildPage).toHaveBeenCalledWith("/_schedule-sources.json", "a".repeat(40), "GET", true, true, undefined);
+  expect(getNoBuildPage).toHaveBeenCalledWith(
+    "/_schedule-sources.json",
+    "a".repeat(40),
+    "GET",
+    true,
+    true,
+    undefined,
+    true,
+  );
 
   getNoBuildPage.mockClear();
   const production = await read("https://njpbs.org", undefined, "/_schedule-sources.json", "GET");
   expect(production.headers.get("x-njpbs-worker-version")).toBeNull();
-  expect(getNoBuildPage).not.toHaveBeenCalledWith(
-    expect.anything(),
-    expect.anything(),
-    expect.anything(),
-    expect.anything(),
-    true,
-  );
+  expect(getNoBuildPage.mock.calls.map((args) => args[4])).not.toContain(true);
 });

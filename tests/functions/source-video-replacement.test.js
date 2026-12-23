@@ -1679,7 +1679,7 @@ describe("the public copy that a replacement leaves behind", () => {
       expect(await inUse(linked)).toEqual([]);
     }
   });
-  it("tells the private administrator chat once which records still use the address", async () => {
+  it("tells the fleet coordinator once which records still use the address", async () => {
     const { from } = await swap();
     await db.doc("cmsPages/about").set({ title: "About us", status: "published", published: { blocks: [{ type: "cta", data: { href: from.url } }] } });
     clock += 14 * 86_400_000; await expire();
@@ -1687,10 +1687,9 @@ describe("the public copy that a replacement leaves behind", () => {
     expect(served(from)).toEqual([true, true]);
     const [alert, ...others] = await alerts();
     expect(others).toEqual([]);
-    expect(alert).toMatchObject({ reason: "linked", assetId, places: [{ path: "cmsPages/about", title: "About us" }], state: "pending" });
-    expect(notifications.renderPublicVideoCopyTelegram(alert).text).toContain("<code>cmsPages/about</code> About us");
+    expect(alert).toMatchObject({ reason: "linked", assetId, places: [{ path: "cmsPages/about", title: "About us" }], placeCount: 1, state: "for_coordinator" });
   });
-  it("tells the chat once when a deletion has failed for an hour", async () => {
+  it("tells the coordinator once when a deletion has failed for an hour", async () => {
     await swap();
     clock += 14 * 86_400_000; await purge();
     const fail = async () => { clock += publicVideo.PUBLIC_VIDEO_OPERATION_MS; await providers.recover(clock, async () => Response.json({ success: false })); };
@@ -1698,8 +1697,7 @@ describe("the public copy that a replacement leaves behind", () => {
     expect(await alerts()).toEqual([]);
     await fail(); await fail();
     const rows = await alerts();
-    expect(rows).toMatchObject([{ reason: "failing", assetId, stage: "purge", places: [] }]);
-    expect(notifications.renderPublicVideoCopyTelegram(rows[0]).text).toContain("<b>Step</b> purge");
+    expect(rows).toMatchObject([{ reason: "failing", assetId, stage: "purge", places: [], state: "for_coordinator" }]);
     clock += publicVideo.PUBLIC_VIDEO_OPERATION_MS; await providers.recover(clock);
     expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
   });

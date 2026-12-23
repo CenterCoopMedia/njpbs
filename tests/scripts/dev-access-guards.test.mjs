@@ -30,7 +30,7 @@ test('restored Access redirects pass GET and HEAD on all four URLs and both host
   } });
   assert.equal(requests.length, 16);
   for (const host of ['dev-public.example.org', 'dev-admin.example.org']) {
-    for (const path of ['/', '/posts/access-probe/', '/_publication.json', '/brand/njpbs-horizontal-white-navy.png']) {
+    for (const path of ['/', '/posts/access-probe/', '/_publication.json', '/brand/njpbs-horizontal-white.svg']) {
       for (const method of ['GET', 'HEAD']) assert.ok(requests.includes(`${method} https://${host}${path}`));
     }
   }
@@ -78,7 +78,7 @@ for (const body of ['WAF blocked', 'x'.repeat(257)]) test(`unknown denial body f
 
 test('a failed HEAD on one asset fails the whole otherwise-safe round', async () => {
   await assert.rejects(checkDevAnonymousRefusal({ hosts: ['dev-public.example.org'], log: quiet,
-    fetchImpl: async (url, init) => response(init.method === 'HEAD' && url.endsWith('.png') ? responses.exposed : responses.restored),
+    fetchImpl: async (url, init) => response(init.method === 'HEAD' && url.endsWith('.svg') ? responses.exposed : responses.restored),
   }), /refusal failed/);
 });
 

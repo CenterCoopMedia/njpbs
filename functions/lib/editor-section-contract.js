@@ -159,16 +159,21 @@ function maxOf(section, type) {
   return SECTION_BLOCK_MAX[section]?.[type] ?? Number.POSITIVE_INFINITY;
 }
 
-function totalMaxOf(section) {
+const DATA_HUB_BLOCK_TOTAL_MAX = 60;
+
+function blockTotalMax(section, blocks) {
+  if (section === "genericPage" && blocks.some((block) => block.type === "data_hub_section"))
+    return DATA_HUB_BLOCK_TOTAL_MAX;
   return SECTION_BLOCK_TOTAL_MAX[section] ?? Number.POSITIVE_INFINITY;
 }
 
 function validateSection(section, blocks) {
-  if (blocks.length > totalMaxOf(section)) {
+  const totalMax = blockTotalMax(section, blocks);
+  if (blocks.length > totalMax) {
     return {
       reason:
         "this page could not be saved because it has too many blocks. Remove some, and let the team know if it keeps happening.",
-      detail: `page has ${blocks.length} blocks, over the ${totalMaxOf(section)} cap in ${section}`,
+      detail: `page has ${blocks.length} blocks, over the ${totalMax} cap in ${section}`,
     };
   }
   if (section !== "post" && containsBio(blocks))

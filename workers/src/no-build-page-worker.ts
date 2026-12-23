@@ -41,6 +41,12 @@ export const PUBLIC_PAGE_HTML_MAX_BYTES = 4 * 1024 * 1024;
 // After the first authority read, public HTML shares one render/recheck budget.
 export const PUBLIC_PAGE_WAIT_MS = 2_000;
 const MAX_PAGE_RENDER_ATTEMPTS = 3;
+// The question reads six small documents. Past this time the full decision runs instead.
+const REUSE_CHECK_MS = 2_000;
+/** When the full check behind a reply started, for each page in this isolate. One at a time is
+ * enough. The platform can end that work without a sign, so an old entry does not count. */
+const refreshing = new Map<string, number>();
+const REFRESH_MAX_MS = 30_000;
 const HOME_BASELINE_MAX_BYTES = 2 * 1024 * 1024;
 async function digest(value: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -196,13 +202,16 @@ async function baselineHomeSources(
 }
 
 /** Home can reuse a bounded, purge-witnessed authority lease. Other Page hits
- * and misses read current origin authority; guarded fallback keeps outages readable. */
+ * and misses read current origin authority. A stored page whose digest the origin confirms serves
+ * at once; after its 60 s lease the full check then runs behind the reply. Guarded fallback keeps
+ * outages readable. */
 export function createNoBuildPageWorker(deps: {
   target?: PublicationTarget;
   rendererSha: string;
   rendererReady: boolean;
   cache: Pick<Cache, "match" | "put">;
   getDecision(path: string, method: string, pageStatus?: boolean): Promise<NoBuildPageReply>;
+  isDecisionCurrent?(digest: string): Promise<boolean>;
   render(content: PublishedPageContent): Promise<string>;
   now?: () => Date;
   renderContext?(content: PublicPageContextContent): Promise<string>;
@@ -434,7 +443,37 @@ export function createNoBuildPageWorker(deps: {
           publicPageRequest && path !== "/" ? unlessWithdrawn(path, deps.readAbsence, copy) : copy(),
         );
       };
-      async function serve(): Promise<Response | null> {
+      /** A stored page serves only while the origin confirms its digest. Every edit, withdrawal,
+       * pause and release ends that digest; the clock ends `until`. No answer counts as a no. The
+       * withdrawal catalog is read again after the answer, because a take-down can come meanwhile. */
+      async function confirmed(reuse: { digest: string; until: number } | null): Promise<boolean> {
+        if (!reuse || !deps.isDecisionCurrent) return false;
+        try {
+          const current = await measure("reuse", () => bounded(deps.isDecisionCurrent!(reuse.digest), REUSE_CHECK_MS));
+          if (current !== true || (await measure("withdrawal", () => deps.readWithdrawal!(path)))) return false;
+          return reuse.until > nowMs();
+        } catch {
+          return false;
+        }
+      }
+      function refreshBehind(waitUntil: (task: Promise<unknown>) => void) {
+        const key = `${target.origin} ${deps.rendererSha} ${path}`;
+        const startedAt = nowMs();
+        if (startedAt - (refreshing.get(key) ?? -Infinity) < REFRESH_MAX_MS) return;
+        refreshing.set(key, startedAt);
+        waitUntil(
+          serve(true)
+            // Nobody reads this copy. Reading it to its end frees the body that the cache write shares.
+            .then((response) => response?.arrayBuffer())
+            .catch(() => {})
+            .finally(() => refreshing.delete(key)),
+        );
+      }
+      async function qualifyHome(reply: NoBuildPageReply, fence: { id: string; startedAt: number }) {
+        const revision = await digest(pageDecisionIdentity(reply));
+        await responseCache.qualifyHome({ revision, expiresAt: reply.decisionCacheUntil ?? 0 }, fence);
+      }
+      async function serve(refresh = false): Promise<Response | null> {
         let deadline = Infinity;
         // Cache I/O runs outside the editorial render/recheck budget, and a
         // failure is a miss that cannot revoke authority. Only the 10 s guard
@@ -490,9 +529,10 @@ export function createNoBuildPageWorker(deps: {
           // Read or discard the cache candidate before the fresh origin check.
           // A hit has no render window for an unnoticed authority change.
           const canCacheResponse = target.environment === "production" && cacheablePageRequest(request, path);
-          const candidate = canCacheResponse
-            ? await measure("decision", () => cacheWork(() => responseCache.read(path)))
-            : undefined;
+          const candidate =
+            canCacheResponse && !refresh
+              ? await measure("decision", () => cacheWork(() => responseCache.read(path)))
+              : undefined;
           // Home shares Posts' witnessed ten-second edge freshness. Private,
           // query-bearing and explicit revalidation requests still read origin.
           const anonymousHome =
@@ -515,6 +555,14 @@ export function createNoBuildPageWorker(deps: {
             }
           }
           const homeFence = anonymousHome ? await cacheWork(() => responseCache.beginHome()) : undefined;
+          if (candidate && deps.readWithdrawal && withdrawalKnown && !withdrawal) {
+            const leased = candidate.expiresAt > nowMs();
+            if ((leased || deps.waitUntil) && (await confirmed(candidate.reuse))) {
+              if (!leased) refreshBehind(deps.waitUntil!);
+              else if (homeFence) await cacheWork(() => responseCache.qualifyHome(candidate, homeFence));
+              return candidate.response;
+            }
+          }
           // Keep the first lookup's 10 s allowance for cold cmsGetPublicPage
           // instances. Bound rendering and all later reads after it succeeds.
           let reply = await measure("decision", () => wait(readDecision));
@@ -537,7 +585,7 @@ export function createNoBuildPageWorker(deps: {
                 if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
               }
               if (candidate.expiresAt > nowMs() && cacheablePageDecision(reply, nowMs())) {
-                if (homeFence) await cacheWork(() => responseCache.qualifyHome(reply, homeFence));
+                if (homeFence) await cacheWork(() => qualifyHome(reply, homeFence));
                 return candidate.response;
               }
             }
@@ -697,7 +745,7 @@ export function createNoBuildPageWorker(deps: {
                 if (withdrawal && !latest) return durableGone(withdrawal);
                 if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
               }
-              if (authorityUnchanged && homeFence) await cacheWork(() => responseCache.qualifyHome(reply, homeFence));
+              if (authorityUnchanged && homeFence) await cacheWork(() => qualifyHome(reply, homeFence));
               if (
                 statusProbe &&
                 authorityUnchanged &&
@@ -839,7 +887,7 @@ export function createNoBuildPageWorker(deps: {
               }
             }
             const response = prepared ?? new Response(head ? null : body, { status, headers });
-            if (authorityUnchanged && homeFence) await cacheWork(() => responseCache.qualifyHome(reply, homeFence));
+            if (authorityUnchanged && homeFence) await cacheWork(() => qualifyHome(reply, homeFence));
             return authorityUnchanged ? retain(request, response) : response;
           }
           throw new Error("Page render attempts exhausted");
@@ -852,7 +900,9 @@ export function createNoBuildPageWorker(deps: {
       const headers = new Headers(response.headers);
       headers.set(
         "server-timing",
-        phases.map((phase) => `${phase};dur=${(durations.get(phase) ?? 0).toFixed(1)}`).join(", "),
+        [...phases, ...(durations.has("reuse") ? ["reuse"] : [])]
+          .map((phase) => `${phase};dur=${(durations.get(phase) ?? 0).toFixed(1)}`)
+          .join(", "),
       );
       return new Response(response.body, { status: response.status, headers });
     },

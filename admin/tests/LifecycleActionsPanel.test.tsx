@@ -34,7 +34,7 @@ describe("LifecycleActionsPanel", () => {
     const region = view.container.querySelector('.lifecycle-publication-details[aria-live="polite"]');
     expect(region).toBeEmptyDOMElement();
     view.rerender(<LifecycleActionsPanel {...props} liveSourceVersion={8} publicUpdatePending />);
-    expect(screen.getByText("The public update has not started. Retry publication.")
+    expect(screen.getByText("Checking publication status.")
       .closest('[aria-live="polite"]')).toBe(region);
     view.rerender(<LifecycleActionsPanel {...props} />);
     expect(view.container.querySelector('.lifecycle-publication-details')).toBe(region);

@@ -2710,33 +2710,21 @@ describe("profile photographs", () => {
     ).toBeNull();
   });
 
-  it("requires a rights basis, and a credit when the photo is licensed", async () => {
+  it("saves and publishes a photo without a rights choice or a credit", async () => {
     const profile = await activeProfile();
     await seedAsset();
-    await seedAsset("asset-licensed", {
-      license: "Profile photo: licensed from a third party, credit required",
-    });
-    await expect(
-      attach(profile, { rightsBasis: undefined }),
-    ).rejects.toMatchObject({ status: 400 });
-    await expect(
-      attach(profile, {
-        assetId: "asset-licensed",
-        rightsBasis: "licensed-photo",
-      }),
-    ).rejects.toMatchObject({ status: 400 });
-    const { profile: updated } = await attach(profile, {
-      assetId: "asset-licensed",
-      rightsBasis: "licensed-photo",
-      credit: "Ryan Jones",
-    });
-    expect(updated.photo.credit).toBe("Ryan Jones");
+    const { profile: bare } = await attach(profile, { rightsBasis: undefined });
+    expect(bare.photo).toMatchObject({ rightsBasis: null, credit: null, attestedAt: null, attestedBy: null });
+    // The reminder is filled in later: the choice is stamped then.
+    const { profile: filled } = await attach(profile, { rightsBasis: "licensed-photo" });
+    expect(filled.photo).toMatchObject({ rightsBasis: "licensed-photo", credit: null, attestedAt: LATER, attestedBy: "uid-1" });
+    // A value outside the list is still an error.
+    await expect(attach(profile, { rightsBasis: "anything" })).rejects.toMatchObject({ status: 400 });
   });
 
   // Library category and license do not block a profile photo. The basis staff
-  // confirm is saved with the profile and its audit row; the Admin warns when it
-  // differs from the library license.
-  it("records the confirmed rights basis from any library image", async () => {
+  // choose is saved with the profile and its audit row.
+  it("records the chosen rights basis from any library image", async () => {
     const profile = await activeProfile();
     await seedAsset("asset-general", { category: "general", license: "NJ PBS owned" });
     const { profile: updated } = await attach(profile, {

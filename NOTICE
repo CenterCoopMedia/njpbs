@@ -31,6 +31,8 @@ subject to any separate third-party license.
   generated video and audio fixtures.
 - packages/content-core/src/nj-decides-flag.svg: NJ Decides artwork.
 - site/public/brand/: logos, photos and artwork.
+- site/public/brand/njpbs-horizontal-color.png and
+  site/public/brand/njpbs-horizontal-white.png: NJ PBS logos.
 - site/public/favicon.png and site/public/og-default.png: brand images.
 - site/public/hero/: placeholder artwork.
 - site/public/meeting-notices/: published meeting documents.

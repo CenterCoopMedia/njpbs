@@ -136,7 +136,7 @@ async function renderLoaded(overrides: Partial<SelfAuthorProfile> = {}) {
   await screen.findByRole("heading", { name: "Your public profile" });
 }
 
-async function chooseAndConfirmPhoto(): Promise<File> {
+async function choosePhoto(): Promise<File> {
   const file = new File([new Uint8Array(1_000)], "replacement.png", {
     type: "image/png",
   });
@@ -147,7 +147,6 @@ async function chooseAndConfirmPhoto(): Promise<File> {
     name: /How may NJ PBS use this photo/,
   });
   fireEvent.click(screen.getByLabelText(/^It is my own photo$/));
-  fireEvent.click(screen.getByLabelText(/^I confirm NJ PBS may publish/));
   return file;
 }
 
@@ -316,7 +315,6 @@ describe("author profile route", () => {
       name: /How may NJ PBS use this photo/,
     });
     fireEvent.click(screen.getByLabelText(/^It is my own photo$/));
-    fireEvent.click(screen.getByLabelText(/^I confirm NJ PBS may publish/));
 
     fireEvent.change(screen.getByLabelText("Job title"), {
       target: { value: "Interim director" },
@@ -372,7 +370,7 @@ describe("author profile route", () => {
 
     renderRoute();
     await screen.findByRole("heading", { name: "Your public profile" });
-    await chooseAndConfirmPhoto();
+    await choosePhoto();
     fireEvent.click(
       screen.getByRole("button", { name: "Upload and save photo" }),
     );
@@ -401,7 +399,7 @@ describe("author profile route", () => {
 
     renderRoute();
     await screen.findByRole("heading", { name: "Your public profile" });
-    await chooseAndConfirmPhoto();
+    await choosePhoto();
     fireEvent.click(
       screen.getByRole("button", { name: "Upload and save photo" }),
     );
@@ -543,7 +541,7 @@ describe("author profile route", () => {
     ], { initialEntries: ["/profile"] });
     render(<RouterProvider router={router} />);
     await screen.findByRole("heading", { name: "Your public profile" });
-    await chooseAndConfirmPhoto();
+    await choosePhoto();
     fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
     await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
 
@@ -565,7 +563,7 @@ describe("author profile route", () => {
     }
     render(<MemoryRouter><ExitGuardProvider><SignOut /><AuthorProfileRoute /></ExitGuardProvider></MemoryRouter>);
     await screen.findByRole("heading", { name: "Your public profile" });
-    await chooseAndConfirmPhoto();
+    await choosePhoto();
     fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
     await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
 
@@ -582,7 +580,7 @@ describe("author profile route", () => {
     mocks.cmsUpdateAuthorProfile.mockRejectedValueOnce(
       new HttpError(409, "Profile was changed by someone else"),
     );
-    await chooseAndConfirmPhoto();
+    await choosePhoto();
     fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
     await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
 

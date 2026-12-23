@@ -42,6 +42,9 @@ function deny(reason) {
   return { allowed: false, reason };
 }
 
+// The one denial that the endpoint explains to the client: the draft has no section.
+const SECTION_REQUIRED = "section_required";
+
 const ALLOWED = Object.freeze({ allowed: true, reason: null });
 
 /**
@@ -63,7 +66,7 @@ function mayReachContentWrite(principal) {
  * @param {string|null|undefined} action.storedStatus the status the record holds now
  * @param {string} action.nextStatus the status the save would commit
  * @param {{ownerId?: string, section?: string}} [action.resource] the stored record
- * @returns {{allowed: boolean, reason: string|null}}
+ * @returns {{allowed: boolean, reason: string|null, code?: string}}
  */
 function authorizeContentWrite(principal, action) {
   // A malformed action is a caller bug, and the transition gates below read as
@@ -78,7 +81,10 @@ function authorizeContentWrite(principal, action) {
   }
 
   if (resource.unassignedDraft === true && (publishing || nextStatus !== "draft")) {
-    return deny("Choose a section before moving this draft toward publication");
+    const reason = "Choose a section before moving this draft toward publication";
+    // Only someone who can edit this draft may learn that it has no section.
+    const mayEdit = creating ? can(principal, "content.create", resource) : canEditContent(principal, resource);
+    return mayEdit ? { ...deny(reason), code: SECTION_REQUIRED } : deny(reason);
   }
 
   const publishesSavedVersion = publishing || (nextStatus === "published" && storedStatus !== "published");
@@ -354,6 +360,7 @@ module.exports = {
   mayReadSomeContentRecord,
   CONTENT_WRITE_CAPABILITIES,
   OWN_EDIT_STATUS,
+  SECTION_REQUIRED,
   authorizeContentRead,
   mayAnswerAbsentRecordRead,
   mayReachContentRead,

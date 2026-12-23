@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { afterEach, expect, it } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { glob, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
-import { preparePrivatePreview } from "../scripts/prepare-private-preview.mjs";
+import { preparePrivatePreview, rewriteCss } from "../scripts/prepare-private-preview.mjs";
 import { renderBlock } from "../../packages/content-core/src/content-render";
 import { renderHomeProgramRail } from "../../packages/content-core/src/home-rail-render";
 import { electricityProjection } from "./fixtures/hub-electricity";
@@ -504,4 +504,45 @@ it("links a Schedule preview to the PDF of its own frozen lineup", async () => {
   const other = await pack(await fixture(link));
   expect(other.files.has(file)).toBe(false);
   expect(other.files.get("contact/index.html")!.body.toString()).toContain(`href="https://njpbs.org/${file}"`);
+});
+
+/** The text of each style element. The parser keeps markup inside scripts apart. */
+function styleElements(node: DefaultTreeAdapterTypes.Node): string[] {
+  if (!("childNodes" in node)) return [];
+  if (node.nodeName === "style") return [node.childNodes.map((text) => ("value" in text ? text.value : "")).join("")];
+  return node.childNodes.flatMap(styleElements);
+}
+
+// The public build accepts CSS that the packer's parser may not know, so a new rule can break
+// every private preview of a page. Each stylesheet and style element goes through the packer here.
+it("reads every site stylesheet and style element", async () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const failures: string[] = [];
+  let count = 0;
+  for await (const file of glob("{src,public}/**/*.{css,astro,html}", { cwd: root })) {
+    const source = await readFile(path.join(root, file), "utf8");
+    const sheets = file.endsWith(".css")
+      ? [source]
+      : file.endsWith(".html")
+        ? styleElements(parse(source))
+        : [...source.matchAll(/<style(?![^>]*\bset:html)[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1]);
+    for (const sheet of sheets) {
+      count++;
+      try {
+        rewriteCss(sheet, (value: string) => value);
+      } catch (error) {
+        failures.push(`${file}: ${(error as Error).message}`);
+      }
+    }
+  }
+  expect(failures).toEqual([]);
+  expect(count).toBeGreaterThan(50);
+});
+
+it("rewrites addresses inside a nested container condition and still refuses CSS that it cannot read", () => {
+  const rule = "@container tile (width < 8rem) or ((height < 8rem) and (width < 14rem))";
+  const rewrite = (value: string) => `/p/1${value}`;
+  expect(rewriteCss(`${rule}{.a{background:url(/a.png)}}`, rewrite)).toBe(`${rule}{.a{background:url("/p/1/a.png")}}`);
+  for (const unread of [".a{background:url(/a b.png)}", "@container tile (width < ) {.a{color:red}}", "{.a}"])
+    expect(() => rewriteCss(unread, rewrite), unread).toThrow();
 });

@@ -139,7 +139,7 @@ import type {
   PublicRuntimeReceipt,
   StoryListSummary,
 } from "../lib/functions";
-import { videosForPublication, type PublicationVideoOptions } from "../lib/publication-videos";
+import type { PublicationVideoOptions } from "../lib/publication-videos";
 import type { AssignableUser } from "../lib/assignments";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import { recordKindHasPublicRoute } from "../../../packages/content-core/src/public-record-kinds";
@@ -2669,11 +2669,6 @@ function EditorWorkspaceContent({
           publicBuildQueueId={typeof initial?.publishBuildQueueId === "string" ? initial.publishBuildQueueId : null}
           pendingSourceVersion={recordPendingSourceVersion}
           onChanged={reloadRecord}
-          videos={videosForPublication(
-            initial?.blocks,
-            initial?.leadMedia,
-            recordSurface.record === "post" ? initial?.liveBlog : undefined,
-          )}
           onPublish={
             publishContent
               ? async (baseVersion, onProgress) => {
@@ -3579,7 +3574,6 @@ function EditorWorkspaceContent({
               ? "Version 2 Home editing is not enabled. Its saved draft has been preserved."
               : undefined,
           disabledReason: lifecycleDisabledReason,
-          videos: videosForPublication(content.blocks),
           onPublish: publishContent
             ? async (baseVersion, onProgress) => {
                 await validatePageForPublication();

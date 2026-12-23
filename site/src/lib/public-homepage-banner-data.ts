@@ -1,7 +1,7 @@
 import {
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   activeHomepageBannerContent,
-  projectPublishedCmsSettings,
+  readPublishedCmsSettings,
   type CmsSettingsPublishedSnapshot,
   type LegacyHomepageBannerSettingsValues,
   type PublicHomepageBannerSettingsValues,
@@ -52,7 +52,7 @@ export function projectPublicHomepageBannerArtifact(
   }
   let snapshot: CmsSettingsPublishedSnapshot | null;
   try {
-    snapshot = projectPublishedCmsSettings({
+    snapshot = readPublishedCmsSettings({
       documentId: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
       document,
     });

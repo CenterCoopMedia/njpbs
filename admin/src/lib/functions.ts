@@ -1069,6 +1069,8 @@ export interface ContentPublicationMetadata {
   canResumeReservation?: boolean;
   homeWarning?: string;
   withdrawalBuildPending?: boolean;
+  /** The public page of this Post is confirmed as removed. Lists and search still wait. */
+  pageRemoved?: boolean;
   postServingConfirmed?: boolean;
   postProofStatus?: "pending" | "failed" | "verified";
   postProofPending?: boolean;
@@ -2400,8 +2402,8 @@ export interface AuthorPhoto {
   focalX: number;
   focalY: number;
   credit: string | null;
-  rightsBasis: AuthorPhotoRightsBasis;
-  attestedAt: string;
+  rightsBasis: AuthorPhotoRightsBasis | null;
+  attestedAt: string | null;
   thumbnails?: readonly AuthorPhotoThumbnail[];
 }
 
@@ -2415,7 +2417,7 @@ export interface AuthorPhotoRequest {
   focalX: number;
   focalY: number;
   credit?: string | null;
-  rightsBasis: AuthorPhotoRightsBasis;
+  rightsBasis: AuthorPhotoRightsBasis | null;
 }
 
 /** The signed-in author's own working profile. */

@@ -78,7 +78,8 @@ export function organizationJsonLd(site: string | URL): JsonLd {
     name: "NJ PBS",
     alternateName: "New Jersey PBS",
     url: abs("/"),
-    logo: abs("/brand/njpbs-horizontal-white-navy.png"),
+    // Search engines show the logo on white, so it is the file for light backgrounds.
+    logo: abs("/brand/njpbs-horizontal-color.png"),
   };
 }
 
@@ -123,7 +124,7 @@ export function newsArticleJsonLd(input: {
       "@type": "Organization",
       name: "NJ PBS",
       url: abs("/"),
-      logo: abs("/brand/njpbs-horizontal-white-navy.png"),
+      logo: abs("/brand/njpbs-horizontal-color.png"),
     },
   };
 }

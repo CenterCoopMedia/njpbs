@@ -113,7 +113,7 @@ describe("published-only branding", () => {
     expect(resolveCoverageLabel(label.id, undefined)).toBeUndefined();
     expect(projectCoverageLabels({ ...document(), published: undefined })).toBeNull();
     expect(
-      projectCoverageLabels({ ...document(), published: { ...document().published, schemaVersion: 2 } }),
+      projectCoverageLabels({ ...document(), published: { ...document().published, sourceVersion: 0 } }),
     ).toBeNull();
   });
   it("renders escaped coverage first, preserves Spotlight and prevents nested links on cards", () => {

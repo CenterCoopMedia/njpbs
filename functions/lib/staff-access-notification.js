@@ -1,11 +1,16 @@
 "use strict";
 
-// Durable Telegram alerts to the private administrator chat that are not staff
-// problem reports: new, verified Boardwalk account requests, Boardwalk client
-// errors (client-error-report.js), and old public video copies that cannot go
-// (public-video-withdrawal.js). The transaction of the event writes one
-// deterministic row. The Firestore trigger makes the first attempt, and the
-// existing Telegram scheduler recovers safe retries.
+// Durable alerts that are not staff problem reports. The transaction of the
+// event writes one deterministic row.
+//
+// A new, verified Boardwalk account request needs a person's decision, so it goes
+// to the private administrator chat in Telegram: the Firestore trigger makes the
+// first attempt, and the existing Telegram scheduler recovers safe retries.
+//
+// Boardwalk client errors (client-error-report.js) and old public video copies
+// that cannot go (public-video-withdrawal.js) need repair work. Nothing sends
+// them. Their row starts in its final state, and the fleet coordinator's
+// read-only watch reads it.
 
 const { db } = require("./firebase");
 
@@ -14,6 +19,7 @@ const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1_000;
 const BATCH_SIZE = 25;
 const MAX_ALERT_PLACES = 5;
+const FOR_COORDINATOR = "for_coordinator";
 
 function notificationId(uid, requestVersion) {
   return `${uid}--${requestVersion}--pending`;
@@ -93,13 +99,12 @@ function validPublicVideoCopyAlert(row) {
   );
 }
 
-function validRow(row) {
-  if (row?.eventType === "client_error") return validClientErrorAlert(row);
-  if (row?.eventType === "public_video_copy") return validPublicVideoCopyAlert(row);
-  return validRequest(row);
+/** The final state of an alert that the fleet coordinator reads. */
+function forCoordinator(now) {
+  return { state: FOR_COORDINATOR, createdAt: now, updatedAt: now };
 }
 
-/** Every alert starts with this delivery state. */
+/** An alert that Telegram delivers starts with this state. */
 function pendingDelivery(now) {
   return {
     state: "pending",
@@ -130,14 +135,14 @@ function queuePublicVideoCopyAlert(transaction, firestore, { reason, assetId, ke
   const id = `public-video-copy--${key}--${reason}`;
   transaction.set(firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id), {
     ...row,
-    ...pendingDelivery(now),
+    ...forCoordinator(now),
   });
   return id;
 }
 
 // One row per fingerprint and reason, so a repeated intake cannot alert twice. A group alerts
 // again when a later outage spreads (functions/client-error-report.js), so each spread alert
-// gets its own row instead of overwriting a row that is sent or being sent.
+// gets its own row instead of overwriting one that was already read.
 function queueClientErrorAlert(transaction, firestore, alert, now = new Date()) {
   const row = {
     eventType: "client_error",
@@ -158,61 +163,9 @@ function queueClientErrorAlert(transaction, firestore, alert, now = new Date()) 
   const id = `client-error--${row.fingerprint}--${row.reason}${row.reason === "spreading" ? `--${now.getTime()}` : ""}`;
   transaction.set(firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id), {
     ...row,
-    ...pendingDelivery(now),
+    ...forCoordinator(now),
   });
   return id;
-}
-
-function renderClientErrorTelegram(row) {
-  const heading =
-    row.reason === "new"
-      ? "<b>New Boardwalk error</b>"
-      : `<b>Boardwalk error hit ${escapeHtml(row.recentUserCount ?? row.userCount)} staff in 10 minutes</b>`;
-  const request =
-    row.status || row.path
-      ? [`<b>Request</b> ${escapeHtml(row.status ?? "")} <code>${escapeHtmlBounded(row.path ?? "", 400)}</code>`]
-      : [];
-  const stack = row.stackTop ? [`<b>Stack</b> <code>${escapeHtmlBounded(row.stackTop, 800)}</code>`] : [];
-  const text = [
-    heading,
-    "",
-    `<b>${escapeHtml(row.kind)}</b> ${escapeHtmlBounded(row.message, 700)}`,
-    `<b>Route</b> <code>${escapeHtmlBounded(row.route ?? "unknown", 300)}</code>`,
-    ...request,
-    `<b>Build</b> <code>${escapeHtmlBounded(row.build ?? "unknown", 80)}</code>`,
-    ...stack,
-    `<b>Seen</b> ${escapeHtml(row.count)} times by ${escapeHtml(row.userCount)} staff`,
-    `<b>Fingerprint</b> <code>${escapeHtml(row.fingerprint)}</code>`,
-  ].join("\n");
-  return { text, keyboard: undefined };
-}
-
-function renderPublicVideoCopyTelegram(row) {
-  const video = `<b>Video</b> <code>${escapeHtml(row.assetId)}</code>`;
-  if (row.reason === "failing") {
-    const text = [
-      "<b>The deletion of an old public video copy keeps failing</b>",
-      "",
-      video,
-      `<b>Step</b> ${escapeHtml(row.stage)}`,
-      "It failed for an hour or longer. The site tries again every 15 minutes.",
-    ].join("\n");
-    return { text, keyboard: undefined };
-  }
-  const places = row.places.map(({ path, title }) =>
-    `<code>${escapeHtmlBounded(path, 400)}</code> ${escapeHtmlBounded(title ?? "", 300)}`.trim(),
-  );
-  const more = row.placeCount > places.length ? [`and ${row.placeCount - places.length} more`] : [];
-  const text = [
-    "<b>An old public video copy is still in use</b>",
-    "",
-    video,
-    "This copy was replaced and its 14 days are over. It stays public until these records no longer use its address:",
-    ...places,
-    ...more,
-    "The site checks again every day.",
-  ].join("\n");
-  return { text, keyboard: undefined };
 }
 
 function queueStaffAccessNotification(transaction, firestore, request, now = new Date()) {
@@ -263,12 +216,6 @@ function renderStaffAccessTelegram(row, origin) {
   };
 }
 
-function renderAlert(row, origin) {
-  if (row.eventType === "client_error") return renderClientErrorTelegram(row);
-  if (row.eventType === "public_video_copy") return renderPublicVideoCopyTelegram(row);
-  return renderStaffAccessTelegram(row, origin);
-}
-
 async function claimStaffAccessNotification(firestore, id, now = new Date()) {
   const ref = firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id);
   return firestore.runTransaction(async (transaction) => {
@@ -277,7 +224,7 @@ async function claimStaffAccessNotification(firestore, id, now = new Date()) {
     const row = snapshot.data();
     if (row.state !== "pending") return null;
     if (timestampMillis(row.nextAttemptAt) > now.getTime()) return null;
-    if (!validRow(row)) {
+    if (!validRequest(row)) {
       transaction.update(ref, {
         state: "terminal_failed",
         nextAttemptAt: null,
@@ -361,7 +308,7 @@ async function deliverStaffAccessNotification(id, deps = {}) {
       error.kind = "retryable";
       throw error;
     }
-    const rendered = renderAlert(row, deps.adminOrigin);
+    const rendered = renderStaffAccessTelegram(row, deps.adminOrigin);
     const message = await deps.telegramClient.sendMessage(chatId, rendered.text, rendered.keyboard);
     if (!message || !Number.isSafeInteger(Number(message.message_id))) {
       const error = new Error("Telegram returned an invalid receipt");
@@ -436,6 +383,7 @@ async function processPendingStaffAccessNotifications(deps = {}) {
 
 module.exports = {
   BATCH_SIZE,
+  FOR_COORDINATOR,
   dueStaffAccessNotificationQueries,
   LEASE_MILLIS,
   MAX_ATTEMPTS,
@@ -448,8 +396,6 @@ module.exports = {
   queuePublicVideoCopyAlert,
   queueStaffAccessNotification,
   recoverExpiredStaffAccessNotifications,
-  renderClientErrorTelegram,
-  renderPublicVideoCopyTelegram,
   renderStaffAccessTelegram,
   reviewUrl,
   settleNotificationFailure,

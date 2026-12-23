@@ -402,7 +402,9 @@
   border: none;
   border-radius: 0.8625rem;
   background: transparent;
-  color: var(--text);
+  /* The arrow sits on artwork, so it stays white in both themes. Its dark
+     edge keeps it clear on pale artwork. */
+  color: var(--color-text-on-brand);
   font: inherit;
   /* the chevron is drawn, not typeset, so this is purely the size token the
      wedge scales from - see .rail__arrow svg below */
@@ -427,7 +429,14 @@
   display: block;
   width: 0.208em;
   height: 0.396em;
+  overflow: visible;
   fill: currentColor;
+  stroke: rgba(6, 7, 15, 0.72);
+  stroke-width: 2px;
+  paint-order: stroke;
+}
+.rail__arrow path {
+  vector-effect: non-scaling-stroke;
 }
 .rail__arrow--prev {
   left: clamp(-1.7rem, -1.4vw, -0.65rem);
@@ -457,6 +466,9 @@
 }
 .rail__arrow:disabled span {
   filter: drop-shadow(0 1px 2px rgba(6, 7, 15, 0.55));
+}
+.rail__arrow:disabled svg {
+  stroke: none;
 }
 [hidden].rail__arrow {
   display: none;
