@@ -385,7 +385,7 @@ screen. If a saved change removes that item from the current filters, focus
 moves to the next card, the previous card or the results heading, in that
 order. The page tells you that the item no longer matches the view.
 
-Select up to 100 images, then choose **Edit tags** from the selection
+Select up to 100 images, then choose **Edit selected** from the selection
 bar or a selected card's menu. The shared inspector opens with a preview made
 from thumbnails already on the page. It keeps a fixed snapshot of the selection.
 

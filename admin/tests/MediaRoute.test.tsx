@@ -3947,7 +3947,7 @@ describe("MediaRoute images grid", () => {
     await waitFor(() => expect(search).toHaveFocus());
   });
 
-  it("opens bulk image details from Edit tags without another list request", async () => {
+  it("opens bulk image details from Edit selected without another list request", async () => {
     const second = { ...asset, id: "asset-two", name: "News desk", tags: ["desk", "studio"], description: "Desk view" };
     mocks.list.mockResolvedValue(selection([asset, second]));
     const { router } = renderRoute("/media/images");
@@ -3956,7 +3956,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Select News desk" }));
     const before = mocks.list.mock.calls.length;
 
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     const inspector = await screen.findByRole("complementary", { name: "Edit selected" });
     const grid = screen.getByRole("grid", { name: "Images", hidden: true });
     expect(grid).toHaveAttribute("inert");
@@ -3975,7 +3975,7 @@ describe("MediaRoute images grid", () => {
     expect(screen.getByRole("grid", { name: "Images" })).not.toHaveAttribute("inert");
   });
 
-  it("shows Edit tags in a selected card's More menu in grid and list layouts", async () => {
+  it("shows Edit selected in a selected card's More menu in grid and list layouts", async () => {
     const second = { ...asset, id: "asset-two", name: "News desk" };
     mocks.list.mockResolvedValue(selection([asset, second]));
     renderRoute("/media/images");
@@ -3983,14 +3983,14 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Select News desk" }));
     fireEvent.click(screen.getAllByRole("button", { name: "More actions: 2 items" })[0]);
-    expect(screen.getByRole("menuitem", { name: "Edit tags" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Edit selected" })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 
     fireEvent.click(screen.getByRole("button", { name: "Display" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Display" })).getByRole("radio", { name: "List" }));
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Display" }), { key: "Escape" });
     fireEvent.click(screen.getAllByRole("button", { name: "More actions: 2 items" })[0]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit tags" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit selected" }));
     expect(await screen.findByRole("complementary", { name: "Edit selected" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "More actions: 2 items" })[0]).toHaveAttribute("aria-disabled", "true");
   });
@@ -4003,7 +4003,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Select News desk" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
-    const edit = within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" });
+    const edit = within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" });
     expect(edit).toBeEnabled();
     const before = mocks.list.mock.calls.length;
 
@@ -4025,7 +4025,7 @@ describe("MediaRoute images grid", () => {
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
     const before = mocks.list.mock.calls.length;
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
@@ -4050,7 +4050,7 @@ describe("MediaRoute images grid", () => {
     const first = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
@@ -4091,7 +4091,7 @@ describe("MediaRoute images grid", () => {
     await screen.findByRole("grid", { name: "Images" });
     const select = () => fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
     select();
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Tags" }), { target: { value: "Archive," } });
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
     fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
@@ -4127,7 +4127,7 @@ describe("MediaRoute images grid", () => {
     await screen.findByRole("grid", { name: "Images" });
     const select = () => fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
     const apply = async (tag: string) => {
-      fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+      fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
       fireEvent.change(screen.getByRole("combobox", { name: "Tags" }), { target: { value: `${tag},` } });
       fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
       fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
@@ -4158,7 +4158,7 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
@@ -4174,7 +4174,7 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
@@ -4196,7 +4196,7 @@ describe("MediaRoute images grid", () => {
       const { router } = renderRoute("/media/images");
       await screen.findByRole("grid", { name: "Images" });
       fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-      fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+      fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
       fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
       fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
       fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
@@ -4223,7 +4223,7 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
@@ -4240,7 +4240,7 @@ describe("MediaRoute images grid", () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
     const related = await screen.findByRole("button", { name: "Open related media fixture" });
     expect(related).toBeDisabled();
     fireEvent.click(related);
@@ -4248,7 +4248,7 @@ describe("MediaRoute images grid", () => {
     expect(screen.getByRole("complementary", { name: "Edit selected" })).toBeInTheDocument();
   });
 
-  it("keeps Edit tags unavailable above the image batch limit", async () => {
+  it("keeps Edit selected unavailable above the image batch limit", async () => {
     mocks.list.mockResolvedValue(selection(pageOf(101)));
     renderRoute("/media/images");
     const grid = await screen.findByRole("grid", { name: "Images" });
@@ -4256,7 +4256,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(within(grid).getByLabelText("Select Image 00"));
     const bar = within(screen.getByRole("group", { name: "Media selection" }));
     fireEvent.click(bar.getByRole("checkbox", { name: "Select this page" }));
-    const edit = bar.getByRole("button", { name: "Edit tags" });
+    const edit = bar.getByRole("button", { name: "Edit selected" });
     expect(edit).toBeDisabled();
     expect(bar.getByRole("alert")).toHaveTextContent("Select no more than 100 items in one batch.");
     fireEvent.click(edit);

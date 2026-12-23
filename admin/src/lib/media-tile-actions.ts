@@ -269,10 +269,9 @@ export function mediaClusterActions(actions: readonly MediaTileAction[]): MediaT
 }
 
 /**
- * The menu for a multi-selection, which is also the selection bar's action set. Images:
- * Edit tags, when the role can edit. Video: Edit selected, when the role can edit.
- * Both: Download, when the host saves the set, then Clear selection. Bulk mode opens only
- * from Edit tags or Edit selected.
+ * The menu for a multi-selection, which is also the selection bar's action set. For
+ * images and video: Edit selected, when the role can edit; Download, when the host saves the
+ * set; then Clear selection. Bulk mode opens only from Edit selected.
  */
 export function mediaSelectionActions({
   surface,
@@ -315,8 +314,8 @@ export function mediaSelectionActions({
     },
     {
       id: "edit-tags",
-      label: "Edit tags",
-      icon: "tag",
+      label: "Edit selected",
+      icon: "pencil",
       group: "organize",
       hidden: surface !== "images" || !canEdit || bulkCapError !== null,
       ...(bulkCapError ? { disabledReason: bulkCapError } : {}),
