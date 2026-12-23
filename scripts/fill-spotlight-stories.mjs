@@ -47,13 +47,16 @@ async function main() {
   });
   if (!values.project) throw new Error("Usage: fill-spotlight-stories.mjs --project <project-id> [--apply]");
   assertDevArchiveProject(values.project);
-  const target = values.apply && {
-    origin: devOrigin(process.env, "CMS_DEV_API_ORIGIN"),
-    secret: process.env.CMS_EDGE_ORIGIN_SECRET,
-  };
+  let save;
+  if (values.apply) {
+    const target = {
+      origin: devOrigin(process.env, "CMS_DEV_API_ORIGIN"),
+      secret: process.env.CMS_EDGE_ORIGIN_SECRET,
+    };
+    save = (changes) => saveStories(changes, target);
+  }
   const app = initializeApp(await firebaseOptions(values.project), "spotlight-stories");
   try {
-    const save = target && ((changes) => saveStories(changes, target));
     console.log(await fillSpotlightStories({ firestore: getFirestore(app), save }));
   } finally {
     await deleteApp(app);
