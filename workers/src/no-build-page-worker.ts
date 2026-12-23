@@ -444,12 +444,14 @@ export function createNoBuildPageWorker(deps: {
         );
       };
       /** A stored page serves only while the origin confirms its digest. Every edit, withdrawal,
-       * pause and release ends that digest; the clock ends `until`. No answer counts as a no. */
+       * pause and release ends that digest; the clock ends `until`. No answer counts as a no. The
+       * withdrawal catalog is read again after the answer, because a take-down can come meanwhile. */
       async function confirmed(reuse: { digest: string; until: number } | null): Promise<boolean> {
         if (!reuse || !deps.isDecisionCurrent) return false;
         try {
           const current = await measure("reuse", () => bounded(deps.isDecisionCurrent!(reuse.digest), REUSE_CHECK_MS));
-          return current === true && reuse.until > nowMs();
+          if (current !== true || (await measure("withdrawal", () => deps.readWithdrawal!(path)))) return false;
+          return reuse.until > nowMs();
         } catch {
           return false;
         }
@@ -554,7 +556,6 @@ export function createNoBuildPageWorker(deps: {
           }
           const homeFence = anonymousHome ? await cacheWork(() => responseCache.beginHome()) : undefined;
           if (candidate && deps.readWithdrawal && withdrawalKnown && !withdrawal) {
-            // The withdrawal read above came first, and a later withdrawal ends the digest.
             const leased = candidate.expiresAt > nowMs();
             if ((leased || deps.waitUntil) && (await confirmed(candidate.reuse))) {
               if (!leased) refreshBehind(deps.waitUntil!);

@@ -466,6 +466,21 @@ it.each([["inside the lease", 30_000], ["after the lease", 5 * MINUTE]])(
     expect((await s.read())[0]).toBe(410);
   });
 
+it.each([["inside the lease", 30_000], ["after the lease", 5 * MINUTE]])(
+  "shows a take-down that comes while the origin answers %s", async (_name, later) => {
+    const s = reuseSetup();
+    await s.read();
+    s.setTime(initial + later);
+    s.isDecisionCurrent.mockImplementation(async () => {
+      s.readWithdrawal.mockResolvedValue({ pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
+        revision: 3, ownedPaths: ["/contact/"], verifiedAt: initial });
+      s.getDecision.mockResolvedValue({ ...decision(3), kind: "gone" });
+      return true;
+    });
+    expect((await s.read())[0]).toBe(410);
+    expect(s.behind()).toBe(0);
+  });
+
 it("never serves a stored page past its clock change", async () => {
   const s = reuseSetup();
   s.setUntil(initial + 90_000);
