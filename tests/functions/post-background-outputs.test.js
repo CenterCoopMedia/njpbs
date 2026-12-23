@@ -457,16 +457,16 @@ describe("Post background publication at the database, artifact and HTTP boundar
     time += 120_000;
     await check();
     const failedAt = time;
-    expect(await status()).toEqual({ down: true, since: changedAt, checkedAt: failedAt, failedAt: { listings: failedAt } });
+    expect(await status()).toEqual({ failed: { listings: { since: changedAt, failedAt, checkedAt: failedAt } } });
 
     // The message lease does not hold back the state.
     await listings.set(queued);
     time += 60_000;
     await check();
-    expect(await status()).toMatchObject({ down: true, checkedAt: failedAt });
+    expect(await status()).toMatchObject({ failed: { listings: { checkedAt: failedAt } } });
     await recoverAll();
     await check();
-    expect(await status()).toEqual({ down: false, checkedAt: time });
+    expect(await status()).toEqual({ failed: {} });
   });
 
   it("commits independent pending outputs with the detail and fences every old aggregate", async () => {

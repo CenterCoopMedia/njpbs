@@ -19,20 +19,27 @@ const PLACES = [
   ["listings", "the story lists"],
 ] as const;
 
-// The alarm refreshes the record every five minutes while publishing is down.
+// The alarm refreshes a failed page in the record every five minutes.
 export const STATUS_MAX_AGE_MS = 12 * 60_000;
 const CHECK_INTERVAL_MS = 60_000;
 const RETRY_MS = 5 * 60_000;
 
+const time = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
 export function readPublishingDown(value: unknown, now: number): PublishingDown | null {
-  if (value === null || typeof value !== "object") return null;
-  const { down, since, checkedAt, failedAt } = value as Record<string, unknown>;
-  if (down !== true || typeof since !== "number" || typeof checkedAt !== "number") return null;
-  if (!Number.isFinite(since) || !(Math.abs(now - checkedAt) <= STATUS_MAX_AGE_MS)) return null;
-  if (failedAt === null || typeof failedAt !== "object") return null;
-  const places = PLACES.flatMap(([output, name]) => (Object.hasOwn(failedAt, output) ? [name] : []));
-  // The line names what is behind, so a record that does not say so shows nothing.
-  return places.length ? { since, behind: places.join(" and ") } : null;
+  const failed = (value as { failed?: Record<string, { since?: unknown; checkedAt?: unknown } | null> } | null)?.failed;
+  // Each page counts only while its own check is fresh, so the line never names a page on old news.
+  const behind = PLACES.flatMap(([output, name]) => {
+    const since = time(failed?.[output]?.since);
+    const checkedAt = time(failed?.[output]?.checkedAt);
+    if (since === null || checkedAt === null || Math.abs(now - checkedAt) > STATUS_MAX_AGE_MS) return [];
+    return [{ since, name }];
+  });
+  if (!behind.length) return null;
+  return {
+    since: Math.min(...behind.map((page) => page.since)),
+    behind: behind.map((page) => page.name).join(" and "),
+  };
 }
 
 /** "1:40 PM" today, and with the date on any other day. New Jersey time, as on every story. */

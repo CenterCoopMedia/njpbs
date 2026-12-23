@@ -10,11 +10,12 @@ const failing = (output, alarm = "recovery_exhausted", extra = {}) => ({
   output, alarm, health: { reason: "rebuild_delayed", current: false, pendingSince: since, good: good(since - minute), ...extra },
 });
 const working = (output) => ({ output, alarm: null, health: { reason: null, current: true, good: good(time) } });
-const down = nextPublishingStatus({ stored: undefined, families: [failing("listings")], time });
+const entry = { since, failedAt: time, checkedAt: time };
+const next = (stored, families, at = time) => nextPublishingStatus({ stored, families, time: at });
 
 describe("the publishing state that staff see", () => {
-  it("is down from the first change that did not reach the site", () => {
-    expect(down).toEqual({ down: true, since, checkedAt: time, failedAt: { listings: time } });
+  it("starts at the first change that did not reach the page", () => {
+    expect(next(undefined, [failing("listings")])).toEqual({ failed: { listings: entry } });
   });
 
   it.each([
@@ -26,32 +27,43 @@ describe("the publishing state that staff see", () => {
     ["only the sitemap and search failed", [failing("sitemap"), failing("search")]],
     ["there is no output yet", []],
   ])("stores nothing when %s", (_name, families) => {
-    expect(nextPublishingStatus({ stored: undefined, families, time })).toBeNull();
-    expect(nextPublishingStatus({ stored: { down: false, checkedAt: 1 }, families, time })).toBeNull();
+    expect(next(undefined, families)).toBeNull();
+    expect(next({ failed: {} }, families)).toBeNull();
   });
 
-  it("stays down while a new attempt runs, and says every five minutes that the check still runs", () => {
+  it("stays failed while a new attempt runs, and says every five minutes that the check still runs", () => {
+    const stored = { failed: { listings: entry } };
     const families = [failing("listings", null)];
-    expect(nextPublishingStatus({ stored: down, families, time: time + 4 * minute })).toBeNull();
-    expect(nextPublishingStatus({ stored: down, families, time: time + 5 * minute }))
-      .toEqual({ ...down, checkedAt: time + 5 * minute });
+    expect(next(stored, families, time + 4 * minute)).toBeNull();
+    expect(next(stored, families, time + 5 * minute))
+      .toEqual({ failed: { listings: { ...entry, checkedAt: time + 5 * minute } } });
   });
 
-  it("ends once each failed page has output verified after the failure", () => {
-    const both = nextPublishingStatus({ stored: down, families: [failing("listings"), failing("home")], time: time + minute });
-    expect(both).toMatchObject({ since, failedAt: { listings: time, home: time + minute } });
+  it("ends for each page once its output verified after the failure, and keeps the other page's own start", () => {
+    const later = time + minute;
+    const both = next({ failed: { home: entry } }, [failing("home"), failing("listings", undefined, { pendingSince: later })], later);
+    expect(both.failed).toEqual({ home: entry, listings: { since: later, failedAt: later, checkedAt: later } });
     // Newer changes can already wait, so "verified after the failure" counts and not only "current".
-    const listings = failing("listings", null, { good: good(time + 2 * minute) });
-    const half = nextPublishingStatus({ stored: both, families: [listings, failing("home", null)], time: time + 3 * minute });
-    expect(half).toMatchObject({ down: true, since, failedAt: { home: time + minute } });
-    expect(nextPublishingStatus({ stored: half, families: [listings, working("home")], time: time + 4 * minute }))
-      .toEqual({ down: false, checkedAt: time + 4 * minute });
+    const home = failing("home", null, { good: good(time + 2 * minute) });
+    const half = next(both, [home, failing("listings", null)], time + 3 * minute);
+    expect(half).toEqual({ failed: { listings: both.failed.listings } });
+    expect(next(half, [home, working("listings")], time + 4 * minute)).toEqual({ failed: {} });
   });
 
-  it("neither ends nor refreshes the state when a failed page cannot be read", () => {
+  it("starts again when a page fails after it recovered", () => {
+    const later = time + 10 * minute;
+    const again = failing("home", undefined, { good: good(time + minute), pendingSince: later - minute });
+    expect(next({ failed: { home: entry } }, [again], later))
+      .toEqual({ failed: { home: { since: later - minute, failedAt: later, checkedAt: later } } });
+  });
+
+  it("neither ends nor refreshes a page that cannot be read, and still reports the other page", () => {
     const later = time + 6 * minute;
-    expect(nextPublishingStatus({ stored: down, families: [], time: later })).toBeNull();
-    const unread = { output: "listings", alarm: null, health: { reason: "state_unreadable", good: null } };
-    expect(nextPublishingStatus({ stored: down, families: [unread], time: later })).toBeNull();
+    const unread = { output: "home", alarm: null, health: { reason: "state_unreadable", good: null } };
+    const stored = { failed: { home: entry } };
+    expect(next(stored, [], later)).toBeNull();
+    expect(next(stored, [unread], later)).toBeNull();
+    expect(next(stored, [unread, failing("listings")], later).failed)
+      .toEqual({ home: entry, listings: { since, failedAt: later, checkedAt: later } });
   });
 });

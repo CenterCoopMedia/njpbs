@@ -1,57 +1,54 @@
 "use strict";
 
-// The one line that tells all staff that new stories do not reach the homepage or the lists (#2011). The minute alarm in
-// post-background-alerts.js computes the health of the public site. This module turns that health
-// into a small record that every admitted staff account can read.
+// The one line that tells all staff that new stories do not reach the homepage or the story lists
+// (#2011). The minute alarm in post-background-alerts.js computes the health of the public site.
+// This module turns that health into a small record that every admitted staff account can read.
 //
-// - "Down" needs the alarm's own failure on Home or the story lists: the pages that every published
-//   change must reach. A failed sitemap or search file, or one slow render, is not "publishing is down".
-// - The record stays down until each failed page carries output verified after the failure. A new
-//   attempt that only started proves nothing.
-// - Healthy minutes write nothing. While publishing is down the record is written again every five
-//   minutes, so a reader can see that the check still runs and can drop a record that went stale.
-// - A state that cannot be read changes nothing here. The record then goes stale and the line goes away.
+// - A page counts as failed only when the alarm itself says that it needs a person. A failed sitemap
+//   or search file, or one slow render, does not count.
+// - A page stays failed until it carries output verified after the failure. A new attempt that only
+//   started proves nothing.
+// - Each page has its own start time and its own check time, so one page never speaks for the other.
+// - Healthy minutes write nothing. A failed page is written again every five minutes, so a reader can
+//   see that the check still runs and can drop a page whose state went stale.
+// - A page whose state cannot be read keeps its last check time. It then goes stale, and the line
+//   stops naming it.
 
 const PUBLISHING_STATUS_PATH = "system/publishingStatus";
 const HEARTBEAT_MS = 5 * 60_000;
-const WATCHED_OUTPUTS = new Set(["home", "listings"]);
+const WATCHED_OUTPUTS = ["home", "listings"];
 const DOWN_REASONS = new Set(["withdrawal_unverified", "stale_expired", "output_blocked", "recovery_exhausted"]);
 
 function recovered(health, failedAt) {
   return Boolean(health.current) || health.good?.receipt?.verifiedAt > failedAt;
 }
 
-// The outputs that failed before and have not recovered, with the time of each failure.
-function stillFailing(prior, families) {
-  const failedAt = {};
-  let unread = false;
-  for (const [output, at] of Object.entries(prior?.failedAt ?? {})) {
-    const health = families.find((family) => family.output === output)?.health;
-    if (!health || health.reason === "state_unreadable") unread = true;
-    if (!health || !recovered(health, at)) failedAt[output] = at;
+function nextFailure(prior, family, time) {
+  if (!family || family.health.reason === "state_unreadable") return prior;
+  const { health, alarm } = family;
+  if (prior && !recovered(health, prior.failedAt)) {
+    return time - prior.checkedAt < HEARTBEAT_MS ? prior : { ...prior, checkedAt: time };
   }
-  return { failedAt, unread };
-}
-
-function sameFailures(left, right) {
-  const outputs = Object.keys(left);
-  return outputs.length === Object.keys(right).length && outputs.every((output) => left[output] === right[output]);
+  if (!DOWN_REASONS.has(alarm)) return null;
+  const since = Number.isFinite(health.pendingSince) ? Math.min(time, health.pendingSince) : time;
+  return { since, failedAt: time, checkedAt: time };
 }
 
 /** Returns the record to write, or null when the stored one still holds. */
 function nextPublishingStatus({ stored, families, time }) {
-  const prior = stored?.down === true && Number.isFinite(stored.since) ? stored : null;
-  const { failedAt, unread } = stillFailing(prior, families);
-  const failing = families.filter(({ output, alarm }) => WATCHED_OUTPUTS.has(output) && DOWN_REASONS.has(alarm));
-  for (const { output } of failing) failedAt[output] ??= time;
-  if (!Object.keys(failedAt).length) return prior ? { down: false, checkedAt: time } : null;
-  if (unread) return null;
-  if (prior) {
-    const holds = sameFailures(failedAt, prior.failedAt ?? {}) && time - prior.checkedAt < HEARTBEAT_MS;
-    return holds ? null : { down: true, since: prior.since, checkedAt: time, failedAt };
+  const failed = {};
+  let changed = false;
+  for (const output of WATCHED_OUTPUTS) {
+    const prior = stored?.failed?.[output] ?? null;
+    const next = nextFailure(
+      prior,
+      families.find((family) => family.output === output),
+      time,
+    );
+    if (next !== prior) changed = true;
+    if (next) failed[output] = next;
   }
-  const starts = failing.map(({ health }) => health.pendingSince).filter(Number.isFinite);
-  return { down: true, since: Math.min(time, ...starts), checkedAt: time, failedAt };
+  return changed ? { failed } : null;
 }
 
 module.exports = { nextPublishingStatus, PUBLISHING_STATUS_PATH };

@@ -25,6 +25,7 @@ import { PublishingDownLine } from "../src/components/PublishingDownLine";
 
 const now = Date.parse("2026-12-23T19:05:00Z");
 const since = Date.parse("2026-12-23T18:40:00Z");
+const failed = (extra = {}) => ({ failed: { home: { since, failedAt: now, checkedAt: now, ...extra } } });
 const send = (value: unknown) =>
   act(() => listener.next!({ exists: () => value !== null, data: () => value }));
 const line = () => screen.queryByText(/New stories have not reached/);
@@ -40,20 +41,20 @@ describe("the line that new stories do not arrive", () => {
   it("shows for a proven failure and goes away by itself, with no control and no focus", () => {
     render(<PublishingDownLine live />);
     expect(line()).toBeNull();
-    send({ down: true, since, checkedAt: now, failedAt: { home: now } });
+    send(failed());
     expect(line()).toHaveTextContent("New stories have not reached the homepage since 1:40 PM.");
     expect(screen.getByText(/You can write and save as usual/)).toBeVisible();
     expect(document.body).toHaveFocus();
     expect(screen.queryByRole("button")).toBeNull();
     expect(document.documentElement.style.getPropertyValue("--publishing-line-height")).not.toBe("");
-    send({ down: false, checkedAt: now, failedAt: { home: now } });
+    send({ failed: {} });
     expect(line()).toBeNull();
     expect(document.documentElement.style.getPropertyValue("--publishing-line-height")).toBe("");
   });
 
   it("goes away when the alarm stops refreshing the record", () => {
     render(<PublishingDownLine live />);
-    send({ down: true, since, checkedAt: now, failedAt: { home: now } });
+    send(failed());
     act(() => vi.advanceTimersByTime(STATUS_MAX_AGE_MS));
     expect(line()).not.toBeNull();
     act(() => vi.advanceTimersByTime(60_000));
@@ -62,7 +63,7 @@ describe("the line that new stories do not arrive", () => {
 
   it("hides after a failed read, then tries again", () => {
     render(<PublishingDownLine live />);
-    send({ down: true, since, checkedAt: now, failedAt: { home: now } });
+    send(failed());
     act(() => listener.fail!());
     expect(line()).toBeNull();
     act(() => vi.advanceTimersByTime(5 * 60_000));
@@ -75,7 +76,7 @@ describe("the line that new stories do not arrive", () => {
     expect(line()).toBeNull();
     listener.throws = false;
     act(() => vi.advanceTimersByTime(5 * 60_000));
-    send({ down: true, since, checkedAt: Date.now(), failedAt: { home: now } });
+    send(failed({ checkedAt: Date.now() }));
     expect(line()).not.toBeNull();
   });
 
@@ -92,26 +93,28 @@ describe("the line that new stories do not arrive", () => {
     null,
     "down",
     {},
-    { down: false, since, checkedAt: now, failedAt: { home: now } },
-    { down: "true", since, checkedAt: now, failedAt: { home: now } },
-    { down: true, checkedAt: now, failedAt: { home: now } },
-    { down: true, since, failedAt: { home: now } },
-    { down: true, since, checkedAt: now },
-    { down: true, since, checkedAt: now, failedAt: null },
-    { down: true, since, checkedAt: now, failedAt: { sitemap: now } },
-    { down: true, since: Number.NaN, checkedAt: now, failedAt: { home: now } },
-    { down: true, since, checkedAt: now - STATUS_MAX_AGE_MS - 1, failedAt: { home: now } },
-    { down: true, since, checkedAt: now + STATUS_MAX_AGE_MS + 1, failedAt: { home: now } },
+    { failed: null },
+    { failed: {} },
+    { failed: { home: null } },
+    { failed: { sitemap: { since, checkedAt: now } } },
+    failed({ since: undefined }),
+    failed({ since: Number.NaN }),
+    failed({ checkedAt: undefined }),
+    failed({ checkedAt: now - STATUS_MAX_AGE_MS - 1 }),
+    failed({ checkedAt: now + STATUS_MAX_AGE_MS + 1 }),
   ])("does not guess from %j", (value) => {
     expect(readPublishingDown(value, now)).toBeNull();
   });
 
-  it.each([
-    [{ home: now }, "the homepage"],
-    [{ listings: now }, "the story lists"],
-    [{ listings: now, home: now }, "the homepage and the story lists"],
-  ])("names what is behind for %j", (failedAt, behind) => {
-    expect(readPublishingDown({ down: true, since, checkedAt: now, failedAt }, now)).toEqual({ since, behind });
+  it("names what is behind, each page on its own fresh check, from the first start", () => {
+    const { home } = failed().failed;
+    const listings = { ...home, since: since + 60_000 };
+    expect(readPublishingDown({ failed: { listings } }, now)).toEqual({ since: since + 60_000, behind: "the story lists" });
+    expect(readPublishingDown({ failed: { listings, home } }, now))
+      .toEqual({ since, behind: "the homepage and the story lists" });
+    const stale = { ...home, checkedAt: now - STATUS_MAX_AGE_MS - 1 };
+    expect(readPublishingDown({ failed: { listings, home: stale } }, now))
+      .toEqual({ since: since + 60_000, behind: "the story lists" });
   });
 
   it("adds the date to a time from another day", () => {
