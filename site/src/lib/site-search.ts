@@ -9,7 +9,15 @@ interface SearchResult {
   url: string;
   excerpt: string;
   content?: string;
-  meta: { title?: string; contentLinkUrl?: string; contentLinkNewTab?: string; archive?: string; archiveDate?: string };
+  meta: {
+    title?: string;
+    /** The Worker sends this in place of a page that is no longer public. */
+    withdrawn?: string;
+    contentLinkUrl?: string;
+    contentLinkNewTab?: string;
+    archive?: string;
+    archiveDate?: string;
+  };
 }
 interface SearchIndex {
   filters(): Promise<Record<string, Record<string, number>>>;
@@ -28,12 +36,50 @@ function loadIndex(): Promise<SearchIndex> {
   }));
 }
 
+const SEARCH_LIMIT_MS = 10_000;
+/** Result files stop here, so the page can still show the files that are ready. */
+const RESULT_FILES_LIMIT_MS = 8_000;
+
 async function loadResults(term: string, limit: number, filters: Record<string, string>, spanish: boolean) {
-  const index = await loadIndex();
-  const search = Object.keys(filters).length ? await index.search(term || null, { filters }) : await index.search(term);
-  const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
-  const results = await Promise.all(matches.slice(0, limit).map((result) => result.data()));
-  return { results, total: matches.length };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Search results timed out")), RESULT_FILES_LIMIT_MS);
+  });
+  expired.catch(() => {});
+  try {
+    const index = await loadIndex();
+    const search = Object.keys(filters).length
+      ? await index.search(term || null, { filters })
+      : await index.search(term);
+    const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
+    const results: SearchResult[] = [];
+    let next = 0;
+    let withdrawn = 0;
+    let failure: unknown;
+    // A withdrawn page and a result file that fails leave a gap, which the next matches fill.
+    // Each batch is larger, so a long run of withdrawn pages needs few rounds.
+    for (let size = limit; results.length < limit && next < matches.length; size *= 2) {
+      const batch = matches.slice(next, next + size);
+      next += batch.length;
+      const loads = await Promise.allSettled(batch.map((result) => Promise.race([result.data(), expired])));
+      const loaded = loads.flatMap((load) => (load.status === "fulfilled" ? [load.value] : []));
+      const shown = loaded.filter((result) => !result.meta.withdrawn);
+      results.push(...shown);
+      withdrawn += loaded.length - shown.length;
+      failure ??= loads.find((load) => load.status === "rejected")?.reason;
+      // Nothing in this batch loaded, so more requests would probably fail too.
+      if (!loaded.length) break;
+    }
+    if (failure && !results.length) throw failure;
+    return {
+      results: results.slice(0, limit),
+      total: matches.length - withdrawn,
+      partial: Boolean(failure),
+      remaining: results.length > limit || next < matches.length,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function resultItem(result: SearchResult): HTMLLIElement {
@@ -156,6 +202,8 @@ export function mountSiteSearch(root: HTMLElement): void {
       // Bound the wait; a reload starts a fresh worker and clears its failed cache.
       let keywordUnavailable = false;
       let movedFocus = false;
+      let partial = false;
+      let remaining = false;
       function render(results: SearchResult[], total: number) {
         const focused =
           document.activeElement instanceof HTMLAnchorElement && list.contains(document.activeElement)
@@ -168,7 +216,7 @@ export function mountSiteSearch(root: HTMLElement): void {
             .map((item) => item.querySelector("a"))
             .find((link) => link?.href === focused)
             ?.focus();
-        more.hidden = results.length >= total;
+        more.hidden = !remaining || results.length >= total;
         more.disabled = false;
         const queryLabel = term
           ? `for “${term}”`
@@ -188,6 +236,10 @@ export function mountSiteSearch(root: HTMLElement): void {
             ? `${total} ${total === 1 ? "result" : "results"} ${queryLabel}. Showing ${results.length}.`
             : `No results ${queryLabel}. ${emptyHint}`;
         if (keywordUnavailable) status.textContent += " Keyword search is unavailable.";
+        if (partial)
+          status.textContent += spanish
+            ? " Algunos resultados no se pudieron cargar."
+            : " Some results could not load.";
         if (loadingMore && !movedFocus) {
           items[previousCount]?.querySelector("a")?.focus();
           movedFocus = true;
@@ -198,16 +250,18 @@ export function mountSiteSearch(root: HTMLElement): void {
       const keyword = await Promise.race([
         loadResults(term, limit, filters, spanish),
         new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => reject(new Error("Search timed out")), 10_000);
+          timeout = setTimeout(() => reject(new Error("Search timed out")), SEARCH_LIMIT_MS);
         }),
       ]).catch((error) => {
         if (filtered || !meaning?.ready) throw error;
         keywordUnavailable = true;
-        return { results: [] as SearchResult[], total: 0 };
+        return { results: [] as SearchResult[], total: 0, partial: false, remaining: false };
       });
       if (keywordPendingRevision === request) keywordPendingRevision = null;
       clearTimeout(timeout);
       if (request !== revision) return;
+      partial = keyword.partial;
+      remaining = keyword.remaining;
       if (record && !keywordUnavailable && !filtered) recordSiteSearch(term, keyword.total);
       // Successful keyword results must not wait for local model inference.
       render(keyword.results, keyword.total);
@@ -248,6 +302,7 @@ export function mountSiteSearch(root: HTMLElement): void {
           .map((hit) => hit.result)
           .slice(0, limit);
         total = Math.max(keyword.total, merged.size);
+        remaining ||= merged.size > limit;
         render(results, total);
       }
     } catch {

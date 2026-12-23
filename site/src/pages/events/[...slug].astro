@@ -34,7 +34,7 @@ const endTime = event.endsAt ? time.format(new Date(event.endsAt)) : null;
 const endDate = event.endsAt ? date.format(new Date(event.endsAt)) : null;
 const ld = redirectFrom ? null : eventJsonLd({ ...event, canonicalPath, site: Astro.site! });
 ---
-<PublicSiteLayout editTarget={{ type: "event", id: event.eventId }} title={event.title} description={`${event.title} on ${startDate}.`} preview={Boolean(renderContext) && !publicRecordRender} canonicalPath={canonicalPath} noindex={(Boolean(renderContext) && !publicRecordRender) || Boolean(redirectFrom)} metaRefreshTo={redirectFrom ? canonicalPath : undefined}>
+<PublicSiteLayout editTarget={{ type: "event", id: event.eventId }} title={event.title} description={`${event.title} on ${startDate}.`} preview={Boolean(renderContext) && !publicRecordRender} canonicalPath={canonicalPath} meaningSearchSource={canonicalPath} noindex={(Boolean(renderContext) && !publicRecordRender) || Boolean(redirectFrom)} metaRefreshTo={redirectFrom ? canonicalPath : undefined}>
   {ld && <script type="application/ld+json" is:inline set:html={jsonLdHtml(ld)} />}
   {redirectFrom ? <PermanentRedirect to={canonicalPath} label={event.title} /> : (
     <article class="event-page">

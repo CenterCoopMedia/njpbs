@@ -1122,9 +1122,9 @@ function createPostBackgroundOutputs({
     try {
       const assetPath = isBackgroundAssetPath(path) ? path : null;
       // Older Workers only check result URLs. Require a separate opt-in to
-      // filter copied text, and apply it only to the meaning index.
-      const withdrawalOutput =
-        path === "/search/meaning-index.json" && reader.meaningWithdrawalSources ? "meaningSearch" : output;
+      // filter copied text. They send it for the meaning index alone, so a
+      // Pagefind path with it comes from a Worker that filters result files too.
+      const withdrawalOutput = output === "search" && reader.meaningWithdrawalSources ? "meaningSearch" : output;
       // A retained aggregate may name a withdrawn item. Detail authority, Home,
       // and the separate Pagefind asset graph keep their regular checks.
       const retainedAggregate =

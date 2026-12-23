@@ -62,6 +62,113 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 describe("progressive public search", () => {
+  const match = (id: number, state: "shown" | "withdrawn" | "failed" = "shown") => ({
+    data: async () => {
+      if (state === "failed") throw new Error("Result file unavailable");
+      return state === "withdrawn"
+        ? { url: "/", content: "", excerpt: "", meta: { withdrawn: "true" } }
+        : { url: `/story-${id}/`, excerpt: "Result", meta: { title: `Story ${id}` } };
+    },
+  });
+  const links = (root: Element) => [...root.querySelectorAll("ol a")].map((link) => link.textContent);
+
+  it("leaves withdrawn results out and fills the page with the next matches", async () => {
+    mocks.ready = false;
+    const results = Array.from({ length: 13 }, (_, id) => match(id, id < 2 ? "withdrawn" : "shown"));
+    mocks.keyword.mockResolvedValue({ results });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(links(root)).toEqual(Array.from({ length: 10 }, (_, id) => `Story ${id + 2}`));
+    expect(root.querySelector(".search-status")!.textContent).toBe("11 results for “budget”. Showing 10.");
+    root.querySelector<HTMLButtonElement>("[data-search-more]")!.click();
+    await settle();
+    expect(links(root)).toHaveLength(11);
+    expect(root.querySelector<HTMLElement>("[data-search-more]")!.hidden).toBe(true);
+  });
+
+  it("shows the other results when one result file fails", async () => {
+    mocks.ready = false;
+    mocks.keyword.mockResolvedValue({ results: [match(0), match(1, "failed"), match(2)] });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(links(root)).toEqual(["Story 0", "Story 2"]);
+    expect(root.querySelector(".search-status")!.textContent).toBe(
+      "3 results for “budget”. Showing 2. Some results could not load.",
+    );
+    // Every match was read, so another request cannot add a result.
+    expect(root.querySelector<HTMLElement>("[data-search-more]")!.hidden).toBe(true);
+    expect(root.querySelector<HTMLElement>("[data-search-recovery]")!.hidden).toBe(true);
+  });
+
+  it("does not report an empty search when the only public result file fails", async () => {
+    mocks.ready = false;
+    mocks.keyword.mockResolvedValue({ results: [match(0, "withdrawn"), match(1, "failed")] });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(root.querySelector(".search-status")!.textContent).toContain("Search could not load");
+  });
+
+  it("says that search could not load when every result file fails", async () => {
+    mocks.ready = false;
+    const results = Array.from({ length: 40 }, (_, id) => match(id, "failed"));
+    const reads = results.map((result) => vi.spyOn(result, "data"));
+    mocks.keyword.mockResolvedValue({ results });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(root.querySelector(".search-status")!.textContent).toContain("Search could not load");
+    expect(reads.filter((read) => read.mock.calls.length > 0)).toHaveLength(10);
+  });
+
+  it("finds the public matches behind a long run of withdrawn ones in few rounds", async () => {
+    mocks.ready = false;
+    let rounds = 0;
+    let open = 0;
+    const results = Array.from({ length: 110 }, (_, id) => {
+      const { data } = match(id, id < 100 ? "withdrawn" : "shown");
+      return {
+        data: async () => {
+          if (!open++) rounds++;
+          await Promise.resolve();
+          open--;
+          return data();
+        },
+      };
+    });
+    mocks.keyword.mockResolvedValue({ results });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(links(root)).toEqual(Array.from({ length: 10 }, (_, id) => `Story ${id + 100}`));
+    expect(root.querySelector(".search-status")!.textContent).toBe("10 results for “budget”. Showing 10.");
+    expect(rounds).toBe(4);
+  });
+
+  it("shows the ready results before the search limit when one result file never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.ready = false;
+      const silent = { data: () => new Promise<never>(() => {}) };
+      mocks.keyword.mockResolvedValue({ results: [match(0), silent, match(2)] });
+      const { root, input, form } = mount();
+      input.value = "budget";
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(links(root)).toEqual(["Story 0", "Story 2"]);
+      expect(root.querySelector(".search-status")!.textContent).toContain("Some results could not load.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows keyword results without waiting for meaning inference and rejects stale completion", async () => {
     let resolve!: (value: unknown[]) => void;
     mocks.meaning.mockImplementation(
