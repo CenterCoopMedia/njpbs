@@ -21,6 +21,8 @@ import {
   CostLedgerSurface,
   type CostLedgerView,
 } from "../src/routes/CostLedgerRoute";
+import { RequestNotDispatchedError } from "../src/lib/functions";
+import type { CostLedgerMutation } from "../src/routes/cost-ledger-drafts";
 import { ExitGuardProvider } from "../src/routes/ExitGuard";
 import { ControlPresentationProvider } from "../src/context/ControlPresentationContext";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
@@ -52,6 +54,7 @@ function machine(id: string) {
   };
 }
 
+const withBase = ({ revision, ...row }: CostLedgerView["comparisons"][number]) => ({ ...row, baseRevision: revision });
 function ledger(
   canEdit: boolean,
   options: Partial<Pick<CostLedgerView, "period" | "periodStatus">> = {},
@@ -63,6 +66,7 @@ function ledger(
     currentPeriod: "2026-09",
     period: options.period ?? "2026-09",
     periodStatus: options.periodStatus ?? "open",
+    periodRevision: "period-1",
     monthlyCents: 0,
     annualRunRateCents: 0,
     yearToDateCents: 12345,
@@ -74,6 +78,7 @@ function ledger(
     lines: [
       {
         id: "claude",
+        revision: "claude-1",
         label: "Claude",
         category: "ai",
         project: "tooling",
@@ -90,6 +95,7 @@ function ledger(
       },
       {
         id: "domains",
+        revision: "domains-1",
         label: "Domain registrations",
         category: "cloud",
         project: "hosting",
@@ -106,6 +112,7 @@ function ledger(
       },
       {
         id: "aws-s3",
+        revision: "aws-s3-1",
         label: "AWS S3",
         category: "cloud",
         project: "cms",
@@ -124,6 +131,7 @@ function ledger(
     comparisons: [
       {
         id: "ghost-starter",
+        revision: "ghost-starter-1",
         vendor: "Ghost",
         product: "Ghost(Pro) Starter",
         status: "published",
@@ -138,6 +146,7 @@ function ledger(
       },
       {
         id: "wordpress-vip",
+        revision: "wordpress-vip-1",
         vendor: "WordPress VIP",
         product: "WordPress VIP",
         status: "quote-required",
@@ -166,6 +175,7 @@ function ledger(
       { id: "2026-09", status: "open" },
     ],
     hardware: {
+      revision: "hardware-1",
       machines: [
         machine("node-services"),
         machine("node-compute"),
@@ -325,6 +335,7 @@ describe("Cost ledger route", () => {
             vendor: "Updated vendor",
             notes: "Unused service",
             enabled: false,
+            baseRevision: line.revision,
           },
         }),
       );
@@ -468,6 +479,7 @@ describe("Cost ledger route", () => {
         lineId: "claude",
         period: "2026-09",
         amountCents: cents,
+        baseAmountCents: ledger(true).lines[0].monthlyCents,
       }),
     );
     await saved();
@@ -512,6 +524,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: "saveHardware",
         hardware: {
+          baseRevision: "hardware-1",
           machines: [
             {
               ...machine("node-services"),
@@ -548,6 +561,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledWith({
         action: "saveHardware",
         hardware: {
+          baseRevision: "hardware-1",
           machines: [
             { ...machine("node-services"), watts: 222, internetShareCents: 1234 },
             ...latest.hardware.machines.slice(1),
@@ -618,7 +632,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledWith({
         action: "saveComparison",
         comparison: {
-          ...ledger(true).comparisons[1],
+          ...withBase(ledger(true).comparisons[1]),
           monthlyCents: null,
           annualCents: null,
         },
@@ -707,6 +721,7 @@ describe("Cost ledger route", () => {
         expect(mutate).toHaveBeenCalledExactlyOnceWith({
           action,
           period: "2026-08",
+          baseRevision: "period-1",
         }),
       );
       await saved();
@@ -731,7 +746,7 @@ describe("Cost ledger route", () => {
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: "saveComparison",
         comparison: {
-          ...ledger(true).comparisons[0],
+          ...withBase(ledger(true).comparisons[0]),
           monthlyCents: 1925,
           annualCents: 21600,
         },
@@ -1221,6 +1236,7 @@ it.each(["fresh", "intervening", "offline"] as const)(
     expect(mutate.mock.calls.at(-1)![0]).toEqual({
       action: "saveHardware",
       hardware: {
+        baseRevision: "hardware-1",
         machines: [
           { ...latest.hardware.machines[0], internetShareCents: 1234 },
           ...latest.hardware.machines.slice(1),
@@ -1339,6 +1355,142 @@ describe("Costs save coordinator", () => {
       "saveComparison",
     ]);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+  it("keeps the revision that a kept draft started from when another save reloads the ledger (#1921)", async () => {
+    const savedView = ledger(true);
+    const mutate = vi.fn(async (request: CostLedgerMutation) => {
+      if (request.action !== "savePeriodAmount") throw new Error("Someone else changed this after you opened it.");
+      savedView.lines[0].monthlyCents = request.amountCents;
+      // A coworker saved this line in the meantime.
+      Object.assign(savedView.lines[0], { vendor: "Coworker vendor", revision: "claude-2" });
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    standing();
+    change("Claude notes", "Kept draft");
+    fireEvent.click(screen.getByRole("button", { name: "Save amount" }));
+    await saved();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+    expect(mutate.mock.calls[1][0]).toMatchObject({ action: "saveLine", line: { notes: "Kept draft", baseRevision: "claude-1" } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Someone else changed this"));
+    expect(screen.getByRole("textbox", { name: "Claude notes" })).toHaveValue("Kept draft");
+  });
+  it("has nothing left to save when a coworker saved what the drafts hold (#1921)", async () => {
+    const savedView = ledger(true);
+    const mutate = vi.fn(async (request: CostLedgerMutation) => {
+      if (request.action !== "savePeriodAmount") return { success: true };
+      savedView.lines[0].monthlyCents = request.amountCents;
+      Object.assign(savedView.lines[0], { notes: "Same note", revision: "claude-2" });
+      Object.assign(savedView.comparisons[0], { monthlyCents: 2000, revision: "reference-2" });
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    reference();
+    change("Ghost(Pro) Starter monthly amount", "20");
+    standing();
+    change("Claude notes", "Same note");
+    fireEvent.click(screen.getByRole("button", { name: "Save amount" }));
+    await saved();
+    expect(screen.queryByText(/pending change/)).toBeNull();
+    // The next edit starts from the coworker's save, so it is not refused.
+    change("Claude notes", "Next note");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+    expect(mutate.mock.calls[1][0]).toMatchObject({ action: "saveLine", line: { notes: "Next note", baseRevision: "claude-2" } });
+  });
+  it("keeps the amount that a kept amount draft started from when another save reloads the ledger (#1921)", async () => {
+    const savedView = ledger(true);
+    const started = savedView.lines[0].monthlyCents;
+    const mutate = vi.fn(async (request: { action: string }) => {
+      if (request.action === "savePeriodAmount") throw new Error("Someone else changed this after you opened it.");
+      // A coworker saved another amount for this line in the meantime.
+      savedView.lines[0].monthlyCents = 4500;
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    standing();
+    change("Claude notes", "Saved first");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await saved();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith({
+      action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 1000, baseAmountCents: started,
+    }));
+  });
+  it("starts from the reloaded amount when it equals the draft (#1921)", async () => {
+    const savedView = ledger(true);
+    const mutate = vi.fn(async (request: { action: string }) => {
+      if (request.action === "savePeriodAmount") throw new Error("Someone else changed this after you opened it.");
+      // A coworker saved the same amount that the draft holds.
+      savedView.lines[0].monthlyCents = 1000;
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    standing();
+    change("Claude notes", "Saved first");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await saved();
+    change(await amountLabel(), "20");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith({
+      action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 2000, baseAmountCents: 1000,
+    }));
+  });
+  it("saves later text in a row whose first save got no answer (#1921)", async () => {
+    const savedView = ledger(true);
+    let offline = true;
+    const load = vi.fn(async () => {
+      if (offline && mutate.mock.calls.length) throw new Error("Sanitized read offline.");
+      return structuredClone(savedView);
+    });
+    const mutate = vi.fn(async (request: CostLedgerMutation) => {
+      if (request.action !== "saveLine") throw new Error("Unexpected request.");
+      if (request.line.baseRevision !== savedView.lines[0].revision) {
+        throw new Error("Someone else changed this after you opened it.");
+      }
+      Object.assign(savedView.lines[0], { notes: request.line.notes, revision: `${savedView.lines[0].revision}+` });
+      // The server saved it, and the connection stopped before the answer.
+      if (mutate.mock.calls.length === 1) throw new TypeError("Sanitized connection failure.");
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={load} mutate={mutate} />);
+    await ready();
+    standing();
+    change("Claude notes", "First text");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByText("Saved view needs a reload")).toBeVisible());
+    expect(screen.getByRole("alert")).toHaveTextContent("so it may be saved");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("No changes were saved");
+    expect(screen.getByRole("textbox", { name: "Claude notes" })).toHaveValue("First text");
+    offline = false;
+    fireEvent.click(screen.getByRole("button", { name: "Reload saved costs" }));
+    await saved();
+    expect(screen.queryByText(/pending change/)).toBeNull();
+    change("Claude notes", "First text and more");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(savedView.lines[0].notes).toBe("First text and more"));
+  });
+  it("does not say that a request which was never sent may be saved (#1921)", async () => {
+    const load = vi.fn(async () => ledger(true));
+    const mutate = vi.fn().mockRejectedValue(new RequestNotDispatchedError(new Error("Browser check failed.")));
+    render(<CostLedgerSurface load={load} mutate={mutate} />);
+    await ready();
+    standing();
+    change("Claude notes", "Unsent text");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Browser check failed."));
+    expect(screen.getByRole("alert")).toHaveTextContent("No changes were saved.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("may be saved");
+    expect(load).toHaveBeenCalledTimes(1);
   });
   it("distinguishes confirmed writes from reload failure and prevents duplicate submission", async () => {
     const savedView = ledger(true);
@@ -1510,6 +1662,7 @@ describe("Costs save coordinator", () => {
       lineId: "claude",
       period: "2026-09",
       amountCents: -1234,
+      baseAmountCents: ledger(true).lines[0].monthlyCents,
     });
   });
   it.each(["standing", "closed"] as const)(
@@ -1570,6 +1723,7 @@ describe("Costs save coordinator", () => {
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: "closeMonth",
         period: "2026-09",
+        baseRevision: "period-1",
       }),
     );
   });
@@ -1884,6 +2038,7 @@ it.each(["independent", "conflicting"] as const)(
       expect(mutate.mock.calls[1][0]).toEqual({
         action: "saveHardware",
         hardware: {
+          baseRevision: "hardware-1",
           machines: [
             { ...latest.hardware.machines[0], internetShareCents: 1234 },
             ...latest.hardware.machines.slice(1),
@@ -1994,6 +2149,7 @@ it("refreshes an untouched automatic hardware amount after saving assumptions", 
       lineId: "hardware-node-services",
       period: "2026-09",
       amountCents: 2500,
+      baseAmountCents: 2500,
     }),
   );
   await saved();
@@ -2574,6 +2730,7 @@ it.each(["close", "reopen", "reload", "period"] as const)(
       expect(mutate).toHaveBeenCalledExactlyOnceWith({
         action: operation === "close" ? "closeMonth" : "reopenMonth",
         period: view.period,
+        baseRevision: "period-1",
       });
     }
   },
@@ -2854,6 +3011,7 @@ it.each(["close", "reopen"] as const)(
     expect(mutate).toHaveBeenCalledExactlyOnceWith({
       action: operation === "close" ? "closeMonth" : "reopenMonth",
       period: view.period,
+      baseRevision: "period-1",
     });
   },
 );

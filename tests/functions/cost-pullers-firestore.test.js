@@ -266,3 +266,21 @@ describe("cost puller Firestore writes", () => {
     expect(hardware.data()).toMatchObject({ freshnessStatus: "manual", freshnessAt: null });
   });
 });
+
+describe("two editors on one line and month (#1921)", () => {
+  it("keeps one of two saves made at the same time from the same page", async () => {
+    const line = { label: "Manual target", category: "saas", project: "tooling", cadence: "monthly", amountCents: 100, vendor: "", notes: "", enabled: true };
+    await db.collection("costLedgerLines").doc("manual-target").set({ ...line, source: "manual", autoKey: null });
+    const baseRevision = (await store.loadView(db, PERIOD)).lines.find(({ id }) => id === "manual-target").revision;
+    const lines = await Promise.allSettled(["First note", "Second note"].map((notes) =>
+      store.saveLine(db, { ...line, id: "manual-target", notes, baseRevision }, "admin", NOW)));
+    expect(lines.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(lines.find(({ status }) => status === "rejected").reason.status).toBe(409);
+    const won = lines.find(({ status }) => status === "fulfilled").value.after.notes;
+    expect((await db.collection("costLedgerLines").doc("manual-target").get()).data().notes).toBe(won);
+
+    const amounts = await Promise.allSettled([200, 300].map((amountCents) =>
+      store.savePeriodAmount(db, { lineId: "manual-target", period: PERIOD, amountCents, baseAmountCents: 100 }, "admin", NOW)));
+    expect(amounts.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+});

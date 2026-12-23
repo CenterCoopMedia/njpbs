@@ -23,6 +23,8 @@ export class HardwareConflictError extends Error {}
 
 export interface CostDrafts {
   amounts: Record<string, string>;
+  // The saved amount that each draft started from, also when a refresh keeps the draft.
+  amountBases: Record<string, number | null>;
   lines: Record<string, LineDraft>;
   hardware: HardwareDraft[];
   comparisons: Record<string, ComparisonDraft>;
@@ -144,6 +146,7 @@ export function captureCostOperations(
         lineId: line.id,
         period: view.period,
         amountCents: amount,
+        baseAmountCents: line.id in drafts.amountBases ? drafts.amountBases[line.id] : line.monthlyCents,
       };
     });
     const draft = drafts.lines[line.id] ?? lineDraft(line);
@@ -176,7 +179,7 @@ export function captureCostOperations(
       if (conflict) throw new HardwareConflictError(conflict);
       return {
         action: "saveHardware",
-        hardware: { machines: machines as HardwareMachine[] },
+        hardware: { machines: machines as HardwareMachine[], baseRevision: view.hardware.revision },
       };
     },
   );
@@ -229,7 +232,7 @@ export function mergeLatestHardware(
   });
   const request: CostLedgerMutation = {
     action: "saveHardware",
-    hardware: { machines },
+    hardware: { machines, baseRevision: latest.hardware.revision },
   };
   validateCostRequest(request);
   return { ...operation, request };

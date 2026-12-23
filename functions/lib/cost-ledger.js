@@ -1,5 +1,7 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
+
 const { hardwareMonthlyCents, validateHardwareInput } = require("./cost-hardware");
 
 // Pure cost-ledger model. No Firestore, no network, and no credentials.
@@ -303,6 +305,77 @@ function emptyBreakdown() {
   };
 }
 
+// A short fingerprint of what a person can edit. A save sends the one it started from, so the server
+// can refuse to replace a coworker's change (#1921). Freshness and dates are left out: a background
+// update must not look like an edit.
+function revisionOf(values) {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex").slice(0, 32);
+}
+
+function lineRevision(line) {
+  if (!line) return null;
+  // The amount of a hardware line follows the fleet assumptions, which have their own revision.
+  const amountCents = line.id.startsWith("hardware-") ? null : (line.amountCents ?? null);
+  return revisionOf([
+    line.label,
+    line.category,
+    line.project,
+    line.cadence,
+    amountCents,
+    line.vendor || "",
+    line.notes || "",
+    line.enabled !== false,
+  ]);
+}
+
+function comparisonRevision(row) {
+  if (!row) return null;
+  return revisionOf([
+    row.vendor,
+    row.product,
+    row.status,
+    row.priceLabel,
+    row.monthlyCents ?? null,
+    row.annualCents ?? null,
+    row.rangeNote || "",
+    row.sourceUrl,
+    row.sourceReadOn,
+    row.notes || "",
+  ]);
+}
+
+function hardwareRevision(document) {
+  if (!document) return null;
+  return revisionOf(
+    (document.machines || []).map((machine) => [
+      machine.id,
+      machine.purchaseCents,
+      machine.lifeMonths,
+      machine.watts,
+      machine.hoursPerMonth,
+      machine.centsPerKwh,
+      machine.internetShareCents,
+    ]),
+  );
+}
+
+// What a person reviews before a month is closed or reopened. An open month also shows the standing
+// amounts, and closing it freezes them, so a changed cost line changes this too.
+function periodRevision(lines, document) {
+  const closed = document?.status === "closed";
+  const amounts = closed
+    ? Object.entries(document.entries || {}).map(([id, entry]) => [id, entry?.amountCents ?? null])
+    : lines
+        .filter(isPeriodLineEligible)
+        .map((line) => [line.id, lineMonthlyCents(line, document?.entries?.[line.id]) ?? null]);
+  amounts.sort(([left], [right]) => (left < right ? -1 : 1));
+  return revisionOf([closed ? "closed" : "open", amounts]);
+}
+
+function lineMonthlyCents(line, entry) {
+  return entry && entry.amountCents !== undefined ? entry.amountCents : monthlyCentsFromStanding(line);
+}
+
 function monthlyCentsFromStanding(line) {
   if (line.amountCents === null || line.amountCents === undefined) return null;
   if (line.cadence === "annual") return Math.round(line.amountCents / 12);
@@ -358,6 +431,7 @@ function rollupLines(lines, periodDoc) {
 function presentationLine(line, entry) {
   return {
     id: line.id,
+    revision: lineRevision(line),
     label: line.label,
     category: line.category,
     project: line.project,
@@ -535,8 +609,7 @@ function freezePeriod(lines, periodDoc, period, actorUid, nowIso) {
   for (const line of lines) {
     if (!isPeriodLineEligible(line)) continue;
     const current = prior[line.id];
-    const amountCents =
-      current && current.amountCents !== undefined ? current.amountCents : monthlyCentsFromStanding(line);
+    const amountCents = lineMonthlyCents(line, current);
     entries[line.id] = {
       amountCents,
       source: current?.source || line.source,
@@ -726,6 +799,7 @@ function buildView({ lines, periods, snapshots, comparisons, period }) {
     currency: "USD",
     period,
     periodStatus: periodDoc?.status || "open",
+    periodRevision: periodRevision(lines, periodDoc),
     monthlyCents: selected.monthlyCents,
     annualRunRateCents: selected.annualRunRateCents,
     blankLineCount: selected.blankLineCount,
@@ -737,6 +811,7 @@ function buildView({ lines, periods, snapshots, comparisons, period }) {
     lines: selected.rows,
     comparisons: comparisons.map((row) => ({
       id: row.id,
+      revision: comparisonRevision(row),
       vendor: row.vendor,
       product: row.product,
       status: row.status,
@@ -778,6 +853,7 @@ module.exports = {
   buildView,
   centsOrNull,
   comparisonDocument,
+  comparisonRevision,
   dateKey,
   formatUsdPlain,
   freezePeriod,
@@ -785,9 +861,13 @@ module.exports = {
   isPeriodLineEligible,
   hardwareDocument,
   hardwareMonthlyCents,
+  hardwareRevision,
   lineDocument,
+  lineMonthlyCents,
+  lineRevision,
   monthlyCentsFromStanding,
   periodFor,
+  periodRevision,
   previousPeriod,
   reopenPeriod,
   rollupLines,

@@ -20,7 +20,8 @@ import {
 import { CostMonthReview } from "./CostMonthReview";
 import { useAuth } from "../context/AuthContext";
 import { canManageSettings } from "../lib/access";
-import { cmsCostLedger } from "../lib/functions";
+import { RequestNotDispatchedError, cmsCostLedger } from "../lib/functions";
+import { uploadUnanswered } from "../lib/upload-failure";
 import { RequireCapability } from "./RequireCapability";
 import {
   Button,
@@ -45,12 +46,14 @@ import costLedgerStyles from "./CostLedgerRoute.css?inline";
 
 import {
   money,
+  centsFromInput,
   moneyInput,
   monthName,
   freshness,
   freshnessLabel,
   lineAmount,
   hardwareDraft,
+  keptDraft,
   rebaseHardwareDraft,
   hardwareConflictError,
   parseHardwareDraft,
@@ -126,6 +129,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   } | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const amountBases = useRef<Record<string, number | null>>({});
   const [hardware, setHardware] = useState<HardwareDraft[]>([]);
   const hardwareConflicts = useRef(new Set<string>());
   const [comparisons, setComparisons] = useState<Record<string, ComparisonDraft>>({});
@@ -202,7 +206,13 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               const edited =
                 oldLine && current[line.id] !== undefined && current[line.id] !== moneyInput(oldLine.monthlyCents);
               const wasSaved = wasReconciled(`amount-${line.id}`);
-              return [line.id, preserve && edited && !wasSaved ? current[line.id] : moneyInput(line.monthlyCents)];
+              // A coworker can save the amount that this draft holds. Then there is nothing left to keep.
+              const alreadySaved = centsFromInput(current[line.id] ?? "") === line.monthlyCents;
+              if (preserve && edited && !wasSaved && !alreadySaved) {
+                return [line.id, current[line.id]];
+              }
+              amountBases.current[line.id] = line.monthlyCents;
+              return [line.id, moneyInput(line.monthlyCents)];
             }),
           ),
         );
@@ -231,7 +241,10 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               const draft = current[row.id];
               const edited = draft && oldRow && !sameDraft(draft, comparisonDraft(oldRow));
               const wasSaved = wasReconciled(`comparison-${row.id}`);
-              return [row.id, preserve && edited && !wasSaved ? draft : comparisonDraft(row)];
+              return [
+                row.id,
+                preserve && edited && !wasSaved ? keptDraft(draft, comparisonDraft(row)) : comparisonDraft(row),
+              ];
             }),
           ),
         );
@@ -242,7 +255,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               const draft = current[row.id];
               const edited = draft && oldRow && !sameDraft(draft, lineDraft(oldRow));
               const wasSaved = wasReconciled(`line-${row.id}`);
-              return [row.id, preserve && edited && !wasSaved ? draft : lineDraft(row)];
+              return [row.id, preserve && edited && !wasSaved ? keptDraft(draft, lineDraft(row)) : lineDraft(row)];
             }),
           ),
         );
@@ -266,7 +279,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           reloadRequiredRef.current = true;
           setReloadRequired(true);
           setSaveError(
-            `The write succeeded for ${completedOperations.current.map((operation) => operation.label).join(", ")}. Reload failed: ${message(error, "view unavailable").replace(/[.!?]+$/, "")}. Reload saved costs before another write.`,
+            `${completedOperations.current.length ? `The write succeeded for ${completedOperations.current.map((operation) => operation.label).join(", ")}` : "The last write had no answer, so it may be saved"}. Reload failed: ${message(error, "view unavailable").replace(/[.!?]+$/, "")}. Reload saved costs before another write.`,
             "batch",
           );
           return false;
@@ -456,7 +469,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           ]
         : captureCostOperations(
             view,
-            { amounts, hardware, comparisons, lines },
+            { amounts, amountBases: amountBases.current, hardware, comparisons, lines },
             generations.current,
             only,
             hardwareConflicts.current,
@@ -522,14 +535,27 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           break;
         }
       }
-      const reloaded = completed.length ? await refresh(view.period, completed) : true;
+      // A write with no answer can still be saved. Reload before the next write, so that a draft which was saved
+      // starts from its own save, and later text in it is not refused as a coworker's change.
+      const unanswered =
+        failure !== undefined && !(failure instanceof RequestNotDispatchedError) && uploadUnanswered(failure);
+      if (unanswered) {
+        reloadRequiredRef.current = true;
+        setReloadRequired(true);
+      }
+      const reloaded = completed.length || unanswered ? await refresh(view.period, completed) : true;
       if (failure) {
         setSaveReportHadFailure(true);
         const saved = completed.length
           ? `Saved ${completed.length} of ${operations.length}: ${completed.map((operation) => operation.label).join("; ")}. `
-          : "No changes were saved. ";
+          : unanswered
+            ? ""
+            : "No changes were saved. ";
         const remaining = operations.slice(failedAt + 1);
-        const detail = `${saved}Failed: ${operations[failedAt].label}. ${message(failure, "Request failed.")} ${remaining.length ? `Not sent: ${remaining.map((operation) => operation.label).join("; ")}.` : ""}`;
+        const failed = unanswered
+          ? `No answer came for ${operations[failedAt].label}, so it may be saved. Check it below before you send it again.`
+          : `Failed: ${operations[failedAt].label}. ${message(failure, "Request failed.")}`;
+        const detail = `${saved}${failed} ${remaining.length ? `Not sent: ${remaining.map((operation) => operation.label).join("; ")}.` : ""}`;
         failedBatchReport.current = detail;
         setSaveReport(detail);
         if (reloaded) setSaveError(detail, failureScope, failureIdentity);
@@ -589,6 +615,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     const savedView = previousView.current ?? view;
     hardwareConflicts.current.clear();
     setHardwareNeedsReload(false);
+    amountBases.current = Object.fromEntries(savedView.lines.map((line) => [line.id, line.monthlyCents]));
     setAmounts(Object.fromEntries(savedView.lines.map((line) => [line.id, moneyInput(line.monthlyCents)])));
     setLines(Object.fromEntries(savedView.lines.map((line) => [line.id, lineDraft(line)])));
     setHardware(savedView.hardware.machines.map(hardwareDraft));
@@ -716,6 +743,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             void execute(view.periodStatus === "open" ? "close" : "reopen", {
               action: view.periodStatus === "open" ? "closeMonth" : "reopenMonth",
               period: view.period,
+              baseRevision: view.periodRevision,
             });
           }}
         />
