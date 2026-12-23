@@ -423,7 +423,7 @@ async function readStories({ firestore, user, hiddenPostId, now }) {
         ).flatMap((row) => (row.exists ? [[row.id, row.data()]] : []))
       : [],
   );
-  const contractFor = postRouteContracts({ firestore });
+  const contractFor = postRouteContracts({ firestore, transaction: undefined });
   const published = await Promise.all(out.map((story) => publishedRow(story, { queues, contractFor })));
   return {
     drafts,
