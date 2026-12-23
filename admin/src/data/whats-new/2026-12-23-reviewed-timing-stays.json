@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Reviewed word timing stays reviewed",
+  "body": "Pressing Mark transcript and timing reviewed twice, or in a tab that was open before, could remove the word timing. A second press now changes nothing.",
+  "prs": []
+}

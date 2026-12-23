@@ -645,6 +645,17 @@ async function commitTranscriptEdit({
       current.alignmentRevision === request.revision &&
       typeof current.alignmentRequestId === "string" &&
       current.alignedOutputs?.["segments.json"];
+    // Approving word timing keeps the revision, so a second press passes the revision check. It must
+    // not count as a review of the words alone, which would remove the approved timing (#1921).
+    if (
+      request.reviewed === true &&
+      !alignmentReview &&
+      current.reviewedRevision === request.revision &&
+      typeof current.alignmentRequestId === "string" &&
+      current.reviewedAlignmentRequestId === current.alignmentRequestId
+    ) {
+      return current;
+    }
     const changes = alignmentReview
       ? {
           editRevision: request.revision,
