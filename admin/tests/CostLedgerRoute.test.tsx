@@ -21,6 +21,7 @@ import {
   CostLedgerSurface,
   type CostLedgerView,
 } from "../src/routes/CostLedgerRoute";
+import { RequestNotDispatchedError } from "../src/lib/functions";
 import { ExitGuardProvider } from "../src/routes/ExitGuard";
 import { ControlPresentationProvider } from "../src/context/ControlPresentationContext";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
@@ -1475,6 +1476,19 @@ describe("Costs save coordinator", () => {
     change("Claude notes", "First text and more");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(savedView.lines[0].notes).toBe("First text and more"));
+  });
+  it("does not say that a request which was never sent may be saved (#1921)", async () => {
+    const load = vi.fn(async () => ledger(true));
+    const mutate = vi.fn().mockRejectedValue(new RequestNotDispatchedError(new Error("Browser check failed.")));
+    render(<CostLedgerSurface load={load} mutate={mutate} />);
+    await ready();
+    standing();
+    change("Claude notes", "Unsent text");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Browser check failed."));
+    expect(screen.getByRole("alert")).toHaveTextContent("No changes were saved.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("may be saved");
+    expect(load).toHaveBeenCalledTimes(1);
   });
   it("distinguishes confirmed writes from reload failure and prevents duplicate submission", async () => {
     const savedView = ledger(true);

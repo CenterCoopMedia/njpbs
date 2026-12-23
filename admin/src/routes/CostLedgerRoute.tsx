@@ -20,7 +20,7 @@ import {
 import { CostMonthReview } from "./CostMonthReview";
 import { useAuth } from "../context/AuthContext";
 import { canManageSettings } from "../lib/access";
-import { cmsCostLedger } from "../lib/functions";
+import { RequestNotDispatchedError, cmsCostLedger } from "../lib/functions";
 import { uploadUnanswered } from "../lib/upload-failure";
 import { RequireCapability } from "./RequireCapability";
 import {
@@ -537,7 +537,8 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
       }
       // A write with no answer can still be saved. Reload before the next write, so that a draft which was saved
       // starts from its own save, and later text in it is not refused as a coworker's change.
-      const unanswered = failure !== undefined && uploadUnanswered(failure);
+      const unanswered =
+        failure !== undefined && !(failure instanceof RequestNotDispatchedError) && uploadUnanswered(failure);
       if (unanswered) {
         reloadRequiredRef.current = true;
         setReloadRequired(true);
