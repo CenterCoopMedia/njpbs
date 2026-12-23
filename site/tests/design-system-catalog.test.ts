@@ -27,7 +27,7 @@ describe("design-system catalog", () => {
 
   it("registers every image asset with usable guidance and an existing download", () => {
     expect(DESIGN_SYSTEM_VERSION).toBe("0.3.1");
-    expect(DESIGN_ASSETS).toHaveLength(55);
+    expect(DESIGN_ASSETS).toHaveLength(56);
     expect(new Set(DESIGN_ASSETS.map((asset) => asset.id)).size).toBe(DESIGN_ASSETS.length);
     expect(new Set(DESIGN_ASSETS.map((asset) => asset.path)).size).toBe(DESIGN_ASSETS.length);
 

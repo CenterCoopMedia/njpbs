@@ -37,7 +37,7 @@ export async function createCloudSchedulePacket({
     readFile(new URL("../src/assets/pdf-fonts/PublicSans-Regular.ttf", import.meta.url)),
     readFile(new URL("../src/assets/pdf-fonts/PublicSans-Bold.ttf", import.meta.url)),
     readFile(new URL("../src/assets/pdf-fonts/PublicSans-Black.ttf", import.meta.url)),
-    readFile(new URL("../public/brand/njpbs-horizontal-white-navy.png", import.meta.url)),
+    readFile(new URL("../public/brand/njpbs-horizontal-white.png", import.meta.url)),
   ]);
   const { renderSchedulePdf } = await import("../src/lib/schedule-pdf");
   const pdf = await renderSchedulePdf(exported, { regularFont, boldFont, blackFont, logo });

@@ -24,7 +24,7 @@ describe("organization JSON-LD (#222)", () => {
       name: "NJ PBS",
       alternateName: "New Jersey PBS",
       url: "https://njpbs.org/",
-      logo: "https://njpbs.org/brand/njpbs-horizontal-white-navy.png",
+      logo: "https://njpbs.org/brand/njpbs-horizontal-color.png",
     });
   });
 });
