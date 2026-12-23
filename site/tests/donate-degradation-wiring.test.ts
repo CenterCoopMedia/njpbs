@@ -548,6 +548,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "data-hub-snap.ts": 4,
   // The unemployment record links to its checked www.nj.gov/labor/ source (three links) and the fixed Data Hub.
   "data-hub-unemployment.ts": 4,
+  // The uninsured record links to its checked Census Bureau source and to the fixed Data Hub.
+  "data-hub-uninsured.ts": 2,
   // Three existing constructors (race jumps, source and AP) plus the reviewed
   // candidate-link helper, whose URLs come only from the fixed 2026 roster map.
   "election-results-render.ts": 4,

@@ -102,6 +102,11 @@ it("tells editors how an approved household income reaches the Data Hub", () => 
   expect(screen.getByText(/ACS1-B19013_001E-NJ/)).toHaveTextContent("All amounts are in dollars of the survey year");
 });
 
+it("tells editors how an approved uninsured rate reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "health"), data: { sectionId: "uninsured", heading: "", introduction: "" } }} usedSections={["uninsured"]} onChange={() => {}} />);
+  expect(screen.getByText(/ACS1-S2701_C05_001E-NJ/)).toHaveTextContent("2 age groups as categories");
+});
+
 it("tells editors how an approved median rent reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "bills"), data: { sectionId: "medianrent", heading: "", introduction: "" } }} usedSections={["medianrent"]} onChange={() => {}} />);
   expect(screen.getByText(/ACS1-B25064_001E-NJ/)).toHaveTextContent("each with its margin of error");

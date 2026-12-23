@@ -20,6 +20,7 @@ import { HUB_PROPERTY_TAX_SERIES } from "../../../packages/content-core/src/data
 import { HUB_RENT_SERIES } from "../../../packages/content-core/src/data-hub-rent";
 import { HUB_SNAP_SERIES } from "../../../packages/content-core/src/data-hub-snap";
 import { HUB_TEMPERATURE_SERIES } from "../../../packages/content-core/src/data-hub-temperature";
+import { HUB_UNINSURED_SERIES } from "../../../packages/content-core/src/data-hub-uninsured";
 import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
 import {
   HUB_UNEMPLOYMENT_SERIES,
@@ -31,8 +32,8 @@ import { FieldRenderer } from "./FieldRenderer";
 
 /** Use the Page field controls; compiled source data has no editing field.
  * An approved electricity, FamilyCare, graduation, household income, jobs, housing permits, median rent,
- * metro inflation, minimum wage, precipitation, property tax, SNAP, temperature or unemployment dataset on this Page
- * replaces that record in public. */
+ * metro inflation, minimum wage, precipitation, property tax, SNAP, temperature, unemployment or uninsured dataset on
+ * this Page replaces that record in public. */
 export function DataHubSectionFields({
   block,
   usedSections,
@@ -154,6 +155,14 @@ export function DataHubSectionFields({
           series {HUB_UNEMPLOYMENT_SERIES}, with the U.S. rate from series {HUB_UNEMPLOYMENT_US_SERIES}) and select
           Latest approved release. The dataset holds one rate for each of the last 61 months or more. The rate shown
           here is the built-in one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "uninsured" ? (
+        <p className="block-preview-note">
+          To change the public rate, add a Data figure block to this Page, choose the uninsured dataset (Source series{" "}
+          {HUB_UNINSURED_SERIES}) and select Latest approved release. The dataset holds the rate of New Jersey for one
+          survey year, with the United States as a comparison and 2 age groups as categories, each with its margin of
+          error. The rate shown here is the built-in one.
         </p>
       ) : null}
       {editorFieldsForBlock("data_hub_section").map((field) => {

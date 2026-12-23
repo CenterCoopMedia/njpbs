@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Update the Data Hub uninsured rate from a dataset",
+  "body": "The Data Hub can show each new rate of residents without health insurance from an approved dataset release. The release updates both views: New Jersey beside the United States, and adults beside children. Each rate has its margin of error. Add the dataset to the Data Hub page as a data figure and select Latest approved release.",
+  "prs": []
+}

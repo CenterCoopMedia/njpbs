@@ -2028,28 +2028,36 @@
 }
 
   let uninsuredView='national';
+  // A release has its own survey year. The built-in record holds 2025.
+  const uninsuredRecord=m=>m?.uninsuredRates||m?.acs2025Uninsured;
   function uninsuredSourceRows(m,view="national"){
- const input=m?.acs2025Uninsured;
+ const input=uninsuredRecord(m);
  if(m?.id!=="uninsured"||m.editorialOverride||m.status!=="verified"||!input||
-   input.year!==2025||input.table!=="ACSBR-027 Appendix Table A-2"||input.marginLevel!==90||!Array.isArray(input.records)||input.records.length!==4)return [];
+   !Number.isInteger(input.year)||input.marginLevel!==90||!Array.isArray(input.records)||input.records.length!==4)return [];
  const rows=input.records;
- if(rows.some(r=>r.year!==2025||!Number.isFinite(r.rate)||!Number.isFinite(r.moe)||r.rate<0||r.moe<0))return [];
+ if(rows.some(r=>r.year!==input.year||!Number.isFinite(r.rate)||!Number.isFinite(r.moe)||r.rate<0||r.moe<0))return [];
  if(rows[0].rate!==m.value||rows[0].view!=="national"||rows[1].view!=="national"||rows[2].view!=="ages"||rows[3].view!=="ages")return [];
  return rows.filter(r=>r.view===view);
+}
+
+  // One zero-based scale for both views, with room for the longest margin.
+  function uninsuredScale(m){
+ const high=Math.max(...uninsuredRecord(m).records.map(r=>r.rate+r.moe)),step=high>20?10:5,max=Math.ceil(high/step)*step;
+ return {max,ticks:Array.from({length:max/step+1},(_,i)=>i*step)};
 }
 
   function uninsuredChartSVG(m,view="national",instance="page",phone=false){
  const rows=uninsuredSourceRows(m,view);
  if(rows.length!==2)return "";
  const C=chartPalette(instance);
- const W=980,H=318,barStart=240,barEnd=766,span=barEnd-barStart,max=15;
- const title=view==="national"?"2025 uninsured rate: New Jersey versus United States":"2025 uninsured rate in NJ by age";
+ const W=980,H=318,barStart=240,barEnd=766,span=barEnd-barStart,{max,ticks}=uninsuredScale(m),{year}=uninsuredRecord(m);
+ const title=view==="national"?`${year} uninsured rate: New Jersey versus United States`:`${year} uninsured rate in NJ by age`;
  const label=(x,y,value,size=19,weight=500,anchor="start",color=C.ink)=>`<text x="${x}" y="${y}" font-family="PBS Sans,Arial,sans-serif" fill="${color}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escape(value)}</text>`;
  let marks="";
- for(const n of [0,5,10,15]){
+ for(const n of ticks){
    const x=barStart+span*n/max;
    marks+=`<line x1="${x.toFixed(2)}" y1="40" x2="${x.toFixed(2)}" y2="250" stroke="${C.grid}" stroke-width="1"/>`;
-   marks+=label(x,286,n+"%",18,450,n===0?"start":n===15?"end":"middle",C.secondary);
+   marks+=label(x,286,n+"%",18,450,n===0?"start":n===max?"end":"middle",C.secondary);
  }
  rows.forEach((r,i)=>{
    const y=71+i*112,barY=y-3,rateX=barStart+span*r.rate/max;
@@ -2063,9 +2071,9 @@
  });
  marks+=label(barStart,313,"Zero-based scale · whiskers show 90% margins of error",17,500,"start",C.secondary);
  const id=`uninsured-${instance}-${view}`;
- const description=rows.map(r=>r.population+" "+r.rate.toFixed(1)+" percent with 90 percent margin of error plus or minus "+r.moe.toFixed(1)+" percentage point").join("; ")+". All figures from 2025 ACSBR-027 Appendix Table A-2. A zero-based scale is used.";
+ const description=rows.map(r=>r.population+" "+r.rate.toFixed(1)+" percent with 90 percent margin of error plus or minus "+r.moe.toFixed(1)+" percentage point").join("; ")+`. All figures from ${m.datasetRelease?m.source:"2025 ACSBR-027 Appendix Table A-2"}. A zero-based scale is used.`;
  if(phone){
-   const bars=phoneBars(rows.map(r=>({label:r.label,value:r.rate,margin:r.moe,text:r.rate.toFixed(1)+"% ±"+r.moe.toFixed(1)+" pp"})),[0,5,10,15].map(n=>[n,n+"%"]),max,C);
+   const bars=phoneBars(rows.map(r=>({label:r.label,value:r.rate,margin:r.moe,text:r.rate.toFixed(1)+"% ±"+r.moe.toFixed(1)+" pp"})),ticks.map(n=>[n,n+"%"]),max,C);
    return phoneSVG(id,title,description,bars.H+26,bars.marks+label(0,bars.H+16,"Whiskers show 90% margins of error",16,500,"start",C.secondary));
  }
  return `<svg class="uninsured-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${escape(title)}</title><desc id="${id}-desc">${escape(description)}</desc>${marks}</svg>`;
@@ -2074,10 +2082,10 @@
   function uninsuredDisplay(m,view="national",instance="page"){
  const rows=uninsuredSourceRows(m,view);
  if(rows.length!==2)return "<p>Survey estimates need source validation before display.</p>";
- const copy=view==="national"?
-  "The 2025 New Jersey estimate is 0.7 percentage point below the national rate. Both are survey estimates; the difference is not a relative percent change.":
+ const {year,comparison}=uninsuredRecord(m),copy=view==="national"?
+  comparison||"The 2025 New Jersey estimate is 0.7 percentage point below the national rate. Both are survey estimates; the difference is not a relative percent change.":
   "Rates are within each age group, not shares of all uninsured New Jersey residents. Each group uses a distinct age-specific denominator.";
- return `<div class="uninsured-panel-content"><h4>${escape(view==="national"?"Uninsured residents: NJ versus U.S.":"Uninsured rates for NJ adults and children")}</h4><p class="uninsured-chart-scope">2025 ACS one-year survey · civilian noninstitutionalized population</p><div class="uninsured-chart-scroller">${uninsuredChartSVG(m,view,instance)}${uninsuredChartSVG(m,view,instance,true)}</div><p class="uninsured-chart-context">${escape(copy)}</p><div class="uninsured-table-scroller"><table class="uninsured-table"><caption>${view==="national"?"2025 uninsured rates and survey uncertainty":"2025 New Jersey uninsured rates by age"}</caption><thead><tr><th scope="col">Population</th><th scope="col">Uninsured rate</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.population)}</th><td>${r.rate.toFixed(1)}%</td><td>±${r.moe.toFixed(1)} percentage point${r.moe===1?"":"s"}</td></tr>`).join("")}</tbody></table></div></div>`;
+ return `<div class="uninsured-panel-content"><h4>${escape(view==="national"?"Uninsured residents: NJ versus U.S.":"Uninsured rates for NJ adults and children")}</h4><p class="uninsured-chart-scope">${year} ACS one-year survey · civilian noninstitutionalized population</p><div class="uninsured-chart-scroller">${uninsuredChartSVG(m,view,instance)}${uninsuredChartSVG(m,view,instance,true)}</div><p class="uninsured-chart-context">${escape(copy)}</p><div class="uninsured-table-scroller"><table class="uninsured-table"><caption>${year+(view==="national"?" uninsured rates and survey uncertainty":" New Jersey uninsured rates by age")}</caption><thead><tr><th scope="col">Population</th><th scope="col">Uninsured rate</th><th scope="col">90% margin of error</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.population)}</th><td>${r.rate.toFixed(1)}%</td><td>±${r.moe.toFixed(1)} percentage point${r.moe===1?"":"s"}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
   function uninsuredMarkup(m,instance="page",staticExport=false){
@@ -2086,8 +2094,8 @@
  return `<section class="history-block v7-history uninsured-figure" data-uninsured-instance="${escape(instance)}">
   ${staticExport?"":`<div class="uninsured-toggle" role="group" aria-label="Select uninsured-rate comparison"><button type="button" data-uninsured-view="national" aria-pressed="${view==="national"}">NJ vs. U.S.</button><button type="button" data-uninsured-view="ages" aria-pressed="${view==="ages"}">NJ by age</button></div>`}
   <div class="uninsured-panel">${uninsuredDisplay(m,view,instance)}</div>
-  <p class="v7-reading">Census changed the ACS health-insurance questions and processing in 2025. No direct 2024–2025 trend comparison is presented.</p>
-  <details class="v7-source-notes"><summary>Survey source, definitions and comparability</summary><p>${escape(m.methodNote)}</p>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">Official 2025 Census ACSBR-027, Appendix Table A-2<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</details>
+  <p class="v7-reading">Census changed the ACS health-insurance questions and processing in 2025. ${m.datasetRelease?"This figure shows one survey year and no trend.":"No direct 2024–2025 trend comparison is presented."}</p>
+  <details class="v7-source-notes"><summary>Survey source, definitions and comparability</summary><p>${escape(m.methodNote)}</p>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">${m.datasetRelease?escape(m.source):"Official 2025 Census ACSBR-027, Appendix Table A-2"}<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</details>
  </section>`;
 }
 
@@ -2106,26 +2114,28 @@
 }
 
   function uninsuredCSV(m){
- const records=m.acs2025Uninsured.records;
+ const {records,population}=uninsuredRecord(m);
  const rows=[["comparison_view","population","estimate_year","uninsured_rate_percent","moe_90_percentage_points","source_name","source_url","source_checked","population_definition"]];
- for(const r of records)rows.push([r.view,r.population,r.year,r.rate.toFixed(1),r.moe.toFixed(1),m.source,m.sourceUrl,m.checked,m.acs2025Uninsured.population]);
- return rows.map(row=>row.map(quoteCSV).join(",")).join("\r\n")+"\r\n";
+ for(const r of records)rows.push([r.view,r.population,r.year,r.rate.toFixed(1),r.moe.toFixed(1),plain(m.source),m.sourceUrl,m.checked,population]);
+ return releaseCSV(m,rows);
 }
 
   function uninsuredExportSVG(m){
  const plot=uninsuredChartSVG(m,uninsuredView,"export");
  if(!plot)return "";
  const C=chartPalette('export'),header=uninsuredView==="national"?"New Jersey vs. U.S.":"New Jersey by age";
- const H=812;
- const description="2025 ACS one-year uninsured rates from Census ACSBR-027, Appendix Table A-2, with 90% margins of error. Selected view: "+header+".";
+ const {year}=uninsuredRecord(m),release=m.datasetRelease;
+ const foot=release?[...v7WrapText(`Source: ${m.source}. 90% margins of error shown.`,110),...(release.credit?v7WrapText(release.credit,110):[]),`Checked ${dateLabel(m.checked)} · NJ PBS Data Hub`]:
+  ["Source: 2025 Census ACSBR-027, Appendix Table A-2. 90% margins of error shown.","Checked November 9, 2026 · NJ PBS Data Hub"],last=729+foot.length*27,H=last+29;
+ const description=`${year} ACS one-year uninsured rates from ${release?m.source:"Census ACSBR-027, Appendix Table A-2"}, with 90% margins of error. Selected view: ${header}.`;
  const plotMarkup=plot.replace(/\swidth="980"\sheight="318"/,' x="54" y="233" width="1090" height="355"');
- return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${H}" viewBox="0 0 1200 ${H}" role="img" aria-labelledby="uninsured-export-title uninsured-export-desc"><title id="uninsured-export-title">New Jersey uninsured rate, 2025</title><desc id="uninsured-export-desc">${escape(description)}</desc><rect width="1200" height="${H}" fill="${C.bg}"/><g font-family="PBS Sans,Arial,sans-serif"><text x="70" y="79" fill="${C.ink}" font-weight="750" font-size="45">Residents without health insurance</text><text x="70" y="164" fill="${C.ink}" font-weight="820" font-size="77">7.7%</text><text x="70" y="207" fill="${C.secondary}" font-weight="540" font-size="24">${escape("2025 ACS one-year estimate · "+header)}</text></g>${plotMarkup}<g font-family="PBS Sans,Arial,sans-serif" fill="${C.secondary}"><text x="76" y="646" font-size="20">Rates are estimates for the civilian noninstitutionalized population.</text><text x="76" y="676" font-size="20">The Census changed health-insurance methodology in 2025; no 2024 comparison is shown.</text><text x="76" y="720" font-size="18">Source: 2025 Census ACSBR-027, Appendix Table A-2. 90% margins of error shown.</text><text x="76" y="747" font-size="18">Checked November 9, 2026 · NJ PBS Data Hub</text><text x="76" y="783" font-size="16">Published on NJ PBS. Downloads preserve this dated source snapshot.</text></g></svg>`;
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${H}" viewBox="0 0 1200 ${H}" role="img" aria-labelledby="uninsured-export-title uninsured-export-desc"><title id="uninsured-export-title">New Jersey uninsured rate, ${year}</title><desc id="uninsured-export-desc">${escape(description)}</desc><rect width="1200" height="${H}" fill="${C.bg}"/><g font-family="PBS Sans,Arial,sans-serif"><text x="70" y="79" fill="${C.ink}" font-weight="750" font-size="45">Residents without health insurance</text><text x="70" y="164" fill="${C.ink}" font-weight="820" font-size="77">${m.value.toFixed(1)}%</text><text x="70" y="207" fill="${C.secondary}" font-weight="540" font-size="24">${escape(year+" ACS one-year estimate · "+header)}</text></g>${plotMarkup}<g font-family="PBS Sans,Arial,sans-serif" fill="${C.secondary}"><text x="76" y="646" font-size="20">Rates are estimates for the civilian noninstitutionalized population.</text><text x="76" y="676" font-size="20">The Census changed health-insurance methodology in 2025${release?". This figure shows one survey year":"; no 2024 comparison is shown"}.</text>${foot.map((line,i)=>`<text x="76" y="${720+i*27}" font-size="18">${escape(line)}</text>`).join("")}<text x="76" y="${last}" font-size="16">Published on NJ PBS. Downloads preserve this dated source snapshot.</text></g></svg>`;
 }
 
   function uninsuredDocument(m,view="chart"){
  const source=safeUrl(m.sourceUrl),title=uninsuredView==="national"?"NJ vs. U.S.":"NJ by age";
  const inner=view==="chart"?uninsuredDisplay(m,uninsuredView,"embed"):`<p>${escape(m.description)}</p>`;
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{background:#fff;color:#173447;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;padding:clamp(1rem,4vw,2rem);margin:0}h1{font-size:1.7rem}h4{font-size:1.13rem}.measure{font-size:3rem;font-weight:800;margin:.4rem 0}.uninsured-table-scroller{max-width:100%;overflow-x:auto}.uninsured-svg{display:block;width:100%;height:auto}table{width:100%;border-collapse:collapse;min-width:460px}caption{text-align:left;font-weight:700;padding:.7rem 0}th,td{padding:.65rem;border-bottom:1px solid #cdd6dc;text-align:left}td{text-align:right}.uninsured-chart-scope,.uninsured-chart-context{color:#466070}a{color:#086596}footer{margin-top:1.5rem;border-top:1px solid #cdd6dc;padding:1rem 0}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p class="measure">${m.value.toFixed(1)}%</p><p>${escape(m.period)} · ${escape(title)}</p>${inner}<p>Census revised the ACS health-insurance questions and processing for 2025. The 2024 uninsured rate is not used for comparison.</p><footer><p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">2025 Census ACSBR-027, Appendix Table A-2<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}</p><p>${escape(m.methodNote)}</p><p>Source checked ${escape(m.checked)}. Static NJ PBS Data Hub snapshot.</p><p>Published on NJ PBS. Downloads preserve this dated source snapshot.</p></footer></main></body></html>`;
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{background:#fff;color:#173447;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;padding:clamp(1rem,4vw,2rem);margin:0}h1{font-size:1.7rem}h4{font-size:1.13rem}.measure{font-size:3rem;font-weight:800;margin:.4rem 0}.uninsured-table-scroller{max-width:100%;overflow-x:auto}.uninsured-svg{display:block;width:100%;height:auto}table{width:100%;border-collapse:collapse;min-width:460px}caption{text-align:left;font-weight:700;padding:.7rem 0}th,td{padding:.65rem;border-bottom:1px solid #cdd6dc;text-align:left}td{text-align:right}.uninsured-chart-scope,.uninsured-chart-context{color:#466070}a{color:#086596}footer{margin-top:1.5rem;border-top:1px solid #cdd6dc;padding:1rem 0}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p class="measure">${m.value.toFixed(1)}%</p><p>${escape(m.period)} · ${escape(title)}</p>${inner}<p>Census revised the ACS health-insurance questions and processing for 2025. ${m.datasetRelease?"This figure shows one survey year and no trend.":"The 2024 uninsured rate is not used for comparison."}</p><footer><p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">${m.datasetRelease?escape(m.source):"2025 Census ACSBR-027, Appendix Table A-2"}<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}</p><p>${escape(m.methodNote)}</p>${m.datasetRelease?`<p>Source checked ${dateLabel(m.checked)}. Latest published figure.</p><p>Published on NJ PBS${creditText(m)}.</p>`:`<p>Source checked ${escape(m.checked)}. Static NJ PBS Data Hub snapshot.</p><p>Published on NJ PBS. Downloads preserve this dated source snapshot.</p>`}</footer></main></body></html>`;
 }
 
   // Each month of the reporting year beside the same month a year before. The field names hold the year.
