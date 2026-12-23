@@ -257,7 +257,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - `breakdowns` is optional: the value split into categories, such as jobs by industry. It is a list, because a measure can be split in more than one way. See the example below.
 - `marginOfError` is optional: the published margin of error of an estimate. It can stand beside `value` in the release, in a comparator, in a point that has a number, and in a row of `breakdowns`. See the rules below.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
-- `reuse.display` must be `allowed`, with `evidence`.
+- `reuse.display` is `allowed` or `unknown`. A release with `denied` is refused. `evidence` is optional. Boardwalk shows staff a reminder while either one is open.
 - `reuse.license` is optional, up to 300 characters: the terms on which the public may reuse the data. The Data Hub electricity CSV and JSON downloads state it.
 - `changeKind` must be `new_release`. A `correction` does not publish by itself; Boardwalk holds it for staff.
 - No extra fields at any level.
@@ -731,8 +731,7 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
    the plugin and select **Create from example** under **Data connections**.
    Boardwalk fills in a new dataset from `samples/<dataset key>.json` at the
    installed commit, so keep real, sourced values in that file. The publisher
-   checks the values, saves the draft, selects **Request review** and approves
-   it.
+   checks the values, saves the draft and approves it.
 2. In the dataset window, select **Choose this dataset**, then select
    **Connect** on the plugin. You can also choose any approved Boardwalk
    dataset for the plugin dataset under **Data connections**.

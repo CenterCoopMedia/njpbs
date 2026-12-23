@@ -101,7 +101,7 @@ export function outlineSummary(block: AdminBlock, pageId?: PublicPageId): string
     return typeof block.data.heading === "string" && block.data.heading.trim()
       ? block.data.heading
       : "2020 and 2024 federal elections by county";
-  if (block.type === "data_figure") return block.data.datasetId ? "Data figure" : "Choose an approved dataset";
+  if (block.type === "data_figure") return block.data.datasetId ? "Data figure" : "Choose a dataset";
   if (block.type === "election_results") {
     const races = Array.isArray(block.data.races) ? block.data.races : [];
     return races.length

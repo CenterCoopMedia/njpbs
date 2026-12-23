@@ -208,7 +208,7 @@ export function InlineDataFigure({
       {!datasetId ? (
         <div className="dataset-figure-empty">
           <p>
-            <strong>Choose an approved dataset</strong>
+            <strong>Choose a dataset</strong>
           </p>
           <p>The dataset owns the value, chart text, source values and method.</p>
         </div>
