@@ -134,6 +134,7 @@ export async function buildSearchIndex(directory = distDir) {
       language: record.path.startsWith("/es/posts/") ? "es" : "en",
       meta: {
         title: record.title,
+        source: record.path,
         contentLinkUrl: record.contentLinkUrl,
         contentLinkNewTab: String(record.contentLinkNewTab !== false),
       },

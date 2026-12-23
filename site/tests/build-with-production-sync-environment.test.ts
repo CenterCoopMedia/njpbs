@@ -153,10 +153,31 @@ describe("production-sync build environment", () => {
             language: "en",
             meta: {
               title: record.title,
+              source: record.path,
               contentLinkUrl: record.contentLinkUrl,
               contentLinkNewTab: String(record.contentLinkNewTab),
             },
           });
+        const during = async (withdrawnPage: string) =>
+          Promise.all(
+            vi
+              .mocked(index!.addCustomRecord)
+              .mock.calls.map(async ([{ url, content, meta }]: [Record<string, unknown>]) => {
+                const file = await withoutWithdrawnPosts(
+                  "/pagefind/fragment/en_1.pf_fragment",
+                  new Response(`pagefind_dcd${JSON.stringify({ url, content, meta })}`),
+                  async () => ({ withdrawalRevision: 1, slugs: new Set(), postSlugsById: new Map() }),
+                  undefined,
+                  1,
+                  [withdrawnPage],
+                );
+                return JSON.parse((await file!.text()).slice("pagefind_dcd".length)).url;
+              }),
+          );
+        expect(await during("/another-page/")).toEqual(records.map(({ path: url }) => url));
+        expect(await during(records[1].path)).toEqual(
+          records.map(({ path: url }, position) => (position === 1 ? "/" : url)),
+        );
       } finally {
         await rm(directory, { recursive: true, force: true });
         if (hadDist) await rename(path.join(backup, "dist"), directory);
