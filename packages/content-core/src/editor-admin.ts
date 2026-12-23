@@ -286,7 +286,14 @@ export const SECTION_BLOCK_TOTAL_MAX: Readonly<Record<SectionId, number>> = Obje
   post: 200,
 });
 
-function totalMaxOf(section: SectionId): number {
+/** The Data Hub holds 25 sections and one data figure for each of its 18 charts. Its figures are
+ * small references to a dataset: 20 more add about 4 kB to the Page blocks. */
+export const DATA_HUB_BLOCK_TOTAL_MAX = 60;
+
+/** Only the Data Hub Page can hold a `data_hub_section` block. */
+export function blockTotalMax(section: SectionId, blocks: readonly { type: string }[]): number {
+  if (section === "genericPage" && blocks.some((block) => block.type === "data_hub_section"))
+    return DATA_HUB_BLOCK_TOTAL_MAX;
   return SECTION_BLOCK_TOTAL_MAX[section] ?? Number.POSITIVE_INFINITY;
 }
 
@@ -414,11 +421,12 @@ export function validateSection(
   section: SectionId,
   blocks: readonly EditorBlock[],
 ): { reason: string; detail: string } | null {
-  if (blocks.length > totalMaxOf(section)) {
+  const totalMax = blockTotalMax(section, blocks);
+  if (blocks.length > totalMax) {
     return {
       reason:
         "this page could not be saved because it has too many blocks. Remove some, and let the team know if it keeps happening.",
-      detail: `page has ${blocks.length} blocks, over the ${totalMaxOf(section)} cap in ${section}`,
+      detail: `page has ${blocks.length} blocks, over the ${totalMax} cap in ${section}`,
     };
   }
   if (section !== "post" && containsBio(blocks))
@@ -510,7 +518,7 @@ export function applyEditorOp<B extends EditorBlock>(
       // The page-wide ceiling. A type with no per-type cap (prose, divider) is bounded
       // only here, so this is what stops an editor building a page the server's 1 MB
       // limit would later reject.
-      if (blocks.length >= totalMaxOf(section)) {
+      if (blocks.length >= blockTotalMax(section, blocks)) {
         return {
           error: {
             op: "insert",

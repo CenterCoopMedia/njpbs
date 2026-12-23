@@ -63,6 +63,11 @@ const cases: Array<{
     section: "genericPage",
     blocks: Array.from({ length: 41 }, (_, index) => block(`divider-${index}`, "divider", index)),
   },
+  ...[60, 61].map((length) => ({
+    name: `Data Hub Page with ${length} blocks`,
+    section: "genericPage" as const,
+    blocks: Array.from({ length }, (_, index) => block(`b-${index}`, index ? "divider" : "data_hub_section", index)),
+  })),
 ];
 
 describe("the Functions section contract mirrors the canonical admin editor", () => {
@@ -74,6 +79,14 @@ describe("the Functions section contract mirrors the canonical admin editor", ()
 
   it.each(cases)("agrees on $name", ({ section, blocks }) => {
     expect(validateSectionCjs(section, blocks)).toEqual(validateSectionTs(section, blocks));
+  });
+
+  it("allows 60 blocks on the Data Hub Page only", () => {
+    const page = (length: number, first: string) =>
+      Array.from({ length }, (_, index) => block(`b-${index}`, index ? "divider" : first, index));
+    expect(validateSectionCjs("genericPage", page(60, "data_hub_section"))).toBeNull();
+    expect(validateSectionCjs("genericPage", page(61, "data_hub_section"))?.detail).toContain("over the 60 cap");
+    expect(validateSectionCjs("genericPage", page(41, "divider"))?.detail).toContain("over the 40 cap");
   });
 
   it.each([45, 200])("accepts a %i-block Post in both readers", (count) => {
