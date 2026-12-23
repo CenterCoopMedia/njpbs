@@ -549,6 +549,7 @@ function createAdminUpdateAuthorProfileHandler(deps = {}) {
         apiVersion: AUTHOR_PROFILE_API_VERSION,
         success: true,
         ...(result.profile ? { profile: adminProfileView(result.profile) } : { deletedAuthorId: result.authorId }),
+        ...(typeof result.existing === "boolean" ? { existing: result.existing } : {}),
       });
     } catch (error) {
       sendError(res, error, log, "cmsAdminUpdateAuthorProfile");

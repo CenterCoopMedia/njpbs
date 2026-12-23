@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Creating the same staff profile twice opens the first one",
+  "body": "If a staff profile with that name is already there, Boardwalk opens it and does not make a second one.",
+  "prs": []
+}

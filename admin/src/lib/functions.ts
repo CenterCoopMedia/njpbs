@@ -2412,6 +2412,11 @@ export interface AdminAuthorProfileResponse {
   profile: AdminAuthorProfile;
 }
 
+export interface CreatedAuthorProfileResponse extends AdminAuthorProfileResponse {
+  // True when an active profile with this name was already there and is returned instead.
+  existing: boolean;
+}
+
 export interface DeletedAuthorProfileResponse {
   apiVersion: number;
   success: true;
@@ -2429,8 +2434,8 @@ export interface AuthorProfileListResponse {
 export function cmsCreateAuthorProfile(
   idToken: string,
   body: { displayName: string },
-): Promise<AdminAuthorProfileResponse> {
-  return postFunction<AdminAuthorProfileResponse>("cmsAdminUpdateAuthorProfile", idToken, {
+): Promise<CreatedAuthorProfileResponse> {
+  return postFunction<CreatedAuthorProfileResponse>("cmsAdminUpdateAuthorProfile", idToken, {
     action: "create",
     ...body,
   });

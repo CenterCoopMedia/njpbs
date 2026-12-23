@@ -1252,13 +1252,20 @@ async function createManagedProfile({
     nowIso,
     actor: actorUid,
   });
-  await firestore.runTransaction(async (transaction) => {
+  return firestore.runTransaction(async (transaction) => {
     if (requireAdminAccess) await assertProfileAdmin(firestore, actorUid, transaction);
-    const profileRef = refs(firestore).profiles.doc(authorId);
-    const snapshot = await transaction.get(profileRef);
+    const { profiles } = refs(firestore);
+    const profileRef = profiles.doc(authorId);
+    const [snapshot, sameName] = await Promise.all([
+      transaction.get(profileRef),
+      transaction.get(profiles.where("displayName", "==", profile.displayName)),
+    ]);
     if (snapshot.exists) {
       throw new AuthorProfileError(409, "Could not mint a unique authorId");
     }
+    // A repeated press or a second admin gets the profile that is already there (#1921).
+    const existing = sameName.docs.map((doc) => doc.data()).find((row) => profileLifecycle(row) === "active");
+    if (existing) return { profile: existing, existing: true };
     transaction.create(profileRef, profile);
     syncBylineProjection(transaction, firestore, authorId, profile);
     writePhotoMediaUsage(transaction, firestore, profile);
@@ -1271,8 +1278,8 @@ async function createManagedProfile({
       after: auditShape(profile),
       source,
     });
+    return { profile, existing: false };
   });
-  return { profile };
 }
 
 function isReplaceableSelfIdentity(profile, staff, uid) {

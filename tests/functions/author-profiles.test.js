@@ -557,6 +557,24 @@ describe("manager-created staff profile lifecycle", () => {
     });
   }
 
+  it("makes one profile when two admins create the same name at once, and again later (#1921)", async () => {
+    const results = await Promise.all([createManaged(" Raven Santana"), createManaged("Raven Santana")]);
+    expect(results.map(({ existing }) => existing).sort()).toEqual([false, true]);
+    expect(results[0].profile.authorId).toBe(results[1].profile.authorId);
+    const repeated = await createManaged();
+    expect(repeated).toMatchObject({ existing: true, profile: { authorId: results[0].profile.authorId } });
+    const named = () => db.collection("cmsAuthorProfiles").where("displayName", "==", "Raven Santana").get();
+    expect((await named()).size).toBe(1);
+    const created = await db.collection("admin_logs").where("target", "==", `cmsAuthorProfiles/${repeated.profile.authorId}`).get();
+    expect(created.size).toBe(1);
+
+    // An archived profile does not take the name.
+    await archiveProfile({ firestore: db, authorId: repeated.profile.authorId, expectedVersion: repeated.profile.version,
+      nowIso: LATER, actorUid: "uid-admin" });
+    expect((await createManaged()).existing).toBe(false);
+    expect((await named()).size).toBe(2);
+  });
+
   it("creates an unlinked private identity and can publish it", async () => {
     const { profile } = await createManaged();
     expect(profile).toMatchObject({
