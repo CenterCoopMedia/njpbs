@@ -135,6 +135,8 @@ export interface MediaUsagePage {
   items: MediaUsageItem[];
   page: number;
   pageCount: number;
+  /** How many items that this person may not open use the file. The working answer leaves out those whose published copy uses it. */
+  hidden?: number;
 }
 
 export interface ListBinnedMediaResponse {

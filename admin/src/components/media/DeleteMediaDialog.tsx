@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AsyncActionButton, Button, InlineMessage } from "../ui/Primitives";
-import { MediaUsageArea, MediaUsageLinks, useMediaUsageCheck } from "./MediaUsageCheck";
+import { hasUse, MediaUsageArea, MediaUsageLinks, useMediaUsageCheck } from "./MediaUsageCheck";
 import "./DeleteMediaDialog.css";
 
 // One small delete dialog for photos, audio and videos (#1490, F-41, F-44). It says where the item
@@ -27,6 +27,8 @@ export interface MediaUsageSummary {
   posts: MediaUsagePost[];
   /** True when more posts use the item than the list holds. */
   more: boolean;
+  /** Content that this person may not open also uses the item. */
+  hidden?: { count: number; published: boolean };
 }
 
 export interface DeleteMediaDialogProps {
@@ -67,7 +69,11 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
   }, []);
 
   const posts = typeof usage === "object" ? usage.posts : [];
-  const blocked = kind !== "video" && posts.length > 0;
+  const used = typeof usage === "object" && hasUse(usage);
+  const blocked = kind !== "video" && used;
+  const single = posts.length === 1 && typeof usage === "object" && !usage.more && !usage.hidden;
+  // Nothing to open when hidden content is the only use.
+  const removeFirst = posts.length === 0 ? "" : ` Remove it from ${single ? "this item" : "these items"} first:`;
   const noun = kind === "audio" ? "audio file" : kind;
   // Unless no post uses it, a video says what deleting does to the posts that show it.
   const videoWarning =
@@ -109,9 +115,7 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
       <h2 id={titleId}>{`Delete “${name}”?`}</h2>
       <div id={bodyId} className="delete-media-dialog-body">
         {blocked ? (
-          <p>
-            {`This ${noun} is in use, so it cannot be deleted yet. Remove it from ${posts.length === 1 && !(usage as MediaUsageSummary).more ? "this item" : "these items"} first:`}
-          </p>
+          <p>{`This ${noun} is in use, so it cannot be deleted yet.${removeFirst}`}</p>
         ) : (
           <p>
             {kind === "image"
@@ -128,7 +132,7 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
             {videoWarning}
             {usage === "loading" ? (
               <p className="muted">{`Checking which posts use this ${noun}…`}</p>
-            ) : typeof usage === "object" && posts.length > 0 ? (
+            ) : used ? (
               // Staff must open each post that blocks the delete, so that list is not cut short.
               <MediaUsageLinks
                 usage={usage}

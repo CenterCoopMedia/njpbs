@@ -39,6 +39,17 @@ export function useMediaUsageCheck(
   return usage;
 }
 
+/** Stands in the list for content that the person may not open, so its titles stay private. */
+export function HiddenUse({ usage }: { usage: MediaUsageSummary }) {
+  if (!usage.hidden) return null;
+  const { count } = usage.hidden;
+  return <li>{count === 1 ? "1 item that you cannot open uses it" : `${count} items that you cannot open use it`}</li>;
+}
+
+export function hasUse(usage: MediaUsageSummary): boolean {
+  return usage.posts.length > 0 || usage.hidden !== undefined;
+}
+
 /** Links to the content that uses an item. `limit` cuts a list that only informs. */
 export function MediaUsageLinks({
   usage,
@@ -66,6 +77,7 @@ export function MediaUsageLinks({
           {hidden > 0 && usage.more ? `and more than ${hidden} others` : hidden > 0 ? `and ${hidden} more` : "and more"}
         </li>
       ) : null}
+      <HiddenUse usage={usage} />
     </ul>
   );
 }
@@ -84,7 +96,7 @@ export function MediaUsageArea({ label, busy, children }: { label: string; busy:
 
 /** The server refuses a new file for an image that published content uses. */
 export function publishedUse(usage: MediaUsageState): boolean {
-  return typeof usage === "object" && usage.posts.some((post) => post.published);
+  return typeof usage === "object" && (usage.hidden?.published || usage.posts.some((post) => post.published));
 }
 
 /** Says, before a file is replaced, which content shows it and whether the server will allow it. */
@@ -96,7 +108,7 @@ export function ReplacedFileUsage({ usage }: { usage: MediaUsageState }) {
         <p className="muted">Checking what uses this image…</p>
       ) : usage === "unknown" ? (
         <p>All content that uses this image will show the new file.</p>
-      ) : usage.posts.length === 0 && !usage.more ? (
+      ) : !hasUse(usage) && !usage.more ? (
         <p className="muted">Nothing uses this image.</p>
       ) : (
         <>

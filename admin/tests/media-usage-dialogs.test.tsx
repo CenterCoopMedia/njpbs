@@ -44,4 +44,40 @@ describe("dialogs that name the content that uses a file", () => {
     expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
     expect(onUse).not.toHaveBeenCalled();
   });
+
+  it("does not delete a file that only content the person cannot open uses", async () => {
+    render(
+      <DeleteMediaDialog
+        name="Statehouse"
+        kind="image"
+        loadUsage={async () => ({ posts: [], more: false, hidden: { count: 1, published: false } })}
+        onDelete={vi.fn()}
+        onClose={vi.fn()}
+      />,
+      { wrapper: MemoryRouter },
+    );
+    expect(await screen.findByText("1 item that you cannot open uses it")).toBeVisible();
+    expect(screen.getByText("This image is in use, so it cannot be deleted yet.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
+  it.each([
+    ["published", true, "true"],
+    ["draft", false, "false"],
+  ] as const)("counts hidden %s use before a file is replaced", async (_state, published, off) => {
+    render(
+      <UseEarlierFileDialog
+        assetName="Statehouse"
+        file={{ name: "first.jpg", url: "https://media.example.test/first.jpg" }}
+        loadUsage={async () => ({ posts: [], more: false, hidden: { count: 2, published } })}
+        onUse={vi.fn()}
+        onClose={vi.fn()}
+        onReload={vi.fn()}
+      />,
+      { wrapper: MemoryRouter },
+    );
+    expect(await screen.findByText("2 items that you cannot open use it")).toBeVisible();
+    expect(screen.queryByText("Nothing uses this image.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Use this file" })).toHaveAttribute("aria-disabled", off);
+  });
 });
