@@ -21,6 +21,7 @@ const {
   projectCmsPublicationRuntimeControl,
   cloudCmsPublicationRuntimeControl,
 } = require("./cms-publication-runtime-control");
+const { nextPublishingStatus, PUBLISHING_STATUS_PATH } = require("./publishing-status");
 const ALERT_LEASE_MS = 5 * 60_000;
 const RESUME_GRACE_MS = 5 * 60_000;
 const REBUILD_ALERT_AFTER_MS = 15 * 60_000;
@@ -262,7 +263,12 @@ async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger
   const alertRef = firestore.doc(capacity ? "system/cmsSearchCapacityAlerts" : "system/cmsBackgroundAlerts");
   const acquired = await firestore.runTransaction(async (transaction) => {
     const time = now();
-    const [runtimeRow, alertRow] = await transaction.getAll(cmsPublicationRuntimeRef(firestore), alertRef);
+    const statusRef = firestore.doc(PUBLISHING_STATUS_PATH);
+    const [runtimeRow, alertRow, statusRow] = await transaction.getAll(
+      cmsPublicationRuntimeRef(firestore),
+      alertRef,
+      statusRef,
+    );
     const prior = alertRow.data() ?? {};
     const suppressDelayed = delayedAlertsSuppressed(runtimeRow, time);
     const states = (await readFamilyHealthInTransaction({ firestore, transaction, time }))
@@ -274,12 +280,23 @@ async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger
           reason: (family.health.reason === "search_capacity") === capacity ? family.health.reason : null,
         },
       }));
+    const needsNotice = ({ health }) =>
+      health.reason && !(suppressDelayed && health.reason === "rebuild_delayed" && !health.terminalFailure);
+    if (!capacity) {
+      // Staff see the state itself, so it does not wait for the lease of a message.
+      const status = nextPublishingStatus({
+        stored: statusRow.data(),
+        families: states.map((family) => ({
+          ...family,
+          alarm: needsNotice(family) ? actionableReason(family.health) : null,
+        })),
+        time,
+      });
+      if (status) transaction.set(statusRef, status);
+    }
     if (prior.nextAttemptAt > time) return null;
     const pending = states
-      .filter(
-        ({ health }) =>
-          health.reason && !(suppressDelayed && health.reason === "rebuild_delayed" && !health.terminalFailure),
-      )
+      .filter(needsNotice)
       .map((family) => {
         const notifyReason = actionableReason(family.health);
         // Consecutive verified generations can share the same stored bytes.

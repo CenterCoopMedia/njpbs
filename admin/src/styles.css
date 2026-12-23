@@ -8942,7 +8942,7 @@
 .success-notice-region {
   position: fixed;
   z-index: 40;
-  inset-block-end: calc(var(--space-4) + var(--shell-upload-dock-height, 0px));
+  inset-block-end: calc(var(--space-4) + var(--shell-upload-dock-height, 0px) + var(--publishing-line-height, 0px));
   inset-inline-end: var(--space-4);
   display: grid;
   width: min(23.75rem, calc(100vw - (2 * var(--space-4))));
@@ -9003,7 +9003,7 @@
 
 @media (max-width: 30rem) {
   .success-notice-region {
-    inset-block-end: calc(var(--space-2) + var(--shell-upload-dock-height, 0px));
+    inset-block-end: calc(var(--space-2) + var(--shell-upload-dock-height, 0px) + var(--publishing-line-height, 0px));
     inset-inline: var(--space-2);
     width: auto;
   }

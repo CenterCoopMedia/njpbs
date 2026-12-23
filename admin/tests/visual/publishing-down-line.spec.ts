@@ -1,0 +1,50 @@
+import { expect, test } from "./fixtures";
+import { openSpecimen } from "./capture";
+
+// The line must not move the page (#2011): it takes space only after the end of a page, and from
+// below in an editor.
+for (const width of [1440, 390]) {
+  for (const id of ["shell-home", "shell-editor"]) {
+    test(`the publishing line moves nothing on ${id} at ${width}px`, async ({ page }) => {
+      await openSpecimen(page, { id, title: "Home", width, presentation: "icons" }, { normalizeGeneratedIds: false });
+      const send = (down: boolean) =>
+        page.evaluate((value) => {
+          const status = value ? { down: true, since: Date.now() - 60_000, checkedAt: Date.now() } : null;
+          window.dispatchEvent(new CustomEvent("gallery-publishing-status", { detail: status }));
+        }, down);
+      const places = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".workspace-header, .workspace-tools button, #main-content h1, #main-content h2")].map(
+            (element) => {
+              const { x, y, width: wide } = element.getBoundingClientRect();
+              return [Math.round(x), Math.round(y), Math.round(wide)];
+            },
+          ),
+        );
+      const line = page.locator(".publishing-down-line");
+      const before = await places();
+      const focused = page.locator(".workspace-tools button:visible:enabled").first();
+      await focused.focus();
+
+      await send(true);
+      await expect(line).toBeVisible();
+      expect(await places()).toEqual(before);
+      await expect(focused).toBeFocused();
+      const box = (await line.boundingBox())!;
+      const viewport = page.viewportSize()!;
+      expect(Math.round(box.y + box.height)).toBe(viewport.height);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+      // The end of the page stays reachable above the line.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const end = await page.locator(".workspace-body").evaluate((element) => element.getBoundingClientRect().bottom);
+      expect(Math.round(end)).toBeLessThanOrEqual(Math.round((await line.boundingBox())!.y) + 1);
+      await page.evaluate(() => window.scrollTo(0, 0));
+
+      await send(false);
+      await expect(line).toHaveCount(0);
+      expect(await places()).toEqual(before);
+    });
+  }
+}

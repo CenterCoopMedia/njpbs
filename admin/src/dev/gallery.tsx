@@ -2507,6 +2507,7 @@ function ShellSpecimen({
     signOut: () => {},
     getIdToken,
     navigationShares,
+    publishingStatus: useGalleryPublishingStatus(),
     uploadDialog: ShellGalleryUploadDialog,
   };
   return (
@@ -2528,6 +2529,22 @@ function bannerDocument(heading: string, version: number): MutateSettingsRespons
     changed: true,
     settings: { schemaVersion: 1, values: { bannerHeading: heading }, version },
   };
+}
+
+// ?publishingDown=1 shows the line that publishing is down. A probe can also send the stored record
+// in a "gallery-publishing-status" event, to watch the line come and go on a page that is open.
+function useGalleryPublishingStatus(): unknown {
+  const [status, setStatus] = useState<unknown>(() =>
+    new URLSearchParams(window.location.search).has("publishingDown")
+      ? { down: true, since: Date.now() - 20 * 60_000, checkedAt: Date.now() }
+      : null,
+  );
+  useEffect(() => {
+    const onStatus = (event: Event) => setStatus((event as CustomEvent<unknown>).detail);
+    window.addEventListener("gallery-publishing-status", onStatus);
+    return () => window.removeEventListener("gallery-publishing-status", onStatus);
+  }, []);
+  return status;
 }
 
 function StudyReferenceShell({ kind, homeBlocks }: { kind: "page" | "post"; homeBlocks?: readonly AdminBlock[] }) {

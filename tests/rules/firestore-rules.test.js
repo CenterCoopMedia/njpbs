@@ -2552,6 +2552,20 @@ describe("public change-log enrollment", () => {
   });
 });
 
+describe("publishing state", () => {
+  const path = "system/publishingStatus";
+  it("admitted staff read it, and nobody else does", async () => {
+    await assertSucceeds(getDoc(doc(db("regular"), path)));
+    for (const uid of ["inactive-regular", "not-admitted", undefined]) {
+      await assertFails(getDoc(doc(uid ? db(uid) : db(), path)));
+    }
+  });
+
+  it("no client writes it", async () => {
+    await assertFails(setDoc(doc(db("admin"), path), { down: true, since: 1, checkedAt: 1 }));
+  });
+});
+
 describe("system billing flag", () => {
   it("admitted client reads system/billing", async () => {
     const database = db("regular");

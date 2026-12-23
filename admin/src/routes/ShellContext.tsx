@@ -23,6 +23,8 @@ export interface ShellData {
   getIdToken?: () => Promise<string>;
   /** Gallery fixture. A signed-in shell loads the collection itself. */
   navigationShares?: readonly NavigationShare[];
+  /** Gallery fixture: a stored publishing state. A signed-in shell listens to the record itself. */
+  publishingStatus?: unknown;
   /** Gallery fixture: the upload dialog with local categories, since the gallery has no session. */
   uploadDialog?: ComponentType<{ request: UploadDialogRequest }>;
 }

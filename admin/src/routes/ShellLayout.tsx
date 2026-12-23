@@ -7,6 +7,7 @@ import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { customNavDestinations } from "../lib/custom-nav-destinations";
 import { adoptedCustomItems } from "../lib/navigation-shares";
 import { useNavigationShares } from "../lib/navigation-shares-store";
+import { PublishingDownLine } from "../components/PublishingDownLine";
 import { isSafeNavigationUrl } from "../lib/custom-navigation";
 import { InfoTooltip } from "../components/ui/InfoTooltip";
 import {
@@ -307,7 +308,15 @@ function ShellLayoutContents({ announcement }: { announcement: string }) {
       mounted = false;
     };
   }, []);
-  const { principal, user, userDoc, signOut, getIdToken, navigationShares: injectedShares } = useShell();
+  const {
+    principal,
+    user,
+    userDoc,
+    signOut,
+    getIdToken,
+    navigationShares: injectedShares,
+    publishingStatus,
+  } = useShell();
   useUploadRecovery(user.uid, getIdToken);
   const { shares } = useNavigationShares(
     injectedShares,
@@ -1456,6 +1465,8 @@ function ShellLayoutContents({ announcement }: { announcement: string }) {
                     </div>
                   </ControlSizingProvider>
                 </div>
+
+                <PublishingDownLine status={publishingStatus} live={Boolean(getIdToken)} />
 
                 <div aria-live="polite" aria-atomic="true" style={SR_ONLY}>
                   {announcement}

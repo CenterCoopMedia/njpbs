@@ -1086,11 +1086,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Billing is the one client-visible system document. Admitted staff read it
-    // for the billing kill-switch banner; Cloud Functions write it.
+    // Admitted staff read the billing kill switch and the publishing state for
+    // the notices that every screen shows. Cloud Functions write both.
     match /system/billing {
       allow read: if isAdmittedStaff();
       allow write: if false;
+    }
+
+    match /system/publishingStatus {
+      allow get: if isAdmittedStaff();
+      allow list, write: if false;
     }
 
     // Other system documents are server-only.

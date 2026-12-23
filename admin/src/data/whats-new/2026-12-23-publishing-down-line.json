@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "See when publishing is down",
+  "body": "When publishing stops working, every Boardwalk screen shows one line at the bottom that says so and since when. You can write and save as usual while it is there. The line goes away by itself when publishing works again.",
+  "prs": []
+}

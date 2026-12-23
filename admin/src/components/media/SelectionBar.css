@@ -3,7 +3,7 @@
    the shell's Uploads tray, which sets --shell-upload-dock-height while it shows (#1490). */
 .media-selection-dock {
   position: sticky;
-  bottom: calc(var(--cms-space-4) + var(--shell-upload-dock-height, 0px));
+  bottom: calc(var(--cms-space-4) + var(--shell-upload-dock-height, 0px) + var(--publishing-line-height, 0px));
   z-index: var(--cms-z-selection-bar);
   display: flex;
   justify-content: center;
