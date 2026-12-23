@@ -52,7 +52,7 @@ export function datasetDownloadJson(projection: DatasetPublicProjection): string
       revision: projection.revision,
       digest: projection.digest,
       approvedAt: projection.approvedAt,
-      license: license(projection),
+      license: license(projection) || null,
       source: release.source,
       releasedOn: release.releasedOn,
       verifiedOn: release.verifiedOn,

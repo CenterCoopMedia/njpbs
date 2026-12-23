@@ -87,7 +87,7 @@ describe("Data Hub metro inflation from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, inflationProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Inflation in the New York–Newark metro area</th><td>5.2%</td><td>12 months ending April 2027</td><td><a href="https://www.bls.gov/example-metro.htm">Example statistics bureau, Metro prices</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Inflation in the New York–Newark metro area</th><td>5.2%</td><td>12 months ending April 2027</td><td><a href="https://www.bls.gov/example-metro.htm">Example statistics bureau, Metro prices</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const finding = html.match(/<li data-latest-metric="inflationmetro">[\s\S]*?<\/li>/)![0];
     for (const text of [

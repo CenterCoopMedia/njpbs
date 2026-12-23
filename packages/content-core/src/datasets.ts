@@ -152,19 +152,23 @@ export function isDatasetDownloadRequest(value: unknown): value is DatasetDownlo
   );
 }
 
-/** Public downloads need export rights and a license. */
-export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports" | "license">): boolean {
-  return reuse.exports === "allowed" && Boolean(reuse.license?.trim());
+/** Export rights alone open or close the public downloads. A release without a license says so in its files. */
+export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports">): boolean {
+  return reuse.exports === "allowed";
 }
 
 /** The reminder on the dataset page while the optional rights details are open. */
-export function datasetRightsReminder(reuse: Pick<DatasetRelease["reuse"], "display" | "evidence">): string | null {
+export function datasetRightsReminder(
+  reuse: Pick<DatasetRelease["reuse"], "display" | "exports" | "evidence" | "license">,
+): string | null {
   if (reuse.display === "denied") return null;
   const open = [
     ...(reuse.display === "unknown" ? ["display rights"] : []),
     ...(reuse.evidence.trim() ? [] : ["the permission evidence"]),
+    ...(reuse.exports !== "allowed" || reuse.license?.trim() ? [] : ["the public download license"]),
   ];
-  return open.length ? `Not filled in yet: ${open.join(" and ")}. You can add this at any time.` : null;
+  const names = open.length > 1 ? `${open.slice(0, -1).join(", ")} and ${open.at(-1)}` : open[0];
+  return names ? `Not filled in yet: ${names}. You can add this at any time.` : null;
 }
 
 function fail(path: string, message: string): never {

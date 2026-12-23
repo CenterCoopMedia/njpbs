@@ -89,7 +89,7 @@ describe("Data Hub temperature from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, temperatureProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Statewide average temperature</th><td>63.6°F</td><td>May 2028 statewide monthly mean</td><td><a href="https://climate.rutgers.edu/example">Example climate office, Monthly means</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Statewide average temperature</th><td>63.6°F</td><td>May 2028 statewide monthly mean</td><td><a href="https://climate.rutgers.edu/example">Example climate office, Monthly means</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {

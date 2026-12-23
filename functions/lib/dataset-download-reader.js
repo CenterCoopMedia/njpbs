@@ -5,7 +5,7 @@ const { readApprovedDatasetProjection, approvedRevisionProjection } = require(".
 /**
  * The approved projection a public download serves (#1179), or why it serves none.
  * - "missing" (404): no such dataset, release or approved revision.
- * - "gone" (410): the dataset is archived, or the release's current revision or the named one lacks export rights or a license.
+ * - "gone" (410): the dataset is archived, or the release's current revision or the named one lacks export rights.
  * An earlier approved revision stays available, because published figures link it until their refresh republishes them.
  * Reads three documents (the dataset, the release head and its approved revision), and a fourth for an earlier revision.
  */
@@ -37,7 +37,7 @@ async function readDatasetDownload({ firestore, request }) {
     datasetId: request.datasetId,
     version: { mode: "pinned", releaseId },
   });
-  // The current revision decides withdrawal, so a correction that removes rights or the license withdraws every revision.
+  // The current revision decides withdrawal, so a correction that removes export rights withdraws every revision.
   if (!datasetReleaseDownloadable(current.release.reuse)) return { kind: "gone" };
   if (request.revision === null || request.revision === current.revision)
     return { kind: "download", projection: current };

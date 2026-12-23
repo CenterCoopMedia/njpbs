@@ -254,8 +254,9 @@ Readers, reporters and partners can download some datasets as a spreadsheet file
 the addresses, the dates and how to cite the data.
 
 A dataset has a download only when its approved release has **Export rights** set to
-**allowed** and a **Public download license**. Set both in **Edit dataset**. For a
-dataset that a plugin updates, ask the plugin's owner to set them in the feed.
+**allowed**. Set it in **Edit dataset**. For a dataset that a plugin updates, ask the
+plugin's owner to set it in the feed. **Public download license** is optional. If it is
+empty, the files name the source and its address but no license.
 
 To see a dataset's addresses, open it in **Datasets** and select **Public downloads**.
 Select **Copy** beside CSV or JSON. If there is no download, the section says what is

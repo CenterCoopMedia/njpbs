@@ -90,7 +90,7 @@ describe("Data Hub jobs by industry from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, jobsProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Jobs gained and lost by industry</th><td>+5,300 jobs</td><td>April 2027 · seasonally adjusted monthly change</td><td><a href="https://www.nj.gov/labor/example.shtml">Example labor department, Monthly jobs report</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Jobs gained and lost by industry</th><td>+5,300 jobs</td><td>April 2027 · seasonally adjusted monthly change</td><td><a href="https://www.nj.gov/labor/example.shtml">Example labor department, Monthly jobs report</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {

@@ -28,11 +28,10 @@ describe("dataset download addresses", () => {
     expect(isDatasetDownloadRequest({ datasetId: "a", releaseId: "b", revision: null, format: "csv", extra: 1 })).toBe(false);
     expect(isDatasetDownloadRequest({ datasetId: 12, releaseId: "b", revision: null, format: "csv" })).toBe(false);
   });
-  it("offers downloads only with export rights and a license", () => {
-    expect(datasetReleaseDownloadable({ exports: "allowed" })).toBe(false);
-    expect(datasetReleaseDownloadable({ exports: "allowed", license: " " })).toBe(false);
-    expect(datasetReleaseDownloadable({ exports: "denied", license: "CC BY 4.0" })).toBe(false);
-    expect(datasetReleaseDownloadable({ exports: "allowed", license: "CC BY 4.0" })).toBe(true);
+  it("offers downloads only with export rights", () => {
+    expect(datasetReleaseDownloadable({ exports: "allowed" })).toBe(true);
+    expect(datasetReleaseDownloadable({ exports: "denied" })).toBe(false);
+    expect(datasetReleaseDownloadable({ exports: "unknown" })).toBe(false);
   });
 });
 
@@ -45,6 +44,13 @@ describe("dataset download files", () => {
     expect(value.release).toEqual(downloadable().release);
     expect(json.endsWith("}\n")).toBe(true);
     expect(datasetDownloadJson(downloadable())).toBe(json);
+  });
+  it.each([undefined, "", " "])("writes null for a license that is not filled in (%o) and keeps the source", license => {
+    const projection = downloadable();
+    projection.release.reuse.license = license;
+    expect(JSON.parse(datasetDownloadJson(projection))).toMatchObject({ license: null, source: { publisher: "Example agency", url: "https://example.test/data" } });
+    const lines = datasetDownloadCsv(projection).trimEnd().split("\r\n");
+    expect(lines.slice(1).every(line => line.includes('"https://example.test/data"') && line.endsWith(',""'))).toBe(true);
   });
   it("writes the headline and one CSV row per observation and per comparison, each with the source, dates, notes and license", () => {
     const projection = downloadable();

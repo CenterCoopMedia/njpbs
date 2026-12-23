@@ -63,12 +63,14 @@ describe("dataset download reader", () => {
     expect(await readDatasetDownload({ ...store({}), request: request(null) })).toEqual({ kind: "missing" });
   });
   it("lets the current revision withdraw every revision, and withdraws a named revision without rights", async () => {
-    expect(await readDatasetDownload({ ...approved({}, false, { license: "CC BY 4.0" }), request: request("sep", 1) })).toEqual({ kind: "gone" });
-    expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }, false, {}), request: request("sep", 1) })).toEqual({ kind: "gone" });
+    expect(await readDatasetDownload({ ...approved({ exports: "denied" }, false, {}), request: request("sep", 1) })).toEqual({ kind: "gone" });
+    expect(await readDatasetDownload({ ...approved({}, false, { exports: "denied" }), request: request("sep", 1) })).toEqual({ kind: "gone" });
   });
-  it("withdraws a file when the dataset is archived or the release lacks export rights or a license", async () => {
+  it("withdraws a file when the dataset is archived or the release lacks export rights, not when it lacks a license", async () => {
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }, true), request: request(null) })).toEqual({ kind: "gone" });
-    expect(await readDatasetDownload({ ...approved({}), request: request(null) })).toEqual({ kind: "gone" });
+    expect(await readDatasetDownload({ ...approved({ exports: "unknown" }), request: request(null) })).toEqual({ kind: "gone" });
+    for (const license of [{}, { license: "" }])
+      expect(await readDatasetDownload({ ...approved(license as Record<string, string>), request: request(null) })).toMatchObject({ kind: "download", projection: { revision: 2 } });
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0", exports: "denied" }), request: request("sep", 2) })).toEqual({ kind: "gone" });
   });
   it("refuses a malformed request and a revision that fails its digest", async () => {

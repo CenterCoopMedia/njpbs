@@ -85,7 +85,7 @@ describe("Data Hub median rent from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, rentProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Median gross monthly rent</th><td>$2,101/mo</td><td>2031 ACS 1-year estimate</td><td><a href="https://data.census.gov/table/EXAMPLE2031.B25064">Example statistics agency, Table B25064</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Median gross monthly rent</th><td>$2,101/mo</td><td>2031 ACS 1-year estimate</td><td><a href="https://data.census.gov/table/EXAMPLE2031.B25064">Example statistics agency, Table B25064</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {

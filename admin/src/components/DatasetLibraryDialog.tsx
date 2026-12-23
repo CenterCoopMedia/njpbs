@@ -12,7 +12,9 @@ import {
 import { useAuth } from "../context/AuthContext";
 import {
   datasetApi,
+  latestReleaseFirst,
   type DatasetApi,
+  type DatasetReleaseHead,
   type DatasetSummary,
   type DatasetRefreshSummary,
   type DatasetUse,
@@ -77,9 +79,7 @@ export function DatasetLibraryDialog({
   const [owners, setOwners] = useState<{ uid: string; name: string }[] | null>(null);
   const [ownerCursor, setOwnerCursor] = useState<string | null>(null);
   const [ownerChoice, setOwnerChoice] = useState("");
-  const [releases, setReleases] = useState<
-    { id: string; label: string; releasedOn: string; approvedRevision: number }[]
-  >([]);
+  const [releases, setReleases] = useState<DatasetReleaseHead[]>([]);
   const [releaseCursor, setReleaseCursor] = useState<string | null>(null);
   // "waiting" holds the rows until the list arrives. "viewing" replaces them with the draft's notice.
   const [discardedDrafts, setDiscardedDrafts] = useState<DiscardedDatasetDraft[] | "waiting" | "viewing" | null>(null);
@@ -721,6 +721,9 @@ export function DatasetLibraryDialog({
                     ? `Public update verified for all ${refresh.expectedOwnerCount} content records.`
                     : `Public update ${refresh.status}. Verified ${refresh.verifiedOwnerCount + refresh.supersededOwnerCount} of ${refresh.expectedOwnerCount} content records; ${refresh.failedOwnerCount} need attention.`}
                 </p>
+                {refresh.status !== "success" && record && record.state !== "approved" && record.canApprove ? (
+                  <p>You can approve this version after the last public update is verified.</p>
+                ) : null}
                 {refresh.expectedOwnerCount > 0 ? (
                   <p>Review the surrounding text in each affected content record.</p>
                 ) : null}
@@ -904,10 +907,11 @@ export function DatasetLibraryDialog({
             ) : null}
             {releases.length ? (
               <ul className="dataset-library-list">
-                {releases.map((item) => (
+                {latestReleaseFirst(releases, record?.approvedReleaseId).map((item) => (
                   <li key={item.id}>
                     <span>
-                      {item.label} · Released {item.releasedOn} · Revision {item.approvedRevision}
+                      {item.id === record?.approvedReleaseId ? <strong>Latest release · </strong> : null}
+                      {item.label} · {item.period.label} · Released {item.releasedOn} · Revision {item.approvedRevision}
                     </span>
                     <Button
                       disabled={busy}

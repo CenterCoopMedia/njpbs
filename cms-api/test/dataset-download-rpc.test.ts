@@ -39,6 +39,10 @@ it("relays one dataset download read and returns only a matching downloadable pr
   const unlicensed = downloadableProjection();
   delete unlicensed.release.reuse.license;
   reply = () => Response.json({ kind: "download", projection: unlicensed });
+  expect(await read()).toEqual({ kind: "download", projection: unlicensed });
+  const closed = downloadableProjection();
+  closed.release.reuse.exports = "denied";
+  reply = () => Response.json({ kind: "download", projection: closed });
   await expect(read()).rejects.toThrow("Invalid dataset download reply");
   reply = () => new Response(null, { status: 503 });
   await expect(read()).rejects.toThrow("unavailable");

@@ -240,10 +240,10 @@ describe("Data Hub electricity price from an approved dataset release", () => {
       ` · Download the data: <a href="https://njpbs.org${datasetDownloadHref(figure, "csv")}" download>CSV</a> ` +
         `<a href="https://njpbs.org${datasetDownloadHref(figure, "json")}" download>JSON</a></td></tr>`,
     );
-    // Without a license, neither a link nor the embedded data names this release's files.
+    // A release without a license still has its files.
     const unlicensed = applyHubElectricity(reader, figure);
-    expect(unlicensed).not.toContain(datasetDownloadHref(figure, "csv"));
-    expect(unlicensed).not.toContain(datasetDownloadHref(figure, "json"));
+    expect(unlicensed).toContain(datasetDownloadHref(figure, "csv"));
+    expect(unlicensed).toContain(datasetDownloadHref(figure, "json"));
     expect(await csv(reader, "industryjobs")).toMatch(/,"-\d/);
   });
 

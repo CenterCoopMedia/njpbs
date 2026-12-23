@@ -85,7 +85,7 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, unemploymentProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Unemployment rate</th><td>5.3%</td><td>April 2027</td><td><a href="https://www.nj.gov/labor/example.shtml">Example labor department, Monthly jobs report</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Unemployment rate</th><td>5.3%</td><td>April 2027</td><td><a href="https://www.nj.gov/labor/example.shtml">Example labor department, Monthly jobs report</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {

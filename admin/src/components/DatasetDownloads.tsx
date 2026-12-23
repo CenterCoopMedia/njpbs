@@ -6,18 +6,12 @@ import { publicSiteUrl } from "../lib/dev-origins";
 import { Button } from "./ui/Primitives";
 
 /** Names what keeps the approved release private, in the words of the fields in this editor. */
-function missing({ exports, license }: { exports: string; license?: string }): string {
-  const steps = [
-    ...(exports === "allowed" ? [] : ["set Export rights to allowed"]),
-    ...(license?.trim() ? [] : ["fill in Public download license"]),
-  ];
-  return `The latest approved release has no public download. To offer one, ${steps.join(" and ")}, then approve the change.`;
-}
+const CLOSED =
+  "The latest approved release has no public download. To offer one, set Export rights to allowed, then approve the change.";
 
 /** The public CSV and JSON addresses of one dataset, or the reason it has none (#1741). */
 export function DatasetDownloads({ api, record }: { api: DatasetApi; record: DatasetRecord }) {
   const [state, setState] = useState<"unread" | "reading" | "failed" | "open" | "closed">("unread");
-  const [reason, setReason] = useState("");
   const [copied, setCopied] = useState("");
   const releaseId = record.approvedReleaseId;
   const blocked = record.archived
@@ -30,9 +24,7 @@ export function DatasetDownloads({ api, record }: { api: DatasetApi; record: Dat
     setState("reading");
     try {
       const { release } = await api.release(record.id, releaseId);
-      const downloadable = datasetReleaseDownloadable(release.reuse);
-      if (!downloadable) setReason(missing(release.reuse));
-      setState(downloadable ? "open" : "closed");
+      setState(datasetReleaseDownloadable(release.reuse) ? "open" : "closed");
     } catch {
       setState("failed");
     }
@@ -85,7 +77,7 @@ export function DatasetDownloads({ api, record }: { api: DatasetApi; record: Dat
             <p role="status">{copied}</p>
           </>
         ) : null}
-        {!blocked && state === "closed" ? <p>{reason}</p> : null}
+        {!blocked && state === "closed" ? <p>{CLOSED}</p> : null}
       </div>
     </details>
   );

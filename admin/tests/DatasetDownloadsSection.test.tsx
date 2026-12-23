@@ -32,14 +32,16 @@ it("shows and copies both addresses of an approved release that allows downloads
   expect(writeText).toHaveBeenCalledWith(csv);
 });
 
-it.each([
-  [{ exports: "unknown", license: "" }, "set Export rights to allowed and fill in Public download license"],
-  [{ exports: "allowed", license: " " }, "To offer one, fill in Public download license, then"],
-  [{ exports: "denied", license: "Public domain" }, "To offer one, set Export rights to allowed, then"],
-])("names what the approved release is missing (%o)", async (patch, words) => {
-  release.mockResolvedValue(reuse(patch));
+it("shows the addresses of a release without a license", async () => {
+  release.mockResolvedValue(reuse({ exports: "allowed", license: "" }));
   show();
-  expect(await screen.findByText(new RegExp(words))).toBeInTheDocument();
+  expect(await screen.findAllByRole("link")).toHaveLength(2);
+});
+
+it.each(["unknown", "denied"])("names the step that opens a download with %s export rights", async (exports) => {
+  release.mockResolvedValue(reuse({ exports, license: "Public domain" }));
+  show();
+  expect(await screen.findByText(/To offer one, set Export rights to allowed, then/)).toBeInTheDocument();
   expect(screen.queryByRole("link")).toBeNull();
 });
 

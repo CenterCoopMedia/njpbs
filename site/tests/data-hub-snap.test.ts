@@ -86,7 +86,7 @@ describe("Data Hub SNAP from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, snapProjection());
     expect(html).toContain(
-      '<tr><th scope="row">People receiving NJ SNAP</th><td>676,848</td><td>May 2028</td><td><a href="https://www.nj.gov/humanservices/example.pdf">Example state agency, Program counts</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">People receiving NJ SNAP</th><td>676,848</td><td>May 2028</td><td><a href="https://www.nj.gov/humanservices/example.pdf">Example state agency, Program counts</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {

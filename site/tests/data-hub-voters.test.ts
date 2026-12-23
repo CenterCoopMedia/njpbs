@@ -85,7 +85,7 @@ describe("Data Hub voter registration from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, votersProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Registered voters</th><td>7,070,000</td><td>May 1, 2031 snapshot</td><td><a href="https://www.nj.gov/state/elections/example-2031-05-01.pdf">Example elections office, County registration report</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Registered voters</th><td>7,070,000</td><td>May 1, 2031 snapshot</td><td><a href="https://www.nj.gov/state/elections/example-2031-05-01.pdf">Example elections office, County registration report</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {

@@ -132,7 +132,8 @@ The first column, `series`, says what each row is:
 
 Every row repeats the unit, place, source, dates, credit and license, so a row
 still has them when you copy it to another file. If a value is empty, `missing_reason`
-says why. A text cell that starts with a sign such as `=` has an apostrophe in front, so a
+says why. If `license` is empty, NJ PBS has no license on record for the numbers: check the
+terms at `source_url`. A text cell that starts with a sign such as `=` has an apostrophe in front, so a
 spreadsheet does not run it as a formula.
 
 ### How often the data changes
@@ -166,7 +167,7 @@ without margins of error does not have the column or the field.
 Name the original source first, then NJ PBS. The file has every part except the download date:
 
 > Source publisher, "source title," period covered. Data file from NJ PBS, revision
-> number, downloaded on date. License.
+> number, downloaded on date. License, if the file has one.
 
 For example:
 
@@ -174,14 +175,15 @@ For example:
 > September 2026. [Data file from NJ PBS](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/ec8c7b80-dacb-48b6-8337-106047b41dc0.csv?revision=1),
 > revision 1, downloaded on Dec. 21, 2026. Public domain (U.S. EIA).
 
-Follow the license in the file, and include the credit if the file has one. Link to
+Follow the license in the file. If the file has none, follow the terms of the original
+source. Include the credit if the file has one. Link to
 the address with `?revision=`, so other people can check the same numbers.
 
 ### What is not public
 
 The files hold only approved numbers. NJ PBS does not publish drafts, releases that
 wait for review, staff names or permission records. Some figures have no download
-because the source does not allow it or NJ PBS has not confirmed the license.
+because the source does not allow it or NJ PBS has not confirmed that it may offer the file.
 
 ### If a download does not work
 
@@ -197,5 +199,5 @@ Web pages on other sites can read these files directly.
 ## Versions
 
 Each JSON reply has `apiVersion: 1`. A dataset's JSON file has `schemaVersion: 1`
-instead. Version 1 only gains new optional fields. A change that removes or renames
+instead. Its `license` is `null` when NJ PBS has no license on record. Version 1 only gains new optional fields. A change that removes or renames
 a field, or changes its meaning, gets a new address under `/api/v2/`.

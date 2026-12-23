@@ -86,7 +86,7 @@ describe("Data Hub chronic absence rate from an approved dataset release", () =>
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, absenceProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Students chronically absent</th><td>12.2%</td><td>2030–31 school year</td><td><a href="https://www.nj.gov/education/example.xlsx">Example education department, State detail file</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Students chronically absent</th><td>12.2%</td><td>2030–31 school year</td><td><a href="https://www.nj.gov/education/example.xlsx">Example education department, State detail file</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {

@@ -446,12 +446,23 @@ describe("plugin feed ingress", () => {
     await connectionRef(db, "data-hub", "electricity").update({ nudgedAt: Array.from({ length: 12 }, () => new Date().toISOString()) });
     expect((await nudge(serveFeed(release(24)))).status).toBe(429);
 
+    // A repository without the data branch says so on the connection. A failed read of the branch does not.
+    const branch = `https://api.github.com/repos/${REPOSITORY}/branches/boardwalk-data`;
+    unavailable.add(branch);
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect((await connection()).lastHoldReason ?? "").not.toContain("boardwalk-data");
+    unavailable.delete(branch);
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect(await connection()).toMatchObject({ holdKind: "source",
+      lastHoldReason: "Boardwalk cannot find the boardwalk-data branch in the plugin repository, so it has no feed to read." });
+
     // The sweep reads the data branch head and publishes the feed a missed nudge left behind.
     const missed = serveFeed(release(25));
     files[`https://api.github.com/repos/${REPOSITORY}/branches/boardwalk-data`] = { commit: { sha: missed } };
     await db.doc(`cmsDatasetRefreshJobs/${(await dataset()).refreshJobId}`).update({ status: "success" });
     await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
     expect((await dataset()).workingRelease.value).toBe(25);
+    expect((await connection()).lastHoldReason).toBeNull();
   });
 
   it("retries a GitHub read failure, pages every connection, restarts feed order on reconnect and keeps newer state", async () => {

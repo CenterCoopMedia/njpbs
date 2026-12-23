@@ -233,18 +233,30 @@ async function retryPendingFeeds({ firestore, fetchImpl = fetch, datasetId, now 
   if (failed) throw new Error(`${failed} pending plugin feeds need another attempt.`);
 }
 
+/** The head commit of the data branch, or null when GitHub answers that the branch does not exist. */
+async function branchHead(repository, fetchImpl) {
+  try {
+    const { data } = await jsonGet(`${API_HOST}/repos/${repository}/branches/${DATA_BRANCH}`, { fetchImpl });
+    return data?.commit?.sha;
+  } catch (error) {
+    if (error.httpStatus === 404) return null;
+    throw error;
+  }
+}
+
 async function sweepConnection({ firestore, fetchImpl, now, heads, row }) {
   const { pluginId, datasetKey } = row.data();
   try {
     const plugin = (await firestore.doc(`${PLUGINS}/${pluginId}`).get()).data();
     if (!plugin?.enabled) return;
-    if (!heads.has(pluginId))
-      heads.set(
-        pluginId,
-        (await jsonGet(`${API_HOST}/repos/${plugin.repository}/branches/${DATA_BRANCH}`, { fetchImpl })).data?.commit
-          ?.sha,
-      );
+    if (!heads.has(pluginId)) heads.set(pluginId, await branchHead(plugin.repository, fetchImpl));
     const commit = heads.get(pluginId);
+    if (commit === null) {
+      const ref = connectionRef(firestore, pluginId, datasetKey);
+      const reason = `Boardwalk cannot find the ${DATA_BRANCH} branch in the plugin repository, so it has no feed to read.`;
+      await recordHold({ firestore, ref, now: now(), reason, basis: row.data(), kind: "source" });
+      return;
+    }
     if (typeof commit !== "string" || !/^[a-f0-9]{40}$/.test(commit)) return;
     await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit, now: now() });
   } catch (error) {
