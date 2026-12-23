@@ -18,6 +18,8 @@ export interface ClientErrorInput {
   message?: string;
   status?: number;
   path?: string;
+  /** The file that the browser names for the error, when the error itself has no stack. */
+  source?: string;
 }
 
 export interface ClientErrorReport {
@@ -43,6 +45,18 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const NOISE =
   /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-(?:web-)?extension:\/\/|extension context invalidated/i;
 
+// A device that lost its connection. The browser gives these errors with no stack, and the server
+// counts them as a sign of an outage, not as an app fault (CONNECTION_LOST in
+// functions/client-error-report.js).
+const CONNECTION_LOST = /^TypeError: (?:Failed to fetch$|Load failed|NetworkError when attempting to fetch)/;
+
+// The build puts every Boardwalk script under /assets/. An uncaught error that names none of them
+// comes from a script someone else put on the page: a browser tool, a test or a bookmark. A page
+// address alone does not count, because an injected script carries the address of its page.
+function fromOwnFile(...places: (string | null | undefined)[]): boolean {
+  return places.some((place) => place?.includes(`${window.location.origin}/assets/`));
+}
+
 function pathOnly(value: string): string {
   try {
     return new URL(value, window.location.origin).pathname;
@@ -59,7 +73,7 @@ function describe(error: unknown, fallback: string): { message: string; stack: s
   return { message: fallback, stack: null };
 }
 
-/** The report for one error, or null when it is browser or extension noise. */
+/** The report for one error, or null when Boardwalk did not cause it. */
 export function clientErrorReport(
   input: ClientErrorInput,
   route: string,
@@ -67,6 +81,8 @@ export function clientErrorReport(
 ): ClientErrorReport | null {
   const { message, stack } = describe(input.error, input.message ?? "Unknown error");
   if (NOISE.test(message) || (stack && NOISE.test(stack))) return null;
+  const uncaught = input.kind === "window_error" || input.kind === "unhandled_rejection";
+  if (uncaught && !fromOwnFile(stack, message, input.source) && !CONNECTION_LOST.test(message)) return null;
   return {
     kind: input.kind,
     message: safeString(message, 500),
@@ -295,7 +311,12 @@ export function installClientErrorReports(): void {
         return;
       }
       if (event instanceof ErrorEvent) {
-        reportClientError({ kind: "window_error", error: event.error, message: event.message || undefined });
+        reportClientError({
+          kind: "window_error",
+          error: event.error,
+          message: event.message || undefined,
+          source: event.filename,
+        });
       }
     },
     true,
