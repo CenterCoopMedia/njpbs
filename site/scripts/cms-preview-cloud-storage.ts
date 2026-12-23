@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Firestore } from "firebase-admin/firestore";
 import type { S3Client as S3ClientInstance } from "@aws-sdk/client-s3";
 import { canonicalPublicationReceipt, type PublicPublicationReceipt } from "../src/lib/public-publication-receipt.ts";
+import type { PublicArtifactBundle } from "../src/lib/public-artifact-bundle.ts";
 import {
   assertContextMatchesPublication,
   readPrivateContextBytes,
@@ -18,6 +19,8 @@ import {
   editorialPreviewContextId,
   readEditorialPreviewSelection,
   readSealedEditorialPreviewSelection,
+  readReleaseContentCutoff,
+  readWithdrawalRevisionAt,
   assertEditorialPreparedContext,
   editorialContextManifest,
   legacyEditorialContextManifest,
@@ -48,6 +51,8 @@ const QUEUE_ID = /^[A-Za-z0-9]{20}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const CACHE_CONTROL = "private, no-store, max-age=0";
 const CONTENT_TYPE = "application/octet-stream";
+// One look while a context is being prepared. It costs a few small reads.
+const CONTEXT_LOOK_MS = 1_000;
 type ContextReadPhase = "publication-probe" | "context-manifest" | "context-object" | "context-assert";
 
 interface ContextManifest {
@@ -200,6 +205,18 @@ export function createCmsPreviewCloudStorage({
     ? (url: string) => requestDevPublicationReceipt(url, publicationAccess)
     : requestPublicPublicationReceipt;
   let contextRefreshDeadline: number | undefined;
+  // Stored contexts never change under their key, so the last verified one can
+  // serve the next preview. Every read still checks that it is the current one.
+  let held: { identity: string; publicContext: PublicArtifactBundle } | undefined;
+  const heldContext = async (
+    manifest: ContextManifest | EditorialPreviewManifest,
+    publication: PublicPublicationReceipt,
+    readContext: () => Promise<PublicArtifactBundle>,
+  ) => {
+    const identity = JSON.stringify([manifest, publication]);
+    if (held?.identity !== identity) held = { identity, publicContext: await readContext() };
+    return held.publicContext;
+  };
 
   const read = async (queueId: string): Promise<Buffer | null> => {
     const stored = await readStorageObject(storage, inputKey(queueId), bucket);
@@ -266,13 +283,15 @@ export function createCmsPreviewCloudStorage({
     const manifest = selection
       ? assertEditorialContextManifest(snapshot.data(), selection)
       : assertManifest(snapshot.data(), publication);
-    onPhase("context-object");
-    const stored = await readStorageObject(storage, manifest.key, bucket);
-    if (!stored) throw Object.assign(new Error("Retained cloud public context bytes differ"), { httpStatus: 404 });
-    onPhase("context-assert");
-    const publicContext = selection
-      ? assertEditorialContextBytes(stored.bytes, assertEditorialContextManifest(manifest, selection))
-      : assertCloudContextBytes(stored.bytes, assertManifest(manifest, publication), publication);
+    const publicContext = await heldContext(manifest, publication, async () => {
+      onPhase("context-object");
+      const stored = await readStorageObject(storage, manifest.key, bucket);
+      if (!stored) throw Object.assign(new Error("Retained cloud public context bytes differ"), { httpStatus: 404 });
+      onPhase("context-assert");
+      return selection
+        ? assertEditorialContextBytes(stored.bytes, assertEditorialContextManifest(manifest, selection))
+        : assertCloudContextBytes(stored.bytes, assertManifest(manifest, publication), publication);
+    });
     onPhase("publication-probe");
     // Both fences follow the last content read, so they can run together. A
     // changed publication is reported first, whichever read ends first.
@@ -294,6 +313,38 @@ export function createCmsPreviewCloudStorage({
       throw new ContextReadChangedError("The editorial context changed while reading cloud preview context");
     }
     return { publicContext, publication };
+  };
+  /** Between a release and its first seal, the content that the release itself
+   * was built from can serve previews at once. */
+  const readReleaseContext = async (
+    firestore: Firestore,
+    publication: PublicPublicationReceipt,
+    requestPublication: typeof requestReceipt,
+    onPhase: (phase: ContextReadPhase) => void,
+    notReady: EditorialPreviewContextNotReadyError,
+  ) => {
+    const selected = await runReadOnlyTransaction(firestore, (transaction) =>
+      readReleaseContentCutoff(transaction, firestore, publication),
+    );
+    if (!selected || (await readWithdrawalRevisionAt(firestore, selected.cutoffAt)) !== selected.withdrawalRevision)
+      throw notReady;
+    // The next content job can still supply this preview, so a release copy that
+    // cannot be read means waiting for that job, as before.
+    const release = await readCurrentPublicContext(firestore, requestPublication, onPhase, "code").catch(() => {
+      throw notReady;
+    });
+    if (!isDeepStrictEqual(publication, release.publication)) throw notReady;
+    const verifyBeforeFreeze = async () => {
+      const url = new URL(`${PUBLICATION_PROBE_PATH}?cms-context=code`, publicationOrigin).toString();
+      const current = canonicalPublicationReceipt(JSON.parse(await requestPublication(url)));
+      const context = await firestore.doc("system/publicDeployment/contexts/public").get();
+      if (
+        !isDeepStrictEqual(publication, current) ||
+        (context.data()?.withdrawalRevision ?? 0) !== selected.withdrawalRevision
+      )
+        throw notReady;
+    };
+    return { ...release, verifyBeforeFreeze };
   };
   const readLegacyPublicContext = async (
     firestore: Firestore,
@@ -319,15 +370,17 @@ export function createCmsPreviewCloudStorage({
         );
       onPhase("context-manifest");
       const manifest = await select();
-      if (!manifest) throw error;
+      if (!manifest) return readReleaseContext(firestore, publication, requestPublication, onPhase, error);
       const manifestId = editorialPreviewContextId(
         publication,
         manifest.selection.contextDigest,
         manifest.selection.operationId,
       );
-      onPhase("context-object");
-      const stored = await readStorageObject(storage, manifest.key, bucket);
-      const publicContext = assertEditorialContextBytes(stored?.bytes ?? null, manifest);
+      const publicContext = await heldContext(manifest, publication, async () => {
+        onPhase("context-object");
+        const stored = await readStorageObject(storage, manifest.key, bucket);
+        return assertEditorialContextBytes(stored?.bytes ?? null, manifest);
+      });
       onPhase("publication-probe");
       const after = canonicalPublicationReceipt(JSON.parse(await requestPublication(url)));
       onPhase("context-assert");
@@ -362,6 +415,13 @@ export function createCmsPreviewCloudStorage({
     /** The open connections of this container, for the uploads of the same job. */
     client: storage,
     readPublicContext,
+    /** Proves at start that the release content is readable, and leaves the
+     * context that the first preview needs in memory. Only the release content
+     * decides whether the container may start. */
+    readStartContext: async (firestore: Firestore) => {
+      await readPublicContext(firestore);
+      await readPublicContext(firestore, requestReceipt, () => undefined, "editorial").catch(() => undefined);
+    },
     readEditorialPublicContext: async (firestore: Firestore, onRefreshing: () => Promise<void> = async () => {}) => {
       let notified = false;
       for (;;) {
@@ -386,7 +446,7 @@ export function createCmsPreviewCloudStorage({
           }
           // Restart both receipt probes and both selection fences. Never reuse
           // bytes or a selection from an attempt that lost a publication race.
-          await new Promise((resolve) => setTimeout(resolve, Math.min(5_000, deadline - Date.now())));
+          await new Promise((resolve) => setTimeout(resolve, Math.min(CONTEXT_LOOK_MS, deadline - Date.now())));
         }
       }
     },

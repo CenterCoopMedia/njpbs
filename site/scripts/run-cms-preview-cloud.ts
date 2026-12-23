@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertCmsPreviewSourceCheckout } from "./cms-publication-runtime-guard.ts";
 import { assertProductionFirestoreRouting } from "./cms-publication-credentials.ts";
-import { assertPreviewSandboxAvailable, parsePreviewOperatorArguments } from "./cms-preview-operator-checks.ts";
+import { assertPreviewSandboxAvailable, parsePreviewOperatorArguments, readTrackedFilesAhead } from "./cms-preview-operator-checks.ts";
 import { verifyCompiledRenderer } from "./compiled-renderer-release.mjs";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
@@ -34,6 +34,7 @@ export async function runCmsPreviewCloud(mode: string, environment = process.env
   const measure = previewDiagnostics({ rendererSha, serializerId, startupId, processStartedAtMs });
   const startup = () => ({ startupId, processStartedAtMs,
     timingsMs: { ...measure.timings(), "node-startup": nodeStartupMs } });
+  void readTrackedFilesAhead(fileURLToPath(new URL("../..", import.meta.url)));
   await measure("source-check", () => assertCmsPreviewSourceCheckout(rendererSha));
   await measure("package-check", () => verifyCompiledRenderer(fileURLToPath(new URL("../.compiled-renderer", import.meta.url)), rendererSha));
   await measure("sandbox-check", () => assertPreviewSandboxAvailable());

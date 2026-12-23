@@ -42,7 +42,7 @@ vi.mock("../scripts/firebase-admin-runtime.ts", () => ({
 }));
 vi.mock("../scripts/cms-preview-cloud-storage.ts", () => ({
   createCmsPreviewCloudStorage: () => ({
-    readPublicContext: mocks.context,
+    readStartContext: mocks.context,
     readEditorialPublicContext: mocks.editorialContext,
     close: mocks.storageClose,
   }),

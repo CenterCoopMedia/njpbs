@@ -882,3 +882,122 @@ it.each(["pending", "failed"])(
     await expect(result.verifyBeforeFreeze()).rejects.toMatchObject({ code: "preview_context_refreshing" });
   },
 );
+
+const batchPath = "system/publicDeployment/buildBatches/cms-11111111111111111111";
+/** The state directly after a release: its own content is stored, and the last
+ * seal and content job still name the release before it. */
+async function released(withdrawalRevision = 4) {
+  const f = await fixture();
+  const reservation = {
+    buildBatchId: "cms-11111111111111111111",
+    generation: f.publication.generation,
+    commitSha: source,
+    cutoffAt: { seconds: 1_780_000_000, nanoseconds: 500, toMillis: () => 1_780_000_000_000 },
+  };
+  const receipt = createPublicArtifactInventoryReceipt({
+    reservation: {
+      ...reservation,
+      schemaVersion: 1,
+      status: "reserved",
+      reservedAgainstGeneration: reservation.generation - 1,
+      reservedAgainstDeploymentId: "deployment-285",
+      reservedAgainstCommitSha: "9".repeat(40),
+      reservedAt: reservation.cutoffAt,
+    },
+    pages: [],
+    posts: [],
+    programs: [],
+    authors: [],
+    settings: [],
+  });
+  const context = { ...f.context, receipt };
+  const bytes = Buffer.from(`${JSON.stringify(context)}\n`);
+  const key = `public-context/${reservation.buildBatchId}/${hash(bytes)}.json`;
+  const publication = {
+    ...f.publication,
+    mediaManifestDigest: receipt.mediaManifestDigest,
+    artifactReceiptDigest: hash(JSON.stringify(receipt)),
+  };
+  f.request.mockResolvedValue(JSON.stringify(publication));
+  f.objects.set(key, bytes);
+  f.rows.set(`cmsPreviewPublicContexts/${reservation.buildBatchId}`, {
+    schemaVersion: 1,
+    buildBatchId: reservation.buildBatchId,
+    artifactReceiptDigest: publication.artifactReceiptDigest,
+    sha256: hash(bytes),
+    byteLength: bytes.length,
+    key,
+  });
+  f.rows.set(batchPath, reservation);
+  f.rows.get(currentPath).runtime = { owner: "cloudflare", release: "9".repeat(40) };
+  f.rows.get(contextPath).withdrawalRevision = 4;
+  f.rows.set(LAST_SEALED_EDITORIAL_CONTEXT, {
+    schemaVersion: 1,
+    manifestId: "8".repeat(64),
+    publication: { ...publication, generation: publication.generation - 1 },
+  });
+  const history = vi.fn(async () => ({ schemaVersion: 1, revision: 1, withdrawalRevision }) as unknown);
+  type Run = (read: (transaction: unknown) => unknown, options?: { readTime?: unknown }) => Promise<unknown>;
+  const live = f.firestore.runTransaction.bind(f.firestore) as unknown as Run;
+  const run: Run = async (read, options) => {
+    if (!options?.readTime) return live(read, options);
+    expect(options).toEqual({ readOnly: true, readTime: reservation.cutoffAt });
+    const data = await history();
+    return read({ get: async () => ({ data: () => data }) });
+  };
+  Object.assign(f.firestore, { runTransaction: run });
+  return { ...f, publication, releaseContext: context, releaseKey: key, history };
+}
+
+it("serves the first preview of a release from the content of that release, without waiting", async () => {
+  const f = await released();
+  vi.useFakeTimers();
+  const result = await f.readReady();
+  expect(result).toMatchObject({ publication: f.publication, publicContext: { receipt: f.releaseContext.receipt } });
+  expect(vi.getTimerCount()).toBe(0);
+  expect(f.history).toHaveBeenCalledOnce();
+});
+
+it.each([
+  "withdrawal",
+  "history-expired",
+  "history-missing",
+  "cutoff-missing",
+  "sealed-before",
+  "batch",
+  "missing-copy",
+])("keeps waiting for the content job when the release content cannot be trusted: %s", async (reason) => {
+  const f = await released(reason === "withdrawal" ? 3 : 4);
+  if (reason === "history-expired") f.history.mockRejectedValue(new Error("read time is too old"));
+  if (reason === "history-missing") f.history.mockResolvedValue(undefined);
+  if (reason === "cutoff-missing") delete f.rows.get(batchPath).cutoffAt;
+  if (reason === "sealed-before") f.rows.get(LAST_SEALED_EDITORIAL_CONTEXT).publication = f.publication;
+  if (reason === "batch") f.rows.get(batchPath).generation += 1;
+  if (reason === "missing-copy") f.objects.delete(f.releaseKey);
+  await expect(f.read()).rejects.toMatchObject({ code: "preview_context_refreshing" });
+});
+
+it.each(["withdrawal", "release"])("refuses release content when a %s follows before the freeze", async (race) => {
+  const f = await released();
+  const result = await f.read();
+  if (!("verifyBeforeFreeze" in result) || typeof result.verifyBeforeFreeze !== "function")
+    throw new Error("Release content omitted its freeze fence");
+  await expect(result.verifyBeforeFreeze()).resolves.toBeUndefined();
+  if (race === "withdrawal") f.rows.get(contextPath).withdrawalRevision = 5;
+  else f.request.mockResolvedValue(JSON.stringify({ ...f.publication, generation: f.publication.generation + 1 }));
+  await expect(result.verifyBeforeFreeze()).rejects.toMatchObject({ code: "preview_context_refreshing" });
+});
+
+it("downloads an unchanged context once and still checks each time that it is current", async () => {
+  const f = await fixture();
+  await f.retain();
+  f.send.mockClear();
+  await f.read();
+  const probes = f.request.mock.calls.length;
+  await f.read();
+  expect(f.send).toHaveBeenCalledOnce();
+  expect(f.request.mock.calls.length).toBe(probes * 2);
+  f.rows.get(contextPath).revision++;
+  f.rows.get(contextPath).withdrawalRevision = 1;
+  await expect(f.read()).rejects.toMatchObject({ code: "preview_context_refreshing" });
+});

@@ -6,6 +6,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { readTrackedFilesAhead } from "../scripts/cms-preview-operator-checks.ts";
 import { sealCompiledRenderer } from "../scripts/compiled-renderer-release.mjs";
 import { copyImportClosure } from "../../tests/helpers/isolated-checkout.mjs";
 
@@ -52,6 +53,9 @@ async function fixture() {
     `export function parsePreviewOperatorArguments([mode, rendererSha, serializerId]) {
     if (!["--serve","--preflight"].includes(mode)) throw Error("arguments rejected");
     return {rendererSha,serializerId,preflight:mode==="--preflight"};
+  }
+  export async function readTrackedFilesAhead() {
+    if (process.env.CMS_PREVIEW_FIREBASE_ACCOUNT || process.env.CMS_PREVIEW_R2_CREDENTIAL) throw Error("credentials leaked");
   }
   export async function assertPreviewSandboxAvailable() { if(process.env.FIXTURE_SANDBOX) throw Error("sandbox rejected"); }`,
   );
@@ -140,4 +144,8 @@ it("keeps preflight local and imports only after serial admission with scrubbed 
     }),
   ).toEqual({ events });
   expect(await run(root, { FIXTURE_RUNTIME: "1" })).toEqual({ events, error: "runtime stopped" });
+});
+
+it("ignores a failed read ahead, because only the source check decides", async () => {
+  await expect(readTrackedFilesAhead(path.join(tmpdir(), "no-such-checkout"))).resolves.toBeUndefined();
 });

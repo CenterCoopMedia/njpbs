@@ -116,7 +116,7 @@ export async function serveCmsPreviewCloud({
     // read-only probes share no results; drain all before processing or cleanup.
     const probes = await Promise.allSettled([
       measure("runtime-check", () => assertPreviewRuntimeIdentity(firestore, rendererSha, serializerId)),
-      measure("public-context", () => storage.readPublicContext(firestore)),
+      measure("public-context", () => storage.readStartContext(firestore)),
       // A newly deployed index must be usable before admission opens.
       measure("index-check", () =>
         firestore
