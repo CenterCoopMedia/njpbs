@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { archiveContext, loadBylineMap } from "./import-wordpress-archive-posts.mjs";
+import { archiveContext, loadBylineMap, replacedStories } from "./import-wordpress-archive-posts.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
 import {
@@ -63,7 +63,8 @@ export async function importSpotlightArchive({
   report = async () => {},
 }) {
   const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
-  const context = await archiveContext({ firestore, file, extraBylines, only });
+  for (const id of (await replacedStories(firestore)).keys()) posts.add(id);
+  const context = await archiveContext({ firestore, file, extraBylines, only, archiveMedia: true });
   const counts = { archived: 0, alreadyPosts: 0, review: {} };
   const writes = [];
   const loaded = [];

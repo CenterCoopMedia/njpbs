@@ -25,7 +25,7 @@ import { getImage } from "astro:assets";
 import { renderContentGroups } from "../../../packages/content-core/src/content-row-render";
 import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
 import { resolveCmsPostAssets, responsiveImageKey } from "../lib/cms-responsive-image";
-import { choosePostLayout, postEyebrow } from "../lib/post-layout";
+import { choosePostLayout, pagePost, postEyebrow } from "../lib/post-layout";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postPrintVideoUrls } from "../lib/post-print-videos";
 import { postIndexFilterHref } from "../lib/post-index-links";
@@ -61,7 +61,7 @@ interface Props {
 }
 
 const { entry, credits, canonicalUrl, relatedLinks } = Astro.props as Props;
-const post = entry.data;
+const post = pagePost(entry.data);
 const settings =
   Astro.locals.cmsRender?.content.settings ?? (await getCollection("cmsPublicSiteChrome")).map((item) => item.data);
 const layout = choosePostLayout(post);

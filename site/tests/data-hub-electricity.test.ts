@@ -18,7 +18,7 @@ import type { DatasetPublicProjection } from "../../packages/content-core/src/da
 import { electricityProjection as projection } from "./fixtures/hub-electricity";
 import { dataHubEmbedPages } from "../src/lib/data-hub-embed-pages";
 import { dataHubSectionHtml } from "../src/lib/data-hub-composition-render";
-import { hubElectricityBinding } from "../src/lib/data-hub-figure-binding";
+import { hubReleaseBinding } from "../src/lib/data-hub-figure-binding";
 
 const reader = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
 const tokens = readFileSync(new URL("../src/styles/design-tokens.css", import.meta.url), "utf8");
@@ -299,12 +299,12 @@ describe("Data Hub electricity price from an approved dataset release", () => {
 
   it("reads only a visible frozen release and keeps the reviewed page layout", () => {
     const figure = projection();
-    const bound = hubElectricityBinding(page(figure))!;
-    expect(bound.projection).toEqual(figure);
+    const bound = hubReleaseBinding(page(figure))!;
+    expect(bound.projections).toEqual([figure]);
     expect(isDefaultDataHubComposition(bound.blocks)).toBe(true);
-    expect(hubElectricityBinding(page(figure, false))).toBeUndefined();
-    expect(hubElectricityBinding({ ...page(figure), datasetFigures: undefined })).toBeUndefined();
-    expect(hubElectricityBinding({ ...page(figure), dataHubCompositionVersion: undefined })).toBeUndefined();
+    expect(hubReleaseBinding(page(figure, false))).toBeUndefined();
+    expect(hubReleaseBinding({ ...page(figure), datasetFigures: undefined })).toBeUndefined();
+    expect(hubReleaseBinding({ ...page(figure), dataHubCompositionVersion: undefined })).toBeUndefined();
   });
 });
 
@@ -476,7 +476,7 @@ describe("Data Hub electricity credit, layout and refusals", () => {
 
   it("keeps the data figure as a chart when the electricity section is hidden", () => {
     const hidden = page(projection());
-    const bound = hubElectricityBinding({
+    const bound = hubReleaseBinding({
       ...hidden,
       blocks: hidden.blocks.map((block) =>
         block.type === "data_hub_section" && block.data.sectionId === "electricity"
@@ -484,7 +484,7 @@ describe("Data Hub electricity credit, layout and refusals", () => {
           : block,
       ),
     })!;
-    expect(bound.projection).toEqual(projection());
+    expect(bound.projections).toEqual([projection()]);
     expect(bound.blocks.some((block) => block.id === "price")).toBe(true);
   });
 
@@ -536,7 +536,7 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     }
     // Another cents-per-kWh New Jersey series stays an ordinary data figure.
     expect(
-      hubElectricityBinding(
+      hubReleaseBinding(
         page({ ...projection(), release: { ...release, source: { ...release.source, seriesId: "commercial" } } }),
       ),
     ).toBeUndefined();

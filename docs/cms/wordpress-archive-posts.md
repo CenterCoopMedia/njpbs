@@ -41,6 +41,15 @@ published Post has. It leaves out stories that are already Posts.
 - In Boardwalk, **Posts > NJ Spotlight archive** searches titles, bylines and dates.
   **Edit** copies the story into Posts as a draft with the same address. Readers see
   the archive copy until that draft is published. From then on only the Post counts.
+- `scripts/copy-spotlight-archive-media.mjs archive.ndjson uploads/ --project njpbs-site-dev`
+  copies the original photos and PDF files to the media store, with one record for each in
+  `spotlightArchiveMedia`. The media library holds at most 5,000 active files, so these files
+  stay outside it. Run the copy before the stories. A rerun continues where it stopped, and the
+  copy stops at 50 GB. **Edit** adds the files of that story to the library.
+- Some stories are on the site twice: from NJ Spotlight and as an NJ PBS Post. The `replace` action of
+  `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy
+  into the NJ PBS Post as a draft. After staff publish it, the Post keeps its address and version
+  history, and `/posts/<slug>/` redirects to `/njspotlight/<slug>/`. The archive copy is not shown again.
 - The collection, its endpoint, the public read and the Boardwalk screen work on
   development only until management approves the move (#1395).
 

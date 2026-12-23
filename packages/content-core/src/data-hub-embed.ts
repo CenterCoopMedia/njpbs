@@ -1,13 +1,26 @@
-import { hubElectricityEmbed, readHubElectricity } from "./data-hub-electricity.ts";
-import { HUB_SCHEDULED_FIGURES, newJerseyDate } from "./data-hub-schedule.ts";
+import { hubElectricityEmbed, readHubElectricity, readHubRelease } from "./data-hub-electricity.ts";
+import { HUB_SCHEDULED_FIGURES, hubMetricOn, newJerseyDate } from "./data-hub-schedule.ts";
+import { hubWageEmbed, type HubWageMetric } from "./data-hub-wage.ts";
 import { SECURITY_HEADER_BASELINE } from "./public-security-headers";
 
 const basePath = /^\/data\/figures\/([a-z0-9-]+)\/embed\/?$/;
 const savedPath = /^\/data\/figures\/[a-z0-9-]+\/embed\/(?:number|\d{4}-\d{2}-\d{2}\/(?:chart|number))\/$/;
 const embedFamily = /^\/data\/figures\/[^/]+\/embed(?:\/|$)/;
 
+/** Figures whose latest embed shows the record in the Hub page being served. */
+const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" | "number", day: string) => string> = {
+  electricity(shell, hub, view) {
+    const metric = readHubElectricity(hub);
+    return metric ? hubElectricityEmbed(shell, metric, view) : shell;
+  },
+  minimumwage(shell, hub, view, day) {
+    const metric = readHubRelease<HubWageMetric>(hub, "minimumwage");
+    return metric ? hubWageEmbed(shell, hubMetricOn(metric, day), view) : shell;
+  },
+};
+
 /** Only the script-free public figure documents allow third-party framing.
- * The latest electricity embed shows the record in the Hub page being served.
+ * The latest electricity and minimum wage embeds show the record in the Hub page being served.
  * The latest embed of a figure with an announced value changes on that value's first New Jersey day. */
 export function serveDataHubEmbed(
   request: Request,
@@ -40,39 +53,39 @@ export function serveDataHubEmbed(
     headers.set("allow", "GET, HEAD");
     return new Response(null, { status: 405, headers });
   }
-  let latest: "chart" | "number" | undefined =
-    url.pathname === "/data/figures/electricity/embed/number/" ? "number" : undefined;
   if (base) {
     const view = url.searchParams.get("view") ?? "chart";
     const revision = url.searchParams.get("revision");
     if (!["chart", "number"].includes(view) || (revision !== null && !/^\d{4}-\d{2}-\d{2}$/.test(revision)))
       return missing();
-    if (base[1] === "electricity" && revision === null) latest = view as "chart" | "number";
     url.pathname =
       `/data/figures/${base[1]}/embed/` + (revision ? `${revision}/${view}/` : view === "number" ? "number/" : "");
   }
   url.search = "";
   const [, figure, saved] = /^\/data\/figures\/([a-z0-9-]+)\/embed\/(.*)$/.exec(url.pathname)!;
+  const latest = saved === "" ? "chart" : saved === "number/" ? "number" : undefined;
+  const embed = latest && Object.hasOwn(releaseEmbeds, figure) ? releaseEmbeds[figure] : undefined;
+  const day = newJerseyDate(now());
   const changesOn = Object.hasOwn(HUB_SCHEDULED_FIGURES, figure) ? HUB_SCHEDULED_FIGURES[figure] : undefined;
   if (changesOn) {
-    const started = newJerseyDate(now()) >= changesOn;
+    const started = day >= changesOn;
     if (!started && saved.startsWith(`${changesOn}/`)) return missing();
-    if (started && (saved === "" || saved === "number/"))
-      url.pathname = `/data/figures/${figure}/embed/${changesOn}/${saved ? "number" : "chart"}/`;
+    if (started && latest) url.pathname = `/data/figures/${figure}/embed/${changesOn}/${latest}/`;
   }
   // Avoid a cached site-shell 304 or partial response carrying a different body.
   return (async () => {
     const asset = await fetchAsset(new Request(url, { method: "GET" }));
     if (asset.status !== 200 || !asset.headers.get("content-type")?.startsWith("text/html")) return missing();
-    // The Hub worker already tries its retained copies. A page it will not serve has no current price to show.
-    const hub = latest ? await hubPage().catch(() => null) : undefined;
+    // The Hub worker already tries its retained copies. A page it will not serve has no current value to show.
+    const hub = embed ? await hubPage().catch(() => null) : undefined;
     if (hub && (hub.status === 404 || hub.status === 410)) return missing();
     if (hub !== undefined && hub?.status !== 200) {
       headers.set("cache-control", "no-store");
       return new Response(request.method === "HEAD" ? null : "Figure unavailable", { status: 503, headers });
     }
     if (request.method === "HEAD") return new Response(null, { headers });
-    const metric = hub ? readHubElectricity(await hub.text()) : null;
-    return new Response(metric ? hubElectricityEmbed(await asset.text(), metric, latest!) : asset.body, { headers });
+    return new Response(embed && hub ? embed(await asset.text(), await hub.text(), latest!, day) : asset.body, {
+      headers,
+    });
   })();
 }

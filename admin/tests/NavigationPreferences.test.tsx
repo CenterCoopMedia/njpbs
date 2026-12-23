@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "react";
+import { createRoot } from "react-dom/client";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavigationPreferences } from "../src/components/NavigationPreferences";
@@ -360,6 +362,43 @@ describe("navigation preferences panel", () => {
     expect(arrangedNames()[0]).toBe("Home");
     expect(screen.getByRole("button", { name: "Show: Activity" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Save rail" })).toBeDisabled();
+  });
+
+  it("keeps an edit made just after a changed destination list is drawn", async () => {
+    // Outside act, as in a browser: a microtask runs after the drawing and before passive effects.
+    const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = scope.IS_REACT_ACT_ENVIRONMENT;
+    scope.IS_REACT_ACT_ENVIRONMENT = false;
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    function EditAfterDrawing({ now }: { now: boolean }) {
+      useLayoutEffect(() => {
+        if (now) queueMicrotask(() => screen.getByRole("button", { name: "Hide: Activity" }).click());
+      }, [now]);
+      return null;
+    }
+    const panel = (changed: boolean) => (
+      <ControlPresentationProvider value="text">
+        <NavigationPreferences
+          eligible={eligibleNavDestinations(superAdmin).filter((item) => changed || item.id !== "staff-access")}
+          onReset={reset}
+          onSave={save}
+          stored={null}
+        />
+        <EditAfterDrawing now={changed} />
+      </ControlPresentationProvider>
+    );
+    try {
+      root.render(panel(false));
+      await vi.waitFor(() => screen.getByRole("button", { name: "Hide: Activity" }));
+      root.render(panel(true));
+      await vi.waitFor(() => expect(arrangedNames()).toContain("Staff access"));
+      expect(screen.getByRole("button", { name: "Show: Activity" })).toBeVisible();
+    } finally {
+      root.unmount();
+      host.remove();
+      scope.IS_REACT_ACT_ENVIRONMENT = before;
+    }
   });
 
   it("offers reset while a stored record still holds destinations this role cannot see", () => {

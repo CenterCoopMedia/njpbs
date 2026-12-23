@@ -85,7 +85,12 @@ export async function verifyOriginal(directory, entry) {
   }
   if (!bytes) return review("invalid-original");
   if (sha256(bytes) !== entry.sha256) return review("checksum-mismatch");
+  return describeOriginal(bytes, entry);
+}
 
+/** What the media library keeps about one checked file, or the reason that it needs review. */
+export async function describeOriginal(bytes, entry) {
+  const type = contract.mediaType(entry.mimeType);
   let metadata;
   let originalName;
   try {
