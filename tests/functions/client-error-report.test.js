@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
 
 // The handler checks errors with instanceof, so load its modules from the same CommonJS cache.
@@ -107,7 +107,7 @@ describe("Boardwalk client error reports", () => {
       reason: "new",
       count: 1,
       userCount: 1,
-      state: "pending",
+      state: "for_coordinator",
     });
   });
 
@@ -196,13 +196,18 @@ describe("Boardwalk client error reports", () => {
     expect(await groups()).toEqual([]);
   });
 
-  it("renders an alert without staff identity", async () => {
+  it("leaves the alert for the coordinator, without staff identity, and never sends it", async () => {
     await send(report);
     const [alert] = await alerts();
-    const { text } = notification.renderClientErrorTelegram(alert);
-    expect(text).toContain("New Boardwalk error");
-    expect(text).toContain("/media/videos");
-    expect(text).toContain("1d81ab1");
-    expect(text).not.toContain("staff-1");
+    expect(alert).toMatchObject({ route: "/media/videos", build: "1d81ab1", fingerprint: expect.any(String) });
+    expect(JSON.stringify(alert)).not.toContain("staff-1");
+
+    const telegramClient = { sendMessage: vi.fn() };
+    const deps = { firestore: db, now: () => new Date(START + 86_400_000), telegramClient, chatId: "12345" };
+    expect(await notification.deliverStaffAccessNotification(alert.id, deps)).toEqual({ state: "skipped" });
+    expect(await notification.processPendingStaffAccessNotifications(deps)).toEqual([]);
+    expect(await notification.recoverExpiredStaffAccessNotifications(deps)).toEqual([]);
+    expect(telegramClient.sendMessage).not.toHaveBeenCalled();
+    expect((await alerts())[0]).toEqual(alert);
   });
 });

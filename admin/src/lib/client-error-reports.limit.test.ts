@@ -11,14 +11,21 @@ vi.mock("./admin-status", () => ({ fetchAdminBuildRevision: vi.fn(async () => nu
 
 const { sendClientErrorReport } = await import("./client-error-reports");
 
+// Every Boardwalk script is under /assets/.
+const source = `${window.location.origin}/assets/index-a.js`;
+
 describe("client error report limit", () => {
   beforeEach(() => window.sessionStorage.clear());
 
   it("counts failed attempts, so a fast 503 cannot call the endpoint more than 20 times a minute", async () => {
     for (let index = 0; index < 30; index += 1) {
-      await sendClientErrorReport({ kind: "window_error", message: `Error ${String.fromCharCode(97 + index)}` });
+      await sendClientErrorReport({
+        kind: "window_error",
+        message: `Error ${String.fromCharCode(97 + index)}`,
+        source,
+      });
     }
-    await sendClientErrorReport({ kind: "window_error", message: "Error a" });
+    await sendClientErrorReport({ kind: "window_error", message: "Error a", source });
     expect(postFunction).toHaveBeenCalledTimes(20);
   });
 
