@@ -23,6 +23,7 @@ const { assertPublishedAssetProjection } = require("./lib/published-media-safety
 const { assertPublishedMediaReadiness } = require("./lib/public-deployment");
 const chrome = require("./lib/published-chrome-projection");
 const { readForPublicRevision } = require("./lib/public-revision-cache");
+const { noteRecordClock } = require("./lib/public-page-reuse");
 const { selectedBlock, selectedAssets } = require("./lib/public-content-projection");
 const {
   instantBlockAllowed,
@@ -343,6 +344,7 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
   });
   for (const [path, value] of shared) if (!records.has(path)) records.set(path, value);
   if (!brandMediaRead) await readPublishedChromeMedia(firestore, tx, records, options);
+  for (const record of records.values()) noteRecordClock(tx, record);
   // Content links follow the active renderer, read at most once per Post read
   // and only when a labeled Post is linked.
   const contractFor = options.postRouteContracts ?? postRouteContracts(firestore, tx);

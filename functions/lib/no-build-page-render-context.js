@@ -32,6 +32,7 @@ const { selectedAssets, PublicContentProjectionError } = require("./public-conte
 const { PublishedMediaSafetyError } = require("./published-media-safety");
 const { publiclyVisible } = require("./public-video-references");
 const { parsePublishInstant } = require("./publish-instant");
+const { noteRecordClock, noteStationMidnight, refusePageReuse } = require("./public-page-reuse");
 
 function refuse(message) {
   throw operatorRefusal(Object.assign(new Error(`Build-free Page context: ${message}`), { status: 409 }));
@@ -261,6 +262,7 @@ async function readPageRenderDependenciesInTransaction({
           ),
         })
       : undefined;
+  if (homeNewsletters?.status === "error" || ["staff", "data-hub"].includes(pageId)) refusePageReuse(transaction);
   if (pageId === "staff") {
     const rows = await transaction.get(firestore.collection("cmsAuthorProfilesPublic").limit(1001));
     if (rows.size > 1000) refuse("Staff author dependencies exceed the current bound");
@@ -334,6 +336,7 @@ async function readPageRenderDependenciesInTransaction({
     if (candidates.size >= 1001) refuse("Home Post candidate reads exceed the current bound");
     const visible = candidates.docs.filter((row) => {
       const document = row.data();
+      noteRecordClock(transaction, document);
       // Match the full build's immutable-snapshot admission clock, including
       // legacy published rows and later working edits to a live snapshot.
       const instant = parsePublishInstant(
@@ -366,6 +369,7 @@ async function readPageRenderDependenciesInTransaction({
           strictPublicReleaseInputs,
         })
       : undefined;
+  if (["schedule", "live"].includes(pageId)) noteStationMidnight(transaction);
   const schedule = ["schedule", "live"].includes(pageId)
     ? await require("./no-build-page-schedule-reader").readPageScheduleInputsInTransaction({
         firestore,

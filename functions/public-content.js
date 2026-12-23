@@ -29,9 +29,11 @@ const {
 const {
   acceptsGzip,
   createPublicDecisionCache,
+  publicDecisionDigest,
   readPublicDecisionValidator,
   sendJson,
 } = require("./lib/public-decision-cache");
+const { pageReuseUntil, keepPageReuse } = require("./lib/public-page-reuse");
 
 const SHARED_REBUILD_MS = 5_000;
 
@@ -100,11 +102,16 @@ function createCmsGetPublicPageHandler(deps = {}) {
   // Reads the validator before the decision, so a stored decision is never
   // older than the validator key it is stored under. Errors are not stored.
   const cachedDecision = async (req, res, requestKey, read, storable, duringSwitch = false) => {
+    const validator = decisionCache ? await readPublicDecisionValidator(firestore) : null;
     const send = (entry, body, gzip) => {
       if (entry) res.set("x-njpbs-public-decision-valid-until", String(entry.expiresAt));
+      const digest = entry?.reuseUntil && publicDecisionDigest(validator);
+      if (digest) {
+        res.set("x-njpbs-public-decision-digest", digest);
+        res.set("x-njpbs-public-decision-reuse-until", String(entry.reuseUntil));
+      }
       return sendJson(req, res, body, entry?.gzip ?? gzip);
     };
-    const validator = decisionCache ? await readPublicDecisionValidator(firestore) : null;
     const validatorKey = validator?.cacheable ? validator.key : duringSwitch ? validator?.switchKey : undefined;
     if (validatorKey) {
       const hit = decisionCache.get(requestKey, validatorKey);
@@ -118,7 +125,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
       // The admitted Post catalog follows validator documents. Page and Post
       // projections also depend on publication times and keep the shorter TTL.
       const postCatalog = validator.cacheable && result.kind === "receipts";
-      return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip, postCatalog) };
+      const reuseUntil = pageReuseUntil(result);
+      return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip, postCatalog, reuseUntil) };
     };
     const answer = (built) =>
       built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
@@ -160,7 +168,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
     schedules.assertPageScheduleCapture({ firestore, target, rendererSha, capture });
     if (validator.cacheable) {
       const hit = decisionCache.get(requestKey, validator.key);
-      if (hit) return JSON.parse(gunzipSync(hit.gzip).toString("utf8"));
+      if (hit) return keepPageReuse(JSON.parse(gunzipSync(hit.gzip).toString("utf8")), hit.reuseUntil);
     }
     const result = await read();
     if (
@@ -168,7 +176,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
       ["page", "context-page"].includes(result.kind) &&
       ["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId)
     ) {
-      decisionCache.set(requestKey, validator.key, JSON.stringify(result));
+      const body = JSON.stringify(result);
+      decisionCache.set(requestKey, validator.key, body, undefined, false, pageReuseUntil(result));
     }
     return result;
   };
@@ -261,6 +270,15 @@ function createCmsGetPublicPageHandler(deps = {}) {
           read,
           (result) => result.kind !== "code-post-unavailable",
         );
+      }
+      // The Worker asks this before it serves a finished Page again. A release in progress has no
+      // stable digest, so the answer is no and the Worker reads the full decision.
+      if (req.body?.mode === "public-decision-current-v1") {
+        const { digest } = req.body;
+        if (Object.keys(req.body).length !== 2 || !/^[a-f0-9]{64}$/.test(digest ?? ""))
+          throw Object.assign(new Error("Invalid public decision digest request"), { invalidRequest: true });
+        const current = publicDecisionDigest(await readPublicDecisionValidator(firestore)) === digest;
+        return reply(req, res, { kind: "decision-current", current });
       }
       if (req.body?.mode === "no-build-page-v1") {
         const { path, rendererSha, method = "GET", scheduleProof = false, pageStatus = false } = req.body;
