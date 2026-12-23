@@ -2193,6 +2193,11 @@ export function cmsLoadPagePreviewStatus(
   );
 }
 
+/** Start the preview renderer before the first click. It queues no preview. */
+export function cmsWakePreviewRenderer(idToken: string): Promise<{ success: true; waking: boolean }> {
+  return postFunction("cmsPreviewStatus", idToken, { wake: true });
+}
+
 export interface CmsSettingsPublishedSnapshot<TValues = unknown> {
   schemaVersion: number;
   values: TValues;

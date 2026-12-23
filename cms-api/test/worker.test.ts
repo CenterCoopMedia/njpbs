@@ -1900,9 +1900,39 @@ describe("private preview wake", () => {
       expect(response.headers.has("x-njpbs-preview-wake")).toBe(false);
       expect(tasks).toHaveLength(1);
       await Promise.all(tasks);
-      if (["success", "rejection"].includes(outcome)) expect(wake).toHaveBeenCalledWith(sha, "request-id");
+      if (["success", "rejection"].includes(outcome)) expect(wake).toHaveBeenCalledWith(sha, "request-id", false);
     },
   );
+
+  it("lets the renderer start without a job only for an open editor", async () => {
+    const tasks: Promise<unknown>[] = [];
+    const wake = vi.fn(async () => {});
+    const retained = vi.fn(async () => {});
+    const env = {
+      ...fakeEnv(),
+      PREVIEW_RENDERER: { wake },
+      PREVIEW_PAIR_WAKE_ENABLED: "true",
+      PREVIEW_PAIR_BINDINGS_JSON: JSON.stringify({ "preview-old": "PREVIEW_PAIR_OLD" }),
+      PREVIEW_PAIR_OLD: { wake: retained },
+    };
+    for (const pair of [undefined, "preview-old"]) {
+      const response = await handler(
+        vi.fn(
+          async () =>
+            new Response('{"success":true,"waking":true}', {
+              status: 202,
+              headers: { "x-njpbs-preview-wake": sha, ...(pair ? { "x-njpbs-preview-pair": pair } : {}) },
+            }),
+        ),
+      ).fetch(request("cmsPreviewStatus", { body: '{"wake":true}' }), env, context(tasks));
+      expect(response.status).toBe(202);
+      expect(response.headers.has("x-njpbs-preview-wake")).toBe(false);
+      expect(response.headers.has("x-njpbs-preview-pair")).toBe(false);
+    }
+    await Promise.all(tasks);
+    expect(wake).toHaveBeenCalledExactlyOnceWith(sha, "request-id", true);
+    expect(retained).toHaveBeenCalledExactlyOnceWith(sha, "request-id", true);
+  });
 
   it("returns acceptance before a slow wake finishes", async () => {
     let finish!: () => void;
@@ -1932,6 +1962,7 @@ describe("private preview wake", () => {
     ["cmsPreview", 403, sha],
     ["cmsPreview", 202, "invalid"],
     ["cmsPreview", 202, ""],
+    ["cmsPreviewStatus", 200, sha],
     ["cmsSave", 202, sha],
   ])("does not wake for %s %s %s", async (endpoint, status, marker) => {
     const tasks: Promise<unknown>[] = [];

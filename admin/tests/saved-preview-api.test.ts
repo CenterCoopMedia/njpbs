@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/lib/firebase", () => ({ firebaseConfig: { projectId: "demo-njpbs" }, getRequiredAppCheckToken: vi.fn(async () => "app-check") }));
-import { cmsRequestSavedPreview, cmsLoadPagePreviewStatus } from "../src/lib/functions";
+import { cmsRequestSavedPreview, cmsLoadPagePreviewStatus, cmsWakePreviewRenderer } from "../src/lib/functions";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("saved preview exact API contract", () => {
@@ -34,4 +34,12 @@ it("opts in to the bounded addressed wait and carries the operation cancellation
   await cmsLoadPagePreviewStatus("token", "a".repeat(20), { signal: controller.signal, waitMs: 5000, observedStatus: "pending" });
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ queueId: "a".repeat(20), waitMs: 5000, observedStatus: "pending" });
   expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+});
+
+it("asks for a warm renderer without naming a story or queueing a preview", async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, waking: true }) });
+  vi.stubGlobal("fetch", fetchMock);
+  await cmsWakePreviewRenderer("token");
+  expect(String(fetchMock.mock.calls[0][0])).toContain("/cmsPreviewStatus");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ wake: true });
 });

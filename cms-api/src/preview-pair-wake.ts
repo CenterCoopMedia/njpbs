@@ -1,4 +1,6 @@
-export type PreviewPairBinding = { wake(rendererSha: string, requestId?: string): Promise<void> };
+export type PreviewPairBinding = {
+  wake(rendererSha: string, requestId?: string, startWhenReady?: boolean): Promise<void>;
+};
 export type PreviewPairWakeEnvironment = {
   PREVIEW_PAIR_WAKE_ENABLED?: string;
   PREVIEW_PAIR_BINDINGS_JSON?: string;
@@ -12,6 +14,7 @@ export async function wakeAcceptedPreviewPair(
   pairId: string,
   rendererSha: string,
   requestId?: string,
+  startWhenReady = false,
 ): Promise<void> {
   if (
     env.PREVIEW_PAIR_WAKE_ENABLED !== "true" ||
@@ -40,5 +43,5 @@ export async function wakeAcceptedPreviewPair(
   // config-input: PREVIEW_PAIR_NEW, PREVIEW_PAIR_OLD
   const binding = bindingName && env[bindingName];
   if (!binding) throw new Error("Retained preview pair unavailable");
-  await binding.wake(rendererSha, requestId);
+  await binding.wake(rendererSha, requestId, startWhenReady);
 }

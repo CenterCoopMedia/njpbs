@@ -2,6 +2,7 @@ import { electionSourceApi } from "../lib/election-sources";
 import { lazyPage } from "./PageFileRecovery";
 import type { ReportingEditorTransport, ReportingPreview } from "./DataHubReportingEditor";
 import { parseReportingStory } from "../../../packages/content-core/src/data-hub-reporting-sources";
+import { wakePreviewRendererOnce } from "../lib/preview-renderer-wake";
 import { preparePrivatePreviewSession } from "../lib/staff-site";
 import { homeLayoutsEnabled } from "../lib/home-layouts";
 import {
@@ -37,6 +38,7 @@ import {
   cmsListRevisions,
   cmsLoadPagePreviewStatus,
   cmsRequestSavedPreview,
+  cmsWakePreviewRenderer,
   cmsPublish,
   cmsRestoreRevision,
   cmsTransitionContent,
@@ -736,6 +738,11 @@ export function ContentTab({
     [getIdToken],
   );
 
+  const wakePreviewRenderer = useCallback(
+    () => wakePreviewRendererOnce(async () => cmsWakePreviewRenderer(await getIdToken())),
+    [getIdToken],
+  );
+
   const preparePreviewSession = useCallback(
     (signal: AbortSignal) => preparePrivatePreviewSession(getIdToken(), signal),
     [getIdToken],
@@ -1268,6 +1275,7 @@ export function ContentTab({
         mediaPickerUnavailable={!canUseMediaLibrary(principal)}
         autoSaveEnabled
         requestSavedPreview={previewEnabled ? requestSavedPreview : undefined}
+        wakePreviewRenderer={previewEnabled ? wakePreviewRenderer : undefined}
         preparePreviewSession={previewEnabled ? preparePreviewSession : undefined}
         loadPagePreviewStatus={previewEnabled ? loadPagePreviewStatus : undefined}
         loadRevisions={loadRevisions}

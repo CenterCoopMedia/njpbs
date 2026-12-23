@@ -24,6 +24,9 @@ export interface SavedPreviewProps {
   disabledReason?: string;
   preparePreview(signal: AbortSignal): Promise<PreviewTarget>;
   prepareSession?(signal: AbortSignal): Promise<PreviewSessionResult>;
+  /** The version the editor loaded or last saved. Each new one asks for a warm renderer. */
+  savedVersion?: number;
+  wakeRenderer?(): void;
   requestPreview(target: PreviewTarget): Promise<SavedPreviewRequestResponse>;
   loadPreviewStatus(queueId: string, options?: PreviewStatusWaitOptions): Promise<PreviewStatusResponse>;
 }
@@ -116,6 +119,10 @@ export function SavedPreview(props: SavedPreviewProps) {
       }
     };
   }, [props.collection, props.documentId]);
+
+  useEffect(() => {
+    if (props.savedVersion !== undefined) current.current.wakeRenderer?.();
+  }, [props.collection, props.documentId, props.savedVersion]);
 
   function openPreview() {
     if (active.current || !current.current.enabled) return;

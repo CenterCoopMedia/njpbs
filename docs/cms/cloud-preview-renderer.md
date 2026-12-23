@@ -63,6 +63,13 @@ drain. Missing bindings, rejected RPC or canceled wake preserve acceptance and
 the durable queue; the minute recovery trigger remains necessary. The container
 stops after three idle minutes.
 
+Boardwalk also asks for a wake when staff open a saved story or page and after a
+save, at most once a minute for each tab (`cmsPreviewStatus` with `wake: true`).
+Functions checks the staff account, spending control and ready runtime, and the
+API sends the wake after its reply. This wake queues nothing. It lets a ready
+renderer start without pending work; every other check above still applies. A
+failed wake changes nothing in the editor, and the Preview click wakes as before.
+
 The journal stores the raw claim token before processing and preserves the
 same job/token across restarts. `cmsPreviewPublicContexts` contains only sealed
 identity/key/length/hash/receipt digest. Both collections deny browser clients.
