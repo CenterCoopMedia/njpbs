@@ -153,3 +153,18 @@ it("starts the next release without the last release's planned date", async () =
   await waitFor(() => expect(actions()).toContain("save"));
   expect(mocks.post.mock.calls.find(([, , body]) => body.action === "save")![2].release).toMatchObject({ nextReleaseOn: "2027-02-24" });
 });
+
+it("opens a dataset from the list when its public update status cannot be read", async () => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
+    approvedReleaseId: "release-1", refreshJobId: "job-1", version: 6, state: "approved", archived: false, canEdit: true, canApprove: false };
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action === "list") return { datasets: [dataset], nextCursor: null };
+    if (body.action === "get") return { dataset, useCount: 2, affectedUseCount: 2, uses: [] };
+    throw new Error("The update status could not be read.");
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <DatasetLibraryDialog api={api} principal={publisher} onClose={() => {}} /> }])} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit dataset" }));
+  expect(await screen.findByText("The update status could not be read.")).toBeVisible();
+  expect(screen.getByLabelText("Dataset title")).toHaveValue("Electricity rates");
+  expect(screen.getByText(/This dataset has 2 published figures/)).toBeVisible();
+});

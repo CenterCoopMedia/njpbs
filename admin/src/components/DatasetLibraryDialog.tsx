@@ -219,26 +219,27 @@ export function DatasetLibraryDialog({
     }
   }
   async function read<T>(
-    request: () => Promise<T>,
+    request: (current: () => boolean) => Promise<T>,
     show: (result: T) => void,
     action = "dataset",
     failed?: () => void,
   ) {
     if (busy) return;
     const started = ++turn.current;
+    const current = () => turn.current === started;
     setActivity("reading");
     setOperation(action);
     setError("");
     setNotice("");
     try {
-      const result = await request();
-      if (turn.current === started) show(result);
+      const result = await request(current);
+      if (current()) show(result);
     } catch (error) {
-      if (turn.current !== started) return;
+      if (!current()) return;
       setError(error instanceof Error ? error.message : "The dataset request failed. Try again.");
       failed?.();
     } finally {
-      if (turn.current === started) setActivity(null);
+      if (current()) setActivity(null);
     }
   }
   useEffect(() => {
@@ -354,22 +355,17 @@ export function DatasetLibraryDialog({
     else void list();
   }
   async function open(id: string) {
-    await read(
-      async () => {
-        const result = await api.get(id);
-        return {
-          result,
-          refresh: result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null,
-        };
-      },
-      ({ result, refresh }) => {
-        accept(result.dataset);
-        setUseCount(result.affectedUseCount ?? result.useCount);
-        setTotalUseCount(result.useCount);
-        setUses(result.uses ?? []);
-        setRefresh(refresh);
-      },
-    );
+    await read(async (current) => {
+      const result = await api.get(id);
+      if (!current()) return null;
+      // The dataset opens even when its update status cannot be read.
+      accept(result.dataset);
+      setUseCount(result.affectedUseCount ?? result.useCount);
+      setTotalUseCount(result.useCount);
+      setUses(result.uses ?? []);
+      setRefresh(null);
+      return result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null;
+    }, setRefresh);
   }
   function key(body: unknown) {
     const signature = JSON.stringify(body);
@@ -732,12 +728,12 @@ export function DatasetLibraryDialog({
                     disabled={busy}
                     onClick={() =>
                       void read(
-                        async () => {
+                        async (current) => {
                           const { refresh } = await api.refresh(record!.id);
-                          return { refresh, fresh: await api.get(record!.id) };
+                          if (current()) setRefresh(refresh);
+                          return api.get(record!.id);
                         },
-                        ({ refresh, fresh }) => {
-                          setRefresh(refresh);
+                        (fresh) => {
                           setTotalUseCount(fresh.useCount);
                           setUseCount(fresh.affectedUseCount ?? fresh.useCount);
                           setUses(fresh.uses ?? []);
