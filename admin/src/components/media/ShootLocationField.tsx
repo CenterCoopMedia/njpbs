@@ -1,6 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { MAX_SHOOT_LOCATION_LENGTH, shootLocationProblem } from "../../../../packages/content-core/src/shoot-location";
-import { looksLikeAddress, shootLocationMatches } from "../../lib/shoot-location";
+import {
+  looksLikeAddress,
+  MAX_SHOOT_LOCATION_LENGTH,
+  shootLocationMatches,
+  shootLocationProblem,
+} from "../../lib/shoot-location";
 import { useFloatingPosition } from "../ui/floating";
 import { TextInput } from "../ui/Primitives";
 import "./StaffPicker.css";

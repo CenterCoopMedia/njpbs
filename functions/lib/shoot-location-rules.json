@@ -1,0 +1,33 @@
+{
+  "maxLength": 200,
+  "coordinates": [
+    {
+      "finds": "Two numbers with three or more decimals.",
+      "pattern": "\\d{1,3}\\.\\d{3,}[^\\d.]{1,12}\\d{1,3}\\.\\d{3,}"
+    },
+    {
+      "finds": "A number of degrees.",
+      "pattern": "\\d\\s*[°º]"
+    },
+    {
+      "finds": "Two numbers with two or more decimals, side by side.",
+      "pattern": "\\d{1,3}\\.\\d{2,}\\s*[NS]?[\\s,;/]+[-+−–]?\\s*[EW]?\\s*\\d{1,3}\\.\\d{2,}"
+    },
+    {
+      "finds": "Two decimal numbers with compass letters.",
+      "pattern": "\\d{1,3}\\.\\d+\\s*[NS][\\s,;/]+\\d{1,3}\\.\\d+\\s*[EW]\\b"
+    },
+    {
+      "finds": "Nothing but two decimal numbers.",
+      "pattern": "^[^\\p{L}\\d]*\\d{1,3}\\.\\d+[\\s,;/]+[-+−–]?\\d{1,3}\\.\\d+[^\\p{L}\\d]*$"
+    },
+    {
+      "finds": "Degrees, minutes and seconds without a degree sign, with the compass letter after each.",
+      "pattern": "\\d{1,3}[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?(?:[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?)?[\\s'’′\"”″]*[NS][\\s,;/]+\\d{1,3}[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?(?:[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?)?[\\s'’′\"”″]*[EW]\\b"
+    },
+    {
+      "finds": "The same with the compass letter before each.",
+      "pattern": "\\b[NS]\\s*\\d{1,3}[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?(?:[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?)?[\\s'’′\"”″]*[\\s,;/]*[EW]\\s*\\d{1,3}[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?(?:[\\s:'’′-]+\\d{1,2}(?:\\.\\d+)?)?[\\s'’′\"”″]*"
+    }
+  ]
+}

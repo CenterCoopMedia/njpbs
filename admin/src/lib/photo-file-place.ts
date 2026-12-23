@@ -1,5 +1,4 @@
-import { shootLocationProblem } from "../../../packages/content-core/src/shoot-location";
-import { newJerseyTown } from "./shoot-location";
+import { newJerseyTown, shootLocationProblem } from "./shoot-location";
 
 // The city that a photographer or an agency saved in a JPEG (#832), as a place name. The file's
 // GPS position and its street or building are never read: both can point to a private home.

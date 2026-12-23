@@ -78,7 +78,7 @@ import { MediaUploadTagInput } from "./MediaTagInput";
 import { chooseFileAgain } from "./shell-video-rows";
 import { SCOPED_UPLOAD_ACCEPT, useMediaUploadQueue, type MediaUploadQueue } from "./useMediaUploadQueue";
 import { mediaLabels } from "../../lib/media-labels";
-import { shootLocationProblem } from "../../../../packages/content-core/src/shoot-location";
+import { shootLocationProblem } from "../../lib/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";

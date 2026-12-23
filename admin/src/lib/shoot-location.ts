@@ -1,6 +1,24 @@
+import rules from "../../../functions/lib/shoot-location-rules.json";
 import townsByCounty from "../data/nj-towns.json";
 
-// The New Jersey towns and counties that "Where it was shot" offers (#832).
+// "Where it was shot" on photos and videos (#832): an optional place name, never a position.
+// The server reads the same rules in functions/lib/shoot-location.js.
+
+export const MAX_SHOOT_LOCATION_LENGTH = rules.maxLength;
+const LINE_BREAK = /[\r\n\u2028\u2029]/u;
+const COORDINATES = rules.coordinates.map(({ pattern }) => new RegExp(pattern, "iu"));
+
+/** Why a typed place cannot be saved, or null. An empty value clears the place. */
+export function shootLocationProblem(value: string | undefined): string | null {
+  if (value === undefined) return null;
+  if (value.trim().length > MAX_SHOOT_LOCATION_LENGTH) {
+    return `Where it was shot must be ${MAX_SHOOT_LOCATION_LENGTH} characters or fewer.`;
+  }
+  if (LINE_BREAK.test(value.trim())) return "Where it was shot must fit on one line.";
+  if (COORDINATES.some((pattern) => pattern.test(value)))
+    return "Enter a place name for where it was shot, not coordinates.";
+  return null;
+}
 
 /** A house number at the start of a place. Staff see a hint, and the place still saves. */
 export function looksLikeAddress(value: string): boolean {
