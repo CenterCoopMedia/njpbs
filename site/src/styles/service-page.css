@@ -7,7 +7,8 @@
 .public-page__card-description p {
   margin: 0;
 }
-.public-page__copy .public-page__cms-copy p + p {
+.public-page__copy .public-page__cms-copy p + p,
+.public-page__copy .public-page__cms-note p + p {
   margin-top: 1rem;
 }
 .public-page__cms-section p {

@@ -39,5 +39,8 @@ export function usesServiceComposition(page: {
   family: string;
   serviceCompositionVersion?: unknown;
 }): boolean {
-  return page.family === "service" && (page.serviceCompositionVersion === 1 || usesOrderedGivingBlocks(page.pageId));
+  return (
+    page.family === "service" &&
+    (page.serviceCompositionVersion === 1 || page.pageId === "support" || usesOrderedGivingBlocks(page.pageId))
+  );
 }

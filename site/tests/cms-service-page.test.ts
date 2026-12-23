@@ -163,6 +163,21 @@ describe("CMS service public-page projection", () => {
     }
   });
 
+  it("keeps the space between the paragraphs of an introduction that staff move down", async () => {
+    const window = new Window();
+    try {
+      const css = readFileSync(join(process.cwd(), "src/styles/service-page.css"), "utf8");
+      const [lead, intro, ...rest] = serviceInput("watch").blocks;
+      window.document.head.innerHTML = `<style>${css}</style>`;
+      window.document.body.innerHTML = markup({ ...serviceInput("watch"), blocks: reorder([lead!, ...rest, intro!]) });
+      const paragraphs = [...window.document.querySelectorAll(`[data-block-id="${intro!.id}"] p`)];
+      expect(paragraphs.length).toBeGreaterThan(1);
+      for (const paragraph of paragraphs.slice(1)) expect(window.getComputedStyle(paragraph).marginTop).toBe("16px");
+    } finally {
+      await window.happyDOM.close();
+    }
+  });
+
   it("carries the saved Watch words, buttons and cards", () => {
     const projected = projectCmsServicePage(serviceInput());
     expect(projected.page).toMatchObject({
