@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "./fixtures";
+import { expect, test, type Locator, type Page, expectSamePlace } from "./fixtures";
 import { fileURLToPath } from "node:url";
 
 const route = "/settings-workspace.html";
@@ -94,7 +94,7 @@ for (const width of [1280, 1920]) {
     expect(await content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     expect(await fields.evaluate(element => element.scrollTop)).toBe(fieldsScroll);
     expect(await page.evaluate(() => scrollY)).toBe(0);
-    expect(await handle.boundingBox()).toEqual(before);
+    expectSamePlace(await handle.boundingBox(), before);
     await page.reload();
     await expect(splitter(page)).toHaveAttribute("aria-valuenow", maximum!);
     await bannerGeometry(page);

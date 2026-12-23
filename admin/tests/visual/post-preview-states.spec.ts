@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { expectSamePlace } from "./fixtures";
 import { waitForFonts } from "./capture";
 
 async function geometry(controls: Locator[]) {
@@ -54,7 +55,7 @@ for (const viewport of [
       await expect.poll(() => page.evaluate(() => window.__CMS_PREVIEW_FIXTURE__?.reads.length)).toBe(1);
       const pendingControls = [pending, save, publishing, more];
       const busy = await geometry(pendingControls);
-      expect(busy).toEqual(idle);
+      expectSamePlace(busy, idle);
       await pending.press("Enter");
       expect(context.pages()).toHaveLength(2);
       expect(await page.evaluate(() => window.__CMS_PREVIEW_FIXTURE__?.requests.length)).toBe(1);
@@ -73,7 +74,7 @@ for (const viewport of [
       await expect(preview).not.toHaveAttribute("aria-disabled");
       await expect(preview.locator(".activity-indicator")).toHaveCount(0);
       const terminal = await geometry(controls);
-      expect(terminal).toEqual(idle);
+      expectSamePlace(terminal, idle);
       await test.info().attach("preview-action-geometry", { body: JSON.stringify({ viewport, outcome, controls: ["Preview", "Save draft", "Review & publish", "More"], idle, busy, terminal }), contentType: "application/json" });
       await noOverflow();
       await page.screenshot({ path: test.info().outputPath(`${outcome}.png`) });

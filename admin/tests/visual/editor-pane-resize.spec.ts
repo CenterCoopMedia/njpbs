@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, expectSamePlace } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 for (const kind of ["page", "post"] as const) {
@@ -91,7 +91,7 @@ for (const kind of ["page", "post"] as const) {
     // Scrolling the contents does not move the splitter out of reach.
     const before = await details.boundingBox();
     await page.locator(".editor-workspace-pane-details .editor-workspace-pane-content").evaluate(element => { element.scrollTop = element.scrollHeight; });
-    expect(await details.boundingBox()).toEqual(before);
+    expectSamePlace(await details.boundingBox(), before);
     await details.press("ArrowLeft");
     await expect(details).toHaveAttribute("aria-valuenow", "20");
   });

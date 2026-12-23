@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, expectSamePlace } from "./fixtures";
 
 const watchShifts = () => {
   const store = window as unknown as { shifts: number };
@@ -24,7 +24,7 @@ for (const width of [1440, 1280, 768, 390, 320]) {
     await expect(work.getByRole("listitem")).toHaveCount(12);
     expect(await page.evaluate(noOverflow)).toBe(true);
     if (width > 1000) {
-      expect((await below.boundingBox())!.y).toBe(waiting);
+      expectSamePlace((await below.boundingBox())!.y, waiting);
       expect(await page.evaluate(shifts)).toBeLessThan(0.01);
     }
 
@@ -33,7 +33,7 @@ for (const width of [1440, 1280, 768, 390, 320]) {
     await expect(work.getByRole("status")).toHaveText("Loading your work");
     const again = (await below.boundingBox())!.y;
     await expect(work.getByRole("listitem")).toHaveCount(12);
-    expect((await below.boundingBox())!.y).toBe(again);
+    expectSamePlace((await below.boundingBox())!.y, again);
     expect(await page.evaluate(shifts)).toBeLessThan(0.01);
   });
 }
