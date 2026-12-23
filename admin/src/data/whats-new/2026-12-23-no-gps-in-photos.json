@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "No GPS position in published photos",
+  "body": "Phones and cameras can save a GPS position in a photo. Boardwalk already removed it when it converted a photo to WebP. Now it also removes it when you turn off Optimize JPEG and PNG files and convert them to WebP. The picture and the credit and copyright fields in the file do not change.",
+  "prs": []
+}

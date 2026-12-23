@@ -63,6 +63,7 @@ const { addMediaThumbnails, thumbnailWidths } = require("./lib/media-thumbnails"
 const { readUploadStopped, saveUploadReceipt, stopUpload, uploadRequestRef } = require("./lib/media-upload-request");
 const { jobRef, isRetryableThumbnailAsset, enqueueThumbnailJob } = require("./lib/media-thumbnail-queue");
 const { readImageCredits, webCopyExif } = require("./lib/image-credits");
+const { withoutPosition } = require("./lib/image-position");
 
 // Retain the upload admission cap independently of the larger active-list scan
 // ceiling. Raising listing capacity does not authorize more uploads.
@@ -385,7 +386,11 @@ function webCopyDimensions({ width, height }) {
 }
 
 async function processUploadImage(buffer, mimeType, mode, dimensions) {
-  if (mode === undefined || mode === "") return { buffer, mimeType, credits: null };
+  if (mode === undefined || mode === "") {
+    // The file is published as it is, only without its GPS position. A changed file keeps its
+    // original in private storage, as a converted one does.
+    return { buffer: mimeType.startsWith("image/") ? withoutPosition(buffer) : buffer, mimeType, credits: null };
+  }
   if (mode !== WEBP_PROCESSING_MODE) {
     throw new MediaValidationError("Image processing must be webp");
   }
@@ -1401,8 +1406,7 @@ function createCmsUploadMediaHandler(deps = {}) {
       };
       storage = await storageFactory();
       unclaimedStagingKey = proposedStagingKey;
-      // Only a converted web copy needs a master; otherwise the published file is
-      // the original.
+      // Only a changed file needs a master; otherwise the published file is the original.
       const master = processed ? masterIntent(upload, sourceDimensions) : null;
 
       await putOrConfirm({

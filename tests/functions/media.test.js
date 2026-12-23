@@ -2156,6 +2156,33 @@ describe("cmsUploadMedia masters", () => {
     expect((await db.collection("system/media/hashOwners").get()).empty).toBe(true);
   });
 
+  it("publishes an unconverted photo without its GPS position and keeps the original in private", async () => {
+    const jpeg = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#224466" } })
+      .withExif({
+        IFD0: { Artist: "Pat Photographer" },
+        IFD3: { GPSLatitudeRef: "N", GPSLatitude: "40/1 44/1 9/1", GPSLongitudeRef: "W", GPSLongitude: "74/1 10/1 20/1" },
+      })
+      .jpeg()
+      .toBuffer();
+    const storage = memoryStorage();
+    const masters = masterStore();
+    const instance = handler({
+      upload: webpUpload(jpeg, { imageProcessing: undefined }),
+      storage,
+      masterStorageFactory: () => masters,
+    });
+    expect((await invoke(instance.run)).statusCode).toBe(201);
+    const [asset] = await documents("media_assets");
+    expect(asset).toMatchObject({ mimeType: "image/jpeg", sizeBytes: jpeg.length, master: { retained: true } });
+    const published = [...storage.objects.values()].map(({ body }) => body);
+    const latitude = [Buffer.from([40, 0, 0, 0, 1, 0, 0, 0]), Buffer.from([0, 0, 0, 40, 0, 0, 0, 1])];
+    const holdsLatitude = (body) => latitude.some((value) => body.includes(value));
+    expect(holdsLatitude(jpeg)).toBe(true);
+    expect(published.length).toBeGreaterThan(0);
+    expect(published.some(holdsLatitude)).toBe(false);
+    expect([...masters.objects.values()].map(({ body }) => body.equals(jpeg))).toEqual([true]);
+  });
+
   it("reserves the original key before private storage and records readiness", async () => {
     const jpeg = await creditedJpeg();
     const hash = createHash("sha256").update(jpeg).digest("hex");
