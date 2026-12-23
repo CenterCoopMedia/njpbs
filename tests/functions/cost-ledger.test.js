@@ -524,8 +524,8 @@ describe("cost ledger manual API", () => {
       expect((await post(amount(5000, null))).body.error).toBe(refusal);
       expect((await post(amount(5000, 4000))).statusCode).toBe(200);
 
-      const { revision, excludes: _excludes, ...row } = opened.comparisons.find((item) => item.id === "ghost-publisher");
-      const reference = (change) => ({ action: "saveComparison", comparison: { ...row, excludes: "labor", baseRevision: revision, ...change } });
+      const { revision, ...row } = opened.comparisons.find((item) => item.id === "ghost-publisher");
+      const reference = (change) => ({ action: "saveComparison", comparison: { ...row, baseRevision: revision, ...change } });
       expect((await post(reference({ notes: "First editor" }))).statusCode).toBe(200);
       expect((await post(reference({ priceLabel: "Old tab" }))).statusCode).toBe(409);
       expect((await view()).comparisons.find((item) => item.id === "ghost-publisher")).toMatchObject({ notes: "First editor", priceLabel: row.priceLabel });
