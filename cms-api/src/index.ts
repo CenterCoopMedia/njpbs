@@ -168,7 +168,14 @@ export class StaffSiteEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
 
 export type NoBuildPostReadOptions =
   | { buildBatchId: string; versionId: string }
-  | { withdrawalCatalog?: true; withdrawnAddresses?: true; meaningWithdrawalSources?: true; retainedAggregate?: true };
+  | {
+      withdrawalCatalog?: true;
+      withdrawnAddresses?: true;
+      meaningWithdrawalSources?: true;
+      retainedAggregate?: true;
+      /** The Worker renews an answer that it already holds. Only the timing log uses this. */
+      background?: true;
+    };
 
 export interface NoBuildPostReply {
   kind:
@@ -503,6 +510,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     scheduleProof = false,
     pageStatus = false,
     includeReuse = false,
+    background = false,
   ): Promise<NoBuildPageReply> {
     const environment = pageReaderEnvironment(this.env);
     const schedulePath = ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"].includes(path);
@@ -532,6 +540,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         method,
         ...(scheduleProof ? { scheduleProof } : {}),
         ...(pageStatus ? { pageStatus } : {}),
+        ...(background === true ? { background } : {}),
       }),
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
@@ -650,6 +659,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     const meaningWithdrawalSources =
       options && "meaningWithdrawalSources" in options ? options.meaningWithdrawalSources : undefined;
     const retainedAggregate = options && "retainedAggregate" in options ? options.retainedAggregate : undefined;
+    const background = options && "background" in options ? options.background : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
       method: "POST",
       headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
@@ -663,6 +673,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         withdrawnAddresses,
         meaningWithdrawalSources,
         retainedAggregate,
+        background,
       }),
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),

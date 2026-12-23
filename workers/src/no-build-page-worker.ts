@@ -210,7 +210,8 @@ export function createNoBuildPageWorker(deps: {
   rendererSha: string;
   rendererReady: boolean;
   cache: Pick<Cache, "match" | "put">;
-  getDecision(path: string, method: string, pageStatus?: boolean): Promise<NoBuildPageReply>;
+  /** `background` tells the origin log that this read renews a stored page behind a reply. */
+  getDecision(path: string, method: string, pageStatus?: boolean, background?: boolean): Promise<NoBuildPageReply>;
   isDecisionCurrent?(digest: string): Promise<boolean>;
   render(content: PublishedPageContent): Promise<string>;
   now?: () => Date;
@@ -417,8 +418,6 @@ export function createNoBuildPageWorker(deps: {
         }
       }
       const publicPageRequest = ["GET", "HEAD"].includes(request.method) && path !== "/_home-sources.json";
-      const readDecision = () =>
-        statusProbe ? deps.getDecision(path, "HEAD", true) : deps.getDecision(path, head ? "HEAD" : "GET");
       const phases = ["decision", "render", "recheck", "withdrawal", "fallback"] as const;
       const durations = new Map<string, number>();
       let renderStarted: number | null = null;
@@ -474,6 +473,11 @@ export function createNoBuildPageWorker(deps: {
         await responseCache.qualifyHome({ revision, expiresAt: reply.decisionCacheUntil ?? 0 }, fence);
       }
       async function serve(refresh = false): Promise<Response | null> {
+        const readDecision = () => {
+          const method = head ? "HEAD" : "GET";
+          if (refresh) return deps.getDecision(path, method, statusProbe, true);
+          return statusProbe ? deps.getDecision(path, method, true) : deps.getDecision(path, method);
+        };
         let deadline = Infinity;
         // Cache I/O runs outside the editorial render/recheck budget, and a
         // failure is a miss that cannot revoke authority. Only the 10 s guard

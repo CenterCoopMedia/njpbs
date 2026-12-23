@@ -204,7 +204,7 @@ class DryRunResult extends Error {
 
 const AUTOMATION_KEYS = new Set(["requestReference", "planDigest"]);
 
-/** The audit details an automation account sends with every save: who asked, and what plan. */
+/** The audit details of an automated save: who asked, and what plan. A marked account sends them every time. */
 function automationDetailsError(automation) {
   if (automation === undefined) return null;
   if (
@@ -1325,11 +1325,13 @@ function createCmsSaveHandler(deps = {}) {
                 "Boardwalk assigns the Spanish edition's URL when it is published or scheduled.",
               );
             }
-            // An automation account must hold its own live editing lock and echo the exact
-            // version it read (#4717). Staff leases remain courtesy presence indicators.
+            // An automated save must hold the account's own live editing lock and echo the exact
+            // version it read (#4717): every save of a marked account, and any staff save that
+            // carries automation details (#2038). Other staff leases remain courtesy presence
+            // indicators.
             // A dry run writes nothing, so it needs no lease; it already requires baseVersion.
             const automationRefusal = await automationWriteRefusal(tx, firestore, {
-              automationAccount: automationAccount && dryRun !== true,
+              automationAccount: (automationAccount || automation !== undefined) && dryRun !== true,
               uid: user.uid,
               collection,
               documentId: docId,
@@ -1339,13 +1341,8 @@ function createCmsSaveHandler(deps = {}) {
             if (automationRefusal) {
               throw new SaveRejection(automationRefusal.status, automationRefusal.message, automationRefusal.details);
             }
-            if (automationAccount !== (automation !== undefined)) {
-              throw new SaveRejection(
-                400,
-                automationAccount
-                  ? "Automation saves require a request reference and a plan digest."
-                  : "Only automation accounts send automation details.",
-              );
+            if (automationAccount && automation === undefined) {
+              throw new SaveRejection(400, "Automation saves require a request reference and a plan digest.");
             }
             if (
               spanishEdition &&

@@ -167,11 +167,58 @@ describe("automation account write guards", () => {
     await expectNothingWritten();
   });
 
-  it("refuses automation details from a staff account", async () => {
+  // #2038: automation details make a save automated, with or without the account marker.
+  it("saves a staff change with automation details, its own live lock and the exact version", async () => {
+    await seedLock({ ownerId: STAFF });
     const res = await saveAs(STAFF, { baseVersion: 4, automation: AUTOMATION });
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/only automation accounts/i);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.document).toMatchObject({ title: "Agent title", version: 5, updatedBy: STAFF });
+    const audit = await rows("admin_logs");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actorUid: STAFF, automation: AUTOMATION });
+  });
+
+  it.each([
+    ["no lock", null],
+    ["a live lock held by another account", { ownerId: AGENT }],
+    ["its own expired lock", { ownerId: STAFF, ageMs: 121_000 }],
+    ["its own released lock", { ownerId: STAFF, released: true }],
+  ])("refuses a staff save with automation details and %s", async (_label, lock) => {
+    if (lock) await seedLock(lock);
+    const res = await saveAs(STAFF, { baseVersion: 4, automation: AUTOMATION });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ lockRequired: true });
     await expectNothingWritten();
+  });
+
+  it.each([
+    ["no baseVersion", {}, 400, "Automation saves require the exact saved baseVersion."],
+    ["a stale baseVersion", { baseVersion: 3 }, 409, /changed since you opened it/i],
+  ])("refuses a staff save with automation details and %s", async (_label, version, status, message) => {
+    await seedLock({ ownerId: STAFF });
+    const res = await saveAs(STAFF, { ...version, automation: AUTOMATION });
+    expect(res.statusCode).toBe(status);
+    expect(res.body.error).toMatch(message);
+    await expectNothingWritten();
+  });
+
+  it("checks a staff dry run with automation details without a lease", async () => {
+    const res = await saveAs(STAFF, { baseVersion: 4, automation: AUTOMATION, dryRun: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ dryRun: true, document: { title: "Agent title", version: 5 } });
+    await expectNothingWritten();
+  });
+
+  it("refuses to create content with automation details from a staff account", async () => {
+    const handler = createCmsSaveHandler({
+      firestore: db, requirePrincipalFn: principal(STAFF), log: silentLog,
+    });
+    const res = makeRes();
+    await handler(makeReq({ collection: "cmsPosts", document: { type: "post", title: "New" },
+      idempotencyKey: "automation-create-key-0123456789", automation: AUTOMATION }), res);
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toMatch(/saved content only/i);
+    expect(await rows("cmsPosts")).toHaveLength(0);
   });
 
   it("refuses a dry run of anything but an ordinary save of saved content", async () => {

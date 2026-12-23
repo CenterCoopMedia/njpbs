@@ -54,6 +54,9 @@ async function timePublicRead(body, log, work) {
         slow: totalMs >= SLOW_MS,
         mode: text(body?.mode, 64),
         path: text(body?.path, 200),
+        // The Worker held a stored answer and started this read to renew it. A reader of a Post
+        // address that the stored catalog does not list can still join the read and wait.
+        background: body?.background === true,
         ...read,
         totalMs,
         busyMs: Math.round(performance.eventLoopUtilization(loop).active),

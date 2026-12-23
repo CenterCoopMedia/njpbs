@@ -13,6 +13,10 @@
 // site-wide editors and administrators, so an automation account needs a site-wide grant. The
 // same rules refuse a marked account a forced takeover of another person's live lease, so its
 // own lease here always means it claimed an absent, released or expired lease.
+//
+// cmsSaveContent applies the same lease and version rules to a save that carries automation
+// details from an account without the marker (#2038), so a staff account can use the content
+// API and still save normally in Boardwalk.
 
 const { verifyAppCheckToken } = require("./auth");
 
@@ -22,7 +26,7 @@ const EDITOR_LOCKS_COLLECTION = "cmsEditorLocks";
 const EDITOR_LOCK_LEASE_MS = 120_000;
 
 const AUTOMATION_VERSION_MESSAGE = "Automation saves require the exact saved baseVersion.";
-const AUTOMATION_CREATE_MESSAGE = "Automation accounts change saved content only. Create new content in Boardwalk.";
+const AUTOMATION_CREATE_MESSAGE = "Automated saves change saved content only. Create new content in Boardwalk.";
 const AUTOMATION_LOCK_MESSAGE =
   "Hold the editing lock for this record before an automated change. Someone else may have it open.";
 

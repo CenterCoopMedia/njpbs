@@ -130,8 +130,8 @@ async function serve(
       readWithdrawal: (path) => readDurablePageWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, path),
       readAbsence: (path) => env.CMS_API.getPublicAbsence(path),
       scheduleProof,
-      getDecision: (path, method, pageStatus) =>
-        env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus, true),
+      getDecision: (path, method, pageStatus, background) =>
+        env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus, true, background),
       isDecisionCurrent: (digest) => env.CMS_API.isPublicDecisionCurrent(digest),
     });
     hubPage = async () => (await pages.fetch(hubRequest())) ?? fetchAsset(hubRequest());

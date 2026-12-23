@@ -1,9 +1,9 @@
 # CMS content operations contract
 
 Send `POST /cmsContentOps` to the CMS gateway configured for your environment.
-Use `Content-Type: application/json` and the assigned automation account's
-Firebase ID token as `Authorization: Bearer <id-token>`. The gateway applies
-its access and request limits. Send at most 256 KiB of uncompressed JSON. The
+Use `Content-Type: application/json` and the Firebase ID token of the assigned
+automation account, or of a staff account, as `Authorization: Bearer <id-token>`.
+The gateway applies its access and request limits. Send at most 256 KiB of uncompressed JSON. The
 CMS checks the account's grants against the
 target record and action. A client may edit only existing records and must
 hold the editing lease for apply and publish. The gateway obtains the lease
@@ -137,7 +137,9 @@ editor who can make the change in Boardwalk.
 ## Editing locks
 
 Apply and publish run only while the gateway holds the record's editing
-lease for the automation account. The gateway never takes over a lease:
+lease for the calling account. The save refuses a change without that lease or
+without the exact `baseVersion`, whether or not the account is marked as an
+automation account. The gateway never takes over a lease:
 
 - If a person, or another request from the same account, holds a live lease,
   the request stops with HTTP 423, `lockHeld: true` and the `holder`. Nothing

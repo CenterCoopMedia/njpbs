@@ -31,6 +31,7 @@ describe("the timing line of a public read", () => {
         slow: true,
         mode: "no-build-page-v1",
         path: "/schedule/",
+        background: false,
         source: "rebuilt",
         stages: { validator: 100, read: 1000 },
         totalMs: 1100,
@@ -42,6 +43,13 @@ describe("the timing line of a public read", () => {
         memoryMb: expect.any(Number),
       },
     ]);
+  });
+
+  it("marks a read that renews a stored answer, and only for a plain true", async () => {
+    const logger = log();
+    for (const background of [true, "yes"])
+      await timing.timePublicRead({ path: "/", background }, logger, async () => pass(timing.SLOW_MS));
+    expect(lines(logger).map((fields) => fields.background)).toEqual([true, false]);
   });
 
   it("writes one line for a small sample of the fast reads", async () => {
