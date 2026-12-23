@@ -204,8 +204,10 @@ it("reads the full context digest and checks publication both before and after",
   await expect(storage.readPublicContext(db.firestore, request)).rejects.toThrow(/changed while reading/);
   const corrupted = Buffer.from(f.bytes);
   corrupted[0] = 32;
-  objects.set(f.manifest.key, { bytes: corrupted, ContentLength: corrupted.length });
-  await expect(storage.readPublicContext(db.firestore, request)).rejects.toThrow(/bytes differ/);
+  // The first reader keeps its verified copy, so another container reads these bytes.
+  const other = s3();
+  other.objects.set(f.manifest.key, { bytes: corrupted, ContentLength: corrupted.length });
+  await expect(other.storage.readPublicContext(db.firestore, request)).rejects.toThrow(/bytes differ/);
 });
 
 it("keeps code-release context separate from a pending editorial operation", async () => {

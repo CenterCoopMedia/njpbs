@@ -70,6 +70,7 @@ async function fixture() {
       if(process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" &&
         (options.deploymentEnvironment !== "development" || options.publicationAccess.clientId !== "fixture-id" ||
          options.publicationAccess.clientSecret !== "fixture-secret")) throw Error("dev context missing");
+      await options.sourceChecked;
       globalThis.events.push("served");
       if(process.env.FIXTURE_RUNTIME) throw Error("runtime stopped");
     }
@@ -108,8 +109,7 @@ async function run(root: string, environment: Record<string, string> = {}, mode 
   return JSON.parse(stdout);
 }
 it.each([
-  [{ CMS_PREVIEW_RENDERER_SHA: "b".repeat(40) }, ["source-check"], "source rejected"],
-  [{ FIXTURE_DIRTY: "1" }, ["source-check"], "source rejected"],
+  [{ CMS_PREVIEW_RENDERER_SHA: "b".repeat(40) }, ["source-check", "package-check"], "does not match the requested"],
   [{ FIXTURE_SANDBOX: "1" }, ["source-check", "package-check", "sandbox-check"], "sandbox rejected"],
   [{ FIRESTORE_EMULATOR_HOST: "127.0.0.1:18081" }, [], "emulator route"],
 ] as const)("rejects failed admission before importing runtime: %j", async (environment, events, message) => {
@@ -117,6 +117,19 @@ it.each([
   const result = await run(root, environment);
   expect(result.events).toEqual(events);
   expect(result.error).toContain(message);
+});
+it("never serves from a rejected source, although the runtime loads beside its check", async () => {
+  const { root } = await fixture();
+  const result = await run(root, { FIXTURE_DIRTY: "1" });
+  expect(result.events).toEqual(["source-check", "package-check", "sandbox-check", "runtime-import", "imported"]);
+  expect(result.error).toBe("source rejected");
+  const preflight = await run(root, { FIXTURE_DIRTY: "1" }, "--preflight");
+  expect(preflight).toEqual({ events: ["source-check", "package-check", "sandbox-check"], error: "source rejected" });
+});
+it("checks the source of a paired renderer before the runtime loads", async () => {
+  const { root } = await fixture();
+  const result = await run(root, { FIXTURE_DIRTY: "1", CMS_PREVIEW_PAIR_MODE: "true" });
+  expect(result).toEqual({ events: ["source-check", "package-check", "sandbox-check"], error: "source rejected" });
 });
 it.each(["missing", "tampered"])("rejects a %s runtime before import or clients", async (condition) => {
   const { root, release } = await fixture();
@@ -127,7 +140,7 @@ it.each(["missing", "tampered"])("rejects a %s runtime before import or clients"
   expect(result.events).toEqual(["source-check", "package-check"]);
   expect(result.error).toContain("manifest");
 });
-it("keeps preflight local and imports only after serial admission with scrubbed credentials", async () => {
+it("keeps preflight local and imports only after package and sandbox admission with scrubbed credentials", async () => {
   const { root } = await fixture();
   expect(await run(root, {}, "--preflight")).toEqual({ events: ["source-check", "package-check", "sandbox-check"] });
   const events = ["source-check", "package-check", "sandbox-check", "runtime-import", "imported", "served"];

@@ -34,9 +34,14 @@ export async function runCmsPreviewCloud(mode: string, environment = process.env
   const measure = previewDiagnostics({ rendererSha, serializerId, startupId, processStartedAtMs });
   const startup = () => ({ startupId, processStartedAtMs,
     timingsMs: { ...measure.timings(), "node-startup": nodeStartupMs } });
-  await measure("source-check", () => assertCmsPreviewSourceCheckout(rendererSha));
+  // Git reads every file of a fresh image, about 6 seconds. The runtime bundle has
+  // its own exact digest check, so it can load beside this one. The service waits
+  // for the source check before it claims a preview or reports health.
+  const sourceChecked = measure("source-check", () => assertCmsPreviewSourceCheckout(rendererSha));
+  void sourceChecked.catch(() => undefined);
   await measure("package-check", () => verifyCompiledRenderer(fileURLToPath(new URL("../.compiled-renderer", import.meta.url)), rendererSha));
   await measure("sandbox-check", () => assertPreviewSandboxAvailable());
+  if (preflight || pairMode !== undefined) await sourceChecked;
   if (preflight) return;
 
   let pairRuntime;
@@ -57,7 +62,7 @@ export async function runCmsPreviewCloud(mode: string, environment = process.env
     /* @vite-ignore */ new URL("../.compiled-renderer/runtime/cloud.mjs", import.meta.url).href
   ));
   await runtime.serveCmsPreviewCloud({ rawAccount, rawStorage, rendererSha, serializerId, nodeStartupMs, measure, startup,
-    deploymentEnvironment: environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production", publicationAccess, pairRuntime });
+    deploymentEnvironment: environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production", publicationAccess, pairRuntime, sourceChecked });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

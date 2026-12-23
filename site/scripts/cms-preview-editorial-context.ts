@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { createRequire } from "node:module";
-import type { Firestore, Transaction } from "firebase-admin/firestore";
+import type { Firestore, Timestamp, Transaction } from "firebase-admin/firestore";
 import type { PreparationIdentity } from "./no-build-preparation-storage";
 import { canonicalPublicationReceipt, type PublicPublicationReceipt } from "../src/lib/public-publication-receipt";
 import { normalizePublicArtifactBundle } from "../src/lib/public-artifact-bundle";
@@ -296,6 +296,56 @@ export async function readSealedEditorialPreviewSelection(
   );
   requireValue(isDeepStrictEqual(selected, manifest.selection));
   return manifest;
+}
+
+/** A release keeps its own content, frozen at the cutoff of its build batch.
+ * It may serve previews until the first seal of this release exists, and only
+ * while nothing was withdrawn after that cutoff. Null means "keep waiting". */
+export async function readReleaseContentCutoff(
+  transaction: Transaction,
+  firestore: Firestore,
+  publication: PublicPublicationReceipt,
+): Promise<{ cutoffAt: Timestamp; withdrawalRevision: number } | null> {
+  const receipt = canonicalPublicationReceipt(publication);
+  const [pointerRow, contextRow, deploymentRow, batchRow] = await transaction.getAll(
+    firestore.doc(LAST_SEALED_EDITORIAL_CONTEXT),
+    firestore.doc(CONTEXT),
+    firestore.doc("system/publicDeployment"),
+    firestore.doc(`system/publicDeployment/buildBatches/${receipt.buildBatchId}`),
+  );
+  const context = contextRow.data(),
+    deployment = deploymentRow.data(),
+    batch = batchRow.data();
+  const withdrawalRevision = context?.withdrawalRevision ?? 0;
+  if (
+    isDeepStrictEqual(pointerRow.data()?.publication, receipt) ||
+    context?.schemaVersion !== 1 ||
+    !Number.isSafeInteger(withdrawalRevision) ||
+    deployment?.activeCommitSha !== receipt.commitSha ||
+    deployment.activeGeneration !== receipt.generation ||
+    batch?.buildBatchId !== receipt.buildBatchId ||
+    batch.commitSha !== receipt.commitSha ||
+    batch.generation !== receipt.generation ||
+    !Number.isSafeInteger(batch.cutoffAt?.toMillis?.())
+  )
+    return null;
+  return { cutoffAt: batch.cutoffAt, withdrawalRevision };
+}
+
+/** The withdrawal count in the same historical state that the release read its
+ * content from. Firestore keeps that state for a limited time; after it, the
+ * count is unknown and the release content is not used. */
+export async function readWithdrawalRevisionAt(firestore: Firestore, readTime: Timestamp): Promise<number | null> {
+  try {
+    const context = await firestore.runTransaction(
+      async (transaction) => (await transaction.get(firestore.doc(CONTEXT))).data(),
+      { readOnly: true, readTime },
+    );
+    const revision = context?.withdrawalRevision ?? 0;
+    return context?.schemaVersion === 1 && Number.isSafeInteger(revision) ? revision : null;
+  } catch {
+    return null;
+  }
 }
 
 export function assertEditorialPreparedContext(
