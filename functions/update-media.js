@@ -256,11 +256,12 @@ async function prepareMediaMetadataUpdate({
       categories: storedCategories,
     };
   }
-  // The upload normalizer has no focal point or maintainer; they are carried here and validated by the patch check.
+  // The upload normalizer has no focal point, maintainer or place; they are carried here and validated by the patch check.
   canonicalBefore = {
     ...canonicalBefore,
     focalPoint: mediaFocalPoint(stored.focalPoint),
     steward: stored.steward ?? null,
+    shootLocation: stored.shootLocation ?? null,
   };
   if (metadata.focalPoint !== undefined && metadata.focalPoint !== null && stored.kind !== "image") {
     throw new UpdateMediaRejection(409, "Only images have a focal point.");
@@ -279,9 +280,7 @@ async function prepareMediaMetadataUpdate({
     focalPoint: metadata.focalPoint === undefined ? canonicalBefore.focalPoint : mediaFocalPoint(metadata.focalPoint),
     steward: metadata.steward === undefined ? canonicalBefore.steward : metadata.steward?.trim() || null,
     shootLocation:
-      metadata.shootLocation === undefined
-        ? (canonicalBefore.shootLocation ?? null)
-        : metadata.shootLocation?.trim() || null,
+      metadata.shootLocation === undefined ? canonicalBefore.shootLocation : metadata.shootLocation?.trim() || null,
   };
   const comparableBefore = editableMetadata(canonicalBefore);
   const after = editableMetadata(normalized);
