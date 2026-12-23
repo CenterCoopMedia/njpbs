@@ -55,6 +55,34 @@ describe("readMediaUsage", () => {
   });
 });
 
+describe("readMediaUsage completeness", () => {
+  const item = (documentId: string) => ({ collection: "cmsPosts" as const, documentId, recordType: "post", title: documentId });
+
+  it("reads every page of a file that many drafts use", async () => {
+    vi.mocked(cmsListMediaUsage).mockImplementation(async (_token, _asset, state, page) => ({
+      items: state === "published" ? [] : Array.from({ length: page === 3 ? 10 : 25 }, (_, index) => item(`draft-${page}-${index}`)),
+      page,
+      pageCount: state === "published" ? 0 : 3,
+    }));
+    const usage = await readMediaUsage("token", "photo", new AbortController().signal);
+    expect(usage.posts).toHaveLength(60);
+    expect(usage.more).toBe(false);
+  });
+
+  it.each([
+    [2, 1, { count: 3, published: true }],
+    [0, 1, { count: 1, published: false }],
+  ])("adds up %i published and %i other items that the person may not open", async (published, working, hidden) => {
+    vi.mocked(cmsListMediaUsage).mockImplementation(async (_token, _asset, state) => ({
+      items: [],
+      page: 1,
+      pageCount: 0,
+      hidden: state === "published" ? published : working,
+    }));
+    expect(await readMediaUsage("token", "photo", new AbortController().signal)).toEqual({ posts: [], more: false, hidden });
+  });
+});
+
 const use = (documentId: string, published = false) => ({
   collection: "cmsPosts" as const,
   documentId,

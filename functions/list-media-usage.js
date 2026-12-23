@@ -174,6 +174,18 @@ function usageRow(owner, stored, query, deployment, currentOriginal) {
   };
 }
 
+/**
+ * How many hidden items use the file. The published answer already counts content whose published
+ * copy uses it, so the working answer leaves that content out and the two add up to a true total.
+ */
+async function countHiddenOwners(transaction, firestore, owners, query) {
+  if (query.state !== "working" || owners.length === 0) return owners.length;
+  const published = await transaction.getAll(
+    ...owners.map((owner) => firestore.doc(`${owner.collection}/${owner.documentId}/mediaUsage/published`)),
+  );
+  return published.filter((record) => !record.data()?.assetIds?.includes(query.assetId)).length;
+}
+
 async function readMediaUsage(firestore, user, query) {
   // One read-only snapshot keeps asset access, owner access, index versions and
   // the acknowledged deployed generation consistent without locking writers.
@@ -197,6 +209,9 @@ async function readMediaUsage(firestore, user, query) {
     }
     const owners = snapshot.docs.map((doc) => usageOwner(doc, query.state, deployment)).filter(Boolean);
     const rows = [];
+    // Content that uses the file, but that this person may not open. They learn only how much there
+    // is: replacing the file changes it too.
+    const hiddenOwners = [];
     // Content documents can be large. Keep only one small batch in memory and
     // retain the authorized projection before reading the next batch.
     for (let offset = 0; offset < owners.length; offset += 25) {
@@ -209,9 +224,12 @@ async function readMediaUsage(firestore, user, query) {
         const stored = owner.collection === STORIES ? { ...data, title: data?.published.metadata.title } : data;
         if (record.exists && mayReadOwner(user, owner, stored)) {
           rows.push(usageRow(owner, stored, query, deployment, currentOriginal));
+        } else if (record.exists && stored.deleted !== true) {
+          hiddenOwners.push(owner);
         }
       });
     }
+    const hidden = await countHiddenOwners(transaction, firestore, hiddenOwners, query);
     rows.sort((a, b) => `${a.collection}/${a.documentId}`.localeCompare(`${b.collection}/${b.documentId}`));
     const start = (query.page - 1) * query.pageSize;
     return {
@@ -224,6 +242,7 @@ async function readMediaUsage(firestore, user, query) {
       page: query.page,
       pageSize: query.pageSize,
       pageCount: Math.ceil(rows.length / query.pageSize),
+      ...(hidden ? { hidden } : {}),
     };
   });
 }

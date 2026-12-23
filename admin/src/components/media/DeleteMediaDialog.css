@@ -23,18 +23,13 @@
   gap: var(--space-3);
 }
 
-.delete-media-dialog-body p,
-.delete-media-dialog-posts {
+.delete-media-dialog-body p {
   margin: 0;
 }
 
 /* The sentence changes when the item is in use, so it has two lines from the first frame. */
 .delete-media-dialog-body > p:first-child {
   min-block-size: 2lh;
-}
-
-.delete-media-dialog-posts {
-  padding-inline-start: var(--space-5);
 }
 
 .delete-media-dialog .inline-message {
@@ -56,18 +51,4 @@
   .delete-media-dialog-actions > * {
     flex: 1 1 auto;
   }
-}
-
-.delete-media-dialog-usage {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  block-size: 7lh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.delete-media-dialog-usage:focus-visible {
-  outline: var(--cms-focus-outline);
-  outline-offset: var(--cms-focus-ring-offset);
 }

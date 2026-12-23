@@ -971,6 +971,7 @@ function MediaInspectorContent({
               getIdToken={getIdToken}
               onUse={onUseEarlierFile}
               onReload={onReload}
+              loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
               disabled={dirty || feedbackDirty || fieldsLocked || deleting}
             />
           ) : null}

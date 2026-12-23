@@ -4,6 +4,7 @@ import { logDeleteUsageError } from "../../lib/media-delete";
 import { InspectorSection } from "../ui/Inspector";
 import { Button, InlineMessage } from "../ui/Primitives";
 import type { MediaUsagePost, MediaUsageSummary } from "./DeleteMediaDialog";
+import { hasUse, HiddenUse } from "./MediaUsageCheck";
 import "./MediaUsageSection.css";
 
 interface MediaUsageSectionProps {
@@ -60,7 +61,7 @@ function MediaUsageList({ noun, load }: MediaUsageSectionProps) {
             Try again
           </Button>
         </InlineMessage>
-      ) : usage.posts.length === 0 ? (
+      ) : !hasUse(usage) ? (
         <p>{usage.more ? "The list is incomplete. No use was found so far." : `Nothing uses this ${noun}.`}</p>
       ) : (
         <ul>
@@ -77,6 +78,7 @@ function MediaUsageList({ noun, load }: MediaUsageSectionProps) {
             );
           })}
           {usage.more ? <li>and more</li> : null}
+          <HiddenUse usage={usage} />
         </ul>
       )}
     </div>

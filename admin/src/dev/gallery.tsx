@@ -329,6 +329,7 @@ import { SuccessNoticeProvider } from "../components/ui/SuccessNoticeRegion";
 import { ContentQuickActionsBoundary, type ContentQuickActionsApi } from "../context/ContentQuickActionsContext";
 import { CONTROL_PRESENTATIONS, type ControlPresentation } from "../lib/control-presentation";
 import type { MediaUsageSummary } from "../components/media/DeleteMediaDialog";
+import { MediaReplaceButton } from "../components/media/MediaReplaceButton";
 import type { GallerySpecimen } from "../lib/visual-specimens";
 import { normalizeGeneratedIds } from "../lib/visual-id-normalization";
 import type { EditorField, RecordKind, SectionId } from "../../../packages/content-core/src/editor-admin";
@@ -2816,6 +2817,20 @@ async function loadGalleryUsage(): Promise<MediaUsageSummary> {
   };
 }
 
+function MediaReplaceGallery() {
+  return (
+    <MemoryRouter>
+      <MediaReplaceButton
+        asset={{ ...GALLERY_MEDIA[0], source: "upload" }}
+        getIdToken={async () => "local-gallery-fixture"}
+        loadUsage={loadGalleryUsage}
+        onReplaced={() => {}}
+        onReload={() => {}}
+      />
+    </MemoryRouter>
+  );
+}
+
 const CLOSED_REPORT_ID = GALLERY_REPORTS.find((report) => report.progress?.phase === "closed")!.id;
 
 /** The Reports page over sample reports, one for each state. */
@@ -5038,6 +5053,13 @@ export const SHOTS: Shot[] = [
     title: "Media library — selected asset",
     note: "A news asset is opened in the shared details inspector for the news-scoped editor, matching the site-wide capability authorization applied by the real media-list endpoint. Its sections and pinned Save details footer sit beside the tile grid under the sticky toolbar, and the opened tile keeps its own mark apart from the selection ring. Uncaptured.",
     render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />,
+  },
+  {
+    id: "media-replace-file",
+    title: "Media library — replace an image file",
+    note: "Choose an image to open the dialog. Published content uses this image, so the dialog names all of the content and offers no replacement. Add ?delay=<ms> to watch the list arrive; nothing may move. Uncaptured; the media-replace-dialog spec checks it.",
+    isolateDocument: true,
+    render: () => <MediaReplaceGallery />,
   },
   {
     id: "media-metadata",

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { HttpError, type EarlierMediaFile } from "../../lib/functions";
 import { replaceRefusalMessage } from "../../lib/media-replace-refusal";
 import { Button, InlineMessage } from "../ui/Primitives";
+import { publishedUse, ReplacedFileUsage, useMediaUsageCheck, type LoadMediaUsage } from "./MediaUsageCheck";
 import "./MediaReplaceButton.css";
 
 /** Asks before an earlier file of an image goes back into use. */
@@ -12,14 +13,18 @@ export function UseEarlierFileDialog({
   onUse,
   onClose,
   onReload,
+  loadUsage,
 }: {
   assetName: string;
   file: EarlierMediaFile;
   onUse: (file: EarlierMediaFile) => Promise<void>;
   onClose: (used: boolean) => void;
   onReload: () => void;
+  /** Reads what uses the image, so the dialog can name it before staff confirm. */
+  loadUsage?: LoadMediaUsage;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const bodyId = useId();
@@ -27,16 +32,21 @@ export function UseEarlierFileDialog({
   const [error, setError] = useState<{ message: string; stale: boolean } | null>(null);
   // A second press can arrive before the pending state renders: one press sends one request.
   const sending = useRef(false);
+  const usage = useMediaUsageCheck(loadUsage, true);
+  const checking = usage === "loading";
+  const blocked = publishedUse(usage);
 
+  const loadUsageRef = useRef(loadUsage);
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
-    confirm.current?.focus();
+    // Confirm waits for the usage check, so the focus starts on the button that works.
+    (loadUsageRef.current ? cancel : confirm).current?.focus();
     return () => element?.close();
   }, []);
 
   async function use() {
-    if (sending.current) return;
+    if (sending.current || checking || blocked) return;
     sending.current = true;
     setPending(true);
     setError(null);
@@ -76,6 +86,7 @@ export function UseEarlierFileDialog({
           30 days.
         </p>
         <p>The name, alt text, credit and tags stay the same. The focal point goes back to the center.</p>
+        {loadUsage ? <ReplacedFileUsage usage={usage} /> : null}
       </div>
       {error ? (
         <InlineMessage tone="error">
@@ -94,10 +105,16 @@ export function UseEarlierFileDialog({
         </InlineMessage>
       ) : null}
       <div className="media-form-actions">
-        <Button ref={confirm} variant="primary" aria-disabled={pending} aria-busy={pending} onClick={() => void use()}>
+        <Button
+          ref={confirm}
+          variant="primary"
+          aria-disabled={pending || checking || blocked}
+          aria-busy={pending}
+          onClick={() => void use()}
+        >
           {pending ? "Changing the file" : "Use this file"}
         </Button>
-        <Button aria-disabled={pending} onClick={() => !pending && onClose(false)}>
+        <Button ref={cancel} aria-disabled={pending} onClick={() => !pending && onClose(false)}>
           Cancel
         </Button>
       </div>

@@ -308,6 +308,37 @@ describe("cmsListMediaUsage owner authorization", () => {
     expect(denied.observed.queries).toEqual([]);
   });
 
+  it("counts content that is hidden in both lists once, as published", async () => {
+    const hiddenPost = post({ section: "sports", published: { sourceVersion: 2 } });
+    const seed = {
+      [`media_assets/${ASSET_ID}`]: asset(),
+      "cmsPosts/both/mediaUsage/working": usage(),
+      "cmsPosts/both/mediaUsage/published": usage("published"),
+      "cmsPosts/both": hiddenPost,
+      "cmsPosts/draft-only/mediaUsage/working": usage(),
+      "cmsPosts/draft-only/mediaUsage/published": usage("published", { assetIds: ["other-photo"] }),
+      "cmsPosts/draft-only": hiddenPost,
+    };
+    const user = actor("editor", "editor-1", [{ role: "editor", sections: ["news"], registeredMediaSections: ["news"] }]);
+    const hidden = async (state) =>
+      (await call({ seed, user, request: makeReq({ body: { assetId: ASSET_ID, state } }) })).response.body;
+    expect(await hidden("published")).toMatchObject({ hidden: 1, items: [], total: 0 });
+    expect(await hidden("working")).toMatchObject({ hidden: 1, items: [], total: 0 });
+  });
+
+  it("reports no hidden use for deleted or missing content", async () => {
+    const { response } = await call({
+      seed: {
+        [`media_assets/${ASSET_ID}`]: asset(),
+        "cmsPosts/deleted-row/mediaUsage/working": usage(),
+        "cmsPosts/missing-row/mediaUsage/working": usage(),
+        "cmsPosts/deleted-row": post({ deleted: true }),
+      },
+    });
+    expect(response.body).toMatchObject({ items: [], total: 0 });
+    expect(response.body).not.toHaveProperty("hidden");
+  });
+
   it("marks a post or page that is in the recycle bin", async () => {
     const { response } = await call({
       seed: {
@@ -398,6 +429,8 @@ describe("cmsListMediaUsage owner authorization", () => {
       page: 2,
       pageSize: 1,
       pageCount: 2,
+      // The denied row is not listed, and the answer says only how much such content there is.
+      hidden: 1,
       items: [{
         collection: "cmsPosts",
         documentId: "own-row",
@@ -425,6 +458,8 @@ describe("cmsListMediaUsage owner authorization", () => {
     expect(result.observed.ownerReads.sort()).toEqual([
       "cmsPosts/deleted-row",
       "cmsPosts/denied-row",
+      // Whether the published copy already counts this hidden item.
+      "cmsPosts/denied-row/mediaUsage/published",
       "cmsPosts/missing-row",
       "cmsPosts/news-row",
       "cmsPosts/own-row",
