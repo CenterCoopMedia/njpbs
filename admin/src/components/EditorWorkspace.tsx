@@ -3751,6 +3751,16 @@ function EditorWorkspaceContent({
     Boolean(loadRecord) &&
     holdsVersionBand(surface) &&
     (recordLoad.status === "idle" || recordLoad.status === "loading");
+  // The band stays while the lease is checked and while another session holds it, so the page
+  // below it does not move when the record arrives before the lease answer.
+  const readOnlyVersionBand =
+    surface.kind === "record" && surface.id !== null && holdsVersionBand(surface) && recordLoad.status === "ready" ? (
+      <LockedVersionBand
+        documentId={surface.id}
+        record={recordLoad.record}
+        card={surface.record === "sponsor" || surface.record === "newsletter"}
+      />
+    ) : null;
   const loadedRecordTitle =
     surface.kind === "record" && recordLoad.status === "ready"
       ? ["title", "headline", "name"]
@@ -3817,28 +3827,22 @@ function EditorWorkspaceContent({
               }
             >
               {editorLockCanGateActiveEditor && editorLock.checking ? (
-                <div className="editor-loading">
-                  <LoadingIndicator
-                    label="Checking whether someone else is editing"
-                    stages={["Reading the editor lease for this surface", "Comparing it with your session"]}
-                  />
-                </div>
+                <>
+                  {readOnlyVersionBand}
+                  <div className="editor-loading">
+                    <LoadingIndicator
+                      label="Checking whether someone else is editing"
+                      stages={["Reading the editor lease for this surface", "Comparing it with your session"]}
+                    />
+                  </div>
+                </>
               ) : editorLockCanGateActiveEditor &&
                 editorLock.blockingLock &&
                 (!saving || changingElectionSources) &&
                 !activeRecoveryOffer &&
                 !activeSurfaceDirty ? (
                 <>
-                  {surface.kind === "record" &&
-                  surface.id !== null &&
-                  holdsVersionBand(surface) &&
-                  recordLoad.status === "ready" ? (
-                    <LockedVersionBand
-                      documentId={surface.id}
-                      record={recordLoad.record}
-                      card={surface.record === "sponsor" || surface.record === "newsletter"}
-                    />
-                  ) : null}
+                  {readOnlyVersionBand}
                   {lockedSurfaceMessage(editorLock.blockingLock, editorLock, surface, editorLockActor)}
                   {lockedElectionSources()}
                 </>

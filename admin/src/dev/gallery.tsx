@@ -644,6 +644,30 @@ function staleEditorLockClient(): EditorLockClient {
   };
 }
 
+// This account has the record open in a second tab, and the lease answer arrives after the record.
+function lateSecondTabLockClient(): EditorLockClient {
+  return {
+    ...LOCKED_EDITOR_CLIENT,
+    subscribe: (surfaceKey, onLock) => {
+      const delay = Number(new URLSearchParams(window.location.search).get("delay"));
+      const timer = window.setTimeout(
+        () =>
+          onLock({
+            surfaceKey,
+            ownerId: "sa",
+            ownerName: "Sue Super",
+            sessionId: "gallery-second-tab",
+            acquiredAtMs: Date.now() - 60_000,
+            heartbeatAtMs: Date.now(),
+            observedAtMs: globalThis.performance.now(),
+          }),
+        delay > 0 ? delay + 1_000 : 0,
+      );
+      return () => window.clearTimeout(timer);
+    },
+  };
+}
+
 const HOME_RECORDS: NewsroomRecord[] = [
   {
     id: "post-transit",
@@ -4534,6 +4558,19 @@ export const SHOTS: Shot[] = [
     render: () => (
       <ShellSpecimen
         editorLockClient={LOCKED_EDITOR_CLIENT}
+        initialEntry="/content/event/event-screening/edit"
+        loadRecord={galleryDelayed(loadLegacyEvent)}
+        surface={{ kind: "record", record: "event", id: "event-screening" }}
+      />
+    ),
+  },
+  {
+    id: "record-locked-late",
+    title: "Content studio — this event is open in a second tab",
+    note: "With ?delay=<ms> the event loads one second before the lease answer. The version band stays in place during the check, so the notice opens without moving the page.",
+    render: () => (
+      <ShellSpecimen
+        editorLockClient={lateSecondTabLockClient()}
         initialEntry="/content/event/event-screening/edit"
         loadRecord={galleryDelayed(loadLegacyEvent)}
         surface={{ kind: "record", record: "event", id: "event-screening" }}
