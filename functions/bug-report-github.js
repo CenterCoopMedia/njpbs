@@ -28,6 +28,7 @@ const GITHUB_TOKEN = defineSecret("CMS_BUG_REPORT_GITHUB_TOKEN");
 const GITHUB_WEBHOOK_SECRET = defineSecret("CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET");
 const { githubIssueRepository, githubFixRepository, repositoryIdentity } = require("./lib/bug-report-github-config");
 const { readServedRevisions } = require("./lib/admin-status-revision");
+const { reportLocalTranscriptFailures } = require("./lib/local-transcript-failures");
 
 const API_VERSION = "2022-11-28";
 const MAX_ATTEMPTS = 5;
@@ -1646,6 +1647,12 @@ const onBugReportGithubOutboxCreated = onDocumentCreated(
   },
 );
 
+/** Opens the issue once, also when the answer to an earlier request was lost. */
+async function openOperatorIssue(client, { id, createdAt, title, body }) {
+  if (await reconcileCreatedIssue(client, { id, createdAt })) return;
+  await client.createIssue({ title, body: `${githubIssueMarker(id)}\n${body}` });
+}
+
 const onBugReportGithubSync = onSchedule(
   {
     schedule: "every 60 minutes",
@@ -1656,8 +1663,17 @@ const onBugReportGithubSync = onSchedule(
     retryCount: 0,
   },
   async () => {
-    const results = await runGithubOutbox();
-    logger.info("Bug report GitHub outbox processed", { count: results.length });
+    try {
+      const results = await runGithubOutbox();
+      logger.info("Bug report GitHub outbox processed", { count: results.length });
+    } finally {
+      // This job already holds the token for the private repository whose issues agents work on.
+      if (process.env.CMS_DEPLOYMENT_ENVIRONMENT !== "development")
+        await reportLocalTranscriptFailures({
+          firestore: db,
+          openIssue: (issue) => openOperatorIssue(createGithubClient(), issue),
+        });
+    }
   },
 );
 
@@ -1906,6 +1922,7 @@ module.exports = {
   markdownData,
   onBugReportGithubOutboxCreated,
   onBugReportGithubSync,
+  openOperatorIssue,
   processGithubOutboxRow,
   projectGithubIssue,
   pullRequestState,

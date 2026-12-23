@@ -5,6 +5,7 @@ import nle from '../../functions/lib/video-transcript-nle.js';
 import worker from '../../functions/lib/video-transcript-worker.js';
 import alignment from '../../functions/lib/video-transcript-alignment-job.js';
 import handlers from '../../functions/video-transcript-worker.js';
+import failures from '../../functions/lib/local-transcript-failures.js';
 import fallbackPolicy from '../../functions/lib/video-transcript-fallback-policy.js';
 const now = 1800000000000;
 const id = 'a'.repeat(64);
@@ -251,4 +252,93 @@ describe('local transcript worker leases and fallback',()=>{
     expect(heartbeat).toHaveBeenCalledOnce();
   });
 
+});
+
+describe('a run of local transcription failures', () => {
+  const runRow = s => s.rows.get(`${failures.FAILURES}/node-gpu-b`);
+  function threeJobs() {
+    const s = store();
+    for (const key of ['b', 'c', 'd']) {
+      const jobId = key.repeat(64);
+      s.rows.set(`${worker.JOBS}/${jobId}`, { ...s.get(), id: jobId, assetId: `asset-${key}` });
+      s.rows.set(`mediaSourceAssets/asset-${key}`, s.rows.get('mediaSourceAssets/asset'));
+    }
+    s.get().active = false;
+    return s;
+  }
+  async function claim(s, at = now) {
+    const job = await worker.claimLocalJob({ ...s, now: at });
+    return { jobId: job.id, leaseToken: job.localLeaseToken };
+  }
+  const fail = async (s, errorCode = 'local_input_failed') =>
+    worker.failLocalJob({ ...s, fallbackEnabled: true, request: { ...await claim(s), errorCode } });
+  function reports(s, openIssue = vi.fn(async () => {})) {
+    const log = { error: vi.fn() };
+    return { openIssue, log, check: (time = now) => failures.reportLocalTranscriptFailures({ ...s, openIssue, log, now: () => time }) };
+  }
+
+  it('opens one issue when one worker fails three different recordings', async () => {
+    const s = threeJobs(), { openIssue, check } = reports(s);
+    await fail(s); await fail(s); await check();
+    expect(openIssue).not.toHaveBeenCalled();
+    await fail(s); await Promise.all([check(), check()]); await check(now + 3_600_000);
+    expect(openIssue).toHaveBeenCalledTimes(1);
+    const [issue] = openIssue.mock.calls[0];
+    expect(issue).toMatchObject({ id: `transcription-node-gpu-b-${now}`, title: 'Transcription worker node-gpu-b failed 3 recordings in a row' });
+    expect(issue.body).toContain('`local_input_failed`');
+    expect(issue.body).toContain('`bbbbbbbbbbbb`');
+  });
+
+  it('counts one recording that stops the worker again and again only once', async () => {
+    const s = store(), { openIssue, check } = reports(s);
+    s.get().requestedProvider = 'local';
+    for (let at = now; at < now + 3 * 120_001; at += 120_001) {
+      await claim(s, at);
+      await worker.routeLocalFallback({ ...s, now: at + 120_001, fallbackEnabled: true });
+    }
+    expect(s.get()).toMatchObject({ active: false, localFailureCount: 3 });
+    expect(runRow(s)).toMatchObject({ recordings: [{ assetId: 'asset', jobId: id }], errorCode: 'worker_stopped' });
+    await check(now + 600_000);
+    expect(openIssue).not.toHaveBeenCalled();
+  });
+
+  it('counts one recording that staff request again and again only once', async () => {
+    const s = threeJobs(), { openIssue, check } = reports(s);
+    for (const key of ['b', 'c', 'd']) s.rows.get(`${worker.JOBS}/${key.repeat(64)}`).assetId = 'asset';
+    await fail(s); await fail(s); await fail(s); await check();
+    expect(runRow(s).recordings).toEqual([{ assetId: 'asset', jobId: 'd'.repeat(64) }]);
+    expect(openIssue).not.toHaveBeenCalled();
+  });
+
+  it('ends the run at a finished transcript, so the next run opens its own issue', async () => {
+    const s = threeJobs(), { openIssue, check } = reports(s);
+    await fail(s); await fail(s);
+    await worker.completeLocalJob(completeArgs({ ...s, request: await claim(s) }));
+    expect(runRow(s).recordings).toEqual([]);
+    for (const key of ['b', 'c', 'd']) s.rows.set(`${worker.JOBS}/${key.repeat(64)}`, { ...store().get(), id: key.repeat(64), assetId: `asset-${key}` });
+    await fail(s); await fail(s); await check();
+    expect(openIssue).not.toHaveBeenCalled();
+    await fail(s); await check();
+    expect(openIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries a failed request again after five minutes and logs no provider text', async () => {
+    const s = threeJobs();
+    const { openIssue, log, check } = reports(s, vi.fn().mockRejectedValueOnce(new Error('secret address')).mockResolvedValue());
+    await fail(s); await fail(s); await fail(s);
+    await check(); await check(now + 299_999);
+    expect(openIssue).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(log.error.mock.calls)).not.toContain('secret');
+    await check(now + 300_000); await check(now + 900_000);
+    expect(openIssue).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the issue for a new run that starts while the old one is reported', async () => {
+    const s = threeJobs();
+    const { check } = reports(s, vi.fn(async () => {
+      s.rows.set(`${failures.FAILURES}/node-gpu-b`, { ...runRow(s), recordings: [{ assetId: 'new', jobId: 'new' }], startedAt: now + 1, retryAt: 0 });
+    }));
+    await fail(s); await fail(s); await fail(s); await check();
+    expect(runRow(s)).toMatchObject({ recordings: [{ assetId: 'new', jobId: 'new' }], reportedAt: null });
+  });
 });

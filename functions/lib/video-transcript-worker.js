@@ -10,6 +10,7 @@ const { processingChanges } = require("./video-processing-status");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 
 const { releaseLocalQueue } = require("./video-transcript-local-queue");
+const { clearLocalFailures, countLocalFailure } = require("./local-transcript-failures");
 const JOBS = "mediaSourceTranscriptJobs";
 const WORKERS = "mediaTranscriptWorkers";
 const WORKER_ID = "node-gpu-b";
@@ -397,7 +398,9 @@ async function failLocalJob(args) {
         localFailureCount: (job.localFailureCount ?? 0) + 1,
         localFailedWorkers: failedWorkersWith(job, worker.id),
       };
-      if (someWorkerCanTry(await readSlots(tx, args.firestore), { ...job, ...attempts }, now)) {
+      const slots = await readSlots(tx, args.firestore);
+      await countLocalFailure(tx, args.firestore, worker.id, job, args.request.errorCode, now);
+      if (someWorkerCanTry(slots, { ...job, ...attempts }, now)) {
         tx.update(ref, localRetryChanges(job, attempts, now));
         setSlot(tx, args.firestore, worker, { lastSeenAt: now });
         return { fallback: false, retry: true };
@@ -456,6 +459,7 @@ async function completeLocalJob(args) {
         ),
       );
       enqueueVideoSearchShard(tx, args.firestore, job.assetId, job.sourceId);
+      clearLocalFailures(tx, args.firestore, (args.worker ?? PRIMARY_WORKER).id);
       setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, { lastSeenAt: now });
       return { completed: true };
     },
@@ -492,6 +496,7 @@ async function routeLocalFallback({
     if (audioRequired && !job.audioInput && !job.localLeaseToken) return false;
     if (job.localLeaseToken && job.localLeaseUntil > now) return false;
     if (job.localLeaseToken) {
+      await countLocalFailure(tx, firestore, job.workerId, job, "worker_stopped", now);
       if ((job.localFailureCount ?? 0) + 1 < MAX_LOCAL_FAILURES) {
         returnToLocalQueue(tx, ref, job, slots, now);
         return false;
