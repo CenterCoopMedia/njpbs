@@ -1,8 +1,9 @@
 "use strict";
 
 // Durable Telegram alerts to the private administrator chat that are not staff
-// problem reports: new, verified Boardwalk account requests, and Boardwalk
-// client errors (client-error-report.js). The request transaction writes one
+// problem reports: new, verified Boardwalk account requests, Boardwalk client
+// errors (client-error-report.js), and old public video copies that cannot go
+// (public-video-withdrawal.js). The transaction of the event writes one
 // deterministic row. The Firestore trigger makes the first attempt, and the
 // existing Telegram scheduler recovers safe retries.
 
@@ -12,6 +13,7 @@ const STAFF_ACCESS_NOTIFICATION_COLLECTION = "staffAccessNotificationOutbox";
 const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1_000;
 const BATCH_SIZE = 25;
+const MAX_ALERT_PLACES = 5;
 
 function notificationId(uid, requestVersion) {
   return `${uid}--${requestVersion}--pending`;
@@ -81,8 +83,56 @@ function validClientErrorAlert(row) {
   );
 }
 
+function validPublicVideoCopyAlert(row) {
+  return (
+    row?.eventType === "public_video_copy" &&
+    ["linked", "failing"].includes(row.reason) &&
+    /^[A-Za-z0-9_-]{1,128}$/.test(row.assetId ?? "") &&
+    Array.isArray(row.places) &&
+    (row.reason === "failing" ? plainText(row.stage, 40).length > 0 : row.places.length > 0)
+  );
+}
+
 function validRow(row) {
-  return row?.eventType === "client_error" ? validClientErrorAlert(row) : validRequest(row);
+  if (row?.eventType === "client_error") return validClientErrorAlert(row);
+  if (row?.eventType === "public_video_copy") return validPublicVideoCopyAlert(row);
+  return validRequest(row);
+}
+
+/** Every alert starts with this delivery state. */
+function pendingDelivery(now) {
+  return {
+    state: "pending",
+    attemptCount: 0,
+    nextAttemptAt: now,
+    leaseUntil: null,
+    telegramChatId: null,
+    telegramMessageId: null,
+    lastError: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** `key` names the copy or the run of failures. The caller queues each key once. */
+function queuePublicVideoCopyAlert(transaction, firestore, { reason, assetId, key, stage = null, places = [] }, now) {
+  const row = {
+    eventType: "public_video_copy",
+    reason,
+    assetId,
+    stage,
+    places: places
+      .slice(0, MAX_ALERT_PLACES)
+      .map(({ path, title }) => ({ path: plainText(path, 300), title: plainText(title, 120) || null })),
+    placeCount: places.length,
+  };
+  if (!validPublicVideoCopyAlert(row)) throw new Error("A valid public video copy alert is required");
+  const id = `public-video-copy--${key}--${reason}`;
+  transaction.set(firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id), {
+    ...row,
+    ...pendingDelivery(now),
+  });
+  return id;
 }
 
 // One row per fingerprint and reason, so a repeated intake cannot alert twice. A group alerts
@@ -108,15 +158,7 @@ function queueClientErrorAlert(transaction, firestore, alert, now = new Date()) 
   const id = `client-error--${row.fingerprint}--${row.reason}${row.reason === "spreading" ? `--${now.getTime()}` : ""}`;
   transaction.set(firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id), {
     ...row,
-    state: "pending",
-    attemptCount: 0,
-    nextAttemptAt: now,
-    leaseUntil: null,
-    telegramChatId: null,
-    telegramMessageId: null,
-    lastError: null,
-    createdAt: now,
-    updatedAt: now,
+    ...pendingDelivery(now),
   });
   return id;
 }
@@ -145,6 +187,34 @@ function renderClientErrorTelegram(row) {
   return { text, keyboard: undefined };
 }
 
+function renderPublicVideoCopyTelegram(row) {
+  const video = `<b>Video</b> <code>${escapeHtml(row.assetId)}</code>`;
+  if (row.reason === "failing") {
+    const text = [
+      "<b>The deletion of an old public video copy keeps failing</b>",
+      "",
+      video,
+      `<b>Step</b> ${escapeHtml(row.stage)}`,
+      "It failed for an hour or longer. The site tries again every 15 minutes.",
+    ].join("\n");
+    return { text, keyboard: undefined };
+  }
+  const places = row.places.map(({ path, title }) =>
+    `<code>${escapeHtmlBounded(path, 400)}</code> ${escapeHtmlBounded(title ?? "", 300)}`.trim(),
+  );
+  const more = row.placeCount > places.length ? [`and ${row.placeCount - places.length} more`] : [];
+  const text = [
+    "<b>An old public video copy is still in use</b>",
+    "",
+    video,
+    "This copy was replaced and its 14 days are over. It stays public until these records no longer use its address:",
+    ...places,
+    ...more,
+    "The site checks again every day.",
+  ].join("\n");
+  return { text, keyboard: undefined };
+}
+
 function queueStaffAccessNotification(transaction, firestore, request, now = new Date()) {
   if (!validRequest({ ...request, eventType: "request_pending" })) {
     throw new Error("A valid pending staff access request is required");
@@ -160,15 +230,7 @@ function queueStaffAccessNotification(transaction, firestore, request, now = new
     reason: plainText(request.reason, 500),
     reference: plainText(request.reference, 100),
     requestedAt: request.requestedAt ?? now,
-    state: "pending",
-    attemptCount: 0,
-    nextAttemptAt: now,
-    leaseUntil: null,
-    telegramChatId: null,
-    telegramMessageId: null,
-    lastError: null,
-    createdAt: now,
-    updatedAt: now,
+    ...pendingDelivery(now),
   });
   return id;
 }
@@ -199,6 +261,12 @@ function renderStaffAccessTelegram(row, origin) {
       inline_keyboard: [[{ text: "Review request", url }]],
     },
   };
+}
+
+function renderAlert(row, origin) {
+  if (row.eventType === "client_error") return renderClientErrorTelegram(row);
+  if (row.eventType === "public_video_copy") return renderPublicVideoCopyTelegram(row);
+  return renderStaffAccessTelegram(row, origin);
 }
 
 async function claimStaffAccessNotification(firestore, id, now = new Date()) {
@@ -293,10 +361,7 @@ async function deliverStaffAccessNotification(id, deps = {}) {
       error.kind = "retryable";
       throw error;
     }
-    const rendered =
-      row.eventType === "client_error"
-        ? renderClientErrorTelegram(row)
-        : renderStaffAccessTelegram(row, deps.adminOrigin);
+    const rendered = renderAlert(row, deps.adminOrigin);
     const message = await deps.telegramClient.sendMessage(chatId, rendered.text, rendered.keyboard);
     if (!message || !Number.isSafeInteger(Number(message.message_id))) {
       const error = new Error("Telegram returned an invalid receipt");
@@ -380,9 +445,11 @@ module.exports = {
   notificationId,
   processPendingStaffAccessNotifications,
   queueClientErrorAlert,
+  queuePublicVideoCopyAlert,
   queueStaffAccessNotification,
   recoverExpiredStaffAccessNotifications,
   renderClientErrorTelegram,
+  renderPublicVideoCopyTelegram,
   renderStaffAccessTelegram,
   reviewUrl,
   settleNotificationFailure,

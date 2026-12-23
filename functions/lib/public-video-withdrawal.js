@@ -11,18 +11,22 @@ const {
 } = require("./public-video-references");
 const { PUBLIC_VIDEO_COLLECTION, PUBLIC_VIDEO_OPERATION_MS, PublicVideoError } = require("./public-video");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
-const { RECHECK_MS, releasingUrls, retiredCopies } = require("./retired-video-copies");
+const { RECHECK_MS, retiredCopies } = require("./retired-video-copies");
+const { queuePublicVideoCopyAlert } = require("./staff-access-notification");
 const { addressesInUse, scanAddresses } = require("./written-video-addresses");
 
 const MAX_CONTENT_RECORDS = 5_000;
 const REQUEST_COLLECTION = "cmsPublicVideoWithdrawals";
 const RETRY_MS = PUBLIC_VIDEO_OPERATION_MS;
+// Recovery retries every 15 minutes. A deletion that fails for this long needs a person or an agent.
+const FAILURE_ALERT_MS = 60 * 60_000;
 const RECOVERY_BATCH = 10;
 const RECOVERY_URLS = 20;
 const RECOVERY_MS = 180_000;
 
 function withdrawalRequest(current, urls, now) {
   return {
+    ...current,
     revision: randomUUID(),
     urls: [...new Set([...(current?.urls ?? []), ...urls])],
     nextAttemptAt: now + RETRY_MS,
@@ -49,20 +53,27 @@ async function persistRequests({ firestore, removed, now, log }) {
 }
 
 /**
- * Sorts the replaced copies whose 14 days are over. A copy that is still written somewhere gets another
- * day and leaves this withdrawal. A copy that the scan did not cover waits for the next attempt.
+ * Sorts replaced copies before their deletion. A copy that is still written somewhere leaves this
+ * withdrawal, with the records that have its address. A copy that the scan did not cover waits.
  */
-async function proveReleasing({ firestore, transaction, releasing, scan }) {
-  if (!releasing.length) return { stillWritten: [], unproven: [] };
-  const scanned = (row) => row.data().urls.every((url) => scan?.urls.has(url));
-  const inUse = scan ? await addressesInUse({ firestore, transaction, scan }) : new Set();
+async function proveUnwritten({ firestore, transaction, rows, scan }) {
+  if (!rows.length) return { stillWritten: [], unproven: [] };
+  const scanned = (row) => row.data().urls.every((url) => scan.urls.has(url));
+  const places = await addressesInUse({ firestore, transaction, scan });
   return {
-    stillWritten: releasing.filter((row) => scanned(row) && row.data().urls.some((url) => inUse.has(url))),
-    unproven: releasing.filter((row) => !scanned(row)).flatMap((row) => row.data().urls),
+    stillWritten: rows
+      .filter(scanned)
+      .map((row) => ({
+        row,
+        places: places.filter((place) => place.urls.some((url) => row.data().urls.includes(url))),
+      }))
+      .filter((entry) => entry.places.length),
+    unproven: rows.filter((row) => !scanned(row)).flatMap((row) => row.data().urls),
   };
 }
 
-async function claimWithdrawal({ firestore, assetId, urls, now, scan, maxUrls = Infinity }) {
+/** Without a scan, this claims nothing when a copy needs the proof. It returns the addresses to scan. */
+async function claimWithdrawal({ firestore, assetId, urls, now, scan, queueAlerts, maxUrls = Infinity }) {
   const ref = firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(assetId);
   const requestRef = firestore.collection(REQUEST_COLLECTION).doc(assetId);
   return firestore.runTransaction(async (tx) => {
@@ -81,9 +92,8 @@ async function claimWithdrawal({ firestore, assetId, urls, now, scan, maxUrls = 
       ...(record.operation?.kind === "withdraw" ? record.operation.urls : []),
     ]);
     // A canceled schedule names no address, and it can be the last use of a replaced video.
-    const { docs: retired, held, releasing } = await retiredCopies({ firestore, transaction: tx, assetId, now });
-    if (candidates.size === 0 && held.size === 0) return { ref, remainingUrls: [] };
-    const { stillWritten, unproven } = await proveReleasing({ firestore, transaction: tx, releasing, scan });
+    const { docs: retired, held, releasing } = await retiredCopies({ firestore, transaction: tx, assetId });
+    if (candidates.size === 0 && held.length === 0) return { ref, remainingUrls: [] };
     let scheduledUse = false;
     let liveUse = false;
     const usedUrls = new Set();
@@ -124,13 +134,22 @@ async function claimWithdrawal({ firestore, assetId, urls, now, scan, maxUrls = 
     }
     // A replaced copy keeps its 14 days only while the video is still public. When staff
     // take the video off every page, the copies that a replacement left behind go with it.
-    for (const url of held) {
-      if (liveUse || scheduledUse) candidates.delete(url);
+    const inUse = liveUse || scheduledUse;
+    for (const url of held.flatMap((row) => row.data().urls)) {
+      if (inUse) candidates.delete(url);
       else candidates.add(url);
     }
-    for (const row of stillWritten) {
-      for (const url of row.data().urls) candidates.delete(url);
-      tx.update(row.ref, { expiresAt: now + RECHECK_MS });
+    const leaving = [...releasing, ...(inUse ? [] : held)];
+    if (leaving.length && !scan) return { ref, unscanned: leaving.flatMap((row) => row.data().urls) };
+    const { stillWritten, unproven } = await proveUnwritten({ firestore, transaction: tx, rows: leaving, scan });
+    for (const { row, places } of stillWritten) {
+      const { urls: kept, expiresAt, linkAlerted } = row.data();
+      for (const url of kept) candidates.delete(url);
+      // A copy inside its 14 days keeps its own date. The check at that date can raise the alert.
+      if (expiresAt !== null) continue;
+      tx.update(row.ref, { expiresAt: now + RECHECK_MS, linkAlerted: true });
+      if (queueAlerts && !linkAlerted)
+        queuePublicVideoCopyAlert(tx, firestore, { reason: "linked", assetId, key: row.id, places }, new Date(now));
     }
     const outstanding = [...candidates];
     for (const url of [...usedUrls, ...unproven]) candidates.delete(url);
@@ -244,8 +263,40 @@ function finishRetiredCopy({ firestore, transaction, row }) {
   );
 }
 
+/**
+ * A failed deletion gives the public-copy slot back at once and keeps its addresses for the retry.
+ * A withdrawal that has failed for an hour raises one alert.
+ */
+async function recordFailure({ firestore, requestRef, claim, stage, now, queueAlerts }) {
+  await firestore.runTransaction(async (tx) => {
+    const request = (await tx.get(requestRef)).data();
+    const record = claim?.operation ? (await tx.get(claim.ref)).data() : undefined;
+    if (record && record.operation?.id === claim.operation.id) {
+      const { operation, ...kept } = record;
+      const pendingWithdrawalUrls = [...new Set([...(kept.pendingWithdrawalUrls ?? []), ...operation.urls])];
+      tx.set(claim.ref, { ...kept, pendingWithdrawalUrls });
+    }
+    if (!request) return;
+    const failingSince = request.failingSince ?? now;
+    const alert = queueAlerts && !request.failureAlerted && now - failingSince >= FAILURE_ALERT_MS;
+    tx.update(requestRef, { failingSince, ...(alert ? { failureAlerted: true } : {}) });
+    if (!alert) return;
+    const { id: assetId } = requestRef;
+    const key = `${assetId}-${failingSince}`;
+    queuePublicVideoCopyAlert(tx, firestore, { reason: "failing", assetId, key, stage }, new Date(now));
+  });
+}
+
 // Both event delivery and scheduled recovery run this one cleanup path.
-function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = fetch, now = Date.now, log = console }) {
+function createWithdrawalAttempt({
+  firestore,
+  r2Fn,
+  purgeConfigFn,
+  fetchImpl = fetch,
+  now = Date.now,
+  log = console,
+  queueAlerts = true,
+}) {
   return async ({ ref: requestRef, request }, { maxUrls = Infinity, deadline = Infinity } = {}) => {
     const assetId = requestRef.id;
     const networkSignal = (timeout) => {
@@ -254,21 +305,16 @@ function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = f
       return AbortSignal.timeout(Math.min(timeout, remaining));
     };
     let stage = "configuration";
+    let claim;
     try {
       const config = purgeConfigFn();
       validatePurgeConfig(config);
       const r2 = r2Fn();
       stage = "claim";
-      const releasing = await releasingUrls({ firestore, assetId });
-      const scan = releasing.length ? await scanAddresses(firestore, releasing) : undefined;
-      const claim = await claimWithdrawal({
-        firestore,
-        assetId,
-        urls: request.urls,
-        now: now(),
-        scan,
-        maxUrls,
-      });
+      const claimWith = (scan) =>
+        claimWithdrawal({ firestore, assetId, urls: request.urls, now: now(), scan, queueAlerts, maxUrls });
+      claim = await claimWith();
+      if (claim.unscanned) claim = await claimWith(await scanAddresses(firestore, claim.unscanned));
       if (claim.stillWritten) log.warn("Replaced public video copy is still linked", { assetId });
       if (claim.operation) {
         stage = "delete";
@@ -306,7 +352,8 @@ function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = f
         // for the same URL. Never acknowledge it with this older attempt.
         if (current?.revision !== request.revision) return;
         if (claim.remainingUrls.length)
-          tx.update(requestRef, {
+          tx.set(requestRef, {
+            revision: current.revision,
             urls: claim.remainingUrls,
             nextAttemptAt: now() + RETRY_MS,
           });
@@ -318,6 +365,9 @@ function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = f
           count: claim.operation.urls.length,
         });
     } catch (error) {
+      await recordFailure({ firestore, requestRef, claim, stage, now: now(), queueAlerts }).catch(() => {
+        // The slot then ends with its own time limit, and the next failure is recorded.
+      });
       withdrawalFailure(log, assetId, stage, error);
     }
   };

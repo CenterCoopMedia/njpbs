@@ -13,6 +13,7 @@ const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
+const { deploymentEnvironment } = require("./lib/admin-status-revision");
 const { requirePrincipal, sessionPredatesWatermark } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { can, hasCapability } = require("./lib/rbac");
@@ -319,6 +320,7 @@ function withdrawalDeps(deps) {
     r2Fn: defaultR2,
     purgeConfigFn: () => ({ zoneId: MEDIA_ZONE_ID.value(), token: MEDIA_CACHE_PURGE_TOKEN.value() }),
     log: logger,
+    queueAlerts: deploymentEnvironment() !== "development",
     ...deps,
   };
 }
