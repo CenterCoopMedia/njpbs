@@ -112,7 +112,6 @@ export function HomeCuratedShelfEditor({
         Layout
         <Select
           value={shelf.data.presentation ?? "rail"}
-          disabled={readOnly}
           onChange={(event) =>
             onChange(
               {
@@ -136,7 +135,6 @@ export function HomeCuratedShelfEditor({
           Desktop columns
           <Select
             value={shelf.data.columns ?? 3}
-            disabled={readOnly}
             onChange={(event) => onChange({ ...shelf.data, columns: Number(event.target.value) }, true)}
           >
             {[2, 3, 4].map((count) => (
@@ -149,7 +147,7 @@ export function HomeCuratedShelfEditor({
         Card selection
         <Select
           value={picked ? "picked" : "automatic"}
-          disabled={readOnly || !catalog}
+          disabled={!catalog}
           onChange={(event) => {
             if (event.target.value === "picked") replace(resolved?.cards.map((card) => card.id) ?? []);
             else {
@@ -167,7 +165,6 @@ export function HomeCuratedShelfEditor({
         <TextInput
           value={shelf.data.moreLabel}
           maxLength={120}
-          disabled={readOnly}
           onChange={(event) => onChange({ ...shelf.data, moreLabel: event.target.value })}
         />
       </label>
@@ -219,9 +216,7 @@ export function HomeCuratedShelfEditor({
         <p>Published generation {catalog.receipt.generation}.</p>
       )}
       {picked && catalog && homeCatalogJson(shelf.data.selectionReceipt) !== homeCatalogJson(catalog.receipt) ? (
-        <Button disabled={readOnly} onClick={() => replace([...selected])}>
-          Use current published cards
-        </Button>
+        <Button onClick={() => replace([...selected])}>Use current published cards</Button>
       ) : null}
       {shelf.data.selectedIds === undefined ? (
         <Button disabled={readOnly || !catalog} onClick={() => replace(resolved?.cards.map((card) => card.id) ?? [])}>
@@ -323,7 +318,6 @@ export function HomeCuratedShelfEditor({
         <TextInput
           value={shelf.data.title}
           maxLength={120}
-          disabled={readOnly}
           onChange={(event) => onChange({ ...shelf.data, title: event.target.value })}
         />
       </label>
@@ -344,7 +338,6 @@ export function HomeCuratedShelfEditor({
         {limitLabel}
         <Select
           value={shelf.data.itemLimit}
-          disabled={readOnly}
           onChange={(event) =>
             onChange({ ...shelf.data, itemLimit: Number(event.target.value) as ContentShelfItemLimit }, true)
           }

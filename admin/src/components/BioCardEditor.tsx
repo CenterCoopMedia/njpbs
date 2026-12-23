@@ -74,9 +74,7 @@ export function BioCardEditor({
   return (
     <section className="inline-block-surface bio-card-editor" aria-label="Bio card editor">
       <div className="bio-editor-actions">
-        <Button disabled={readOnly} onClick={() => setPickerOpen(true)}>
-          {selected ? "Choose a different bio" : "Choose a bio"}
-        </Button>
+        <Button onClick={() => setPickerOpen(true)}>{selected ? "Choose a different bio" : "Choose a bio"}</Button>
         {selected ? <span>{block.data.kind === "organization" ? "Organization" : "Person"}</span> : null}
       </div>
       <p className="bio-editor-note">
@@ -85,7 +83,7 @@ export function BioCardEditor({
       </p>
       {selected ? (
         <>
-          <fieldset disabled={readOnly} className="bio-editor-fields">
+          <fieldset className="bio-editor-fields">
             <legend className="sr-only">Public bio fields</legend>
             {fields.map((field) => (
               <div key={field.key} data-field-name={field.key}>
@@ -110,7 +108,7 @@ export function BioCardEditor({
           </fieldset>
           <details className="bio-editor-image">
             <summary>{image ? "Profile image" : "Add an image (optional)"}</summary>
-            <fieldset disabled={readOnly}>
+            <fieldset>
               <legend className="sr-only">Profile image</legend>
               <FieldRenderer
                 field={photoField}

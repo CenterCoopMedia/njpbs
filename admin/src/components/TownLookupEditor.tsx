@@ -1,6 +1,7 @@
 import { editorFieldsForBlock } from "../../../packages/content-core/src/editor-admin";
 import type { AdminBlock } from "../lib/block-factory";
 import { FieldRenderer } from "./FieldRenderer";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 
 export function TownLookupEditor({
   block,
@@ -12,7 +13,7 @@ export function TownLookupEditor({
   readOnly?: boolean;
 }) {
   return (
-    <fieldset className="editor-readonly-boundary" disabled={readOnly}>
+    <EditorReadOnlyBoundary readOnly={readOnly}>
       <legend>Town election lookup</legend>
       {editorFieldsForBlock("town_lookup").map((field) => (
         <FieldRenderer
@@ -29,6 +30,6 @@ export function TownLookupEditor({
         Readers can compare presidential and governor vote shares and general election turnout from 2016 through 2025.
         The lookup includes a map, source links and 2024 U.S. Senate and House results.
       </p>
-    </fieldset>
+    </EditorReadOnlyBoundary>
   );
 }

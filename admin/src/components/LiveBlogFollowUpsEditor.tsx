@@ -94,7 +94,7 @@ export function LiveBlogFollowUpsEditor({
           const id = `${prefix}-${key}`;
           return (
             <li key={key} data-follow-up-key={item.id}>
-              <fieldset disabled={readOnly}>
+              <fieldset>
                 <legend>Follow-up {index + 1}</legend>
                 {item.withdrawal !== undefined ? (
                   <>

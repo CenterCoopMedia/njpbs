@@ -11,6 +11,7 @@ import { FieldRenderer } from "./FieldRenderer";
 import { Button } from "./ui/Primitives";
 import "./VideoBlockEditor.css";
 import { useVideoRightsReview } from "./useVideoRightsReview";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 
 export { videoRightsWarning };
 
@@ -136,7 +137,7 @@ export function VideoBlockEditor({
         />
       ) : null}
       {assetId ? (
-        <fieldset disabled={readOnly} className="video-editor-fields">
+        <EditorReadOnlyBoundary readOnly={readOnly} className="video-editor-fields">
           <legend className="sr-only">Video details</legend>
           {fields.map((field) => (
             <div key={field.key} data-field-name={field.key}>
@@ -162,7 +163,7 @@ export function VideoBlockEditor({
             When you publish, Boardwalk copies this video's viewing copy and poster to the public media site. Pages with
             a video load no analytics.
           </p>
-        </fieldset>
+        </EditorReadOnlyBoundary>
       ) : hasError ? (
         <p role="alert">Choose a video to complete this block.</p>
       ) : null}

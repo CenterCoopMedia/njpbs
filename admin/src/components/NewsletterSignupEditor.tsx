@@ -110,14 +110,12 @@ export function NewsletterSignupEditor({
       <TextInput
         id={`${id}-heading`}
         value={String(data.heading ?? "")}
-        disabled={readOnly}
         onChange={(event) => onChange({ ...data, heading: event.target.value })}
       />
       <label htmlFor={`${id}-intro`}>Introduction</label>
       <TextInput
         id={`${id}-intro`}
         value={String(data.intro ?? "")}
-        disabled={readOnly}
         onChange={(event) => onChange({ ...data, intro: event.target.value })}
       />
       <p>Choose one to four newsletters. Each needs a secure signup link to appear on the public page.</p>
@@ -126,9 +124,7 @@ export function NewsletterSignupEditor({
           <li key={recordId}>
             {chosen[recordId]?.title ?? `Newsletter ${recordId}`}
             {chosen[recordId] ? ` · ${chosen[recordId].status}` : ""}{" "}
-            <Button disabled={readOnly} onClick={() => update(ids.filter((id) => id !== recordId))}>
-              Remove
-            </Button>
+            <Button onClick={() => update(ids.filter((id) => id !== recordId))}>Remove</Button>
             {warnings[recordId] ? <p role="status">{warnings[recordId]}</p> : null}
           </li>
         ))}
@@ -137,7 +133,6 @@ export function NewsletterSignupEditor({
       <TextInput
         id={`${id}-search`}
         value={query}
-        disabled={readOnly}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing) return;

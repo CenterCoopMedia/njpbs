@@ -19,6 +19,7 @@ import { DatasetPickerDialog, type DataFigureDatasetApi } from "./DatasetPickerD
 import { Button } from "./ui/Primitives";
 import "../../../packages/content-core/src/data-figure.css";
 import "../styles/dataset-figures.css";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 
 function supportsFigure(api: DatasetApi | null): api is DataFigureDatasetApi {
   return Boolean(api) && typeof (api as Partial<DataFigureDatasetApi>).figure === "function";
@@ -276,7 +277,7 @@ export function InlineDataFigure({
       {ready ? (
         <>
           <div className="dataset-figure-options">
-            <fieldset disabled={readOnly || loading}>
+            <EditorReadOnlyBoundary readOnly={readOnly}>
               <legend>Version</legend>
               <label>
                 <input
@@ -314,8 +315,8 @@ export function InlineDataFigure({
                 />
                 <span>Use the latest approved release</span>
               </label>
-            </fieldset>
-            <fieldset disabled={readOnly}>
+            </EditorReadOnlyBoundary>
+            <EditorReadOnlyBoundary readOnly={readOnly}>
               <legend>Display</legend>
               <label>
                 <input
@@ -339,7 +340,7 @@ export function InlineDataFigure({
                 />
                 <span>Expanded</span>
               </label>
-            </fieldset>
+            </EditorReadOnlyBoundary>
           </div>
           <p className="dataset-figure-shared-note">
             Shared values change in the dataset. This block keeps only the dataset, version and display choices.

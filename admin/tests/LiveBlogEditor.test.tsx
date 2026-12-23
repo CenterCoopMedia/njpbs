@@ -1,3 +1,4 @@
+import { EditorReadOnlyBoundary } from "../src/components/EditorReadOnlyBoundary";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -20,8 +21,8 @@ function Harness({ initial = draft(), publicBlog, readOnly = false, onValue = ()
   initial?: LiveBlogDraft; publicBlog?: LiveBlogData; readOnly?: boolean; onValue?: (value: LiveBlogDraft) => void;
 }) {
   const [value, setValue] = useState(initial);
-  return <LiveBlogEditor value={value} published={publicBlog} controlId="live-editor" readOnly={readOnly}
-    defaultCredits={[{ kind: "custom", name: "Default newsroom" }]} onChange={next => { setValue(next); onValue(next); }} />;
+  return <EditorReadOnlyBoundary readOnly={readOnly}><LiveBlogEditor value={value} published={publicBlog} controlId="live-editor" readOnly={readOnly}
+    defaultCredits={[{ kind: "custom", name: "Default newsroom" }]} onChange={next => { setValue(next); onValue(next); }} /></EditorReadOnlyBoundary>;
 }
 
 describe("live updates within the Post editor", () => {
@@ -94,7 +95,12 @@ describe("live updates within the Post editor", () => {
     fireEvent.click(photos); fireEvent.click(cards); fireEvent.click(playful);
     expect(onValue.mock.calls.at(-1)?.[0].presentation).toEqual({ reporterPhotos: false, reporterCards: false, playful: true });
     rerender(<Harness readOnly onValue={onValue} />);
-    expect(photos).toBeDisabled(); expect(cards).toBeDisabled(); expect(playful).toBeDisabled();
+    const changes = onValue.mock.calls.length;
+    for (const choice of [photos, cards, playful]) {
+      expect(choice).toBeEnabled(); expect(choice).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(choice);
+    }
+    expect(onValue).toHaveBeenCalledTimes(changes);
   });
 
   it("adds a short follow-up with a byline, then corrects or withdraws it in the draft", () => {
@@ -194,9 +200,18 @@ describe("live updates within the Post editor", () => {
     expect(screen.getByText("Synthetic reporting.")).toBeInTheDocument();
     expect(document.querySelector('[contenteditable="true"]')).toBeNull();
     expect(screen.getByRole("button", { name: "Add live update" })).toBeDisabled();
-    expect(screen.getByLabelText("Update headline")).toBeDisabled();
+    expect(screen.getByLabelText("Update headline")).toBeEnabled();
+    expect(screen.getByLabelText("Update headline")).toHaveAttribute("readonly");
     fireEvent.change(screen.getByLabelText("Update headline"), { target: { value: "Discarded" } });
     expect(onValue).not.toHaveBeenCalled();
+  });
+
+  it("locks live updates in a Post without save access and keeps the fields reachable", () => {
+    render(<RecordForm kind="post" initial={{ title: "Coverage", blocks: [], tags: [], liveBlog: draft() }} canSave={false} onSave={vi.fn()} />);
+    const headline = screen.getByLabelText("Update headline");
+    expect(headline).toBeEnabled(); expect(headline).toHaveAttribute("readonly");
+    const status = screen.getByLabelText("Coverage status");
+    expect(status).toBeEnabled(); expect(status).toHaveAttribute("aria-disabled", "true");
   });
 
   it("uses the existing image picker and saves entry media, alt text and election branding with the Post", async () => {

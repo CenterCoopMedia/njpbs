@@ -1,3 +1,4 @@
+import { EditorReadOnlyBoundary } from "../src/components/EditorReadOnlyBoundary";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -105,9 +106,13 @@ describe("Boardwalk automatic Newscast section", () => {
     const source = await loadSources();
     const unavailable = async () => ({ ...source, editorial: readHomeEditorialSourceReceipt({ ...source.editorial!,
       catalog: { ...source.editorial!.catalog, services: { newsletters: { status: "error" }, newscast: adaptLatestHomeNewscast({ status: "error" }, cutoffAt) } } }) });
-    const changes = vi.fn(); render(<HomeNewscastEditor block={createHomeNewscastBlock("saved") as unknown as AdminBlock} readOnly onChange={changes} loadSources={unavailable} />);
+    const changes = vi.fn(); render(<EditorReadOnlyBoundary readOnly><HomeNewscastEditor block={createHomeNewscastBlock("saved") as unknown as AdminBlock} readOnly onChange={changes} loadSources={unavailable} /></EditorReadOnlyBoundary>);
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("heading, Past newscasts and Watch live links remain"));
-    for (const control of [...screen.getAllByRole("textbox"), ...screen.getAllByRole("combobox")]) expect(control).toBeDisabled();
+    for (const control of [...screen.getAllByRole("textbox"), ...screen.getAllByRole("combobox")]) {
+      expect(control).toBeEnabled();
+      expect(control).toHaveAttribute(control.tagName === "SELECT" ? "aria-disabled" : "readonly");
+      fireEvent.change(control, { target: { value: "Changed" } });
+    }
     expect(screen.getByRole("combobox", { name: "Newscast source" }).querySelectorAll("option")).toHaveLength(1);
     expect(changes).not.toHaveBeenCalled();
   });

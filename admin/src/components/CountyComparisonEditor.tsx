@@ -9,6 +9,7 @@ import {
 import { renderCountyComparison } from "../../../packages/content-core/src/county-comparison-render";
 import { installCountyComparisonControls } from "../../../packages/content-core/src/county-comparison-controls";
 import "../../../packages/content-core/src/county-comparison.css";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 
 export function CountyComparisonEditor({
   block,
@@ -31,7 +32,7 @@ export function CountyComparisonEditor({
         Compare 2020 and 2024 U.S. Senate results, combined House votes and turnout for all 21 counties. The reviewed
         values stay fixed.
       </p>
-      <fieldset className="editor-readonly-boundary" disabled={readOnly}>
+      <EditorReadOnlyBoundary readOnly={readOnly}>
         <legend className="sr-only">County comparison text</legend>
         {editorFieldsForBlock("county_comparison").map((field) => (
           <FieldRenderer
@@ -44,7 +45,7 @@ export function CountyComparisonEditor({
             }}
           />
         ))}
-      </fieldset>
+      </EditorReadOnlyBoundary>
       <details>
         <summary>Preview county comparison</summary>
         <div ref={preview} dangerouslySetInnerHTML={{ __html: html }} />

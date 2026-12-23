@@ -18,10 +18,11 @@ describe("county comparison editor", () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...block.data, source: "Official election results" });
   });
 
-  it("keeps the reviewed table available and editorial fields disabled in read-only mode", () => {
+  it("keeps the reviewed table available and editorial fields locked but reachable in read-only mode", () => {
     const onChange = vi.fn();
     const { container } = render(<CountyComparisonEditor block={createBlock("county_comparison", "read-only")} onChange={onChange} readOnly />);
-    expect(screen.getByRole("textbox", { name: "Heading" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Heading" })).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Heading" })).toHaveAttribute("readonly");
     fireEvent.change(screen.getByRole("textbox", { name: "Heading" }), { target: { value: "Forbidden" } });
     expect(onChange).not.toHaveBeenCalled();
     expect(container.querySelectorAll("tbody tr")).toHaveLength(42);

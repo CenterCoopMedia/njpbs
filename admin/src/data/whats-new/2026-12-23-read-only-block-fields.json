@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Reach locked fields in a block with the keyboard",
+  "body": "When a story or page is approved, scheduled or open for viewing only, you can now move through the fields of its blocks with the Tab key and copy their text. This includes bio cards, videos, data figures, election results, scroll stories, Home sections and live updates. The fields still refuse changes.",
+  "prs": []
+}
