@@ -15,6 +15,7 @@ import { adaptHomeSpotlight } from "../../../packages/content-core/src/home-spot
 import { adaptHomeStationPosts } from "../../../packages/content-core/src/home-station-posts-source.ts";
 import {
   boundHomeNewsletterCatalog,
+  fitHomePostCards,
   readHomeEditorialCatalog,
   readHomeEditorialSourceReceipt,
   homeCatalogJson,
@@ -92,7 +93,6 @@ export function createHomeEditorialCatalog(
     .sort((a, b) => (b.sortInstant ?? 0) - (a.sortInstant ?? 0) || a.postId.localeCompare(b.postId));
   // Retain still-published saved selections outside the recent picker window.
   // Rule-based shelves keep chronological order after this bounded admission.
-  // The pool is bounded by count, not bytes, as on main; #1500 tracks a byte bound.
   const postCards = homePostPool(
     sortedPosts.flatMap(
       (post) => adaptHomeStationPosts({ status: "ready", checkedAt: cutoffAt, posts: [post] }, { cutoffAt }).cards,
@@ -101,6 +101,11 @@ export function createHomeEditorialCatalog(
   );
   const unique = (cards: HomeSourceCard[]) =>
     cards.filter((card) => cards.filter((candidate) => candidate.id === card.id).length === 1);
+  const providers = {
+    "home-featured": pbs("home-featured", snapshot.pbs.featured),
+    "home-more": pbs("home-more", snapshot.pbs.more),
+    "home-spotlight": { status: "ready" as const, checkedAt, cards: unique(sourceCards) },
+  };
   const catalog = boundHomeNewsletterCatalog(
     {
       schemaVersion: 1,
@@ -118,10 +123,12 @@ export function createHomeEditorialCatalog(
           }
         : {}),
       sources: {
-        "home-featured": pbs("home-featured", snapshot.pbs.featured),
-        "home-more": pbs("home-more", snapshot.pbs.more),
-        "home-spotlight": { status: "ready", checkedAt, cards: unique(sourceCards) },
-        "home-posts": { status: "ready", checkedAt: cutoffAt, cards: unique(postCards) },
+        ...providers,
+        "home-posts": {
+          status: "ready",
+          checkedAt: cutoffAt,
+          cards: fitHomePostCards(unique(postCards), providers, selectedPostIds),
+        },
       } satisfies Record<HomeSourceSection, HomeCardSnapshot>,
     },
     selectedNewsletterIds,
@@ -176,13 +183,22 @@ export function rebuildHomeSourcesForPosts(
     throw new Error("A current retained Home catalog and forward cutoff are required.");
   }
   const rebuilt = createHomeEditorialCatalog({ ...sources, publication }, {}, posts, cutoffAt, selectedPostIds);
+  // The rebuild above has no provider cards, so the Post cards are fitted to the retained ones here.
+  const postSource = rebuilt.catalog.sources["home-posts"];
+  const retained = { ...sources.editorial.catalog.sources, "home-posts": null };
   const catalog = readHomeEditorialCatalog({
     ...sources.editorial.catalog,
     cutoffAt,
     ...(sources.editorial.catalog.services
       ? { services: forwardHomeServiceSources(sources.editorial.catalog.services, cutoffAt) }
       : {}),
-    sources: { ...sources.editorial.catalog.sources, "home-posts": rebuilt.catalog.sources["home-posts"] },
+    sources: {
+      ...sources.editorial.catalog.sources,
+      "home-posts":
+        postSource.status === "ready"
+          ? { ...postSource, cards: fitHomePostCards(postSource.cards, retained, selectedPostIds) }
+          : postSource,
+    },
   });
   const editorial = {
     catalog,
