@@ -246,7 +246,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 
 ### Rules for `kind: "dataset-release"`
 
-`data` has exactly the fields in the example, plus optional `nextReviewOn`, `nextReleaseOn` and `breakdowns`. `nextReviewOn` stays private. `nextReleaseOn` is the date the source publishes next, and readers see it. To send it, add it to your schema. Boardwalk's rules:
+`data` has exactly the fields in the example, plus optional `nextReviewOn`, `nextReleaseOn`, `breakdowns` and `marginOfError`. `nextReviewOn` stays private. `nextReleaseOn` is the date the source publishes next, and readers see it. To send it, add it to your schema. Boardwalk's rules:
 
 - `unit`: one of `percent`, `percent_change`, `percentage_points`, `number`, `jobs`, `people`, `usd`, `usd_month`, `usd_hour`, `usd_billion`, `cents_kwh`, `inches`, `fahrenheit`.
 - `adjustment`: `seasonally_adjusted`, `not_seasonally_adjusted` or `not_applicable`.
@@ -255,6 +255,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - `points`: 1 to 240, in date order, no repeated date. A point has a number, or `null` with a `missingReason`.
 - `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
 - `breakdowns` is optional: the value split into categories, such as jobs by industry. It is a list, because a measure can be split in more than one way. See the example below.
+- `marginOfError` is optional: the published margin of error of an estimate. It can stand beside `value` in the release, in a comparator, in a point that has a number, and in a row of `breakdowns`. See the rules below.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
 - `reuse.display` must be `allowed`, with `evidence`.
 - `reuse.license` is optional, up to 300 characters: the terms on which the public may reuse the data. The Data Hub electricity CSV and JSON downloads state it.
@@ -284,6 +285,21 @@ A release with categories has this field beside `points`:
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
+
+A release from a survey can have margins of error:
+
+```json
+"value": 7.7,
+"marginOfError": 0.3
+```
+
+- A margin of error is always at the 90% confidence level. The Census Bureau publishes this level. If your source uses another level, leave the field out and give the margin and its level in `methodNote`.
+- It is a number of 0 or more, without a plus or minus sign, in the unit of its value. When `unit` is `percent` or `percent_change`, it counts percentage points.
+- Leave it out when the source gives none. A `0` tells readers that the margin is zero.
+- Readers see it in words below the main value, in a column of the tables, and in the CSV and JSON files.
+- No Data Hub figure shows margins of error from a release yet, so Boardwalk refuses a release for a Data Hub figure that has one.
+
+To send `marginOfError`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first.
 
 Extra rules for the Data Hub electricity price. Boardwalk applies them when `source.seriesId` is `EIA-EPM-5.6.A-NJ-RES`, `unit` is `cents_kwh` and the geography is the state of New Jersey. For other data, skip this list:
 

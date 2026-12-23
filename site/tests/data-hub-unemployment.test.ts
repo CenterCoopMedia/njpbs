@@ -225,6 +225,20 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
     }
   });
 
+  it("refuses margins of error, because no figure shows one from a release", () => {
+    const { release } = unemploymentProjection();
+    const [first, ...points] = release.points;
+    const [comparator] = release.comparators;
+    for (const [path, changes] of [
+      ["marginOfError", { marginOfError: 0.4 }],
+      ["points.0.marginOfError", { points: [{ ...first, marginOfError: 0 }, ...points] }],
+      ["comparators.0.marginOfError", { comparators: [{ ...comparator, marginOfError: 0.1 }] }],
+    ] as const)
+      expect(hubReleaseProblem({ ...release, ...changes })).toMatch(
+        new RegExp(`^${path}: .* does not show margins of error`),
+      );
+  });
+
   it("can stand beside an electricity release and a wage release", () => {
     const html = [electricityProjection(), wageProjection(), unemploymentProjection()].reduce(
       (current, figure) => applyHubRelease(current, figure),

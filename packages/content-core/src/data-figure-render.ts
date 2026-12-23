@@ -11,6 +11,7 @@ import {
   type DatasetBreakdown,
   type DatasetComparator,
   type DatasetGeography,
+  type DatasetMargin,
   type DatasetPeriod,
   type DatasetPoint,
   type DatasetRelease,
@@ -74,6 +75,10 @@ function isBoundedNumber(value: unknown, unit: unknown): value is number {
   );
 }
 
+function isMargin(value: unknown, unit: unknown): boolean {
+  return value === undefined || (isBoundedNumber(value, unit) && value >= 0);
+}
+
 function isPeriod(value: unknown): value is DatasetPeriod {
   return (
     isObject(value) &&
@@ -123,6 +128,7 @@ function isComparator(value: unknown, release: Record<string, unknown>): value i
       "label",
       "unit",
       "value",
+      "marginOfError",
       "period",
       "geography",
       "adjustment",
@@ -132,6 +138,7 @@ function isComparator(value: unknown, release: Record<string, unknown>): value i
     !isText(value.label, 300) ||
     value.unit !== release.unit ||
     !isBoundedNumber(value.value, value.unit) ||
+    !isMargin(value.marginOfError, value.unit) ||
     !isPeriod(value.period) ||
     !isGeography(value.geography) ||
     !isSource(value.source) ||
@@ -154,13 +161,13 @@ function isComparator(value: unknown, release: Record<string, unknown>): value i
 function isPoint(value: unknown, unit: unknown, previousPeriod: string): value is DatasetPoint {
   if (
     !isObject(value) ||
-    !hasOnlyFields(value, ["period", "value", "missingReason"]) ||
+    !hasOnlyFields(value, ["period", "value", "marginOfError", "missingReason"]) ||
     !isDate(value.period) ||
     value.period <= previousPeriod
   )
     return false;
-  if (value.value === null) return isText(value.missingReason, 500);
-  return isBoundedNumber(value.value, unit) && value.missingReason === undefined;
+  if (value.value === null) return isText(value.missingReason, 500) && value.marginOfError === undefined;
+  return isBoundedNumber(value.value, unit) && isMargin(value.marginOfError, unit) && value.missingReason === undefined;
 }
 
 function isBreakdown(value: unknown, unit: unknown): value is DatasetBreakdown {
@@ -174,7 +181,8 @@ function isBreakdown(value: unknown, unit: unknown): value is DatasetBreakdown {
     value.rows.every(
       (row) =>
         isObject(row) &&
-        hasOnlyFields(row, ["label", "value"]) &&
+        hasOnlyFields(row, ["label", "value", "marginOfError"]) &&
+        isMargin(row.marginOfError, unit) &&
         isText(row.label, MAX_BREAKDOWN_LABEL) &&
         isBoundedNumber(row.value, unit),
     ) &&
@@ -199,6 +207,7 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
       "label",
       "unit",
       "value",
+      "marginOfError",
       "period",
       "geography",
       "adjustment",
@@ -220,6 +229,7 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
     typeof value.unit !== "string" ||
     !DATASET_UNITS.includes(value.unit as DatasetUnit) ||
     !isBoundedNumber(value.value, value.unit) ||
+    !isMargin(value.marginOfError, value.unit) ||
     !isPeriod(value.period) ||
     !isGeography(value.geography) ||
     typeof value.adjustment !== "string" ||
@@ -316,6 +326,24 @@ export function formatDatasetValue(value: number, unit: DatasetUnit): string {
     default:
       return number;
   }
+}
+
+/** The size of a margin of error. The margin of a percent counts percentage points. */
+export function formatDatasetMargin(margin: number, unit: DatasetUnit): string {
+  if (unit !== "percent" && unit !== "percent_change") return formatDatasetValue(margin, unit);
+  return margin === 1 ? "1 percentage point" : formatDatasetValue(margin, "percentage_points");
+}
+
+const MARGIN_HEADING = "Margin of error (90% confidence)";
+
+/** The column of a table where at least one row has a margin of error. */
+function marginColumn(rows: DatasetMargin[], unit: DatasetUnit) {
+  if (rows.every((row) => row.marginOfError === undefined)) return { header: "", cell: () => "" };
+  return {
+    header: `<th scope="col">${MARGIN_HEADING}</th>`,
+    cell: ({ marginOfError }: DatasetMargin) =>
+      `<td>${marginOfError === undefined ? "Not given" : `±${escapeHtml(formatDatasetMargin(marginOfError, unit))}`}</td>`,
+  };
 }
 
 function adjustmentLabel(value: DatasetRelease["adjustment"]): string {
@@ -467,39 +495,47 @@ function renderChart(ids: FigureIds, release: PublicDatasetRelease): string {
   return `<div class="cms-data-figure__chart"><p class="cms-data-figure__unit" id="${ids.chartUnit}">${escapeHtml(chartUnitLabel(release.unit))}</p><div class="cms-data-figure__plot">${valueAxis}<svg viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}" preserveAspectRatio="none" role="img" aria-labelledby="${ids.chartTitle} ${ids.chartDescription}" aria-describedby="${ids.chartUnit} ${ids.chartRange} ${ids.chartAxis}"><title id="${ids.chartTitle}">${escapeHtml(release.label)} chart</title><desc id="${ids.chartDescription}">${escapeHtml(release.chartText)}</desc><path class="cms-data-figure__axis" d="M ${CHART_LEFT} ${CHART_TOP} V ${CHART_BOTTOM} H ${CHART_RIGHT}" />${paths.join("")}${points}</svg>${axisLabels}</div><p class="cms-data-figure__chart-text" id="${ids.chartText}">${escapeHtml(release.chartText)}</p></div>`;
 }
 
+/** A table with more than two columns keeps a readable width and scrolls on a phone. */
+function valuesStart(wide: boolean): string {
+  return wide
+    ? '<div class="cms-data-figure__values cms-data-figure__values--with-notes"><p class="cms-data-figure__scroll-cue">Scroll sideways to see all columns.</p>'
+    : '<div class="cms-data-figure__values">';
+}
+
 function renderTable(release: PublicDatasetRelease): string {
   const hasNotes = release.points.some((point) => point.value === null);
+  const margin = marginColumn(release.points, release.unit);
   const rows = release.points
     .map((point) => {
       const value = point.value === null ? "Missing" : formatDatasetValue(point.value, release.unit);
       const note = hasNotes ? `<td>${escapeHtml(point.missingReason ?? "")}</td>` : "";
-      return `<tr><th scope="row">${escapeHtml(formatDatasetDate(point.period))}</th><td>${escapeHtml(value)}</td>${note}</tr>`;
+      return `<tr><th scope="row">${escapeHtml(formatDatasetDate(point.period))}</th><td>${escapeHtml(value)}</td>${margin.cell(point)}${note}</tr>`;
     })
     .join("");
-  const scrollCue = hasNotes ? '<p class="cms-data-figure__scroll-cue">Scroll sideways to see all columns.</p>' : "";
   const noteHeader = hasNotes ? '<th scope="col">Note</th>' : "";
   const label = escapeHtml(release.label);
-  const notesClass = hasNotes ? " cms-data-figure__values--with-notes" : "";
   return (
-    `<div class="cms-data-figure__values${notesClass}">${scrollCue}` +
+    valuesStart(hasNotes || Boolean(margin.header)) +
     `<div class="cms-data-figure__table-scroll" tabindex="0" role="region" aria-label="${label} source values">` +
     `<table><caption>Source values for ${label}</caption>` +
-    `<thead><tr><th scope="col">Period</th><th scope="col">Value</th>${noteHeader}</tr></thead>` +
+    `<thead><tr><th scope="col">Period</th><th scope="col">Value</th>${margin.header}${noteHeader}</tr></thead>` +
     `<tbody>${rows}</tbody></table></div></div>`
   );
 }
 
 function renderBreakdown(breakdown: DatasetBreakdown, unit: DatasetUnit): string {
   const title = escapeHtml(breakdown.title);
+  const margin = marginColumn(breakdown.rows, unit);
   const rows = breakdown.rows
     .map(
       (row) =>
-        `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${escapeHtml(formatDatasetValue(row.value, unit))}</td></tr>`,
+        `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${escapeHtml(formatDatasetValue(row.value, unit))}</td>${margin.cell(row)}</tr>`,
     )
     .join("");
   return (
-    `<div class="cms-data-figure__values"><div class="cms-data-figure__table-scroll" tabindex="0" role="region" aria-label="${title}">` +
-    `<table><caption>${title}</caption><thead><tr><th scope="col">Category</th><th scope="col">Value</th></tr></thead>` +
+    valuesStart(Boolean(margin.header)) +
+    `<div class="cms-data-figure__table-scroll" tabindex="0" role="region" aria-label="${title}">` +
+    `<table><caption>${title}</caption><thead><tr><th scope="col">Category</th><th scope="col">Value</th>${margin.header}</tr></thead>` +
     `<tbody>${rows}</tbody></table></div></div>`
   );
 }
@@ -513,7 +549,7 @@ function renderComparators(release: PublicDatasetRelease): string {
   const comparators = release.comparators
     .map(
       (comparator) =>
-        `<section class="cms-data-figure__comparison"><p class="cms-data-figure__subheading">${escapeHtml(comparator.label)}</p><dl><div><dt>Value</dt><dd>${escapeHtml(formatDatasetValue(comparator.value, comparator.unit))}</dd></div><div><dt>Period</dt><dd>${escapeHtml(comparator.period.label)}</dd></div><div><dt>Geography</dt><dd>${escapeHtml(comparator.geography.label)}</dd></div><div><dt>Adjustment</dt><dd>${escapeHtml(adjustmentLabel(comparator.adjustment))}</dd></div></dl><p>${escapeHtml(comparator.comparisonNote)}</p><p><strong>Comparison source:</strong> ${renderSource(comparator.source)}</p></section>`,
+        `<section class="cms-data-figure__comparison"><p class="cms-data-figure__subheading">${escapeHtml(comparator.label)}</p><dl><div><dt>Value</dt><dd>${escapeHtml(formatDatasetValue(comparator.value, comparator.unit))}</dd></div>${comparator.marginOfError === undefined ? "" : `<div><dt>${MARGIN_HEADING}</dt><dd>±${escapeHtml(formatDatasetMargin(comparator.marginOfError, comparator.unit))}</dd></div>`}<div><dt>Period</dt><dd>${escapeHtml(comparator.period.label)}</dd></div><div><dt>Geography</dt><dd>${escapeHtml(comparator.geography.label)}</dd></div><div><dt>Adjustment</dt><dd>${escapeHtml(adjustmentLabel(comparator.adjustment))}</dd></div></dl><p>${escapeHtml(comparator.comparisonNote)}</p><p><strong>Comparison source:</strong> ${renderSource(comparator.source)}</p></section>`,
     )
     .join("");
   return `<section class="cms-data-figure__comparisons" aria-label="Reviewed comparison context"><p class="cms-data-figure__subheading">Comparison context</p>${comparators}</section>`;
@@ -584,6 +620,10 @@ export function renderDataFigure(
   const nextRelease = release.nextReleaseOn
     ? `<span>Next release expected ${escapeHtml(formatDatasetDate(release.nextReleaseOn))}</span>`
     : "";
+  const margin =
+    release.marginOfError === undefined
+      ? ""
+      : `<p class="cms-data-figure__context">Margin of error: plus or minus ${escapeHtml(formatDatasetMargin(release.marginOfError, release.unit))}, at the 90% confidence level.</p>`;
   const creditNote = release.reuse.note.trim();
   const creditLabel = /^credits?\b/i.test(creditNote) ? "" : "<strong>Credit:</strong> ";
   const credit = creditNote ? `<p class="cms-data-figure__credit">${creditLabel}${escapeHtml(creditNote)}</p>` : "";
@@ -598,7 +638,7 @@ export function renderDataFigure(
   return (
     `<figure class="cms-data-figure cms-data-figure--${data.display}" data-dataset-id="${escapeHtml(projection.datasetId)}" data-release-id="${escapeHtml(projection.releaseId)}">` +
     `<h${heading}>${escapeHtml(release.label)}</h${heading}>` +
-    `<p class="cms-data-figure__value">${escapeHtml(formatDatasetValue(release.value, release.unit))}</p>` +
+    `<p class="cms-data-figure__value">${escapeHtml(formatDatasetValue(release.value, release.unit))}</p>${margin}` +
     `<p class="cms-data-figure__context"><span>${escapeHtml(release.period.label)}</span><span>${escapeHtml(release.geography.label)}</span><span>${escapeHtml(adjustmentLabel(release.adjustment))}</span></p>` +
     `${compact ? "" : chart}${renderDisclosure(ids, release, chart, compact)}` +
     `<figcaption><p class="cms-data-figure__source"><strong>Source:</strong> ${renderSource(release.source)}</p>` +

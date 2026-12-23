@@ -85,6 +85,25 @@ describe("dataset download files", () => {
     expect(lines.filter(line => !rows.includes(line)).every(line => line.endsWith('"CC BY 4.0","","2026-11-20"'))).toBe(true);
     expect(JSON.parse(datasetDownloadJson(projection)).release.breakdowns).toEqual(projection.release.breakdowns);
   });
+  it("adds the margins of error only to the files of a release that has one", () => {
+    const projection = downloadable();
+    const { release } = projection;
+    expect(datasetDownloadCsv(projection)).not.toContain("margin_of_error");
+    release.marginOfError = 0;
+    release.points[0].marginOfError = 0.3;
+    release.breakdowns = [{ title: "By age", rows: [{ label: "Under 19", value: 3.1, marginOfError: 0.5 }, { label: "19 to 64", value: 9 }] }];
+    release.comparators = [{ label: "Last year", unit: release.unit, value: 4, marginOfError: 0.1, period: release.period, geography: release.geography,
+      adjustment: release.adjustment, source: release.source, comparisonNote: "" }];
+    release.nextReleaseOn = "2026-11-20";
+    const [header, ...lines] = datasetDownloadCsv(projection).trimEnd().split("\r\n");
+    expect(header.endsWith('"license","breakdown","margin_of_error_90","next_release_on"')).toBe(true);
+    const margin = (series: string) => lines.filter(line => line.startsWith(`"${series}"`)).map(line => line.split(",").at(-2));
+    expect(margin("headline")).toEqual(['"0"']);
+    expect(margin("release")).toEqual(['"0.3"', ...release.points.slice(1).map(() => '""')]);
+    expect(margin("breakdown")).toEqual(['"0.5"', '""']);
+    expect(margin("comparison")[0]).toBe('"0.1"');
+    expect(JSON.parse(datasetDownloadJson(projection)).release.marginOfError).toBe(0);
+  });
   it("adds the next release date only to the files of a release that has one", () => {
     const projection = downloadable();
     const before = { csv: datasetDownloadCsv(projection), json: datasetDownloadJson(projection) };

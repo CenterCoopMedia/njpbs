@@ -25,6 +25,7 @@ const DATASET_FIELD_NAMES = {
   label: "Measure label",
   unit: "Unit",
   value: "Value",
+  marginOfError: "Margin of error",
   adjustment: "Adjustment",
   period: "Reporting period",
   geography: "Geography",

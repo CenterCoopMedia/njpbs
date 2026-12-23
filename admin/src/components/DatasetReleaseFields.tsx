@@ -34,6 +34,7 @@ const FIELD_PATHS: Record<string, string> = {
   "Measure label": "label",
   Unit: "unit",
   Value: "value",
+  "Margin of error (optional)": "marginOfError",
   Adjustment: "adjustment",
   "Period start": "period.start",
   "Period end": "period.end",
@@ -246,6 +247,27 @@ function NumberField({
     </Field>
   );
 }
+/** An empty margin of error is no field at all, because 0 is a margin too. */
+function MarginField({
+  name = "Margin of error (optional)",
+  value,
+  onChange,
+  path,
+}: {
+  name?: string;
+  value: number | undefined;
+  onChange: (value: number | undefined) => void;
+  path?: string;
+}) {
+  return (
+    <NumberField
+      name={name}
+      path={path}
+      value={value ?? NaN}
+      onChange={(next) => onChange(Number.isNaN(next) ? undefined : next)}
+    />
+  );
+}
 /** The optional category lists of a release. A release without categories has no lists at all. */
 function CategoryFields({
   value,
@@ -315,6 +337,12 @@ function CategoryFields({
                     path={`${path}.rows.${index}.value`}
                     value={row.value}
                     onChange={(next) => editRow(index, { value: next })}
+                  />
+                  <MarginField
+                    name={`Category ${index + 1} margin of error`}
+                    path={`${path}.rows.${index}.marginOfError`}
+                    value={row.marginOfError}
+                    onChange={(marginOfError) => editRow(index, { marginOfError })}
                   />
                   <ActionControl
                     action="remove-item"
@@ -418,6 +446,7 @@ export function DatasetReleaseFields({
             onChange={(next) => change("unit", next as DatasetRelease["unit"])}
           />
           <NumberField name="Value" value={value.value} onChange={(next) => change("value", next)} />
+          <MarginField value={value.marginOfError} onChange={(next) => change("marginOfError", next)} />
           <Options
             name="Adjustment"
             value={value.adjustment}
@@ -425,6 +454,10 @@ export function DatasetReleaseFields({
             onChange={(next) => change("adjustment", next as DatasetRelease["adjustment"])}
           />
         </div>
+        <p>
+          A margin of error is the published margin at the 90% confidence level, in the unit of its value. For a
+          percent, use percentage points. Leave it empty when the source gives none. Readers see it beside the value.
+        </p>
         <PeriodFields value={value.period} onChange={(next) => change("period", next)} />
         <GeographyFields value={value.geography} onChange={(next) => change("geography", next)} />
       </fieldset>
@@ -480,6 +513,7 @@ export function DatasetReleaseFields({
                 <th scope="col">Period</th>
                 <th scope="col">Status</th>
                 <th scope="col">Value or reason</th>
+                <th scope="col">Margin of error (optional)</th>
                 <th scope="col">Remove</th>
               </tr>
             </thead>
@@ -558,6 +592,31 @@ export function DatasetReleaseFields({
                     )}
                   </td>
                   <td>
+                    {point.value === null ? null : (
+                      <TextInput
+                        data-dataset-path={`points.${index}.marginOfError`}
+                        type="number"
+                        step="any"
+                        min={0}
+                        aria-label={`Observation ${index + 1} margin of error`}
+                        value={point.marginOfError ?? ""}
+                        onChange={(event) =>
+                          change(
+                            "points",
+                            value.points.map((item, i) =>
+                              i === index
+                                ? {
+                                    ...item,
+                                    marginOfError: event.target.value === "" ? undefined : Number(event.target.value),
+                                  }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    )}
+                  </td>
+                  <td>
                     <ActionControl
                       ref={(element) => {
                         observationRemove.current[index] = element;
@@ -619,6 +678,11 @@ export function DatasetReleaseFields({
               path={`comparators.${index}.value`}
               value={item.value}
               onChange={(value) => comparator(index, { ...item, value })}
+            />
+            <MarginField
+              path={`comparators.${index}.marginOfError`}
+              value={item.marginOfError}
+              onChange={(marginOfError) => comparator(index, { ...item, marginOfError })}
             />
             <Options
               name="Comparison unit"

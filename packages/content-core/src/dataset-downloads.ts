@@ -184,6 +184,12 @@ export function datasetDownloadCsv(projection: DatasetPublicProjection): string 
     for (const [index, row] of table.entries())
       row.push(index ? (categories[index - first]?.title ?? "") : "breakdown");
   }
+  // The rows in their order: the headline value, the observations, the categories and the comparisons.
+  const margins = [release, ...release.points, ...categories.map(({ row }) => row), ...release.comparators].map(
+    (row) => row.marginOfError,
+  );
+  if (margins.some((margin) => margin !== undefined))
+    for (const [index, row] of table.entries()) row.push(index ? (margins[index - 1] ?? "") : "margin_of_error_90");
   if (release.nextReleaseOn)
     for (const [index, row] of table.entries()) row.push(index ? release.nextReleaseOn : "next_release_on");
   return table.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";

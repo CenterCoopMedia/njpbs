@@ -45,7 +45,7 @@ fieldset.dataset-fields {
 }
 .dataset-category {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: end;
 }
@@ -147,7 +147,7 @@ fieldset.dataset-fields {
     grid-template-columns: minmax(0, 1fr);
   }
   .dataset-category {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
   .dataset-category > :first-child {
     grid-column: 1 / -1;

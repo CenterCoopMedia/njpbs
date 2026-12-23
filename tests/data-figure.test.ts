@@ -4,7 +4,7 @@ import {
   type DataFigureData,
   type DatasetPublicProjection,
 } from "../packages/content-core/src/data-figure";
-import { formatDatasetValue, renderDataFigure } from "../packages/content-core/src/data-figure-render";
+import { formatDatasetMargin, formatDatasetValue, renderDataFigure } from "../packages/content-core/src/data-figure-render";
 
 const data: DataFigureData = {
   datasetId: "synthetic-rate",
@@ -356,5 +356,42 @@ describe("frozen data figure admission", () => {
     const snapshot = { blocks, datasetFigures: { figures: blocks.map(block => ({ blockId: block.id,
       datasetId: data.datasetId, releaseId: release.releaseId, revision: release.revision, digest: release.digest })), releases: [release] } };
     expect(() => validateFrozenDatasetFigures(snapshot)).toThrow("rendered data figures exceed 256 KiB");
+  });
+});
+
+describe("a data figure with margins of error", () => {
+  const build = () => {
+    const figure = projection();
+    figure.release.breakdowns = [{ title: "By age", rows: [{ label: "Under 19", value: 3.1, marginOfError: 0.5 }, { label: "19 to 64", value: 9 }] }];
+    return figure;
+  };
+  const show = (figure: DatasetPublicProjection) => renderDataFigure("figure-bound", data, figure);
+  it("shows them in words, in each table and beside a comparison", () => {
+    const figure = build();
+    const { release } = figure;
+    release.marginOfError = 1;
+    release.points[0].marginOfError = 0;
+    release.comparators = [{ label: "Last year", unit: "percent", value: 4, marginOfError: 0.1, period: release.period, geography: release.geography,
+      adjustment: release.adjustment, source: release.source, comparisonNote: "" }];
+    const html = show(figure);
+    expect(html).toContain("Margin of error: plus or minus 1 percentage point, at the 90% confidence level.</p>");
+    expect(html.match(/<th scope="col">Margin of error \(90% confidence\)<\/th>/g)).toHaveLength(2);
+    expect(html).toContain("<td>4%</td><td>±0 percentage points</td><td></td></tr>");
+    expect(html).toContain("<td>Missing</td><td>Not given</td><td>Not reported</td></tr>");
+    expect(html).toContain('<th scope="row">Under 19</th><td>3.1%</td><td>±0.5 percentage points</td></tr><tr><th scope="row">19 to 64</th><td>9%</td><td>Not given</td></tr>');
+    expect(html).toContain("<dt>Margin of error (90% confidence)</dt><dd>±0.1 percentage points</dd>");
+  });
+  it("adds the column only to a table that has one, and refuses a wrong margin", () => {
+    const figure = build();
+    expect(show(figure).match(/Margin of error/g)).toHaveLength(1);
+    figure.release.breakdowns![0].rows[0].marginOfError = -1;
+    expect(show(figure)).toContain("unavailable");
+    figure.release.breakdowns = undefined;
+    figure.release.points[2].marginOfError = 0.1;
+    expect(show(figure)).toContain("unavailable");
+  });
+  it("uses the unit of the value", () => {
+    expect(formatDatasetMargin(1374, "usd")).toBe("$1,374");
+    expect(formatDatasetMargin(0.3, "percent_change")).toBe("0.3 percentage points");
   });
 });
