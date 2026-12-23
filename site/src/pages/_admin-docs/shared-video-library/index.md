@@ -427,7 +427,7 @@ the transfer first when you intend to continue it later.
 <div>
   <figure class="admin-docs-screenshot">
     <p class="admin-docs-image-note">Screenshot omitted from this source distribution.</p>
-    <figcaption><strong>Use the details inspector beside the player.</strong> File information shows the measured source rate and broadcast notice. Edit its sections, then use Save details beside Close at the bottom of the dialog. Use the header Download menu for file formats. File information and Delete from library start closed; this example opens File information to show its read-only facts. <span class="admin-docs-image-note">Example screen. Screenshot omitted..</span></figcaption>
+    <figcaption><strong>Use the details inspector beside the player.</strong> File information shows the measured source rate and broadcast notice. Edit its sections, then use Save details near the end of the details. Use the header Download menu for file formats. File information starts closed; this example opens File information to show its read-only facts. <span class="admin-docs-image-note">Example screen. Screenshot omitted..</span></figcaption>
   </figure>
   <div class="admin-docs-details-copy">
     <p>Staff with global media management access can edit details in Videos.</p>
@@ -437,7 +437,7 @@ the transfer first when you intend to continue it later.
       <li>Record the required <strong>Credit</strong> and <strong>License</strong> information.</li>
       <li>Fill in <strong>Where it was shot</strong> when you know it. The field is optional. Choose a New Jersey town or county from the list, or type any other place.</li>
       <li>Add <strong>Tags</strong> for topics, programs, places, or production types. Press Enter or type a comma to make each tag a token. Then set <strong>Rights review</strong>. Use consistent spelling and capitalization so people can find related videos with <strong>By tag</strong>.</li>
-      <li>Select <strong>Save details</strong> beside <strong>Close</strong> at the bottom of the dialog and wait for <strong>Video details saved</strong>.</li>
+      <li>Select <strong>Save details</strong> under <strong>Save changes</strong>, near the end of the details, and wait for <strong>Video details saved</strong>.</li>
     </ol>
     <blockquote>
       <p><strong>Before you save:</strong> Leave <strong>Rights review</strong> at <strong>Needs review</strong> until the required review is complete. Select <strong>Recorded</strong> only after that review. You can publish a Story with the video before the review is complete. The <strong>Rights</strong> section shows a reminder until then. This example has no unsaved change, so <strong>Save details</strong> is unavailable.</p>
@@ -497,16 +497,15 @@ who added, made or restored it. After many changes, the oldest ones are not list
 This control appears only for staff with permission to manage the whole
 media library. Permission to upload does not include permission to delete.
 
-1. Open the video and expand the final **Delete from library** section in the
-   details inspector.
+1. Open the video and go to **Delete from library** at the end of its details.
 2. Save or discard any unsaved detail changes.
-3. Select **Delete from library** and check the video name.
-4. Select **Yes, delete from library**, or **Keep video** to cancel.
-5. Wait for **Video deleted from library**. The video is removed from browse
-   results, and Boardwalk records the action in Activity.
+3. Select **Delete…** and check the video name and the content that uses it.
+4. Select **Delete**, or **Cancel** to keep the video.
+5. A message says that the video moved to the video recycle bin. Select **Undo** in it to bring the
+   video back at once.
 
-You can also choose **Delete from library** from a card's **More** menu. It
-opens the video at the same confirmation, so you still check the name first.
+You can also choose **Delete…** from a card's **More actions** menu. It
+opens the same confirmation, so you still check the name first.
 
 The original and web copy remain stored for recovery. If a deletion was a mistake,
 choose **More actions → Recycle bin** on **Videos** and select **Restore** beside the video. A private link opened before deletion can work until it
@@ -523,8 +522,8 @@ check the current video, and retry only if deletion is still needed.
 The wider dialog docks Video details beside the player. Download is available in the header menu. Delete stays in the
 inspector. Transcript and Create clip controls are in the header or its More menu;
 their sections stay below the player. On narrow screens, the inspector follows the player.
-**Save details** sits beside **Close** at the bottom of the dialog. On a phone it
-shows as a check mark button on the same row.
+**Save details** is under **Save changes**, near the end of the details. On a phone it
+shows as a check mark button.
 
 1. Open a video with a ready web copy. Select **Transcript** in the preview header (or **More** on a narrow screen), or expand **Transcript** below the player.
 2. Choose the spoken language: English or Spanish. Boardwalk checks for a saved
