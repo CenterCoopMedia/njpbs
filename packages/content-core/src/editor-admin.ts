@@ -517,8 +517,9 @@ export function applyEditorOp<B extends EditorBlock>(
       }
       // The page-wide ceiling. A type with no per-type cap (prose, divider) is bounded
       // only here, so this is what stops an editor building a page the server's 1 MB
-      // limit would later reject.
-      if (blocks.length >= blockTotalMax(section, blocks)) {
+      // limit would later reject. The new block counts for the ceiling, so Undo can put
+      // back the only Data Hub section of a long Page.
+      if (blocks.length >= blockTotalMax(section, [...blocks, op.block])) {
         return {
           error: {
             op: "insert",
