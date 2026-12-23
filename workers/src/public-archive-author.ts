@@ -68,8 +68,8 @@ export async function archiveAuthorResponse(
   const key = `spotlight-archive-authors/v1${pathname}`;
   const refresh = async () => {
     const author = (await readAuthor(pathname)) as ArchiveAuthor | MovedAuthor | null;
-    if (author) await store?.put(key, JSON.stringify(author));
-    else await store?.delete(key);
+    // The page does not need the copy, so a failed write must not hide it.
+    await (author ? store?.put(key, JSON.stringify(author)) : store?.delete(key))?.catch(() => {});
     return author;
   };
   const stored = store?.get(key).catch(() => null);

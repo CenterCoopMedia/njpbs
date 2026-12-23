@@ -17,7 +17,7 @@ import { assertDevArchiveProject } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
 const { STORIES } = require("../functions/lib/spotlight-archive.js");
-const { AUTHORS, authorDocuments } = require("../functions/lib/spotlight-authors.js");
+const { AUTHORS, authorDocuments, takenOver } = require("../functions/lib/spotlight-authors.js");
 
 export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   const field = "published.metadata";
@@ -37,18 +37,18 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   ]);
   const targets = [...new Set(replaced.values())].map((postId) => posts.doc(postId));
   const replacements = targets.length ? await firestore.getAll(...targets, { fieldMask: [field, ...state] }) : [];
-  const stories = new Map();
-  // A Post wins over the archive copy of the same story.
-  for (const doc of [...archived.docs, ...moved.docs, ...replacements]) {
-    const { published, firstPublishedAt, publiclyVisible } = doc.data() ?? {};
-    if (firstPublishedAt && !publiclyVisible) stories.delete(doc.id);
-    else if (published && !replaced.has(doc.id)) {
-      const { title, date, slug, credits = [] } = published.metadata;
-      // A registered credit has no name here: that person's staff page lists the Post already.
-      stories.set(doc.id, { id: doc.id, title, date, slug, names: credits.flatMap(({ name }) => name ?? []) });
-    }
-  }
-  const documents = authorDocuments([...stories.values()], map, new Set(staff.docs.map((doc) => doc.id)));
+  const copies = new Map(archived.docs.map((doc) => [doc.id, doc.data().published.metadata]));
+  const own = new Map(moved.docs.map((doc) => [doc.id, doc.data()]));
+  const target = new Map(replacements.map((doc) => [doc.id, doc.data()]));
+  const stories = [...new Set([...copies.keys(), ...own.keys()])].flatMap((storyId) => {
+    const post = takenOver(own.get(storyId), target.get(replaced.get(storyId)));
+    const metadata = post === undefined ? copies.get(storyId) : post;
+    if (!metadata) return [];
+    const { title, date, slug, credits = [] } = metadata;
+    // A registered credit has no name here: that person's staff page lists the Post already.
+    return [{ id: storyId, title, date, slug, names: credits.flatMap(({ name }) => name ?? []) }];
+  });
+  const documents = authorDocuments(stories, map, new Set(staff.docs.map((doc) => doc.id)));
   if (apply) {
     const writer = firestore.bulkWriter();
     const writes = documents.map((author) => writer.set(firestore.doc(`${AUTHORS}/${author.slug}`), author));
@@ -60,7 +60,7 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
     await stored;
   }
   return {
-    stories: stories.size,
+    stories: stories.length,
     authors: documents.filter((author) => author.rows).length,
     staff: documents.filter((author) => author.staff).length,
   };

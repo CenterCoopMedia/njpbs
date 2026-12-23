@@ -7,6 +7,7 @@
 // Development only until management approves the move (#1395).
 
 const { archiveAuthorSlug } = require("./archive-authors-contract");
+const { IMPORT_RECORDS } = require("./spotlight-archive");
 
 const AUTHORS = "spotlightArchiveAuthors";
 const AUTHOR_PAGE_SIZE = 50;
@@ -64,6 +65,19 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
   return [...documents, ...moved];
 }
 
+/**
+ * What readers see of an archive story: the fields of the Post that took it over, null when staff
+ * removed that Post, or undefined while the archive copy counts. `own` is the Post made from the
+ * story and `target` the NJ PBS Post that replaced it. Until staff publish the replacement, the
+ * archive copy counts. The same order as in readArchiveStory.
+ */
+function takenOver(own, target) {
+  if (own?.firstPublishedAt) return own.publiclyVisible ? own.published.metadata : null;
+  if (!target) return undefined;
+  if (!target.publiclyVisible) return null;
+  return target.published.metadata.spotlightNews ? target.published.metadata : undefined;
+}
+
 /** One page of an author's stories as readers see them now, or null. */
 async function readArchiveAuthor(firestore, path) {
   const [, slug, atStaff, number = "1"] = AUTHOR_PATH.exec(path) ?? [];
@@ -75,17 +89,27 @@ async function readArchiveAuthor(firestore, path) {
   const pages = Math.ceil(author.total / AUTHOR_PAGE_SIZE);
   if (page > pages) return null;
   const rows = JSON.parse(author.rows).slice((page - 1) * AUTHOR_PAGE_SIZE, page * AUTHOR_PAGE_SIZE);
-  // Once staff publish the Post made from a story, that Post alone decides what readers see. A
-  // story that they remove leaves the list now, and the number of stories at the next index run.
-  const posts = await firestore.getAll(...rows.map(([id]) => firestore.doc(`cmsPosts/${id}`)), {
-    fieldMask: ["firstPublishedAt", "publiclyVisible", "published.metadata.title", "published.metadata.slug"],
-  });
-  const stories = rows.flatMap(([, title, date, storySlug], index) => {
-    const post = posts[index].data();
-    if (!post?.firstPublishedAt) return [{ title, date, slug: storySlug }];
-    return post.publiclyVisible ? [{ date, ...post.published.metadata }] : [];
+  const read = async (collection, ids, fieldMask) =>
+    ids.length
+      ? (await firestore.getAll(...ids.map((id) => firestore.doc(`${collection}/${id}`)), { fieldMask })).map((doc) => [
+          doc.id,
+          doc.data(),
+        ])
+      : [];
+  const fields = ["title", "slug", "spotlightNews"].map((field) => `published.metadata.${field}`);
+  const readPosts = (ids) => read("cmsPosts", ids, ["firstPublishedAt", "publiclyVisible", ...fields]);
+  const ids = rows.map(([id]) => id);
+  const [own, records] = await Promise.all([readPosts(ids), read(IMPORT_RECORDS, ids, ["postId"])]);
+  const replaced = records.flatMap(([id, record]) => (record?.postId && record.postId !== id ? [record.postId] : []));
+  const posts = new Map([...own, ...(await readPosts(replaced))]);
+  const owners = new Map(records.map(([id, record]) => [id, record?.postId]));
+  // A story that staff remove leaves the list now, and the number of stories at the next index run.
+  const stories = rows.flatMap(([id, title, date, storySlug]) => {
+    const owner = owners.get(id);
+    const post = takenOver(posts.get(id), owner === id ? undefined : posts.get(owner));
+    return post === null ? [] : [{ title: post?.title ?? title, date, slug: post?.slug ?? storySlug }];
   });
   return { name: author.name, path: authorPath(author), total: author.total, page, pages, stories };
 }
 
-module.exports = { AUTHORS, authorDocuments, authorPath, readArchiveAuthor };
+module.exports = { AUTHORS, authorDocuments, authorPath, readArchiveAuthor, takenOver };

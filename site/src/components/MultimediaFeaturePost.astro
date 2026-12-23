@@ -13,6 +13,7 @@ import PostImageCaption from "./PostImageCaption.astro";
 import { postMediaInventory, postMediaInventoryText } from "../lib/post-media";
 import { primaryPostTopic, publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postIndexFilterHref } from "../lib/post-index-links";
+import { isWordPressStory } from "../lib/post-layout";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
 
@@ -59,6 +60,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
         updateShown={post.updateShown}
         updatedAt={post.updatedAt}
         updatedDate={post.updatedDate}
+        wordPressStory={isWordPressStory(post)}
       />
       <PostShareControls title={post.title} url={canonicalUrl} placement="top" />
       {inventory.totalModules > 0 && (

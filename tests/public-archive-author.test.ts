@@ -53,6 +53,9 @@ it("keeps not found for an unknown author and does not say it when the read fail
   const missing = shell();
   expect(await answer(missing, none)).toBe(missing);
   expect(none.store.delete).toHaveBeenCalledOnce();
+  const unwritable = setup();
+  unwritable.store.put.mockRejectedValue(new Error("unavailable"));
+  expect((await answer(shell(), unwritable)).status).toBe(200);
   const failed = setup();
   failed.readAuthor.mockRejectedValue(new Error("unavailable"));
   expect((await answer(shell(), failed)).status).toBe(503);
