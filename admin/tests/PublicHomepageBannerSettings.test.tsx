@@ -124,11 +124,6 @@ describe("Public homepage banner settings", () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect((save.mock.calls[1]![0].values as { standard: object }).standard).toEqual({
       ...values(), artworkAssetId: "gala", artworkAltDecorative: true });
-    fireEvent.click(screen.getByRole("checkbox", { name: /NJ PBS logo/ }));
-    expect(screen.queryByRole("checkbox", { name: /Artwork is decorative/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
-    expect((save.mock.calls[2]![0].values as { standard: object }).standard).toEqual({ ...values(), artworkNjPbsLogo: true });
   });
   it("requires a removal before choosing more than 50 excluded pages", async () => {
     const paths = Array.from({ length: 50 }, (_, index) => `/page-${index}/`);

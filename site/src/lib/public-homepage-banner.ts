@@ -33,7 +33,7 @@ export const publicHomepageBannerEntry = z
       .optional(),
     artwork: z
       .strictObject({
-        assetId: z.string().min(1).optional(),
+        assetId: z.string().min(1),
         url: z.string().min(1),
         width: z.number().int().positive(),
         height: z.number().int().positive(),

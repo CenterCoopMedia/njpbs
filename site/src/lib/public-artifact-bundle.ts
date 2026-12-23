@@ -480,7 +480,9 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     const banner = setting.settingId === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID;
     if (banner || isNjDecidesBuildData(setting) || isUnderwritingBuildData(setting)) {
       const rendered = banner
-        ? [(setting.artwork as HomepageBannerArtwork | undefined)?.assetId].filter((id) => id !== undefined)
+        ? setting.artwork
+          ? [(setting.artwork as HomepageBannerArtwork).assetId]
+          : []
         : Object.keys(setting.assets as object).sort();
       const owner = receipt.owners.find(
         (row) => row.collection === "cmsSettings" && row.documentId === setting.settingId,

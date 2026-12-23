@@ -110,7 +110,6 @@ interface StandardDraft extends ScheduledDraft, StandardHomepageBannerColors {
   artworkAssetId: string;
   artworkAlt: string;
   artworkAltDecorative: boolean;
-  artworkNjPbsLogo: boolean;
 }
 
 interface ElectionDraft extends ScheduledDraft {
@@ -166,18 +165,10 @@ const STANDARD_COLOR_FIELDS = [
   { key: "linkColor", label: "Link color" },
 ] as const;
 
-const ARTWORK_LOGO_FIELD: EditorField = {
-  key: "artworkNjPbsLogo",
-  label: "NJ PBS logo",
-  help: "Shows the official logo. Boardwalk picks the white logo or the navy and blue logo from the background color.",
-  kind: "toggle",
-  required: false,
-};
-
 const ARTWORK_FIELD: EditorField = {
   key: "artworkAssetId",
   label: "Image from Media",
-  help: "Optional. The banner shows it before the message, at most 160 by 56 pixels.",
+  help: "Optional. The banner shows it before the message, at most 160 by 56 pixels. The site header already shows the NJ PBS logo.",
   kind: "asset",
   required: false,
 };
@@ -299,8 +290,7 @@ function standardColors(draft: StandardDraft): Partial<StandardHomepageBannerCol
   return colors;
 }
 
-function standardArtwork({ artworkAssetId, artworkAlt, artworkAltDecorative, artworkNjPbsLogo }: StandardDraft) {
-  if (artworkNjPbsLogo) return { artworkNjPbsLogo };
+function standardArtwork({ artworkAssetId, artworkAlt, artworkAltDecorative }: StandardDraft) {
   if (!artworkAssetId) return {};
   const alt = artworkAlt.trim();
   return {
@@ -346,7 +336,6 @@ function draftFromValues({ njDecides, standard, election }: PublicHomepageBanner
       artworkAssetId: standard.artworkAssetId ?? "",
       artworkAlt: standard.artworkAlt ?? "",
       artworkAltDecorative: standard.artworkAltDecorative === true,
-      artworkNjPbsLogo: standard.artworkNjPbsLogo === true,
     },
     election: {
       ...contentDraft(election),
@@ -903,29 +892,20 @@ export function PublicHomepageBannerSettings({
               <legend>Homepage banner artwork</legend>
               <div className="record-field-group-fields">
                 <FieldRenderer
-                  field={ARTWORK_LOGO_FIELD}
-                  fieldId="public-banner-artwork-logo"
-                  onChange={(value) => editStandard({ artworkNjPbsLogo: Boolean(value) })}
-                  togglePresentation="inline"
-                  value={draft.standard.artworkNjPbsLogo}
+                  field={ARTWORK_FIELD}
+                  fieldId="public-banner-artwork"
+                  loadMedia={loadMedia}
+                  mediaCategories={mediaCategories}
+                  mediaPickerUnavailable={!loadMedia}
+                  onChange={(value) => {
+                    const artworkAssetId = String(value ?? "");
+                    // The words belong to one image. A different image starts without them.
+                    if (artworkAssetId !== draft.standard.artworkAssetId)
+                      editStandard({ artworkAssetId, artworkAlt: "", artworkAltDecorative: false });
+                  }}
+                  value={draft.standard.artworkAssetId}
                 />
-                {!draft.standard.artworkNjPbsLogo && (
-                  <FieldRenderer
-                    field={ARTWORK_FIELD}
-                    fieldId="public-banner-artwork"
-                    loadMedia={loadMedia}
-                    mediaCategories={mediaCategories}
-                    mediaPickerUnavailable={!loadMedia}
-                    onChange={(value) => {
-                      const artworkAssetId = String(value ?? "");
-                      // The words belong to one image. A different image starts without them.
-                      if (artworkAssetId !== draft.standard.artworkAssetId)
-                        editStandard({ artworkAssetId, artworkAlt: "", artworkAltDecorative: false });
-                    }}
-                    value={draft.standard.artworkAssetId}
-                  />
-                )}
-                {!draft.standard.artworkNjPbsLogo && draft.standard.artworkAssetId && (
+                {draft.standard.artworkAssetId && (
                   <>
                     <FieldRenderer
                       field={ARTWORK_DECORATIVE_FIELD}

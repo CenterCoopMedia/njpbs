@@ -500,9 +500,6 @@ describe("CMS settings contract", () => {
     expect(collectCmsSettingsAssetOccurrences(schema, named)).toEqual(["gala-logo"]);
     expect(collectCmsSettingsAssetOccurrences(schema, values({}))).toEqual([]);
     expect(validateCmsSettingsValues(schema, values({}, { artworkAssetId: "gala-logo" }))).toMatch(/Unknown settings field/);
-    expect(validateCmsSettingsValues(schema, values({ artworkNjPbsLogo: true }))).toBeNull();
-    expect(validateCmsSettingsValues(schema, values({ artworkNjPbsLogo: true, artworkAssetId: "gala-logo", artworkAlt: "Gala" })))
-      .toMatch(/artworkNjPbsLogo cannot be used/);
   });
 
   it("refuses banner artwork that is not an available still image", async () => {
