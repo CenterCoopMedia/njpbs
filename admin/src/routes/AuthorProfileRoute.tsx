@@ -154,6 +154,8 @@ function EditableAuthorProfileRoute() {
       setValues(filled);
       setBaseline(filled);
       setConflict(null);
+      // The question names the author at the address of the earlier name.
+      setArchiveQuestion(null);
       setOwnPhoto(next.photo ?? null);
     },
     [setOwnPhoto],
@@ -373,10 +375,12 @@ function EditableAuthorProfileRoute() {
     setArchiveQuestion(null);
     try {
       const token = await getIdToken();
-      const expectedVersion = retry ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
+      const current = retry ? (await cmsGetAuthorProfile(token)).profile : profile;
+      if (!mountedRef.current) return;
+      if (retry) applyProfile(current);
       const response = await cmsSetAuthorProfileVisibility(token, {
         visibility,
-        expectedVersion,
+        expectedVersion: current.version,
         ...(archiveAuthor ? { archiveAuthor } : {}),
       });
       if (!mountedRef.current) return;
