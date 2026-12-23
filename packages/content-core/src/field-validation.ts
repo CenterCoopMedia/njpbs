@@ -79,6 +79,7 @@ function conditionApplies(field: EditorField, siblings: Record<string, unknown>)
   if (field.requiredWhen && isBlank(readFieldValue(siblings, { ...field, key: field.requiredWhen }))) {
     return false;
   }
+  if (field.releasedWhenAbsent && readFieldValue(siblings, field) === undefined) return false;
   return !releaseIsOn(field, siblings);
 }
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { BioCatalogProvider, useBioCatalog } from "../src/components/BioCatalogContext";
 import { BioCardEditor } from "../src/components/BioCardEditor";
 import { ShellProvider } from "../src/routes/ShellContext";
-import type { AdminBlock } from "../src/lib/block-factory";
+import { createBlock, type AdminBlock } from "../src/lib/block-factory";
 
 const profile = { profileId: "example-official", kind: "person" as const, name: "Example Official",
   role: "State senator", party: "Democratic", area: "Legislative District 1", summary: "A sourced short biography.",
@@ -22,6 +22,25 @@ function session(uid: string, getIdToken = vi.fn(async () => "staff-token")) {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe("bio selection in an article", () => {
+  it("asks for the checked date on every card except an imported one that nobody changed", () => {
+    const imported: Record<string, unknown> = { ...profile, image: { assetId: "photo", alt: "A portrait" } };
+    delete imported.asOf;
+    const missing = "Facts checked is required.";
+    function Card({ data }: { data: Record<string, unknown> }) {
+      const [block, setBlock] = useState<AdminBlock>({ id: "b1", type: "bio_card", order: 0, visible: true, data });
+      return <BioCardEditor hasError block={block} onChange={next => setBlock({ ...block, data: next })} />;
+    }
+    render(<Card data={{ ...createBlock("bio_card", "b1").data, ...imported }} />);
+    expect(screen.getByText(missing)).toBeVisible();
+    cleanup();
+    for (const [label, value] of [[/^Role/, "Editor"], [/^Caption and credit/, "Example Studio"]] as const) {
+      render(<Card data={imported} />);
+      expect(screen.queryByText(missing)).not.toBeInTheDocument();
+      fireEvent.change(screen.getByRole("textbox", { name: label, hidden: true }), { target: { value } });
+      expect(screen.getByText(missing)).toBeVisible();
+      cleanup();
+    }
+  });
   it("loads only on request, searches, previews and inserts a public snapshot", async () => {
     const loader = vi.fn(async () => catalog); const change = vi.fn();
     render(<BioCatalogProvider loader={loader} sessionKey="writer"><Draft change={change} /></BioCatalogProvider>);
