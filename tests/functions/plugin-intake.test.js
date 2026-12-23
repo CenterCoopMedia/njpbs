@@ -257,6 +257,35 @@ describe("plugin host intake", () => {
       expect.objectContaining({ actorUid: reviewer.uid, after: expect.objectContaining({ verdict: "pass", digest: sha256(bytes) }) })]);
   });
 
+  it("keeps the first record and its review when the workflow sends one build again (#1921)", async () => {
+    const sha = commit();
+    const bytes = archive({ value: 6.1 });
+    const attempt = (number) => send(sha, bytes, { token: intakeToken({ run_attempt: number }) });
+    const target = `cmsPluginVersions/${PLUGIN}-${sha}`;
+    const builds = async () => (await audits("plugin.version.build")).filter(row => row.target === target);
+    // Two copies of one request can also arrive together.
+    const [first, copy] = await Promise.all([attempt("1"), attempt("1")]);
+    expect([first.status, copy.status]).toEqual([202, 202]);
+    expect(copy.body).toEqual(first.body);
+    expect(await builds()).toHaveLength(1);
+    const reviewed = await call({ action: "reviewResult", result: await resultFor(sha, { verdict: "fail", blockingFindings: 1 }) }, reviewer);
+    expect(reviewed.status, reviewed.body.error).toBe(200);
+    const kept = await version(sha);
+    expect(kept.review).toMatchObject({ verdict: "fail" });
+
+    const late = await attempt("1");
+    expect(late.status).toBe(202);
+    expect(late.body).toEqual(first.body);
+    expect(await version(sha)).toEqual(kept);
+    expect(await builds()).toHaveLength(1);
+
+    // Staff ran the workflow again, so the build gets a new review.
+    expect((await attempt("2")).status).toBe(202);
+    expect(await version(sha)).toMatchObject({ review: null, build: { runAttempt: "2" } });
+    expect((await version(sha)).reviewJobId).not.toBe(kept.reviewJobId);
+    expect(await builds()).toHaveLength(2);
+  });
+
   it("keeps the active version on a failing verdict, an expired job or a changed stored archive", async () => {
     const before = (await plugin()).activeVersionId;
     const failing = commit();

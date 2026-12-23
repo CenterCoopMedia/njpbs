@@ -173,7 +173,9 @@ The builder does not control the build or the review that Boardwalk trusts.
   reinstall does not change an open job's provider. The fleet uses these to
   match a finished intake run to its job and to pick a reviewer from another
   provider (#1270). A newer build of the same commit replaces the
-  job. One dedicated review identity, a Boardwalk agent account created for
+  job. When the workflow sends one build again because it got no answer, the
+  first record and its review stay.
+  One dedicated review identity, a Boardwalk agent account created for
   this purpose only, may read jobs and post results. Its uid is the Functions
   parameter `PLUGIN_REVIEW_UID`, and it must also carry the automation account
   marker. It uses three `cmsPlugins` actions: `reviewJobs` lists open jobs with
