@@ -2037,43 +2037,74 @@
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{background:#fff;color:#173447;font:400 16px/1.55 "PBS Sans",Arial,sans-serif;padding:clamp(1rem,4vw,2rem);margin:0}h1{font-size:1.7rem}h4{font-size:1.13rem}.measure{font-size:3rem;font-weight:800;margin:.4rem 0}.uninsured-table-scroller{max-width:100%;overflow-x:auto}.uninsured-svg{display:block;width:100%;height:auto}table{width:100%;border-collapse:collapse;min-width:460px}caption{text-align:left;font-weight:700;padding:.7rem 0}th,td{padding:.65rem;border-bottom:1px solid #cdd6dc;text-align:left}td{text-align:right}.uninsured-chart-scope,.uninsured-chart-context{color:#466070}a{color:#086596}footer{margin-top:1.5rem;border-top:1px solid #cdd6dc;padding:1rem 0}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p class="measure">${m.value.toFixed(1)}%</p><p>${escape(m.period)} · ${escape(title)}</p>${inner}<p>Census revised the ACS health-insurance questions and processing for 2025. The 2024 uninsured rate is not used for comparison.</p><footer><p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">2025 Census ACSBR-027, Appendix Table A-2<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}</p><p>${escape(m.methodNote)}</p><p>Source checked ${escape(m.checked)}. Static NJ PBS Data Hub snapshot.</p><p>Published on NJ PBS. Downloads preserve this dated source snapshot.</p></footer></main></body></html>`;
 }
 
+  // Each month of the reporting year beside the same month a year before. The field names hold the year.
   function snapYoyRows(m){
    const d=m?.snapYearOverYear;
    if(m?.id!=="snap"||m.editorialOverride||m.status!=="verified"||!d||
-   !Array.isArray(d.rows)||d.rows.length!==7)return [];
-   const rows=d.rows;
-   if(rows.some((r,i)=>r.date!==`2026-${String(i+1).padStart(2,"0")}`||
-   !Number.isSafeInteger(r.persons2025)||!Number.isSafeInteger(r.persons2026)||
-   r.persons2025<=0||r.persons2026<=0||
-   r.difference!==r.persons2026-r.persons2025||
-   Math.abs(r.percentChange-Number((100*r.difference/r.persons2025).toFixed(4)))>0.00001))return [];
-   if(rows.at(-1).persons2026!==m.value||rows.at(-1).difference!==-55669)return [];
+   !Array.isArray(d.rows)||!d.rows.length||d.rows.length>12)return [];
+   const year=Number(String(d.rows[0].date).slice(0,4)),count=n=>n===null||(Number.isSafeInteger(n)&&n>0);
+   const rows=d.rows.map(r=>({...r,before:r["persons"+(year-1)],now:r["persons"+year]}));
+   if(rows.some((r,i)=>r.date!==`${year}-${String(i+1).padStart(2,"0")}`||!count(r.before)||!count(r.now)||
+   (r.before===null||r.now===null?r.difference!==null||r.percentChange!==null:
+   r.difference!==r.now-r.before||Math.abs(r.percentChange-Number((100*r.difference/r.before).toFixed(4)))>0.00001)))return [];
+   if(rows.at(-1).now!==m.value||rows.at(-1).difference===null)return [];
    return rows;
+  }
+  const snapSigned=n=>(n<0?"−":n>0?"+":"")+Math.abs(n).toLocaleString("en-US");
+  const snapPercent=n=>(n===null?"Not reported":n.toFixed(1).replace(/^-0\.0$/,"0.0")+"%");
+  // The compiled record names its table in short forms. A release names its own source.
+  const snapSource=(m,built)=>m.datasetRelease?m.source:built;
+  function snapSpan(m){
+   const rows=snapYoyRows(m),last=rows.at(-1),year=Number(last.date.slice(0,4)),missing=rows.filter(r=>r.difference===null).map(r=>metroMonth(r.date));
+   const percent=snapPercent(last.percentChange);
+   return {rows,last,year,prior:year-1,now:metroMonth(last.date),before:metroMonth(`${year-1}${last.date.slice(4)}`),
+    months:(rows.length>1?"January–":"")+metroMonth(last.date),same:`the same ${year-1} ${rows.length>1?"months":"month"}`,
+    change:snapSigned(last.difference),percent:(percent.startsWith("-")?percent.replace("-","−"):percent==="0.0%"?percent:"+"+percent),
+    missing:missing.length?` No comparison is available for ${missing.join(", ")}; a missing bar is not a zero.`:""};
+  }
+  // The scale starts or ends at zero and leaves room for the label of the longest bar.
+  function snapScale(rows){
+   const values=rows.flatMap(r=>r.percentChange===null?[]:[r.percentChange]),low=Math.min(0,...values),high=Math.max(0,...values);
+   const step=[2,4,5,10,20].find(s=>Math.ceil(high*1.06/s)+Math.ceil(-low*1.06/s)<=6);
+   const top=Math.ceil(high*1.06/step)*step,bottom=Math.floor(low*1.06/step)*step||(top?0:-step);
+   return {top,bottom,ticks:Array.from({length:(top-bottom)/step+1},(_,i)=>top-i*step)};
   }
 
   function snapChartSVG(m,instance="page",phone=false){
-   const rows=snapYoyRows(m);
-   if(rows.length!==7)return "";
-   const W=970,H=405,C=chartPalette(instance),left=phone?46:105,right=phone?400:899,top=phone?16:51,bottom=phone?290:325;
-   const name=["Jan","Feb","Mar","Apr","May","Jun","Jul"];
-   const chartMax=10,x=i=>left+(right-left)*(i+0.5)/rows.length;
-   const w=Math.min(73,(right-left)/rows.length*.6);
+   if(!snapYoyRows(m).length)return "";
+   const {rows,last,year,prior,now,before,months,change,percent,missing}=snapSpan(m),scale=snapScale(rows),C=chartPalette(instance);
+   const tip=r=>escape(`${r.month} ${year} vs. ${r.month} ${prior}: ${r.difference===null?"not reported":`${snapPercent(r.percentChange)}; ${r.now.toLocaleString("en-US")} vs. ${r.before.toLocaleString("en-US")} participants`}`);
+   const id="snap-yoy-"+instance;
+   const lower=rows.length>1&&rows.every(r=>r.difference<0);
+   const desc=(lower?`NJ SNAP participants were lower than the same month in ${prior} in each month January through ${now}.`:`NJ SNAP participants compared with the same month in ${prior}, ${months}.`)+" Percent differences: "+rows.map(r=>r.month+": "+(r.difference===null?"not reported":snapPercent(r.percentChange).replace("%"," percent"))).join(", ")+`. ${now}: ${last.now.toLocaleString("en-US")} people; ${before}: ${last.before.toLocaleString("en-US")}; change ${change} (${percent}). Zero means no change from the same month in ${prior}.${missing} All values come from ${snapSource(m,"NJ DFD July 2026 Current Program Statistics Table 5")}.`;
+   const title=`NJ SNAP participants: year-over-year percent change, ${months}`;
    let body="";
-   for(const tick of [0,-2,-4,-6,-8,-10]){
-     const y=top+(Math.abs(tick)/chartMax)*(bottom-top);
-     body+=v7Line(left,y,right,y,tick===0?C.highlight:C.grid,tick===0?2.5:1);
-     body+=v7Text(left-(phone?6:12),y+6,tick===0?"0%":tick+"%",phone?16:17,500,"end",C.secondary);
+   if(phone){
+    // Bars lie on their side, because a year of upright bars has no room for its labels.
+    const left=46,right=336,end=8+rows.length*30,x=v=>left+(v-scale.bottom)/(scale.top-scale.bottom)*(right-left);
+    for(const tick of scale.ticks){
+     body+=v7Line(x(tick),8,x(tick),end,tick===0?C.highlight:C.grid,tick===0?2.5:1);
+     body+=v7Text(x(tick),end+20,tick+"%",16,500,"middle",C.secondary);
+    }
+    rows.forEach((r,i)=>{
+     const y=8+i*30,value=r.percentChange??0;
+     body+=`<g><title>${tip(r)}</title>${v7Rect(Math.min(x(0),x(value)),y+6,Math.abs(x(value)-x(0)),18,r===last?C.highlight:C.data)}</g>`;
+     body+=v7Text(0,y+21,r.month,17,600,"start",C.secondary)+v7Text(400,y+21,r.difference===null?"No data":snapPercent(value),16,750,"end",C.ink);
+    });
+    return phoneSVG(id,title,desc,end+28,body);
+   }
+   const W=970,H=405,left=105,right=899,top=51,bottom=325,x=i=>left+(right-left)*(i+0.5)/rows.length;
+   const y=v=>top+(scale.top-v)/(scale.top-scale.bottom)*(bottom-top),w=Math.min(73,(right-left)/rows.length*.6);
+   for(const tick of scale.ticks){
+     body+=v7Line(left,y(tick),right,y(tick),tick===0?C.highlight:C.grid,tick===0?2.5:1);
+     body+=v7Text(left-12,y(tick)+6,tick+"%",17,500,"end",C.secondary);
    }
    rows.forEach((r,i)=>{
-    const y=top+(Math.abs(r.percentChange)/chartMax)*(bottom-top),cx=x(i);
-    body+=`<g><title>${escape(name[i]+" 2026 vs. "+name[i]+" 2025: "+r.percentChange.toFixed(1)+"%; "+r.persons2026.toLocaleString("en-US")+" vs. "+r.persons2025.toLocaleString("en-US")+" participants")}</title>${v7Rect(cx-w/2,top,w,y-top,i===rows.length-1?C.highlight:C.data)}</g>`;
-    body+=v7Text(cx,y+(phone?19:23),r.percentChange.toFixed(1)+"%",phone?16:17,750,"middle",C.ink);
-    body+=v7Text(cx,bottom+(phone?30:34),name[i],phone?17:19,600,"middle",C.secondary);
+    const value=r.percentChange??0,cx=x(i);
+    body+=`<g><title>${tip(r)}</title>${v7Rect(cx-w/2,Math.min(y(0),y(value)),w,Math.abs(y(value)-y(0)),r===last?C.highlight:C.data)}</g>`;
+    body+=v7Text(cx,value>0?y(value)-9:y(value)+23,r.difference===null?"No data":snapPercent(value),17,750,"middle",C.ink);
+    body+=v7Text(cx,bottom+34,r.month,19,600,"middle",C.secondary);
    });
-   const id="snap-yoy-"+instance;
-   const desc="NJ SNAP participants were lower than the same month in 2025 in each month January through July 2026. Percent differences: "+rows.map((r,i)=>name[i]+": "+r.percentChange.toFixed(1)+" percent").join(", ")+". July 2026: 737,447 people; July 2025: 793,116; change −55,669 (−7.0%). Zero means no change from the same month in 2025. All values come from NJ DFD July 2026 Current Program Statistics Table 5.";
-   const title="NJ SNAP participants: year-over-year percent change, January–July 2026";
-   if(phone)return phoneSVG(id,title,desc,332,body);
    return `<svg class="snap-yoy-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">${title}</title><desc id="${id}-desc">${escape(desc)}</desc>${body}</svg>`;
   }
 
@@ -2090,55 +2121,58 @@
   }
 
   function snapYoyTable(m){
-   const rows=snapYoyRows(m);
-   if(rows.length!==7)return "";
-   const signed=n=>(n<0?"−":n>0?"+":"")+Math.abs(n).toLocaleString("en-US");
-   return `<div class="snap-table-scroll"><table class="snap-yoy-table"><caption>People receiving NJ SNAP issuances · matched 2025 and 2026 months</caption><thead><tr><th scope="col">Month</th><th scope="col">2025<span class="hub-wide-word"> participants</span></th><th scope="col">2026<span class="hub-wide-word"> participants</span></th><th scope="col">Change in people</th><th scope="col">Change (%)</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.month)}</th><td>${r.persons2025.toLocaleString("en-US")}</td><td>${r.persons2026.toLocaleString("en-US")}</td><td>${signed(r.difference)}</td><td>${r.percentChange.toFixed(1)}%</td></tr>`).join("")}</tbody></table></div>`;
+   const {rows,prior,year}=snapSpan(m),count=n=>n===null?"Not reported":n.toLocaleString("en-US");
+   return `<div class="snap-table-scroll"><table class="snap-yoy-table"><caption>People receiving NJ SNAP issuances · matched ${prior} and ${year} months</caption><thead><tr><th scope="col">Month</th><th scope="col">${prior}<span class="hub-wide-word"> participants</span></th><th scope="col">${year}<span class="hub-wide-word"> participants</span></th><th scope="col">Change in people</th><th scope="col">Change (%)</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.month)}</th><td>${count(r.before)}</td><td>${count(r.now)}</td><td>${r.difference===null?"Not reported":snapSigned(r.difference)}</td><td>${snapPercent(r.percentChange)}</td></tr>`).join("")}</tbody></table></div>`;
   }
 
   function snapYoyMarkup(m,instance="page",standalone=false){
-   const rows=snapYoyRows(m);
-   if(rows.length!==7)return "<p>Monthly SNAP participation comparisons require source verification.</p>";
-   const latest=rows.at(-1),link=safeUrl(m.sourceUrl);
+   if(!snapYoyRows(m).length)return "<p>Monthly SNAP participation comparisons require source verification.</p>";
+   const {rows,last,now,before,months,same,change,percent,missing}=snapSpan(m),link=safeUrl(m.sourceUrl);
+   const pairs=m.datasetRelease?`Source for every month: ${escape(m.source)}.`:"All seven pairs come from one NJ DFD July 2026 Table 5.";
    return `<section class="history-block v7-history snap-yoy" data-snap-instance="${escape(instance)}">
-     <div class="snap-yoy-heading"><strong class="snap-yoy-change">−55,669 people</strong><span>July 2026 compared with July 2025 · −7.0%</span><p>737,447 people in July 2026; 793,116 in July 2025.</p></div>
-     <div class="history-block__head"><p class="history-block__title">Year-over-year change in NJ SNAP participation</p><p class="history-block__unit">January–July 2026 compared with the same 2025 months · percent change in people</p></div>
+     <div class="snap-yoy-heading"><strong class="snap-yoy-change">${change} people</strong><span>${now} compared with ${before} · ${percent}</span><p>${last.now.toLocaleString("en-US")} people in ${now}; ${last.before.toLocaleString("en-US")} in ${before}.</p></div>
+     <div class="history-block__head"><p class="history-block__title">Year-over-year change in NJ SNAP participation</p><p class="history-block__unit">${months} compared with ${same} · percent change in people</p></div>
      <div class="snap-yoy-plot">${snapChartSVG(m,instance)}${snapChartSVG(m,instance,true)}</div>
-     <p class="v7-reading">Each bar shows the difference from the same calendar month a year earlier; zero indicates no change. All seven pairs come from one NJ DFD July 2026 Table 5.</p>
+     <p class="v7-reading">Each bar shows the difference from the same calendar month a year earlier; zero indicates no change.${missing} ${pairs}</p>
      <details class="snap-yoy-details" open><summary>View exact monthly participant counts</summary>${snapYoyTable(m)}</details>
      ${snapPolicyMarkup(m)}
-     <details class="v7-source-notes"><summary>Reporting definition and limitations</summary><p>${escape(m.methodNote)}</p>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">Official July 2026 DFD Current Program Statistics, Table 5<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</details>
+     <details class="v7-source-notes"><summary>Reporting definition and limitations</summary><p>${escape(m.methodNote)}</p>${link?`<p><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">${escape(snapSource(m,"Official July 2026 DFD Current Program Statistics, Table 5"))}<span class="sr-only"> (opens in new tab)</span></a></p>`:""}</details>
    </section>`;
   }
 
   function snapYoyCSV(m){
-   const rows=snapYoyRows(m);if(rows.length!==7)return "";
-   const data=[["month_2026","month","participants_2025","participants_2026","change_people","change_percent","source_name","source_url","checked"]];
-   for(const r of rows)data.push([r.date,r.month,r.persons2025,r.persons2026,r.difference,r.percentChange.toFixed(4),m.source,m.sourceUrl,m.checked]);
-   return data.map(r=>r.map(quoteCSV).join(",")).join("\r\n")+"\r\n";
+   if(!snapYoyRows(m).length)return "";
+   const {rows,prior,year}=snapSpan(m),release=m.datasetRelease;
+   const extra=release?[['method_note',plain(m.methodNote)],['credit',plain(release.credit)],...(release.license?[['license',plain(release.license)]]:[]),...(release.nextReleaseOn?[['next_release_on',release.nextReleaseOn]]:[])]:[];
+   const data=[["month_"+year,"month","participants_"+prior,"participants_"+year,"change_people","change_percent","source_name","source_url","checked"]];
+   for(const r of rows)data.push([r.date,r.month,r.before??"",r.now??"",r.difference??"",r.percentChange===null?"":r.percentChange.toFixed(4),m.source,m.sourceUrl,m.checked]);
+   return data.map((r,i)=>[...r,...extra.map(x=>x[i?1:0])].map(quoteCSV).join(",")).join("\r\n")+"\r\n";
   }
 
   function snapYoyExportSVG(m){
    const plot=snapChartSVG(m,"export");
    if(!plot)return "";
-   const desc="NJ SNAP: 737,447 participants in July 2026 compared with 793,116 in July 2025, a reduction of 55,669 people (7.0%). Seven monthly year-over-year percent differences from one DFD Table 5.";
-   const H=870,W=1200,C=chartPalette('export');
+   const {rows,last,prior,now,before,change,percent}=snapSpan(m),counts=["One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve"];
+   const checked=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(m.checked+'T00:00:00Z'));
+   const moved=last.difference===0?"no change":`${last.difference<0?"a reduction":"an increase"} of ${Math.abs(last.difference).toLocaleString("en-US")} people (${percent.replace(/^[−+]/,"")})`;
+   const desc=`NJ SNAP: ${last.now.toLocaleString("en-US")} participants in ${now} compared with ${last.before.toLocaleString("en-US")} in ${before}, ${moved}. ${counts[rows.length-1]} monthly year-over-year percent ${rows.length>1?"differences":"difference"} from ${snapSource(m,"one DFD Table 5")}.`;
+   const W=1200,C=chartPalette('export');
    const nested=plot.replace(/width="970" height="405"/,'x="55" y="244" width="1090" height="460"');
-   const source=m.source;
    const notes=[
     "This chart uses people receiving SNAP issuances, not households or benefit dollars.",
-    "Zero on the chart indicates no change compared with the same month in 2025.",
+    `Zero on the chart indicates no change compared with the same month in ${prior}.`,
     "Federal policy implementation dates are contextual; the chart is not a causal analysis.",
-    "Source: New Jersey Division of Family Development, July 2026 Current Program Statistics, Table 5.",
-    "Checked November 9, 2026 · Published on NJ PBS."
-   ];
-   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="snap-export-title snap-export-desc"><title id="snap-export-title">NJ SNAP participation, year-over-year change</title><desc id="snap-export-desc">${escape(desc)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/><g font-family="PBS Sans,Arial,sans-serif">${v7Text(66,79,"NJ SNAP participation",49,760,"start",C.ink)}${v7Text(66,163,"−55,669 people",65,800,"start",C.ink)}${v7Text(66,211,"July 2026 vs. July 2025 · −7.0%",27,570,"start",C.secondary)}</g>${nested}${notes.map((n,i)=>v7Text(75,730+i*29,n,18,450,"start",C.secondary)).join("")}</svg>`;
+    ...v7WrapText(`Source: ${snapSource(m,"New Jersey Division of Family Development, July 2026 Current Program Statistics, Table 5")}.`,110),
+    `Checked ${checked} · Published on NJ PBS.`,
+    ...(m.datasetRelease?.credit?v7WrapText(m.datasetRelease.credit,110):[])
+   ],H=870+(notes.length-5)*29;
+   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="snap-export-title snap-export-desc"><title id="snap-export-title">NJ SNAP participation, year-over-year change</title><desc id="snap-export-desc">${escape(desc)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/><g font-family="PBS Sans,Arial,sans-serif">${v7Text(66,79,"NJ SNAP participation",49,760,"start",C.ink)}${v7Text(66,163,change+" people",65,800,"start",C.ink)}${v7Text(66,211,`${now} vs. ${before} · ${percent}`,27,570,"start",C.secondary)}</g>${nested}${notes.map((n,i)=>v7Text(75,730+i*29,n,18,450,"start",C.secondary)).join("")}</svg>`;
   }
 
   function snapYoyHTML(m,view="chart"){
    const source=safeUrl(m.sourceUrl),policy=safeUrl(m.snapPolicyContext.url);
-   const content=view==="chart"?snapYoyMarkup(m,"embed",true):`<p>July 2026: ${m.value.toLocaleString("en-US")} participating people.</p>`;
-   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.snap-yoy-change{font-size:2.3rem;display:block}.snap-yoy-heading>span{font-weight:700}.snap-table-scroll{max-width:100%;overflow-x:auto}.snap-yoy-svg{display:block;width:100%;height:auto}.snap-yoy-table{width:100%;border-collapse:collapse;min-width:610px}caption{text-align:left;font-weight:bold;padding:1rem 0}th,td{padding:.6rem;border-bottom:1px solid #c8d2d8;text-align:right}th:first-child{text-align:left}.snap-yoy-details{margin:1rem 0}.snap-policy-context{margin-top:1.5rem;border-top:1px solid #c8d2d8;padding-top:1rem}.snap-policy-context li{margin:0 0 .8rem}.snap-policy-context li span{display:block}a{color:#085d92}.history-block__unit,.v7-reading{color:#38566b}@media (max-width:780px){.hub-wide-word{display:none}}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p>${escape(m.period)}</p>${content}<footer><p>SNAP data source: <a href="${escape(source)}">NJ DFD July 2026 Current Program Statistics, Table 5</a>.</p><p>Policy background: <a href="${escape(policy)}">NJ DFD Federal Changes to SNAP</a>. Policy dates are not attributed as causes of a particular data point.</p><p>Source checked: ${escape(m.checked)}. Published on NJ PBS.</p></footer></main></body></html>`;
+   const content=view==="chart"?snapYoyMarkup(m,"embed",true):`<p>${snapSpan(m).now}: ${m.value.toLocaleString("en-US")} participating people.</p>`;
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.snap-yoy-change{font-size:2.3rem;display:block}.snap-yoy-heading>span{font-weight:700}.snap-table-scroll{max-width:100%;overflow-x:auto}.snap-yoy-svg{display:block;width:100%;height:auto}.snap-yoy-table{width:100%;border-collapse:collapse;min-width:610px}caption{text-align:left;font-weight:bold;padding:1rem 0}th,td{padding:.6rem;border-bottom:1px solid #c8d2d8;text-align:right}th:first-child{text-align:left}.snap-yoy-details{margin:1rem 0}.snap-policy-context{margin-top:1.5rem;border-top:1px solid #c8d2d8;padding-top:1rem}.snap-policy-context li{margin:0 0 .8rem}.snap-policy-context li span{display:block}a{color:#085d92}.history-block__unit,.v7-reading{color:#38566b}@media (max-width:780px){.hub-wide-word{display:none}}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p>${escape(m.period)}</p>${content}<footer><p>SNAP data source: <a href="${escape(source)}">${escape(snapSource(m,"NJ DFD July 2026 Current Program Statistics, Table 5"))}</a>.</p><p>Policy background: <a href="${escape(policy)}">NJ DFD Federal Changes to SNAP</a>. Policy dates are not attributed as causes of a particular data point.</p><p>Source checked: ${escape(m.checked)}. Published on NJ PBS${creditText(m)}.${m.datasetRelease?' Latest published figure.':''}</p></footer></main></body></html>`;
   }
 
 
@@ -2721,7 +2755,7 @@
   v7AltText=function(m){
     if(m.id==='inflationmetro'&&!m.editorialOverride&&m.status==='verified'){const span=metroSpan(m);return `NY–Newark metro area twelve-month CPI-U inflation reached ${m.metroCPI.metroAnnualRate.toFixed(1)} percent in ${span.now}, versus ${m.metroCPI.usAnnualRate.toFixed(1)} percent nationally. The optional history shows ${span.range} annual changes for the same BLS metro series. The metro spans NJ, NY and PA and is not a statewide NJ rate.${m.datasetRelease?.credit?' '+m.datasetRelease.credit:''}`;}
     if(m.id==='medianrent'&&!m.editorialOverride&&m.status==='verified')return 'Median gross monthly rent in 2025 ACS 1-year: NJ $1,885 ±$19 vs. U.S. $1,557 ±$4. A regional toggle includes New York $1,704 and Pennsylvania $1,329. All 90% survey margins and values are from Census Table B25064.';
-    if(m.id==='snap'&&!m.editorialOverride&&m.status==='verified')return 'SNAP participants in New Jersey: 737,447 people in July 2026, 55,669 fewer than July 2025 (−7.0%). The January–July year-over-year changes all used the same NJ DFD Table 5, with an independently sourced policy timeline that does not imply causation.';
+    if(m.id==='snap'&&!m.editorialOverride&&m.status==='verified'){const s=snapSpan(m),d=s.last.difference;return `SNAP participants in New Jersey: ${m.value.toLocaleString('en-US')} people in ${s.now}, ${d===0?'the same number as':`${Math.abs(d).toLocaleString('en-US')} ${d<0?'fewer':'more'} than`} ${s.before} (${s.percent}). The ${s.months.replace(` ${s.year}`,'')} year-over-year changes all used ${snapSource(m,'the same NJ DFD Table 5')}, with an independently sourced policy timeline that does not imply causation.${m.datasetRelease?.credit?' '+m.datasetRelease.credit:''}`;}
     if(absRows(m).length)return `New Jersey students chronically absent in 2024–25, by grade: ${absRows(m).map(r=>`${r.label} ${r.rate.toFixed(1)} percent`).join(', ')}. The K–12 statewide rate is ${m.value.toFixed(1)} percent, shown as a separate reference line. Pre-K is not included. Inclusion rules changed in 2024–25, so earlier published rates are not directly comparable. Source: ${m.gradeSource.name} (${m.gradeSource.url}). Published on NJ PBS.`;
     if(m.id==='graduation'&&!m.editorialOverride&&m.status==='verified')return 'New Jersey state four-year adjusted cohort graduation rates: 2022 90.9 percent, 2023 91.1 percent, 2024 91.3 percent, 2025 91.8 percent. The chart shows change in percentage points since 2022; an optional 2025 student-group view uses economically disadvantaged 88.9 percent and students with disabilities 82.4 percent. 2021 state-version rate 90.6 percent is documented but omitted from the selected trend.';if(m.id==='familycare'&&!m.editorialOverride&&m.status==='verified')return 'NJ FamilyCare enrollment October 2026: 1,786,101 people; 23,363 fewer than January; chart may show a January-baseline trend or a breakdown of three eligibility groups. Source: NJ DMAHS January–October 2026 monthly enrollment summaries.';if(m.id==='uninsured'&&!m.editorialOverride&&m.status==='verified')return 'New Jersey uninsured residents: 7.7 percent of the civilian noninstitutionalized population in the 2025 ACS one-year survey, compared with 8.4 percent nationally; optional NJ age breakdown: adults 19–64 at 11.1 percent and children under 19 at 4.2 percent. Rates have 90 percent survey margins of error, in the accompanying exact-value table. Source: 2025 Census ACSBR-027 Appendix Table A-2.';return V10_TEXT_IDS.has(m.id)?`${m.title}: ${m.display} (${m.period}). ${v10ExportSummaryRows(m).join('; ')}. Source: ${m.source} (${m.sourceUrl}). ${m.datasetRelease?.credit?m.datasetRelease.credit+' ':''}Published on NJ PBS.`:v10OldAlt(m);};
 

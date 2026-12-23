@@ -524,6 +524,9 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // The minimum wage record links to its checked www.nj.gov/labor/ source (three links), the card anchor
   // and the fixed Data Hub.
   "data-hub-wage.ts": 5,
+  // The SNAP record links to its checked www.nj.gov/humanservices/ source (two links, and one built by a helper)
+  // and to the compiled policy page.
+  "data-hub-snap.ts": 4,
   // The unemployment record links to its checked www.nj.gov/labor/ source (three links) and the fixed Data Hub.
   "data-hub-unemployment.ts": 4,
   // Three existing constructors (race jumps, source and AP) plus the reviewed

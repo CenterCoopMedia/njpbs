@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Update the Data Hub SNAP figure from a dataset",
+  "body": "The Data Hub can show each new count of people who receive NJ SNAP from an approved dataset release. The chart compares each month with the same month a year before. Add the dataset to the Data Hub page as a data figure and select Latest approved release.",
+  "prs": []
+}

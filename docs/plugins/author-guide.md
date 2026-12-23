@@ -277,7 +277,7 @@ A release with categories has this field beside `points`:
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing.
 - Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not.
 - Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub jobs figure needs `breakdown`. The electricity price, metro inflation rate, minimum wage and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub jobs figure needs `breakdown`. The electricity price, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -335,6 +335,19 @@ Extra rules for the Data Hub metro inflation rate. Boardwalk applies them when `
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the newest 12 months.
+
+Extra rules for the Data Hub SNAP figure. Boardwalk applies them when `source.seriesId` is `NJDFD-SNAP-PERSONS`, `unit` is `people` and the geography is the state of New Jersey. The state gives this series no identifier, so the Data Hub uses this name:
+
+- `source.url` starts with `https://www.nj.gov/humanservices/`, and `adjustment` is `not_seasonally_adjusted`.
+- `period` is one full calendar month: the month of the count.
+- `points` has the number of people who received SNAP benefits in each month, not households and not thousands. It starts in January of the year before `period` or earlier, has every month in a row, each dated the first of its month, and ends with the month in `period`. A month that the source did not publish has a `null` value and a `missingReason`.
+- The newest month and the same month a year before both have a count.
+- A count differs from the same month a year before by 50% at most.
+- `value` equals the newest point.
+- `comparators` is empty. The Data Hub compares each month with the same month a year before, from `points`.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows the months from January to the newest month, beside the same months a year before.
 
 ### Schema file
 

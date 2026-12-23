@@ -2,6 +2,7 @@ import { hubElectricityEmbed, readHubElectricity, readHubRelease } from "./data-
 import { hubInflationEmbed, type HubInflationMetric } from "./data-hub-inflation.ts";
 import { hubJobsEmbed, type HubJobsMetric } from "./data-hub-jobs.ts";
 import { HUB_SCHEDULED_FIGURES, hubMetricOn, newJerseyDate } from "./data-hub-schedule.ts";
+import { hubSnapEmbed, type HubSnapMetric } from "./data-hub-snap.ts";
 import { hubUnemploymentEmbed, type HubUnemploymentMetric } from "./data-hub-unemployment.ts";
 import { hubWageEmbed, type HubWageMetric } from "./data-hub-wage.ts";
 import { SECURITY_HEADER_BASELINE } from "./public-security-headers";
@@ -28,6 +29,10 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
     const metric = readHubRelease<HubWageMetric>(hub, "minimumwage");
     return metric ? hubWageEmbed(shell, hubMetricOn(metric, day), view) : shell;
   },
+  snap(shell, hub, view) {
+    const metric = readHubRelease<HubSnapMetric>(hub, "snap");
+    return metric ? hubSnapEmbed(shell, metric, view) : shell;
+  },
   unemployment(shell, hub, view) {
     const metric = readHubRelease<HubUnemploymentMetric>(hub, "unemployment");
     return metric ? hubUnemploymentEmbed(shell, metric, view) : shell;
@@ -35,8 +40,8 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
 };
 
 /** Only the script-free public figure documents allow third-party framing.
- * The latest electricity, jobs, metro inflation, minimum wage and unemployment embeds show the record in the
- * Hub page being served.
+ * The latest electricity, jobs, metro inflation, minimum wage, SNAP and unemployment embeds show the record in
+ * the Hub page being served.
  * The latest embed of a figure with an announced value changes on that value's first New Jersey day. */
 export function serveDataHubEmbed(
   request: Request,
