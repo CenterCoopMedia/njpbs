@@ -214,8 +214,8 @@ function summarizeContentDocument(document) {
 
 // Default library reads projected summaries, then authorizes and pages in
 // memory. Firestore offset cannot run before that authorization. Free-text
-// search also runs after authorization because title substring is not indexed
-// (#1900).
+// search uses the same read and also runs after authorization, because title
+// substring is not indexed (#1900).
 async function readAddressedContentSummaries(
   firestore,
   _parsedQuery,
@@ -238,7 +238,7 @@ async function readAddressedContentSummaries(
     const page = await (cursor ? query.startAfter(cursor) : query).limit(pageSize).get();
     scanned += page.docs.length;
     if (scanned > MAX_SUMMARY_SCAN_DOCUMENTS) {
-      throw new ListRejection(413, "Content search exceeds its scan limit. Use the Library without a search term.");
+      throw new ListRejection(413, "The complete list exceeds its scan limit. Use the Library.");
     }
     for (const document of page.docs) {
       const record = summarizeContentDocument(document);
@@ -608,17 +608,16 @@ function createCmsListContentHandler(deps = {}) {
         assigneeUid: ownerQuery.assignmentMode === "me" ? user.uid : ownerQuery.assigneeUid,
         assignmentMode: ownerQuery.assignmentMode === "me" ? "specific" : ownerQuery.assignmentMode,
       };
-      const boundedScan = legacyUnpaged || Boolean(resolvedQuery.q);
       const hiddenPostId = fixture?.collection === "cmsPosts" ? fixture.id : undefined;
       const storedRecords = readRecordsFn
         ? await readRecordsFn(firestore)
         : await readAddressedRecordsFn(firestore, resolvedQuery, {
-            unpaged: boundedScan,
+            unpaged: legacyUnpaged,
             principal: user.principal,
             hiddenPostId,
           });
       const records = visibleContentSummaries(user.principal, storedRecords, hiddenPostId);
-      if (boundedScan && records.length > MAX_UNPAGED_RECORDS) {
+      if (legacyUnpaged && records.length > MAX_UNPAGED_RECORDS) {
         res.status(413).json({ error: UNPAGED_LIMIT_MESSAGE });
         return;
       }
@@ -626,7 +625,9 @@ function createCmsListContentHandler(deps = {}) {
         records,
         legacyUnpaged ? { ...ownerQuery, page: 1 } : ownerQuery,
         user.uid,
-        boundedScan ? MAX_UNPAGED_RECORDS : undefined,
+        // A search reads the same records as the Library without a word, then pages its matches.
+        // It never refuses because the library grew (#2067).
+        legacyUnpaged || resolvedQuery.q ? MAX_UNPAGED_RECORDS : undefined,
       );
       const hydratedRecords = await attachThumbnailUrls(firestore, user.principal, selection.records, {
         readRecordsByIdsFn: readMediaRecordsByIdsFn,
