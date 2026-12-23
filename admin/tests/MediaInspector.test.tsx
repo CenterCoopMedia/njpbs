@@ -248,6 +248,9 @@ describe("MediaInspector save receipts", () => {
     const onSaveReceipt = vi.fn();
     render(<MediaInspector {...commonProps} asset={source} onClose={vi.fn()}
       onSaveReceipt={onSaveReceipt} saveMetadata={vi.fn(async () => ({ success: true as const, changed: true, asset: savedAsset }))} />);
+    expect(screen.getByRole("textbox", { name: "Alt text" })).toHaveAccessibleDescription(
+      "Pages and Posts keep their own alt text. To change it there, edit the Page or Post.",
+    );
     fireEvent.change(screen.getByRole("textbox", { name: "Alt text" }), { target: { value: "Edited description" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
 

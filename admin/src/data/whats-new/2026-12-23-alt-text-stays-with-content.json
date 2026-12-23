@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "See where an image's alt text applies",
+  "body": "Pages and Posts keep their own alt text. The image's details now say so next to the Alt text field. To correct the alt text in published content, edit it in the Page or Post.",
+  "prs": []
+}
