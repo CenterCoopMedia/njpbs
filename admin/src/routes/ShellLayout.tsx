@@ -272,6 +272,10 @@ export function ShellLayout() {
   // Reopen the destination this tab was on when the address did not survive the load, and keep
   // that record current afterward (#1031).
   const restoring = useDestinationMemory(principal, user.uid);
+  // The focus manager starts before that destination opens, so its heading takes focus and its
+  // label is announced: a screen-reader user hears where they landed.
+  const { message, announce } = useRouteAnnouncer();
+  useRouteFocus({ label: activeHandle(useMatches()).title, announce });
   const route = parseContentPath(useLocation().pathname);
   const kind =
     route.kind === "edit-page"
@@ -283,12 +287,12 @@ export function ShellLayout() {
   return (
     <EditorWorkspaceViewProvider kind={kind}>
       <BoardwalkUsageAnalytics />
-      <ShellLayoutContents />
+      <ShellLayoutContents announcement={message} />
     </EditorWorkspaceViewProvider>
   );
 }
 
-function ShellLayoutContents() {
+function ShellLayoutContents({ announcement }: { announcement: string }) {
   const editorView = useEditorWorkspaceView()!;
   useToolbarNavigation(editorView.editingTarget);
   useEffect(() => {
@@ -757,9 +761,6 @@ function ShellLayoutContents() {
       viewOptionsRef.current?.querySelector<HTMLButtonElement>(".view-options-toggle")?.focus();
     }
   }
-
-  const { message, announce } = useRouteAnnouncer();
-  useRouteFocus({ label: handle.title, announce });
 
   const displayName = userDoc?.displayName || user.displayName || user.email || userDoc?.email || "Staff member";
   const displayEmail = user.email || userDoc?.email || "No email";
@@ -1448,7 +1449,7 @@ function ShellLayoutContents() {
                 </div>
 
                 <div aria-live="polite" aria-atomic="true" style={SR_ONLY}>
-                  {message}
+                  {announcement}
                 </div>
               </div>
             </WorkspaceActionsProvider>
