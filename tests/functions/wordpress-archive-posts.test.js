@@ -137,6 +137,15 @@ it("sends a byline term with no name in the export to review", async () => {
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
 });
 
+it("keeps an excerpt that only repeats the first lines out of the summary", async () => {
+  const fixtureStory = JSON.parse((await readFile(fixture, "utf8")).split("\n")[2]);
+  const meta = { ...fixtureStory.meta, njspotlight_subhead: "" };
+  const file = await changedFixture({ meta, excerpt: "Riders get a new line today", html: "<p>Riders get a new line today, and more.</p>" });
+  await importArchivePosts({ firestore, only, file, apply: true });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).data())
+    .toMatchObject({ summary: "", excerpt: "Riders get a new line today" });
+});
+
 it("sends a story over the converter's limits to review, not an empty Post", async () => {
   const file = await changedFixture({ html: `${"<div>".repeat(501)}Deep${"</div>".repeat(501)}` });
   await expect(importArchivePosts({ firestore, only, file, apply: true }))

@@ -80,7 +80,7 @@ const baseArticleJsonLd =
     ? null
     : newsArticleJsonLd({
         title: post.title,
-        description: post.seo?.description ?? post.summary,
+        description: post.seo?.description ?? (post.summary || (post.spotlightArchive ? post.excerpt : "")),
         canonicalPath,
         datePublished: post.archivePublishedAt ?? post.displayDate,
         dateModified: post.updateShown ? post.updatedDate : null,

@@ -388,6 +388,17 @@ export function convertStory(story, { source, lookup, media, links, names }) {
   };
 }
 
+/**
+ * The summary under the headline. WordPress makes an excerpt from the first lines of a story
+ * that has no summary, and its page does not show it. Lists and search still can.
+ */
+function storyLead(story, blocks) {
+  const summary = storySummary(story);
+  const text = blocks[0]?.type === "prose" ? letters(nodeText(blocks[0].data.content)) : "";
+  const cut = !story.meta.njspotlight_subhead && summary && text.startsWith(letters(summary));
+  return cut ? { summary: "", excerpt: summary } : { summary };
+}
+
 function issueCounts(report) {
   const counts = {};
   for (const issue of report.issues ?? []) counts[issue.code] = (counts[issue.code] ?? 0) + 1;
@@ -424,7 +435,7 @@ export function archiveDraft(story, context) {
     updatedBy: IMPORT_ACTOR,
     // Staff choose the section when they review the draft (#1403 serves Spotlight posts).
     unassignedDraft: true,
-    summary: storySummary(story),
+    ...storyLead(story, blocks),
     ...terms(story),
     credits: credits.credits,
     spotlightNews: true,

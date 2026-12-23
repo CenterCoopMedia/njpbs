@@ -165,6 +165,7 @@ async function planReplacement(firestore, id, postId, baseVersion, { now = new D
     : { ...story.data().published.metadata, blocks: story.data().published.blocks };
   const document = {
     ...Object.fromEntries(STORY_FIELDS.map((field) => [field, source[field]])),
+    excerpt: source.excerpt ?? "",
     leadMedia: source.leadMedia ?? null,
     spotlightNews: true,
   };
