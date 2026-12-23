@@ -57,6 +57,8 @@ published Post has. It leaves out stories that are already Posts.
   one small database for the search, the feed and the sitemap (`cms-api/src/spotlight-stories.ts`). It needs
   `CMS_DEV_API_ORIGIN` and `CMS_EDGE_ORIGIN_SECRET`. Run it after each archive load. Later publishes and
   removals change the database without this script.
+- The feed is `/njspotlight/feed/`. The sitemap is `/njspotlight/sitemap.xml`, with one list for each year and one
+  for the authors with more than one story. `robots.txt` names it on development.
 - The collection, its endpoint, the public read and the Boardwalk screen work on
   development only until management approves the move (#1395).
 

@@ -49,6 +49,10 @@ export type SpotlightFeedStory = Pick<
 > & { topics: string[] };
 
 const PAGE_SIZE = 20;
+/** The years with stories, newest first, and the last change in each. */
+export type SpotlightSitemapYears = { year: string; modifiedAt: string }[];
+export type SpotlightSitemapStories = Pick<SpotlightStoryRow, "slug" | "modifiedAt">[];
+
 /** The old feed had this many stories, and no videos. */
 const FEED_SIZE = 10;
 
@@ -181,6 +185,23 @@ export class SpotlightStories extends DurableObject<Env> {
       );
       return { ...story, image: image && JSON.parse(image), topics: [...topics].map(({ topic }) => topic) };
     });
+  }
+
+  sitemapYears(): SpotlightSitemapYears {
+    return this.ctx.storage.sql
+      .exec<SpotlightSitemapYears[number]>(
+        "SELECT substr(date, 1, 4) AS year, max(modified_at) AS modifiedAt FROM story GROUP BY year ORDER BY year DESC",
+      )
+      .toArray();
+  }
+
+  sitemapStories(year: string): SpotlightSitemapStories {
+    return this.ctx.storage.sql
+      .exec<SpotlightSitemapStories[number]>(
+        "SELECT slug, modified_at AS modifiedAt FROM story WHERE substr(date, 1, 4) = ? ORDER BY published_at DESC, id",
+        year,
+      )
+      .toArray();
   }
 }
 

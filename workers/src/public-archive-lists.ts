@@ -1,12 +1,18 @@
-import type { SpotlightFeedStory } from "../../cms-api/src/spotlight-stories";
+import type {
+  SpotlightFeedStory,
+  SpotlightSitemapStories,
+  SpotlightSitemapYears,
+} from "../../cms-api/src/spotlight-stories";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { renderRssChannel, rssXmlText } from "../../packages/content-core/src/rss-feed-packet";
 import { RSS_CONTENT_TYPE } from "../../packages/content-core/src/rss-feed-paths";
 
 const FEED_PATH = "/njspotlight/feed/";
+const SITEMAP_PATH = "/njspotlight/sitemap.xml";
+const AUTHORS_PATH = "/njspotlight/sitemap-authors.xml";
 
 /** The NJ Spotlight feed with the fields that the feed of the old site had. */
-export function archiveFeedXml(origin: string, stories: readonly SpotlightFeedStory[]): string {
+function archiveFeedXml(origin: string, stories: readonly SpotlightFeedStory[]): string {
   const text = rssXmlText;
   return renderRssChannel(
     {
@@ -30,27 +36,106 @@ export function archiveFeedXml(origin: string, stories: readonly SpotlightFeedSt
   );
 }
 
+const xmlFile = (root: string, rows: readonly string[]) =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${rows.join("")}</${root}>\n`;
+
+const sitemapRow = (tag: "sitemap" | "url", address: string, modifiedAt?: string) =>
+  `<${tag}><loc>${rssXmlText(address)}</loc>${modifiedAt ? `<lastmod>${rssXmlText(modifiedAt)}</lastmod>` : ""}</${tag}>`;
+
+type Answer<T> = Promise<T | { retryAfterSeconds: number } | null>;
+
+export interface ArchiveListReaders {
+  feed(address: string): Answer<SpotlightFeedStory[]>;
+  years(address: string): Answer<SpotlightSitemapYears>;
+  stories(year: string, address: string): Answer<SpotlightSitemapStories>;
+  authors(): Answer<string[]>;
+}
+
+/** Google allows 50,000 addresses in one sitemap. A year has at most about 4,400 stories. */
+const YEAR_PATH = /^\/njspotlight\/sitemap-(\d{4})\.xml$/;
+const DAY_SECONDS = 86_400;
+
+/** Reads one list and writes it as XML, or null for an address that is not a list. */
+function listAt(origin: string, pathname: string, readers: ArchiveListReaders, address: string) {
+  const year = YEAR_PATH.exec(pathname)?.[1];
+  const write = async <T>(answer: Answer<T[]>, xml: (rows: T[]) => string) => {
+    const rows = await answer;
+    if (!Array.isArray(rows)) return rows;
+    // A year can have no stories. Any other empty list is a database that is not filled yet.
+    if (!rows.length) return year ? { xml: null } : null;
+    return { xml: xml(rows) };
+  };
+  if (year)
+    return write(readers.stories(year, address), (stories) =>
+      xmlFile(
+        "urlset",
+        stories.map(({ slug, modifiedAt }) => sitemapRow("url", `${origin}/njspotlight/${slug}/`, modifiedAt)),
+      ),
+    );
+  switch (pathname) {
+    case FEED_PATH:
+      return write(readers.feed(address), (stories) => archiveFeedXml(origin, stories));
+    case SITEMAP_PATH:
+      return write(readers.years(address), (years) =>
+        xmlFile("sitemapindex", [
+          ...years.map((row) => sitemapRow("sitemap", `${origin}/njspotlight/sitemap-${row.year}.xml`, row.modifiedAt)),
+          sitemapRow("sitemap", `${origin}${AUTHORS_PATH}`),
+        ]),
+      );
+    case AUTHORS_PATH:
+      return write(readers.authors(), (paths) =>
+        xmlFile(
+          "urlset",
+          paths.map((path) => sitemapRow("url", `${origin}${path}`)),
+        ),
+      );
+    default:
+      return null;
+  }
+}
+
 /**
- * The feed of the NJ Spotlight stories, or null for another address. Without an answer a feed reader
- * gets a 503 and keeps the stories that it has.
+ * The feed and the sitemap of the NJ Spotlight stories, or null for another address. Without an
+ * answer the reader gets a 503 and keeps what it has.
  */
-export async function archiveFeedResponse(
+export async function archiveListResponse(
   request: Request,
-  readFeed: (address: string) => Promise<SpotlightFeedStory[] | { retryAfterSeconds: number } | null>,
+  readers: ArchiveListReaders,
+  cache: Pick<Cache, "match" | "put">,
 ): Promise<Response | null> {
+  if (!["GET", "HEAD"].includes(request.method)) return null;
   const { origin, pathname } = new URL(request.url);
-  if (pathname !== FEED_PATH || !["GET", "HEAD"].includes(request.method)) return null;
-  const stories = await readFeed(request.headers.get("cf-connecting-ip") ?? "missing").catch(() => null);
-  if (!Array.isArray(stories))
+  // The author list costs a database read for each author, and it changes little.
+  const kept = pathname === AUTHORS_PATH ? new Request(`${origin}${AUTHORS_PATH}`) : null;
+  const copy = kept && (await cache.match(kept));
+  if (copy) return request.method === "HEAD" ? new Response(null, copy) : copy;
+  const reading = listAt(origin, pathname, readers, request.headers.get("cf-connecting-ip") ?? "missing");
+  if (!reading) return null;
+  const list = await reading.catch(() => null);
+  if (!list || "retryAfterSeconds" in list)
     return new Response(null, {
-      status: stories ? 429 : 503,
-      headers: { "cache-control": "no-store", "retry-after": String(stories?.retryAfterSeconds ?? 60) },
+      status: list ? 429 : 503,
+      headers: { "cache-control": "no-store", "retry-after": String(list?.retryAfterSeconds ?? 60) },
     });
-  return new Response(request.method === "HEAD" ? null : archiveFeedXml(origin, stories), {
+  // A year without stories has no page.
+  if (list.xml === null) return null;
+  const response = new Response(list.xml, {
     headers: {
       ...SECURITY_HEADER_BASELINE,
-      "content-type": `${RSS_CONTENT_TYPE}; charset=utf-8`,
-      "cache-control": "public, max-age=300",
+      "content-type": `${pathname === FEED_PATH ? RSS_CONTENT_TYPE : "application/xml"}; charset=utf-8`,
+      "cache-control": `public, max-age=${kept ? DAY_SECONDS : 300}`,
     },
   });
+  if (kept) await cache.put(kept, response.clone());
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+/** Search engines find the sitemap in robots.txt: a sitemap index cannot name another index. */
+export async function withArchiveSitemap(request: Request, response: Response): Promise<Response> {
+  const { origin, pathname } = new URL(request.url);
+  if (pathname !== "/robots.txt" || request.method !== "GET" || response.status !== 200) return response;
+  const text = (await response.text()).trimEnd();
+  const headers = new Headers(response.headers);
+  for (const name of ["content-length", "etag"]) headers.delete(name);
+  return new Response(`${text}\nSitemap: ${origin}${SITEMAP_PATH}\n`, { headers });
 }

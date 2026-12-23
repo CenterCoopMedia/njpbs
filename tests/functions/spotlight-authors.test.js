@@ -4,7 +4,7 @@ import { indexSpotlightAuthors } from "../../scripts/index-spotlight-authors.mjs
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
 const require = createRequire(import.meta.url);
-const { authorDocuments, readArchiveAuthor } = require("../../functions/lib/spotlight-authors.js");
+const { archiveAuthorPaths, authorDocuments, readArchiveAuthor } = require("../../functions/lib/spotlight-authors.js");
 const { createNoBuildPostConfirmationHandler } = require("../../functions/no-build-post-confirmation.js");
 const firestore = isolatedFirestore("spotlight-authors");
 const map = {
@@ -102,12 +102,14 @@ it("follows a publish, a corrected byline and an unpublish without another index
   await publish(true, "Ann B. Reed", "Cole Dean", "New Hire");
   await confirm(id);
   expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
+  expect(await archiveAuthorPaths(firestore)).toEqual(["/authors/ann-reed/"]);
   await publish(true, "Lee Park", "Ann Reed.");
   await confirm(id, "success");
   expect(await totals()).toEqual({ "ann-reed": 2, "cole-dean": 1, "lee-park": 1 });
   await confirm(id);
   await confirm(id);
   expect(await totals()).toEqual({ "ann-reed": 1, "lee-park": 2 });
+  expect(await archiveAuthorPaths(firestore)).toEqual(["/authors/lee-park/njspotlight/"]);
   await publish(false, "Lee Park");
   await confirm(id);
   expect(await totals()).toEqual({ "ann-reed": 1, "lee-park": 1 });
