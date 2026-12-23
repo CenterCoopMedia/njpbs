@@ -82,6 +82,8 @@ it("answers rollback proof reads only on development", async () => {
     true,
     undefined,
     true,
+    // A reader waits for this read, so it carries no renewal mark.
+    undefined,
   );
 
   getNoBuildPage.mockClear();

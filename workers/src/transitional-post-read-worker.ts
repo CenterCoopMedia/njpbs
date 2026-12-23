@@ -495,6 +495,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     catalogId = "",
     requestedAt = ++authority.order,
     join = true,
+    background = false,
   ): Promise<Entry> {
     const existing = join ? refreshes.get(key.url) : undefined;
     if (existing)
@@ -505,11 +506,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           const present = await fencePresent(key, existing.purgeFence);
           if (present !== true) {
             if (present === false && refreshes.get(key.url) === existing) refreshes.delete(key.url);
-            return refresh(key, path, method, catalogId, requestedAt, present === false);
+            return refresh(key, path, method, catalogId, requestedAt, present === false, background);
           }
         }
         const entry = await existing.task;
-        if (!entry.purgeFence) return refresh(key, path, method, catalogId, requestedAt, false);
+        if (!entry.purgeFence) return refresh(key, path, method, catalogId, requestedAt, false, background);
         // A withdrawal read started before this request could predate a republish.
         if (
           entry.state === "ready" &&
@@ -517,9 +518,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           entry.retryAt === undefined &&
           (existing.readOrder ?? 0) < requestedAt
         ) {
-          return refresh(key, path, method, catalogId, requestedAt);
+          return refresh(key, path, method, catalogId, requestedAt, true, background);
         }
-        return catalogId && entry.catalogId !== catalogId ? refresh(key, path, method, catalogId, requestedAt) : entry;
+        return catalogId && entry.catalogId !== catalogId
+          ? refresh(key, path, method, catalogId, requestedAt, true, background)
+          : entry;
       })();
     const running = {} as Refresh;
     const task = (async () => {
@@ -565,7 +568,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               withdrawnAddresses: true,
             }
           : undefined;
-        const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method, options)));
+        const reply = await timed(
+          Promise.resolve().then(() =>
+            dependencies.getDecision(path, method, background ? { ...options, background } : options),
+          ),
+        );
         if (
           !validReply(reply) ||
           (useAssetsForUnavailablePost(reply.status ?? 200) && !blocksWithdrawalFallback(reply))
@@ -632,7 +639,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         return refresh(key, path, method, catalogId);
       }
       if (cached.expiresAt <= now() && (cached.state !== "ready" || (cached.retryAt ?? 0) <= now())) {
-        refresh(key, path, method, catalogId);
+        refresh(key, path, method, catalogId, undefined, true, true);
       }
       return cached;
     }

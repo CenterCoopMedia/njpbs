@@ -752,6 +752,19 @@ describe("transitional public Post authority", () => {
   });
 
 
+  it("marks only the authority reads that renew a stored answer", async () => {
+    const h = harness();
+    await warm(h);
+    const cold = h.calls.length;
+    expect(cold).toBeGreaterThan(0);
+    expect(h.calls.every(call => call.probe === undefined)).toBe(true);
+    h.advance(10_000);
+    expect((await h.request())!.status).toBe(200);
+    await h.drain();
+    const renewed = h.calls.slice(cold).filter(call => (call.probe as { background?: true } | undefined)?.background);
+    expect(renewed.map(call => call.path)).toContain("/_publication.json");
+  });
+
   it("awaits healthy catalog revalidation before serving an unowned static Post", async () => {
     const h = harness();
     await warm(h);

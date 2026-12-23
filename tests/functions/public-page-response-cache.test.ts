@@ -432,6 +432,8 @@ it("serves a stored page at once after its lease and runs the full check behind 
   release();
   await s.settle();
   expect(s.renderContext).toHaveBeenCalledTimes(2);
+  // Only the reads behind the reply carry the mark.
+  expect(s.getDecision.mock.calls.map(call => (call as unknown[])[3] === true)).toEqual([false, false, true, true]);
   // The check stored a new page, which counts from its own time.
   s.setTime(initial + 14 * MINUTE);
   expect(await s.read()).toEqual([200, "hit", "revision 1"]);
