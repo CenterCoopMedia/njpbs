@@ -30,7 +30,7 @@ export const BLOCK_DESCRIPTIONS: Readonly<Record<BlockType, string>> = Object.fr
   election_results: "Race results with candidates, sources and editorial approval.",
   data_table: "A table readers can search and sort, using CSV data you paste.",
   embed:
-    "A Google Form, an AP election results map, or video from YouTube, Vimeo, TikTok, Instagram, Facebook, PBS, or X/Twitter.",
+    "A Google Form, an AP election results map, an Infogram chart, a DocumentCloud document, audio from Podbean or SoundCloud, or video from YouTube, Vimeo, TikTok, Instagram, Facebook, PBS, or X/Twitter.",
   html: "Your own HTML, CSS, and scripts, shown in a sealed frame.",
   embed_anchor: "An approved inline signup that you can place among the page's planks.",
   content_shelf: "Programs pulled automatically from PBS Media Manager.",

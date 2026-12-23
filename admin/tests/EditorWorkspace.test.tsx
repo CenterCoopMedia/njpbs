@@ -5374,6 +5374,57 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     ).toBeTruthy();
   });
 
+  it("shows the version of a record that another tab is editing, with no action", async () => {
+    const locks = fakeEditorLockClient(courtesyLock("c", "Casey Contributor"));
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={contributor}
+          editorLockActor={{ id: "c", name: "Casey Contributor" }}
+          editorLockClient={locks.client}
+          loadRecord={async () => ({
+            status: "ready",
+            record: { version: 9, contentVersion: 4, status: "draft", title: "Budget town hall" },
+          })}
+          surface={{ kind: "record", record: "event", id: "event-1" }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("You are editing this in another tab or window")).toBeTruthy();
+    const band = await screen.findByLabelText("Publication status");
+    expect(band).toHaveTextContent("Version 4 · Draft");
+    expect(within(band).getByText("Public site")).toBeTruthy();
+    expect(within(band).queryByRole("button")).toBeNull();
+  });
+
+  it("shows the newer save and a failed card update on a locked card, with no retry", async () => {
+    const locks = fakeEditorLockClient(courtesyLock("c", "Casey Contributor"));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, found: true,
+      publication: { workingVersion: 5, contentVersion: 3, workingStatus: "approved", publishedSourceVersion: 3,
+        publicSourceVersion: 3, publiclyVisible: true, publicUpdatePending: true,
+        publicBuildQueueId: "accepted-card", queueStatus: "failed",
+        libraryCardPublication: { queueId: "accepted-card", sourceVersion: 3, action: "approve",
+          withdrawal: false, status: "failed", missingConsumers: ["posts"], warning: "The card update failed." } } }),
+    { status: 200, headers: { "Content-Type": "application/json" } })));
+    try {
+      render(<MemoryRouter><PublicContentStatusProvider getIdToken={async () => "test-token"}>
+        <EditorWorkspace principal={admin} editorLockActor={{ id: "c", name: "Casey Contributor" }}
+          editorLockClient={locks.client}
+          loadRecord={async () => ({ status: "ready", record: { id: "spo-1", type: "sponsor", status: "draft", version: 4 } })}
+          surface={{ kind: "record", record: "sponsor", id: "spo-1" }} />
+      </PublicContentStatusProvider></MemoryRouter>);
+      const band = await screen.findByLabelText("Publication status");
+      expect(await within(band).findByText("The card update failed.")).toBeTruthy();
+      // The other session saved version 5 after this tab loaded version 4.
+      expect(band).toHaveTextContent("Version 3 · Approved");
+      expect(within(band).queryByRole("button")).toBeNull();
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("preserves a local draft when another editor takes over", async () => {
     const locks = fakeEditorLockClient();
     render(
