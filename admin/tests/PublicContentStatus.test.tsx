@@ -1173,6 +1173,24 @@ it("shows a Program page as live while the lists and search still wait", async (
   expect(screen.queryByText("The saved copy is queued")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
 });
+it.each([
+  { queue: "pending", receiptStatus: "pending", withdrawal: false, label: "Version 2 not live yet", progress: "The saved copy is queued" },
+  { queue: "failed", receiptStatus: "failed", withdrawal: false, label: "Version 2 not live yet", progress: "The saved copy was not published. Retry publication." },
+  { queue: "pending", receiptStatus: "pending", withdrawal: true, label: "Removal not confirmed yet", progress: "Removal is queued" },
+] as const)("says what a record waits for ($queue, withdrawal $withdrawal)", async ({ queue, receiptStatus, withdrawal, label, progress }) => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("_content-status") ? receipt(8) : identity)));
+  vi.mocked(cmsGetPublicationStatus).mockResolvedValue({ ...saved(queue), publication: {
+    ...saved(queue).publication, publiclyVisible: !withdrawal, publicSourceVersion: null, publicBuildQueueId: "A".repeat(20),
+    recordPublication: { queueId: "A".repeat(20), sourceVersion: 10, withdrawal, status: receiptStatus, missingConsumers: ["record"] },
+  } });
+  render(<PublicContentStatusProvider getIdToken={async () => "test-token"}>
+    <PublishedVersionStatus collection="cmsPosts" documentId="post-one" workingVersion={12} canRetry canRetryWithdrawal />
+  </PublicContentStatusProvider>);
+  expect(await screen.findByText(label)).toBeVisible();
+  expect(screen.getByText(progress)).toBeVisible();
+  expect(screen.queryByText("Public status unavailable")).not.toBeInTheDocument();
+});
 it("keeps a record retryable when static inventory has the same source number", async () => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("_content-status") ? receipt(10) : identity)));
