@@ -38,6 +38,10 @@ const readbackOptions = () => ({
     : {},
 });
 
+// The marker of a removal can come later than ten seconds, and a missed check costs staff
+// one to two minutes. The purge and this wait stay under the sixty-second limit and claim.
+const REMOVAL_WAIT_MS = 40_000;
+
 function createNoBuildPostConfirmationHandler(deps = {}) {
   const {
     firestore = db,
@@ -138,7 +142,13 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
     if (queue?.transport === PAGE_TRANSPORT) {
       if (queue.status !== "pending" || queue.claim || queue.nextAttemptAt === null || queue.nextAttemptAt > Date.now())
         return;
-      await recoverNoBuildPageDetail({ firestore, ...readback(), ...network, operationId: event.params.queueId });
+      await recoverNoBuildPageDetail({
+        firestore,
+        ...readback(),
+        ...network,
+        operationId: event.params.queueId,
+        removalWaitMs: REMOVAL_WAIT_MS,
+      });
       return;
     }
     if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success" && archiveAuthors)
@@ -156,9 +166,7 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       ...network,
       purgeConfig: config(),
       operationId: event.params.queueId,
-      // The marker of a removal can come later than ten seconds, and a missed check costs staff
-      // one to two minutes. The purge and this wait stay under the sixty-second limit and claim.
-      removalWaitMs: 40_000,
+      removalWaitMs: REMOVAL_WAIT_MS,
     });
   };
 }

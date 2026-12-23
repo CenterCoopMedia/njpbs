@@ -182,18 +182,7 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
     await response.body?.cancel();
     return readPublicPostAfterRefresh(`${target.origin}${location}`, fetchPublic, signal, headers, observed);
   };
-  let response = await read();
-  // The publisher writes the durable withdrawal marker while this check runs. Until then, a Post
-  // that was removed before still answers with the marker of that earlier removal.
-  while (
-    !state.visible &&
-    response.status === 410 &&
-    response.headers.get("x-njpbs-durable-withdrawal-operation") !== state.operationId
-  ) {
-    await response.body?.cancel();
-    await delay(1_000, undefined, { signal });
-    response = await read();
-  }
+  const response = await read();
   const header = (name) => response.headers.get(name);
   const redirect = state.visible && state.contentRedirectUrl;
   await refuseFirstMismatch(response, "Public Post receipt is unavailable", [
@@ -238,6 +227,20 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
     ...(state.snapshotDigest ? { snapshotDigest: state.snapshotDigest } : {}),
     ...(state.datasetFiguresDigest ? { datasetFiguresDigest: state.datasetFiguresDigest } : {}),
   };
+}
+
+/** A removal's page answers in steps: 503 while its CMS read is slow, the marker of an earlier removal, then its
+ * own marker once the publisher stores it. Only that last answer is the proof, so every other one is read again. */
+async function untilRemovalProved(read, signal, observed) {
+  for (;;) {
+    try {
+      return await read();
+    } catch (error) {
+      if (signal.aborted) throw error;
+      observed.refusal = error;
+    }
+    await delay(1_000, undefined, { signal });
+  }
 }
 
 async function verifyPublicHtml(response, maxBytes = 2 * 1024 * 1024, fullDocument = false, onChunk) {
@@ -308,15 +311,17 @@ async function assertCurrentPostReceipt(firestore, transaction, state, receipt, 
 
 // The stored reason separates a timeout, a pending edge refresh, a header
 // mismatch and a changed publication. Unknown errors keep only their code.
-function postProofError(error, observed) {
+function postProofError(error, observed, subject = "Post") {
   if (error?.code === PUBLIC_READ_TIMEOUT) {
+    if (observed.refusal) return postProofError(observed.refusal, {}, subject);
     return observed.refreshPending
-      ? "Public Post check timed out while the public edge refresh was pending"
-      : "Public Post check timed out";
+      ? `Public ${subject} check timed out while the public edge refresh was pending`
+      : `Public ${subject} check timed out`;
   }
-  if (typeof error?.message === "string" && /^Public /.test(error.message)) return error.message.slice(0, 300);
-  if (unansweredRead(error)) return "Public Post check got no answer from the public site";
-  return `Public Post check failed (${String(error?.code ?? error?.name ?? "unknown").slice(0, 80)})`;
+  if (typeof error?.message === "string" && /^(Public |The public |Post purge failed$)/.test(error.message))
+    return error.message.slice(0, 300);
+  if (unansweredRead(error)) return `Public ${subject} check got no answer from the public site`;
+  return `Public ${subject} check failed (${String(error?.code ?? error?.name ?? "unknown").slice(0, 80)})`;
 }
 
 // Requires the #3208 public Worker: after a successful purge its next request
@@ -426,6 +431,7 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
       "postProof",
       now(),
       await readReleaseLeased(firestore, transaction),
+      cause,
     );
     const resourceError =
       document?.published?.sourceVersion === state.sourceVersion
@@ -642,7 +648,9 @@ async function recoverNoBuildPostDetail({
   if (!acquired) return;
   if (acquired === "exhausted") return;
   if (acquired === "proof") return verifyServedPost({ firestore, state, claim, fetchPublic, target, readHeaders, now });
-  let receipt = null;
+  const observed = {};
+  let reason;
+  let waitEnded = false;
   try {
     const purgeReceipt = await purgePostRoutes(state, purgeConfig, fetchPurge, target);
     if (state.visible) {
@@ -651,8 +659,12 @@ async function recoverNoBuildPostDetail({
       }
       return;
     }
-    receipt = await withinDeadline(removalWaitMs, (signal) =>
-      readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders),
+    const receipt = await withinDeadline(removalWaitMs, (signal) =>
+      untilRemovalProved(
+        () => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+        signal,
+        observed,
+      ),
     );
     await settleBuildQueue(firestore, {
       queueId: state.operationId,
@@ -670,16 +682,19 @@ async function recoverNoBuildPostDetail({
       },
     });
     return;
-  } catch {
-    /* A fixed durable refusal retains the exact operation. */
+  } catch (error) {
+    // The record keeps the reason, and the next attempt keeps the exact operation.
+    reason = postProofError(error, observed);
+    waitEnded = error?.code === PUBLIC_READ_TIMEOUT;
   }
   await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
     if (queue?.claim !== claim || queue.status === "success") return;
-    transaction.update(
-      queueRef,
-      publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)),
-    );
+    const leased = await readReleaseLeased(firestore, transaction);
+    const failure = publicationFailure(queue, "post", now(), leased, reason);
+    // The page can still be on its way when the first wait ends, so the check goes on at once.
+    if (waitEnded && !leased && queue.attempts === 1) failure.nextAttemptAt = now();
+    transaction.update(queueRef, failure);
   });
 }
 
@@ -1212,6 +1227,7 @@ module.exports = {
   withinWakeDeadline,
   wakeReadTimeout,
   endedByWake,
+  untilRemovalProved,
   verifyPublicHtml,
   verifyOwnedPostRoutes,
   CANDIDATE_ROLLOUT,

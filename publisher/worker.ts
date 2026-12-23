@@ -69,6 +69,12 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
     return false;
   }
 
+  /** A check waits for the container, whose start can outlast the ten seconds of a wake call.
+   * The wake only needs to know that this object has the work. */
+  startCheck() {
+    this.ctx.waitUntil(this.check());
+  }
+
   async check() {
     let healthy = false;
     let catalogs: Promise<boolean> | undefined;
@@ -176,7 +182,7 @@ export default {
       // release waits on this answer and stops on a 403 (#1543).
       if (request.headers.get("x-publication-release") !== env.PUBLICATION_COMMIT_SHA)
         return new Response(null, { status: 409 });
-      await getContainer(env.PUBLISHER, "publication-serializer").check();
+      await getContainer(env.PUBLISHER, "publication-serializer").startCheck();
       return new Response(null, { status: 204 });
     }
     const url = new URL(request.url);
