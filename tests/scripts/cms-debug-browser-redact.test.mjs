@@ -18,6 +18,18 @@ test('only "code" keeps a readable error code', () => {
   assert.equal(redactText('/api?x=1&sig=fake_alpha_beta&auth=fake_gamma_delta'), '/api?x=1&sig=[redacted]&auth=[redacted]');
 });
 
+test('a Firestore status code in a problem report stays readable', () => {
+  const report = (code) => JSON.stringify({ consoleLogs: [{ level: 'warn', message:
+    `@firebase/firestore: Firestore (12.0.0): RestConnection RPC 'Commit' 0x1a2b failed with error:  {"code":"${code}","name":"FirebaseError"} url:  https://firestore.googleapis.com/v1/documents:commit` }] });
+  for (const code of ['aborted', 'unavailable', 'deadline-exceeded']) {
+    assert.equal(redactText(report(code)), report(code));
+  }
+  for (const code of ['fakecode', 'fake-code-1360', 'aborted-1360']) {
+    assert.equal(redactText(report(code)), report('[redacted]'));
+  }
+  assert.equal(redactText('{"key":"aborted"}'), '{"key":"[redacted]"}');
+});
+
 test('a namespaced parameter name keeps its credential name', () => {
   assert.equal(redactText('/login?user=agent&login:password=FAKE-1360'), '/login?user=agent&login:password=[redacted]');
   assert.equal(redactText('GET https://cms.example.org/pair?code=FAKE-1360&x=1'), 'GET https://cms.example.org/pair?code=[redacted]&x=1');
