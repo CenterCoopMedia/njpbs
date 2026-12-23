@@ -24,12 +24,15 @@ function fakeFirestore(records) {
         doc(id) {
           return documentReference(collection, id);
         },
-        async get() {
-          return {
-            docs: Object.entries(records[collection] ?? {}).map(([id, data]) =>
-              snapshot(data, id),
-            ),
-          };
+        // The real query is tested in publishing-media-fence.test.ts.
+        where() {
+          return this;
+        },
+        select() {
+          return this;
+        },
+        async *stream() {
+          for (const [id, data] of Object.entries(records[collection] ?? {})) yield snapshot(data, id);
         },
       };
     },

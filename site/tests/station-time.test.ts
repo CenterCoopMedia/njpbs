@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   instantToStationLocal,
   stationLocalToInstant,
   STATION_TIME_ZONE,
   zonedLocalInstants,
+  zonedParts,
 } from "../../packages/content-core/src/station-time";
 import { parsePublishInstant } from "../../packages/content-core/src/publish-instant";
 
@@ -144,4 +145,25 @@ describe("station time round trip", () => {
     expect(stationLocalToInstant("2026-07-10T22:00", "Europe/Berlin")).toBe("2026-07-10T20:00:00.000Z");
     expect(STATION_TIME_ZONE).toBe("America/New_York");
   });
+});
+
+it("keeps one formatter for each zone, and each zone's own time", () => {
+  const construct = vi.fn((target: typeof Intl.DateTimeFormat, options: unknown[]) =>
+    Reflect.construct(target, options),
+  );
+  vi.stubGlobal(
+    "Intl",
+    Object.create(Intl, { DateTimeFormat: { value: new Proxy(Intl.DateTimeFormat, { construct }) } }),
+  );
+  try {
+    const noon = Date.parse("2026-12-01T12:00:00.000Z");
+    const hours = Array.from({ length: 50 }, () => [
+      zonedParts(noon, "Asia/Kolkata").hour,
+      zonedParts(noon, "Pacific/Auckland").hour,
+    ]);
+    expect(new Set(hours.map(String))).toEqual(new Set(["17,01"]));
+    expect(construct).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
