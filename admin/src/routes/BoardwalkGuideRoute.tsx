@@ -15,7 +15,7 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { Link, useLocation, useNavigationType, useParams } from "react-router";
-import { InlineMessage } from "../components/ui/Primitives";
+import { InlineMessage, TableFrame } from "../components/ui/Primitives";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { GUIDE_SEARCH_PASSAGE_LIMIT, GUIDE_SEARCH_TEXT_LIMIT } from "../lib/guide-video-assets";
 import { ensureGuideVideoWorker, listenForGuideVideoToken } from "../lib/guide-video-worker";
@@ -313,6 +313,17 @@ function guideComponents(slug: string): Components {
     a: GuideAnchor,
     img: GuideImage,
     video: GuideVideoBlock,
+    // On a phone a wide table or a long command scrolls sideways, also by keyboard (#1947).
+    table: ({ children }) => (
+      <TableFrame role="group">
+        <table>{children}</table>
+      </TableFrame>
+    ),
+    pre: ({ children }) => (
+      <TableFrame className="admin-guide-code" role="group" scrollLabel="Scrollable code">
+        <pre>{children}</pre>
+      </TableFrame>
+    ),
     h2: ({ node: _node, ...props }) => <h3 {...props} />,
     h3: ({ node: _node, ...props }) => <h4 {...props} />,
     h4: ({ node: _node, ...props }) => <h5 {...props} />,
@@ -587,7 +598,7 @@ function GuideFrame({
         <GuideNavigation current={current} manifest={manifest} />
       </details>
       <div className="admin-guide-frame">
-        <aside className="admin-guide-sidebar">
+        <aside className="admin-guide-sidebar" aria-label="Guide topics">
           <GuideNavigation current={current} manifest={manifest} />
         </aside>
         <div className="admin-guide-main">{children}</div>

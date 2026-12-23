@@ -90,6 +90,9 @@ describe("admin design tokens", () => {
       [ruleColor(workspace, ".inline-cta-row .btn:focus-visible", "outline"), colorToken("cms-surface")],
       [ruleColor(viewer, ".image-viewer-document a:focus-visible", "outline"), ruleColor(viewer, ".image-viewer-document", "background")],
     ];
+    // The guide search field has the page color around it, so its border must show there.
+    const field = file("routes/BoardwalkGuideRoute.css").match(/\.admin-guide-search input \{[^}]*\sborder: var\(--border-width\) solid var\(--([a-z-]+)\)/)?.[1];
+    outlines.push([colorToken(field ?? "missing"), "#e6ebf0"]);
     for (const [ring, ground] of outlines) expect(contrastRatio(ring, ground)).toBeGreaterThanOrEqual(3);
   });
 

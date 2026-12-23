@@ -91,6 +91,14 @@ describe("Settings workspace state release gate", () => {
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: "public-homepage-banner", baseVersion: 4 }));
   });
 
+  it("names each section region once and keeps the heading levels in order", async () => {
+    setup();
+    choose("NJ Decides brand");
+    await screen.findByRole("heading", { name: "NJ Decides brand" });
+    expect(screen.getAllByRole("region", { name: "NJ Decides brand" })).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Public website", level: 2 })).toBeVisible();
+  });
+
   it("retains a pending save and its saved version while another section is active", async () => {
     let complete!: (value: MutateSettingsResponse<PublicHomepageBannerValues>) => void;
     const save = vi.fn(() => new Promise<MutateSettingsResponse<PublicHomepageBannerValues>>(resolve => { complete = resolve; }));

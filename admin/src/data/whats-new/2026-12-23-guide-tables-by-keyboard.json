@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Wide guide tables scroll by keyboard",
+  "body": "On a phone, press Tab to reach a wide table or a long command in the Boardwalk guide and scroll it with the arrow keys. The guide search field has a clearer border, and the media tab you reach with Tab is always fully in view.",
+  "prs": []
+}

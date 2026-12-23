@@ -22,7 +22,7 @@
 .admin-guide-search input {
   width: 100%;
   min-height: 44px;
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--color-control-border);
   border-radius: var(--radius-control);
   padding: var(--space-2) var(--space-3);
   background: var(--color-surface);
@@ -305,19 +305,30 @@
   overflow-wrap: anywhere;
 }
 
-.admin-guide-prose pre {
-  max-width: 100%;
-  margin: 1.25rem 0;
+/* The frame scrolls, so that it can take the focus; the shared card look stays off here. */
+.admin-guide-prose .table-frame {
+  margin: 1.25rem 0 1.75rem;
   overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.admin-guide-prose .admin-guide-code {
+  margin: 1.25rem 0;
   border: 1px solid var(--guide-line);
   border-radius: var(--radius-control);
   padding: 1rem;
   background: var(--color-light-code);
 }
 
+.admin-guide-prose pre {
+  margin: 0;
+}
+
 .admin-guide-prose table {
   width: 100%;
-  margin: 1.25rem 0 1.75rem;
   border-collapse: collapse;
   font-size: 0.96rem;
 }
@@ -506,11 +517,6 @@
 
   .admin-guide-index .admin-guide-audience {
     text-align: left;
-  }
-
-  .admin-guide-prose table {
-    display: block;
-    overflow-x: auto;
   }
 }
 

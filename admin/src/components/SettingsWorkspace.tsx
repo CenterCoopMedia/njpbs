@@ -324,7 +324,7 @@ export function SettingsWorkspace({ sections }: { sections: readonly SettingsSec
               </label>
               {(["Public website", "Workspace"] as const).map((group) => (
                 <div className="settings-outline-group" key={group}>
-                  <h3>{group}</h3>
+                  <h2>{group}</h2>
                   {sections
                     .filter(
                       (section) =>

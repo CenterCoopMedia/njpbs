@@ -1348,12 +1348,21 @@ function ShellLayoutContents({ announcement }: { announcement: string }) {
                         </div>
                       </header>
                       {browsingWorkspace ? (
-                        <div className="workspace-editing-bar workspace-browse-toolbar">
+                        <div
+                          className="workspace-editing-bar workspace-browse-toolbar"
+                          role="region"
+                          aria-label="Page tools"
+                        >
                           <div className="workspace-browse-main" ref={setBrowseToolbarTarget} />
                           <div className="workspace-browse-trailing" ref={setBrowseToolbarTrailingTarget} />
                         </div>
                       ) : null}
-                      <div className="workspace-editing-bar" hidden={!editorView.kind}>
+                      <div
+                        className="workspace-editing-bar"
+                        role="region"
+                        aria-label="Editing tools"
+                        hidden={!editorView.kind}
+                      >
                         <div
                           className="workspace-editing-start"
                           role="toolbar"

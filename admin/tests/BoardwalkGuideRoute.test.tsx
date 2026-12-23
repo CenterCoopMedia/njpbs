@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import {
@@ -128,6 +128,25 @@ describe("BoardwalkGuideRoute", () => {
     expect(document.querySelector("script")).toBeNull();
     expect(screen.getByText("Hidden helper")).toHaveClass("sr-only");
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+
+  it("lets the keyboard reach a table or code that is too wide, and only then", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => path.endsWith("manifest.json")
+      ? new Response(JSON.stringify(manifest))
+      : new Response("| Role | Access |\n|---|---|\n| Editor | Posts |\n\n```\nnpm run check\n```")));
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ overflowX: "auto" } as CSSStyleDeclaration);
+    const width = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
+    renderGuide("/guide/overview");
+    await waitFor(() => expect(document.querySelector("table")).not.toBeNull());
+    const frames = () => [...document.querySelectorAll(".admin-guide-prose .table-frame")]
+      .map((frame) => [frame.getAttribute("aria-label"), frame.getAttribute("tabindex")]);
+    expect(frames()).toEqual([["Scrollable table", "0"], ["Scrollable code", "0"]]);
+    expect(document.querySelectorAll(".admin-guide-prose [role=region]")).toHaveLength(0);
+    cleanup();
+    width.mockReturnValue(0);
+    renderGuide("/guide/overview");
+    await waitFor(() => expect(document.querySelector("table")).not.toBeNull());
+    expect(frames()).toEqual([[null, null], [null, null]]);
   });
 
   it("defers an authenticated guide image until it nears the viewport", async () => {

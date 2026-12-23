@@ -163,6 +163,7 @@ describe("ActivityRoute", () => {
 
     renderRoute();
     await screen.findByRole("heading", { name: "Content saved" });
+    screen.getByRole("button", { name: "Load older activity" }).focus();
     fireEvent.click(screen.getByRole("button", { name: "Load older activity" }));
 
     const loading = screen.getByRole("button", { name: /^.+: Loading older activity…$/ });
@@ -182,6 +183,8 @@ describe("ActivityRoute", () => {
     expect(
       screen.getByRole("button", { name: "No older activity available" }),
     ).toBeDisabled();
+    // The button is disabled for good, so the focus goes to the count beside it (#1947).
+    expect(screen.getByText("2 events loaded from the server")).toHaveFocus();
   });
 
   it("discards stale pages on refresh and restores detail when reloaded", async () => {

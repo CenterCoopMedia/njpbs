@@ -545,10 +545,7 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
   if (!ready) return <LoadingIndicator label="Loading story CTA rules" />;
 
   return (
-    <Panel
-      className="admin-settings-panel settings-public-panel story-cta-settings"
-      aria-labelledby="story-cta-settings-heading"
-    >
+    <Panel className="admin-settings-panel settings-public-panel story-cta-settings">
       <div className="panel-heading">
         <div>
           <h2 id="story-cta-settings-heading">Story CTAs</h2>

@@ -24,7 +24,7 @@
 .settings-outline-group {
   margin-block: var(--space-5);
 }
-.settings-outline-group h3 {
+.settings-outline-group h2 {
   padding-inline: var(--cms-editor-content-padding);
   margin-block: var(--space-3);
   font-size: var(--font-size-sm);

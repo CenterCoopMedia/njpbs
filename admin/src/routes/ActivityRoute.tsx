@@ -411,6 +411,7 @@ export function ActivitySurface({
 }: ActivitySurfaceProps) {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const loadedCount = useRef<HTMLSpanElement>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -469,12 +470,15 @@ export function ActivitySurface({
 
   async function loadMore() {
     if (!nextCursor || loadingMore || refreshing) return;
+    const pressed = document.activeElement;
     setLoadingMore(true);
     setError(null);
     try {
       const response = await loadActivity(nextCursor);
       setEntries((current) => mergeActivityPages(current, response.entries));
       setNextCursor(response.nextCursor);
+      // The button stays disabled after the last page, so the focus goes to the count beside it.
+      if (!response.nextCursor && document.activeElement === pressed) loadedCount.current?.focus();
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Older activity could not be loaded");
     } finally {
@@ -601,7 +605,7 @@ export function ActivitySurface({
           )}
 
           <div className="activity-pagination">
-            <span>
+            <span ref={loadedCount} tabIndex={-1}>
               {entries.length} {entries.length === 1 ? "event" : "events"} loaded from the server
             </span>
             <AsyncActionButton
