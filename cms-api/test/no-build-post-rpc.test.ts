@@ -117,7 +117,7 @@ describe("dev Post reader RPC boundary", () => {
     });
   });
 
-  it.each([{ withdrawalCatalog: true }, { retainedAggregate: true }] as const)(
+  it.each([{ withdrawalCatalog: true }, { retainedAggregate: true }, { background: true }] as const)(
     "passes %j without requesting an activation probe",
     async (option) => {
       const network = vi.fn(async (_url: string, init?: RequestInit) => {

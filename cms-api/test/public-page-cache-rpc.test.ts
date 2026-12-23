@@ -82,6 +82,19 @@ it("requests Page status data only for an explicit HEAD probe", async () => {
   ]);
 });
 
+it("marks a read that renews a stored page", async () => {
+  const fetch = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () => Response.json(reply()));
+  vi.stubGlobal("fetch", fetch);
+  await entrypoint().getNoBuildPage("/contact/", rendererSha, "GET", true, false, false, true, true);
+  expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual({
+    mode: "no-build-page-v1",
+    path: "/contact/",
+    rendererSha,
+    method: "GET",
+    background: true,
+  });
+});
+
 const digest = "d".repeat(64);
 const reuseHeaders = (now: number, reuse: Record<string, string> = {}) => ({
   "x-njpbs-public-decision-valid-until": String(now + 60_000),
