@@ -189,13 +189,19 @@ describe("Data Hub SNAP from an approved dataset release", () => {
     expect(fills((await embed("", lower)).html)).toEqual(fills((await embed("", reader)).html));
   });
 
-  it("lists the next report from the release, or keeps a planned date until the source publishes", () => {
+  it("lists the next report from the release, or keeps a planned date until the source publishes", async () => {
     const rows = (html: string) =>
       seed(html).releaseCalendar.filter((row: { dataset: string }) => row.dataset === "snap");
     expect(rows(applyHubRelease(reader, snapProjection()))).toEqual([]);
     const planned = applyHubRelease(reader, snapProjection({ nextReleaseOn: "2028-08-10" }));
     expect(rows(planned)).toMatchObject([{ date: "2028-08-10", label: "June 2028 SNAP program statistics" }]);
     expect(metric(planned)).toMatchObject({ nextCheck: "2028-08-10", nextCheckLabel: "Next release" });
+    // Readers see the date in the release list.
+    const page = mount(planned);
+    expect(page.text("#release-list")).toContain(
+      "New Jersey SNAP participationConfirmed next publication: Aug 10, 2028",
+    );
+    await page.close();
     const early = applyHubRelease(reader, snapProjection({ releasedOn: "2026-11-01" }));
     expect(rows(early)).toEqual(rows(reader));
     expect(metric(early).nextCheck).toBe(metric(reader).nextCheck);
@@ -210,6 +216,16 @@ describe("Data Hub SNAP from an approved dataset release", () => {
     for (const page of dated)
       expect((await embed(`?revision=${page.snapshot!.split("/")[0]}`, html)).html).toBe(page.html);
     expect((await embed("", reader)).html).toBe(pages.find((page) => page.id === "snap" && !page.snapshot)!.html);
+  });
+
+  it("does not write a source name that a spreadsheet runs as a formula", async () => {
+    const source = { ...snapProjection().release.source, publisher: "-1+N(1" };
+    const page = mount(applyHubRelease(reader, snapProjection({ source })));
+    try {
+      expect(await page.download("csv")).toContain(`"'-1+N(1, Program counts"`);
+    } finally {
+      await page.close();
+    }
   });
 
   it("can stand beside a jobs release", () => {

@@ -225,6 +225,8 @@ export function applyHubSnap(
           ...row,
           date: release.nextReleaseOn,
           label: `${monthName(shiftMonth(last.date, 1))} SNAP program statistics`,
+          type: "confirmed",
+          publicLabel: "New Jersey SNAP participation",
         },
       ];
     return row.date > release.releasedOn ? [row] : [];
@@ -275,7 +277,7 @@ function charts(rows: Pair[], source: string, color: Palette): string {
   const tip = (row: Pair) =>
     `${shortMonth(row.date)} ${year} vs. ${shortMonth(row.date)} ${prior}: ${row.difference === null ? "not reported" : `${percent(row.percentChange)}; ${people(row.now!)} vs. ${people(row.before!)} participants`}`;
   const lower = rows.length > 1 && rows.every((row) => row.difference !== null && row.difference < 0);
-  const description = `${lower ? `NJ SNAP participants were lower than the same month in ${prior} in each month January through ${now}.` : `NJ SNAP participants compared with the same month in ${prior}, ${months}.`} Percent differences: ${rows.map((row) => `${shortMonth(row.date)}: ${row.difference === null ? "not reported" : percent(row.percentChange).replace("%", " percent")}`).join(", ")}. ${now}: ${people(last.now!)} people; ${before}: ${people(last.before!)}; change ${change}. Zero means no change from the same month in ${prior}.${missing} All values come from ${source}.`;
+  const description = `${lower ? `NJ SNAP participants were lower than the same month in ${prior} in each month January through ${now}.` : `NJ SNAP participants compared with the same month in ${prior}, ${months}.`} Percent differences: ${rows.map((row) => `${shortMonth(row.date)}: ${row.difference === null ? "not reported" : percent(row.percentChange).replaceAll("%", " percent")}`).join(", ")}. ${now}: ${people(last.now!)} people; ${before}: ${people(last.before!)}; change ${change}. Zero means no change from the same month in ${prior}.${missing} All values come from ${source}.`;
   const svg = (className: string, id: string, width: number, height: number, marks: string) =>
     `<svg class="${className}" xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">NJ SNAP participants: year-over-year percent change, ${months}</title><desc id="${id}-desc">${hubEscape(description)}</desc>${marks}</svg>`;
   const label = (row: Pair) => (row.difference === null ? "No data" : percent(row.percentChange));

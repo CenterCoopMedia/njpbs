@@ -2076,7 +2076,7 @@
    const tip=r=>escape(`${r.month} ${year} vs. ${r.month} ${prior}: ${r.difference===null?"not reported":`${snapPercent(r.percentChange)}; ${r.now.toLocaleString("en-US")} vs. ${r.before.toLocaleString("en-US")} participants`}`);
    const id="snap-yoy-"+instance;
    const lower=rows.length>1&&rows.every(r=>r.difference<0);
-   const desc=(lower?`NJ SNAP participants were lower than the same month in ${prior} in each month January through ${now}.`:`NJ SNAP participants compared with the same month in ${prior}, ${months}.`)+" Percent differences: "+rows.map(r=>r.month+": "+(r.difference===null?"not reported":snapPercent(r.percentChange).replace("%"," percent"))).join(", ")+`. ${now}: ${last.now.toLocaleString("en-US")} people; ${before}: ${last.before.toLocaleString("en-US")}; change ${change} (${percent}). Zero means no change from the same month in ${prior}.${missing} All values come from ${snapSource(m,"NJ DFD July 2026 Current Program Statistics Table 5")}.`;
+   const desc=(lower?`NJ SNAP participants were lower than the same month in ${prior} in each month January through ${now}.`:`NJ SNAP participants compared with the same month in ${prior}, ${months}.`)+" Percent differences: "+rows.map(r=>r.month+": "+(r.difference===null?"not reported":snapPercent(r.percentChange).replaceAll("%"," percent"))).join(", ")+`. ${now}: ${last.now.toLocaleString("en-US")} people; ${before}: ${last.before.toLocaleString("en-US")}; change ${change} (${percent}). Zero means no change from the same month in ${prior}.${missing} All values come from ${snapSource(m,"NJ DFD July 2026 Current Program Statistics Table 5")}.`;
    const title=`NJ SNAP participants: year-over-year percent change, ${months}`;
    let body="";
    if(phone){
@@ -2145,7 +2145,7 @@
    const {rows,prior,year}=snapSpan(m),release=m.datasetRelease;
    const extra=release?[['method_note',plain(m.methodNote)],['credit',plain(release.credit)],...(release.license?[['license',plain(release.license)]]:[]),...(release.nextReleaseOn?[['next_release_on',release.nextReleaseOn]]:[])]:[];
    const data=[["month_"+year,"month","participants_"+prior,"participants_"+year,"change_people","change_percent","source_name","source_url","checked"]];
-   for(const r of rows)data.push([r.date,r.month,r.before??"",r.now??"",r.difference??"",r.percentChange===null?"":r.percentChange.toFixed(4),m.source,m.sourceUrl,m.checked]);
+   for(const r of rows)data.push([r.date,r.month,r.before??"",r.now??"",r.difference??"",r.percentChange===null?"":r.percentChange.toFixed(4),plain(m.source),m.sourceUrl,m.checked]);
    return data.map((r,i)=>[...r,...extra.map(x=>x[i?1:0])].map(quoteCSV).join(",")).join("\r\n")+"\r\n";
   }
 
