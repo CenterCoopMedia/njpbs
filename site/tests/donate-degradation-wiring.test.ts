@@ -550,6 +550,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "data-hub-unemployment.ts": 4,
   // The absence record links to its checked NJDOE source twice.
   "data-hub-absence.ts": 2,
+  // The budget record links to its checked state source twice and to the fixed Data Hub.
+  "data-hub-budget.ts": 2,
   // The uninsured record links to its checked Census Bureau source and to the fixed Data Hub.
   "data-hub-uninsured.ts": 2,
   // Three existing constructors (race jumps, source and AP) plus the reviewed

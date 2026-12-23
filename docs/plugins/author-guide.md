@@ -279,9 +279,9 @@ A release with categories has this field beside `points`:
 - `breakdowns` has 1 to 4 lists of categories. Use one list for each way to split the measure.
 - `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
-- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure and the grade rates of the chronic absence figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare, jobs and state budget figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure and the grade rates of the chronic absence figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub chronic absence, FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub chronic absence, FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The state budget figure needs two lists. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -504,6 +504,22 @@ Extra rules for the Data Hub chronic absence rate. Boardwalk applies them when `
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the 13 grades beside the statewide rate. It calculates the change from the year before and finds the grades with the highest and the lowest rate.
+
+Extra rules for the Data Hub state budget. Boardwalk applies them when `source.seriesId` is `NJOLS-APPROPRIATIONS-ACT-STATE-FUNDS`, `unit` is `usd` and the geography is the state of New Jersey. The state gives this series no identifier, so the Data Hub defines this one:
+
+- The release holds the state-funded appropriations of an enacted budget, such as column 3 of the Appropriations Act Scoresheet from the Office of Legislative Services. Do not send a proposal, actual spending or federal funds. Boardwalk cannot see the difference.
+- `source.url` starts with `https://pub.njleg.state.nj.us/`, `https://www.njleg.state.nj.us/` or `https://www.nj.gov/treasury/`.
+- `period` is one fiscal year, from July 1 to June 30, fiscal year 2027 or later.
+- `value` is the total in dollars, from 20 billion to 200 billion. The scoresheet has thousands of dollars, so multiply its amounts by 1,000. Every amount is in whole thousands of dollars.
+- `points` has one point, dated June 30 at the end of the fiscal year, with the `value` of the release.
+- `breakdowns` has two lists, in any order. Boardwalk finds each list by its title.
+- The list `Spending types` has the rows `State aid`, `Grants-in-aid`, `Direct state services`, `Capital construction` and `Debt service`, in any order.
+- The list `Departments and accounts` has 8 to 24 rows, one for each department and account in the source. Each label has 2 to 60 letters, spaces or common punctuation. Do not send a group for the small departments, because the Data Hub makes the group `Other departments and accounts`.
+- Every amount is above 0. Each list adds up to `value` exactly.
+- `comparators` is an empty list.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows the five spending types in one view. The second view has the six largest departments and accounts, one group for all the others, and a table with every one of them.
 
 ### Schema file
 

@@ -6,8 +6,8 @@ approved electricity dataset to the Hub and its latest embeds through the existi
 dataset refresh and Page owner. Boardwalk's dataset library handles draft, review
 and approval; the Page editor handles composition and related reporting. The
 minimum wage, unemployment, jobs, metro inflation, SNAP, housing permits, precipitation, temperature,
-FamilyCare, property tax, graduation, median rent, household income, uninsured and chronic absence
-figures use the same path. The other 2 figures still use the compiled source.
+FamilyCare, property tax, graduation, median rent, household income, uninsured, chronic absence
+and state budget figures use the same path. The voter registration figure still uses the compiled source.
 
 This increment adds a stricter private review-input contract and a read-only
 migration inventory. The contract is not wired into existing save/approve actions:
@@ -147,7 +147,11 @@ from the year before. The state changed which students count in 2024–25, so a 
 Before you approve a release, check that its method note says that a student needs at least 90 days in the count.
 The number-only embed shows no other text about this rule.
 
-For the other 2 figures, or when a reviewed source release is required, use a
+The state budget figure can use the same path. Its release holds one enacted budget, with the spending types
+and the departments as two lists of categories. It updates both views. Boardwalk refuses a release when a list
+does not add up to the total. A budget proposal is not an enacted budget, so do not approve one for this figure.
+
+For the voter registration figure, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:
 
 1. An editor records the official source/table, exact series, period, geography,
