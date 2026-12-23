@@ -1397,6 +1397,27 @@ describe("Costs save coordinator", () => {
       action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 1000, baseAmountCents: started,
     }));
   });
+  it("starts from the reloaded amount when it equals the draft (#1921)", async () => {
+    const savedView = ledger(true);
+    const mutate = vi.fn(async (request: { action: string }) => {
+      if (request.action === "savePeriodAmount") throw new Error("Someone else changed this after you opened it.");
+      // A coworker saved the same amount that the draft holds.
+      savedView.lines[0].monthlyCents = 1000;
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    standing();
+    change("Claude notes", "Saved first");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await saved();
+    change(await amountLabel(), "20");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith({
+      action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 2000, baseAmountCents: 1000,
+    }));
+  });
   it("distinguishes confirmed writes from reload failure and prevents duplicate submission", async () => {
     const savedView = ledger(true);
     let offline = false;

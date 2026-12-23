@@ -45,6 +45,7 @@ import costLedgerStyles from "./CostLedgerRoute.css?inline";
 
 import {
   money,
+  centsFromInput,
   moneyInput,
   monthName,
   freshness,
@@ -203,7 +204,11 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               const edited =
                 oldLine && current[line.id] !== undefined && current[line.id] !== moneyInput(oldLine.monthlyCents);
               const wasSaved = wasReconciled(`amount-${line.id}`);
-              if (preserve && edited && !wasSaved) return [line.id, current[line.id]];
+              // A coworker can save the amount that this draft holds. Then there is nothing left to keep.
+              const alreadySaved = centsFromInput(current[line.id] ?? "") === line.monthlyCents;
+              if (preserve && edited && !wasSaved && !alreadySaved) {
+                return [line.id, current[line.id]];
+              }
               amountBases.current[line.id] = line.monthlyCents;
               return [line.id, moneyInput(line.monthlyCents)];
             }),

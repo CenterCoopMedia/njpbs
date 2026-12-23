@@ -148,45 +148,9 @@ describe("cost ledger amounts and periods", () => {
 
   it("keeps blank amounts out of totals and annual lines as twelfths", () => {
     const lines = [
-      {
-        id: "claude",
-        label: "Claude",
-        category: "ai",
-        project: "tooling",
-        source: "manual",
-        cadence: "annual",
-        amountCents: 12000,
-        enabled: true,
-        vendor: "Anthropic",
-        notes: "",
-        freshnessStatus: "manual",
-      },
-      {
-        id: "kimi",
-        label: "Kimi",
-        category: "ai",
-        project: "tooling",
-        source: "manual",
-        cadence: "monthly",
-        amountCents: null,
-        enabled: true,
-        vendor: "",
-        notes: "",
-        freshnessStatus: "blank",
-      },
-      {
-        id: "aws-s3",
-        label: "AWS S3",
-        category: "cloud",
-        project: "cms",
-        source: "auto",
-        cadence: "monthly",
-        amountCents: null,
-        enabled: true,
-        vendor: "Amazon Web Services",
-        notes: "",
-        freshnessStatus: "fresh",
-      },
+      { id: "claude", label: "Claude", category: "ai", project: "tooling", source: "manual", cadence: "annual", amountCents: 12000, enabled: true, vendor: "Anthropic", notes: "", freshnessStatus: "manual" },
+      { id: "kimi", label: "Kimi", category: "ai", project: "tooling", source: "manual", cadence: "monthly", amountCents: null, enabled: true, vendor: "", notes: "", freshnessStatus: "blank" },
+      { id: "aws-s3", label: "AWS S3", category: "cloud", project: "cms", source: "auto", cadence: "monthly", amountCents: null, enabled: true, vendor: "Amazon Web Services", notes: "", freshnessStatus: "fresh" },
     ];
     const rollup = buildView({
       lines,
@@ -205,19 +169,7 @@ describe("cost ledger amounts and periods", () => {
 
   it("keeps an explicit blank month amount blank while that month is open", () => {
     const lines = [
-      {
-        id: "claude",
-        label: "Claude",
-        category: "ai",
-        project: "tooling",
-        source: "manual",
-        cadence: "monthly",
-        amountCents: 1200,
-        enabled: true,
-        vendor: "",
-        notes: "",
-        freshnessStatus: "manual",
-      },
+      { id: "claude", label: "Claude", category: "ai", project: "tooling", source: "manual", cadence: "monthly", amountCents: 1200, enabled: true, vendor: "", notes: "", freshnessStatus: "manual" },
     ];
     const view = buildView({
       lines,
@@ -233,19 +185,7 @@ describe("cost ledger amounts and periods", () => {
 
   it("uses a closed month's frozen cents instead of a later standing amount", () => {
     const lines = [
-      {
-        id: "claude",
-        label: "Claude",
-        category: "ai",
-        project: "tooling",
-        source: "manual",
-        cadence: "monthly",
-        amountCents: 9000,
-        enabled: true,
-        vendor: "",
-        notes: "",
-        freshnessStatus: "manual",
-      },
+      { id: "claude", label: "Claude", category: "ai", project: "tooling", source: "manual", cadence: "monthly", amountCents: 9000, enabled: true, vendor: "", notes: "", freshnessStatus: "manual" },
     ];
     const view = buildView({
       lines,
@@ -259,98 +199,64 @@ describe("cost ledger amounts and periods", () => {
   });
 
   it("replaces the same automatic month entry and keeps a manual override", () => {
-    const first = applyAutoEntries(
-      null,
-      "2026-09",
-      [{ lineId: "aws-s3", amountCents: 100 }],
-      "2026-09-15T15:00:00.000Z",
-    );
-    const second = applyAutoEntries(
-      first.period,
-      "2026-09",
-      [
-        { lineId: "aws-s3", amountCents: 125 },
-        { lineId: "cloudflare", amountCents: 40 },
-      ],
-      "2026-09-22T15:00:00.000Z",
-    );
+    const first = applyAutoEntries(null, "2026-09", [
+      { lineId: "aws-s3", amountCents: 100 },
+    ], "2026-09-15T15:00:00.000Z");
+    const second = applyAutoEntries(first.period, "2026-09", [
+      { lineId: "aws-s3", amountCents: 125 },
+      { lineId: "cloudflare", amountCents: 40 },
+    ], "2026-09-22T15:00:00.000Z");
     expect(second.period.entries["aws-s3"].amountCents).toBe(125);
     expect(Object.keys(second.period.entries)).toEqual(["aws-s3", "cloudflare"]);
-    const overridden = applyAutoEntries(
-      {
-        ...second.period,
-        entries: {
-          ...second.period.entries,
-          "aws-s3": { amountCents: 10, source: "manual", pulledAt: "2026-09-20T00:00:00.000Z" },
-        },
+    const overridden = applyAutoEntries({
+      ...second.period,
+      entries: {
+        ...second.period.entries,
+        "aws-s3": { amountCents: 10, source: "manual", pulledAt: "2026-09-20T00:00:00.000Z" },
       },
-      "2026-09",
-      [{ lineId: "aws-s3", amountCents: 999 }],
-      "2026-09-22T15:00:00.000Z",
-    );
+    }, "2026-09", [{ lineId: "aws-s3", amountCents: 999 }], "2026-09-22T15:00:00.000Z");
     expect(overridden.period.entries["aws-s3"]).toMatchObject({ amountCents: 10, source: "manual" });
-    const closed = applyAutoEntries(
-      { ...second.period, status: "closed" },
-      "2026-09",
-      [{ lineId: "aws-s3", amountCents: 1 }],
-      "2026-09-29T15:00:00.000Z",
-    );
+    const closed = applyAutoEntries({ ...second.period, status: "closed" }, "2026-09", [
+      { lineId: "aws-s3", amountCents: 1 },
+    ], "2026-09-29T15:00:00.000Z");
     expect(closed.skipped).toBe(true);
   });
 
   it("freezes standing amounts once and quotes csv cells", () => {
     const lines = [
-      {
-        id: "domains",
-        label: "Domain, registrations",
-        category: "cloud",
-        project: "hosting",
-        source: "manual",
-        cadence: "monthly",
-        amountCents: 1500,
-        enabled: true,
-        vendor: "",
-        notes: "",
-        freshnessStatus: "manual",
-      },
+      { id: "domains", label: "Domain, registrations", category: "cloud", project: "hosting", source: "manual", cadence: "monthly", amountCents: 1500, enabled: true, vendor: "", notes: "", freshnessStatus: "manual" },
     ];
     const frozen = freezePeriod(lines, null, "2026-09", "super", "2026-09-30T12:00:00.000Z");
     expect(frozen.period.entries.domains).toMatchObject({ amountCents: 1500, source: "manual" });
     expect(freezePeriod(lines, frozen.period, "2026-09", "super", "2026-10-01T12:00:00.000Z").changed).toBe(false);
-    const csv = buildCsv(
-      buildView({
-        lines,
-        periods: [],
-        snapshots: [],
-        comparisons: [],
-        period: "2026-09",
-      }),
-    );
+    const csv = buildCsv(buildView({
+      lines,
+      periods: [],
+      snapshots: [],
+      comparisons: [],
+      period: "2026-09",
+    }));
     expect(csv).toContain('"Domain, registrations"');
     expect(csv).toContain("Known annual run rate");
-    const formula = buildCsv(
-      buildView({
-        lines: [
-          {
-            id: "cmd",
-            label: "=cmd",
-            category: "ai",
-            project: "tooling",
-            source: "manual",
-            cadence: "monthly",
-            amountCents: -150,
-            enabled: true,
-            vendor: "",
-            notes: "+sum",
-            freshnessStatus: "manual",
-          },
-        ],
-        periods: [],
-        snapshots: [],
-        comparisons: [],
-        period: "2026-09",
-      }),
-    );
+    const formula = buildCsv(buildView({
+      lines: [{
+        id: "cmd",
+        label: "=cmd",
+        category: "ai",
+        project: "tooling",
+        source: "manual",
+        cadence: "monthly",
+        amountCents: -150,
+        enabled: true,
+        vendor: "",
+        notes: "+sum",
+        freshnessStatus: "manual",
+      }],
+      periods: [],
+      snapshots: [],
+      comparisons: [],
+      period: "2026-09",
+    }));
     expect(formula).toContain("'=cmd");
     expect(formula).toContain("'+sum");
     expect(formula).toContain("-1.50");
@@ -358,45 +264,20 @@ describe("cost ledger amounts and periods", () => {
   });
 
   it("computes hardware only from complete parts", () => {
-    expect(
-      hardwareMonthlyCents({
-        purchaseCents: 120000,
-        lifeMonths: 12,
-        watts: null,
-        hoursPerMonth: null,
-        centsPerKwh: null,
-        internetShareCents: null,
-      }),
-    ).toBe(10000);
-    expect(
-      hardwareMonthlyCents({
-        purchaseCents: 120000,
-        lifeMonths: 12,
-        watts: 40,
-        hoursPerMonth: null,
-        centsPerKwh: null,
-        internetShareCents: null,
-      }),
-    ).toBe(null);
-    expect(
-      hardwareMonthlyCents({
-        purchaseCents: null,
-        lifeMonths: null,
-        watts: null,
-        hoursPerMonth: null,
-        centsPerKwh: null,
-        internetShareCents: 2500,
-      }),
-    ).toBe(2500);
+    expect(hardwareMonthlyCents({
+      purchaseCents: 120000, lifeMonths: 12, watts: null, hoursPerMonth: null, centsPerKwh: null, internetShareCents: null,
+    })).toBe(10000);
+    expect(hardwareMonthlyCents({
+      purchaseCents: 120000, lifeMonths: 12, watts: 40, hoursPerMonth: null, centsPerKwh: null, internetShareCents: null,
+    })).toBe(null);
+    expect(hardwareMonthlyCents({
+      purchaseCents: null, lifeMonths: null, watts: null, hoursPerMonth: null, centsPerKwh: null, internetShareCents: 2500,
+    })).toBe(2500);
     expect(validateHardwareInput(hardwareInput())).toBeNull();
     expect(validateHardwareInput({ machines: hardwareInput().machines.slice(1) })).toMatch(/each fleet machine/);
-    expect(
-      validateHardwareInput(
-        hardwareInput({
-          "node-gpu-b": { watts: 200_000, hoursPerMonth: 744, centsPerKwh: 1_000_000 },
-        }),
-      ),
-    ).toMatch(/out of range/);
+    expect(validateHardwareInput(hardwareInput({
+      "node-gpu-b": { watts: 200_000, hoursPerMonth: 744, centsPerKwh: 1_000_000 },
+    }))).toMatch(/out of range/);
   });
 });
 
@@ -483,24 +364,21 @@ describe("cost ledger manual API", () => {
       at: "2026-09-15T15:00:00.000Z",
     });
     const saved = response();
-    await handler("super_admin")(
-      request({
-        action: "saveLine",
-        line: {
-          id: "claude",
-          label: "Claude",
-          category: "ai",
-          project: "tooling",
-          cadence: "monthly",
-          amountCents: 2000,
-          vendor: "Anthropic",
-          notes: "Team plan",
-          enabled: true,
-          baseRevision: (await store.loadView(db, "2026-09")).lines.find((line) => line.id === "claude").revision,
-        },
-      }),
-      saved,
-    );
+    await handler("super_admin")(request({
+      action: "saveLine",
+      line: {
+        id: "claude",
+        label: "Claude",
+        category: "ai",
+        project: "tooling",
+        cadence: "monthly",
+        amountCents: 2000,
+        vendor: "Anthropic",
+        notes: "Team plan",
+        enabled: true,
+        baseRevision: (await store.loadView(db, "2026-09")).lines.find((line) => line.id === "claude").revision,
+      },
+    }), saved);
     expect(saved.statusCode).toBe(200);
     const again = response();
     await handler("super_admin")(request({ action: "seed" }), again);
@@ -512,70 +390,46 @@ describe("cost ledger manual API", () => {
     expect(view.lines.find((line) => line.id === "claude").monthlyCents).toBe(2000);
     expect(view.csv).toContain("20.00");
     const malformed = response();
-    await handler("super_admin")(
-      request({
-        action: "saveLine",
-        line: {
-          id: "a/b",
-          label: "Broken",
-          category: "ai",
-          project: "tooling",
-          cadence: "monthly",
-          amountCents: null,
-          vendor: "",
-          notes: "",
-          enabled: true,
-          baseRevision: null,
-        },
-      }),
-      malformed,
-    );
+    await handler("super_admin")(request({
+      action: "saveLine",
+      line: { id: "a/b", label: "Broken", category: "ai", project: "tooling", cadence: "monthly", amountCents: null, vendor: "", notes: "", enabled: true, baseRevision: null },
+    }), malformed);
     expect(malformed.statusCode).toBe(400);
     const automatic = response();
-    await handler("super_admin")(
-      request({
-        action: "saveLine",
-        line: {
-          id: "aws-s3",
-          label: "AWS S3",
-          category: "cloud",
-          project: "cms",
-          cadence: "monthly",
-          amountCents: 500,
-          vendor: "Amazon Web Services",
-          notes: "",
-          enabled: true,
-          baseRevision: (await store.loadView(db, "2026-09")).lines.find((line) => line.id === "aws-s3").revision,
-        },
-      }),
-      automatic,
-    );
+    await handler("super_admin")(request({
+      action: "saveLine",
+      line: {
+        id: "aws-s3",
+        label: "AWS S3",
+        category: "cloud",
+        project: "cms",
+        cadence: "monthly",
+        amountCents: 500,
+        vendor: "Amazon Web Services",
+        notes: "",
+        enabled: true,
+        baseRevision: (await store.loadView(db, "2026-09")).lines.find((line) => line.id === "aws-s3").revision,
+      },
+    }), automatic);
     expect(automatic.statusCode).toBe(400);
     const stillBlank = await store.loadView(db, "2026-09");
     expect(stillBlank.lines.find((line) => line.id === "aws-s3").standingCents).toBeNull();
   });
 
   it("creates a missing fleet line from hardware assumptions", async () => {
-    const saved = await store.saveHardware(
-      db,
-      hardwareInput({
-        "node-compute": { purchaseCents: 120000, lifeMonths: 12 },
-      }),
-      { uid: "user-1", email: "user@example.org", source: "test" },
-      "2026-09-15T15:00:00.000Z",
-    );
+    const saved = await store.saveHardware(db, hardwareInput({
+      "node-compute": { purchaseCents: 120000, lifeMonths: 12 },
+    }), { uid: "user-1", email: "user@example.org", source: "test" }, "2026-09-15T15:00:00.000Z");
     expect(saved.after.lines.find((line) => line.id === "hardware-node-compute").amountCents).toBe(10000);
     const view = await store.loadView(db, "2026-09");
     expect(view.lines.find((line) => line.id === "hardware-node-compute").monthlyCents).toBe(10000);
     expect(view.lines.filter((line) => line.id.startsWith("hardware-"))).toHaveLength(5);
-    await expect(
-      store.saveHardware(
-        db,
-        { machines: [] },
-        { uid: "user-1", email: null, source: null },
-        "2026-09-15T15:00:00.000Z",
-      ),
-    ).rejects.toMatchObject({ status: 400 });
+    await expect(store.saveHardware(
+      db,
+      { machines: [] },
+      { uid: "user-1", email: null, source: null },
+      "2026-09-15T15:00:00.000Z",
+    )).rejects.toMatchObject({ status: 400 });
     expect(await auditRows(db)).toHaveLength(1);
   });
 
@@ -600,20 +454,13 @@ describe("cost ledger manual API", () => {
     };
     await expect(store.saveLine(db, { ...line, amountCents: 10000 }, actor, now)).rejects.toMatchObject(fleetRejection);
     await expect(store.saveLine(db, { ...line, cadence: "annual" }, actor, now)).rejects.toMatchObject(fleetRejection);
-    await expect(store.saveLine(db, { ...line, label: "Office machine" }, actor, now)).rejects.toMatchObject(
-      fleetRejection,
-    );
-    const saved = await store.saveLine(
-      db,
-      {
-        ...line,
-        notes: "Paused while the machine is offline.",
-        enabled: false,
-        vendor: "Local office",
-      },
-      actor,
-      now,
-    );
+    await expect(store.saveLine(db, { ...line, label: "Office machine" }, actor, now)).rejects.toMatchObject(fleetRejection);
+    const saved = await store.saveLine(db, {
+      ...line,
+      notes: "Paused while the machine is offline.",
+      enabled: false,
+      vendor: "Local office",
+    }, actor, now);
     expect(saved.after.amountCents).toBeNull();
     expect(saved.after.cadence).toBe("monthly");
     expect(saved.after.label).toBe("node-compute");
@@ -648,26 +495,10 @@ describe("cost ledger manual API", () => {
     const view = () => store.loadView(db, "2026-09");
     const lineRequest = (row, change) => {
       const { id, label, category, project, cadence, vendor, notes, enabled } = row;
-      return {
-        action: "saveLine",
-        line: {
-          id,
-          label,
-          category,
-          project,
-          cadence,
-          vendor,
-          notes,
-          enabled,
-          amountCents: row.standingCents,
-          baseRevision: row.revision,
-          ...change,
-        },
-      };
+      return { action: "saveLine", line: { id, label, category, project, cadence, vendor, notes, enabled,
+        amountCents: row.standingCents, baseRevision: row.revision, ...change } };
     };
-    beforeEach(async () => {
-      await post({ action: "seed" });
-    });
+    beforeEach(async () => { await post({ action: "seed" }); });
 
     it("does not put back a coworker's line text, and accepts a repeat of the same save", async () => {
       const opened = (await view()).lines.find((row) => row.id === "claude");
@@ -687,50 +518,27 @@ describe("cost ledger manual API", () => {
 
     it("does not put back an older amount, price reference or hardware assumption", async () => {
       const opened = await view();
-      const amount = (amountCents, baseAmountCents) => ({
-        action: "savePeriodAmount",
-        lineId: "claude",
-        period: "2026-09",
-        amountCents,
-        baseAmountCents,
-      });
+      const amount = (amountCents, baseAmountCents) => ({ action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents, baseAmountCents });
       expect((await post(amount(4000, null))).statusCode).toBe(200);
       expect((await post(amount(4000, null))).statusCode).toBe(200);
       expect((await post(amount(5000, null))).body.error).toBe(refusal);
       expect((await post(amount(5000, 4000))).statusCode).toBe(200);
 
       const { revision, ...row } = opened.comparisons.find((item) => item.id === "ghost-publisher");
-      const reference = (change) => ({
-        action: "saveComparison",
-        comparison: { ...row, baseRevision: revision, ...change },
-      });
+      const reference = (change) => ({ action: "saveComparison", comparison: { ...row, baseRevision: revision, ...change } });
       expect((await post(reference({ notes: "First editor" }))).statusCode).toBe(200);
       expect((await post(reference({ priceLabel: "Old tab" }))).statusCode).toBe(409);
-      expect((await view()).comparisons.find((item) => item.id === "ghost-publisher")).toMatchObject({
-        notes: "First editor",
-        priceLabel: row.priceLabel,
-      });
+      expect((await view()).comparisons.find((item) => item.id === "ghost-publisher")).toMatchObject({ notes: "First editor", priceLabel: row.priceLabel });
 
-      const fleet = (change) => ({
-        action: "saveHardware",
-        hardware: { ...hardwareInput(change), baseRevision: opened.hardware.revision },
-      });
-      expect(
-        (await post(fleet({ "node-gpu-b": { watts: 100, hoursPerMonth: 100, centsPerKwh: 10 } }))).statusCode,
-      ).toBe(200);
+      const fleet = (change) => ({ action: "saveHardware", hardware: { ...hardwareInput(change), baseRevision: opened.hardware.revision } });
+      expect((await post(fleet({ "node-gpu-b": { watts: 100, hoursPerMonth: 100, centsPerKwh: 10 } }))).statusCode).toBe(200);
       expect((await post(fleet({}))).statusCode).toBe(409);
     });
 
     it("does not close or reopen a month that changed after the page was opened", async () => {
       const opened = await view();
       const month = (action, baseRevision) => post({ action, period: "2026-09", baseRevision });
-      await post({
-        action: "savePeriodAmount",
-        lineId: "claude",
-        period: "2026-09",
-        amountCents: 4000,
-        baseAmountCents: null,
-      });
+      await post({ action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 4000, baseAmountCents: null });
       expect((await month("closeMonth", opened.periodRevision)).body.error).toBe(refusal);
       // Closing also freezes standing amounts, so a changed cost line counts too.
       const beforeLine = await view();
@@ -743,13 +551,7 @@ describe("cost ledger manual API", () => {
       expect((await month("closeMonth", reviewed.periodRevision)).body.changed).toBe(false);
       const closed = await view();
       expect((await month("reopenMonth", closed.periodRevision)).body.changed).toBe(true);
-      await post({
-        action: "savePeriodAmount",
-        lineId: "claude",
-        period: "2026-09",
-        amountCents: 6000,
-        baseAmountCents: 4000,
-      });
+      await post({ action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 6000, baseAmountCents: 4000 });
       expect((await month("closeMonth", (await view()).periodRevision)).body.changed).toBe(true);
       expect((await month("reopenMonth", closed.periodRevision)).statusCode).toBe(409);
       expect((await view()).periodStatus).toBe("closed");
@@ -757,11 +559,8 @@ describe("cost ledger manual API", () => {
 
     it("asks a page from before this rule to reload", async () => {
       const row = (await view()).lines.find((item) => item.id === "claude");
-      for (const body of [
-        lineRequest(row, { baseRevision: undefined }),
-        { action: "closeMonth", period: "2026-09" },
-        { action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 1 },
-      ]) {
+      for (const body of [lineRequest(row, { baseRevision: undefined }), { action: "closeMonth", period: "2026-09" },
+        { action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 1 }]) {
         const res = await post(body);
         expect(res.statusCode).toBe(400);
         expect(res.body.error).toBe("Reload the page, then try again.");
@@ -780,16 +579,13 @@ describe("cost ledger manual API", () => {
     expect(again.body.changed).toBe(false);
     expect((await auditRows(db)).filter((row) => row.action === "costLedger.closeMonth")).toHaveLength(1);
     const edit = response();
-    await handler("super_admin")(
-      request({
-        action: "savePeriodAmount",
-        lineId: "claude",
-        period: "2026-09",
-        amountCents: 100,
-        baseAmountCents: null,
-      }),
-      edit,
-    );
+    await handler("super_admin")(request({
+      action: "savePeriodAmount",
+      lineId: "claude",
+      period: "2026-09",
+      amountCents: 100,
+      baseAmountCents: null,
+    }), edit);
     expect(edit.statusCode).toBe(409);
     const editor = response();
     await handler("editor")(request({ action: "view" }), editor);
@@ -806,11 +602,7 @@ describe("cost ledger manual API", () => {
     await createCmsCostLedgerHandler({
       firestore: {
         collection() {
-          return {
-            get: async () => {
-              throw new Error("firestore down");
-            },
-          };
+          return { get: async () => { throw new Error("firestore down"); } };
         },
       },
       requirePrincipalFn: async () => user("admin"),
