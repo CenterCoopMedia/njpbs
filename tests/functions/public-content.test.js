@@ -557,6 +557,21 @@ describe("cmsGetPublicPage", () => {
     }
     expect(log.error).not.toHaveBeenCalled();
   });
+
+  it("lists the public datasets for a request with no other field", async () => {
+    const log = { info: () => {}, warn: () => {}, error: vi.fn() };
+    const query = { where: vi.fn(() => query), limit: vi.fn(() => query), get: async () => ({ size: 0, docs: [] }) };
+    const handler = createCmsGetPublicPageHandler({ log, firestore: { collection: () => query } });
+    const listed = makeRes();
+    await handler(makeReq({ mode: "dataset-list-v1" }), listed);
+    expect(listed.statusCode).toBe(200);
+    expect(listed.body).toEqual({ datasets: [] });
+    expect(query.where).toHaveBeenCalledWith("publishedUseCount", ">", 0);
+    const refused = makeRes();
+    await handler(makeReq({ mode: "dataset-list-v1", extra: 1 }), refused);
+    expect(refused.statusCode).toBe(400);
+    expect(log.error).not.toHaveBeenCalled();
+  });
 });
 
 
