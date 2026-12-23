@@ -279,9 +279,9 @@ A release with categories has this field beside `points`:
 - `breakdowns` has 1 to 4 lists of categories. Use one list for each way to split the measure.
 - `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
-- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. The student groups of the graduation figure overlap and never add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub FamilyCare, graduation, jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -297,7 +297,7 @@ A release from a survey can have margins of error:
 - It is a number of 0 or more, without a plus or minus sign, in the unit of its value. When `unit` is `percent` or `percent_change`, it counts percentage points. For `percent` it is 100 at most, because no proportion can be further from its estimate.
 - Leave it out when the source gives none. A `0` tells readers that the margin is zero.
 - Readers see it in words below the main value, in a column of the tables, and in the CSV and JSON files.
-- The Data Hub household income and median rent need a margin of error for every estimate. The other Data Hub figures do not show margins, so Boardwalk refuses a release for one of them that has one.
+- The Data Hub household income, median rent and uninsured rate need a margin of error for every estimate. The other Data Hub figures do not show margins, so Boardwalk refuses a release for one of them that has one.
 
 To send `marginOfError`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first.
 
@@ -476,6 +476,20 @@ Extra rules for the Data Hub household income. Boardwalk applies them when `sour
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the change from the year before and the difference from the United States. It uses the margins to say if the change is statistically significant.
+
+Extra rules for the Data Hub uninsured rate. Boardwalk applies them when `source.seriesId` is `ACS1-S2701_C05_001E-NJ`, `unit` is `percent` and the geography is the state of New Jersey. The Census Bureau names the variable `S2701_C05_001E`. The Data Hub adds the survey and the state:
+
+- Every rate is the share of the civilian noninstitutionalized population without health insurance, from the American Community Survey one-year estimates. The source can be Table S2701 or the Census report on health insurance coverage by state.
+- `source.url` is on `https://data.census.gov/`, `https://www.census.gov/` or `https://www2.census.gov/`. All rates come from this source.
+- `period` is one full calendar year, the survey year. It is 2025 or later, because the Census Bureau changed its questions in 2025.
+- `points` has one point, dated January 1 of the survey year, with the `value` and the `marginOfError` of the release.
+- `comparators` has one row, the United States (`nation`, `US`). It has the same `period` and the same `source.url` as the release.
+- `breakdowns` has one list, with the New Jersey rate of each age group. Its `rows` have the labels `Adults ages 19–64` and `Children under 19`, in any order. The first label has an en dash.
+- Each rate is a percent from 0.5 to 40 with one decimal at most, such as `7.7`.
+- `marginOfError` is required on the release, the point, the comparator and both categories. It is in percentage points with one decimal at most, above 0, 3 at most, and not larger than its rate.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows New Jersey beside the United States, and the two age groups in a second view. It calculates the difference between New Jersey and the United States. When the two margins can explain that difference, it says that the difference is not statistically significant.
 
 ### Schema file
 

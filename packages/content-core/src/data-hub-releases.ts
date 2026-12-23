@@ -12,6 +12,7 @@ import { applyHubRent, hubRentProblem, isHubRent } from "./data-hub-rent.ts";
 import { applyHubSnap, hubSnapProblem, isHubSnap } from "./data-hub-snap.ts";
 import { applyHubTemperature, hubTemperatureProblem, isHubTemperature } from "./data-hub-temperature.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
+import { applyHubUninsured, hubUninsuredProblem, isHubUninsured } from "./data-hub-uninsured.ts";
 import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
 import type { DatasetMargin } from "./datasets.ts";
 
@@ -115,19 +116,27 @@ const HUB_RELEASES = {
     problem: hubUnemploymentProblem,
     apply: applyHubUnemployment,
   },
+  uninsured: {
+    name: "uninsured rate",
+    short: "uninsured rate",
+    is: isHubUninsured,
+    problem: hubUninsuredProblem,
+    apply: applyHubUninsured,
+  },
 } as const;
 export type HubReleaseFigure = keyof typeof HUB_RELEASES;
 /** The jobs figure draws industries, the FamilyCare figure eligibility categories, the graduation figure student
- * groups, and the climate figures normals. */
+ * groups, the uninsured rate age groups, and the climate figures normals. */
 const SHOW_CATEGORIES: HubReleaseFigure[] = [
   "familycare",
   "graduation",
   "industryjobs",
   "precipitation",
   "temperature",
+  "uninsured",
 ];
 /** Figures that draw the margin of error of every estimate in a release. */
-const SHOW_MARGINS: HubReleaseFigure[] = ["medianincome", "medianrent"];
+const SHOW_MARGINS: HubReleaseFigure[] = ["medianincome", "medianrent", "uninsured"];
 type Release = DatasetPublicProjection["release"];
 
 /** The Data Hub figure this release describes, or null. */

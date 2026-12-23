@@ -33,12 +33,14 @@ interface CensusRules {
 
 export const isNewJersey = (release: Pick<DatasetRelease, "geography">): boolean =>
   release.geography.level === "state" && release.geography.code === "NJ";
-/** The Census Bureau's test: two estimates differ at the 90% level when their difference passes this margin. */
-export const censusDiffers = (first: CensusEstimate, second: CensusEstimate): boolean =>
-  Math.abs(first.value - second.value) > Math.hypot(first.moe, second.moe);
+type Tested = Pick<CensusEstimate, "value" | "moe">;
+/** The Census Bureau's test: two estimates differ at the 90% level when their difference passes this margin. The small
+ * number absorbs the rounding of decimals such as 0.7. */
+export const censusDiffers = (first: Tested, second: Tested): boolean =>
+  Math.abs(first.value - second.value) > Math.hypot(first.moe, second.moe) + 1e-9;
 
 /** A sentence about two estimates that the margins of error cannot tell apart, or nothing. A space comes first. */
-export function censusMarginNote(first: CensusEstimate, second: CensusEstimate, measure: string): string {
+export function censusMarginNote(first: Tested, second: Tested, measure: string): string {
   if (first.value === second.value) return ` Each estimate has a margin of error, so the true ${measure} can differ.`;
   return censusDiffers(first, second)
     ? ""
