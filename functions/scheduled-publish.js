@@ -849,6 +849,8 @@ const onScheduledPublish = onSchedule(
     concurrency: 1,
     maxInstances: 1,
     timeoutSeconds: 300,
+    // It publishes the same records as cmsSaveContent, so it needs the same memory.
+    memory: "512MiB",
   },
   async (event) => {
     if (process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" && process.env.CMS_WRITEBACK_CONFIGURED !== "true")

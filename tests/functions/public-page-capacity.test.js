@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 it.each([
   ["public Page reader", "public-content.js", "cmsGetPublicPage", { minInstances: 0, memory: 512 }],
   ["staff save", "save.js", "cmsSaveContent", { memory: 512 }],
+  ["scheduled publish", "scheduled-publish.js", "onScheduledPublish", { memory: 512 }],
 ])("gives the %s 512 MiB in production and development", (_name, file, name, expected) => {
   const capacities = Object.fromEntries(["production", "development"].map(environment => {
     // Separate processes exercise deployment-time options without a CommonJS cache.
