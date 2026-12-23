@@ -2,7 +2,7 @@
 // names those actions, so proximity never makes an action read as part of an unrelated section.
 // DangerZone is the one place a destructive action lives: last in its pane, after Save, set apart
 // by space and the danger line, never inside another disclosure.
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import "./ActionGroup.css";
 
 export interface ActionGroupProps {
@@ -14,6 +14,7 @@ export interface ActionGroupProps {
   children: ReactNode;
   className?: string;
   layout?: "row" | "stack";
+  sectionRef?: Ref<HTMLElement>;
 }
 
 export function ActionGroup({
@@ -23,6 +24,7 @@ export function ActionGroup({
   children,
   className,
   layout = "row",
+  sectionRef,
 }: ActionGroupProps) {
   const id = useId();
   const Heading = headingLevel === 4 ? "h4" : "h3";
@@ -31,6 +33,7 @@ export function ActionGroup({
       aria-labelledby={id}
       className={["ui-action-group", className].filter(Boolean).join(" ")}
       data-layout={layout}
+      ref={sectionRef}
     >
       <Heading className="ui-action-group-heading" id={id}>
         {heading}

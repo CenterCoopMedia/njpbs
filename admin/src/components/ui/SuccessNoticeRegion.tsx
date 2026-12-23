@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useNoticeLift } from "../../lib/notice-clearance";
 import { Button } from "./Primitives";
 
 export const SUCCESS_NOTICE_TIMEOUT_MS = 6_000;
@@ -66,6 +67,7 @@ export function useSuccessNotice(): SuccessNoticeController {
 
 export function SuccessNoticeProvider({ children, routeKey }: { children: ReactNode; routeKey: string }) {
   const messageId = useId();
+  const region = useRef<HTMLDivElement>(null);
   const nextId = useRef(0);
   const activeId = useRef<number | null>(null);
   const latestId = useRef<number | null>(null);
@@ -180,6 +182,8 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
     };
   }, [clearNotice, focused, hovered, notice]);
 
+  useNoticeLift(region, notice !== null);
+
   const dismiss = () => {
     notice?.onDismiss?.();
     clearNotice();
@@ -198,7 +202,7 @@ export function SuccessNoticeProvider({ children, routeKey }: { children: ReactN
   return (
     <SuccessNoticeContext.Provider value={controller}>
       {children}
-      <div aria-label="Notifications" className="success-notice-region" role="region">
+      <div aria-label="Notifications" className="success-notice-region" ref={region} role="region">
         {/* Keep one live node mounted, but clear and restore its text for each event. */}
         <span
           aria-atomic="true"
