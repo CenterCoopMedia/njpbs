@@ -48,6 +48,12 @@ Inline script hashes must match the emitted bytes, including the staff-edit hint
 script and the CSP violation listener. Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no
 private account identifier belongs in the source policy.
 
+Cloudflare refuses the upload when a line of `site/public/_headers` is longer than
+2,000 characters. Analytics and pop-up hosts are therefore written without
+`https://`. On an HTTPS page, such a host matches HTTPS addresses only, so the
+meaning is the same. `site/scripts/headers-limits-dist.test.ts` checks the built
+file against Cloudflare's limits.
+
 Images can use the approved media origins and data URIs. The current site needs
 inline styles; remove that allowance only after the affected rendering paths
 use another supported method. Build-only API hosts need no browser connection
