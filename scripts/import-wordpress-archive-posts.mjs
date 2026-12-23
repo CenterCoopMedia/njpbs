@@ -90,6 +90,8 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup) {
       publicUrl: data.url,
       altText: data.altText ?? "",
       description: data.description ?? "",
+      credit: data.credit ?? "",
+      width: data.width,
     });
   }
   return { ...mediaIndex(assets), size: assets.length };
