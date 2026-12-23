@@ -323,7 +323,7 @@ describe("MediaReplaceButton", () => {
     show(); choose();
     fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Published content uses this image, so its file cannot be replaced. Upload the new file as a new image, then choose it in that content.",
+      "Published content or the live site uses this image, so its file cannot be replaced. Upload the new file as a new image, then choose it where you need it.",
     );
     expect(onReplaced).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

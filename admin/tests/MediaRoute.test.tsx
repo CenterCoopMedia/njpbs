@@ -4438,8 +4438,8 @@ describe("MediaRoute images grid", () => {
     expect(screen.queryByRole("dialog", { name: "Studio control room" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     await waitFor(() => expect(mocks.usage).toHaveBeenCalledTimes(2));
-    expect(mocks.usage).toHaveBeenCalledWith("id-token", asset.id, "published", 1, expect.any(AbortSignal));
-    expect(mocks.usage).toHaveBeenCalledWith("id-token", asset.id, "working", 1, expect.any(AbortSignal));
+    expect(mocks.usage).toHaveBeenCalledWith("id-token", asset.id, "published", expect.any(AbortSignal));
+    expect(mocks.usage).toHaveBeenCalledWith("id-token", asset.id, "working", expect.any(AbortSignal));
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(mocks.remove).not.toHaveBeenCalled();

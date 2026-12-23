@@ -253,7 +253,7 @@ describe("cmsListMediaUsage request boundary", () => {
     [{ assetId: ASSET_ID, scope: "all-trash" }],
     [{ assetId: ASSET_ID, page: 0 }],
     [{ assetId: ASSET_ID, page: MAX_USAGE_SCAN + 1 }],
-    [{ assetId: ASSET_ID, pageSize: 51 }],
+    [{ assetId: ASSET_ID, pageSize: MAX_USAGE_SCAN + 1 }],
   ])("rejects the invalid body %j before Firestore", async (body) => {
     const result = await call({ request: makeReq({ body }) });
 
