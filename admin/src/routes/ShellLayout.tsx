@@ -23,6 +23,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigation
 import { WorkspaceFinder } from "../components/WorkspaceFinder";
 import { useFloatingPosition } from "../components/ui/floating";
 import { useDismissibleOverlay } from "../hooks/useDismissibleOverlay";
+import { BootstrapView } from "../components/BootstrapView";
 import { BrandLockup } from "../components/BrandLockup";
 import { ReportProblemDialog } from "../components/ReportProblemDialog";
 import { WhatsNewDialog } from "../components/WhatsNewDialog";
@@ -267,6 +268,10 @@ function usesContextHeader(pathname: string): boolean {
 // track the previously focused control per history entry (#587) and the announcer's live region
 // is never torn down and recreated mid-navigation.
 export function ShellLayout() {
+  const { principal, user } = useShell();
+  // Reopen the destination this tab was on when the address did not survive the load, and keep
+  // that record current afterward (#1031).
+  const restoring = useDestinationMemory(principal, user.uid);
   const route = parseContentPath(useLocation().pathname);
   const kind =
     route.kind === "edit-page"
@@ -274,6 +279,7 @@ export function ShellLayout() {
       : (route.kind === "edit-record" || route.kind === "create-record") && route.type === "post"
         ? "post"
         : null;
+  if (restoring) return <BootstrapView stage="workspace" />;
   return (
     <EditorWorkspaceViewProvider kind={kind}>
       <BoardwalkUsageAnalytics />
@@ -751,11 +757,6 @@ function ShellLayoutContents() {
       viewOptionsRef.current?.querySelector<HTMLButtonElement>(".view-options-toggle")?.focus();
     }
   }
-
-  // Reopen the destination this tab was on when the address did not survive the load, and keep
-  // that record current afterward (#1031). Declared before the focus manager so a restore is
-  // decided in the same commit the shell first paints.
-  useDestinationMemory(principal, user.uid);
 
   const { message, announce } = useRouteAnnouncer();
   useRouteFocus({ label: handle.title, announce });

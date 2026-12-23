@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import {
@@ -15,50 +15,40 @@ import {
 // address did not survive (#1031). The decisions live in lib/route-memory; this is only the
 // wiring that gives them a router.
 //
-// Order matters in one place. The remembered value is read during the first render, before the
-// recording effect can overwrite it with wherever this load actually landed, so the boot read
-// always sees the previous session's destination rather than the one this load is about to
-// record.
+// Answers true while the restore is on its way. The caller keeps the loading screen up until
+// then, so the default destination is never drawn first and the shell opens in the layout of the
+// restored one (#1901).
 //
-// The restore is an ordinary replace navigation, so it goes through the same focus and
-// announcement contract as any other route change (#587): the destination heading takes focus
-// and its label is announced. That is the right outcome here — the route did change under the
-// person after the initial paint, and a screen-reader user has to hear where they landed.
-export function useDestinationMemory(principal: Principal, uid: string): void {
+// The remembered value is read during the first render, before the recording effect can overwrite
+// it with wherever this load actually landed.
+export function useDestinationMemory(principal: Principal, uid: string): boolean {
   const location = useLocation();
   const navigate = useNavigate();
   const here = `${location.pathname}${location.search}${location.hash}`;
 
-  const [rememberedAtBoot] = useState(() => readRememberedDestination(adminDestinationStorage(), uid));
-  const restored = useRef(false);
-  // The principal read at restore time, held in a ref so a later capability change cannot
-  // re-trigger a boot-time decision.
-  const principalRef = useRef(principal);
-  principalRef.current = principal;
-  const hereRef = useRef(here);
-  hereRef.current = here;
-
-  useEffect(() => {
-    if (restored.current) return;
-    restored.current = true;
-
-    const target = destinationToRestore(hereRef.current, rememberedAtBoot);
-    if (!target) return;
-
+  const [boot] = useState(() => {
+    const target = destinationToRestore(here, readRememberedDestination(adminDestinationStorage(), uid));
     // Authorization is re-derived from this load's principal, never carried in the stored
     // value. A remembered route this account cannot open is dropped and the person stays on
     // the default destination, with no access notice: they did not ask for that route now.
-    if (!canOpenAdminPath(principalRef.current, destinationPathname(target))) {
-      forgetDestination(adminDestinationStorage());
-      return;
-    }
-
-    navigate(target, { replace: true });
-  }, [navigate, rememberedAtBoot]);
+    return {
+      key: location.key,
+      target: target && canOpenAdminPath(principal, destinationPathname(target)) ? target : null,
+    };
+  });
+  const restoring = boot.target !== null && location.key === boot.key;
 
   useEffect(() => {
-    rememberDestination(adminDestinationStorage(), uid, here);
-  }, [here, uid]);
+    if (boot.target) navigate(boot.target, { replace: true });
+    // Once per load. The router's navigate function changes with every location.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boot]);
+
+  useEffect(() => {
+    if (!restoring) rememberDestination(adminDestinationStorage(), uid, here);
+  }, [here, restoring, uid]);
+
+  return restoring;
 }
 
 // Drop the memory when the session ends, so the next person to sign in on this tab starts at

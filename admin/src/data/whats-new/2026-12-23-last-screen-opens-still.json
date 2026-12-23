@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Boardwalk opens your last screen without a jump",
+  "body": "When you came back to an editor from the Boardwalk home address, Home showed first and the screen then moved. The loading screen now stays until the editor is there.",
+  "prs": []
+}
