@@ -332,6 +332,11 @@ describe("public Page decisions", () => {
     await bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-01"), { publishAt: new Date(scheduled).toISOString() }));
     const before = await measured(cached, page("/"));
     expect([before.text.includes("fixture-post-01"), reuseUntil(before)]).toEqual([false, scheduled]);
+    // A visitor after the first lease starts another one, which ends when the Post starts.
+    vi.setSystemTime(noon + 61_000);
+    const between = await measured(cached, page("/"));
+    expect([between.text.includes("fixture-post-01"), Number(between.headers["x-njpbs-public-decision-valid-until"])])
+      .toEqual([false, scheduled]);
     vi.setSystemTime(scheduled);
     const after = await measured(cached, page("/"));
     expect([after.text.includes("fixture-post-01"), reuseUntil(after)]).toEqual([true, scheduled + TEN_MINUTES]);

@@ -385,3 +385,220 @@ it("bounds Home freshness from the start of a slow origin request", async () => 
   await s.worker.fetch(homeRequest());
   expect(s.getDecision).toHaveBeenCalledTimes(3);
 });
+
+// Reuse after the lease: the origin names a digest and the last time at which the page may serve.
+const MINUTE = 60_000;
+function reuseSetup() {
+  const s = setup();
+  let digest = "d".repeat(64), until = initial + 10 * MINUTE, time = initial, revision = 1;
+  const behind: Promise<unknown>[] = [];
+  const isDecisionCurrent = vi.fn(async (asked: string) => asked === digest);
+  // The origin's own lease ends at the clock change too.
+  s.getDecision.mockImplementation(async () => ({ ...decision(revision), decisionCacheUntil: Math.min(time + MINUTE, until),
+    decisionDigest: digest, decisionReuseUntil: until }));
+  s.renderContext.mockImplementation(async () => `<!doctype html><html>Public revision ${revision}</html>`);
+  const worker = (waitUntil: ((task: Promise<unknown>) => void) | undefined = task => { behind.push(task); }) =>
+    createNoBuildPageWorker({ target, rendererSha, rendererReady: true, cache: s.cache, getDecision: s.getDecision,
+      isDecisionCurrent, renderContext: s.renderContext, render: s.render, readWithdrawal: s.readWithdrawal,
+      fetchAsset: s.fetchAsset, now: () => new Date(time), waitUntil });
+  const read = async (from = worker()) => {
+    const response = (await from.fetch(request()))!;
+    return [response.status, response.headers.get("x-njpbs-page-cache"), (await response.text()).match(/revision \d+/)?.[0]];
+  };
+  return { ...s, worker, read, isDecisionCurrent,
+    settle: async () => { await Promise.all(behind.splice(0)); },
+    behind: () => behind.length,
+    setTime(value: number) { time = value; }, setUntil(value: number) { until = value; },
+    /** A public edit, a take-down or a release: new content under a new digest. */
+    change() { revision++; digest = String(revision).repeat(64); } };
+}
+
+it("serves a stored page at once after its lease and runs the full check behind the reply", async () => {
+  const s = reuseSetup();
+  expect(await s.read()).toEqual([200, "miss", "revision 1"]);
+  expect(s.getDecision).toHaveBeenCalledTimes(2);
+  // Inside the lease the small question replaces the full decision.
+  expect(await s.read()).toEqual([200, "hit", "revision 1"]);
+  expect([s.getDecision.mock.calls.length, s.isDecisionCurrent.mock.calls.length, s.behind()]).toEqual([2, 1, 0]);
+  s.setTime(initial + 5 * MINUTE);
+  s.setUntil(initial + 15 * MINUTE);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const decide = s.getDecision.getMockImplementation()!;
+  s.getDecision.mockImplementation(async () => { await held; return decide(); });
+  // Three visitors get the stored page while one full check still waits.
+  for (let visitor = 0; visitor < 3; visitor++) expect(await s.read()).toEqual([200, "hit", "revision 1"]);
+  expect([s.getDecision.mock.calls.length, s.behind()]).toEqual([3, 1]);
+  release();
+  await s.settle();
+  expect(s.renderContext).toHaveBeenCalledTimes(2);
+  // The check stored a new page, which counts from its own time.
+  s.setTime(initial + 14 * MINUTE);
+  expect(await s.read()).toEqual([200, "hit", "revision 1"]);
+  await s.settle();
+});
+
+it.each([["inside the lease", 30_000], ["after the lease", 5 * MINUTE]])(
+  "shows an edit on the next request %s", async (_name, later) => {
+    const s = reuseSetup();
+    await s.read();
+    s.setTime(initial + later);
+    s.change();
+    expect(await s.read()).toEqual([200, "miss", "revision 2"]);
+    expect(s.behind()).toBe(0);
+  });
+
+it.each([["inside the lease", 30_000], ["after the lease", 5 * MINUTE]])(
+  "shows a take-down on the next request %s", async (_name, later) => {
+    const s = reuseSetup();
+    await s.read();
+    s.setTime(initial + later);
+    // The catalog names the page, although the digest still looks current.
+    s.readWithdrawal.mockResolvedValue({ pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
+      revision: 3, ownedPaths: ["/contact/"], verifiedAt: initial });
+    s.isDecisionCurrent.mockClear();
+    expect((await s.read())[0]).toBe(410);
+    expect(s.isDecisionCurrent).not.toHaveBeenCalled();
+    // The catalog does not name it yet, but the take-down ended the digest.
+    s.readWithdrawal.mockResolvedValue(null);
+    s.change();
+    s.getDecision.mockResolvedValue({ ...decision(3), kind: "gone" });
+    expect((await s.read())[0]).toBe(410);
+  });
+
+it.each([["inside the lease", 30_000], ["after the lease", 5 * MINUTE]])(
+  "shows a take-down that comes while the origin answers %s", async (_name, later) => {
+    const s = reuseSetup();
+    await s.read();
+    s.setTime(initial + later);
+    s.isDecisionCurrent.mockImplementation(async () => {
+      s.readWithdrawal.mockResolvedValue({ pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
+        revision: 3, ownedPaths: ["/contact/"], verifiedAt: initial });
+      s.getDecision.mockResolvedValue({ ...decision(3), kind: "gone" });
+      return true;
+    });
+    expect((await s.read())[0]).toBe(410);
+    expect(s.behind()).toBe(0);
+  });
+
+it("never serves a stored page past its clock change", async () => {
+  const s = reuseSetup();
+  s.setUntil(initial + 90_000);
+  await s.read();
+  s.setTime(initial + 90_000 - 1);
+  expect(await s.read()).toEqual([200, "hit", "revision 1"]);
+  await s.settle();
+  // A Post or banner starts now. No document changed, so the digest is the same.
+  s.setTime(initial + 90_000);
+  s.setUntil(initial + 90_000 + 10 * MINUTE);
+  s.getDecision.mockClear();
+  s.isDecisionCurrent.mockClear();
+  expect(await s.read()).toEqual([200, "miss", "revision 1"]);
+  expect([s.getDecision.mock.calls.length, s.isDecisionCurrent.mock.calls.length]).toEqual([2, 0]);
+});
+
+it("runs the full check when the clock change comes during the question", async () => {
+  const s = reuseSetup();
+  s.setUntil(initial + 90_000);
+  await s.read();
+  s.setTime(initial + 89_999);
+  s.isDecisionCurrent.mockImplementation(async () => {
+    s.setTime(initial + 90_000);
+    s.setUntil(initial + 90_000 + 10 * MINUTE);
+    return true;
+  });
+  s.getDecision.mockClear();
+  expect((await s.read())[1]).toBe("miss");
+  expect(s.getDecision).toHaveBeenCalled();
+});
+
+it.each(["no", "an error", "a wrong answer", "an unreadable withdrawal catalog", "no way to work behind the reply"])(
+  "runs the full check first after %s", async reason => {
+    const s = reuseSetup();
+    await s.read();
+    s.setTime(initial + 5 * MINUTE);
+    s.getDecision.mockClear();
+    if (reason === "no") s.isDecisionCurrent.mockResolvedValue(false);
+    if (reason === "an error") s.isDecisionCurrent.mockRejectedValue(new Error("Origin unavailable"));
+    if (reason === "a wrong answer") s.isDecisionCurrent.mockResolvedValue("yes" as never);
+    if (reason === "an unreadable withdrawal catalog") s.readWithdrawal.mockRejectedValue(new Error("Catalog unavailable"));
+    const worker = reason.startsWith("no way")
+      ? createNoBuildPageWorker({ target, rendererSha, rendererReady: true, cache: s.cache, getDecision: s.getDecision,
+        isDecisionCurrent: s.isDecisionCurrent, renderContext: s.renderContext, render: s.render,
+        readWithdrawal: s.readWithdrawal, fetchAsset: s.fetchAsset, now: () => new Date(initial + 5 * MINUTE) })
+      : s.worker();
+    expect(await s.read(worker)).toEqual([200, "miss", "revision 1"]);
+    expect(s.getDecision).toHaveBeenCalledTimes(2);
+  });
+
+it("ends the wait for an answer after two seconds", async () => {
+  const s = reuseSetup();
+  await s.read();
+  s.isDecisionCurrent.mockImplementation(() => new Promise(() => {}));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const reply = s.read();
+    while (!s.isDecisionCurrent.mock.calls.length) await new Promise(resolve => setImmediate(resolve));
+    s.getDecision.mockClear();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await reply).toEqual([200, "hit", "revision 1"]);
+    expect(s.getDecision).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it("keeps a failed check behind the reply away from the visitor and tries again", async () => {
+  const s = reuseSetup();
+  await s.read();
+  s.setTime(initial + 5 * MINUTE);
+  s.getDecision.mockRejectedValueOnce(new Error("Origin unavailable"));
+  expect(await s.read()).toEqual([200, "hit", "revision 1"]);
+  await s.settle();
+  expect(await s.read()).toEqual([200, "hit", "revision 1"]);
+  expect(s.behind()).toBe(1);
+  await s.settle();
+});
+
+it.each([["x-njpbs-page-cache-digest", "invalid"], ["x-njpbs-page-cache-reuse-until", String(initial + 16 * MINUTE)],
+  ["x-njpbs-page-cache-reuse-until", "soon"]])("ignores unqualified reuse metadata (%s: %s)", async (header, value) => {
+  const s = reuseSetup();
+  await s.read();
+  for (const [key, stored] of s.entries) {
+    const headers = new Headers(stored.headers);
+    headers.set(header, value);
+    s.entries.set(key, new Response(await stored.text(), { headers }));
+  }
+  s.setTime(initial + 5 * MINUTE);
+  expect((await s.read())[1]).toBe("miss");
+  expect(s.isDecisionCurrent).not.toHaveBeenCalled();
+});
+
+it("keeps the reuse metadata out of the public reply", async () => {
+  const s = reuseSetup();
+  for (let index = 0; index < 2; index++) {
+    const response = (await s.worker().fetch(request()))!;
+    expect([...response.headers.keys()].filter(name => /digest|reuse/.test(name))).toEqual([]);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  }
+});
+
+it("starts a new ten-second Home lease after a confirmed digest", async () => {
+  const s = await homeSetup();
+  const isDecisionCurrent = vi.fn(async () => true);
+  const decide = s.getDecision.getMockImplementation()!;
+  s.getDecision.mockImplementation(async () => ({ ...(await decide()), decisionDigest: "d".repeat(64),
+    decisionReuseUntil: initial + 10 * MINUTE }));
+  let time = initial;
+  const worker = createNoBuildPageWorker({ target, rendererSha, rendererReady: true, cache: s.cache,
+    getDecision: s.getDecision, isDecisionCurrent, render: s.render, readWithdrawal: s.readWithdrawal,
+    now: () => new Date(time), waitUntil: () => {}, fetchAsset: async () => new Response("Assets") });
+  const read = async () => (await worker.fetch(homeRequest()))!.headers.get("x-njpbs-page-cache");
+  expect(await read()).toBe("miss");
+  time = initial + 10_000;
+  expect(await read()).toBe("hit");
+  time = initial + 19_000;
+  expect(await read()).toBe("hit");
+  expect([s.getDecision.mock.calls.length, isDecisionCurrent.mock.calls.length]).toEqual([2, 1]);
+  // A publication purges the witness, so the next request asks the origin again.
+  await s.purge();
+  expect(await read()).toBe("miss");
+});

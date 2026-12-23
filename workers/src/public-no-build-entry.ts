@@ -131,7 +131,8 @@ async function serve(
       readAbsence: (path) => env.CMS_API.getPublicAbsence(path),
       scheduleProof,
       getDecision: (path, method, pageStatus) =>
-        env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus),
+        env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus, true),
+      isDecisionCurrent: (digest) => env.CMS_API.isPublicDecisionCurrent(digest),
     });
     hubPage = async () => (await pages.fetch(hubRequest())) ?? fetchAsset(hubRequest());
     const response = await pages.fetch(request);
