@@ -16,8 +16,8 @@ import { firebaseOptions } from "./stage-wordpress-archive.mjs";
 import { assertDevArchiveProject } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
-const { STORIES } = require("../functions/lib/spotlight-archive.js");
-const { AUTHORS, authorDocuments, takenOver } = require("../functions/lib/spotlight-authors.js");
+const { STORIES, takenOver } = require("../functions/lib/spotlight-archive.js");
+const { AUTHORS, authorDocuments } = require("../functions/lib/spotlight-authors.js");
 
 export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   const field = "published.metadata";

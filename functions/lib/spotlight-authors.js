@@ -7,7 +7,7 @@
 // Development only until management approves the move (#1395).
 
 const { archiveAuthorSlug } = require("./archive-authors-contract");
-const { IMPORT_RECORDS } = require("./spotlight-archive");
+const { IMPORT_RECORDS, takenOver } = require("./spotlight-archive");
 
 const AUTHORS = "spotlightArchiveAuthors";
 const AUTHOR_PAGE_SIZE = 50;
@@ -68,17 +68,6 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
   return [...documents, ...moved];
 }
 
-/**
- * What readers see of an archive story: the fields of the Post that took it over, null when staff
- * removed it, or undefined while the archive copy counts. `own` is the Post made from the story
- * and `target` the NJ PBS Post that replaces it as soon as staff publish the replacement.
- */
-function takenOver(own, target) {
-  if (target?.publiclyVisible && target.published.metadata.spotlightNews) return target.published.metadata;
-  if (own?.firstPublishedAt) return own.publiclyVisible ? own.published.metadata : null;
-  return target && !target.publiclyVisible ? null : undefined;
-}
-
 /** One page of an author's stories as readers see them now, or null. */
 async function readArchiveAuthor(firestore, path) {
   const [, slug, atStaff, number = "1"] = AUTHOR_PATH.exec(path) ?? [];
@@ -113,4 +102,4 @@ async function readArchiveAuthor(firestore, path) {
   return { name: author.name, path: authorPath(author), total: author.total, page, pages, stories };
 }
 
-module.exports = { AUTHORS, authorDocuments, authorPath, readArchiveAuthor, takenOver };
+module.exports = { AUTHORS, authorDocuments, authorPath, readArchiveAuthor };

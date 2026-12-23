@@ -254,7 +254,8 @@ it("puts a story into the NJ PBS Post of the same story, which keeps its address
 
   // The archive page stays until the Post is public with this story, and then leads to the Post.
   const target = firestore.doc(`cmsPosts/${post}`);
-  await target.update({ publiclyVisible: true, published: { metadata: { slug: "rail-line-returns" }, blocks: [] } });
+  expect(await readArchiveStory(firestore, slug)).toMatchObject({ kind: "published-post" });
+  await target.update({ publiclyVisible: true, firstPublishedAt: "2020-05-02", published: { metadata: { slug: "rail-line-returns" }, blocks: [] } });
   expect(await readArchiveStory(firestore, slug)).toMatchObject({ kind: "published-post" });
   await target.update({ "published.metadata.spotlightNews": true });
   expect(await readArchiveStory(firestore, slug)).toEqual({ kind: "moved-story", slug: "rail-line-returns" });

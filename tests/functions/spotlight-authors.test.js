@@ -68,6 +68,9 @@ it("keeps the archive copy until staff publish the Post that replaces it", async
   const target = (publiclyVisible, metadata) => firestore.doc("cmsPosts/post-1").set({
     firstPublishedAt: "2020-01-01", publiclyVisible, published: { metadata: { title: "NJ PBS title", slug: "nj-pbs", date: "2020-01-02", ...metadata } } });
   const titles = async () => (await readArchiveAuthor(firestore, "/authors/ann-reed/")).stories.map(({ title }) => title);
+  await firestore.doc("cmsPosts/post-1").set({ status: "draft", publiclyVisible: false });
+  await indexSpotlightAuthors({ firestore, map, apply: true });
+  expect(await titles()).toEqual(["Story 1"]);
   await target(true, { credits: [{ kind: "custom", name: "Lee Park" }] });
   expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toMatchObject({ stories: 1, staff: 0 });
   expect(await titles()).toEqual(["Story 1"]);
