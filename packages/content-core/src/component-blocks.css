@@ -320,6 +320,10 @@ section.support-appeal--dark .support-appeal__button {
 }
 
 /* The optional editorial label is a kicker above the card title, not a heading. */
+.cms-page__blocks > .cms-block .card-grid__card > figure {
+  margin-block-end: 0.5rem;
+}
+
 .cms-page__blocks > .cms-block .card-grid__label {
   display: block;
   margin-block: 0 0.35rem;
