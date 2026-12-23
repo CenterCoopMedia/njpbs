@@ -12,7 +12,7 @@ const { db } = require("./lib/firebase");
 const { can } = require("./lib/rbac");
 const {
   ArchiveError,
-  IMPORT_RECORDS,
+  claimReplacement,
   maySearchArchive,
   moveToPosts,
   planReplacement,
@@ -36,7 +36,8 @@ function searchRequest({ query = "", from = "", to = "", page = 1 }) {
 async function replacePost(firestore, req, save) {
   const { id, post, baseVersion } = req.body;
   if (!Number.isSafeInteger(baseVersion)) throw new ArchiveError(400, "Send the version of the Post to replace.");
-  const { document, record } = await planReplacement(firestore, id, post);
+  const { document, record } = await planReplacement(firestore, id, post, baseVersion);
+  await claimReplacement(firestore, id, record);
   const reply = { code: 200 };
   const res = {
     set: () => res,
@@ -46,7 +47,6 @@ async function replacePost(firestore, req, save) {
   const body = { collection: "cmsPosts", id: post, baseVersion, document };
   await save(Object.create(req, { body: { value: body } }), res);
   if (reply.code !== 200) throw new ArchiveError(reply.code, reply.value.error);
-  await firestore.doc(`${IMPORT_RECORDS}/${id}`).set(record);
   return { id: post, version: reply.value.document.version };
 }
 

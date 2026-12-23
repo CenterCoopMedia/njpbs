@@ -146,7 +146,7 @@ const STORY_FIELDS = ["title", "summary", "date", "credits", "categories", "tags
  * its address and its version history. An address cannot move between two Posts, because the
  * publishing records keep it with its Post.
  */
-async function planReplacement(firestore, id, postId, { now = new Date().toISOString() } = {}) {
+async function planReplacement(firestore, id, postId, baseVersion, { now = new Date().toISOString() } = {}) {
   if (!STORY_ID.test(id ?? "") || typeof postId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(postId))
     throw new ArchiveError(400, "Choose an NJ Spotlight story and the Post that it replaces.");
   const [story, own, target, record] = await firestore.getAll(
@@ -154,10 +154,11 @@ async function planReplacement(firestore, id, postId, { now = new Date().toISOSt
       firestore.doc(path),
     ),
   );
-  if (!story.exists && !own.exists) throw new ArchiveError(404, "This story is not in the archive.");
+  if (![story, own].some((copy) => copy.exists)) throw new ArchiveError(404, "This story is not in the archive.");
   if (target.data()?.type !== "post" || STORY_ID.test(postId))
     throw new ArchiveError(400, "Choose the NJ PBS Post of this story.");
-  if (replacedPost(id, record)) throw new ArchiveError(409, "This story already replaced a Post.");
+  if (target.data().spotlightNews) throw new ArchiveError(409, "This Post already holds an NJ Spotlight story.");
+  if (target.data().version !== baseVersion) throw new ArchiveError(409, "This Post changed. Load it again.");
   if (own.data()?.publiclyVisible) throw new ArchiveError(409, "Unpublish the NJ Spotlight copy first.");
   const source = own.exists
     ? own.data()
@@ -172,6 +173,16 @@ async function planReplacement(firestore, id, postId, { now = new Date().toISOSt
   return { document, record: { ...(record.data() ?? story.data()?.record), postId } };
 }
 
+/** Bind a story to the one Post that it replaces, before that Post is saved. */
+async function claimReplacement(firestore, id, record) {
+  const ref = firestore.doc(`${IMPORT_RECORDS}/${id}`);
+  await firestore.runTransaction(async (tx) => {
+    const held = replacedPost(id, await tx.get(ref));
+    if (held && held !== record.postId) throw new ArchiveError(409, "This story already replaces another Post.");
+    tx.set(ref, record);
+  });
+}
+
 /** Copy one story into Posts. A second call returns the Post that the first one made. */
 async function moveToPosts(firestore, id, user, { now = new Date().toISOString(), history, log }) {
   if (!STORY_ID.test(id ?? "")) throw new ArchiveError(400, "Choose an archive story.");
@@ -180,12 +191,12 @@ async function moveToPosts(firestore, id, user, { now = new Date().toISOString()
   const usageOf = (draft) => collectWorkingMediaUsage({ collection: "cmsPosts", documentId: id, document: draft });
   // The draft below can use a file only when the library already holds it.
   const recordRef = firestore.doc(`${IMPORT_RECORDS}/${id}`);
-  const [planned, existing, imported] = await firestore.getAll(firestore.doc(`${STORIES}/${id}`), postRef, recordRef);
-  if (replacedPost(id, imported)) return { id: replacedPost(id, imported), created: false };
+  const [planned, existing] = await firestore.getAll(firestore.doc(`${STORIES}/${id}`), postRef);
   if (planned.exists && !existing.exists && !(await addToLibrary(firestore, usageOf(draftOf(planned)).assetIds, now)))
     throw new ArchiveError(409, LIBRARY_FULL);
   return firestore.runTransaction(async (tx) => {
-    const [story, post] = await tx.getAll(firestore.doc(`${STORIES}/${id}`), postRef);
+    const [story, post, record] = await tx.getAll(firestore.doc(`${STORIES}/${id}`), postRef, recordRef);
+    if (replacedPost(id, record)) return { id: replacedPost(id, record), created: false };
     if (post.exists) return { id, created: false };
     if (!story.exists) throw new ArchiveError(404, "This story is not in the archive.");
     const draft = draftOf(story);
@@ -212,6 +223,7 @@ async function moveToPosts(firestore, id, user, { now = new Date().toISOString()
 /**
  * The archive story at a slug as a published Post read, or null. Once staff publish the Post
  * made from a story, that Post alone decides what readers see, also after it is unpublished.
+ * A story that a Post at another address replaced answers with that address.
  */
 async function readArchiveStory(firestore, slug, now = new Date()) {
   const found = await firestore.collection(STORIES).where("slug", "==", slug).limit(2).get();
@@ -222,7 +234,15 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
     firestore.doc(`cmsPosts/${doc.id}`),
     firestore.doc(`${IMPORT_RECORDS}/${doc.id}`),
   );
-  if (post.data()?.firstPublishedAt || replacedPost(doc.id, record)) return null;
+  if (post.data()?.firstPublishedAt) return null;
+  const replaced = replacedPost(doc.id, record);
+  if (replaced) {
+    // Until staff publish the replacement, readers still see both copies.
+    const target = (await firestore.doc(`cmsPosts/${replaced}`).get()).data();
+    if (!target?.publiclyVisible) return null;
+    const { metadata } = target.published;
+    if (metadata.spotlightNews) return metadata.slug === slug ? null : { kind: "moved-story", slug: metadata.slug };
+  }
   try {
     const read = await readPublishedPost({
       firestore,
@@ -252,6 +272,7 @@ module.exports = {
   INDEX,
   STORIES,
   archiveHoldsSlug,
+  claimReplacement,
   draftFromArchive,
   indexDocuments,
   indexRow,

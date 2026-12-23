@@ -1,7 +1,15 @@
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
-import { postSlugForPath } from "../../functions/lib/post-slug-contract";
+import { isPostRouteSlug, postSlugForPath } from "../../functions/lib/post-slug-contract";
 import { projectPublishedPostRead } from "../../site/src/lib/published-post-shadow";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
+
+/** The address of the Post that replaced this story, or null. */
+function movedSlug(story: unknown): string | null {
+  const { kind, slug } = (story ?? {}) as { kind?: unknown; slug?: unknown };
+  if (kind !== "moved-story") return null;
+  if (typeof slug !== "string" || !isPostRouteSlug(slug)) throw new Error("Invalid moved story");
+  return slug;
+}
 
 /**
  * A Spotlight address that no published Post holds can belong to an archive story, which is
@@ -22,7 +30,18 @@ export async function archiveStoryResponse(
   if (!deps.readStory || response.status !== 404 || !["GET", "HEAD"].includes(request.method) || !slug) return response;
   let html: string;
   try {
-    const content = projectPublishedPostRead(await deps.readStory(pathname), slug, deps.rendererSha, new Date());
+    const story = await deps.readStory(pathname);
+    const moved = movedSlug(story);
+    if (moved)
+      return new Response(null, {
+        status: 301,
+        headers: {
+          ...SECURITY_HEADER_BASELINE,
+          location: `/njspotlight/${moved}/`,
+          "cache-control": "public, max-age=0, must-revalidate",
+        },
+      });
+    const content = projectPublishedPostRead(story, slug, deps.rendererSha, new Date());
     if (!content) return response;
     html = await deps.render(content);
   } catch {

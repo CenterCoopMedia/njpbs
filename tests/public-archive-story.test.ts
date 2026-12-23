@@ -29,3 +29,9 @@ it("does not answer not found when the archive cannot be read", async () => {
   const response = await archiveStoryResponse(request(), missing(), { ...deps, readStory });
   expect([response.status, response.headers.get("cache-control")]).toEqual([503, "no-store"]);
 });
+
+it("redirects a story that a Post at another address replaced", async () => {
+  const readStory = async () => ({ kind: "moved-story", slug: "short-example" });
+  const response = await archiveStoryResponse(request(), missing(), { ...deps, readStory });
+  expect([response.status, response.headers.get("location")]).toEqual([301, "/njspotlight/short-example/"]);
+});
