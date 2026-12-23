@@ -175,7 +175,7 @@ transcript results above them also find words within saved passages and start
 only after you search. Filtered cards show the number on the current page.
 
 **All media** under the search box matches whole words in video names,
-descriptions and tags, and also shows matching images and audio.
+descriptions, tags and the place where a video was shot, and also shows matching images and audio.
 
 Transcript results are grouped by video. Each group shows its poster, file name
 and match count. Passages show their start time and nearby words, with the search
@@ -303,7 +303,7 @@ Upload a file only when the shared library does not already contain the video.
 2. Drop your files in the dialog, or select **Choose files**. Each row says
    where the file will go, such as "goes to Videos and Budget week".
 3. Select a row to review its title, description, rights review, credit,
-   license and tags. Every video needs a title. Boardwalk uses the filename as
+   license, tags and where it was shot. Every video needs a title. Boardwalk uses the filename as
    the first title. Then select **Start upload**. The dialog closes, and the
    upload tray shows the progress. Up to two videos transfer at once; the
    others wait.
@@ -435,6 +435,7 @@ the transfer first when you intend to continue it later.
       <li>Open the video card and find <strong>Video details</strong> beside the player. On a narrow screen, it follows the player.</li>
       <li>Enter an accurate <strong>Title</strong> and <strong>Description</strong>.</li>
       <li>Record the required <strong>Credit</strong> and <strong>License</strong> information.</li>
+      <li>Fill in <strong>Where it was shot</strong> when you know it. The field is optional. Choose a New Jersey town or county from the list, or type any other place.</li>
       <li>Add <strong>Tags</strong> for topics, programs, places, or production types. Press Enter or type a comma to make each tag a token. Then set <strong>Rights review</strong>. Use consistent spelling and capitalization so people can find related videos with <strong>By tag</strong>.</li>
       <li>Select <strong>Save details</strong> beside <strong>Close</strong> at the bottom of the dialog and wait for <strong>Video details saved</strong>.</li>
     </ol>

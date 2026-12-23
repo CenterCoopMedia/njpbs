@@ -241,7 +241,8 @@ Use **Media library** and select **Images** to find
 station-managed images and documents. For private station video, use
 [Videos](../shared-video-library/).
 
-1. Search by a clear title, subject, program, person, or filename fragment.
+1. Search by a clear title, subject, program, person, or filename fragment, or
+   by the town or county where a photo or video was shot.
    Press / to jump to the search field and Escape to clear it. After you
    search, **Related results** above the results can find items with a similar
    meaning, not only matching words. It starts closed so the results do not
@@ -603,6 +604,10 @@ Check:
 - **Description:** explains the asset beyond the filename.
 - **Alternative text:** describes the informative visual content when the asset
   is used as an image.
+- **Where it was shot:** names the place of a photo or video. The field is
+  optional and only staff see it. Start to type a New Jersey town or county and
+  choose it from the list, or type any other place. Boardwalk does not read a
+  location from the file, and it does not accept map coordinates.
 - **Credit:** identifies the required source or creator.
 - **License or usage note:** confirms that NJ PBS may use the asset as intended.
 - **Tags and category:** support future discovery.

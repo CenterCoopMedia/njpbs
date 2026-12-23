@@ -174,7 +174,7 @@ const unanswered = new WeakSet<File>();
 function hasDetails(asset: MediaAssetSummary, metadata: UploadMediaMetadata): boolean {
   return (
     asset.category === metadata.category &&
-    (["name", "description", "altText", "license", "credit"] as const).every(
+    (["name", "description", "altText", "license", "credit", "shootLocation"] as const).every(
       (field) => !metadata[field] || metadata[field] === (asset[field] ?? ""),
     ) &&
     (metadata.tags ?? []).every((tag) => asset.tags.includes(tag)) &&

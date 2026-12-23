@@ -54,6 +54,7 @@ export interface VideoUploadMetadata {
   description?: string;
   credit?: string;
   license?: string;
+  shootLocation?: string;
   tags?: string[];
   rightsStatus?: "pending" | "complete";
   markers?: SourceMediaMarker[];

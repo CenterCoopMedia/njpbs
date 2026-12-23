@@ -101,6 +101,7 @@ const ALLOWED_FIELDS = new Set([
   "altText",
   "license",
   "credit",
+  "shootLocation",
   "tags",
   "imageProcessing",
   "metadataUpdateRequested",
@@ -519,6 +520,7 @@ function uploadRecordFromClaim({ contentHash, claim, publicOrigin, nowIso, thumb
     altText: claim.recordSeed.metadata.altText,
     license: claim.recordSeed.metadata.license,
     credit: claim.recordSeed.metadata.credit,
+    ...(claim.recordSeed.metadata.shootLocation ? { shootLocation: claim.recordSeed.metadata.shootLocation } : {}),
     mimeType: claim.mimeType,
     kind: mediaType(claim.mimeType).kind,
     // Commit the thumbnail retry state atomically with the original. The

@@ -1,6 +1,9 @@
 // Functions test group: unit
 import { describe, expect, it } from "vitest";
+import mediaContract from "../../functions/lib/media-contract.js";
 import mediaLibrary from "../../functions/lib/media-library.js";
+
+const { mediaProjection } = mediaContract;
 
 const {
   MAX_MEDIA_ASSET_IDS,
@@ -10,6 +13,7 @@ const {
   formatMediaEtag,
   mediaAssetSummary,
   mediaDisplayUrl,
+  mediaIndexText,
   parseMediaListRequest,
   parseMediaIfMatch,
   selectMediaLibrary,
@@ -114,6 +118,15 @@ describe("media library contract", () => {
     expect(summary).toMatchObject({ steward: "Archive team", createdBy: "uploader" });
     expect(mediaAssetSummary(summary.id, summary, { fromSummary: true })).toEqual(summary);
     expect(mediaAssetSummary(assets[0].id, assets[0])).not.toHaveProperty("steward");
+  });
+
+  it("projects where a photo was shot, finds it by town and county, and leaves other records alone (#832)", () => {
+    const placed = mediaAssetSummary(assets[0].id, { ...assets[0], shootLocation: "Montclair Township, Essex County" });
+    expect(mediaAssetSummary(placed.id, placed, { fromSummary: true })).toEqual(placed);
+    const plain = mediaAssetSummary(assets[0].id, assets[0]);
+    expect(plain).not.toHaveProperty("shootLocation");
+    expect(mediaIndexText(placed)).toContain("montclair township, essex county");
+    expect(mediaProjection({ ...assets[0], shootLocation: "Montclair Township, Essex County" })).not.toHaveProperty("shootLocation");
   });
 
   it("projects a valid image focal point and drops a malformed one (#1490)", () => {

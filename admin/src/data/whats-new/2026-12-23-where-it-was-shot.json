@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Record where a photo or video was shot",
+  "body": "Photos and videos have a new optional field, Where it was shot. Start to type a New Jersey town or county and choose it from the list, or type any other place. You can fill it in when you upload, once for every file or for each one, or later in the item's details. Search in Images and Videos finds items by that place. Boardwalk does not read a location from the file, and only staff see the field.",
+  "prs": []
+}

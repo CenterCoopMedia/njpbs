@@ -13,6 +13,7 @@ const FIELD_LABELS: Record<string, string> = {
   originalName: "file name",
   credit: "credit",
   license: "license",
+  shootLocation: "where it was shot",
   categories: "categories",
   id: "asset ID",
   voiceover: "voiceover details",

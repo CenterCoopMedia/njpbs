@@ -26,7 +26,7 @@ const { safeStorageDiagnostic } = require("./lib/source-original-state");
 
 const MAX_PAGE_SIZE = 30;
 const MEDIA_KINDS = ["image", "document", "audio", "video"];
-const VIDEO_FIELDS = ["name", "tags", "description"];
+const VIDEO_FIELDS = ["name", "tags", "description", "shootLocation"];
 // The parts of a library record that `mediaSearchText` reads.
 const LIBRARY_FIELDS = [
   "name",
@@ -40,7 +40,12 @@ const LIBRARY_FIELDS = [
   "id",
 ];
 const LIBRARY_SOURCES = [
-  { id: "media-library", label: "Images and documents", kinds: ["image", "document"], fields: LIBRARY_FIELDS },
+  {
+    id: "media-library",
+    label: "Images and documents",
+    kinds: ["image", "document"],
+    fields: [...LIBRARY_FIELDS, "shootLocation"],
+  },
   { id: "audio-library", label: "Audio", kinds: ["audio"], fields: [...LIBRARY_FIELDS, "voiceover"] },
 ];
 const ACCESS_DENIED = "You do not have permission to search media.";

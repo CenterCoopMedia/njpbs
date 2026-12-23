@@ -61,6 +61,7 @@ const SUMMARY_FIELDS = Object.freeze([
   "license",
   "credit",
   "steward",
+  "shootLocation",
   "focalPoint",
   "mimeType",
   "kind",

@@ -1,7 +1,7 @@
 "use strict";
 
 // Keyword search for shared videos. It uses the media library's ranked word matcher
-// (media-search-rank.js) over each video's name, tags and description, so the Videos tab, the
+// (media-search-rank.js) over each video's name, tags, description and place, so the Videos tab, the
 // All media Videos column and the image library match and order the same search text the same
 // way: every term in any order and field, plural forms, name matches first.
 
@@ -23,7 +23,9 @@ function normalized(text) {
 function searchFields(asset) {
   const tags = (asset.tags ?? []).map(normalized).filter((tag) => tag !== null);
   const fields = { name: normalized(asset.name), tags, description: normalized(asset.description) };
-  const text = [fields.name, ...tags, fields.description].filter((value) => value !== null).join("\n");
+  const text = [fields.name, ...tags, fields.description, normalized(asset.shootLocation)]
+    .filter((value) => value !== null)
+    .join("\n");
   return { fields, text };
 }
 
@@ -41,6 +43,7 @@ function videoSearchMatch(q) {
     mediaSearchMatch(shown(asset.name) ?? "", terms, [
       ["tags", (asset.tags ?? []).map(shown)],
       ["description", [shown(asset.description)]],
+      ["shootLocation", [shown(asset.shootLocation)]],
     ]);
 }
 

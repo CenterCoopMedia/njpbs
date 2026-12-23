@@ -450,6 +450,7 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     metadataUpdateRequested: data.metadataUpdateRequested === true,
     license: data.license?.trim() ? data.license : null,
     credit: nullableString(data.credit),
+    ...(typeof data.shootLocation === "string" && data.shootLocation ? { shootLocation: data.shootLocation } : {}),
     // Who maintains the file, apart from createdBy, who uploaded it. Absent means unassigned.
     ...(typeof data.steward === "string" && data.steward ? { steward: data.steward } : {}),
     ...(data.kind === "image" && mediaFocalPoint(data.focalPoint)
@@ -498,6 +499,7 @@ function searchValues(asset, categoryLabels) {
     asset.altText,
     asset.license,
     asset.credit,
+    asset.shootLocation,
     ...categories,
     ...categories.map((category) => categoryLabels[category]),
     asset.mimeType,
@@ -525,6 +527,7 @@ function withSearchMatch(asset, terms, categoryLabels = {}) {
     ["originalName", [asset.originalName]],
     ["voiceover", [performer_name, style, family, text, ...flags]],
     ["credit", [asset.credit]],
+    ["shootLocation", [asset.shootLocation]],
     ["license", [asset.license]],
     ["categories", categories.map((category) => categoryLabels[category])],
     ["categories", categories],

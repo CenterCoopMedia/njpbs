@@ -12,6 +12,8 @@ import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSumm
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
+import { shootLocationProblem } from "../../lib/shoot-location";
+import { ShootLocationField } from "./ShootLocationField";
 import { mediaLabels } from "../../lib/media-labels";
 import { useMediaFeedback, type MediaFeedback } from "../../lib/use-media-feedback";
 import { tagsToTokens, tokensToTags } from "../../lib/media-tags";
@@ -27,6 +29,7 @@ export interface VideoDetailsEditableValues {
   name: string;
   description: string;
   steward?: string | null;
+  shootLocation?: string | null;
   credit: string;
   license: string;
   tags: string[];
@@ -40,11 +43,16 @@ export interface VideoDetailsSaveReceipt {
 
 export type VideoContextView = "details" | "comments" | "review";
 
-function editableValues(asset: SourceMediaAssetSummary, includeSteward: boolean): VideoDetailsEditableValues {
+function editableValues(
+  asset: SourceMediaAssetSummary,
+  includeSteward: boolean,
+  includeShootLocation: boolean,
+): VideoDetailsEditableValues {
   return {
     name: asset.name,
     description: asset.description ?? "",
     ...(includeSteward ? { steward: asset.steward ?? null } : {}),
+    ...(includeShootLocation ? { shootLocation: asset.shootLocation ?? null } : {}),
     credit: asset.credit ?? "",
     license: asset.license ?? "",
     tags: [...asset.tags],
@@ -173,6 +181,7 @@ export function VideoDetailsInspector({
   const [name, setName] = useState(asset.name);
   const [description, setDescription] = useState(asset.description ?? "");
   const [steward, setSteward] = useState(asset.steward ?? "");
+  const [shootLocation, setShootLocation] = useState(asset.shootLocation ?? "");
   const [credit, setCredit] = useState(asset.credit ?? "");
   const [license, setLicense] = useState(asset.license ?? "");
   const [tags, setTags] = useState<Token[]>(() => tagsToTokens(asset.tags));
@@ -190,10 +199,12 @@ export function VideoDetailsInspector({
   const previousAsset = useRef(asset);
   const currentTags = tokensToTags(tags);
   const stewardshipChanged = steward.trim() !== (asset.steward ?? "");
+  const shootLocationChanged = shootLocation.trim() !== (asset.shootLocation ?? "");
   const detailsDirty =
     name !== asset.name ||
     description !== (asset.description ?? "") ||
     stewardshipChanged ||
+    shootLocationChanged ||
     credit !== (asset.credit ?? "") ||
     license !== (asset.license ?? "") ||
     JSON.stringify(currentTags) !== JSON.stringify(asset.tags) ||
@@ -217,6 +228,7 @@ export function VideoDetailsInspector({
     setName(next.name);
     setDescription(next.description ?? "");
     setSteward(next.steward ?? "");
+    setShootLocation(next.shootLocation ?? "");
     setCredit(next.credit ?? "");
     setLicense(next.license ?? "");
     setTags(tagsToTokens(next.tags));
@@ -233,6 +245,7 @@ export function VideoDetailsInspector({
       name === prior.name &&
       description === (prior.description ?? "") &&
       steward.trim() === (prior.steward ?? "") &&
+      shootLocation.trim() === (prior.shootLocation ?? "") &&
       credit === (prior.credit ?? "") &&
       license === (prior.license ?? "") &&
       JSON.stringify(currentTags) === JSON.stringify(prior.tags) &&
@@ -250,10 +263,17 @@ export function VideoDetailsInspector({
       setSaveMessage("Press Enter or comma to add the tag before saving.");
       return;
     }
+    const locationProblem = shootLocationProblem(shootLocation);
+    if (locationProblem) {
+      onDetailsRequested?.();
+      changeContextView("details");
+      setSaveMessage(locationProblem);
+      return;
+    }
     setSaving(true);
     setSaveMessage("");
     setConflict(undefined);
-    const previous = editableValues(asset, stewardshipChanged);
+    const previous = editableValues(asset, stewardshipChanged, shootLocationChanged);
     try {
       const token = await getIdToken();
       const changes = {
@@ -264,6 +284,7 @@ export function VideoDetailsInspector({
         tags: currentTags,
         rightsStatus,
         ...(stewardshipChanged ? { steward: steward.trim() || null } : {}),
+        ...(shootLocationChanged ? { shootLocation: shootLocation.trim() || null } : {}),
       };
       const response = preserveVideoSearchCache
         ? await updateSourceMediaMetadata(token, asset.sourceId, asset.id, asset.version, changes, {
@@ -408,6 +429,15 @@ export function VideoDetailsInspector({
                 onChange={(event) => setDescription(event.target.value)}
               />
             </label>
+            <div className="video-inspector-field">
+              <label htmlFor={`${titleInputId}-shot`}>{mediaLabels.shootLocation}</label>
+              <ShootLocationField
+                id={`${titleInputId}-shot`}
+                value={shootLocation}
+                disabled={busy}
+                onChange={setShootLocation}
+              />
+            </div>
             <label className="video-inspector-field">
               {mediaLabels.steward}
               <TextInput
@@ -423,6 +453,7 @@ export function VideoDetailsInspector({
           <>
             <ReadOnlyField label="Title" value={name} />
             <ReadOnlyField label="Description" value={description} />
+            <ReadOnlyField label={mediaLabels.shootLocation} value={asset.shootLocation ?? ""} />
             <ReadOnlyField label={mediaLabels.steward} value={asset.steward ?? "Unassigned"} />
           </>
         )}

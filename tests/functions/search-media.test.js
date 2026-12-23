@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import searchMedia from "../../functions/search-media.js";
+import sourceMediaSearch from "../../functions/lib/source-media-search.js";
 
 const { createCmsSearchMediaHandler } = searchMedia;
+const { videoSearchMatch } = sourceMediaSearch;
 const videos = { id: "video-library", label: "Videos", access: "active_staff", prefix: "station/" };
 const originals = { id: "archive-originals", label: "Archive originals", access: "archive", prefix: "original/" };
 const working = { id: "archive-working", label: "Archive working files", access: "archive", prefix: "working/" };
@@ -108,7 +110,7 @@ describe("cross-source media search", () => {
     expect(result.body).toEqual({
       success: true, nextCursor: null,
       records: [{ id: "valid", sourceId: videos.id, kind: "video", name: "county meeting", thumbnail: null }],
-      sources: [{ id: videos.id, label: videos.label, fields: ["name", "tags", "description"], status: "searched", total: 1 }],
+      sources: [{ id: videos.id, label: videos.label, fields: ["name", "tags", "description", "shootLocation"], status: "searched", total: 1 }],
     });
     expect(reads).toEqual([{ sourceId: videos.id, limit: undefined, after: undefined }]);
     actor.approvedActive = false;
@@ -126,6 +128,19 @@ describe("cross-source media search", () => {
     ]);
     const result = await request({ kinds: ["video"], q: "harbors" });
     expect(result.body.records.map(record => record.id)).toEqual(["inside", "new-name", "old-name", "tagged", "described"]);
+  });
+
+  it("finds a video by the town or county where it was shot, and says so (#832)", async () => {
+    const { request } = fixture([
+      asset(videos, "placed", "Council budget", { shootLocation: "Montclair Township, Essex County" }),
+      asset(videos, "other", "Council roads"),
+    ]);
+    for (const q of ["montclair", "essex county", "council essex"]) {
+      const { records } = (await request({ kinds: ["video"], q })).body;
+      expect(records.map(record => record.id)).toEqual(["placed"]);
+    }
+    expect(videoSearchMatch("essex")({ name: "Council budget", shootLocation: "Montclair Township, Essex County" }))
+      .toMatchObject({ field: "shootLocation" });
   });
 
   it("matches normalized stored text and splits search words at separating punctuation", async () => {

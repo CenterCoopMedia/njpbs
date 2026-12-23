@@ -263,6 +263,10 @@ describe("media recovery request contract", () => {
       expect(mediaRecovery.assertMutableOwner(HASH, requestedClaim)).toBe(requestedClaim);
     }
 
+    const placed = structuredClone(current);
+    placed.recordSeed.metadata.shootLocation = "Newark City, Essex County";
+    expect(mediaRecovery.assertMutableOwner(HASH, placed)).toBe(placed);
+
     current.recordSeed.metadata.categories = ["news", "news"];
     expect(() => mediaRecovery.assertMutableOwner(HASH, current)).toThrow();
   });

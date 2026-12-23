@@ -77,6 +77,8 @@ import { Button, InlineMessage, Select, Textarea, TextInput } from "../ui/Primit
 import { MediaUploadTagInput } from "./MediaTagInput";
 import { chooseFileAgain } from "./shell-video-rows";
 import { SCOPED_UPLOAD_ACCEPT, useMediaUploadQueue, type MediaUploadQueue } from "./useMediaUploadQueue";
+import { mediaLabels } from "../../lib/media-labels";
+import { ShootLocationField } from "./ShootLocationField";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
 
@@ -1026,6 +1028,7 @@ const TYPED_FIELDS = [
   ["credit", "credit"],
   ["license", "license"],
   ["altText", "alt text"],
+  ["shootLocation", "place"],
 ] as const;
 
 /**
@@ -1201,7 +1204,7 @@ function useWaitingFiles(
 }
 
 /**
- * "Same details for every file" keeps its title, description and metadata request in the library
+ * "Same details for every file" keeps its title, description, place and metadata request in the library
  * queue, which this dialog always has. The video queue takes them only while this tab owns it, so
  * details typed while it could not (a failed video library lookup, or another tab holding the
  * queue) are handed over when this tab's own queue opens. The dialog body runs this because the
@@ -1219,6 +1222,7 @@ function useVideoDetailsHandoff(
     if (
       current.name === typed.batchTitle &&
       current.description === typed.batchDescription &&
+      (current.shootLocation ?? "") === typed.batchShootLocation &&
       current.metadataUpdateRequested === typed.batchMetadataRequested
     )
       return;
@@ -1226,13 +1230,19 @@ function useVideoDetailsHandoff(
       ...current,
       name: typed.batchTitle,
       description: typed.batchDescription,
+      shootLocation: typed.batchShootLocation,
       metadataUpdateRequested: typed.batchMetadataRequested,
     });
   }, [ownsQueue, queue, libraryRef]);
 }
 
 function batchDetailsTyped(library: MediaUploadQueue) {
-  return library.batchTitle !== "" || library.batchDescription !== "" || library.batchMetadataRequested;
+  return (
+    library.batchTitle !== "" ||
+    library.batchDescription !== "" ||
+    library.batchShootLocation !== "" ||
+    library.batchMetadataRequested
+  );
 }
 
 /** "Same details for every file": fills what each file leaves blank. */
@@ -1245,6 +1255,7 @@ function BatchDetails({
   video: ReturnType<typeof useVideoIntake>;
   disabled: boolean;
 }) {
+  const id = useId();
   const queue = video.queue;
   const assignment = video.snapshot.assignment;
   return (
@@ -1275,6 +1286,18 @@ function BatchDetails({
             }}
           />
         </label>
+        <div className="video-inspector-field is-wide">
+          <label htmlFor={`${id}-shot`}>Where the photos and videos were shot</label>
+          <ShootLocationField
+            id={`${id}-shot`}
+            value={library.batchShootLocation}
+            disabled={disabled}
+            onChange={(shootLocation) => {
+              library.setBatchShootLocation(shootLocation);
+              queue?.updateAssignment({ ...queue.currentAssignment(), shootLocation });
+            }}
+          />
+        </div>
         <label className="is-wide">
           License for images, PDFs and audio
           <TextInput
@@ -1405,6 +1428,7 @@ function VideoDetails({
   const assignment = snapshot.assignment;
   const inLibrary = queue.sourceId === VIDEO_LIBRARY_ID;
   const disabled = !snapshot.ownsQueue || snapshot.isClearing;
+  const id = useId();
   return (
     <>
       <h3>{row.name}</h3>
@@ -1445,6 +1469,16 @@ function VideoDetails({
           disabled={disabled}
           onChange={(values) => queue.updateDraft(row.id, values)}
         />
+        <div className="video-inspector-field is-wide">
+          <label htmlFor={`${id}-shot`}>{mediaLabels.shootLocation}</label>
+          <ShootLocationField
+            id={`${id}-shot`}
+            value={draft.shootLocation ?? ""}
+            placeholder={assignment.shootLocation}
+            disabled={disabled}
+            onChange={(shootLocation) => queue.updateDraft(row.id, { shootLocation })}
+          />
+        </div>
         {inLibrary ? (
           <CollectionSelect
             label="Collection"
@@ -1503,6 +1537,7 @@ function LibraryDetails({
   const current = library.current!;
   const file = current.file!;
   const disabled = !library.canEditCurrent;
+  const id = useId();
   // An edit to a file that failed its check makes it ready to start again.
   const update: typeof library.updateCurrent = (patch) =>
     library.updateCurrent((item) => ({
@@ -1648,6 +1683,16 @@ function LibraryDetails({
                 onChange={(event) => update({ altText: event.target.value, error: null })}
               />
             </label>
+            <div className="video-inspector-field is-wide">
+              <label htmlFor={`${id}-shot`}>{mediaLabels.shootLocation}</label>
+              <ShootLocationField
+                id={`${id}-shot`}
+                value={current.shootLocation}
+                placeholder={library.batchShootLocation}
+                disabled={disabled}
+                onChange={(shootLocation) => update({ shootLocation, error: null })}
+              />
+            </div>
             <label className="upload-dialog-check is-wide">
               <input
                 type="checkbox"

@@ -146,6 +146,36 @@ describe("upload dialog", () => {
     expect(new Set(vi.mocked(uploadMediaReusingDuplicates).mock.calls.map(([, file]) => file.name)).size).toBe(50);
   });
 
+  it("sends a photo's own place before the shared one, and none for a PDF (#832)", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => ({
+      success: true,
+      asset: { id: file.name, name: file.name, kind: "image" } as MediaAssetSummary,
+    }));
+    renderDialog();
+    act(() =>
+      routeChosenFiles([
+        image(),
+        new File(["b"], "second.png", { type: "image/png" }),
+        new File(["%PDF-1.7"], "agenda.pdf", { type: "application/pdf" }),
+      ]),
+    );
+    const own = await screen.findByRole("combobox", { name: "Where it was shot" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Where the photos and videos were shot" }), {
+      target: { value: "Essex County" },
+    });
+    expect(own).toHaveAttribute("placeholder", "Essex County");
+    fireEvent.change(own, { target: { value: "Newark City, Essex County" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start upload (3 files)" }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(3));
+    expect(
+      vi.mocked(uploadMediaReusingDuplicates).mock.calls.map(([, file, metadata]) => [file.name, metadata.shootLocation]),
+    ).toEqual([
+      ["shore.png", "Newark City, Essex County"],
+      ["second.png", "Essex County"],
+      ["agenda.pdf", undefined],
+    ]);
+  });
+
   it("lists a refused file in Uploads after the others start", async () => {
     renderDialog();
     act(() => routeChosenFiles([image(), new File([new Uint8Array(26 * 1024 * 1024)], "too-big.png", { type: "image/png" })]));
@@ -706,6 +736,9 @@ describe("upload dialog", () => {
       const panel = within(screen.getByRole("group", { name: "Same details for every file" }));
       fireEvent.change(panel.getByRole("textbox", { name: "Title" }), { target: { value: "Council meeting" } });
       fireEvent.change(panel.getByRole("textbox", { name: "Description" }), { target: { value: "Budget vote" } });
+      fireEvent.change(panel.getByRole("combobox", { name: "Where the photos and videos were shot" }), {
+        target: { value: "Trenton City, Mercer County" },
+      });
       fireEvent.click(panel.getByRole("checkbox", { name: "Request a metadata update for every file" }));
     }
 
@@ -729,13 +762,22 @@ describe("upload dialog", () => {
         expect(screen.queryByText("Same details for every file", { selector: "summary" })).not.toBeInTheDocument(),
       );
 
+      expect(vi.mocked(uploadMediaReusingDuplicates).mock.calls[0][2]).toMatchObject({
+        shootLocation: "Trenton City, Mercer County",
+      });
+
       fireEvent.click(screen.getByRole("button", { name: "Try again for clip.mp4" }));
       const start = await screen.findByRole("button", { name: /^Start upload \(1 file\)/ });
       await waitFor(() => expect(start).toBeEnabled());
       fireEvent.click(start);
       await waitFor(() => expect(startVideoUpload).toHaveBeenCalledOnce());
       expect(vi.mocked(startVideoUpload).mock.calls[0][3]).toEqual(
-        expect.objectContaining({ name: "Council meeting", description: "Budget vote", metadataUpdateRequested: true }),
+        expect.objectContaining({
+          name: "Council meeting",
+          description: "Budget vote",
+          shootLocation: "Trenton City, Mercer County",
+          metadataUpdateRequested: true,
+        }),
       );
     });
 

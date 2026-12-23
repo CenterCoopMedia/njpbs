@@ -720,6 +720,43 @@ describe("cmsUpdateMediaMetadata", () => {
     expect(await stored()).not.toHaveProperty("steward");
   });
 
+  it("saves, keeps and clears where a photo was shot, and never publishes it (#832)", async () => {
+    const patch = (shootLocation) => validateMediaMetadataPatch({ assetId: "asset-one", metadata: { shootLocation } });
+    expect(patch("Newark City, Essex County")).toBeNull();
+    expect(patch("Route 9, exit 38.5")).toBeNull();
+    expect(patch(null)).toBeNull();
+    expect(patch("x".repeat(201))).toMatch(/200 characters/);
+    expect(patch(42)).toMatch(/200 characters/);
+    expect(patch("Newark\nEssex")).toMatch(/one line/);
+    for (const position of ["40.7357, -74.1724", "40.7357 N 74.1724 W", "40° 44' N", "maps/@40.7357,-74.1724,15z"]) {
+      expect(patch(position)).toMatch(/not coordinates/);
+    }
+
+    await db.collection("media_assets").doc("asset-one").set(record());
+    const handler = createCmsUpdateMediaMetadataHandler({ firestore: db, requirePrincipalFn: async () => actor() });
+    const stored = async () => (await db.collection("media_assets").doc("asset-one").get()).data();
+    const send = async (version, metadata) => {
+      const res = makeRes();
+      await handler(makeReq({
+        headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", version) },
+        body: { assetId: "asset-one", metadata },
+      }), res);
+      expect(res.statusCode).toBe(200);
+      return res.body;
+    };
+    const place = "Newark City, Essex County";
+    expect(await send(2, { shootLocation: ` ${place} ` })).toMatchObject({ changed: true, asset: { shootLocation: place } });
+    expect(await stored()).toMatchObject({ shootLocation: place, version: 3 });
+    expect((await db.collection("media_assets_public").doc("asset-one").get()).data()).not.toHaveProperty("shootLocation");
+    expect(await docsIn("admin_logs")).toEqual([expect.objectContaining({
+      before: expect.objectContaining({ shootLocation: null }), after: expect.objectContaining({ shootLocation: place }),
+    })]);
+    expect((await send(3, { name: "New name" })).asset.shootLocation).toBe(place);
+    expect(await send(4, { shootLocation: place })).toMatchObject({ changed: false });
+    expect((await send(4, { shootLocation: null })).asset).not.toHaveProperty("shootLocation");
+    expect(await stored()).not.toHaveProperty("shootLocation");
+  });
+
   it("accepts a library focal point only as null or exactly {x, y} from 0 to 1 (#1490)", () => {
     const patch = (focalPoint) => validateMediaMetadataPatch({ assetId: "asset-one", metadata: { focalPoint } });
     expect(patch({ x: 0.2, y: 0.8 })).toBeNull();
