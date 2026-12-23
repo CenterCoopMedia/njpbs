@@ -11,6 +11,7 @@ import {
   isDefaultDataHubComposition,
   type DataHubSectionData,
 } from "../../../packages/content-core/src/data-hub-composition.ts";
+import type { HubScheduledChange } from "../../../packages/content-core/src/data-hub-schedule.ts";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout.ts";
 
 function replaceOnce(html: string, needle: string, replacement: string): string {
@@ -143,6 +144,7 @@ interface CompiledMetric {
   released?: string;
   checked?: string;
   datasetRelease?: { credit: string };
+  scheduled?: HubScheduledChange;
 }
 function compiledMetrics(html: string): CompiledMetric[] {
   const source = html.match(/<script id="source-data" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
@@ -190,6 +192,17 @@ function compiledSectionFallback(html: string, data: DataHubSectionData, level: 
     .replace(/ (?:id|aria-labelledby|aria-describedby|aria-controls)="[^"]*"/g, "");
 }
 
+/** No script changes these rows on the day an announced value starts, so both values show with their periods. */
+function fallbackRows(metric: CompiledMetric): string {
+  const credit = metric.datasetRelease?.credit ? ` · ${escapeHtml(metric.datasetRelease.credit)}` : "";
+  return [metric, ...(metric.scheduled ? [{ ...metric, ...metric.scheduled.changes }] : [])]
+    .map(
+      (row) =>
+        `<tr><td>${escapeHtml(row.display)}</td><td>${escapeHtml(row.period)}</td><td><a href="${escapeHtml(row.sourceUrl)}">${escapeHtml(row.source)}</a>${credit}</td></tr>`,
+    )
+    .join("");
+}
+
 /** A readable no-JavaScript fallback comes from the same immutable source. */
 export function dataHubSectionHtml(html: string, input: DataHubSectionData, level: number): string {
   const data = inheritedCopy(input);
@@ -200,7 +213,7 @@ export function dataHubSectionHtml(html: string, input: DataHubSectionData, leve
   const introduction = data.introduction || metric?.description || "";
   const fallback = metric
     ? `<h${level}>${escapeHtml(heading)}</h${level}>${introduction ? `<p>${escapeHtml(introduction)}</p>` : ""}` +
-      `<table><caption>${escapeHtml(metric.title)}</caption><thead><tr><th scope="col">Value</th><th scope="col">Reporting period</th><th scope="col">Source</th></tr></thead><tbody><tr><td>${escapeHtml(metric.display)}</td><td>${escapeHtml(metric.period)}</td><td><a href="${escapeHtml(metric.sourceUrl)}">${escapeHtml(metric.source)}</a>${metric.datasetRelease?.credit ? ` · ${escapeHtml(metric.datasetRelease.credit)}` : ""}</td></tr></tbody></table><p>${escapeHtml(metric.methodNote || "")}</p><p>Source published: ${escapeHtml(metric.released || "")}. Checked: ${escapeHtml(metric.checked || "")}.</p>`
+      `<table><caption>${escapeHtml(metric.title)}</caption><thead><tr><th scope="col">Value</th><th scope="col">Reporting period</th><th scope="col">Source</th></tr></thead><tbody>${fallbackRows(metric)}</tbody></table><p>${escapeHtml(metric.methodNote || "")}</p><p>Source published: ${escapeHtml(metric.released || "")}. Checked: ${escapeHtml(metric.checked || "")}.</p>`
     : compiledSectionFallback(html, data, level);
   return `<section data-data-hub-section="${data.sectionId}" data-data-hub-heading="${level}" class="data-hub-composed-section"><noscript>${fallback}</noscript></section>`;
 }

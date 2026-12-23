@@ -57,6 +57,11 @@ it("shows editors the minimum wage in force in New Jersey on the day they look",
   }
 });
 
+it("tells editors how an approved minimum wage reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "wage"), data: { sectionId: "minimumwage", heading: "", introduction: "" } }} usedSections={["minimumwage"]} onChange={() => {}} />);
+  expect(screen.getByText(/NJDOL-MINIMUM-WAGE-MOST-WORKERS/)).toHaveTextContent("becomes the current rate on its first day in New Jersey");
+});
+
 it("inherits compiled heading and introduction for whitespace-only overrides", () => {
   render(<DataHubSectionPreview level={2} data={{ sectionId: "unemployment", heading: "  ", introduction: "\n " }} />);
   expect(outlineSummary({ ...createBlock("data_hub_section", "blank"), data: { sectionId: "unemployment", heading: "  ", introduction: "" } })).toBe("Unemployment");

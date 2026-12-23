@@ -8,7 +8,7 @@ const {
 } = require("./dataset-dependencies");
 const { prepareDatasetUsageWrites, useId } = require("./dataset-usage");
 const { assertSameSourceRefresh, editorialSnapshotDigest } = require("./dataset-refresh-identity");
-const { isHubElectricity, hubElectricityProblem } = require("./data-hub-electricity");
+const { hubReleaseFigure, hubReleaseName, hubReleaseProblem } = require("./data-hub-releases");
 const { hasElectionResults, readElectionEditorialDigest } = require("./election-source-lineage");
 const { publiclyVisible } = require("./public-video-references");
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
@@ -75,15 +75,18 @@ async function captureDatasetRefresh({
     release &&
     affected.map((row) => row.data()).find((use) => use.collection === "cmsPages" && use.documentId === "data-hub");
   if (hubUse) {
-    const problem = hubElectricityProblem(release);
+    const problem = hubReleaseProblem(release);
     if (problem) fail(problem);
     const shown = (
       await transaction.get(
         firestore.doc(`cmsDatasets/${datasetId}/releases/${hubUse.releaseId}/revisions/${hubUse.revision}`),
       )
     ).data();
-    if (shown && isHubElectricity(shown.release) !== isHubElectricity(release))
-      fail("Remove this data figure from the Data Hub Page before you change whether it is the electricity price.");
+    const [before, after] = [shown && hubReleaseFigure(shown.release), hubReleaseFigure(release)];
+    if (shown && before !== after)
+      fail(
+        `Remove this data figure from the Data Hub Page before you change whether it is the ${hubReleaseName(before ?? after)}.`,
+      );
   }
   const owners = new Map();
   const storedEditorialDigests = new Map();
