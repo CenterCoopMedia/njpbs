@@ -219,11 +219,21 @@ no published or scheduled record and no shared setting has one of the addresses,
 as a plain link. When one is still linked, the copy stays for another day. Otherwise
 the owner deletes it from R2, purges the cache and requires a public 404 or 410.
 When staff take a video off every page, its replaced copies are deleted at once
-with the current one.
+with the current one, after the same check. A linked copy then stays until its 14
+days end, and the daily check follows.
+
+A failed deletion gives the video's public-copy slot back at once, and the next
+pass tries again. Two problems send one alert each to the private administrator
+chat, never to staff and never from development:
+
+- A copy is still linked when its 14 days end. The alert names the records that use it.
+- A withdrawal has failed for one hour. The alert names the video and the failed step.
 
 `CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN` defaults to `true`. In a dry run the tick
 logs each due copy once and deletes nothing, so replaced public copies stay
-reachable. Deletion requires separate authorization and the value `false`. It uses
+reachable. The cleanup is also a dry run when `CMS_VIDEO_REPLACEMENT_ENABLED` is
+off, so that switch stops replacement and the 14-day deletion. Unpublishing still
+deletes copies in both modes. Deletion requires separate authorization and the value `false`. It uses
 the R2 credentials and cache purge token of ordinary unpublishing. It needs no AWS
 role.
 

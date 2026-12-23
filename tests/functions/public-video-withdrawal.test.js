@@ -473,6 +473,7 @@ describe("withdrawn public video HTTP reachability", () => {
         );
       }
       expect(Object.keys(pending).sort()).toEqual([
+        "failingSince",
         "nextAttemptAt",
         "revision",
         "urls",

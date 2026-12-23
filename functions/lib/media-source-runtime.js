@@ -18,12 +18,13 @@ const AWS_VIDEO_ROLE_ARN = defineString("CMS_MEDIA_AWS_VIDEO_ROLE_ARN", { defaul
 const AWS_RENDITION_BUCKET = defineString("CMS_MEDIA_AWS_RENDITION_BUCKET", { default: "" });
 const REPLACEMENT_ENABLED = defineString("CMS_VIDEO_REPLACEMENT_ENABLED", { default: "false" });
 const REPLACEMENT_DRY_RUN = defineString("CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN", { default: "true" });
-/** Replacement can be on while the cleanup is a dry run. Every replaced public copy then stays in the public store. */
+/**
+ * Replacement can be on while the cleanup is a dry run. Replaced public copies then stay in the public store.
+ * When replacement is off, the cleanup is a dry run too, so the first switch stops both.
+ */
 function videoReplacementRuntimeConfig() {
-  return {
-    enabled: REPLACEMENT_ENABLED.value() === "true",
-    dryRun: REPLACEMENT_DRY_RUN.value() !== "false",
-  };
+  const enabled = REPLACEMENT_ENABLED.value() === "true";
+  return { enabled, dryRun: !enabled || REPLACEMENT_DRY_RUN.value() !== "false" };
 }
 const AWS_ARCHIVE_ENABLED = defineString("CMS_MEDIA_AWS_ARCHIVE_ENABLED", { default: "false" });
 const AWS_ARCHIVE_ACCOUNT_ID = defineString("CMS_MEDIA_AWS_ARCHIVE_ACCOUNT_ID", { default: "" });

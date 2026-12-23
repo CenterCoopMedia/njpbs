@@ -105,10 +105,11 @@ describe("Functions configuration contract", () => {
     table.inputs.CMS_MEDIA_ORIGINAL_BUCKETS.requiredWhen = ["CMS_MEDIA_AWS_VIDEO_BUCKET"];
     expect(() => validateConfigurationTable(table)).toThrow("Invalid requiredWhen flag");
   });
-  it("turns replacement on by its own switch, and leaves cleanup a dry run until that is set to false", () => {
+  it("turns replacement on by its own switch, and deletes old copies only when both settings allow it", () => {
     const module = fileURLToPath(new URL("../../functions/lib/media-source-runtime.js", import.meta.url));
     const cases = [{}, { CMS_VIDEO_REPLACEMENT_ENABLED: "true" }, { CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN: "false" },
-      { CMS_VIDEO_REPLACEMENT_ENABLED: "true", CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN: "" }];
+      { CMS_VIDEO_REPLACEMENT_ENABLED: "true", CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN: "" },
+      { CMS_VIDEO_REPLACEMENT_ENABLED: "true", CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN: "false" }];
     const configs = cases.map(settings => {
       const result = spawnSync(process.execPath, ["-e",
         "process.stdout.write(JSON.stringify(require(process.argv[1]).videoReplacementRuntimeConfig()))", module],
@@ -116,7 +117,7 @@ describe("Functions configuration contract", () => {
       expect(result.status, result.stderr).toBe(0);
       return JSON.parse(result.stdout);
     });
-    expect(configs.map(({ enabled, dryRun }) => [enabled, dryRun])).toEqual([[false, true], [true, true], [false, false], [true, true]]);
+    expect(configs.map(({ enabled, dryRun }) => [enabled, dryRun])).toEqual([[false, true], [true, true], [false, true], [true, true], [true, false]]);
   });
 
   it("writes the same native dotenv values, including optional groups and private JSON punctuation", () => {

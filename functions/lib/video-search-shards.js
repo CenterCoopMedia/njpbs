@@ -10,7 +10,6 @@ const { hash } = require("./video-search-shard-storage");
 const { parseSourceMediaAsset, sourceMediaAssetSummary } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
 const { getTranscriptJob } = require("./video-transcript-job");
-const { deletionRef } = require("./video-search-shard-cleanup");
 const MAX_MANIFEST_ASSETS = 5000;
 const FRESHNESS_MS = 60_000;
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -135,11 +134,6 @@ async function buildVideoSearchShard({
     const current = (await tx.get(ref)).data();
     if (!current?.pending || current.generation !== intent.generation) return false;
     const fresh = await tx.get(assetRef);
-    // Read the exact-version fence in the same transaction as promotion.
-    // Cleanup claims that race this builder either see its reference or make
-    // this callback retry/refuse. A later build writes a new S3 version.
-    if (descriptor && (await tx.get(deletionRef(firestore, descriptor))).exists)
-      throw fail(409, "Search shard cleanup claimed");
     if (!fresh.updateTime?.isEqual(snapshot.updateTime) && (fresh.exists || snapshot.exists))
       throw fail(409, "Video changed");
     if (selected) {

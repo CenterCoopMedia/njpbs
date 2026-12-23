@@ -29,22 +29,14 @@ function retirePublicCopy({ firestore, transaction, assetId, sessionId, media, n
   });
 }
 
-const assetRows = (firestore, assetId) => firestore.collection(RETIRED_COPIES).where("assetId", "==", assetId);
-const urlsOf = (rows) => rows.flatMap((row) => row.data().urls);
-
-/** `docs` are all rows of the video. `held` addresses are still inside their 14 days. `releasing` rows wait for their deletion. */
-async function retiredCopies({ firestore, transaction, assetId, now }) {
-  const { docs } = await transaction.get(assetRows(firestore, assetId));
+/** `docs` are all rows of the video. `releasing` rows wait for their deletion. `held` rows were not released yet. */
+async function retiredCopies({ firestore, transaction, assetId }) {
+  const { docs } = await transaction.get(firestore.collection(RETIRED_COPIES).where("assetId", "==", assetId));
   return {
     docs,
-    held: new Set(urlsOf(docs.filter((row) => row.data().expiresAt > now))),
+    held: docs.filter((row) => row.data().expiresAt !== null),
     releasing: docs.filter((row) => row.data().expiresAt === null),
   };
-}
-
-/** The addresses that need a proof before their deletion. */
-async function releasingUrls({ firestore, assetId }) {
-  return urlsOf((await assetRows(firestore, assetId).where("expiresAt", "==", null).get()).docs);
 }
 
 module.exports = {
@@ -53,5 +45,4 @@ module.exports = {
   RECHECK_MS,
   retirePublicCopy,
   retiredCopies,
-  releasingUrls,
 };
