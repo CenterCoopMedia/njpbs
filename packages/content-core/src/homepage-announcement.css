@@ -111,6 +111,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 0.9rem;
+    overflow-wrap: anywhere;
   }
 
   .announcement__artwork {
