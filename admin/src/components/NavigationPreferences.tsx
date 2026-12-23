@@ -315,7 +315,9 @@ export function NavigationPreferences({
     enabledIds: stored?.shared ?? [],
   });
 
-  useEffect(() => {
+  // A layout effect, because a passive one leaves a gap after the screen is drawn. An edit made in
+  // that gap and this update would replace each other's rows.
+  useLayoutEffect(() => {
     const profileChanged = profileKey !== profileRef.current;
     const sharesChanged = shareKey !== shareRef.current;
     if (!profileChanged && !sharesChanged) return;

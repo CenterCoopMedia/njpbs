@@ -840,7 +840,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       settledRef.current = { record: next, clean: settledRef.current.clean };
     }
     recordRef.current = next;
-    // An edit can be queued after the last render and before this effect. Add to it, do not replace it.
+    // An edit can already wait in the queue. Add to the form, do not put back the one last drawn.
     setRecord((current) => (current === previous ? next : { ...current, section: next.section }));
   }, [kind, interactionLocked, newPostSections]);
 
@@ -885,7 +885,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       settledRef.current = { record: next, clean: settledRef.current.clean };
     }
     recordRef.current = next;
-    // An edit can be queued after the last render and before this effect. Add to it, do not replace it.
+    // An edit can already wait in the queue. Add to the form, do not put back the one last drawn.
     setRecord((current) => (current === prev ? next : { ...current, credits }));
   }, [selfAuthorId, fields, interactionLocked]);
 
