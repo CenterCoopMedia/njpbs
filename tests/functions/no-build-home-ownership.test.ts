@@ -192,6 +192,23 @@ describe("Home Page authority at the Firestore boundary", () => {
     expect((await authority()).homeRefresh).toMatchObject({ revision: 2, sourceOperationId: secondId });
   });
 
+  it("keeps the time of the first change that still waits when newer changes replace the refresh", async () => {
+    await handoff();
+    await acceptPost();
+    const first = await db.doc("cmsPublishQueue/POSTrefreshoperat001/homePageRefresh/home").get();
+    expect(first.data()).not.toHaveProperty("waitingSince");
+    const waitingSince = first.createTime?.toMillis();
+    await first.ref.update({ status: "failed", attempts: 4, claim: null, nextAttemptAt: null });
+    for (const [id, version] of [["POSTrefreshoperat002", 4], ["POSTrefreshoperat003", 5]] as const) {
+      await acceptPost(id, post(version));
+      expect((await db.doc(`cmsPublishQueue/${id}/homePageRefresh/home`).get()).data()).toMatchObject({ status: "pending", waitingSince });
+    }
+    // A change after a proven refresh waits on its own.
+    await db.doc(HOME_PAGE_OWNER_PATH).update({ "homeRefresh.status": "verified" });
+    await acceptPost("POSTrefreshoperat004", post(6));
+    expect((await db.doc("cmsPublishQueue/POSTrefreshoperat004/homePageRefresh/home").get()).data()).not.toHaveProperty("waitingSince");
+  });
+
   it("supersedes pending Post refresh on a new Home publication without resetting its revision", async () => {
     await handoff();
     await acceptPost();
