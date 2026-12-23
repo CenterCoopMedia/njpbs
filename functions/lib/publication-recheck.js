@@ -15,6 +15,7 @@ const {
   publicReadbackHeaders,
   withinDeadline,
   readPublicPostReceipt,
+  untilRemovalProved,
   assertCurrentPostReceipt,
   postProofError,
 } = require("./no-build-post-recovery");
@@ -119,9 +120,10 @@ async function preparePostConfirmation({ firestore, state, target, headers = {},
   target = assertReadbackTarget(firestore, target);
   const readHeaders = publicReadbackHeaders(target, headers);
   const observed = {};
+  const read = (signal) => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed);
   try {
     const receipt = await withinDeadline(10_000, (signal) =>
-      readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+      state.visible ? read(signal) : untilRemovalProved(() => read(signal), signal, observed),
     );
     return {
       receipt,

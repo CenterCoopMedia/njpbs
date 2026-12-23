@@ -238,11 +238,19 @@ it("withdraws every canonical and retained path with invalid admission or a disa
 });
 it("does not complete a Page withdrawal until its exact durable marker has reached the reader", async () => {
   await seed(false);
-  await recover({ fetchPublic: fetchPublic(worker({ readWithdrawal: async () => null })) });
-  expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 1 });
+  await recover({ removalWaitMs: 1_500, fetchPublic: fetchPublic(worker({ readWithdrawal: async () => null })) });
+  expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 1,
+    lastFailure: { attempt: 1, reason: expect.stringMatching(/^Public Page receipt is unavailable: \/\S+ answered 410$/) } });
   expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publicSourceVersion).toBeUndefined();
   await recover({ now: () => Date.now() + 120_000 });
   expect((await queueRef().get()).data().status).toBe("success");
+});
+it("reads a removed Page again after a 503, and finishes at the first check", async () => {
+  await seed(false);
+  const site = fetchPublic(worker());
+  let slow = state.ownedPaths.length;
+  await recover({ fetchPublic: async (url, options) => slow-- > 0 ? new Response(null, { status: 503 }) : site(url, options) });
+  expect((await queueRef().get()).data()).toMatchObject({ status: "success", attempts: 1 });
 });
 it.each(["deploying", "mismatch", "missing claim", "timeout"])("a confirmed Page withdrawal cannot resurface during %s", async reason => {
   await seed(false);

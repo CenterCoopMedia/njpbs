@@ -1890,6 +1890,29 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect((await db.collection("cmsPublishQueue").where("transport", "==", "serializer").get()).empty).toBe(true);
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
+  // Production, Dec. 23, 2026: slow CMS reads answered 503, the check ended after 6.8 s, and staff waited 100 s more (#2026).
+  it("waits through slow and old answers for a removal, and keeps the reason when the wait ends", async () => {
+    expect((await publish()).code).toBe(200);
+    expect((await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor,
+      noBuildConfig: config, log: quiet }), { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" })).code).toBe(200);
+    const { operationId } = await state(), ref = db.doc(`cmsPublishQueue/${operationId}`);
+    const answers = [];
+    const recover = (time, removalWaitMs) => recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, operationId,
+      removalWaitMs, now: () => time, fetchPublic: async (url, init) => answers.length ? answers.shift()() : worker().fetch(new Request(url, init)) });
+    const status = code => () => new Response(null, { status: code });
+    const network = () => { throw new TypeError("fetch failed"); };
+    answers.push(...Array.from({ length: 5 }, () => status(503)));
+    await recover(1_000, 1_500);
+    // The first wait ended on its limit, so the next check is due at once.
+    const reason = "Public Post receipt is unavailable: status expected 410, found 503";
+    expect((await ref.get()).data()).toMatchObject({ status: "pending", attempts: 1, claim: null, nextAttemptAt: 1_000,
+      lastFailure: { attempt: 1, at: 1_000, reason } });
+    answers.splice(0, answers.length, status(503), network, status(200));
+    await recover(1_000, 10_000);
+    expect(answers).toHaveLength(0);
+    expect((await ref.get()).data()).toMatchObject({ status: "success", attempts: 2, error: null,
+      publicReceipt: { visible: false }, lastFailure: { attempt: 1, reason } });
+  });
   it("leaves accepted work untouched for an empty or mismatched retained pilot ID or source", async () => {
     expect((await publish()).code).toBe(200);
     const owned = await state();
