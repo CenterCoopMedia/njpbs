@@ -151,8 +151,9 @@
   ].map(name => [name, styles.getPropertyValue(exportSource[name] ?? name.replace(/^--color-data-hub-/, '--color-data-hub-dark-')).trim()]));
   const seed = buildSnapshot ?? JSON.parse(document.getElementById('source-data').textContent);
   // An announced value takes over on its first day in New Jersey. Build pages choose the day themselves (data-hub-schedule.ts).
+  let today = '';
   if (!buildSnapshot) {
-    const today = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    today = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     seed.metrics = seed.metrics.map(({scheduled,...metric}) =>
       scheduled && today >= scheduled.effectiveOn ? {...metric,...scheduled.changes,snapshotOn:scheduled.effectiveOn} : metric);
   }
@@ -325,7 +326,7 @@
       <div class="measure__footer">
         <div class="measure__actions" aria-label="Reuse ${escape(m.title)}"><button type="button" data-open-figure="${escape(m.id)}" data-figure-mode="embed">Embed / download</button></div>
         <p class="measure__source"><strong>Source:</strong> ${sourceAnchor}${creditText(m)}</p>
-        ${m.nextCheck ? `<p class="measure__next"><strong>${escape(m.nextCheckLabel || 'Next review')}:</strong> ${escape(dateLabel(m.nextCheck))}</p>` : ''}
+        ${m.nextCheck && m.nextCheck >= today ? `<p class="measure__next"><strong>${escape(m.nextCheckLabel || 'Next review')}:</strong> ${escape(dateLabel(m.nextCheck))}</p>` : ''}
         <details class="measure__details"><summary>${methodElsewhere ? 'Dates and period' : 'Definition and notes'}</summary>
           ${methodElsewhere ? '' : `<p>${escape(m.methodNote || m.description || '')}</p>`}
           ${m.released ? `<p>Source published: ${escape(dateLabel(m.released))}.</p>` : ''}

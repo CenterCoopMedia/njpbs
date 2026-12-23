@@ -84,6 +84,9 @@ function mount(html: string, url = "https://njpbs.org/data-hub/") {
   const window = new Window({ url, settings: { disableIframePageLoading: true } });
   window.document.head.innerHTML = `<style>${tokens}</style>`;
   window.document.body.innerHTML = `<main class="data-hub">${html}</main>`;
+  window.eval(
+    'Date = class extends Date { constructor(...args) { super(...(args.length ? args : ["2026-12-22T17:00:00Z"])); } };',
+  );
   window.eval(html.match(/<script>([\s\S]*?)<\/script>/i)![1]);
   return window;
 }

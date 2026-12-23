@@ -140,7 +140,7 @@ describe("BoardwalkGuideRoute", () => {
     await waitFor(() => expect(document.querySelector("table")).not.toBeNull());
     const frames = () => [...document.querySelectorAll(".admin-guide-prose .table-frame")]
       .map((frame) => [frame.getAttribute("aria-label"), frame.getAttribute("tabindex")]);
-    expect(frames()).toEqual([["Scrollable table", "0"], ["Scrollable code", "0"]]);
+    await waitFor(() => expect(frames()).toEqual([["Scrollable table", "0"], ["Scrollable code", "0"]]));
     expect(document.querySelectorAll(".admin-guide-prose [role=region]")).toHaveLength(0);
     cleanup();
     width.mockReturnValue(0);

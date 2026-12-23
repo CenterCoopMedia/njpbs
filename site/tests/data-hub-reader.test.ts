@@ -902,6 +902,25 @@ describe("Data Hub reader and downloads", () => {
     expect(cards(FIRST_MINUTE_OF_2027)).toEqual(cards(LAST_MINUTE_OF_2026));
   });
 
+  it("shows a figure's next date through that day in New Jersey, then hides it", () => {
+    const shown = (now: string) => {
+      const { doc } = mount(html, "", now);
+      return seed.metrics
+        .map((metric: { id: string }) => metric.id)
+        .filter((id: string) => doc.querySelector(`#metric-${id} .measure__next`));
+    };
+    const due = (day: string) =>
+      seed.metrics
+        .filter((metric: { nextCheck?: string }) => metric.nextCheck && metric.nextCheck >= day)
+        .map((metric: { id: string }) => metric.id);
+    const lastMinute = shown("2026-12-10T04:59:00Z");
+    expect(lastMinute).toContain("familycare");
+    expect(lastMinute).toEqual(due("2026-12-09"));
+    const nextDay = shown("2026-12-10T05:00:00Z");
+    expect(nextDay).not.toContain("familycare");
+    expect(nextDay).toEqual(due("2026-12-10"));
+  });
+
   it("keeps saved reporting links on the public news origins", () => {
     const { doc } = mount(
       html.replace(
