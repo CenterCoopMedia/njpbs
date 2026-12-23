@@ -159,7 +159,7 @@ it("refreshes a static story that is in a published story list (#351)", async ()
   await db.doc("cmsStoryLists/water").update({ published: { name: "Water", postIds: ["shadow-fixture", "member-one"] } });
   const decision = await read();
   expect(decision.kind).toBe("code-post");
-  expect(decision.published.storyList.items.map((item: any) => item.path)).toEqual([path, "/posts/member-one/"]);
+  expect(decision.published.storyList.items.map((item: { path: string }) => item.path)).toEqual([path, "/posts/member-one/"]);
 });
 
 it("refreshes a CTA-only newsletter reference after approval and withdrawal", async () => {

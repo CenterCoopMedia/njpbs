@@ -320,7 +320,7 @@ export function contractIdentity(state, target) {
 }
 
 const allowedPath = (path) =>
-  /^(?:cmsSettings|cmsPages|cmsPosts|cmsPreviewHeads|cmsPreviewQueue|cmsPublishQueue|cmsAuthorProfilesPublic|cmsContentSections|media_assets|media_assets_public|cmsPublicPageRoutes|cmsPublicPostRoutes|cmsPublicRecordRoutes|cmsPublicContext|cmsPublicContextReceipts|cmsPublications|cmsPublicationSerializerJournals|cmsPublicationPins|system)\//.test(
+  /^(?:cmsSettings|cmsPages|cmsPosts|cmsPreviewHeads|cmsPreviewQueue|cmsPublishQueue|cmsAuthorProfilesPublic|cmsContentSections|cmsStoryLists|media_assets|media_assets_public|cmsPublicPageRoutes|cmsPublicPostRoutes|cmsPublicRecordRoutes|cmsPublicContext|cmsPublicContextReceipts|cmsPublications|cmsPublicationSerializerJournals|cmsPublicationPins|system)\//.test(
     path,
   );
 
