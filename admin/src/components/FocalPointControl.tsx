@@ -7,14 +7,27 @@ import "./focal-point-control.css";
 
 interface FocalPointControlProps {
   src: string;
+  /** The stored image size. It holds the control's space until the image loads and gives its real size. */
+  size?: { width: number | null; height: number | null };
   value: FocalPlacement;
   onChange: (value: FocalPlacement) => void;
   aspectRatio?: number;
   disabled?: boolean;
 }
 
+function storedSize(size: FocalPointControlProps["size"]): { width: number; height: number } | null {
+  return size?.width && size.height ? { width: size.width, height: size.height } : null;
+}
+
 // Preview a gesture locally. Only pointer-up commits to the existing form/undo owner.
-export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disabled = false }: FocalPointControlProps) {
+export function FocalPointControl({
+  src,
+  size,
+  value,
+  onChange,
+  aspectRatio = 1,
+  disabled = false,
+}: FocalPointControlProps) {
   const descriptionId = useId();
   const imageRef = useRef<HTMLImageElement>(null);
   const surfaceRef = useRef<HTMLButtonElement>(null);
@@ -24,8 +37,9 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
   const [gesture, setGesture] = useState<FocalPlacement | null>(null);
   const position = gesture ?? value;
   const loaded = image?.src === src && failedSrc !== src;
-  const crop = loaded ? cropWindow(image.width, image.height, aspectRatio, position) : null;
-  const canAdjust = !disabled && crop !== null;
+  const shown = loaded ? image : failedSrc === src ? null : storedSize(size);
+  const crop = shown ? cropWindow(shown.width, shown.height, aspectRatio, position) : null;
+  const canAdjust = !disabled && loaded && crop !== null;
 
   function releasePointer() {
     const pointer = pointerRef.current;
@@ -146,13 +160,14 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
           onPointerCancel={cancelGesture}
           onLostPointerCapture={cancelGesture}
           ref={surfaceRef}
-          style={loaded ? { width: `min(100%, ${(22 * image.width) / image.height}rem)` } : undefined}
+          style={shown ? { width: `min(100%, ${(22 * shown.width) / shown.height}rem)` } : undefined}
           type="button"
         >
           <span className="focal-point-original">
             <img
               alt="Original image for crop placement"
               draggable={false}
+              height={shown?.height}
               onError={() => {
                 setFailedSrc(src);
                 cancelGesture();
@@ -163,8 +178,9 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
               }}
               ref={imageRef}
               src={src}
+              width={shown?.width}
             />
-            {crop ? (
+            {loaded && crop ? (
               <span
                 aria-hidden="true"
                 className="focal-point-window"
