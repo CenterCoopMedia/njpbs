@@ -187,6 +187,8 @@ function AuthorProfilesSurface() {
     setValues(filled);
     setBaseline(filled);
     setConflict(false);
+    // The question names the author at the address of the earlier name.
+    setArchiveQuestion(null);
   }
 
   const busy = request !== null;

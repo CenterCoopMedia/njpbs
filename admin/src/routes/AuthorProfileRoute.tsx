@@ -141,7 +141,7 @@ function EditableAuthorProfileRoute() {
   const [visibilityPending, setVisibilityPending] = useState(false);
   const [visibilityError, setVisibilityError] = useState<string | null>(null);
   const [visibilityNotice, setVisibilityNotice] = useState<string | null>(null);
-  const [archiveQuestion, setArchiveQuestion] = useState<string | null>(null);
+  const [archiveQuestion, setArchiveQuestion] = useState<{ question: string; version: number } | null>(null);
   const authorPagePosts = useAuthorPagePosts(profile?.authorId ?? null, loadState === "ready");
 
   // Every load, save, publish and withdrawal on this screen ends here, so it is
@@ -154,6 +154,8 @@ function EditableAuthorProfileRoute() {
       setValues(filled);
       setBaseline(filled);
       setConflict(null);
+      // The question names the author at the address of the earlier name.
+      setArchiveQuestion(null);
       setOwnPhoto(next.photo ?? null);
     },
     [setOwnPhoto],
@@ -364,20 +366,21 @@ function EditableAuthorProfileRoute() {
   async function setVisibility(
     visibility: Visibility,
     retry = false,
-    archiveAuthor?: ArchiveAuthorAnswer,
+    answer?: { archiveAuthor: ArchiveAuthorAnswer; version: number },
   ): Promise<void> {
     if (!profile) return;
     setVisibilityPending(true);
     setVisibilityError(null);
     setVisibilityNotice(null);
     setArchiveQuestion(null);
+    let expectedVersion = answer?.version ?? profile.version;
     try {
       const token = await getIdToken();
-      const expectedVersion = retry ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
+      if (retry) expectedVersion = (await cmsGetAuthorProfile(token)).profile.version;
       const response = await cmsSetAuthorProfileVisibility(token, {
         visibility,
         expectedVersion,
-        ...(archiveAuthor ? { archiveAuthor } : {}),
+        ...(answer ? { archiveAuthor: answer.archiveAuthor } : {}),
       });
       if (!mountedRef.current) return;
       applyProfile(response.profile);
@@ -386,10 +389,12 @@ function EditableAuthorProfileRoute() {
       );
     } catch (error) {
       if (!mountedRef.current) return;
+      const question = archiveAuthorQuestion(error);
       if (isInactiveAccountError(error)) {
         setLoadState("inactive");
-      } else if (archiveAuthorQuestion(error)) {
-        setArchiveQuestion(archiveAuthorQuestion(error));
+      } else if (question) {
+        setConflict(null);
+        setArchiveQuestion({ question, version: expectedVersion });
       } else if (isConflictError(error)) {
         setConflict({ kind: "visibility", visibility });
       } else {
@@ -641,9 +646,11 @@ function EditableAuthorProfileRoute() {
 
           {archiveQuestion ? (
             <ArchiveAuthorQuestion
-              question={archiveQuestion}
+              question={archiveQuestion.question}
               busy={visibilityPending || dirty}
-              onAnswer={(answer) => void setVisibility("published", false, answer)}
+              onAnswer={(archiveAuthor) =>
+                void setVisibility("published", false, { archiveAuthor, version: archiveQuestion.version })
+              }
               onCancel={() => setArchiveQuestion(null)}
             />
           ) : null}

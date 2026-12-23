@@ -589,7 +589,9 @@ describe("manager-created staff profile lifecycle", () => {
     try {
       await expect(publish()).rejects.toMatchObject({ status: 409, code: "archive_author",
         message: "2 old NJ Spotlight stories by Raven Santana are at the address of this profile." });
-      expect((await publish("other")).profile.slug).toBe("raven-santana-2");
+      // An old author can hold the address with a number too.
+      await db.doc("spotlightArchiveAuthors/raven-santana-2").set({ slug: "raven-santana-2", moved: "/authors/raven-smith/" });
+      expect((await publish("other")).profile.slug).toBe("raven-santana-3");
       expect((await held.get()).data().staff).toBe(false);
       const { profile } = await publish("same", "Raven Santaná");
       expect(profile.slug).toBe("raven-santana");
@@ -599,6 +601,10 @@ describe("manager-created staff profile lifecycle", () => {
         nowIso: LATER, actorUid: "uid-admin" });
       expect((await db.doc("spotlightArchiveAuthors/raven-s").get()).data()).toMatchObject({ staff: true, total: 2, slug: "raven-s" });
       expect((await held.get()).data()).toEqual({ slug: "raven-santana", moved: "/authors/raven-s/" });
+      await renameProfileSlug({ firestore: db, authorId: profile.authorId, slug: "raven-t", expectedVersion: profile.version + 1,
+        nowIso: LATER, actorUid: "uid-admin" });
+      for (const slug of ["raven-santana", "raven-s"])
+        expect((await db.doc(`spotlightArchiveAuthors/${slug}`).get()).data()).toEqual({ slug, moved: "/authors/raven-t/" });
     } finally {
       vi.unstubAllEnvs();
     }

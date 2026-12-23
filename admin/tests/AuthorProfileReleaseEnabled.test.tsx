@@ -76,6 +76,31 @@ describe("enabled author release", () => {
     expect(mocks.visibility).toHaveBeenLastCalledWith("id-token", { visibility: "published", expectedVersion: 4, archiveAuthor: "other" });
   });
 
+  it("answers the question that comes after a retry against the stored version", async () => {
+    await open();
+    mocks.visibility.mockRejectedValueOnce(new HttpError(409, "Profile was changed by someone else"));
+    fireEvent.click(screen.getByRole("button", { name: "Publish profile" }));
+    const retry = await screen.findByRole("button", { name: "Try publishing again" });
+    mocks.get.mockResolvedValue({ apiVersion: 1, success: true, profile: { ...profile, version: 11 } });
+    mocks.visibility.mockRejectedValueOnce(new HttpError(409, "One old story.", { code: "archive_author" }));
+    fireEvent.click(retry);
+    mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: published });
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, the same person" }));
+    await screen.findByText("Your profile is published.");
+    expect(mocks.visibility).toHaveBeenLastCalledWith("id-token", { visibility: "published", expectedVersion: 11, archiveAuthor: "same" });
+  });
+
+  it("drops the question about an old author when the name changes", async () => {
+    mocks.update.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: { ...profile, displayName: "Lee Park", version: 5 } });
+    await open();
+    mocks.visibility.mockRejectedValueOnce(new HttpError(409, "One old story.", { code: "archive_author" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish profile" }));
+    await screen.findByRole("button", { name: "No, another person" });
+    fireEvent.change(screen.getByLabelText(/^Public name/), { target: { value: "Lee Park" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "No, another person" })).toBeNull());
+  });
+
   it("allows a contributor to unpublish an existing profile", async () => {
     mocks.grants = [{ role: "contributor" }];
     mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile });

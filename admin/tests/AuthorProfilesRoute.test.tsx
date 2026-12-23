@@ -183,6 +183,19 @@ describe("staff profiles admin route", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "No, another person" })).toBeNull());
   });
 
+  it("drops the question about an old author when the name changes", async () => {
+    await renderWithProfiles([adminProfile({ visibility: "private", slug: null, publicPath: null })]);
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    mocks.cmsAdminUpdateAuthorProfile.mockRejectedValueOnce(new HttpError(409, "One old story.", { code: "archive_author" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish profile in CMS" }));
+    await screen.findByRole("button", { name: "Yes, the same person" });
+    mocks.cmsAdminUpdateAuthorProfile.mockResolvedValueOnce({ apiVersion: 1, success: true,
+      profile: adminProfile({ visibility: "private", slug: null, publicPath: null, displayName: "Lee Park", version: 8 }) });
+    fireEvent.change(screen.getByLabelText(/^Public name/), { target: { value: "Lee Park" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Yes, the same person" })).toBeNull());
+  });
+
   it("refuses an account without the staff-account capability", async () => {
     renderRoute("contributor");
 

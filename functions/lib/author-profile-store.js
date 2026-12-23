@@ -971,7 +971,7 @@ async function publishProfile({
       const taken = await readTakenSlugs(transaction, firestore);
       const mint = () => resolveAuthorSlug(slugifyAuthorName(before.displayName), taken, before.displayName);
       slug = mint();
-      const held = await archiveHolder(transaction, firestore, slug);
+      let held = await archiveHolder(transaction, firestore, slug);
       // Another spelling of an old author only leads to that author's page, so nobody has to choose.
       if (held && !held.moved && !["same", "other"].includes(archiveAuthor))
         throw new AuthorProfileError(
@@ -980,10 +980,13 @@ async function publishProfile({
           "archive_author",
         );
       if (held && !held.moved && archiveAuthor === "same") confirmedArchive = held.ref;
-      else if (held) {
-        taken.add(slug);
-        slug = mint();
-      }
+      // The address with a number can belong to an old author too.
+      else
+        while (held) {
+          taken.add(slug);
+          slug = mint();
+          held = await archiveHolder(transaction, firestore, slug);
+        }
       claimSlug = true;
     }
 
@@ -1209,13 +1212,20 @@ async function renameProfileSlug({
     }
 
     const oldStories = await archiveList(transaction, firestore, before.slug);
+    const oldPath = `/authors/${before.slug}/`;
+    const redirects = oldStories?.data().staff
+      ? (await transaction.get(oldStories.ref.parent.where("moved", "==", oldPath))).docs
+      : [];
     const after = renameAuthorSlug(before, { slug, nowIso, actor: actorUid });
     const stored = await profileWithLibraryThumbnails(transaction, firestore, after);
     const publicChange = await assertPublicProfileMutationAllowed(transaction, firestore, before, stored);
     transaction.set(profileRef, stored);
     if (oldStories?.data().staff) {
       transaction.set(oldStories.ref.parent.doc(slug), { ...oldStories.data(), slug });
-      transaction.set(oldStories.ref, { slug: before.slug, moved: `/authors/${slug}/` });
+      const moved = `/authors/${slug}/`;
+      transaction.set(oldStories.ref, { slug: before.slug, moved });
+      // Readers follow one redirect only, so each earlier address leads straight to the new one.
+      for (const redirect of redirects) transaction.update(redirect.ref, { moved });
     }
     transaction.update(collections.slugs.doc(before.slug), {
       state: SLUG_STATE.retired,
