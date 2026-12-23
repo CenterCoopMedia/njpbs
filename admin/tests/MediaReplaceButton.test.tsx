@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router";
 import { MediaReplaceButton } from "../src/components/media/MediaReplaceButton";
 import { cmsListMedia, cmsReplaceMediaBinary, HttpError, type MediaAssetSummary } from "../src/lib/functions";
+import type { MediaUsageSummary } from "../src/components/media/DeleteMediaDialog";
 import { HIDDEN_DUPLICATE_MESSAGE } from "../src/lib/media-upload";
 
 vi.mock("../src/lib/functions", async importOriginal => ({
@@ -156,7 +157,7 @@ describe("MediaReplaceButton", () => {
     expect(input).toHaveAttribute("accept", "image/jpeg,image/png,image/webp,image/gif,image/avif");
     choose();
     expect(screen.getByRole("dialog", { name: `Confirm replacement of ${asset.name}` })).toBeInTheDocument();
-    expect(screen.getByText(/keeps its ID, name, alt text, credit and usage/)).toHaveTextContent(/purge queue/);
+    expect(screen.getByText(/keeps its name, alt text and credit/)).toHaveTextContent(/keeps the old file for 30 days/);
     expect(screen.getByRole("button", { name: "Confirm replacement" })).toHaveFocus();
     expect(replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -259,8 +260,63 @@ describe("MediaReplaceButton", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("id-token", asset, file, true));
   });
 
+  describe("with the content that uses the image", () => {
+    const tenPosts = (published: boolean) =>
+      Array.from({ length: 10 }, (_, index) => ({
+        title: `Budget story ${index + 1}`,
+        published: published && index === 0,
+        path: `/content/post/budget-${index + 1}/edit`,
+      }));
+
+    it("names every Post and offers no replacement while a published one uses the image", async () => {
+      show({ loadUsage: async () => ({ posts: tenPosts(true), more: false }) });
+      choose();
+      const dialog = within(screen.getByRole("dialog"));
+      expect(await dialog.findByText(/Published content uses this image, so its file cannot be replaced/)).toBeVisible();
+      expect(dialog.getAllByRole("link")).toHaveLength(10);
+      expect(dialog.getByRole("link", { name: "Budget story 10" })).toHaveAttribute("href", "/content/post/budget-10/edit");
+      expect(dialog.getByRole("button", { name: "Confirm replacement" })).toBeDisabled();
+      expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("names the drafts that will change, and replaces the file", async () => {
+      replace.mockResolvedValue({ success: true, changed: true, asset });
+      let answer: (value: MediaUsageSummary) => void = () => {};
+      show({ loadUsage: () => new Promise((resolve) => (answer = resolve)) });
+      choose();
+      const dialog = within(screen.getByRole("dialog"));
+      const confirm = dialog.getByRole("button", { name: "Confirm replacement" });
+      expect(confirm).toBeDisabled();
+      expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await act(async () => answer({ posts: tenPosts(false), more: false }));
+      expect(dialog.getByText("This content will show the new file:")).toBeVisible();
+      expect(dialog.getAllByRole("link")).toHaveLength(10);
+      fireEvent.click(confirm);
+      await waitFor(() => expect(replace).toHaveBeenCalledOnce());
+    });
+
+    it("still offers the replacement when the usage cannot be read, because the server decides", async () => {
+      show({ loadUsage: async () => Promise.reject(new HttpError(500, "Usage failed")) });
+      choose();
+      const dialog = within(screen.getByRole("dialog"));
+      expect(await dialog.findByText("All content that uses this image will show the new file.")).toBeVisible();
+      expect(dialog.getByRole("button", { name: "Confirm replacement" })).toBeEnabled();
+    });
+  });
+
+  it("says in plain words that published content keeps the file from being replaced", async () => {
+    replace.mockRejectedValue(new HttpError(409, "This media asset cannot be replaced until coordinated media deployment is active."));
+    show(); choose();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Published content uses this image, so its file cannot be replaced. Upload the new file as a new image, then choose it in that content.",
+    );
+    expect(onReplaced).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it.each([
-    [409, "This media asset cannot be replaced until coordinated media deployment is active.", "Republish the affected page without this image, or unpublish it"],
     [412, "The media asset changed.", "Refresh the asset before trying again."],
     [400, "Only an image can replace an image.", "Only an image can replace an image."],
     [400, "Profile photos must keep the original file", "Profile photos must keep the original file"],

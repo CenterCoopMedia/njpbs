@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router";
 import { AsyncActionButton, Button, InlineMessage } from "../ui/Primitives";
+import { MediaUsageArea, MediaUsageLinks, useMediaUsageCheck } from "./MediaUsageCheck";
 import "./DeleteMediaDialog.css";
 
 // One small delete dialog for photos, audio and videos (#1490, F-41, F-44). It says where the item
@@ -48,7 +48,8 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
   const cancel = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const bodyId = useId();
-  const [usage, setUsage] = useState<MediaUsageSummary | "loading" | "unknown">(loadUsage ? "loading" : "unknown");
+  // The dialog reads usage once for the item it opened on.
+  const usage = useMediaUsageCheck(loadUsage, true, onUsageError);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A second press can arrive before the pending state renders: one press sends one delete.
@@ -65,57 +66,9 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
     };
   }, []);
 
-  useEffect(() => {
-    if (!loadUsage) return;
-    const controller = new AbortController();
-    loadUsage(controller.signal).then(
-      (summary) => {
-        if (!controller.signal.aborted) setUsage(summary);
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        onUsageError?.(failure);
-        setUsage("unknown");
-      },
-    );
-    return () => controller.abort();
-    // The dialog reads usage once for the item it opened on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const posts = typeof usage === "object" ? usage.posts : [];
   const blocked = kind !== "video" && posts.length > 0;
   const noun = kind === "audio" ? "audio file" : kind;
-  const shown = posts.slice(0, SHOWN_POSTS);
-  const hidden = posts.length - shown.length;
-
-  const postItems = (
-    <>
-      {shown.map((post, index) => (
-        <li key={`${post.title}-${index}`}>
-          {post.path ? <Link to={post.path}>{post.title}</Link> : post.title}
-          {post.published || post.inRecycleBin ? (
-            <span className="muted">
-              {!post.inRecycleBin
-                ? " (published)"
-                : blocked
-                  ? " (in the recycle bin, so restore it first)"
-                  : " (in the recycle bin)"}
-            </span>
-          ) : null}
-        </li>
-      ))}
-      {hidden > 0 || (typeof usage === "object" && usage.more) ? (
-        <li className="muted">
-          {hidden > 0 && typeof usage === "object" && usage.more
-            ? `and more than ${hidden} others`
-            : hidden > 0
-              ? `and ${hidden} more`
-              : "and more"}
-        </li>
-      ) : null}
-    </>
-  );
   // Unless no post uses it, a video says what deleting does to the posts that show it.
   const videoWarning =
     kind === "video" && (typeof usage !== "object" || posts.length > 0 || usage.more) ? (
@@ -171,25 +124,22 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
           </p>
         )}
         {loadUsage ? (
-          // The usage area keeps one height from the first frame, so the list arriving on a slow
-          // connection never moves Delete under a pointer (layout shift 0). A long list scrolls.
-          <div
-            className="delete-media-dialog-usage"
-            role="region"
-            aria-label={`Posts that use this ${noun}`}
-            aria-busy={usage === "loading"}
-            tabIndex={0}
-          >
+          <MediaUsageArea label={`Posts that use this ${noun}`} busy={usage === "loading"}>
             {videoWarning}
             {usage === "loading" ? (
               <p className="muted">{`Checking which posts use this ${noun}…`}</p>
-            ) : shown.length > 0 ? (
-              <ul className="delete-media-dialog-posts">{postItems}</ul>
+            ) : typeof usage === "object" && posts.length > 0 ? (
+              // Staff must open each post that blocks the delete, so that list is not cut short.
+              <MediaUsageLinks
+                usage={usage}
+                limit={blocked ? undefined : SHOWN_POSTS}
+                binNote={blocked ? "in the recycle bin, so restore it first" : undefined}
+              />
             ) : // An unfinished scan with no match proves nothing, so the warning stays alone.
             usage === "unknown" || usage.more ? null : (
               <p className="muted">{`No posts use this ${noun}.`}</p>
             )}
-          </div>
+          </MediaUsageArea>
         ) : (
           videoWarning
         )}

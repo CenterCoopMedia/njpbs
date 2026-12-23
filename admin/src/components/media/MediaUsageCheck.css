@@ -1,0 +1,23 @@
+.media-usage-check {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  block-size: 9lh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.media-usage-check:focus-visible {
+  outline: var(--cms-focus-outline);
+  outline-offset: var(--cms-focus-ring-offset);
+}
+
+.media-usage-check p,
+.media-usage-check-posts {
+  margin: 0;
+}
+
+.media-usage-check-posts {
+  padding-inline-start: var(--space-5);
+}

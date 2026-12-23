@@ -1,6 +1,9 @@
 import { HttpError } from "./functions";
 import { HIDDEN_DUPLICATE_MESSAGE } from "./media-upload";
 
+const PUBLISHED_USE_MESSAGE =
+  "Published content uses this image, so its file cannot be replaced. Upload the new file as a new image, then choose it in that content.";
+
 /** Why the server refused a new file for an image, with the step that gets past it. */
 export function replaceRefusalMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "The image could not be replaced.";
@@ -15,7 +18,7 @@ export function replaceRefusalMessage(error: unknown): string {
     error.status === 409 &&
     message === "This media asset cannot be replaced until coordinated media deployment is active."
   ) {
-    return `${message} Republish the affected page without this image, or unpublish it, before replacing the file.`;
+    return PUBLISHED_USE_MESSAGE;
   }
   if (error instanceof HttpError && error.status === 503) {
     return /try again later/i.test(message) ? message : `${message} Try again later.`;

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "See what uses an image before you replace its file",
+  "body": "Replace file and Use again now name the content that uses the image before you confirm. While published content uses it, the window says so and tells you what to do instead. When an image or audio file is in use and cannot be deleted, the window now links to all of the content it finds, not only the first five.",
+  "prs": []
+}

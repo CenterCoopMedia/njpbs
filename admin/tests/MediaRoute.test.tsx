@@ -559,6 +559,16 @@ function expectLockedMenu(items: HTMLElement[]) {
   }
 }
 
+/** Replacing a file waits until the dialog knows what uses the image. */
+async function pressAfterUsageCheck(name: string) {
+  const button = await screen.findByRole("button", { name });
+  await waitFor(() => {
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+  });
+  fireEvent.click(button);
+}
+
 describe("MediaRoute", () => {
   it("opens the recycle bin as the last media tab without an active list request", async () => {
     mocks.listBin.mockResolvedValue({ success: true, records: [], total: 0, page: 1, pageCount: 1 });
@@ -4921,7 +4931,7 @@ describe("replace file wiring", () => {
     const chooser = await screen.findByLabelText(`Choose a replacement image for ${asset.name}`);
     expect(mocks.listBin).not.toHaveBeenCalled();
     fireEvent.change(chooser, { target: { files: [new File(["image"], "duplicate.png", { type: "image/png" })] } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    await pressAfterUsageCheck("Confirm replacement");
     const link = await screen.findByRole("link", { name: "Find it in the Recycle bin" });
     expect(link).toHaveAttribute("href", "/media/recycle-bin?show=images&asset=binned-image");
     fireEvent.click(link);
@@ -4958,7 +4968,7 @@ describe("replace file wiring", () => {
     </ShellProvider></ExitGuardProvider>);
     const chooser = await screen.findByLabelText(`Choose a replacement image for ${asset.name}`);
     fireEvent.change(chooser, { target: { files: [new File(["image"], "new.png", { type: "image/png" })] } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    await pressAfterUsageCheck("Confirm replacement");
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
     const unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unload);
@@ -4996,7 +5006,7 @@ describe("replace file wiring", () => {
     const requests = mocks.list.mock.calls.length;
     const file = new File(["image"], "new.png", { type: "image/png" });
     fireEvent.change(screen.getByLabelText(`Choose a replacement image for ${asset.name}`), { target: { files: [file] } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    await pressAfterUsageCheck("Confirm replacement");
     await screen.findByText("File replaced. Check the alt text for the new image.");
     expect(mocks.replace).toHaveBeenCalledWith("id-token", asset, file, true);
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(requests));
@@ -5022,7 +5032,7 @@ describe("replace file wiring", () => {
     fireEvent.click(await screen.findByRole("button", { name: "File history" }));
     fireEvent.click(await screen.findByRole("button", { name: "Use first.webp again" }));
     const requests = mocks.list.mock.calls.length;
-    fireEvent.click(screen.getByRole("button", { name: "Use this file" }));
+    await pressAfterUsageCheck("Use this file");
     const notice = await screen.findByRole("region", { name: "Notifications" });
     await waitFor(() => expect(notice).toHaveTextContent(`${asset.name} shows first.webp again.`));
     expect(mocks.useEarlierFile).toHaveBeenCalledWith("id-token", replaced, file);
@@ -5116,7 +5126,7 @@ it("keeps the photo viewer open on Back while its file is being replaced", async
   fireEvent.change(await screen.findByLabelText(`Choose a replacement image for ${asset.name}`), {
     target: { files: [new File(["image"], "new.png", { type: "image/png" })] },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+  await pressAfterUsageCheck("Confirm replacement");
   await waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
   await act(async () => { await router.navigate(-1); });
   expect(screen.getByRole("dialog", { name: "Studio control room" })).toBeInTheDocument();

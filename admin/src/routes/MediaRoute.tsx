@@ -720,6 +720,7 @@ export function MediaLibrarySurface({
           onReplaced={onReplaced}
           onReload={onReload}
           onBusyChange={setReplaceBusy}
+          loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
         />
       </Suspense>
     );

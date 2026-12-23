@@ -7,6 +7,7 @@ import { replaceRefusalMessage } from "../../lib/media-replace-refusal";
 import { duplicateUploadAssetId, IMAGE_UPLOAD_MIME_TYPES, validateMediaUploadFile } from "../../lib/media-upload";
 import { mediaImagesPath, mediaRecycleBinPath } from "../../lib/routes";
 import { Button } from "../ui/Primitives";
+import { publishedUse, ReplacedFileUsage, useMediaUsageCheck, type LoadMediaUsage } from "./MediaUsageCheck";
 import "./MediaReplaceButton.css";
 
 export function MediaReplaceButton({
@@ -16,6 +17,7 @@ export function MediaReplaceButton({
   onReplaced,
   onReload,
   onBusyChange,
+  loadUsage,
   disabled = false,
 }: {
   asset: MediaAssetSummary;
@@ -24,8 +26,11 @@ export function MediaReplaceButton({
   onReplaced: (asset: MediaAssetSummary) => void;
   onReload: () => void;
   onBusyChange?: (busy: boolean) => void;
+  /** Reads what uses the image, so the dialog can name it before staff confirm. */
+  loadUsage?: LoadMediaUsage;
   disabled?: boolean;
 }) {
+  const cancel = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const descriptionId = useId();
@@ -58,7 +63,8 @@ export function MediaReplaceButton({
   useEffect(() => {
     if (file) {
       dialog.current?.showModal();
-      confirm.current?.focus();
+      // Confirm waits for the usage check, so it cannot hold the focus yet.
+      (confirm.current?.disabled ? cancel : confirm).current?.focus();
     } else dialog.current?.close();
   }, [file]);
   useEffect(() => {
@@ -69,10 +75,13 @@ export function MediaReplaceButton({
     if (busy) dialog.current?.focus();
     if (!busy && (success || error)) (needsReload ? reload : trigger).current?.focus();
   }, [busy, success, error, needsReload]);
+  const usage = useMediaUsageCheck(loadUsage, file !== null);
+  const checking = usage === "loading";
+  const blocked = publishedUse(usage);
   const staffProfile = asset.category === "staff-profile";
 
   async function replace() {
-    if (!file || disabled || inFlight.current) return;
+    if (!file || disabled || checking || blocked || inFlight.current) return;
     inFlight.current = true;
     reportBusy.current?.(true);
     setBusy(true);
@@ -176,33 +185,42 @@ export function MediaReplaceButton({
         {file ? (
           <>
             <h2>Replace file</h2>
-            <p>
-              Replace the file for "{asset.name}" with "{file.name}"?
-            </p>
-            <p id={descriptionId}>
-              The image keeps its ID, name, alt text, credit and usage. The old file goes to the purge queue with a
-              30-day hold.
-            </p>
-            {staffProfile ? (
+            <div className="media-replace-dialog-body">
               <p>
-                Staff profile photos must keep the original file. Profile photo size and dimension limits still apply.
+                Replace the file for "{asset.name}" with "{file.name}"?
               </p>
-            ) : (
-              <label className="media-upload-processing">
-                <input
-                  type="checkbox"
-                  checked={optimize}
-                  disabled={disabled || busy}
-                  onChange={(event) => setOptimize(event.target.checked)}
-                />
-                Optimize JPEG and PNG files and convert them to WebP
-              </label>
-            )}
+              <p id={descriptionId}>
+                The image keeps its name, alt text and credit. Boardwalk keeps the old file for 30 days.
+              </p>
+              {loadUsage ? <ReplacedFileUsage usage={usage} /> : null}
+              {staffProfile ? (
+                <p>
+                  Staff profile photos must keep the original file. Profile photo size and dimension limits still apply.
+                </p>
+              ) : (
+                <label className="media-upload-processing">
+                  <input
+                    type="checkbox"
+                    checked={optimize}
+                    disabled={disabled || busy || blocked}
+                    onChange={(event) => setOptimize(event.target.checked)}
+                  />
+                  Optimize JPEG and PNG files and convert them to WebP
+                </label>
+              )}
+            </div>
             <div className="media-form-actions">
-              <Button ref={confirm} aria-busy={busy} disabled={disabled || busy} onClick={() => void replace()}>
+              {/* Off, not gone, while published content uses the image: a button that goes away moves the others. */}
+              <Button
+                ref={confirm}
+                aria-busy={busy}
+                disabled={disabled || busy || checking || blocked}
+                onClick={() => void replace()}
+              >
                 Confirm replacement
               </Button>
               <Button
+                ref={cancel}
                 disabled={busy}
                 onClick={() => {
                   setFile(null);

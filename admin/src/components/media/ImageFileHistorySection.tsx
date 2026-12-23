@@ -9,6 +9,7 @@ import { InspectorSection } from "../ui/Inspector";
 import { Button, InlineMessage } from "../ui/Primitives";
 import type { AudioToken } from "./AudioMedia";
 import { FileHistoryList } from "./FileHistoryList";
+import type { LoadMediaUsage } from "./MediaUsageCheck";
 import { UseEarlierFileDialog } from "./UseEarlierFileDialog";
 import "./ImageFileHistorySection.css";
 
@@ -20,11 +21,12 @@ interface ImageFileHistoryProps {
   /** Puts a file back into use. Omitted, the list only opens files. */
   onUse?: (file: EarlierMediaFile) => Promise<void>;
   onReload: () => void;
+  loadUsage?: LoadMediaUsage;
   /** True while other changes to this image are open or being saved. */
   disabled: boolean;
 }
 
-function ImageFileHistory({ asset, getIdToken, onUse, onReload, disabled }: ImageFileHistoryProps) {
+function ImageFileHistory({ asset, getIdToken, onUse, onReload, loadUsage, disabled }: ImageFileHistoryProps) {
   const region = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [files, setFiles] = useState<ImageFileUse[] | "loading" | "failed">("loading");
@@ -118,6 +120,7 @@ function ImageFileHistory({ asset, getIdToken, onUse, onReload, disabled }: Imag
           file={chosen}
           onUse={onUse}
           onReload={onReload}
+          loadUsage={loadUsage}
           onClose={(used) => {
             // The row loses its button when its file is in use again, so focus goes to the list itself.
             focusNext.current = used ? region.current : opener.current;
