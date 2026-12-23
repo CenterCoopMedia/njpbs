@@ -1,10 +1,6 @@
 "use strict";
 
-const {
-  readPublishedCmsSettings,
-  CmsSettingsContractError,
-  CMS_SETTINGS_SCHEMAS,
-} = require("./cms-settings-contract");
+const { readPublishedCmsSettings, CmsSettingsContractError, CMS_SETTINGS_SCHEMAS } = require("./cms-settings-contract");
 
 // The stored document (including its real version) is the source. A build
 // projection cannot replace this endpoint's validation or wire serializer.

@@ -112,7 +112,9 @@ describe("published-only branding", () => {
     expect(resolveCoverageLabel("missing", registry())).toBeUndefined();
     expect(resolveCoverageLabel(label.id, undefined)).toBeUndefined();
     expect(projectCoverageLabels({ ...document(), published: undefined })).toBeNull();
-    expect(projectCoverageLabels({ ...document(), published: { ...document().published, sourceVersion: 0 } })).toBeNull();
+    expect(
+      projectCoverageLabels({ ...document(), published: { ...document().published, sourceVersion: 0 } }),
+    ).toBeNull();
   });
   it("renders escaped coverage first, preserves Spotlight and prevents nested links on cards", () => {
     const html = renderPostBranding(true, "headline", { ...label, name: '<NJ & "Decides">' });

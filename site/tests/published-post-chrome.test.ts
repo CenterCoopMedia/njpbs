@@ -69,7 +69,11 @@ describe("published Post chrome release compatibility", () => {
     const others = settings.filter((_, position) => position !== index).map((setting) => setting.id);
     settings[index].published.sourceVersion = 0;
     expect(projectChrome({ settings }).settings.map((setting) => setting.settingId)).toEqual(others);
-    settings[index].published = { ...settings[index].published, sourceVersion: 3, values: { unrecognized: true } } as never;
+    settings[index].published = {
+      ...settings[index].published,
+      sourceVersion: 3,
+      values: { unrecognized: true },
+    } as never;
     expect(projectChrome({ settings }).settings.map((setting) => setting.settingId)).toEqual(others);
   });
 

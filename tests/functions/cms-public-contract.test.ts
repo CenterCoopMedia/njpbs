@@ -433,7 +433,7 @@ if (!inputs) it("shows accepted C1 banner output in an older R that does not kno
   expect(accepted.kind).toBe("post");
   expect(accepted.published.settings.find((row: any) => row.id === "public-homepage-banner").published.values.standard.message).toBe("Accepted candidate banner");
   const older = unsupportedReader.projectPublishedPostRead(accepted.published, postSlug, unsupportedSha, new Date());
-  expect(older.settings.find((row: any) => row.settingId === "public-homepage-banner").message).toBe("Accepted candidate banner");
+  expect(older.settings.find((row: { settingId: string }) => row.settingId === "public-homepage-banner").message).toBe("Accepted candidate banner");
 });
 
 async function capturedFixture() {
