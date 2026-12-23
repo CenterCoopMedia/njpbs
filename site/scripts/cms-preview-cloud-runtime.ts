@@ -6,7 +6,7 @@ import { parsePreviewStorageCredential } from "./cms-preview-storage-credential.
 import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service.ts";
 import { createCmsPreviewCloudStorage } from "./cms-preview-cloud-storage.ts";
-import { capturePreviewSchedule } from "./preview-schedule-capture.ts";
+import { previewBackgroundReaders } from "./preview-background-readers.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
 import { assertPreviewRuntimeIdentity, confirmPreviewRuntimeReady } from "./cms-preview-cloud-control.ts";
 import type { previewDiagnostics, PreviewStartup } from "./preview-diagnostics.ts";
@@ -14,7 +14,6 @@ import { serveCmsPreviewPairCloud } from "./cms-preview-pair-cloud-runtime.ts";
 import type { PreviewPairCodeTransportFactory } from "./cms-preview-pair-context.ts";
 
 const require = createRequire(import.meta.url);
-const { createPostBackgroundStorage } = require("../../functions/lib/post-background-storage.js");
 const { publicationTarget } = require("../../functions/lib/publication-target.js");
 const STATE_DIRECTORY = "/var/lib/njpbs-cms-preview";
 
@@ -150,14 +149,7 @@ export async function serveCmsPreviewCloud({
               startup,
               dependencies: {
                 readPublicContext: (onRefreshing) => storage.readEditorialPublicContext(firestore, onRefreshing),
-                readSchedule: () =>
-                  capturePreviewSchedule({
-                    firestore,
-                    storage: createPostBackgroundStorage(
-                      publicationTarget(deploymentEnvironment).backgroundBucket,
-                      app,
-                    ),
-                  }),
+                ...previewBackgroundReaders(firestore, publicationTarget(deploymentEnvironment).backgroundBucket, app),
               },
             }),
           cleanup: async (stateDirectory, queueId) => {

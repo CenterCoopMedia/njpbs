@@ -6,7 +6,6 @@ import { readCloudSchedulePacket, type PacketStorage } from "../src/lib/schedule
 import { EditorialPreviewContextNotReadyError } from "./cms-preview-editorial-context.ts";
 
 const require = createRequire(import.meta.url);
-const { PUBLIC_CONTEXT_PATH } = require("../../functions/lib/public-context-revision.js");
 
 export function freezePreviewSchedule(
   inputs: FrozenPreviewSchedule["inputs"],
@@ -30,6 +29,7 @@ export async function capturePreviewSchedule({
   firestore: Firestore;
   storage: Pick<PacketStorage, "get">;
 }): Promise<{ schedule: FrozenPreviewSchedule; verifyBeforeFreeze: () => Promise<void> }> {
+  const { PUBLIC_CONTEXT_PATH } = require("../../functions/lib/public-context-revision.js");
   const readInputs = async () => (await firestore.doc(PUBLIC_CONTEXT_PATH).get()).data()?.externalInputs;
   const inputs = await readInputs();
   if (!inputs?.schedulePacket) throw new Error("The accepted schedule packet is unavailable");

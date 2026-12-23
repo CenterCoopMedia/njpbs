@@ -16,11 +16,10 @@ import {
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service";
 import { verifyCompiledRenderer } from "./compiled-renderer-release.mjs";
-import { capturePreviewSchedule } from "./preview-schedule-capture";
+import { previewBackgroundReaders } from "./preview-background-readers";
 import { processCmsPreview } from "./process-cms-preview";
 
 const require = createRequire(import.meta.url);
-const { createPostBackgroundStorage } = require("../../functions/lib/post-background-storage.js");
 const { publicationTarget } = require("../../functions/lib/publication-target.js");
 
 const STATE_DIRECTORY = "/var/lib/njpbs-cms-preview";
@@ -89,7 +88,7 @@ export async function runCmsPreviewSerializerOperator(
   });
   try {
     const firestore = operations.firestoreFor(app);
-    const schedules = createPostBackgroundStorage(publicationTarget("production").backgroundBucket, app);
+    const readers = previewBackgroundReaders(firestore, publicationTarget("production").backgroundBucket, app);
     runtime = await operations.startService({
       firestore,
       rendererSha,
@@ -101,7 +100,7 @@ export async function runCmsPreviewSerializerOperator(
         process: (options) =>
           processCmsPreview({
             ...options,
-            dependencies: { readSchedule: () => capturePreviewSchedule({ firestore, storage: schedules }) },
+            dependencies: readers,
           }),
       },
     });

@@ -64,6 +64,7 @@ it("forwards the real processor refreshing callback through the paired runtime t
     firestore: expect.anything(),
     storage: expect.objectContaining({ get: expect.any(Function) }),
   });
+  expect(mocks.process.mock.lastCall?.[0].dependencies.readReportingInput).toBeTypeOf("function");
   expect(mocks.close).toHaveBeenCalledOnce();
   expect(mocks.removeApp).toHaveBeenCalledOnce();
 });

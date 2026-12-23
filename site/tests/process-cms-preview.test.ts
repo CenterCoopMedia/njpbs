@@ -654,3 +654,32 @@ it.each([
   expect(test.upload).not.toHaveBeenCalled();
   expect(test.dependencies.finish.mock.calls[0][0]).toMatchObject({ ...(failureReason ? { failureReason } : {}) });
 });
+
+it("reads the Data Hub reporting input through the preview runtime's storage", async () => {
+  const reporting = createRequire(import.meta.url)("../../functions/lib/data-hub-reporting-context.js");
+  const spotlight = {
+    schemaVersion: 1,
+    queries: {},
+    pins: { key: "", checkedAt: null, failed: false, stories: [] },
+  };
+  const read = vi.spyOn(reporting, "readReportingContext").mockImplementation(async (options: any) => ({
+    cutoffAt: now.toISOString(),
+    posts: [],
+    spotlight: JSON.parse((await options.readProviderInput("spotlight-news.json")).toString()),
+  }));
+  try {
+    const test = await fixture();
+    test.queue.pageId = "data-hub";
+    Object.assign(test.queue.snapshot, { id: "data-hub", dataHubReporting: {} });
+    Object.assign(test.firestore, { runTransaction: (run: (transaction: unknown) => unknown) => run({}) });
+    const readReportingInput = vi.fn(async (_key: string) => Buffer.from(JSON.stringify(spotlight)));
+    Object.assign(test.dependencies, { readReportingInput });
+    expect(await test.run()).toEqual({ status: "ready" });
+    expect(readReportingInput).toHaveBeenCalledExactlyOnceWith("spotlight-news.json");
+    const environment = test.dependencies.build.mock.calls[0][0];
+    const input = JSON.parse(await readFile(environment.CMS_PREVIEW_INPUT_PATH, "utf8"));
+    expect(input.dataHubSources.spotlight).toEqual(spotlight);
+  } finally {
+    read.mockRestore();
+  }
+});

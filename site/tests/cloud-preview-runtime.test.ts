@@ -217,4 +217,5 @@ it("gives the preview processor the schedule packet reader", async () => {
     firestore: expect.anything(),
     storage: expect.objectContaining({ get: expect.any(Function) }),
   });
+  expect(mocks.process.mock.lastCall?.[0].dependencies.readReportingInput).toBeTypeOf("function");
 });

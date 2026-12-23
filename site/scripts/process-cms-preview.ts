@@ -41,6 +41,7 @@ interface PreviewDependencies {
     verifyBeforeFreeze?: () => Promise<void>;
   }>;
   readSchedule: () => ReturnType<typeof capturePreviewSchedule>;
+  readReportingInput: (key: string) => Promise<Buffer>;
   setRefreshing: typeof setCmsPreviewContextRefreshing;
   build: typeof buildPrivatePreview;
   prepare: typeof preparePrivatePreview;
@@ -197,6 +198,7 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
       return readPreviewPublicContext(publisherStateDirectory);
     },
     readSchedule: () => { throw new Error("Preview schedule storage is not configured"); },
+    readReportingInput: () => { throw new Error("Preview reporting storage is not configured"); },
     build: buildPrivatePreview, prepare: preparePrivatePreview, ...dependencies };
   const measure = previewDiagnostics({ ...claim, ...startup?.() });
   await measure("source-check", () => operations.assertSource(claim.rendererSha));
@@ -322,7 +324,7 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
       }
       const dataHubSources = identity.pageId === "data-hub" && collection === "cmsPages"
         ? await runReadOnlyTransaction(firestore,transaction => require("../../functions/lib/data-hub-reporting-context.js").readReportingContext({
-          firestore,transaction,now:new Date(),page:queue?.snapshot})) : undefined;
+          firestore,transaction,now:new Date(),page:queue?.snapshot,readProviderInput:operations.readReportingInput})) : undefined;
       const capture = usesSchedulePacket(collection, identity.pageId)
         ? await measure("public-context", () => operations.readSchedule()) : undefined;
       payload = Buffer.from(JSON.stringify({ schemaVersion: 2,

@@ -9,15 +9,12 @@ import { createPreviewPairEditorialContextReader } from "./cms-preview-pair-edit
 import { servePreviewPairStandby } from "./cms-preview-pair-standby.ts";
 import { createCmsPreviewCloudStorage } from "./cms-preview-cloud-storage.ts";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service.ts";
-import { capturePreviewSchedule } from "./preview-schedule-capture.ts";
+import { previewBackgroundReaders } from "./preview-background-readers.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
 import { previewDiagnostics, type PreviewStartup } from "./preview-diagnostics.ts";
 import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const authority = createRequire(import.meta.url)("../../functions/lib/cms-preview-pair-candidate.js");
-const { createPostBackgroundStorage } = createRequire(import.meta.url)(
-  "../../functions/lib/post-background-storage.js",
-);
 const { publicationTarget } = createRequire(import.meta.url)("../../functions/lib/publication-target.js") as {
   publicationTarget(value: string): PublicationTarget;
 };
@@ -122,11 +119,7 @@ export async function serveCmsPreviewPairCloud({
                   startup,
                   dependencies: {
                     readPublicContext: (onRefreshing) => storage.readEditorialPublicContext(firestore, onRefreshing),
-                    readSchedule: () =>
-                      capturePreviewSchedule({
-                        firestore,
-                        storage: createPostBackgroundStorage(target.backgroundBucket, app),
-                      }),
+                    ...previewBackgroundReaders(firestore, target.backgroundBucket, app),
                   },
                 }),
               cleanup: async (directory, queueId) => {

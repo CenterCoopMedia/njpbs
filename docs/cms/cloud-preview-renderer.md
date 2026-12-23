@@ -114,8 +114,11 @@ its own copy of the PDF at `schedule/downloads/nj-pbs-schedule.pdf`. A missing,
 swapped or mismatched part fails the preview. When a provider refresh replaces
 the packet during the read, staff get the `preview_context_refreshing` retry.
 The renderer's Firebase account needs `storage.objects.get` on the target's
-`backgroundBucket`, because the packet files are stored there. The preview Worker
-must serve `.pdf` before a renderer that packs it goes live.
+`backgroundBucket`, because the packet files are stored there. A Data Hub preview
+reads its retained Spotlight reporting from the same bucket with the same named
+Firebase app; a refused read leaves the Spotlight stories out of that preview.
+
+The preview Worker must serve `.pdf` before a renderer that packs it goes live.
 
 ## Addressed saved previews
 

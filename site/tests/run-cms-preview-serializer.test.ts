@@ -163,4 +163,5 @@ it("gives the preview processor the schedule packet reader", async () => {
   expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ claim: "exact" }));
   expect(mocks.schedule).toHaveBeenCalledOnce();
   expect(mocks.schedule.mock.calls[0][0].storage.get).toBeTypeOf("function");
+  expect(mocks.process.mock.lastCall?.[0].dependencies.readReportingInput).toBeTypeOf("function");
 });
