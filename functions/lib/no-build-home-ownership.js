@@ -5,6 +5,7 @@ const { isDeepStrictEqual } = require("node:util");
 const { publicationRuntime } = require("./publication-runtime-owner");
 const { publiclyVisible } = require("./public-video-references");
 const { PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
+const { carriedRefreshStateInTransaction } = require("./home-refresh-health");
 
 const HOME_PAGE_OWNER_PATH = "system/publicDeployment/noBuildPageOwners/home";
 const HOME_BACKGROUND_PATH = "cmsBackgroundOutputs/home";
@@ -420,6 +421,7 @@ async function prepareHomeRefreshInTransaction({ firestore, transaction, queueId
     if (!isDeepStrictEqual(existing.input, input)) refuse("Home refresh identity changed.");
     return () => {};
   }
+  const carried = await carriedRefreshStateInTransaction({ firestore, transaction, owner });
   const revision = (owner.homeRefresh?.revision ?? 0) + 1;
   if (!Number.isSafeInteger(revision) || revision < 1) refuse();
   const refresh = {
@@ -441,6 +443,7 @@ async function prepareHomeRefreshInTransaction({ firestore, transaction, queueId
       status: "pending",
       runtime: owner.runtime,
       rendererSha: owner.rendererSha,
+      ...carried,
     });
     transaction.update(firestore.doc(HOME_PAGE_OWNER_PATH), { homeRefresh: refresh });
   };

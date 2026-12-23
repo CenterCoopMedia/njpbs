@@ -21,6 +21,7 @@ const {
   projectCmsPublicationRuntimeControl,
   cloudCmsPublicationRuntimeControl,
 } = require("./cms-publication-runtime-control");
+const { HOME_REFRESH_REASONS, readHomeRefreshHealthInTransaction } = require("./home-refresh-health");
 const { nextPublishingStatus, PUBLISHING_STATUS_PATH } = require("./publishing-status");
 const ALERT_LEASE_MS = 5 * 60_000;
 const RESUME_GRACE_MS = 5 * 60_000;
@@ -40,6 +41,10 @@ const ALERT_MESSAGES = {
     "The listing render reached its time limit; older listings stay public until a render finishes. The publishing operator must check the render time.",
   recovery_exhausted:
     "Automatic listing recovery is exhausted; the publishing operator must retry or repair the output.",
+  home_refresh_failed:
+    "No automatic try could confirm that the homepage shows the newest published changes; the publishing operator must retry the homepage refresh.",
+  home_refresh_delayed:
+    "A published change waits for the homepage for more than 15 minutes; the publishing operator must check the homepage refresh.",
 };
 
 const replacementRunning = (value, time) =>
@@ -58,7 +63,7 @@ const renderTimedOut = (value) =>
 
 function actionableReason(health) {
   if (health.reason === "search_capacity") return null;
-  if (["release_mismatch", "state_unreadable"].includes(health.reason)) return health.reason;
+  if (["release_mismatch", "state_unreadable", ...HOME_REFRESH_REASONS].includes(health.reason)) return health.reason;
   if (health.renderTimedOut && !health.servingBlocked && !health.terminalFailure) return "render_timeout";
   if (["withdrawal_unverified", "stale_expired"].includes(health.reason))
     return health.replacementNeedsAttention ? health.reason : null;
@@ -94,11 +99,16 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
   const rows = await transaction.getAll(...OUTPUTS.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)));
   const homeRow = rows.find((row) => row.id === "home");
   const home = homeRow?.data();
-  let pageHome = false;
+  let pageHome = false,
+    pageHomeHealth;
   try {
     pageHome = await pageOwnsHomeInTransaction({ firestore, transaction, marker: home });
+    if (pageHome) {
+      const owner = (await transaction.get(firestore.doc(home.ownerPath))).data();
+      pageHomeHealth = await readHomeRefreshHealthInTransaction({ firestore, transaction, owner, time });
+    }
   } catch {
-    /* An invalid handoff stays visible as unreadable state below. */
+    /* An invalid handoff or refresh stays visible as unreadable state below. */
   }
   const active = rows.filter((row) => row.exists && !(row.id === "home" && pageHome));
   let context;
@@ -184,7 +194,7 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
   const posts = postIds.length ? await transaction.getAll(...postIds.map((id) => firestore.doc(`cmsPosts/${id}`))) : [];
   // End a repaired owner-pair outage even though the Page marker is excluded
   // from Post output monitoring. A later invalid pair needs a fresh alert.
-  if (pageHome && Number.isFinite(home.pendingSince)) transaction.update(homeRow.ref, { pendingSince: null });
+  if (pageHomeHealth && Number.isFinite(home.pendingSince)) transaction.update(homeRow.ref, { pendingSince: null });
   const states = active.map((row) => {
     const state = row.data();
     let health;
@@ -251,7 +261,14 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
     }
     return { output: row.id, health };
   });
-  if (pageHome) states.push({ output: "home", health: { current: true } });
+  if (pageHome) {
+    const pendingSince = Number.isFinite(home.pendingSince) ? home.pendingSince : time;
+    if (!pageHomeHealth && !Number.isFinite(home.pendingSince)) transaction.update(homeRow.ref, { pendingSince });
+    states.push({
+      output: "home",
+      health: pageHomeHealth ?? { reason: "state_unreadable", good: null, pendingSince },
+    });
+  }
   return states;
 }
 
@@ -281,7 +298,12 @@ async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger
         },
       }));
     const needsNotice = ({ health }) =>
-      health.reason && !(suppressDelayed && health.reason === "rebuild_delayed" && !health.terminalFailure);
+      health.reason &&
+      !(
+        suppressDelayed &&
+        ["rebuild_delayed", "home_refresh_delayed"].includes(health.reason) &&
+        !health.terminalFailure
+      );
     if (!capacity) {
       // Staff see the state itself, so it does not wait for the lease of a message.
       const status = nextPublishingStatus({
