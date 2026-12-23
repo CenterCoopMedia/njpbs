@@ -520,6 +520,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // The FamilyCare record links to its checked www.nj.gov/humanservices/ source, to the compiled page of state reports
   // and to the fixed Data Hub: one link in the table, and one helper for the others.
   "data-hub-familycare.ts": 2,
+  // The graduation record links to its checked www.nj.gov/education/ source and to the fixed Data Hub.
+  "data-hub-graduation.ts": 2,
   // The jobs record links to its checked www.nj.gov/labor/ sources.
   "data-hub-jobs.ts": 1,
   // The property tax record links to its checked www.nj.gov/dca/ source.

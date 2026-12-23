@@ -92,6 +92,11 @@ it("tells editors how approved FamilyCare enrollment reaches the Data Hub", () =
   expect(screen.getByText(/NJDMAHS-FAMILYCARE-ENROLLMENT/)).toHaveTextContent("the newest month in 5 eligibility categories");
 });
 
+it("tells editors how an approved graduation rate reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "schools"), data: { sectionId: "graduation", heading: "", introduction: "" } }} usedSections={["graduation"]} onChange={() => {}} />);
+  expect(screen.getByText(/NJDOE-GRADUATION-4YEAR-STATE/)).toHaveTextContent("the newest class in 2 student groups");
+});
+
 it("tells editors how an approved property tax bill reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "bills"), data: { sectionId: "propertytax", heading: "", introduction: "" } }} usedSections={["propertytax"]} onChange={() => {}} />);
   expect(screen.getByText(/NJDCA-AVERAGE-RESIDENTIAL-TAX-BILL/)).toHaveTextContent("the newest year and the year before it");
