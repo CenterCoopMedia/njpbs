@@ -71,7 +71,8 @@ async function readArchiveAuthor(firestore, path) {
   const pages = Math.ceil(author.total / AUTHOR_PAGE_SIZE);
   if (page > pages) return null;
   const rows = JSON.parse(author.rows).slice((page - 1) * AUTHOR_PAGE_SIZE, page * AUTHOR_PAGE_SIZE);
-  // Once staff publish the Post made from a story, that Post alone decides what readers see.
+  // Once staff publish the Post made from a story, that Post alone decides what readers see. A
+  // story that they remove leaves the list now, and the number of stories at the next index run.
   const posts = await firestore.getAll(...rows.map(([id]) => firestore.doc(`cmsPosts/${id}`)), {
     fieldMask: ["firstPublishedAt", "publiclyVisible", "published.metadata.title", "published.metadata.slug"],
   });

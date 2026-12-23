@@ -21,24 +21,32 @@ const { AUTHORS, authorDocuments } = require("../functions/lib/spotlight-authors
 
 export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   const field = "published.metadata";
+  const state = ["firstPublishedAt", "publiclyVisible"];
   const posts = firestore.collection("cmsPosts");
   const id = FieldPath.documentId();
   const [archived, moved, replaced, staff, current] = await Promise.all([
     firestore.collection(STORIES).select(field).get(),
-    posts.where(id, ">=", "wp-").where(id, "<", "wp.").select(field).get(),
+    posts
+      .where(id, ">=", "wp-")
+      .where(id, "<", "wp.")
+      .select(field, ...state)
+      .get(),
     replacedStories(firestore),
     firestore.collection("cmsAuthorSlugs").select().get(),
     firestore.collection(AUTHORS).select().get(),
   ]);
   const targets = [...new Set(replaced.values())].map((postId) => posts.doc(postId));
-  const replacements = targets.length ? await firestore.getAll(...targets, { fieldMask: [field] }) : [];
+  const replacements = targets.length ? await firestore.getAll(...targets, { fieldMask: [field, ...state] }) : [];
   const stories = new Map();
   // A Post wins over the archive copy of the same story.
   for (const doc of [...archived.docs, ...moved.docs, ...replacements]) {
-    const metadata = doc.data()?.published?.metadata;
-    if (replaced.has(doc.id) || !metadata) continue;
-    const { title, date, slug, credits = [] } = metadata;
-    stories.set(doc.id, { id: doc.id, title, date, slug, names: credits.map(({ name }) => name) });
+    const { published, firstPublishedAt, publiclyVisible } = doc.data() ?? {};
+    if (firstPublishedAt && !publiclyVisible) stories.delete(doc.id);
+    else if (published && !replaced.has(doc.id)) {
+      const { title, date, slug, credits = [] } = published.metadata;
+      // A registered credit has no name here: that person's staff page lists the Post already.
+      stories.set(doc.id, { id: doc.id, title, date, slug, names: credits.flatMap(({ name }) => name ?? []) });
+    }
   }
   const documents = authorDocuments([...stories.values()], map, new Set(staff.docs.map((doc) => doc.id)));
   if (apply) {

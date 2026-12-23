@@ -44,6 +44,14 @@ it("shows what readers see of a story that staff edited or removed", async () =>
   await post(3, { status: "draft" });
   const { stories } = await readArchiveAuthor(firestore, "/authors/ann-reed/");
   expect(stories.map(({ title }) => title)).toEqual(["Story 3", "New title"]);
+  // The next run counts without the removed story, and without a Post that a staff page lists.
+  await post(3, { firstPublishedAt: "2026-01-01", publiclyVisible: true,
+    published: { metadata: { title: "Story 3", date: "2020-01-04", slug: "story-3",
+      credits: [{ kind: "registered", authorId: "au_1", displayName: "Lee Park" }] } } });
+  await post(2, { firstPublishedAt: "2026-01-01", publiclyVisible: true,
+    published: { metadata: { title: "New title", date: "2020-01-03", slug: "story-2", credits: [{ kind: "custom", name: "Ann Reed" }] } } });
+  expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toMatchObject({ stories: 2, authors: 1 });
+  expect(await readArchiveAuthor(firestore, "/authors/ann-reed/")).toMatchObject({ total: 1 });
 });
 
 it("divides many stories over pages and refuses an address with two owners", async () => {
