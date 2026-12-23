@@ -1,4 +1,4 @@
-import { installProofFonts, expect, test } from "./fixtures";
+import { installProof, expect, test } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 // Keep phone sheets, mutually exclusive panes and simultaneous Outline + Details.
@@ -188,7 +188,7 @@ test("save validation reveals and focuses the canonical field in a closed inspec
 
 test("coarse targets and forced-color focus remain usable in the shared editor", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, hasTouch: true, isMobile: true, reducedMotion: "reduce", forcedColors: "active" });
-  await installProofFonts(context);
+  await installProof(context);
   const page = await context.newPage();
   for (const width of [1280, 390]) {
     await openSpecimen(page, { id: "study-reference-post", title: "Post", width, presentation: "icons" }, { normalizeGeneratedIds: false });

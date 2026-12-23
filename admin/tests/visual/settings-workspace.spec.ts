@@ -1,4 +1,4 @@
-import { installProofFonts, expect, test } from "./fixtures";
+import { installProof, expect, test } from "./fixtures";
 
 const route = "/settings-workspace.html";
 async function noOverflow(page: import("@playwright/test").Page) {
@@ -217,7 +217,7 @@ test("responsive navigation hands focus to its visible equivalent without resett
 
 test("coarse pointer, enlarged text, forced colors and reduced motion retain usable controls", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 390, height: 900 }, reducedMotion: "reduce", forcedColors: "active" });
-  await installProofFonts(context);
+  await installProof(context);
   const page = await context.newPage();
   await page.goto(route);
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("A long election message remains editable on a phone.");

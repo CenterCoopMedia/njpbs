@@ -1,4 +1,4 @@
-import { installProofFonts, expect, test } from "./fixtures";
+import { installProof, expect, test } from "./fixtures";
 import { openSpecimen } from "./capture";
 const open = (page: Parameters<typeof openSpecimen>[0], kind: "page" | "post", width = 1440) => openSpecimen(page, { id: `study-reference-${kind}`, title: kind, width, presentation: "icons" }, { normalizeGeneratedIds: false });
 
@@ -143,7 +143,7 @@ for (const kind of ["page", "post"] as const) for (const coarse of [false, true]
   // and the document actions on the next, because the menu does not fit beside the actions.
   test(`390px ${kind} keeps the menu with the title, the actions and the editing bar each on one row with ${coarse ? "coarse" : "fine"} targets and reachable overflow`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL, hasTouch: coarse, reducedMotion: "reduce" });
-    await installProofFonts(context);
+    await installProof(context);
     const page = await context.newPage();
     await open(page, kind, 390);
     const title = await page.getByRole('heading', { level: 1 }).boundingBox();

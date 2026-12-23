@@ -1,4 +1,4 @@
-import { installProofFonts, expect, test, expectSamePlace } from "./fixtures";
+import { installProof, expect, test, expectSamePlace } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 test("disabled destructive confirmations retain their inverse label", async ({ page }) => {
@@ -65,7 +65,7 @@ for (const width of [1280, 390]) {
 
 test("coarse pointer controls retain 44px targets without enlarging glyphs or fields", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 390, height: 800 } });
-  await installProofFonts(context);
+  await installProof(context);
   const page = await context.newPage();
   await openSpecimen(page, { id: "control-roles", title: "Controls", width: 390, presentation: "text" });
   expect(await page.evaluate(() => matchMedia("(any-pointer: coarse)").matches)).toBe(true);

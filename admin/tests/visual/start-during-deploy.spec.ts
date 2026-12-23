@@ -38,10 +38,11 @@ async function serve(page: Page, missing: Record<string, number>) {
 }
 
 for (const file of ["main-aaaaaaaa.js", "react-bbbbbbbb.js"]) {
-  test(`Boardwalk starts by itself when ${file} comes a few seconds late`, async ({ page }) => {
+  test(`Boardwalk starts by itself when ${file} comes a few seconds late`, async ({ page }, testInfo) => {
     const seen = await serve(page, { [file]: 4 });
     await page.goto(SITE);
     await expect(page.getByRole("status")).toHaveText("Boardwalk is starting. This can take a moment after an update.");
+    await page.screenshot({ path: testInfo.outputPath("starting.png") });
     await expect(page.getByRole("heading", { name: "Home" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("status")).toHaveCount(0);
     expect(seen.loads).toBe(2);

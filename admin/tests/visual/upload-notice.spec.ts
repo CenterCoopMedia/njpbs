@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // jsdom has no layout, so only a browser can prove staff see the notice without scrolling.
 for (const [width, height] of [[1920, 1080], [1280, 900], [390, 844]]) {
