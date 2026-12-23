@@ -1661,6 +1661,10 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
 .archive-author {
   padding-block: 2rem 3.5rem;
 }
+.archive-author__line {
+  margin-block: 0 1.5rem;
+  font-weight: 700;
+}
 .archive-author__stories {
   margin: 0;
   padding: 0;

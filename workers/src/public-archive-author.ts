@@ -20,6 +20,8 @@ interface ArchiveAuthor {
 type AuthorStore = Pick<R2Bucket, "get" | "put" | "delete">;
 
 const AUTHOR_PATH = /^\/authors\/[a-z0-9]+(?:-[a-z0-9]+)*\/(?:njspotlight\/)?(?:[1-9]\d{0,2}\/)?$/;
+const STAFF_PATH = /^\/authors\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/;
+const storeKey = (path: string) => `spotlight-archive-authors/v1${path}`;
 /** A copy older than this is served, and then replaced behind the reader. */
 const FRESH_MS = 10 * 60_000;
 
@@ -45,6 +47,45 @@ export function archiveAuthorHtml(author: ArchiveAuthor): string {
   return `<section class="page-hero"><div class="wrap page-hero__inner"><p class="page-hero__kicker">NJ Spotlight News</p><h1>${escapeHtml(author.name)}</h1><p class="page-hero__lead">${count}</p></div></section><div class="wrap archive-author"><ul class="archive-author__stories">${items.join("")}</ul>${pages}</div>`;
 }
 
+/** The line on a staff page that opens the person's stories in the archive. */
+function withArchiveLine(page: Response, { path, total }: ArchiveAuthor): Response {
+  const line = `<p class="archive-author__line"><a href="${escapeHtml(path)}">${total.toLocaleString("en-US")} ${total === 1 ? "story" : "stories"} from NJ Spotlight News</a></p>`;
+  const changed = new HTMLRewriter()
+    .on(".author-work__head", {
+      element(element) {
+        element.after(line, { html: true });
+      },
+    })
+    .transform(page);
+  const headers = new Headers(changed.headers);
+  // The tag belongs to the page without the line.
+  headers.delete("etag");
+  return new Response(changed.body, { status: changed.status, headers });
+}
+
+/** A staff page as built, with the archive line when the Worker's copy has stories of this person. */
+async function staffPage(
+  page: Response,
+  listPath: string,
+  readAuthor: (path: string) => Promise<unknown>,
+  { store, waitUntil }: { store?: AuthorStore; waitUntil(task: Promise<unknown>): void },
+  isOld: (copy: R2Object) => boolean,
+): Promise<Response> {
+  if (!store) return page;
+  const key = storeKey(listPath);
+  const copy = await store.get(key).catch(() => null);
+  // The reader does not wait: a new copy counts from the next visit. Null is stored too, so a
+  // staff member without archive stories does not cost a read on each visit.
+  if (!copy || isOld(copy))
+    waitUntil(
+      readAuthor(listPath)
+        .then((author) => store.put(key, JSON.stringify(author)))
+        .catch(() => {}),
+    );
+  const author = await copy?.json<ArchiveAuthor | null>().catch(() => null);
+  return author ? withArchiveLine(page, author) : page;
+}
+
 /**
  * An author address that no built page holds can belong to an author of the NJ Spotlight archive.
  * The Worker keeps the last data of each page in its own storage and answers from it at once, so
@@ -65,7 +106,7 @@ export async function archiveAuthorResponse(
   const { origin, pathname } = new URL(request.url);
   const { readAuthor, store } = deps;
   if (!readAuthor || !["GET", "HEAD"].includes(request.method) || !AUTHOR_PATH.test(pathname)) return served;
-  const key = `spotlight-archive-authors/v1${pathname}`;
+  const key = storeKey(pathname);
   const refresh = async () => {
     const author = (await readAuthor(pathname)) as ArchiveAuthor | MovedAuthor | null;
     // The page does not need the copy, so a failed write must not hide it.
@@ -73,7 +114,11 @@ export async function archiveAuthorResponse(
     return author;
   };
   const stored = store?.get(key).catch(() => null);
+  const isOld = (copy: R2Object) => (deps.now ?? Date.now()) - copy.uploaded.getTime() > FRESH_MS;
   const response = await served;
+  if (response.status === 200 && request.method === "GET" && STAFF_PATH.test(pathname)) {
+    return staffPage(response, `${pathname}njspotlight/`, readAuthor, deps, isOld);
+  }
   // A built page wins. "Unavailable" is no answer, so an archive author can still have one.
   if (response.status !== 404 && response.status !== 503) return response;
   try {
@@ -81,7 +126,7 @@ export async function archiveAuthorResponse(
     let author: ArchiveAuthor | MovedAuthor | null;
     if (copy) {
       author = await copy.json<ArchiveAuthor | MovedAuthor>();
-      if ((deps.now ?? Date.now()) - copy.uploaded.getTime() > FRESH_MS) deps.waitUntil(refresh().catch(() => {}));
+      if (isOld(copy)) deps.waitUntil(refresh().catch(() => {}));
     } else author = await refresh();
     if (author && "moved" in author) {
       if (!AUTHOR_PATH.test(author.moved)) throw new Error("Invalid author address");
