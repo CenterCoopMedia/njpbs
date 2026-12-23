@@ -4,9 +4,10 @@ import { Icon } from "./ui/Icon";
 import { InlineMessage } from "./ui/Primitives";
 import "./PublishingDownLine.css";
 
-// One line at the bottom of every screen while publishing is down (#2011). At the bottom it moves
+// One line at the bottom of every screen in the shell while publishing is down (#2011). At the bottom it moves
 // nothing that staff look at: the page gets the same space after its end, and an editor's panes
 // become shorter from below. It holds no control and never takes focus. A screen reader hears it once.
+// The full-screen Studio renders outside the shell and has no line: its controls run a live show.
 
 const HEIGHT = "--publishing-line-height";
 
