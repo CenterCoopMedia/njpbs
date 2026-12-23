@@ -811,7 +811,7 @@ export function projectPublicArtifactContent(read: PublicArtifactContentRead): {
       documentId: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
       sourceVersion: projectedSetting.data.sourceVersion,
       publishedSnapshot: projectedSetting.publishedSnapshot,
-      assetIds: projectedSetting.data.artwork ? [projectedSetting.data.artwork.assetId] : [],
+      assetIds: projectedSetting.data.artwork?.assetId ? [projectedSetting.data.artwork.assetId] : [],
     });
   }
   if (projectedNavigation.status === "published") {

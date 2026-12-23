@@ -500,6 +500,9 @@ describe("CMS settings contract", () => {
     expect(collectCmsSettingsAssetOccurrences(schema, named)).toEqual(["gala-logo"]);
     expect(collectCmsSettingsAssetOccurrences(schema, values({}))).toEqual([]);
     expect(validateCmsSettingsValues(schema, values({}, { artworkAssetId: "gala-logo" }))).toMatch(/Unknown settings field/);
+    expect(validateCmsSettingsValues(schema, values({ artworkNjPbsLogo: true }))).toBeNull();
+    expect(validateCmsSettingsValues(schema, values({ artworkNjPbsLogo: true, artworkAssetId: "gala-logo", artworkAlt: "Gala" })))
+      .toMatch(/artworkNjPbsLogo cannot be used/);
   });
 
   it("refuses banner artwork that is not an available still image", async () => {
@@ -516,6 +519,7 @@ describe("CMS settings contract", () => {
     await expect(check(record)).resolves.toBeUndefined();
     await expect(check({ ...record, lifecycle: "archived" })).rejects.toMatchObject({ status: 400 });
     await expect(check({ ...record, mimeType: "application/pdf" })).rejects.toMatchObject({ status: 400 });
+    await expect(check({ ...record, animated: true })).rejects.toMatchObject({ status: 400 });
   });
 
   it("validates selected NJ Decides media at the save boundary", async () => {

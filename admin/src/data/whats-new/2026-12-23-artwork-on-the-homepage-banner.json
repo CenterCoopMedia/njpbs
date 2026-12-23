@@ -2,6 +2,6 @@
   "date": "2026-12-23",
   "kind": "new",
   "title": "Artwork on the homepage banner",
-  "body": "The standard homepage banner can show artwork or a logo from Media. Open Admin settings, then Public homepage banner. Describe the image, or mark it as decorative. The draft preview shows the result.",
+  "body": "The standard homepage banner can show the NJ PBS logo or an image from Media. Open Admin settings, then Public homepage banner. Turn on NJ PBS logo, and Boardwalk picks the white or the blue version for the background color. For an image from Media, describe it or mark it as decorative. The draft preview shows the result.",
   "prs": []
 }

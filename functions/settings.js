@@ -183,6 +183,8 @@ const PUBLIC_SETTINGS_MEDIA = {
   [PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID]: {
     assetIds: (values) => [values.standard?.artworkAssetId],
     purpose: "homepage banner",
+    check: (assetId, record) =>
+      record.animated === true ? `Media asset ${assetId} moves. Choose a still image for the homepage banner.` : null,
     readiness: "This image is not ready for the homepage banner. Choose another image.",
   },
   [PUBLIC_UNDERWRITING_SETTINGS_ID]: {

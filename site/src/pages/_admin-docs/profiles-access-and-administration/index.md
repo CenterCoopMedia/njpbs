@@ -474,9 +474,11 @@ control itself looks small.
 Global settings can include newsroom-wide presentation or communication
 options, such as a banner.
 
-To put artwork or a logo on the standard homepage banner, open
-**Public homepage banner** and choose an image under **Homepage banner
-artwork**. Write alternative text, or turn on **Artwork is decorative** when
+To put the NJ PBS logo on the standard homepage banner, open **Public homepage
+banner** and turn on **NJ PBS logo** under **Homepage banner artwork**. Boardwalk
+picks the white logo or the navy and blue logo from the background color of the
+banner, and it fills in the alternative text. To show other artwork, leave the
+logo off and choose a still image from Media. Write alternative text, or turn on **Artwork is decorative** when
 the image adds nothing to the message. Check the draft preview at both widths,
 then save and publish.
 

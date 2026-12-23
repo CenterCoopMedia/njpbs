@@ -149,6 +149,8 @@ export interface StandardHomepageBannerArtwork {
   readonly artworkAssetId?: string;
   readonly artworkAlt?: string;
   readonly artworkAltDecorative?: boolean;
+  /** Shows the built-in NJ PBS logo in place of an image from Media. */
+  readonly artworkNjPbsLogo?: boolean;
 }
 
 export interface StandardHomepageBannerContent
@@ -1618,7 +1620,7 @@ export function relativeLuminance(hex: string): number {
   return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
 }
 
-function contrastRatio(foreground: string, background: string): number {
+export function contrastRatio(foreground: string, background: string): number {
   const lighter = Math.max(relativeLuminance(foreground), relativeLuminance(background));
   const darker = Math.min(relativeLuminance(foreground), relativeLuminance(background));
   return (lighter + 0.05) / (darker + 0.05);
@@ -1653,6 +1655,7 @@ const standardBannerContentSchema: CmsSettingsSchema = {
     artworkAssetId: { kind: "assetId" },
     artworkAlt: { kind: "string", maxBytes: 500 },
     artworkAltDecorative: { kind: "boolean" },
+    artworkNjPbsLogo: { kind: "boolean" },
   },
 };
 
@@ -1696,7 +1699,9 @@ function bannerScheduleError({ startsAt, endsAt }: Record<string, unknown>): str
     : null;
 }
 
-function standardBannerArtworkError({ artworkAssetId, artworkAlt, artworkAltDecorative }: Record<string, unknown>) {
+function standardBannerArtworkError(values: Record<string, unknown>) {
+  const { artworkAssetId, artworkAlt, artworkAltDecorative, artworkNjPbsLogo } = values;
+  if (artworkNjPbsLogo === true && artworkAssetId) return "artworkNjPbsLogo cannot be used with artworkAssetId";
   return artworkAssetId && artworkAltDecorative !== true && !(typeof artworkAlt === "string" && artworkAlt.trim())
     ? "artworkAlt is required unless the artwork is decorative"
     : null;
