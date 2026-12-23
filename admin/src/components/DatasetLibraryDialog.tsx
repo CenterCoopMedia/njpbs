@@ -3,6 +3,7 @@ import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { useSearchParams } from "react-router";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import {
+  datasetRightsReminder,
   emptyDatasetRelease,
   validateDatasetRelease,
   type DatasetRecord,
@@ -114,6 +115,7 @@ export function DatasetLibraryDialog({
   const canCreate = can(principal, "content.create", { ownerId: principal.id, unassignedDraft: true });
   const canEdit = !record || record.canEdit;
   const viewingDiscarded = discardedDrafts === "viewing";
+  const rightsReminder = datasetRightsReminder(release.reuse);
   // Without an approved release to go back to, a discard archives the dataset. The server names who may do that.
   const discardArchives = Boolean(record && !record.approvedReleaseId);
   const canDiscard = Boolean(
@@ -482,9 +484,7 @@ export function DatasetLibraryDialog({
         onClose={close}
         closeDisabled={writing}
         footerNote={
-          editing
-            ? "Save stays a draft. Review and approval are separate actions."
-            : "Shared source records for Data figures."
+          editing ? "Save stays a draft. A review request is optional." : "Shared source records for Data figures."
         }
         footerActions={
           editing && canChange ? (
@@ -506,7 +506,7 @@ export function DatasetLibraryDialog({
                   onClick={() => void transition("review")}
                 />
               ) : null}
-              {record?.state === "review" && record.canApprove ? (
+              {record && record.state !== "approved" && record.canApprove ? (
                 <Button
                   disabled={busy || dirty || Boolean(refresh && refresh.status !== "success")}
                   onClick={() => void transition("approve")}
@@ -585,9 +585,7 @@ export function DatasetLibraryDialog({
                 New dataset
               </Button>
             ) : null}
-            {!busy && records.length === 0 ? (
-              <p>No datasets yet. Create a source record, then request review.</p>
-            ) : null}
+            {!busy && records.length === 0 ? <p>No datasets yet. Create a source record, then approve it.</p> : null}
             <ul className="dataset-library-list">
               {records.map((item) => (
                 <li key={item.id}>
@@ -792,6 +790,7 @@ export function DatasetLibraryDialog({
                 </ul>
               </details>
             ) : null}
+            {record && !record.archived && rightsReminder ? <p className="field-hint">{rightsReminder}</p> : null}
             {/* A new approval or a different record starts the check again. */}
             {record ? <DatasetDownloads key={`${record.id}:${record.version}`} api={api} record={record} /> : null}
             {record?.state === "approved" && !dirty && !viewingDiscarded ? (
@@ -982,7 +981,7 @@ export function DatasetLibraryDialog({
                 </div>
               </div>
             ) : null}
-            {!viewingDiscarded && (canDiscard || (record?.canApprove && !dirty)) ? (
+            {!viewingDiscarded && (canDiscard || (record?.canArchive && !dirty)) ? (
               <div className="dataset-archive-action">
                 <div className="button-row">
                   {canDiscard ? (
@@ -990,7 +989,7 @@ export function DatasetLibraryDialog({
                       {discardArchives ? "Discard dataset" : "Discard draft"}
                     </Button>
                   ) : null}
-                  {record?.canApprove ? (
+                  {record?.canArchive ? (
                     <Button
                       ref={archiveTrigger}
                       variant="danger"

@@ -491,7 +491,6 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
     workingReleaseId: releaseId,
     approvedReleaseId: releaseId,
     refreshJobId: refresh.ref.id,
-    refreshStatus: refresh.job.status,
     updatedBy: actorUid,
     updatedAt: now,
   });

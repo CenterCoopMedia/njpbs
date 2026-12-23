@@ -30,8 +30,6 @@ import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { CardPublicationStatus, LifecycleVersionState } from "./LifecycleVersionState";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { usePublicationMetadata } from "../context/PublicContentStatusContext";
-import { useShownAgainCount, useVideoRightsWarnings, type VideoRightsWarning } from "../lib/video-rights";
-import type { PublicationVideo } from "../lib/publication-videos";
 
 interface LifecycleActionsPanelProps {
   collection: "cmsPages" | "cmsPosts";
@@ -87,8 +85,6 @@ interface LifecycleActionsPanelProps {
   onChanged?: (document: Record<string, unknown>) => void;
   onReload?: () => void;
   onSubmittingChange?: (submitting: boolean) => void;
-  /** Visible video assets in the saved version; their current rights show before publish (#2759). */
-  videos?: readonly PublicationVideo[];
   workspaceActions?: boolean;
   onReveal?: () => void;
 }
@@ -247,12 +243,6 @@ function availableActions(
   }
 }
 
-const NO_VIDEOS: readonly PublicationVideo[] = [];
-
-/** The library name; for a missing or unread video, the block title, then the asset ID. */
-function videoRightsLabel(warning: VideoRightsWarning, videos: readonly PublicationVideo[]): string {
-  return warning.name || videos.find((video) => video.assetId === warning.assetId)?.title || warning.assetId;
-}
 export function LifecycleActionsPanel({
   collection,
   documentId,
@@ -287,7 +277,6 @@ export function LifecycleActionsPanel({
   onChanged,
   onReload,
   onSubmittingChange,
-  videos = NO_VIDEOS,
   workspaceActions = false,
   onReveal,
 }: LifecycleActionsPanelProps) {
@@ -315,15 +304,6 @@ export function LifecycleActionsPanel({
   const [submitting, setSubmitting] = useState(false);
   const [submittingAction, setSubmittingAction] = useState<PanelAction | null>(null);
   const [progress, setProgress] = useState("");
-  const rightsProbe = useRef<HTMLSpanElement>(null);
-  const shownAgain = useShownAgainCount(rightsProbe);
-  // Only a record that can still be published or scheduled asks staff to check rights.
-  const rightsCheck =
-    canPublish &&
-    availableActions(status, canSchedule, publicationSupported, approvable).some(
-      (action) => action === "publish" || action === "schedule",
-    );
-  const videoRights = useVideoRightsWarnings(rightsCheck ? videos.map((video) => video.assetId) : [], shownAgain);
   const [scheduleAt, setScheduleAt] = useState("");
   const [scheduleOccurrence, setScheduleOccurrence] = useState("");
   const [scheduleClock, setScheduleClock] = useState(Date.now);
@@ -449,6 +429,21 @@ export function LifecycleActionsPanel({
     return onTransition ? undefined : "Lifecycle actions are not connected in this workspace.";
   }
 
+  // The confirmation and the publishing menu button leave the screen with the new status, and
+  // focus on them would drop to the page body. Move it to the document title. Focus on a control
+  // that stays, such as Save draft or a link in the More menu, is left alone.
+  function focusTitleBeforeControlsLeave() {
+    const active = document.activeElement;
+    if (
+      !active ||
+      active === document.body ||
+      confirmationRef.current?.contains(active) ||
+      active.closest(".editor-actions .post-template-actions")
+    ) {
+      document.getElementById("page-title")?.focus({ preventScroll: true });
+    }
+  }
+
   async function submit(action: PanelAction, retryCard = false) {
     if (submitting || sharedReason || !permissionFor(action) || connectionReason(action) || baseVersion === undefined) {
       return;
@@ -539,6 +534,7 @@ export function LifecycleActionsPanel({
         title: definition.successTitle,
         message: successMessage,
       });
+      focusTitleBeforeControlsLeave();
       // The editor reloads the committed snapshot and unmounts this panel. Keep
       // the accepted-request receipt visible while live metadata takes over.
       if (action === "publish" || action === "schedule" || action === "unpublish") {
@@ -845,19 +841,6 @@ export function LifecycleActionsPanel({
             </p>
           ))
         : null}
-      <span ref={rightsProbe} className="lifecycle-video-rights-probe" aria-hidden="true" />
-      {videoRights.length ? (
-        <InlineMessage tone="warning" title="Check video rights before you publish">
-          <ul className="lifecycle-video-rights">
-            {videoRights.map((warning) => (
-              <li key={warning.assetId}>
-                <strong>{videoRightsLabel(warning, videos)}: </strong>
-                {warning.message}
-              </li>
-            ))}
-          </ul>
-        </InlineMessage>
-      ) : null}
       {unifiedStatus ? (
         <div className="lifecycle-publication-feedback lifecycle-publication-progress" aria-live="polite">
           {publicationProgress}

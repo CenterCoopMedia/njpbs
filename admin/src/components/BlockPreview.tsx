@@ -209,7 +209,6 @@ export function BlockPreview({
   generatedHeadingLevel = 2,
   editorFrame,
   onInspect,
-  onMediaPickerDirtyChange,
   complete = false,
 }: {
   resolvedDataFigureLabel?: string;
@@ -221,7 +220,6 @@ export function BlockPreview({
   generatedHeadingLevel?: number;
   editorFrame?: "page" | "post";
   onInspect?: () => void;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
 }) {
   const data = block.data;
   if (block.type === "support_appeal")
@@ -229,7 +227,7 @@ export function BlockPreview({
   if (editorFrame && block.type === "video")
     return (
       <div className="block-preview">
-        <VideoResourcePreview block={block} onInspect={onInspect} onMediaPickerDirtyChange={onMediaPickerDirtyChange} />
+        <VideoResourcePreview block={block} onInspect={onInspect} />
       </div>
     );
   if (editorFrame === "page" && ["content_shelf", "home_newscast", "embed", "newsletter_signup"].includes(block.type))
@@ -469,7 +467,7 @@ export function BlockPreview({
       content = (
         <>
           <strong>Data figure</strong>
-          <p>{resolvedDataFigureLabel || (data.datasetId ? "Approved dataset" : "Choose an approved dataset")}</p>
+          <p>{resolvedDataFigureLabel || (data.datasetId ? "Approved dataset" : "Choose a dataset")}</p>
           <p>
             {version.mode === "latestApproved"
               ? "Latest approved release"

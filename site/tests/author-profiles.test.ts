@@ -30,10 +30,10 @@ import {
   AUTHOR_PUBLIC_SNAPSHOT_FIELDS,
   SOCIAL_PLATFORMS,
   applyAuthorProfileEdit,
-  authorPhotoCreditRequired,
   authorPublicPath,
   checkAuthorPhotoAsset,
   checkAuthorPhotoRights,
+  missingAuthorPhotoDetail,
   checkAuthorProfilePublishReadiness,
   composeAuthorPhoto,
   isAuthorId,
@@ -658,20 +658,18 @@ describe("profile photo policy", () => {
     expect([...AUTHOR_PHOTO_RIGHTS_BASES]).toEqual(["own-photo", "station-photo", "licensed-photo"]);
   });
 
-  it("requires a rights basis and makes credit conditional on it", () => {
-    expect(normalizeAuthorPhotoRequest({ assetId: "asset-123", focalX: 0.5, focalY: 0.5 }).errors.join(" ")).toMatch(
-      /how NJ PBS may use this photo/i,
-    );
-    expect(authorPhotoCreditRequired("own-photo")).toBe(false);
-    expect(authorPhotoCreditRequired("station-photo")).toBe(false);
-    expect(authorPhotoCreditRequired("licensed-photo")).toBe(true);
+  it("accepts a photo without a rights choice or a credit, and names the empty detail", () => {
+    const bare = normalizeAuthorPhotoRequest({ assetId: "asset-123", focalX: 0.5, focalY: 0.5 });
+    expect(bare.value).toMatchObject({ rightsBasis: null, credit: null });
+    expect(missingAuthorPhotoDetail({ rightsBasis: null, credit: null })).toBe("rights");
 
-    const licensed = normalizeAuthorPhotoRequest({
-      assetId: "asset-123",
-      rightsBasis: "licensed-photo",
-    });
-    expect(licensed.ok).toBe(false);
-    expect(licensed.errors.join(" ")).toMatch(/credit/i);
+    const licensed = normalizeAuthorPhotoRequest({ assetId: "asset-123", rightsBasis: "licensed-photo" });
+    expect(licensed.ok).toBe(true);
+    expect(missingAuthorPhotoDetail({ rightsBasis: "licensed-photo", credit: " " })).toBe("credit");
+    expect(missingAuthorPhotoDetail({ rightsBasis: "licensed-photo", credit: "Ryan Jones" })).toBeNull();
+    expect(missingAuthorPhotoDetail({ rightsBasis: "own-photo", credit: null })).toBeNull();
+
+    expect(normalizeAuthorPhotoRequest({ assetId: "asset-123", rightsBasis: "anything" }).ok).toBe(false);
     expect(
       normalizeAuthorPhotoRequest({
         assetId: "asset-123",
@@ -686,6 +684,12 @@ describe("profile photo policy", () => {
         credit: "a".repeat(AUTHOR_PHOTO_CREDIT_MAX + 1),
       }).ok,
     ).toBe(false);
+  });
+
+  it("publishes a stored photo without a rights choice", () => {
+    const bare = { ...storedPhoto(), rightsBasis: null, attestedAt: null, attestedBy: null };
+    expect(validateAuthorProfileDraft({ displayName: "Morgan Editor", photo: bare }).ok).toBe(true);
+    expect(toPublicAuthorPhoto(bare)).toMatchObject({ assetId: "asset-123", credit: null });
   });
 
   it("centers an unstated focal point and refuses one outside the image", () => {

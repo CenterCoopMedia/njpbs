@@ -37,9 +37,8 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
 
 // What a person can and cannot do with a profile photograph.
 //
-// The load-bearing case here is the attestation gate: nothing may reach the media
-// library until someone has said which rights basis applies and confirmed it,
-// before automated validation permits its use on a public page.
+// The rights choice and the credit are optional details: they never hold back an
+// upload or a save, and the profile shows a reminder until they are filled in.
 
 function photoValue(
   overrides: Partial<AuthorPhotoFormValue> = {},
@@ -253,32 +252,48 @@ describe("profile photo field", () => {
     },
   );
 
-  it("does not upload until a rights basis and the confirmation are given", async () => {
-    const { onUpload } = setup();
+  it("uploads a photo without a rights choice or a credit", async () => {
+    const onUpload = vi.fn(async () => asset({ license: null }));
+    const { onChange } = setup({ onUpload: onUpload as never });
     await chooseFile(imageFile());
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
 
-    const upload = screen.getByRole("button", { name: "Upload photo" });
-    expect(upload).toBeDisabled();
-
-    fireEvent.click(screen.getByLabelText(/^It is my own photo/));
-    expect(screen.getByRole("button", { name: "Upload photo" })).toBeDisabled();
-
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
-    expect(screen.getByRole("button", { name: "Upload photo" })).toBeEnabled();
-    expect(onUpload).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(onUpload).toHaveBeenCalledWith(expect.any(File), { rightsBasis: null, credit: "" }),
+    );
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ assetId: "asset-2", rightsBasis: null, credit: "" }),
+      ),
+    );
   });
 
-  it("requires the photographer's credit before a licensed photo can upload", async () => {
+  it("uploads a licensed photo with or without the photographer's credit", async () => {
     setup();
     await chooseFile(imageFile());
     fireEvent.click(screen.getByLabelText(/^Someone else took it and licensed it/));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
-    expect(screen.getByRole("button", { name: "Upload photo" })).toBeDisabled();
-
+    expect(screen.getByRole("button", { name: "Upload photo" })).toBeEnabled();
     fireEvent.change(screen.getByLabelText(/^Photographer's credit/), {
       target: { value: "Ryan Jones" },
     });
     expect(screen.getByRole("button", { name: "Upload photo" })).toBeEnabled();
+  });
+
+  it("reminds on the profile about empty photo details until they are filled in", () => {
+    const empty = setup({ value: photoValue({ rightsBasis: null }) });
+    expect(screen.getByText(/photo rights are not filled in/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/^NJ PBS or Montclair State took it/));
+    expect(empty.onChange).toHaveBeenCalledWith(expect.objectContaining({ rightsBasis: "station-photo" }));
+    empty.view.unmount();
+
+    const licensed = setup({ value: photoValue({ rightsBasis: "licensed-photo" }) });
+    expect(screen.getByText(/photographer's credit is not filled in/)).toBeInTheDocument();
+    licensed.view.unmount();
+
+    setup({ value: photoValue({ rightsBasis: "licensed-photo", credit: "Ryan Jones" }) });
+    expect(screen.queryByText(/not filled in/)).not.toBeInTheDocument();
   });
 
   it("sends the attestation with the upload and reports the new photo centered", async () => {
@@ -291,7 +306,6 @@ describe("profile photo field", () => {
     const { onChange } = setup({ onUpload: onUpload as never });
     await chooseFile(imageFile());
     fireEvent.click(screen.getByLabelText(/^It is my own photo/));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
 
     await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(1));
@@ -316,7 +330,6 @@ describe("profile photo field", () => {
     const { onChange } = setup({ onUploaded });
     await chooseFile(imageFile());
     fireEvent.click(screen.getByLabelText(/^It is my own photo/));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(
       screen.getByRole("button", { name: "Upload and save photo" }),
     );
@@ -337,7 +350,6 @@ describe("profile photo field", () => {
     const { onChange, view } = setup({ onUpload: onUpload as never });
     await chooseFile(imageFile());
     fireEvent.click(screen.getByLabelText(/^It is my own photo/));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
     await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(1));
     const rerender = (props: { locked?: boolean; disabled?: boolean; onChange?: typeof onChange }) => view.rerender(
@@ -399,8 +411,6 @@ describe("profile photo field", () => {
       screen.getByRole("button", { name: "Choose from media library" }),
     );
     await chooseLibraryImage();
-    expect(screen.getByRole("button", { name: "Use photo" })).toBeDisabled();
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
 
     await waitFor(() =>
@@ -439,7 +449,7 @@ describe("profile photo field", () => {
     expect(mocks.cmsListMediaCategories).toHaveBeenCalledWith("id-token");
   });
 
-  it("uses a general library image with a warning instead of refusing it", async () => {
+  it("uses a general library image and saves the rights choice made for it", async () => {
     const general = asset({ category: "general", categories: ["general"], license: "NJ PBS owned" });
     const loadMedia = vi.fn(async () => ({
       success: true as const, records: [general], total: 1, allCount: 1, page: 1, pageCount: 1,
@@ -448,9 +458,7 @@ describe("profile photo field", () => {
     const { onChange } = setup({ loadMedia });
     fireEvent.click(screen.getByRole("button", { name: "Choose from media library" }));
     await chooseLibraryImage();
-    expect(screen.getByText(/no staff photo rights record/)).toHaveTextContent('"NJ PBS owned"');
     fireEvent.click(screen.getByRole("radio", { name: /NJ PBS or Montclair State took it/ }));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ assetId: "asset-2", rightsBasis: "station-photo" })),
@@ -466,7 +474,6 @@ describe("profile photo field", () => {
     const { onChange } = setup({ loadMedia });
     await chooseFile(imageFile());
     fireEvent.click(screen.getByLabelText(/^It is my own photo/));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Choose from media library" }));
     await chooseLibraryImage();
     expect(screen.getByText(/cannot be a profile photo/)).toHaveTextContent(/at least 400 by 400 pixels/);
@@ -474,22 +481,29 @@ describe("profile photo field", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("warns and keeps the chosen basis when an upload reuses a file without profile rights", async () => {
+  it("uses the library file that an upload matches, in one step", async () => {
     const onUpload = vi.fn(async () => asset({ category: "general", license: "NJ PBS owned" }));
     const { onChange } = setup({ onUpload: onUpload as never });
     await chooseFile(imageFile());
     fireEvent.click(screen.getByLabelText(/^It is my own photo/));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
-    expect(await screen.findByText(/already in the media library/)).toHaveTextContent('"NJ PBS owned"');
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByRole("radio", { name: /^It is my own photo/ })).toBeChecked();
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
-    fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ assetId: "asset-2", rightsBasis: "own-photo" })),
     );
-    expect(screen.queryByText(/valid profile-photo rights/)).not.toBeInTheDocument();
+  });
+
+  it("fills empty details from the library file that an upload matches", async () => {
+    const onUpload = vi.fn(async () =>
+      asset({ license: "Profile photo: licensed from a third party, credit required", credit: "Ryan Jones" }),
+    );
+    const { onChange } = setup({ onUpload: onUpload as never });
+    await chooseFile(imageFile());
+    fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ rightsBasis: "licensed-photo", credit: "Ryan Jones" }),
+      ),
+    );
   });
 
   it("preserves the crop and refreshes rights when the current image is reselected", async () => {
@@ -523,7 +537,6 @@ describe("profile photo field", () => {
       screen.getByRole("button", { name: "Choose from media library" }),
     );
     await chooseLibraryImage();
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Use photo" }));
 
     await waitFor(() =>
@@ -622,14 +635,13 @@ describe("profile photo field", () => {
     const { onChange } = setup({ onUpload: onUpload as never });
     await chooseFile(imageFile());
     fireEvent.click(screen.getByLabelText(/^It is my own photo/));
-    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
 
     expect(
       await screen.findByText("The media library is not available right now."),
     ).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
-    // The attestation and the file survive the failure, so retrying is one click.
+    // The rights choice and the file survive the failure, so retrying is one click.
     expect(screen.getByRole("button", { name: "Upload photo" })).toBeEnabled();
   });
 

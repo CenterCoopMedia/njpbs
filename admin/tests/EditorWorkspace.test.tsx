@@ -4881,6 +4881,35 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     );
   });
 
+  it.each([
+    ["warns about a failed presence check on a record this person can change", siteWideContributor.id!, 1],
+    ["does not warn about presence on a record this person can only read", "someone-else", 0],
+  ])("%s", async (_name, createdBy, warnings) => {
+    const locks = fakeEditorLockClient();
+    locks.client.subscribe = vi.fn((_surfaceKey, _onLock, onError) => {
+      onError(new Error("permission-denied"));
+      return () => {};
+    });
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          editorLockActor={{ id: siteWideContributor.id!, name: "Casey Contributor" }}
+          editorLockClient={locks.client}
+          loadRecord={async () => ({
+            status: "ready",
+            record: { id: "post-2", type: "post", title: "A draft", status: "draft", createdBy, version: 1 },
+          })}
+          principal={siteWideContributor}
+          saveRecord={vi.fn()}
+          surface={{ kind: "record", record: "post", id: "post-2" }}
+        />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("textbox", { name: "Post title" })).toBeInTheDocument();
+    expect(locks.client.subscribe).toHaveBeenCalled();
+    expect(screen.queryAllByText("Editing presence is unavailable")).toHaveLength(warnings);
+  });
+
   it("keeps a dirty lease across an actor display-name refresh", async () => {
     const locks = fakeEditorLockClient();
     const surface = { kind: "page", pageId: "home", section: "home" } as const;

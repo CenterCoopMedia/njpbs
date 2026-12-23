@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
-import { HttpError, type TransitionContentRequest } from "../src/lib/functions";
+import { HttpError, type TransitionContentRequest, type TransitionContentResponse } from "../src/lib/functions";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { spoken } from "./helpers/announcement";
 
@@ -1081,6 +1081,65 @@ describe("LifecycleActionsPanel", () => {
       baseVersion: 4,
     });
     expect(changed).toHaveBeenCalledWith({ id: "watch", status: "draft", version: 5 });
+  });
+
+  it.each([
+    ["moves focus to the document title when the confirmation leaves", null, "Edit post"],
+    ["moves focus to the document title when the publishing menu button leaves", "Review & publish", "Edit post"],
+    ["leaves focus on a field the person moved to", "Headline", "Headline"],
+    ["leaves focus on Save draft", "Save draft", "Save draft"],
+    ["leaves focus on a link in the More menu", "Boardwalk guide", "Boardwalk guide"],
+  ])("%s", async (_name, movedTo, expected) => {
+    const control = (name: string) => screen.getByLabelText(name);
+    let finish = () => {};
+    const transition = vi.fn(
+      () =>
+        new Promise<TransitionContentResponse>((resolve) => {
+          finish = () =>
+            resolve({
+              success: true,
+              collection: "cmsPosts",
+              id: "story",
+              action: "unpublish",
+              fromStatus: "published",
+              toStatus: "draft",
+              version: 5,
+              document: { id: "story", status: "draft", version: 5 },
+            });
+        }),
+    );
+    const changed = vi.fn();
+    render(
+      <>
+        <h1 id="page-title" tabIndex={-1} aria-label="Edit post">Edit post</h1>
+        <input aria-label="Headline" />
+        <div className="editor-actions">
+          <button aria-label="Save draft" />
+          <div className="post-template-actions"><button aria-label="Review & publish" /></div>
+          <div className="workspace-more-panel"><a href="/guide" aria-label="Boardwalk guide">Guide</a></div>
+        </div>
+        <LifecycleActionsPanel
+          baseVersion={4}
+          canArchive={false}
+          canRestore={false}
+          canUnpublish
+          collection="cmsPosts"
+          documentId="story"
+          onChanged={changed}
+          onTransition={transition}
+          publicationSupported
+          status="published"
+        />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    const confirm = screen.getByRole("button", { name: "Confirm unpublish" });
+    expect(confirm).toHaveFocus();
+    fireEvent.click(confirm);
+    if (movedTo) control(movedTo).focus();
+    finish();
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(control(expected)).toHaveFocus();
   });
 
   it("omits Delete when an editor can unpublish but cannot delete", () => {

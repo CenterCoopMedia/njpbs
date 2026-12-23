@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Use a dataset in a Story without waiting for approval",
+  "body": "When you add a Data figure, you can now choose a draft dataset. Check the values, then select Approve and use this dataset. Boardwalk keeps exactly that version for the figure. Rights details are optional, and the dataset shows a reminder until they are filled in. A publisher still approves a dataset that public pages or downloads use.",
+  "prs": []
+}

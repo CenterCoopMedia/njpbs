@@ -134,9 +134,9 @@ export const AUTHOR_PHOTO_CREDIT_MAX = 300;
 export const AUTHOR_PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"] as const;
 
 /**
- * What the person attaching the photograph asserts about the right to publish
- * it. One of these is required -- there is no "unspecified" -- because the
- * attestation is the rights record for a photograph of a real person.
+ * What the person attaching the photograph says about its use. The choice is
+ * optional: a photograph without one stores `null`, and the profile shows a
+ * reminder until it is filled in.
  */
 export const AUTHOR_PHOTO_RIGHTS_BASES = ["own-photo", "station-photo", "licensed-photo"] as const;
 
@@ -154,15 +154,21 @@ export const AUTHOR_PHOTO_LICENSE_BY_BASIS: Record<AuthorPhotoRightsBasis, strin
   "licensed-photo": "Profile photo: licensed from a third party, credit required",
 };
 
-/** Bases that cannot be published without a credit line. */
-export const AUTHOR_PHOTO_CREDIT_REQUIRED_BASES: readonly AuthorPhotoRightsBasis[] = ["licensed-photo"];
+/** Bases that normally carry a credit line. A missing credit is a reminder, not an error. */
+export const AUTHOR_PHOTO_CREDIT_EXPECTED_BASES: readonly AuthorPhotoRightsBasis[] = ["licensed-photo"];
 
 export function isAuthorPhotoRightsBasis(value: unknown): value is AuthorPhotoRightsBasis {
   return typeof value === "string" && (AUTHOR_PHOTO_RIGHTS_BASES as readonly string[]).includes(value);
 }
 
-export function authorPhotoCreditRequired(basis: AuthorPhotoRightsBasis): boolean {
-  return AUTHOR_PHOTO_CREDIT_REQUIRED_BASES.includes(basis);
+/** Which optional photo details are still empty: the rights choice, or the credit it normally carries. */
+export function missingAuthorPhotoDetail(photo: {
+  rightsBasis: AuthorPhotoRightsBasis | null;
+  credit: string | null;
+}): "rights" | "credit" | null {
+  if (photo.rightsBasis === null) return "rights";
+  const expectsCredit = AUTHOR_PHOTO_CREDIT_EXPECTED_BASES.includes(photo.rightsBasis);
+  return expectsCredit && (photo.credit ?? "").trim() === "" ? "credit" : null;
 }
 
 /** What the client may say about a photograph. Everything else is server-derived. */
@@ -172,7 +178,7 @@ export interface AuthorPhotoRequest {
   focalX: number;
   focalY: number;
   credit: string | null;
-  rightsBasis: AuthorPhotoRightsBasis;
+  rightsBasis: AuthorPhotoRightsBasis | null;
 }
 
 /**
@@ -215,9 +221,10 @@ export interface AuthorPhoto {
   focalX: number;
   focalY: number;
   credit: string | null;
-  rightsBasis: AuthorPhotoRightsBasis;
-  attestedAt: string;
-  attestedBy: string;
+  rightsBasis: AuthorPhotoRightsBasis | null;
+  /** Who made the rights choice and when. Both are null while there is no choice. */
+  attestedAt: string | null;
+  attestedBy: string | null;
   attachedAt: string;
   thumbnails?: readonly AuthorPhotoThumbnail[];
 }
@@ -314,9 +321,9 @@ export function normalizeAuthorPhotoRequest(input: unknown): AuthorPhotoRequestV
     errors.push("The photo focal point must be between 0 and 1");
   }
 
-  const rightsBasis = source.rightsBasis;
-  if (!isAuthorPhotoRightsBasis(rightsBasis)) {
-    errors.push("Confirm how NJ PBS may use this photo");
+  const rightsBasis = source.rightsBasis ?? null;
+  if (rightsBasis !== null && !isAuthorPhotoRightsBasis(rightsBasis)) {
+    errors.push("The photo rights choice is not valid");
   }
 
   let credit: string | null = null;
@@ -333,9 +340,6 @@ export function normalizeAuthorPhotoRequest(input: unknown): AuthorPhotoRequestV
       }
     }
   }
-  if (isAuthorPhotoRightsBasis(rightsBasis) && authorPhotoCreditRequired(rightsBasis) && credit === null) {
-    errors.push("A licensed photo requires a credit line");
-  }
 
   if (errors.length > 0) return { ok: false, errors };
   return {
@@ -346,7 +350,7 @@ export function normalizeAuthorPhotoRequest(input: unknown): AuthorPhotoRequestV
       focalX: focalX as number,
       focalY: focalY as number,
       credit,
-      rightsBasis: rightsBasis as AuthorPhotoRightsBasis,
+      rightsBasis: rightsBasis as AuthorPhotoRightsBasis | null,
     },
   };
 }
@@ -457,7 +461,8 @@ function admittedAuthorPhotoThumbnails(value: unknown): AuthorPhotoThumbnail[] {
  * Build the stored photograph from a validated request and the asset's own
  * facts. The attestation timestamp survives a crop or credit edit of the same
  * photograph under the same basis, and is re-taken whenever the photograph or
- * the basis changes -- a new binary or a new claim is a new attestation.
+ * the basis changes -- a new binary or a new claim is a new attestation. A
+ * photograph without a basis has no attestation.
  */
 export function composeAuthorPhoto({
   request,
@@ -486,8 +491,8 @@ export function composeAuthorPhoto({
     focalY: request.focalY,
     credit: request.credit,
     rightsBasis: request.rightsBasis,
-    attestedAt: carriedOver ? existing.attestedAt : nowIso,
-    attestedBy: carriedOver ? existing.attestedBy : actor,
+    attestedAt: request.rightsBasis === null ? null : carriedOver ? existing.attestedAt : nowIso,
+    attestedBy: request.rightsBasis === null ? null : carriedOver ? existing.attestedBy : actor,
     attachedAt: existing !== null && existing.assetId === request.assetId ? existing.attachedAt : nowIso,
     ...(thumbnails.length ? { thumbnails } : {}),
   };
@@ -529,7 +534,7 @@ export function validateStoredAuthorPhoto(photo: unknown): string[] {
       { requireFrameClassification: false },
     ),
   );
-  if (typeof value.attestedAt !== "string" || value.attestedAt.length === 0) {
+  if ((value.rightsBasis ?? null) !== null && (typeof value.attestedAt !== "string" || value.attestedAt.length === 0)) {
     errors.push("A profile photo requires a recorded attestation");
   }
   return [...new Set(errors)];

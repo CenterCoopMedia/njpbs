@@ -73,8 +73,8 @@ function profilePhotoView(photo) {
     focalX: photo.focalX,
     focalY: photo.focalY,
     credit: photo.credit ?? null,
-    rightsBasis: photo.rightsBasis,
-    attestedAt: photo.attestedAt,
+    rightsBasis: photo.rightsBasis ?? null,
+    attestedAt: photo.attestedAt ?? null,
     ...(thumbnails.length ? { thumbnails } : {}),
   };
 }

@@ -1730,7 +1730,7 @@ function ConnectionRow({
             {dataFigure
               ? "If you need one, select Create from example. Boardwalk fills in a new dataset with the plugin's example data for you to check."
               : "If you need one, select Open datasets, then New dataset."}{" "}
-            Save the draft, select Request review, then approve the release. Select Choose this dataset, then{" "}
+            Save the draft, then approve the release. Select Choose this dataset, then{" "}
             {connection ? "Change dataset" : "Connect"}.
           </p>
           {dataFigure ? (

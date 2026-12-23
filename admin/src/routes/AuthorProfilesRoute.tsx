@@ -406,7 +406,7 @@ function AuthorProfilesSurface() {
   selectedRef.current = selected;
 
   const uploadPhoto = useCallback(
-    async (file: File, options: { rightsBasis: AuthorPhotoRightsBasis; credit: string }) => {
+    async (file: File, options: { rightsBasis: AuthorPhotoRightsBasis | null; credit: string }) => {
       const startedFor = selectedRef.current;
       if (!startedFor) {
         throw new Error("Open a staff profile before uploading a photo.");

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UsersTab } from "../src/components/UsersTab";
 
@@ -77,9 +77,15 @@ function subscribeByPath(handlers: {
   sections?: (next: (value: unknown) => void, error: (value: Error) => void) => void;
 }) {
   firestoreMocks.onSnapshot.mockImplementation(
-    (ref: { path: string }, next: (value: unknown) => void, error: (value: Error) => void) => {
+    (
+      ref: { path: string },
+      _options: { includeMetadataChanges: boolean },
+      next: (value: unknown) => void,
+      error: (value: Error) => void,
+    ) => {
       const handler = ref.path === "sections" ? handlers.sections : handlers.users;
-      handler?.(next, error);
+      // A snapshot comes from the server unless the test says otherwise.
+      handler?.((value) => next({ metadata: { fromCache: false }, ...(value as object) }), error);
       return firestoreMocks.unsubscribe;
     },
   );
@@ -92,6 +98,21 @@ function userSubscriptionCount() {
 }
 
 describe("UsersTab", () => {
+  it("waits for the server's complete list instead of showing a partial local one", async () => {
+    const person = (id: string) => ({ id, data: () => ({ email: `${id}@example.test`, displayName: id, active: true }) });
+    let deliver: (value: unknown) => void = () => {};
+    subscribeByPath({ users: (next) => { deliver = next; } });
+    render(<UsersTab canManage />);
+    act(() => deliver({ metadata: { fromCache: true }, docs: [person("me")] }));
+    expect(screen.getByText("Loading staff accounts")).toBeInTheDocument();
+    expect(screen.queryByText("1 of 1 shown")).toBeNull();
+    act(() => deliver({ docs: [person("me"), person("colleague")] }));
+    expect(await screen.findByText("2 of 2 shown")).toBeInTheDocument();
+    // A lost connection later repeats the list from local data. It stays on the screen.
+    act(() => deliver({ metadata: { fromCache: true }, docs: [person("me"), person("colleague")] }));
+    expect(screen.getByText("2 of 2 shown")).toBeInTheDocument();
+  });
+
   it("projects server offboarding progress through the existing roster", async () => {
     subscribeByPath({ users: (next) => next({ docs: [{ id: "staff-1", data: () => ({
       email: "staff@example.test", displayName: "Staff Member", active: false,
@@ -158,10 +179,7 @@ describe("UsersTab", () => {
   });
 
   it("keeps an access-level error distinct while leaving the directory visible", async () => {
-    firestoreMocks.onSnapshot.mockImplementation((_ref, next) => {
-      next(userSnapshot());
-      return firestoreMocks.unsubscribe;
-    });
+    subscribeByPath({ users: (next) => next(userSnapshot()) });
     authMocks.getIdToken.mockResolvedValue("token");
     functionMocks.setStaffAccessLevel.mockRejectedValue(new Error("Access service unavailable"));
 
@@ -175,10 +193,7 @@ describe("UsersTab", () => {
   });
 
   it("authenticates a confirmed deactivation", async () => {
-    firestoreMocks.onSnapshot.mockImplementation((_ref, next) => {
-      next(userSnapshot());
-      return firestoreMocks.unsubscribe;
-    });
+    subscribeByPath({ users: (next) => next(userSnapshot()) });
     authMocks.getIdToken.mockResolvedValue("token");
     functionMocks.deactivateStaff.mockResolvedValue({
       success: true,
@@ -200,10 +215,7 @@ describe("UsersTab", () => {
   });
 
   it("does not contain the removed manual account setup form", async () => {
-    firestoreMocks.onSnapshot.mockImplementation((_ref, next) => {
-      next(emptyUserSnapshot());
-      return firestoreMocks.unsubscribe;
-    });
+    subscribeByPath({ users: (next) => next(emptyUserSnapshot()) });
 
     render(<UsersTab canManage />);
 

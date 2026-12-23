@@ -833,7 +833,6 @@ describe("staff profiles admin route", () => {
       },
     });
     fireEvent.click(await screen.findByLabelText(/^It is my own photo$/));
-    fireEvent.click(screen.getByLabelText(/^I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
     await waitFor(() =>
       expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1),
@@ -859,9 +858,9 @@ describe("staff profiles admin route", () => {
         name: "Editing the profile for Jordan Avery",
       }),
     ).toBeInTheDocument();
-    // The staged file and its attestation belong to the editor that is gone.
+    // The staged file and its rights choice belong to the editor that is gone.
     expect(
-      screen.queryByLabelText(/^I confirm NJ PBS may publish/),
+      screen.queryByRole("button", { name: "Upload photo" }),
     ).not.toBeInTheDocument();
 
     settleUpload({
@@ -878,7 +877,7 @@ describe("staff profiles admin route", () => {
         screen.queryByText(/This preview shows the square crop/),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText(/^Rights:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /How may NJ PBS use this photo/ })).not.toBeInTheDocument();
 
     mocks.cmsAdminUpdateAuthorProfile.mockResolvedValue({
       apiVersion: 1,

@@ -41,6 +41,12 @@ describe("uploadAuthorPhoto", () => {
     );
   });
 
+  it("sends no license when there is no rights choice", async () => {
+    const file = new File(["jpeg bytes"], "profile.jpg", { type: "image/jpeg" });
+    await uploadAuthorPhoto("id-token", file, { displayName: "Sam Morgan", rightsBasis: null });
+    expect(mocks.upload.mock.calls[0][2]).not.toHaveProperty("license");
+  });
+
   it("reuses the existing asset when the same image is uploaded again", async () => {
     const file = new File(["same jpeg bytes"], "profile.jpg", {
       type: "image/jpeg",
