@@ -19,6 +19,7 @@ const {
   DatasetError,
   validDatasetId,
   validateDatasetRelease,
+  datasetReleaseDownloadable,
 } = require("./lib/datasets");
 
 const MUTATION_ACTIONS = Object.freeze(["assign", "save", "discard", "restore", "review", "approve", "archive"]);
@@ -31,6 +32,32 @@ const resource = (record) => ({ ownerId: record.ownerUid, unassignedDraft: true 
 /** Drafts from before this field name their creator only while their first save is also the last one. */
 const createdBy = (record) => record.createdBy ?? (record.version === 1 ? record.updatedBy : null);
 const neverApproved = (record) => !record.approvedReleaseId && ["draft", "review"].includes(record.state);
+const mayApprove = (principal) => can(principal, "datasets.approve", {});
+/**
+ * Whether approval can change what the public already reads or downloads. Those approvals need the publisher right.
+ * Any other approval only freezes a version for a Page or Story, so whoever may edit the dataset may do it.
+ */
+async function approvalReachesPublic(firestore, transaction, id, record) {
+  if (datasetReleaseDownloadable(record.workingRelease.reuse)) return true;
+  if (neverApproved(record)) return false;
+  const uses = await transaction.get(firestore.collection("cmsDatasetUses").where("datasetId", "==", id).limit(1));
+  if (!uses.empty) return true;
+  // The approval replaces the latest release, or the reporting release that a correction names.
+  const replaced = new Set([record.approvedReleaseId, record.workingReleaseId].filter(validDatasetId));
+  for (const releaseId of replaced) {
+    const releaseRef = firestore.doc(`${DATASET_COLLECTION}/${id}/releases/${releaseId}`);
+    const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
+    if (!revision) continue;
+    const shown = (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data();
+    if (!shown || datasetReleaseDownloadable(shown.release.reuse)) return true;
+  }
+  return false;
+}
+async function canApproveRecord(firestore, transaction, id, record, principal) {
+  if (record.archived || !canEditContent(principal, resource(record))) return false;
+  return mayApprove(principal) || !(await approvalReachesPublic(firestore, transaction, id, record));
+}
+/** `canApprove` in a list answers from the record alone, so an approved dataset shows it to publishers only. */
 function summary(id, record, principal) {
   return {
     id,
@@ -43,13 +70,17 @@ function summary(id, record, principal) {
     approvedReleaseId: record.approvedReleaseId,
     updatedAt: record.updatedAt,
     canEdit: !record.archived && canEditContent(principal, resource(record)),
-    canApprove: !record.archived && can(principal, "datasets.approve", {}),
+    canApprove:
+      !record.archived &&
+      canEditContent(principal, resource(record)) &&
+      (mayApprove(principal) || (neverApproved(record) && !datasetReleaseDownloadable(record.workingRelease.reuse))),
+    canArchive: !record.archived && mayApprove(principal),
     canDiscard:
       !record.archived &&
       ["draft", "review"].includes(record.state) &&
       canEditContent(principal, resource(record)) &&
       (Boolean(record.approvedReleaseId) || createdBy(record) === principal.id),
-    canRestore: record.archived && neverApproved(record) && can(principal, "datasets.approve", {}),
+    canRestore: record.archived && neverApproved(record) && mayApprove(principal),
   };
 }
 async function staffPrincipal(firestore, transaction, actor) {
@@ -148,7 +179,7 @@ async function mutateDataset(firestore, actor, request) {
     if (before && !canEditContent(principal, resource(before))) fail("You cannot change this dataset.", 403);
     if (request.action === "assign" && !can(principal, "content.edit.any", {}))
       fail("Global editorial access is required to change an owner.", 403);
-    if (["approve", "archive", "restore"].includes(request.action) && !can(principal, "datasets.approve", {}))
+    if (["archive", "restore"].includes(request.action) && !mayApprove(principal))
       fail("Dataset approval permission is required.", 403);
     const receipt = (await transaction.get(receiptRef)).data();
     if (receipt) {
@@ -168,6 +199,12 @@ async function mutateDataset(firestore, actor, request) {
       );
     if (before && (request.id === undefined || before.version !== request.baseVersion))
       fail("This dataset changed. Reload it before saving.", 409);
+    if (
+      request.action === "approve" &&
+      !before.archived &&
+      !(await canApproveRecord(firestore, transaction, id, before, principal))
+    )
+      fail("Public pages or public downloads use this dataset. Ask a publisher to approve this version.", 403);
     let after = {
       ...before,
       title: before?.title ?? request.title.trim(),
@@ -266,7 +303,7 @@ async function mutateDataset(firestore, actor, request) {
     if (["approve", "archive"].includes(request.action)) {
       let refresh;
       if (request.action === "approve") {
-        if (before.state !== "review") fail("Request review before approval.", 409);
+        if (!["draft", "review"].includes(before.state)) fail("This dataset has no draft to approve.", 409);
         ({ refresh } = await writeApprovedRelease({
           firestore,
           transaction,
@@ -291,9 +328,13 @@ async function mutateDataset(firestore, actor, request) {
         after.archived = true;
       }
       after.refreshJobId = refresh.ref.id;
-      after.refreshStatus = refresh.job.status;
       refresh.write();
     }
+    // These steps have written nothing yet, so the transaction can still read.
+    const readsAllowed = ["assign", "save", "restore", "review"].includes(request.action);
+    const canApprove = readsAllowed
+      ? await canApproveRecord(firestore, transaction, id, after, principal)
+      : summary(id, after, principal).canApprove;
     transaction.set(ref, after);
     transaction.create(receiptRef, { fingerprint: fingerprint(request), version: after.version });
     transaction.create(
@@ -307,7 +348,7 @@ async function mutateDataset(firestore, actor, request) {
         after: { version: after.version, state: after.state, archived: after.archived },
       }),
     );
-    return { dataset: { ...after, ...summary(id, after, principal) }, replayed: false };
+    return { dataset: { ...after, ...summary(id, after, principal), canApprove }, replayed: false };
   });
 }
 function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePrincipal } = {}) {
@@ -371,10 +412,7 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
               }),
             };
           if (["refresh", "retry"].includes(request.action)) {
-            if (
-              request.action === "retry" &&
-              (!can(principal, "datasets.approve", {}) || !canEditContent(principal, resource(record)))
-            )
+            if (request.action === "retry" && (!mayApprove(principal) || !canEditContent(principal, resource(record))))
               fail("Dataset approval permission is required.", 403);
             const refresh = record.refreshJobId
               ? (await transaction.get(firestore.doc(`cmsDatasetRefreshJobs/${record.refreshJobId}`))).data()
@@ -459,7 +497,11 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
           );
           if (uses.size > 500) fail("This dataset exceeds the supported use count.", 409);
           return {
-            dataset: { ...record, ...summary(ref.id, record, principal) },
+            dataset: {
+              ...record,
+              ...summary(ref.id, record, principal),
+              canApprove: await canApproveRecord(firestore, transaction, ref.id, record, principal),
+            },
             useCount: uses.size,
             affectedUseCount: uses.docs.filter((row) =>
               affectedUse(row.data(), record.workingRelease.changeKind, record.workingReleaseId),

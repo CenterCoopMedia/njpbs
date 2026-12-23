@@ -111,12 +111,13 @@ export interface DatasetRecord {
   updatedBy: string;
   canEdit: boolean;
   canApprove: boolean;
+  /** Archiving removes public figures and downloads, so it always needs the publisher right. */
+  canArchive?: boolean;
   /** Discarding a dataset that was never approved archives it. */
   canDiscard?: boolean;
   /** An approver can bring back an archived dataset that was never approved. */
   canRestore?: boolean;
   refreshJobId?: string;
-  refreshStatus?: "preparing" | "pending" | "partial" | "success";
 }
 export class DatasetError extends Error {
   readonly status: number;
@@ -154,6 +155,16 @@ export function isDatasetDownloadRequest(value: unknown): value is DatasetDownlo
 /** Public downloads need export rights and a license. */
 export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports" | "license">): boolean {
   return reuse.exports === "allowed" && Boolean(reuse.license?.trim());
+}
+
+/** The reminder on the dataset page while the optional rights details are open. */
+export function datasetRightsReminder(reuse: Pick<DatasetRelease["reuse"], "display" | "evidence">): string | null {
+  if (reuse.display === "denied") return null;
+  const open = [
+    ...(reuse.display === "unknown" ? ["display rights"] : []),
+    ...(reuse.evidence.trim() ? [] : ["the permission evidence"]),
+  ];
+  return open.length ? `Not filled in yet: ${open.join(" and ")}. You can add this at any time.` : null;
 }
 
 function fail(path: string, message: string): never {
@@ -361,15 +372,12 @@ export function validateDatasetRelease(
   fields(value.reuse, ["display", "exports", "evidence", "note", "license"], "reuse");
   choice(value.reuse.display, DATASET_RIGHTS, "reuse.display");
   choice(value.reuse.exports, DATASET_RIGHTS, "reuse.exports");
-  text(
-    value.reuse.evidence,
-    2000,
-    "reuse.evidence",
-    value.reuse.display === "allowed" || value.reuse.exports === "allowed",
-  );
+  text(value.reuse.evidence, 2000, "reuse.evidence", false);
   text(value.reuse.note, 2000, "reuse.note", false);
   if (value.reuse.license !== undefined) text(value.reuse.license, 300, "reuse.license", false);
-  if (complete && value.reuse.display !== "allowed") fail("reuse.display", "Clear display rights before approval.");
+  // Open rights details are a reminder on the dataset page. A person's "denied" is a decision and stops the release.
+  if (complete && value.reuse.display === "denied")
+    fail("reuse.display", "Display rights are set to denied, so this dataset cannot be used.");
 }
 export function emptyDatasetRelease(): DatasetRelease {
   return {

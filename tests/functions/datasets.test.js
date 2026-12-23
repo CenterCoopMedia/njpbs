@@ -67,14 +67,14 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
   });
   it("keeps saves private, enforces owner and approval permission, and retains immutable corrections", async () => {
     let record = await save(datasetRelease(), contributor);
-    expect(record).toMatchObject({ ownerUid: contributor.uid, state: "draft", approvedReleaseId: null, version: 1, canApprove: false });
+    expect(record).toMatchObject({ ownerUid: contributor.uid, state: "draft", approvedReleaseId: null, version: 1, canApprove: true, canArchive: false });
     // A stored role grant without an access level confers no read.
     const staffRead = await call({ action: "get", id: record.id }, staff);
     expect(staffRead.status).toBe(403);
     expect(staffRead.cache).toBe("private, no-store");
     expect(staffRead.body).not.toHaveProperty("dataset");
     expect((await transition(record, "review", stranger)).status).toBe(403);
-    expect((await transition(record, "approve", contributor, { expectedUseCount: 0 })).status).toBe(403);
+    expect((await transition(record, "approve", stranger, { expectedUseCount: 0 })).status).toBe(403);
     record = (await transition(record, "review", contributor)).body.dataset;
     expect(record.state).toBe("review");
     const approved = await transition(record, "approve", owner, { expectedUseCount: 0 });
@@ -93,6 +93,66 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect((await firstRef.get()).data()).toEqual(first);
     expect((await db.doc(`cmsDatasets/${record.id}/releases/${first.releaseId}/revisions/2`).get()).data())
       .toMatchObject({ revision: 2, release: { value: 4.3, changeKind: "correction" } });
+  });
+  it("lets whoever may edit a dataset approve a draft that nothing public uses, with open rights details", async () => {
+    const reuse = { display: "unknown", exports: "unknown", evidence: "", note: "", license: "" };
+    const record = await save({ ...datasetRelease(), reuse }, contributor);
+    // No review request: the draft itself is approved, and exactly that version is frozen.
+    const approved = await transition(record, "approve", contributor, { expectedUseCount: 0 });
+    expect(approved.status, approved.body.error).toBe(200);
+    expect(approved.body.dataset).toMatchObject({ state: "approved", approvedReleaseId: record.workingReleaseId });
+    const figure = await call({ action: "figure", id: record.id, version: { mode: "pinned", releaseId: record.workingReleaseId } }, contributor);
+    expect(figure.body.figure).toMatchObject({ revision: 1, release: { value: 4.2, reuse: { display: "unknown" } } });
+    // The next version has no public use either.
+    const next = await save({ ...datasetRelease(), value: 4.5, reuse }, contributor, approved.body.dataset);
+    expect(next.canApprove).toBe(true);
+    expect((await transition(next, "approve", contributor, { expectedUseCount: 0 })).status).toBe(200);
+    // Archiving still needs the publisher right.
+    expect((await transition(next, "archive", contributor, { expectedUseCount: 0 })).status).toBe(403);
+  });
+  it("stops a release whose display rights a person set to denied, for everyone", async () => {
+    const record = await save({ ...datasetRelease(), reuse: { ...datasetRelease().reuse, display: "denied" } }, contributor);
+    for (const actor of [contributor, owner]) {
+      const refused = await transition(record, "approve", actor, { expectedUseCount: 0 });
+      expect(refused).toMatchObject({ status: 400, body: { error: expect.stringContaining("reuse.display: Display rights are set to denied") } });
+    }
+  });
+  it("does not let an editor change what a live page shows", async () => {
+    let record = await save(datasetRelease(), editor);
+    record = (await transition(record, "approve", editor, { expectedUseCount: 0 })).body.dataset;
+    const releaseId = record.approvedReleaseId;
+    for (const releasePolicy of ["latestApproved", "pinned"]) {
+      const use = db.collection("cmsDatasetUses").doc();
+      await use.set({ datasetId: record.id, collection: "cmsPages", documentId: "synthetic", blockId: "figure", releaseId, releasePolicy });
+      for (const release of [
+        { ...datasetRelease(), value: 9.9 },
+        { ...datasetRelease(), value: 9.9, changeKind: "correction", changeNote: "Changed by an editor." },
+      ]) {
+        const draft = await save(release, editor, record);
+        expect(draft.canApprove).toBe(false);
+        expect((await call({ action: "get", id: record.id }, editor)).body.dataset.canApprove).toBe(false);
+        expect((await call({ action: "get", id: record.id }, owner)).body.dataset.canApprove).toBe(true);
+        for (const expectedUseCount of [0, 1])
+          expect(await transition(draft, "approve", editor, { expectedUseCount })).toMatchObject({ status: 403, body: { error: expect.stringContaining("Ask a publisher") } });
+        record = (await transition(draft, "discard", editor)).body.dataset;
+      }
+      await use.delete();
+    }
+    const shown = await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } }, editor);
+    expect(shown.body.figure).toMatchObject({ releaseId, revision: 1, release: { value: 4.2 } });
+  });
+  it("needs a publisher for a release that adds or replaces a public download", async () => {
+    const open = { ...datasetRelease(), reuse: { ...datasetRelease().reuse, exports: "allowed", license: "CC BY 4.0" } };
+    let record = await save(open, editor);
+    expect(record.canApprove).toBe(false);
+    expect((await transition(record, "approve", editor, { expectedUseCount: 0 })).status).toBe(403);
+    record = (await transition(record, "approve", owner, { expectedUseCount: 0 })).body.dataset;
+    // The next release has no download of its own, but it would withdraw the public one.
+    for (const release of [datasetRelease(), { ...datasetRelease(), changeKind: "correction", changeNote: "Corrected." }]) {
+      const draft = await save(release, editor, record);
+      expect((await transition(draft, "approve", editor, { expectedUseCount: 0 })).status).toBe(403);
+      record = (await transition(draft, "discard", editor)).body.dataset;
+    }
   });
   it("discards a draft and returns the dataset to its approved release", async () => {
     let record = await save(datasetRelease(), contributor);

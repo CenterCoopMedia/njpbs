@@ -122,12 +122,18 @@ describe("author profile form validation", () => {
     ).toBe("Ryan Jones");
   });
 
-  it("requires a credit for a licensed photo", () => {
-    const result = validateAuthorProfileForm(
-      form({ photo: { ...photoValue(), rightsBasis: "licensed-photo", credit: " " } }),
-    );
-    expect(result.ok).toBe(false);
-    expect(result.fieldErrors.photo).toMatch(/credit/i);
+  it("saves a photo without a credit or a rights choice", () => {
+    for (const rightsBasis of ["licensed-photo", null] as const) {
+      const result = validateAuthorProfileForm(form({ photo: { ...photoValue(), rightsBasis, credit: " " } }));
+      expect(result.ok).toBe(true);
+      expect(result.value?.photo).toMatchObject({ rightsBasis, credit: null });
+    }
+  });
+
+  it("keeps a stored photo without a rights choice in the form", () => {
+    const stored = { ...photoValue(), width: 800, height: 800, mimeType: "image/jpeg", sizeBytes: 120_000, credit: null, rightsBasis: null, attestedAt: null };
+    const values = authorProfileFormFromProfile({ displayName: "Sam Morgan", jobTitle: null, bio: null, links: {}, photo: stored });
+    expect(values.photo).toMatchObject({ assetId: photoValue().assetId, rightsBasis: null });
   });
 
   it("treats attaching, cropping, recrediting and removing a photo as changes", () => {

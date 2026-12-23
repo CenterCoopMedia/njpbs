@@ -98,6 +98,7 @@ const {
   hasSpanishTranslationApproval,
 } = require("./lib/spanish-edition");
 const {
+  SECTION_REQUIRED,
   authorizeContentWrite,
   contentResource,
   isUnassignedPostDraft,
@@ -159,7 +160,7 @@ const {
 const { CONTENT_STATUSES } = require("./lib/content-statuses");
 const { assignBlockIds, needsCanonicalId, prepareSaveBlocks, TEMP_ID_PREFIX } = require("./lib/save-blocks");
 const { isProtectiveLifecycleOnlyTransition, prepareSaveHistory } = require("./lib/save-history");
-const { FORBIDDEN_MESSAGE, SaveRejection } = require("./lib/save-rejection");
+const { FORBIDDEN_MESSAGE, SECTION_REQUIRED_MESSAGE, SaveRejection } = require("./lib/save-rejection");
 const { readSaveSource } = require("./lib/save-source");
 
 // The two content collections and their id strategy:
@@ -1315,6 +1316,7 @@ function createCmsSaveHandler(deps = {}) {
                 creating,
                 reason: decision.reason,
               });
+              if (decision.code === SECTION_REQUIRED) throw new SaveRejection(400, SECTION_REQUIRED_MESSAGE);
               throw new SaveRejection(403, FORBIDDEN_MESSAGE);
             }
             if (spanishEdition && requestedSlug !== undefined) {

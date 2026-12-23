@@ -8,7 +8,7 @@
 // so content-hash staging, the immutable original, the duplicate claim lease, and
 // the tombstone fence all apply unchanged. What is different is only the metadata
 // it fixes: the category is always the staff-profile one, and the license is the
-// rights attestation the person chose. The server re-checks every one of those,
+// rights choice the person made, when there is one. The server re-checks every one of those,
 // and the checks below exist so someone is told "that image is too small" before a
 // five megabyte round trip, not instead of the server saying so.
 //
@@ -51,7 +51,7 @@ export const AUTHOR_PHOTO_BASIS_LABELS: Record<AuthorPhotoRightsBasis, { label: 
   },
   "licensed-photo": {
     label: "Someone else took it and licensed it",
-    description: "A photographer outside the station. Add their credit below.",
+    description: "A photographer outside the station. Add their credit when you have it.",
   },
 };
 
@@ -172,7 +172,7 @@ async function uploadAuthorPhotoOnce(
     signal,
   }: {
     displayName: string;
-    rightsBasis: AuthorPhotoRightsBasis;
+    rightsBasis: AuthorPhotoRightsBasis | null;
     credit?: string | null;
     signal?: AbortSignal;
   },
@@ -188,7 +188,7 @@ async function uploadAuthorPhotoOnce(
         // The alt text of a portrait is the person. Anything longer describes the
         // photograph rather than telling a screen-reader user whose face it is.
         altText: name,
-        license: AUTHOR_PHOTO_LICENSE_BY_BASIS[rightsBasis],
+        ...(rightsBasis ? { license: AUTHOR_PHOTO_LICENSE_BY_BASIS[rightsBasis] } : {}),
         ...(credit && credit.trim() !== "" ? { credit: credit.trim() } : {}),
       },
       signal,

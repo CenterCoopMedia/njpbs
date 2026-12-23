@@ -6,6 +6,7 @@ import {
   formatDatasetValue,
   isDatasetPublicProjection,
 } from "../../../packages/content-core/src/data-figure-render";
+import { validateDatasetRelease, type DatasetRelease } from "../../../packages/content-core/src/datasets";
 import type { DatasetApi, DatasetSummary } from "../lib/datasets";
 import { Button, StatusBadge, TextInput } from "./ui/Primitives";
 
@@ -13,12 +14,20 @@ export interface DataFigureDatasetApi extends DatasetApi {
   figure(input: { id: string; version: DataFigureVersion }): Promise<DatasetPublicProjection>;
 }
 
+/** The values under review: an approved release, or a draft that the choice will approve. */
+interface Candidate {
+  release: DatasetRelease | DatasetPublicProjection["release"];
+  projection?: DatasetPublicProjection;
+  /** One request id for each review of a draft, so a retry cannot approve twice. */
+  draft?: { id: string; baseVersion: number; requestId: string };
+}
+
 function availability(record: DatasetSummary): { available: boolean; label: string } {
   if (record.archived) return { available: false, label: "Archived. This dataset cannot be selected." };
   if (!record.approvedReleaseId) {
-    return record.state === "review"
-      ? { available: false, label: "In review. Approve a release before selection." }
-      : { available: false, label: "Draft only. Approve a release before selection." };
+    return record.canApprove
+      ? { available: true, label: "Draft. Your choice approves this version." }
+      : { available: false, label: "Draft. Its owner or a publisher can approve it." };
   }
   if (record.state === "approved") return { available: true, label: "Approved" };
   return { available: true, label: `Approved release available. A ${record.state} update is in progress.` };
@@ -49,7 +58,7 @@ export function DatasetPickerDialog({
   const [cursor, setCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [candidate, setCandidate] = useState<DatasetPublicProjection | null>(null);
+  const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [candidateBusy, setCandidateBusy] = useState(false);
 
   const load = useCallback(
@@ -105,12 +114,23 @@ export function DatasetPickerDialog({
   }, [busy, candidate, candidateBusy, error, open]);
 
   async function review(record: DatasetSummary) {
-    if (!record.approvedReleaseId || candidateBusy) return;
+    if (candidateBusy) return;
     const sequence = ++candidateRequest.current;
     setCandidateBusy(true);
     setError("");
     setCandidate(null);
     try {
+      if (!record.approvedReleaseId) {
+        const { dataset } = await api.get(record.id);
+        if (sequence !== candidateRequest.current) return;
+        // The server runs the same check. Here the person sees what is missing before the values.
+        validateDatasetRelease(dataset.workingRelease, { complete: true });
+        setCandidate({
+          release: dataset.workingRelease,
+          draft: { id: dataset.id, baseVersion: dataset.version, requestId: crypto.randomUUID() },
+        });
+        return;
+      }
       const projection = await api.figure({
         id: record.id,
         version: { mode: "pinned", releaseId: record.approvedReleaseId },
@@ -122,10 +142,44 @@ export function DatasetPickerDialog({
         projection.releaseId !== record.approvedReleaseId
       )
         throw new Error("The approved dataset response did not match this selection.");
-      setCandidate(projection);
+      setCandidate({ release: projection.release, projection });
     } catch (error) {
       if (sequence === candidateRequest.current)
-        setError(error instanceof Error ? error.message : "The approved dataset could not be loaded.");
+        setError(error instanceof Error ? error.message : "The dataset could not be loaded.");
+    } finally {
+      if (sequence === candidateRequest.current) setCandidateBusy(false);
+    }
+  }
+
+  async function choose(selected: Candidate) {
+    if (candidateBusy) return;
+    if (selected.projection) {
+      onChoose(selected.projection);
+      onClose();
+      return;
+    }
+    const draft = selected.draft;
+    if (!draft) return;
+    const sequence = ++candidateRequest.current;
+    setCandidateBusy(true);
+    setError("");
+    try {
+      const { dataset } = await api.transition({ action: "approve", ...draft, expectedUseCount: 0 });
+      const releaseId = dataset.approvedReleaseId;
+      if (!releaseId) throw new Error("The dataset was not approved. Try again.");
+      const projection = await api.figure({ id: draft.id, version: { mode: "pinned", releaseId } });
+      if (sequence !== candidateRequest.current) return;
+      if (
+        !isDatasetPublicProjection(projection) ||
+        projection.datasetId !== draft.id ||
+        projection.releaseId !== releaseId
+      )
+        throw new Error("The approved dataset response did not match this selection.");
+      onChoose(projection);
+      onClose();
+    } catch (error) {
+      if (sequence === candidateRequest.current)
+        setError(error instanceof Error ? error.message : "The dataset could not be used. Try again.");
     } finally {
       if (sequence === candidateRequest.current) setCandidateBusy(false);
     }
@@ -148,8 +202,8 @@ export function DatasetPickerDialog({
     >
       <div className="dataset-picker-dialog__head">
         <div>
-          <h2 id={`${searchId}-title`}>Choose an approved dataset</h2>
-          <p>Review the approved values before you add the figure.</p>
+          <h2 id={`${searchId}-title`}>Choose a dataset</h2>
+          <p>Review the values before you add the figure.</p>
         </div>
         <Button onClick={onClose}>Close</Button>
       </div>
@@ -198,10 +252,12 @@ export function DatasetPickerDialog({
         </Button>
       ) : null}
       {candidate ? (
-        <section className="dataset-picker-dialog__candidate" aria-label="Selected approved dataset">
+        <section className="dataset-picker-dialog__candidate" aria-label="Selected dataset">
           <div>
             <h3>{candidate.release.label}</h3>
-            <StatusBadge tone="success">Approved revision {candidate.revision}</StatusBadge>
+            <StatusBadge tone={candidate.projection ? "success" : "neutral"}>
+              {candidate.projection ? `Approved revision ${candidate.projection.revision}` : "Draft"}
+            </StatusBadge>
           </div>
           <p className="dataset-picker-dialog__value">
             {formatDatasetValue(candidate.release.value, candidate.release.unit)}
@@ -243,16 +299,14 @@ export function DatasetPickerDialog({
           <Button
             ref={candidateChoice}
             variant="primary"
-            onClick={() => {
-              onChoose(candidate);
-              onClose();
-            }}
+            disabled={candidateBusy}
+            onClick={() => void choose(candidate)}
           >
-            Use this approved dataset
+            {candidate.projection ? "Use this approved dataset" : "Approve and use this dataset"}
           </Button>
         </section>
       ) : candidateBusy ? (
-        <p role="status">Loading approved values…</p>
+        <p role="status">Loading values…</p>
       ) : null}
     </dialog>
   );

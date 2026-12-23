@@ -2361,8 +2361,8 @@ export interface AuthorPhoto {
   focalX: number;
   focalY: number;
   credit: string | null;
-  rightsBasis: AuthorPhotoRightsBasis;
-  attestedAt: string;
+  rightsBasis: AuthorPhotoRightsBasis | null;
+  attestedAt: string | null;
   thumbnails?: readonly AuthorPhotoThumbnail[];
 }
 
@@ -2376,7 +2376,7 @@ export interface AuthorPhotoRequest {
   focalX: number;
   focalY: number;
   credit?: string | null;
-  rightsBasis: AuthorPhotoRightsBasis;
+  rightsBasis: AuthorPhotoRightsBasis | null;
 }
 
 /** The signed-in author's own working profile. */

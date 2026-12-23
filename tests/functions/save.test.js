@@ -7841,26 +7841,51 @@ describe("cmsSaveContent function", () => {
         expect(autosave.body.document.section).toBeUndefined();
       });
 
+      const FORBIDDEN_TEXT = "You do not have permission to save this record.";
+      const SECTION_TEXT = "Choose a section before you publish or schedule this Story.";
+
       it.each([
         [
           "let another editor edit an unassigned draft",
           { id: "another-editor-draft", ...newPostDocument(""), unassignedDraft: true },
           otherWatchEditor,
           { document: { title: "Taken over" } },
+          403,
+          FORBIDDEN_TEXT,
         ],
         [
           "accept a forged unassigned marker on a legacy record",
           { id: "legacy-forged-unassigned", ...newPostDocument("Legacy") },
           watchEditor,
           { document: { title: "Forged", unassignedDraft: true } },
+          403,
+          FORBIDDEN_TEXT,
         ],
         [
           "let an unassigned draft enter publish",
           { id: "unassigned-lifecycle", ...newPostDocument("Ready for review"), unassignedDraft: true },
           watchEditor,
           { publish: true, document: {} },
+          400,
+          SECTION_TEXT,
         ],
-      ])("does not %s", async (_label, record, principal, request) => {
+        [
+          "let an unassigned draft enter the schedule",
+          { id: "unassigned-schedule", ...newPostDocument("Ready for review"), unassignedDraft: true },
+          watchEditor,
+          { document: { status: "scheduled" } },
+          400,
+          SECTION_TEXT,
+        ],
+        [
+          "tell another editor that a draft has no section",
+          { id: "another-unassigned", ...newPostDocument("Private"), unassignedDraft: true },
+          otherWatchEditor,
+          { publish: true, document: {} },
+          403,
+          FORBIDDEN_TEXT,
+        ],
+      ])("does not %s", async (_label, record, principal, request, statusCode, error) => {
         const stored = { ...record, status: "draft", createdBy: "scoped-1", version: 2 };
         await db.collection("cmsPosts").doc(stored.id).set(stored);
         const handler = createCmsSaveHandler({
@@ -7875,7 +7900,8 @@ describe("cmsSaveContent function", () => {
           res,
         );
 
-        expect(res.statusCode).toBe(403);
+        expect(res.statusCode).toBe(statusCode);
+        expect(res.body.error).toBe(error);
         expect((await db.collection("cmsPosts").doc(stored.id).get()).data()).toEqual(stored);
         expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
         expect(await docsIn("admin_logs")).toHaveLength(0);

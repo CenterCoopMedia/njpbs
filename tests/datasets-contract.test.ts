@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyDatasetRelease, validateDatasetRelease } from "../packages/content-core/src/datasets";
+import { emptyDatasetRelease, datasetRightsReminder, validateDatasetRelease } from "../packages/content-core/src/datasets";
 import { datasetRelease } from "./fixtures/dataset-release";
 import { can } from "../packages/content-core/src/rbac";
 
@@ -87,8 +87,8 @@ describe("dataset release trust boundary", () => {
     ["too many observations", release => { release.points = Array.from({ length: 241 }, () => release.points[0]); }],
     ["script URL", release => { release.source.url = "javascript:alert(1)"; }],
     ["credential URL", release => { release.source.url = "https://user:synthetic@example.test/data"; }],
-    ["unapproved rights", release => { release.reuse.display = "unknown"; }],
-    ["missing rights evidence", release => { release.reuse.evidence = ""; }],
+    ["display rights that a person set to denied", release => { release.reuse.display = "denied"; }],
+    ["an unknown rights value", release => { release.reuse.display = "maybe"; }],
     ["license over 300 characters", release => { release.reuse.license = "x".repeat(301); }],
     ["license that is not text", release => { release.reuse.license = 1; }],
     ["unexplained correction", release => { release.changeKind = "correction"; }],
@@ -98,6 +98,15 @@ describe("dataset release trust boundary", () => {
     const release: any = datasetRelease();
     change(release);
     expect(() => validateDatasetRelease(release, { complete: true })).toThrow();
+  });
+  it("accepts open rights details and names them in the reminder", () => {
+    const release = datasetRelease();
+    release.reuse = { ...release.reuse, display: "unknown", evidence: "" };
+    expect(() => validateDatasetRelease(release, { complete: true })).not.toThrow();
+    expect(datasetRightsReminder(release.reuse)).toBe("Not filled in yet: display rights and the permission evidence. You can add this at any time.");
+    expect(datasetRightsReminder({ display: "allowed", evidence: " " })).toMatch(/the permission evidence/);
+    expect(datasetRightsReminder({ display: "allowed", evidence: "Letter on file" })).toBeNull();
+    expect(datasetRightsReminder({ display: "denied", evidence: "" })).toBeNull();
   });
   it("keeps the license optional", () => {
     const release = datasetRelease();

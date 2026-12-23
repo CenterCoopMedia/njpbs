@@ -40,9 +40,15 @@ export function UsersTab({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     setLoading(true);
     setLoadError(null);
+    // The sign-in check already listens to this person's own account, so the first answer can
+    // come from local data and hold that one account. Wait for the server's complete list.
+    let confirmed = false;
     return onSnapshot(
       query(collection(db, "users"), limit(STAFF_LISTENER_LIMIT + 1)),
+      { includeMetadataChanges: true },
       (snapshot) => {
+        if (snapshot.metadata.fromCache && !confirmed) return;
+        confirmed = true;
         if (snapshot.docs.length > STAFF_LISTENER_LIMIT) {
           setLoading(false);
           setLoadError("The staff directory exceeds its read limit. Contact an Owner.");
@@ -161,6 +167,9 @@ export function UsersTableSkeleton({ canManage }: { canManage: boolean }) {
     : accessColumns;
   return (
     <SkeletonRegion label="Loading staff accounts" className="users-table-surface">
+      <details className="staff-role-explanations">
+        <summary tabIndex={-1}>What each level can do</summary>
+      </details>
       <div className="users-table-filter">
         <span className="users-table-filter-label">Find a staff member</span>
         <SkeletonBlock height="var(--cms-control-height)" radius="control" />

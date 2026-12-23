@@ -232,6 +232,7 @@ describe("plugin host data path", () => {
     const first = approved.body.publication.releaseId;
     let dataset = (await db.doc(`cmsDatasets/${datasetId}`).get()).data();
     expect(dataset).toMatchObject({ state: "approved", approvedReleaseId: first, refreshJobId: approved.body.publication.refreshJobId, updatedBy: "system:plugin:data-hub" });
+    expect(dataset).not.toHaveProperty("refreshStatus");
     const revision = (await db.doc(`cmsDatasets/${datasetId}/releases/${first}/revisions/1`).get()).data();
     expect(revision).toMatchObject({ approvedBy: "system:plugin:data-hub", authorizedBy: adminAccount.uid });
     expect((await db.doc(`cmsDatasetRefreshJobs/${dataset.refreshJobId}`).get()).exists).toBe(true);
