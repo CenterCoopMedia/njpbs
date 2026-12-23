@@ -304,12 +304,13 @@ function MediaInspectorContent({
     JSON.stringify(assignedCategories) !== JSON.stringify(asset.categories) ||
     focalChanged;
 
-  useEffect(() => {
+  // Before paint, so the page already knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(dirty || feedbackDirty);
     return () => onDirtyChange(false);
   }, [dirty, feedbackDirty, onDirtyChange]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange(saving || deleting || feedback.pending);
     return () => onSavingChange(false);
   }, [deleting, feedback.pending, saving, onSavingChange]);

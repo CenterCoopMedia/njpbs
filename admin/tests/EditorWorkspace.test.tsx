@@ -4803,7 +4803,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     // The open-the-record claim now owns the gate. Save stays disabled while that claim is in
     // flight, so no write can start before this tab is known to hold the record.
     await waitFor(() => expect(locks.client.claim).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("button", { name: "Save page" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save page" })).toBeDisabled());
     expect(screen.queryByText("Your role cannot save this page.")).toBeNull();
 
     await act(async () => settleClaim?.());

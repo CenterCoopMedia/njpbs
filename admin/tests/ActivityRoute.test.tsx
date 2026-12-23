@@ -95,7 +95,7 @@ describe("ActivityRoute", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("Loading administrative activity");
     expect(await screen.findByRole("heading", { name: "Administrative activity" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Scheduled publication failed" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Scheduled publication failed" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Content saved" })).toBeVisible();
     // Without a resolved block the surface falls back to the stored fields: the
     // address labels the row and also appears in its support rows.

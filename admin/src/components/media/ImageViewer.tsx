@@ -5,7 +5,16 @@ import { Menu } from "../ui/Menu";
 import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "./MediaPreviewHeaderActions";
 import { mediaPermalink } from "../../lib/media-permalink";
 import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
@@ -303,11 +312,12 @@ export function ImageViewer({
   const position = stepPosition(orderIds, asset.id, stepContext);
   const facts = imageViewerFacts(asset);
 
-  useEffect(() => {
+  // Before paint, so the page already knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange(busy);
     return () => onSavingChange(false);
   }, [busy, onSavingChange]);
