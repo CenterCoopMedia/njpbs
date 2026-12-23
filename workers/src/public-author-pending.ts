@@ -1,5 +1,6 @@
 import type { NoBuildPageReply } from "../../cms-api/src/index";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { renderInShell, siteShell } from "./public-shell";
 import { withUnavailableReason } from "./public-unavailable-reason";
 
 const heading = "This profile is being published.";
@@ -51,63 +52,18 @@ export async function pendingAuthorResponse(
     )
       return response;
 
-    // Keep the deployed site's header, footer and assets. A background miss has
-    // no HTML, so use the same public 404 shell that Assets would have served.
-    const shell =
-      response.headers.get("content-type")?.startsWith("text/html") && response.body
-        ? response.clone()
-        : await deps.fetchAsset(new Request(`${url.origin}/404/`));
-    if (![200, 404].includes(shell.status) || !shell.headers.get("content-type")?.startsWith("text/html")) {
-      await shell.body?.cancel();
-      return response;
-    }
-    let main = false;
-    const html = await new HTMLRewriter()
-      .on("main#main", {
-        element(element) {
-          main = true;
-          element.removeAttribute("data-pagefind-body");
-          element.setInnerContent(body, { html: true });
-        },
-      })
-      .on("title", {
-        element(element) {
-          element.setInnerContent(`${heading} — NJ PBS`);
-        },
-      })
-      .on('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]', {
-        element(element) {
-          element.setAttribute("content", description);
-        },
-      })
-      .on('meta[property="og:title"], meta[name="twitter:title"]', {
-        element(element) {
-          element.setAttribute("content", heading);
-        },
-      })
-      .on('meta[name="robots"]', {
-        element(element) {
-          element.setAttribute("content", "noindex, nofollow");
-        },
-      })
-      .on('link[rel="canonical"]', {
-        element(element) {
-          element.setAttribute("href", `${url.origin}${url.pathname}`);
-        },
-      })
-      .on('meta[property="og:url"]', {
-        element(element) {
-          element.setAttribute("content", `${url.origin}${url.pathname}`);
-        },
-      })
-      .on('script[type="application/ld+json"]', {
-        element(element) {
-          element.remove();
-        },
-      })
-      .transform(shell)
-      .text();
-    if (!main || new TextEncoder().encode(html).length > 4 * 1024 * 1024) return response;
+    // Keep the deployed site's header, footer and assets.
+    const shell = await siteShell(response, url.origin, deps.fetchAsset);
+    const html =
+      shell &&
+      (await renderInShell(shell, {
+        title: heading,
+        description,
+        body,
+        index: false,
+        address: `${url.origin}${url.pathname}`,
+      }));
+    if (!html) return response;
     await response.body?.cancel();
     return withUnavailableReason(
       new Response(request.method === "HEAD" ? null : html, {

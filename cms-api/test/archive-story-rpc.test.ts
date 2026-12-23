@@ -29,6 +29,16 @@ it("reads one archive story on development", async () => {
   await expect(entry().getArchiveStory("/posts/example/")).rejects.toThrow("refused");
 });
 
+it("reads one page of an archive author on development", async () => {
+  const author = "/authors/ann-reed/2/";
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+    expect(JSON.parse(String(options.body))).toEqual({ mode: "archive-author-v1", path: author });
+    return Response.json({ author: { page: 2 } });
+  });
+  expect(await entry().getArchiveAuthor(author)).toEqual({ page: 2 });
+  await expect(entry().getArchiveAuthor("/njspotlight/example/")).rejects.toThrow("refused");
+});
+
 it("answers null in production without a network request", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -39,5 +49,6 @@ it("answers null in production without a network request", async () => {
     ADMIN_ORIGIN: "https://admin.njpbs.org",
   };
   expect(await entry(production).getArchiveStory(path)).toBeNull();
+  expect(await entry(production).getArchiveAuthor("/authors/ann-reed/")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });

@@ -1,0 +1,57 @@
+import { createRequire } from "node:module";
+import { beforeEach, expect, it } from "vitest";
+import { indexSpotlightAuthors } from "../../scripts/index-spotlight-authors.mjs";
+import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
+
+const { authorDocuments, readArchiveAuthor } = createRequire(import.meta.url)("../../functions/lib/spotlight-authors.js");
+const firestore = isolatedFirestore("spotlight-authors");
+const map = {
+  organizations: ["Example News"],
+  same: { "Ann B. Reed": "Ann Reed" },
+  staff: { "Lee Park": "lee-park" },
+};
+const story = (number, ...names) => ({
+  slug: `story-${number}`,
+  published: { metadata: { title: `Story ${number}`, date: `2020-01-${String((number % 28) + 1).padStart(2, "0")}`,
+    slug: `story-${number}`, credits: names.map(name => ({ kind: "custom", name })) } },
+});
+const save = (number, ...names) => firestore.doc(`spotlightArchiveStories/wp-example-news-${number}`).set(story(number, ...names));
+
+beforeEach(() => clearEmulatorFirestore(
+  `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`,
+  { method: "DELETE" }));
+
+it("lists a person's stories on one page, and keeps organizations and staff pages out of it", async () => {
+  await Promise.all([save(1, "Ann Reed"), save(2, "Ann B. Reed", "Lee Park"), save(3, "Example News"), save(4, "Cole O’Dea, Example Radio")]);
+  await firestore.doc("cmsAuthorSlugs/lee-park").set({});
+  expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toEqual({ stories: 4, authors: 3, staff: 1 });
+  expect(await readArchiveAuthor(firestore, "/authors/ann-reed/")).toMatchObject({
+    name: "Ann Reed", total: 2, page: 1, pages: 1, stories: [{ title: "Story 2" }, { title: "Story 1" }] });
+  expect(await readArchiveAuthor(firestore, "/authors/lee-park/")).toBeNull();
+  expect(await readArchiveAuthor(firestore, "/authors/lee-park/njspotlight/")).toMatchObject({ total: 1 });
+  expect(await readArchiveAuthor(firestore, "/authors/cole-odea-example-radio/")).toMatchObject({ total: 1 });
+  for (const path of ["/authors/ann-reed/1/", "/authors/ann-reed/2/", "/authors/ann-reed/njspotlight/", "/authors/example-news/"])
+    expect(await readArchiveAuthor(firestore, path)).toBeNull();
+});
+
+it("shows what readers see of a story that staff edited or removed", async () => {
+  await Promise.all([1, 2, 3].map(number => save(number, "Ann Reed")));
+  await indexSpotlightAuthors({ firestore, map, apply: true });
+  const post = (number, fields) => firestore.doc(`cmsPosts/wp-example-news-${number}`).set(fields);
+  await post(1, { firstPublishedAt: "2026-01-01", publiclyVisible: false });
+  await post(2, { firstPublishedAt: "2026-01-01", publiclyVisible: true,
+    published: { metadata: { title: "New title", slug: "story-2" } } });
+  await post(3, { status: "draft" });
+  const { stories } = await readArchiveAuthor(firestore, "/authors/ann-reed/");
+  expect(stories.map(({ title }) => title)).toEqual(["Story 3", "New title"]);
+});
+
+it("divides many stories over pages and refuses an address with two owners", async () => {
+  await Promise.all(Array.from({ length: 51 }, (_, number) => save(number, "Ann Reed")));
+  await indexSpotlightAuthors({ firestore, map, apply: true });
+  const second = await readArchiveAuthor(firestore, "/authors/ann-reed/2/");
+  expect([second.page, second.pages, second.stories.length]).toEqual([2, 2, 1]);
+  const rows = [{ id: "a", title: "A", date: "", slug: "a", names: ["Ann Reed", "Ann Reed."] }];
+  expect(() => authorDocuments(rows, {}, new Set())).toThrow("Two authors");
+  expect(() => authorDocuments([{ ...rows[0], names: ["Lee Park"] }], {}, new Set(["lee-park"]))).toThrow("staff list");
+});

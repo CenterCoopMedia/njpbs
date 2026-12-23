@@ -216,6 +216,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
           story: archive.spotlightArchiveEnabled() ? await archive.readArchiveStory(firestore, slug) : null,
         });
       }
+      if (req.body?.mode === "archive-author-v1") {
+        const enabled = require("./lib/spotlight-archive").spotlightArchiveEnabled();
+        const { readArchiveAuthor } = require("./lib/spotlight-authors");
+        return reply(req, res, { author: enabled ? await readArchiveAuthor(firestore, String(req.body.path)) : null });
+      }
       if (req.body?.mode === "public-absence-v1") {
         const { path } = req.body;
         if (typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path))

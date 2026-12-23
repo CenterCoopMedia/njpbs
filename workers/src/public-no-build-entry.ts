@@ -16,6 +16,7 @@ import { readDurablePostWithdrawal, readDurableWithdrawnSlugs } from "./durable-
 import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
 import { createPublicContentLastGood } from "./public-content-last-good";
 import { createContentBaselineAssetReader } from "./public-content-baseline";
+import { archiveAuthorResponse } from "./public-archive-author";
 import { archiveStoryResponse } from "./public-archive-story";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
@@ -175,13 +176,19 @@ async function serve(
       return env.CMS_API.getNoBuildPost(path, rendererSha, method, probe);
     },
   });
-  const served = await servePublicRequest(request, {
+  const publicResponse = servePublicRequest(request, {
     fetchAsset,
     getPublishedPage: (pageId) => env.CMS_API.getPublishedPage(pageId),
     hubPage,
     noBuildPosts,
     publicationOrigin: target.workerName,
     projectionCache: caches.default,
+    waitUntil: (task) => ctx.waitUntil(task),
+  });
+  const served = await archiveAuthorResponse(request, publicResponse, {
+    readAuthor: target.environment === "development" ? (path) => env.CMS_API.getArchiveAuthor(path) : undefined,
+    store: env.DURABLE_POST_WITHDRAWALS,
+    fetchAsset,
     waitUntil: (task) => ctx.waitUntil(task),
   });
   const response = await archiveStoryResponse(request, served, {
