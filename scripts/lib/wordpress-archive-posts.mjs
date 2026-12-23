@@ -287,7 +287,7 @@ const pageKey = (url) => {
 const OLD_SITE = /^(?:www\.)?njspotlight(?:news)?\.(?:org|com)$/i;
 
 /**
- * The story a link to the old site names: its WordPress id, or the path of its page. NJ Spotlight's
+ * The story a link to the old site names: its WordPress id, its name, or the path of its page. NJ Spotlight's
  * first site used /stories/YY/MMDD/HHMM/ and /stories/YY/MM/DD/slug/; WordPress keeps those stories
  * at /20YY/MM/YY-MMDD-HHMM/ and /20YY/MM/YY-MM-DD-slug/, and redirects the first form to the second.
  */
@@ -295,6 +295,9 @@ function oldSitePage(href) {
   const url = URL.canParse(href) ? new URL(href) : null;
   if (!url || !OLD_SITE.test(url.hostname)) return null;
   const path = url.pathname.replace(/\/*$/, "/");
+  // These folders are gone, and the old site has no redirect for them. The story kept its name.
+  const [, name] = /^\/news\/(?:video|uncategorized|\d{4}\/\d\d\/\d\d)\/([^/]+)\/$/.exec(path) ?? [];
+  if (name) return { key: `name:${name.toLowerCase()}`, hash: url.hash };
   const id = /^\/(?:news\/)?$/.test(path) && url.searchParams.get("p");
   if (id) return { key: `id:${id}`, hash: url.hash };
   const key = path
@@ -316,7 +319,11 @@ export function linkIndex({ stories, slugs, media }) {
     pages.set(pageKey(story.permalink)?.key, path);
     pages.set(`id:${story.postId}`, path);
     const old = oldSitePage(story.permalink);
-    if (old) pages.set(old.key, path);
+    if (!old) continue;
+    pages.set(old.key, path);
+    // Two stories with one name: a link with only the name stays as it was.
+    const name = `name:${old.key.split("/").at(-2)?.toLowerCase()}`;
+    pages.set(name, pages.has(name) ? null : path);
   }
   return {
     get(href) {
