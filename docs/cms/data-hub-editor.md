@@ -76,7 +76,11 @@ An announced rate shows as announced until its first day in New Jersey, then bec
 current rate without another approval. The author guide lists the rules for its dataset.
 When a release supplies the wage, the page and the latest embeds stop using the compiled rate.
 
-For the other 16 figures, or when a reviewed source release is required, use a
+The unemployment rate can use the same path. Its release holds each monthly rate for five years
+or more, and the U.S. rate for the newest month. A month that the source did not publish stays
+in the list with a reason and no value, and the chart shows a gap there.
+
+For the other 15 figures, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:
 
 1. An editor records the official source/table, exact series, period, geography,

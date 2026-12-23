@@ -62,6 +62,11 @@ it("tells editors how an approved minimum wage reaches the Data Hub", () => {
   expect(screen.getByText(/NJDOL-MINIMUM-WAGE-MOST-WORKERS/)).toHaveTextContent("becomes the current rate on its first day in New Jersey");
 });
 
+it("tells editors how an approved unemployment rate reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "jobs"), data: { sectionId: "unemployment", heading: "", introduction: "" } }} usedSections={["unemployment"]} onChange={() => {}} />);
+  expect(screen.getByText(/LASST340000000000003/)).toHaveTextContent("one rate for each of the last 61 months or more");
+});
+
 it("inherits compiled heading and introduction for whitespace-only overrides", () => {
   render(<DataHubSectionPreview level={2} data={{ sectionId: "unemployment", heading: "  ", introduction: "\n " }} />);
   expect(outlineSummary({ ...createBlock("data_hub_section", "blank"), data: { sectionId: "unemployment", heading: "  ", introduction: "" } })).toBe("Unemployment");

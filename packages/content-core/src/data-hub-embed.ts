@@ -1,5 +1,6 @@
 import { hubElectricityEmbed, readHubElectricity, readHubRelease } from "./data-hub-electricity.ts";
 import { HUB_SCHEDULED_FIGURES, hubMetricOn, newJerseyDate } from "./data-hub-schedule.ts";
+import { hubUnemploymentEmbed, type HubUnemploymentMetric } from "./data-hub-unemployment.ts";
 import { hubWageEmbed, type HubWageMetric } from "./data-hub-wage.ts";
 import { SECURITY_HEADER_BASELINE } from "./public-security-headers";
 
@@ -17,10 +18,14 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
     const metric = readHubRelease<HubWageMetric>(hub, "minimumwage");
     return metric ? hubWageEmbed(shell, hubMetricOn(metric, day), view) : shell;
   },
+  unemployment(shell, hub, view) {
+    const metric = readHubRelease<HubUnemploymentMetric>(hub, "unemployment");
+    return metric ? hubUnemploymentEmbed(shell, metric, view) : shell;
+  },
 };
 
 /** Only the script-free public figure documents allow third-party framing.
- * The latest electricity and minimum wage embeds show the record in the Hub page being served.
+ * The latest electricity, minimum wage and unemployment embeds show the record in the Hub page being served.
  * The latest embed of a figure with an announced value changes on that value's first New Jersey day. */
 export function serveDataHubEmbed(
   request: Request,
