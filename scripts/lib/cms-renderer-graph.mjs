@@ -39,7 +39,7 @@ const LAUNCH_CONTRACTS = {
   "site/scripts/build-compiled-renderer.ts": "aa48e668534cf10f72caafd1d6fd42da264c8927",
   "site/scripts/build-preview-runtime.mjs": "fb4657dc871f7bb473dcecb75b7c06c26286a16c",
   "site/scripts/compiled-renderer-adapter.mjs": "09993c3bd853657264f7fa20ba8c6bfaffeaa3aa",
-  "site/scripts/process-cms-preview.ts": "bca0ad92f76499460ec08730020e9334a0eb0c7f",
+  "site/scripts/process-cms-preview.ts": "2e3c5a42dd6eb3345baa698daa33ec52b04d242d",
   "site/scripts/run-cms-preview-cloud.ts": "aa8a210eeb0de195bb1ca71e5ae6f6c6c405eb3a",
   "site/scripts/render-compiled-preview.ts": "4f8bc132ec4a460149734b0b2c5e6a43f3481ab2",
   "site/scripts/cms-publication-runtime-guard.ts": "d55da64ab2d0cd037afe3b6cead1c42a9116cafa",

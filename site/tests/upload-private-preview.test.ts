@@ -187,6 +187,19 @@ it("uploads immutable private assets before HTML with bounded concurrency", asyn
   }
 });
 
+it("sends all small assets together when the container allows it, and still HTML last", async () => {
+  const { artifact, client } = fixture();
+  const pending: (() => void)[] = [];
+  client.send.mockImplementation(() => new Promise((resolve) => pending.push(() => resolve({}))));
+  const upload = uploadPrivatePreview(artifact, { client, concurrency: 24 });
+  expect(pending).toHaveLength(9);
+  for (const finish of pending.splice(0)) finish();
+  await vi.waitFor(() => expect(pending).toHaveLength(1));
+  expect(client.send.mock.calls.at(-1)![0].input.Key).toBe(`v1/${queueId}/contact/index.html`);
+  pending[0]();
+  await upload;
+});
+
 it("waits for in-flight assets after failure and never starts HTML or another asset", async () => {
   const { artifact, client } = fixture();
   let completed = 0;

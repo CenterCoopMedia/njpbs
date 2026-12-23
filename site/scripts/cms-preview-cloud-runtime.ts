@@ -6,8 +6,7 @@ import { parsePreviewStorageCredential } from "./cms-preview-storage-credential.
 import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service.ts";
 import { createCmsPreviewCloudStorage } from "./cms-preview-cloud-storage.ts";
-import { previewBackgroundReaders } from "./preview-background-readers.ts";
-import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
+import { cloudPreviewJobs } from "./cms-preview-cloud-jobs.ts";
 import { assertPreviewRuntimeIdentity, confirmPreviewRuntimeReady } from "./cms-preview-cloud-control.ts";
 import type { previewDiagnostics, PreviewStartup } from "./preview-diagnostics.ts";
 import { serveCmsPreviewPairCloud } from "./cms-preview-pair-cloud-runtime.ts";
@@ -141,22 +140,14 @@ export async function serveCmsPreviewCloud({
         deploymentEnvironment,
         projectId,
         ...credentials,
-        dependencies: {
-          process: (options) =>
-            processCmsPreview({
-              ...options,
-              inputStorage: storage,
-              startup,
-              dependencies: {
-                readPublicContext: (onRefreshing) => storage.readEditorialPublicContext(firestore, onRefreshing),
-                ...previewBackgroundReaders(firestore, publicationTarget(deploymentEnvironment).backgroundBucket, app),
-              },
-            }),
-          cleanup: async (stateDirectory, queueId) => {
-            await storage.remove(queueId);
-            await removePrivatePreviewJob(stateDirectory, queueId);
-          },
-        },
+        dependencies: cloudPreviewJobs({
+          firestore,
+          storage,
+          rendererSha,
+          startup,
+          backgroundBucket: publicationTarget(deploymentEnvironment).backgroundBucket,
+          app,
+        }),
       }),
     );
     // Observe listener failures while the readiness transaction is in flight.

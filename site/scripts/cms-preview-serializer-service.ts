@@ -68,7 +68,7 @@ export async function startCmsPreviewSerializerService({
   await assertCmsPublicationDirectoriesSeparated(stateDirectory, fileURLToPath(new URL("..", import.meta.url)));
   const journal = await operations.openJournal({ firestore, serializerId });
 
-  async function runJob(job: CmsPublicationJournalJob) {
+  async function runJob(job: CmsPublicationJournalJob, newJob = false) {
     if (job.commitSha !== rendererSha || job.buildBatchId !== `preview-${job.queueId}`) {
       throw new Error("Retained preview claim requires its original renderer and job identity");
     }
@@ -79,6 +79,7 @@ export async function startCmsPreviewSerializerService({
       deploymentEnvironment: target.environment,
       projectId: target.projectId,
       claim: { queueId: job.queueId, rendererSha, serializerId, claimToken: job.claimToken },
+      newJob,
       upload: (artifact) => operations.upload(artifact, { accessKeyId, secretAccessKey, target }),
       retain: (identity) => operations.retain(identity, { accessKeyId, secretAccessKey, target }),
       removeRetained: (queueId) => operations.removeRetained(queueId, { accessKeyId, secretAccessKey, target }),
@@ -99,13 +100,15 @@ export async function startCmsPreviewSerializerService({
     serializerId,
     rendererSha,
     processQueue: async (queueId: string) => {
-      const existing = await journal.read();
+      const [existing, snapshot] = await Promise.all([
+        journal.read(),
+        firestore.collection("cmsPreviewQueue").doc(queueId).get(),
+      ]);
       if (existing) {
         if (existing.queueId !== queueId) throw new Error("Another preview claim remains active");
         await runJob(existing);
         return;
       }
-      const snapshot = await firestore.collection("cmsPreviewQueue").doc(queueId).get();
       const queue = snapshot.data();
       if (queue?.transport !== "serializer") throw new Error("Preview queue has another transport");
       if (TERMINAL.has(queue.status)) return;
@@ -117,8 +120,12 @@ export async function startCmsPreviewSerializerService({
       ) {
         throw new Error("Preview queue requires its original pair journal");
       }
-      const { job } = await journal.reserve({ queueId, buildBatchId: `preview-${queueId}`, commitSha: rendererSha });
-      await runJob(job);
+      const { job, idempotent } = await journal.reserve({
+        queueId,
+        buildBatchId: `preview-${queueId}`,
+        commitSha: rendererSha,
+      });
+      await runJob(job, !idempotent);
     },
   });
 }

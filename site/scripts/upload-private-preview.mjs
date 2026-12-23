@@ -102,9 +102,15 @@ async function putImmutableObject(client, object, abortSignal, bucket) {
  * Credentials stay in this operator, never in the renderer environment.
  */
 /** @param {any} artifact
- * @param {{ accessKeyId?: string, secretAccessKey?: string, client?: any, target?: import("./preview-output-target.mjs").PreviewOutputTarget }} [options] */
+ * @param {{ accessKeyId?: string, secretAccessKey?: string, client?: any, concurrency?: number, target?: import("./preview-output-target.mjs").PreviewOutputTarget }} [options] */
 export async function uploadPrivatePreview(artifact, options = {}) {
-  const { accessKeyId, secretAccessKey, client, target = previewOutputTarget() } = options;
+  const {
+    accessKeyId,
+    secretAccessKey,
+    client,
+    concurrency = UPLOAD_CONCURRENCY,
+    target = previewOutputTarget(),
+  } = options;
   const selected = previewOutputTarget(target.environment, target.projectId);
   if (target.bucket !== selected.bucket || target.origin !== selected.origin)
     throw new Error("Private preview output target differs");
@@ -133,7 +139,7 @@ export async function uploadPrivatePreview(artifact, options = {}) {
       }
     };
     const results = await Promise.allSettled(
-      Array.from({ length: Math.min(UPLOAD_CONCURRENCY, assets.length) }, uploadAssets),
+      Array.from({ length: Math.min(concurrency, assets.length) }, uploadAssets),
     );
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
