@@ -228,6 +228,10 @@
 .editor-form-region {
   background: var(--cms-surface-workspace);
 }
+/* Notices above the editor stack. Keep them apart from each other and from the first row. */
+.editor-form-region > .inline-message {
+  margin-bottom: var(--group-gap);
+}
 .record-field-panel > summary {
   font-weight: 700;
 }

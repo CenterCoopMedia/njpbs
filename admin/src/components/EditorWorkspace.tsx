@@ -3853,7 +3853,7 @@ function EditorWorkspaceContent({
                       preserveEditor: true,
                       saving,
                     })
-                  ) : editorLockCanGateActiveEditor && editorLock.lockUnavailable ? (
+                  ) : editorLockCanGateActiveEditor && activeSurfaceMayMutate && editorLock.lockUnavailable ? (
                     <InlineMessage tone="warning" title="Editing presence is unavailable">
                       The courtesy lock could not be checked. Version conflict protection still guards every save.
                     </InlineMessage>
