@@ -118,6 +118,7 @@ it("follows a publish, a corrected byline and an unpublish without another index
     title: "NJ PBS title", slug: "nj-pbs", date: "2020-01-02", spotlightNews: true, credits: [{ kind: "custom", name: "Cole Dean" }] } } });
   await confirm("post-1");
   await confirm("post-without-a-story");
+  expect(await readArchiveAuthor(firestore, "/authors/ann-b-reed/")).toBeNull();
   expect(await totals()).toEqual({ "cole-dean": 1, "lee-park": 1 });
   expect(await readArchiveAuthor(firestore, "/authors/cole-dean/")).toMatchObject({ stories: [{ slug: "nj-pbs" }] });
 });

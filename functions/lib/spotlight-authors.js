@@ -22,7 +22,8 @@ const authorPath = ({ slug, staff }, page = 1) =>
 function authorDocument({ rows, ...author }) {
   const sorted = rows.toSorted((a, b) => b[2].localeCompare(a[2]) || a[0].localeCompare(b[0]));
   const document = { ...author, total: rows.length, ids: sorted.map(([id]) => id), rows: JSON.stringify(sorted) };
-  if (Buffer.byteLength(document.rows) > AUTHOR_BYTES) throw new Error(`${author.name} has too many stories`);
+  if (Buffer.byteLength(JSON.stringify(document)) > AUTHOR_BYTES)
+    throw new Error(`${author.name} has too many stories`);
   return document;
 }
 
@@ -79,7 +80,11 @@ async function readArchiveAuthor(firestore, path) {
   if (!slug) return null;
   const author = (await firestore.doc(`${AUTHORS}/${slug}`).get()).data();
   const page = Number(number);
-  if (author?.moved) return path === `/authors/${slug}/` ? { moved: author.moved } : null;
+  if (author?.moved) {
+    // The last story of the person can be gone since the index run.
+    const target = path === `/authors/${slug}/` && firestore.doc(`${AUTHORS}/${AUTHOR_PATH.exec(author.moved)[1]}`);
+    return target && (await target.get()).data()?.total ? { moved: author.moved } : null;
+  }
   // The Worker asks for this address only when no staff page answers it, for example after a withdrawal.
   if (author?.staff && author.total && path === `/authors/${slug}/`)
     return { moved: authorPath(author), temporary: true };
