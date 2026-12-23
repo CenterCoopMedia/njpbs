@@ -1164,6 +1164,8 @@
     {"part":"Edge snippet","only":"production","provider":"snippet","prefixes":["legacy_redirects_260_"],"read":"edge-snippet","drift":"no release step deploys it yet (jawn-ops #1315); this row proves it equal. Earlier versions stay stored for rollback"},
     {"part":"Development target","provider":"worker","names":["njpbs-dev-cms-api","njpbs-dev-cms-preview","njpbs-dev-cms-preview-renderer","njpbs-dev-cms-publisher","njpbs-dev-preview-staff-sites","njpbs-dev-public","njpbs-dev-staff-sites"],"outside":"the development target, released by the same tool with target development"},
     {"part":"Development containers","provider":"container","names":["njpbs-dev-cms-publisher","njpbs-dev-cms-preview-renderer"],"outside":"the development target"},
+    {"part":"Development Admin Pages","provider":"pages","names":["njpbs-dev-admin"],"outside":"the development target"},
+    {"part":"Former development site Pages","provider":"pages","names":["njpbs-dev"],"outside":"no release deploys it; the last deployment was on October 10, 2026"},
     {"part":"Staff preview and staff sites Workers","provider":"worker","names":["njpbs-cms-preview","njpbs-staff-sites"],"outside":"deployed from workers/ by their own procedure (workers/README.md), not by a release"},
     {"part":"Publisher alerts Worker","provider":"worker","names":["njpbs-publisher-alerts"],"outside":"deployed by hand (docs/cms/publisher-alerts-deploy.md)"},
     {"part":"Small gateway Workers","provider":"worker","names":["njpbs-fanout","njpbs-report"],"outside":"deployed by hand (docs/cms/small-worker-gateways.md)"},
