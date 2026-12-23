@@ -58,7 +58,6 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
                 {initials}
               </span>
             )}
-            <span class="author-portrait__wash" aria-hidden="true"></span>
           </div>
           {author.photo?.credit && <figcaption>Photo: {author.photo.credit}</figcaption>}
         </figure>
@@ -266,7 +265,6 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
   }
 
   .author-portrait__media {
-    position: relative;
     display: grid;
     place-items: center;
     aspect-ratio: 1;
@@ -285,15 +283,6 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
     width: 100%;
     height: 100%;
     object-fit: cover;
-  }
-
-  .author-portrait__wash {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-      linear-gradient(145deg, rgba(255, 255, 255, 0.1), transparent 38%),
-      linear-gradient(180deg, transparent 72%, rgba(6, 7, 15, 0.32));
   }
 
   .author-portrait__initials {
