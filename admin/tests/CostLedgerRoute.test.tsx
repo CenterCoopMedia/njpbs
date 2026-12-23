@@ -1376,6 +1376,27 @@ describe("Costs save coordinator", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Someone else changed this"));
     expect(screen.getByRole("textbox", { name: "Claude notes" })).toHaveValue("Kept draft");
   });
+  it("keeps the amount that a kept amount draft started from when another save reloads the ledger (#1921)", async () => {
+    const savedView = ledger(true);
+    const started = savedView.lines[0].monthlyCents;
+    const mutate = vi.fn(async (request: { action: string }) => {
+      if (request.action === "savePeriodAmount") throw new Error("Someone else changed this after you opened it.");
+      // A coworker saved another amount for this line in the meantime.
+      savedView.lines[0].monthlyCents = 4500;
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={async () => structuredClone(savedView)} mutate={mutate} />);
+    await ready();
+    change(await amountLabel(), "10");
+    standing();
+    change("Claude notes", "Saved first");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await saved();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith({
+      action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 1000, baseAmountCents: started,
+    }));
+  });
   it("distinguishes confirmed writes from reload failure and prevents duplicate submission", async () => {
     const savedView = ledger(true);
     let offline = false;

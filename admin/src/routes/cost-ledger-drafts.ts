@@ -50,7 +50,7 @@ export type CostLedgerView = {
   currentPeriod?: string;
   period: string;
   periodStatus: "open" | "closed";
-  periodRevision: string | null;
+  periodRevision: string;
   monthlyCents: number;
   annualRunRateCents: number;
   yearToDateCents: number;
@@ -94,7 +94,7 @@ export type CostLedgerMutation =
     }
   | { action: "saveHardware"; hardware: { machines: HardwareMachine[]; baseRevision: string | null } }
   | { action: "saveComparison"; comparison: Omit<LedgerComparison, "revision"> & { baseRevision: string } }
-  | { action: "closeMonth" | "reopenMonth"; period: string; baseRevision: string | null };
+  | { action: "closeMonth" | "reopenMonth"; period: string; baseRevision: string };
 
 export interface CostLedgerTransport {
   load: (period?: string) => Promise<CostLedgerView>;

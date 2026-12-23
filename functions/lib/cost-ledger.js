@@ -359,11 +359,17 @@ function hardwareRevision(document) {
   );
 }
 
-function periodRevision(document) {
-  if (!document) return null;
-  const entries = Object.entries(document.entries || {}).map(([id, entry]) => [id, entry?.amountCents ?? null]);
-  entries.sort(([left], [right]) => (left < right ? -1 : 1));
-  return revisionOf([document.status, entries]);
+// What a person reviews before a month is closed or reopened. An open month also shows the standing
+// amounts, and closing it freezes them, so a changed cost line changes this too.
+function periodRevision(lines, document) {
+  const closed = document?.status === "closed";
+  const amounts = closed
+    ? Object.entries(document.entries || {}).map(([id, entry]) => [id, entry?.amountCents ?? null])
+    : lines
+        .filter(isPeriodLineEligible)
+        .map((line) => [line.id, lineMonthlyCents(line, document?.entries?.[line.id]) ?? null]);
+  amounts.sort(([left], [right]) => (left < right ? -1 : 1));
+  return revisionOf([closed ? "closed" : "open", amounts]);
 }
 
 function lineMonthlyCents(line, entry) {
@@ -793,7 +799,7 @@ function buildView({ lines, periods, snapshots, comparisons, period }) {
     currency: "USD",
     period,
     periodStatus: periodDoc?.status || "open",
-    periodRevision: periodRevision(periodDoc),
+    periodRevision: periodRevision(lines, periodDoc),
     monthlyCents: selected.monthlyCents,
     annualRunRateCents: selected.annualRunRateCents,
     blankLineCount: selected.blankLineCount,

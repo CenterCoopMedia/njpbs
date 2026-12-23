@@ -385,7 +385,7 @@ async function closeMonth(db, period, actor, nowIso, options = {}) {
 
     const frozen = freezePeriod(lines, current, period, person.uid, nowIso);
     if (!frozen.changed) return { changed: false, period: current };
-    assertUnchanged(options.baseRevision, periodRevision(current));
+    assertUnchanged(options.baseRevision, periodRevision(lines, current));
     write(ref, frozen.period);
     const after = { id: period, ...frozen.period };
     write(
@@ -404,7 +404,7 @@ async function reopenMonth(db, period, actor, nowIso, options = {}) {
     const current = stored(await reader.get(ref), period);
     const opened = reopenPeriod(current, nowIso);
     if (!opened.changed) return { changed: false, period: current };
-    assertUnchanged(options.baseRevision, periodRevision(current));
+    assertUnchanged(options.baseRevision, periodRevision([], current));
     const next = withoutId(opened.period);
     write(ref, next);
     const after = { id: period, ...next };

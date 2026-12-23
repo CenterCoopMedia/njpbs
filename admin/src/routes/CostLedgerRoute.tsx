@@ -126,6 +126,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   } | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const amountBases = useRef<Record<string, number | null>>({});
   const [hardware, setHardware] = useState<HardwareDraft[]>([]);
   const hardwareConflicts = useRef(new Set<string>());
   const [comparisons, setComparisons] = useState<Record<string, ComparisonDraft>>({});
@@ -202,7 +203,9 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               const edited =
                 oldLine && current[line.id] !== undefined && current[line.id] !== moneyInput(oldLine.monthlyCents);
               const wasSaved = wasReconciled(`amount-${line.id}`);
-              return [line.id, preserve && edited && !wasSaved ? current[line.id] : moneyInput(line.monthlyCents)];
+              if (preserve && edited && !wasSaved) return [line.id, current[line.id]];
+              amountBases.current[line.id] = line.monthlyCents;
+              return [line.id, moneyInput(line.monthlyCents)];
             }),
           ),
         );
@@ -456,7 +459,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           ]
         : captureCostOperations(
             view,
-            { amounts, hardware, comparisons, lines },
+            { amounts, amountBases: amountBases.current, hardware, comparisons, lines },
             generations.current,
             only,
             hardwareConflicts.current,
@@ -589,6 +592,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     const savedView = previousView.current ?? view;
     hardwareConflicts.current.clear();
     setHardwareNeedsReload(false);
+    amountBases.current = Object.fromEntries(savedView.lines.map((line) => [line.id, line.monthlyCents]));
     setAmounts(Object.fromEntries(savedView.lines.map((line) => [line.id, moneyInput(line.monthlyCents)])));
     setLines(Object.fromEntries(savedView.lines.map((line) => [line.id, lineDraft(line)])));
     setHardware(savedView.hardware.machines.map(hardwareDraft));

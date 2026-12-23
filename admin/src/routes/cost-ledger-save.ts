@@ -23,6 +23,8 @@ export class HardwareConflictError extends Error {}
 
 export interface CostDrafts {
   amounts: Record<string, string>;
+  // The saved amount that each draft started from, also when a refresh keeps the draft.
+  amountBases: Record<string, number | null>;
   lines: Record<string, LineDraft>;
   hardware: HardwareDraft[];
   comparisons: Record<string, ComparisonDraft>;
@@ -144,7 +146,7 @@ export function captureCostOperations(
         lineId: line.id,
         period: view.period,
         amountCents: amount,
-        baseAmountCents: line.monthlyCents,
+        baseAmountCents: line.id in drafts.amountBases ? drafts.amountBases[line.id] : line.monthlyCents,
       };
     });
     const draft = drafts.lines[line.id] ?? lineDraft(line);
