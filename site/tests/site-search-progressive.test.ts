@@ -115,6 +115,37 @@ describe("progressive public search", () => {
     expect(reads.filter((read) => read.mock.calls.length > 0)).toHaveLength(10);
   });
 
+  it("stops after five batches and shows what it has when nearly every match is withdrawn", async () => {
+    mocks.ready = false;
+    const results = Array.from({ length: 200 }, (_, id) => match(id, id < 9 ? "shown" : "withdrawn"));
+    const reads = results.map((result) => vi.spyOn(result, "data"));
+    mocks.keyword.mockResolvedValue({ results });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(links(root)).toHaveLength(9);
+    expect(root.querySelector(".search-status")!.textContent).toContain("Some results could not load.");
+    expect(reads.filter((read) => read.mock.calls.length > 0)).toHaveLength(50);
+  });
+
+  it("shows the ready results before the search limit when one result file never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.ready = false;
+      const silent = { data: () => new Promise<never>(() => {}) };
+      mocks.keyword.mockResolvedValue({ results: [match(0), silent, match(2)] });
+      const { root, input, form } = mount();
+      input.value = "budget";
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(links(root)).toEqual(["Story 0", "Story 2"]);
+      expect(root.querySelector(".search-status")!.textContent).toContain("Some results could not load.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows keyword results without waiting for meaning inference and rejects stale completion", async () => {
     let resolve!: (value: unknown[]) => void;
     mocks.meaning.mockImplementation(

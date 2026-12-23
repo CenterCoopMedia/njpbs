@@ -36,33 +36,54 @@ function loadIndex(): Promise<SearchIndex> {
   }));
 }
 
+const SEARCH_LIMIT_MS = 10_000;
+/** Result files stop here, so the page can still show the files that are ready. */
+const RESULT_FILES_LIMIT_MS = 8_000;
+/** Most withdrawals leave a few gaps. This stops a search whose matches are nearly all withdrawn. */
+const RESULT_BATCHES_MAX = 5;
+
 async function loadResults(term: string, limit: number, filters: Record<string, string>, spanish: boolean) {
-  const index = await loadIndex();
-  const search = Object.keys(filters).length ? await index.search(term || null, { filters }) : await index.search(term);
-  const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
-  const results: SearchResult[] = [];
-  let next = 0;
-  let omitted = 0;
-  let partial = false;
-  // A withdrawn page and a result file that fails leave a gap, which the next matches fill.
-  while (results.length < limit && next < matches.length) {
-    const batch = matches.slice(next, next + limit - results.length);
-    next += batch.length;
-    const loads = await Promise.allSettled(batch.map((result) => result.data()));
-    const failures = loads.filter((load) => load.status === "rejected");
-    const shown = loads.flatMap((load) =>
-      load.status === "fulfilled" && !load.value.meta.withdrawn ? [load.value] : [],
-    );
-    results.push(...shown);
-    omitted += batch.length - shown.length;
-    partial ||= failures.length > 0;
-    // Nothing in this batch loaded, so more requests would probably fail too.
-    if (failures.length === batch.length) {
-      if (!results.length) throw failures[0].reason;
-      break;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Search results timed out")), RESULT_FILES_LIMIT_MS);
+  });
+  expired.catch(() => {});
+  try {
+    const index = await loadIndex();
+    const search = Object.keys(filters).length
+      ? await index.search(term || null, { filters })
+      : await index.search(term);
+    const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
+    const results: SearchResult[] = [];
+    let next = 0;
+    let omitted = 0;
+    let partial = false;
+    // A withdrawn page and a result file that fails leave a gap, which the next matches fill.
+    for (let batches = 0; results.length < limit && next < matches.length; batches++) {
+      if (batches === RESULT_BATCHES_MAX) {
+        partial = true;
+        break;
+      }
+      const batch = matches.slice(next, next + limit);
+      next += batch.length;
+      const loads = await Promise.allSettled(batch.map((result) => Promise.race([result.data(), expired])));
+      const failures = loads.filter((load) => load.status === "rejected");
+      const shown = loads.flatMap((load) =>
+        load.status === "fulfilled" && !load.value.meta.withdrawn ? [load.value] : [],
+      );
+      results.push(...shown);
+      omitted += batch.length - shown.length;
+      partial ||= failures.length > 0;
+      // Nothing in this batch loaded, so more requests would probably fail too.
+      if (failures.length === batch.length) {
+        if (!results.length) throw failures[0].reason;
+        break;
+      }
     }
+    return { results: results.slice(0, limit), total: matches.length - omitted, partial };
+  } finally {
+    clearTimeout(timer);
   }
-  return { results, total: matches.length - omitted, partial };
 }
 
 function resultItem(result: SearchResult): HTMLLIElement {
@@ -232,7 +253,7 @@ export function mountSiteSearch(root: HTMLElement): void {
       const keyword = await Promise.race([
         loadResults(term, limit, filters, spanish),
         new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => reject(new Error("Search timed out")), 10_000);
+          timeout = setTimeout(() => reject(new Error("Search timed out")), SEARCH_LIMIT_MS);
         }),
       ]).catch((error) => {
         if (filtered || !meaning?.ready) throw error;
