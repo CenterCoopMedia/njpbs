@@ -9,6 +9,13 @@ import {
 
 import * as operatorChecks from "../scripts/cms-preview-operator-checks";
 
+const mocks = vi.hoisted(() => ({ process: vi.fn(), schedule: vi.fn() }));
+vi.mock("../scripts/process-cms-preview", async (load) => ({
+  ...(await load<object>()),
+  processCmsPreview: mocks.process,
+}));
+vi.mock("../scripts/preview-schedule-capture", () => ({ capturePreviewSchedule: mocks.schedule }));
+
 it("reexports the shared preview argument and sandbox checks unchanged", () => {
   expect(parsePreviewOperatorArguments).toBe(operatorChecks.parsePreviewOperatorArguments);
   expect(assertPreviewSandboxAvailable).toBe(operatorChecks.assertPreviewSandboxAvailable);
@@ -143,4 +150,17 @@ it("refuses another Firebase project, emulator routing and invalid storage crede
   const broken = `{"accessKeyId":"${"A".repeat(20)}","secretAccessKey":"${"B".repeat(40)}`;
   expect(() => parsePreviewStorageCredential(broken)).toThrow(/^Invalid private preview storage credential$/);
   expect(() => parsePreviewOperatorArguments(["--serve", "main", "preview-owner"])).toThrow("Usage");
+});
+
+it("gives the preview processor the schedule packet reader", async () => {
+  const test = fixture();
+  await runCmsPreviewSerializerOperator(args, test.dependencies, {});
+  const [options] = test.dependencies.startService.mock.calls[0] as unknown as [
+    { dependencies: { process: (input: object) => Promise<void> } },
+  ];
+  mocks.process.mockImplementationOnce(async (input) => input.dependencies.readSchedule());
+  await options.dependencies.process({ claim: "exact" });
+  expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ claim: "exact" }));
+  expect(mocks.schedule).toHaveBeenCalledOnce();
+  expect(mocks.schedule.mock.calls[0][0].storage.get).toBeTypeOf("function");
 });

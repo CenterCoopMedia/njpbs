@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   listener: vi.fn(),
   process: vi.fn(),
+  schedule: vi.fn(),
   editorial: vi.fn(),
   close: vi.fn(),
   removeApp: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock("../scripts/process-cms-preview.ts", () => ({
   processCmsPreview: mocks.process,
   removePrivatePreviewJob: vi.fn(),
 }));
+vi.mock("../scripts/preview-schedule-capture.ts", () => ({ capturePreviewSchedule: mocks.schedule }));
 import { serveCmsPreviewPairCloud } from "../scripts/cms-preview-pair-cloud-runtime";
 it("forwards the real processor refreshing callback through the paired runtime to storage", async () => {
   mocks.standby.mockResolvedValue({ closed: Promise.resolve() });
@@ -56,6 +58,12 @@ it("forwards the real processor refreshing callback through the paired runtime t
   mocks.process.mockImplementationOnce(async (options) => options.dependencies.readPublicContext(refresh));
   await mocks.listener.mock.calls[0][0].dependencies.process({});
   expect(mocks.editorial).toHaveBeenCalledExactlyOnceWith(expect.anything(), refresh);
+  mocks.process.mockImplementationOnce(async (options) => options.dependencies.readSchedule());
+  await mocks.listener.mock.calls[0][0].dependencies.process({});
+  expect(mocks.schedule).toHaveBeenCalledExactlyOnceWith({
+    firestore: expect.anything(),
+    storage: expect.objectContaining({ get: expect.any(Function) }),
+  });
   expect(mocks.close).toHaveBeenCalledOnce();
   expect(mocks.removeApp).toHaveBeenCalledOnce();
 });
