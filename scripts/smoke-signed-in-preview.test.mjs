@@ -122,6 +122,7 @@ function fixtureBrowser(
     authScreen,
     signInAlert,
     adminLoadFailure = false,
+    editorLoadFailure,
     scriptError = false,
     stuckOn,
   } = {},
@@ -202,6 +203,18 @@ function fixtureBrowser(
     url: () => location,
     async goto(url) {
       location = url;
+      if (editorLoadFailure && url === `${settings.admin}${settings.editor}`) {
+        const asset = `${settings.admin}/assets/EditorWorkspace-abc.js`;
+        const { status, failed } = editorLoadFailure;
+        if (status)
+          page.emit("response", { url: () => asset, status: () => status, request: () => ({ method: () => "GET" }) });
+        page.emit("requestfailed", {
+          url: () => asset,
+          method: () => "GET",
+          resourceType: () => "script",
+          failure: () => ({ errorText: failed }),
+        });
+      }
       // Admin's module scripts load and run before domcontentloaded, so goto returns after their failures.
       if (adminLoadFailure === "status")
         page.emit("response", {
@@ -329,7 +342,10 @@ function fixtureBrowser(
           },
     getByText: (pattern) => ({
       first: () => ({
-        waitFor: () => (editorError && pattern.test(editorError) ? Promise.resolve() : new Promise(() => {})),
+        waitFor: () =>
+          editorError && (pattern === editorError || pattern.test?.(editorError))
+            ? Promise.resolve()
+            : new Promise(() => {}),
       }),
     }),
     getByRole: (role, options) =>
@@ -551,6 +567,32 @@ test("ends on a refused sign-in and an editor that cannot load its record", asyn
   }
 });
 
+test("ends the editor wait on a failed Admin file or an Admin error screen", async () => {
+  // Dec. 23, 2026: a dev release smoke waited 31 minutes in editor_unavailable with nothing to name (#1722).
+  const settings = previewSmokeSettings("production", env);
+  const file = { type: "script", asset: "EditorWorkspace-abc.js" };
+  for (const [input, receipt] of [
+    [
+      { editorLoadFailure: { status: 404, failed: "net::ERR_ABORTED" } },
+      { reason: "admin_load_failed", request: { ...file, status: 404, failed: "net::ERR_ABORTED" } },
+    ],
+    [
+      { editorLoadFailure: { failed: "net::ERR_TIMED_OUT" } },
+      { reason: "admin_load_failed", request: { ...file, failed: "net::ERR_TIMED_OUT" } },
+    ],
+    [{ editorError: "Boardwalk was updated" }, { reason: "error_screen", screen: "Boardwalk was updated" }],
+  ]) {
+    assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings, input), settings), {
+      ok: false,
+      code: "editor_unavailable",
+      ...receipt,
+    });
+  }
+  // The browser cancels the previous screen's requests on the way to the editor. That is not a failed load.
+  const cancelled = fixtureBrowser(settings, { editorLoadFailure: { failed: "net::ERR_ABORTED" } });
+  assert.equal((await checkSignedInPreview(cancelled, settings)).ok, true);
+});
+
 test("ends the sign-in wait on what Admin shows instead of the workspace", async () => {
   // Dec. 1, 2026: a dev release smoke waited 31 minutes in staff_sign_in_failed with nothing to name.
   // Screens and messages from App.tsx (SignedOutView, ErrorView, UnverifiableAccountView, accountActionError).
@@ -587,7 +629,7 @@ test("ends the sign-in wait on what Admin shows instead of the workspace", async
   }
 });
 
-test("waits until the live Admin page and each script it names answer", async () => {
+test("waits until the live Admin page, each script it names and each built file answer", async () => {
   const settings = previewSmokeSettings("development", env);
   const page =
     '<script type="module" crossorigin src="/assets/index-a.js"></script>' +
@@ -597,6 +639,7 @@ test("waits until the live Admin page and each script it names answer", async ()
     let clock = 0;
     const asked = [];
     const result = await waitForAdminFiles(settings, {
+      built: ["/assets/index-a.js", "/assets/EditorWorkspace-d.js", "/assets/index-c.css"],
       limitMs: 5_000,
       now: () => clock,
       sleep: async (ms) => void (clock += ms),
@@ -612,14 +655,29 @@ test("waits until the live Admin page and each script it names answer", async ()
     });
     return { result, clock, asked: new Set(asked) };
   };
-  const ready = (path) => (path === "/" ? [200, "text/html; charset=utf-8"] : [200, "application/javascript"]);
-  const late = (status, type, until) => (path, clock) =>
-    path === "/assets/Primitives-b.js" && clock < until ? [status, type] : ready(path);
+  const ready = (path) => [
+    200,
+    path === "/"
+      ? "text/html; charset=utf-8"
+      : path.endsWith(".css")
+        ? "text/css; charset=utf-8"
+        : "application/javascript",
+  ];
+  const late =
+    (status, type, until, file = "/assets/Primitives-b.js") =>
+    (path, clock) =>
+      path === file && clock < until ? [status, type] : ready(path);
 
   assert.deepEqual(await run(ready), {
     result: null,
     clock: 0,
-    asked: new Set(["/", "/assets/index-a.js", "/assets/Primitives-b.js"]),
+    asked: new Set([
+      "/",
+      "/assets/index-a.js",
+      "/assets/Primitives-b.js",
+      "/assets/EditorWorkspace-d.js",
+      "/assets/index-c.css",
+    ]),
   });
   const recovered = await run(late(404, "text/html", 3_000));
   assert.deepEqual([recovered.result, recovered.clock], [null, 3_000]);
@@ -631,6 +689,11 @@ test("waits until the live Admin page and each script it names answer", async ()
     const { result, clock } = await run(late(status, type, Infinity));
     assert.deepEqual([result, clock], [{ asset: "Primitives-b.js", status }, 5_000]);
   }
+  // A built file that the page does not name: Admin loads it when staff open the editor.
+  assert.deepEqual((await run(late(404, "text/html", Infinity, "/assets/EditorWorkspace-d.js"))).result, {
+    asset: "EditorWorkspace-d.js",
+    status: 404,
+  });
   // The page itself: an Access sign-in redirect is not Admin.
   assert.deepEqual((await run(() => [302, "text/html"])).result, { asset: "page", status: 302 });
 });

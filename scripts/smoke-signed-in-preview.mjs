@@ -1,3 +1,4 @@
+import { existsSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { launchCmsBrowser, parseBrowserCredential, submitCmsSignIn } from "./cms-debug-browser.mjs";
@@ -44,12 +45,14 @@ class PreviewSmokeFailure extends Error {}
 
 // Directly after an Admin deploy, one of the page's files can still answer an error. Chrome reports a module
 // script with an HTTP error as net::ERR_ABORTED, and the smoke stopped the release three times on it (#1722).
-// This waits until the live page and every script it names answer. It sends the Access headers only to Admin.
+// This waits until the live page, every script it names and every built file answer; Admin loads most built
+// files later, when staff open a screen. It sends the Access headers only to Admin.
 // It resolves to null when all are ready, or at the limit to the first file that is not, with its last answer.
 // The limit only ends a hang: on Dec. 23, 2026 a file failed 38 s after the deploy ended. The notes measure the wait.
 export async function waitForAdminFiles(
   { admin, access },
   {
+    built = builtAdminFiles(),
     limitMs = 120_000,
     pauseMs = 1_000,
     request = fetch,
@@ -74,13 +77,25 @@ export async function waitForAdminFiles(
     }
   };
   const started = now();
+  const answered = new Set();
   let reported;
   for (;;) {
     const page = await read("/", /^text\/html\b/);
-    const files = page.ready ? adminPageScripts(page.text) : [];
-    const answers = await Promise.all(files.map((path) => read(path, /\bjavascript\b/)));
+    const named = page.ready ? adminPageScripts(page.text) : [];
+    const files = named.length ? [...new Set([...named, ...built])].filter((path) => !answered.has(path)) : [];
+    const answers = [];
+    // Twenty at a time, so the check does not open one connection for each of about 200 files.
+    for (let index = 0; index < files.length; index += 20)
+      answers.push(
+        ...(await Promise.all(
+          files
+            .slice(index, index + 20)
+            .map((path) => read(path, path.endsWith(".css") ? /\bcss\b/ : /\bjavascript\b/)),
+        )),
+      );
+    files.forEach((path, index) => answers[index].ready && answered.add(path));
     const waiting = answers.findIndex(({ ready }) => !ready);
-    if (files.length && waiting < 0) {
+    if (named.length && waiting < 0) {
       if (reported) note(`Admin files are ready after ${now() - started} ms`);
       return null;
     }
@@ -93,6 +108,15 @@ export async function waitForAdminFiles(
     if (now() - started >= limitMs) return late;
     await sleep(pauseMs);
   }
+}
+
+// The scripts and styles of the build that this checkout deployed; none without a build here.
+function builtAdminFiles() {
+  const folder = new URL("../admin/dist/assets/", import.meta.url);
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .filter((name) => /\.(?:js|css)$/.test(name))
+    .map((name) => `/assets/${name}`);
 }
 
 // The entry script and its preloaded modules. Files that Admin loads later are not named in the page.
@@ -174,7 +198,8 @@ export async function checkSignedInPreview(
         throw new Error();
       });
     unavailable.catch(() => {});
-    await hang.over(page.goto(editorUrl, { waitUntil: "domcontentloaded" }));
+    const stoppedEditor = watchEditorStop(page, admin, saw);
+    await hang.over(Promise.race([stoppedEditor, page.goto(editorUrl, { waitUntil: "domcontentloaded" })]));
     if (page.url() !== editorUrl) throw new Error();
     const button = page.getByRole("button", { name: "Preview", exact: true });
     // A loaded editor shows Save draft; Preview renders in the same pass or not at all (an archived
@@ -199,7 +224,9 @@ export async function checkSignedInPreview(
         throw new PreviewSmokeFailure("editor_locked");
       });
     for (const end of [noPreview, locked]) end.catch(() => {});
-    await hang.over(Promise.race([unavailable, noPreview, locked, button.waitFor({ state: "visible" })]));
+    await hang.over(
+      Promise.race([stoppedEditor, unavailable, noPreview, locked, button.waitFor({ state: "visible" })]),
+    );
     // The editor shows the button only after its load, with the saved receipt already recorded
     // (EditorWorkspace.tsx), so a button that is disabled when it appears stays disabled.
     // The lock watcher stays in every wait until the click lands.
@@ -370,6 +397,7 @@ export async function checkSignedInPreview(
         code,
         ...(saw.reason ? { reason: saw.reason } : {}),
         ...(saw.request ? { request: saw.request } : {}),
+        ...(saw.screen ? { screen: saw.screen } : {}),
       };
     }
     // The tab history is read after the tab description, so events that arrive while it settles are in it
@@ -450,6 +478,62 @@ const accountScreens = new Map([
   ["Request staff access", "access_missing"],
 ]);
 
+// Reports each Admin page or script that fails to load.
+function watchAdminLoads(page, admin, failed) {
+  // Chrome gives a module script with an HTTP error only as net::ERR_ABORTED, so keep the status for the receipt.
+  const refused = new Map();
+  page.on("response", (response) => {
+    if (response.status() >= 400) refused.set(response.url(), response.status());
+  });
+  page.on("requestfailed", (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== admin) return;
+    const type = request.resourceType();
+    if (!["document", "script"].includes(type)) return;
+    // Built script names are public build output; any other path stays out of the receipt.
+    const asset = /^\/assets\/([\w.-]{1,120}\.js)$/.exec(url.pathname)?.[1];
+    const status = refused.get(request.url());
+    failed({
+      type,
+      ...(asset ? { asset } : {}),
+      ...(status ? { status } : {}),
+      failed: failureName(request.failure()?.errorText),
+    });
+  });
+}
+
+// Rejects when the editor's page load cannot end in an editor: an Admin file fails, or Admin shows one of its
+// error screens (RouteError.tsx, PageFileRecovery.tsx). Dec. 23, 2026: a dev release smoke waited 31 min here.
+const editorErrorScreens = [
+  "Boardwalk was updated",
+  "This part of Boardwalk could not load",
+  "This part of the newsroom stopped working",
+];
+function watchEditorStop(page, admin, saw) {
+  const stopped = new Promise((_, reject) => {
+    const stop = (reason, detail) => {
+      if (saw.reason) return;
+      Object.assign(saw, { reason, ...detail });
+      reject(new PreviewSmokeFailure("editor_unavailable"));
+    };
+    watchAdminLoads(page, admin, (request) => {
+      // Leaving the previous screen cancels its open requests, with this text and no HTTP error.
+      if (request.failed !== "net::ERR_ABORTED" || request.status) stop("admin_load_failed", { request });
+    });
+    for (const screen of editorErrorScreens)
+      page
+        .getByText(screen, { exact: true })
+        .first()
+        .waitFor({ state: "visible" })
+        .then(
+          () => stop("error_screen", { screen }),
+          () => {},
+        );
+  });
+  stopped.catch(() => {});
+  return stopped;
+}
+
 // Ends the sign-in wait on what stops Admin before the workspace: an Admin page or script that fails
 // to load, or a script error, before the sign-in form (the page stays blank); the sign-in form's error
 // alert; or another account screen. The reason names which; the receipt adds the heading and alert text.
@@ -475,26 +559,9 @@ function watchSignInStop(page, admin, saw) {
       },
       () => {},
     );
-  // Chrome gives a module script with an HTTP error only as net::ERR_ABORTED, so keep the status for the receipt.
-  const refused = new Map();
-  page.on("response", (response) => {
-    if (armed && response.status() >= 400) refused.set(response.url(), response.status());
-  });
-  page.on("requestfailed", (request) => {
+  watchAdminLoads(page, admin, (request) => {
     if (!armed) return;
-    const url = new URL(request.url());
-    if (url.origin !== admin) return;
-    const type = request.resourceType();
-    if (!["document", "script"].includes(type)) return;
-    // Built script names are public build output; any other path stays out of the receipt.
-    const asset = /^\/assets\/([\w.-]{1,120}\.js)$/.exec(url.pathname)?.[1];
-    const status = refused.get(request.url());
-    saw.request = {
-      type,
-      ...(asset ? { asset } : {}),
-      ...(status ? { status } : {}),
-      failed: failureName(request.failure()?.errorText),
-    };
+    saw.request = request;
     stop("admin_load_failed");
   });
   page.on("pageerror", () => {
@@ -692,7 +759,8 @@ function watchAdminStop(tab, onStop) {
 
 // Receipts carry statuses, fixed place names and Admin progress state names only: never configured
 // hosts, paths, bodies or page text. The sign-in stage alone adds Admin's heading and alert (readScreen),
-// and the file name of a built Admin script that failed to load (watchSignInStop).
+// and the file name of a built Admin script that failed to load (watchAdminLoads). The editor stage adds that
+// name and the title of an Admin error screen from a fixed list (watchEditorStop).
 function place(value, { admin, preview }) {
   try {
     const url = new URL(value);
