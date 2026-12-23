@@ -22,6 +22,7 @@ import {
   type CostLedgerView,
 } from "../src/routes/CostLedgerRoute";
 import { RequestNotDispatchedError } from "../src/lib/functions";
+import type { CostLedgerMutation } from "../src/routes/cost-ledger-drafts";
 import { ExitGuardProvider } from "../src/routes/ExitGuard";
 import { ControlPresentationProvider } from "../src/context/ControlPresentationContext";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
@@ -1357,7 +1358,7 @@ describe("Costs save coordinator", () => {
   });
   it("keeps the revision that a kept draft started from when another save reloads the ledger (#1921)", async () => {
     const savedView = ledger(true);
-    const mutate = vi.fn(async (request: any) => {
+    const mutate = vi.fn(async (request: CostLedgerMutation) => {
       if (request.action !== "savePeriodAmount") throw new Error("Someone else changed this after you opened it.");
       savedView.lines[0].monthlyCents = request.amountCents;
       // A coworker saved this line in the meantime.
@@ -1379,7 +1380,7 @@ describe("Costs save coordinator", () => {
   });
   it("has nothing left to save when a coworker saved what the drafts hold (#1921)", async () => {
     const savedView = ledger(true);
-    const mutate = vi.fn(async (request: any) => {
+    const mutate = vi.fn(async (request: CostLedgerMutation) => {
       if (request.action !== "savePeriodAmount") return { success: true };
       savedView.lines[0].monthlyCents = request.amountCents;
       Object.assign(savedView.lines[0], { notes: "Same note", revision: "claude-2" });
@@ -1451,7 +1452,8 @@ describe("Costs save coordinator", () => {
       if (offline && mutate.mock.calls.length) throw new Error("Sanitized read offline.");
       return structuredClone(savedView);
     });
-    const mutate = vi.fn(async (request: any) => {
+    const mutate = vi.fn(async (request: CostLedgerMutation) => {
+      if (request.action !== "saveLine") throw new Error("Unexpected request.");
       if (request.line.baseRevision !== savedView.lines[0].revision) {
         throw new Error("Someone else changed this after you opened it.");
       }
