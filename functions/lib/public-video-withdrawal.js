@@ -64,8 +64,9 @@ async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infini
       ...(record.pendingWithdrawalUrls ?? []),
       ...(record.operation?.kind === "withdraw" ? record.operation.urls : []),
     ]);
-    if (candidates.size === 0) return { ref, remainingUrls: [] };
+    // A canceled schedule names no address, and it can be the last use of a replaced video.
     const held = await heldPublicUrls({ firestore, transaction: tx, assetId, now });
+    if (candidates.size === 0 && held.size === 0) return { ref, remainingUrls: [] };
     let scheduledUse = false;
     let liveUse = false;
     const usedUrls = new Set();

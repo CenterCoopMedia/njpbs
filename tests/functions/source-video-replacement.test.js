@@ -1584,6 +1584,18 @@ describe("the public copy that a replacement leaves behind", () => {
     await providers.withdraw(event(post(to), hidden), clock);
     expect([served(from), served(to)]).toEqual([[false, false], [false, false]]);
   });
+  it("goes at once when staff cancel the schedule of a video that was never live", async () => {
+    const scheduled = { type: "post", status: "scheduled", blocks: [{ ...video(), data: { sourceId: source.id, assetId } }] };
+    await postRef().set(scheduled);
+    const from = await media();
+    await upload(); await processPreview(); await promote(providers.prepareCopy);
+    expect((await media()).url).not.toBe(from.url);
+    expect(served(from)).toEqual([true, true]);
+    const canceled = { ...scheduled, status: "draft" };
+    await postRef().set(canceled);
+    await providers.withdraw(event(scheduled, canceled), clock);
+    expect(served(from)).toEqual([false, false]);
+  });
   it("stays while another page still shows the video, and while a page still plays the old address", async () => {
     const { from, to } = await swap();
     await db.doc("cmsPages/about").set(post(from));
