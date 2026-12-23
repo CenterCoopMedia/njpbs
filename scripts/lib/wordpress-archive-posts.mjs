@@ -284,6 +284,25 @@ const pageKey = (url) => {
     : null;
 };
 
+const OLD_SITE = /^(?:www\.)?njspotlight(?:news)?\.(?:org|com)$/i;
+
+/**
+ * The story a link to the old site names: its WordPress id, or the path of its page. NJ Spotlight's
+ * first site used /stories/YY/MMDD/HHMM/ and /stories/YY/MM/DD/slug/; WordPress keeps those stories
+ * at /20YY/MM/YY-MMDD-HHMM/ and /20YY/MM/YY-MM-DD-slug/, and redirects the first form to the second.
+ */
+function oldSitePage(href) {
+  const url = URL.canParse(href) ? new URL(href) : null;
+  if (!url || !OLD_SITE.test(url.hostname)) return null;
+  const path = url.pathname.replace(/\/*$/, "/");
+  const id = /^\/(?:news\/)?$/.test(path) && url.searchParams.get("p");
+  if (id) return { key: `id:${id}`, hash: url.hash };
+  const key = path
+    .replace(/^\/stories\/(\d\d)\/(\d\d)(\d\d)\/(\d{4})\/$/, "/20$1/$2/$1-$2$3-$4/")
+    .replace(/^\/stories\/(\d\d)\/(\d\d)\/(\d\d)\/([^/]+)\/$/, "/20$1/$2/$1-$2-$3-$4/");
+  return { key, hash: url.hash };
+}
+
 /**
  * New addresses for links in imported bodies. A link to an imported story goes to its Post
  * and a link to a registered file goes to the media store. Every other link stays as it was.
@@ -292,14 +311,20 @@ export function linkIndex({ stories, slugs, media }) {
   const pages = new Map();
   for (const story of stories) {
     const slug = slugs.get(story.postId);
-    if (slug) pages.set(pageKey(story.permalink)?.key, postRoutePath(slug, true));
+    if (!slug) continue;
+    const path = postRoutePath(slug, true);
+    pages.set(pageKey(story.permalink)?.key, path);
+    pages.set(`id:${story.postId}`, path);
+    const old = oldSitePage(story.permalink);
+    if (old) pages.set(old.key, path);
   }
   return {
     get(href) {
       if (typeof href !== "string") return undefined;
-      const page = pageKey(href);
-      const path = page && pages.get(page.key);
-      if (path) return `${path}${page.hash}`;
+      for (const page of [pageKey(href), oldSitePage(href)]) {
+        const path = page && pages.get(page.key);
+        if (path) return `${path}${page.hash}`;
+      }
       return /\/wp-content\/uploads\//.test(href) ? media.find(href)?.publicUrl : undefined;
     },
   };

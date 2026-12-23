@@ -34,6 +34,18 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+/** The fixture with changes to its stories, by their WordPress ids. */
+async function writeChanged(path, changes) {
+  const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n").map(line => {
+    const { revision, ...row } = JSON.parse(line);
+    if (row.kind !== "story" || !changes[row.postId]) return line;
+    const story = { ...row, ...changes[row.postId] };
+    const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
+    return JSON.stringify({ ...story, revision: { ...revision, sha256: createHash("sha256").update(canonical).digest("hex") } });
+  });
+  await writeFile(path, `${lines.join("\n")}\n`);
+}
+
 async function call(body, { role = "admin", enabled = () => true } = {}) {
   const handler = createSpotlightArchiveHandler({
     firestore, enabled,
@@ -115,6 +127,23 @@ it("keeps an archive address from a new Post on development only", async () => {
   expect(await holds(id)).toBe(false);
 });
 
+it("links a story of one load to a story of an earlier load", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
+  const file = join(folder, "linked.ndjson");
+  const permalink = "https://example.org/2020/06/second/";
+  await writeChanged(file, {
+    62: { html: `<p><a href="${permalink}">Read it</a></p>` },
+    64: { sourceStatus: "publish", permalink, authorLogin: "reporter", html: "<p>Text.</p>", slug: "second",
+      postDate: "2020-06-01T08:00:00", postDateUtc: "2020-06-01T12:00:00Z" },
+  });
+  for (const postId of ["64", "62"])
+    await importSpotlightArchive({ firestore, file, apply: true, only: new Set([postId]) });
+  const target = (await firestore.doc("spotlightArchiveStories/wp-example-news-64").get()).data().slug;
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  expect(JSON.stringify(published.blocks)).toContain(`"/njspotlight/${target}/"`);
+  await rm(folder, { recursive: true });
+});
+
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
     [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);
@@ -169,12 +198,7 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(await copy()).toMatchObject({ copied: 0, alreadyStored: 1 });
   expect(objects.size).toBe(1);
   // A file of an unpublished story stays private.
-  const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n");
-  const { revision, ...story } = { ...JSON.parse(lines[2]), sourceStatus: "private" };
-  const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
-  const sha256 = createHash("sha256").update(canonical).digest("hex");
-  lines[2] = JSON.stringify({ ...story, revision: { ...revision, sha256 } });
-  await writeFile(join(uploads, "private.ndjson"), `${lines.join("\n")}\n`);
+  await writeChanged(join(uploads, "private.ndjson"), { 62: { sourceStatus: "private" } });
   expect(await copySpotlightArchiveMedia({ firestore: isolatedFirestore("spotlight-archive-private"),
     file: join(uploads, "private.ndjson"), originals: uploads })).toMatchObject({ copied: 0, review: { "not-public": 1 } });
   expect(uploadPath("https://example.org/wp-content/uploads/%20../private.pdf")).toBeNull();
