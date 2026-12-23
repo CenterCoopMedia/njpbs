@@ -374,6 +374,8 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     return settleSavedExport(await measure("finish", () => operations.finish({
       ...completion, status: "failed", timingsMs: measure.timings(), startup: startup?.(),
       ...(error instanceof EditorialPreviewContextNotReadyError ? { failureReason: error.code } : {}),
+      // Cloud Storage answers 403 when the renderer's account cannot use a bucket.
+      ...((error as { code?: unknown } | null)?.code === 403 ? { failureReason: "storage_access_refused" } : {}),
     })));
   }
   // Keep successful completion outside the build catch. A lost ready response

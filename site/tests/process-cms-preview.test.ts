@@ -639,6 +639,7 @@ it.each(["schedule", "live"])("freezes the accepted packet with a saved %s Page 
 it.each([
   ["unavailable", new Error("The accepted schedule packet is unavailable"), undefined],
   ["replaced during the read", new EditorialPreviewContextNotReadyError(), "preview_context_refreshing"],
+  ["refused by storage", Object.assign(new Error("private account detail"), { code: 403 }), "storage_access_refused"],
 ])("records a failed Schedule preview when the packet is %s", async (_label, error, failureReason) => {
   const test = await fixture();
   test.queue.pageId = "schedule";
