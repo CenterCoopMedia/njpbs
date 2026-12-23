@@ -92,6 +92,11 @@ it("tells editors how approved FamilyCare enrollment reaches the Data Hub", () =
   expect(screen.getByText(/NJDMAHS-FAMILYCARE-ENROLLMENT/)).toHaveTextContent("the newest month in 5 eligibility categories");
 });
 
+it("tells editors how an approved property tax bill reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "bills"), data: { sectionId: "propertytax", heading: "", introduction: "" } }} usedSections={["propertytax"]} onChange={() => {}} />);
+  expect(screen.getByText(/NJDCA-AVERAGE-RESIDENTIAL-TAX-BILL/)).toHaveTextContent("the newest year and the year before it");
+});
+
 it("tells editors how an approved SNAP count reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "benefits"), data: { sectionId: "snap", heading: "", introduction: "" } }} usedSections={["snap"]} onChange={() => {}} />);
   expect(screen.getByText(/NJDFD-SNAP-PERSONS/)).toHaveTextContent("from January of the year before");

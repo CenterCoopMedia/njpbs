@@ -14,6 +14,7 @@ import {
   type HubPublished,
 } from "./data-hub-electricity.ts";
 import { areMonthsInARow, isFullMonth, monthName, shiftMonth } from "./data-hub-months.ts";
+import { hubTextEmbed, type HubTextComparison } from "./data-hub-text-embed.ts";
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
 /** The jobs figure reads a year of monthly changes, one payroll level and the change in each industry
@@ -40,14 +41,6 @@ interface Jobs {
   level: JobsRelease["comparators"][number];
   industries: Industry[];
 }
-interface Comparison {
-  label: string;
-  value: string;
-  detail: string;
-  period: string;
-  kind: string;
-  sourceUrl: string;
-}
 export interface HubJobsMetric {
   id: string;
   title: string;
@@ -58,7 +51,7 @@ export interface HubJobsMetric {
   source: string;
   sourceUrl: string;
   methodNote: string;
-  comparisonsPublic: Comparison[];
+  comparisonsPublic: HubTextComparison[];
   industryBreakdown: Industry[];
   datasetRelease: HubPublished;
   [field: string]: unknown;
@@ -176,7 +169,7 @@ export function applyHubJobs(
   const source = `${release.source.publisher}, ${release.source.title}`,
     sourceUrl = release.source.url;
   const moved = now === 0 ? "did not change" : `${now > 0 ? "rose" : "fell"} by ${count(now)} jobs`;
-  const comparisons: Comparison[] = [
+  const comparisons: HubTextComparison[] = [
     ...(before === null
       ? []
       : [
@@ -294,19 +287,5 @@ function industryTable(metric: HubJobsMetric): string {
       </table></div><p class="v10-table-note">${adds ? "The sectors above sum to the official statewide net change." : "The sectors above are rounded separately, so they do not add up exactly to the official statewide net change."} Bars are proportional to each industry’s absolute month-to-month change, with zero at the center; counts are shown explicitly. The next monthly report may revise these preliminary values.</p>`;
 }
 /** Put one Hub record into the built embed document for the same view. */
-export function hubJobsEmbed(shell: string, metric: HubJobsMetric, view: "chart" | "number"): string {
-  const out = (url: string, label: string) =>
-    `<a href="${hubEscape(url)}" target="_blank" rel="noopener noreferrer">${hubEscape(label)}<span class="sr-only"> (opens in new tab)</span></a>`;
-  const summary =
-    view === "number"
-      ? ""
-      : `<section class="v10-benchmarks" aria-label="${hubEscape(metric.title)} comparisons"><h4>Useful comparisons</h4><dl>${metric.comparisonsPublic
-          .map(
-            (row) =>
-              `<div class="v10-benchmark"><dt>${out(row.sourceUrl, row.label)}</dt><dd>${row.value}</dd><dd class="v10-benchmark__detail">${row.detail} · ${row.period}</dd></div>`,
-          )
-          .join("")}</dl>${industryTable(metric)}</section>`;
-  const { approvedOn } = metric.datasetRelease;
-  const main = `<main><h1>${hubEscape(metric.title)}</h1><p class="value">${metric.display}</p><p class="period">${metric.period}</p>${summary}<footer><p><strong>Source:</strong> ${out(metric.sourceUrl, metric.source)}</p><p class="method">${hubEscape(metric.methodNote)}</p><p>Published on NJ PBS${hubCredit(metric)}. Latest published figure.</p></footer><footer class="njpbs-figure-credit"><p>Data snapshot: <time datetime="${approvedOn}">${hubDateLabel(approvedOn)}</time> · ${out("https://njpbs.org/data-hub/", "NJ PBS Data Hub")}</p></footer></main>`;
-  return hubSwap(shell, /<main>[\s\S]*<\/main>/, () => main);
-}
+export const hubJobsEmbed = (shell: string, metric: HubJobsMetric, view: "chart" | "number"): string =>
+  hubTextEmbed(shell, metric, view, industryTable(metric));
