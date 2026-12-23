@@ -39,8 +39,6 @@ function loadIndex(): Promise<SearchIndex> {
 const SEARCH_LIMIT_MS = 10_000;
 /** Result files stop here, so the page can still show the files that are ready. */
 const RESULT_FILES_LIMIT_MS = 8_000;
-/** Most withdrawals leave a few gaps. This stops a search whose matches are nearly all withdrawn. */
-const RESULT_BATCHES_MAX = 5;
 
 async function loadResults(term: string, limit: number, filters: Record<string, string>, spanish: boolean) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,12 +57,9 @@ async function loadResults(term: string, limit: number, filters: Record<string, 
     let omitted = 0;
     let partial = false;
     // A withdrawn page and a result file that fails leave a gap, which the next matches fill.
-    for (let batches = 0; results.length < limit && next < matches.length; batches++) {
-      if (batches === RESULT_BATCHES_MAX) {
-        partial = true;
-        break;
-      }
-      const batch = matches.slice(next, next + limit);
+    // Each batch is larger, so a long run of withdrawn pages needs few rounds.
+    for (let size = limit; results.length < limit && next < matches.length; size *= 2) {
+      const batch = matches.slice(next, next + size);
       next += batch.length;
       const loads = await Promise.allSettled(batch.map((result) => Promise.race([result.data(), expired])));
       const failures = loads.filter((load) => load.status === "rejected");

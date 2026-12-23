@@ -115,18 +115,29 @@ describe("progressive public search", () => {
     expect(reads.filter((read) => read.mock.calls.length > 0)).toHaveLength(10);
   });
 
-  it("stops after five batches and shows what it has when nearly every match is withdrawn", async () => {
+  it("finds the public matches behind a long run of withdrawn ones in few rounds", async () => {
     mocks.ready = false;
-    const results = Array.from({ length: 200 }, (_, id) => match(id, id < 9 ? "shown" : "withdrawn"));
-    const reads = results.map((result) => vi.spyOn(result, "data"));
+    let rounds = 0;
+    let open = 0;
+    const results = Array.from({ length: 110 }, (_, id) => {
+      const { data } = match(id, id < 100 ? "withdrawn" : "shown");
+      return {
+        data: async () => {
+          if (!open++) rounds++;
+          await Promise.resolve();
+          open--;
+          return data();
+        },
+      };
+    });
     mocks.keyword.mockResolvedValue({ results });
     const { root, input, form } = mount();
     input.value = "budget";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     await settle();
-    expect(links(root)).toHaveLength(9);
-    expect(root.querySelector(".search-status")!.textContent).toContain("Some results could not load.");
-    expect(reads.filter((read) => read.mock.calls.length > 0)).toHaveLength(50);
+    expect(links(root)).toEqual(Array.from({ length: 10 }, (_, id) => `Story ${id + 100}`));
+    expect(root.querySelector(".search-status")!.textContent).toBe("10 results for “budget”. Showing 10.");
+    expect(rounds).toBe(4);
   });
 
   it("shows the ready results before the search limit when one result file never answers", async () => {
