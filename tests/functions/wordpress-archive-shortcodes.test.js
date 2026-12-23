@@ -44,6 +44,26 @@ it("turns NJ Spotlight shortcodes into the blocks their page shows", () => {
   expect(blocks[2].data).toMatchObject({ url: "/njspotlight/story-2/", title: "Story 2" });
 });
 
+it("keeps the text and media of the theme's own blocks", () => {
+  const block = (name, data) => `<!-- wp:acf/${name} ${JSON.stringify({ data }).replaceAll("<", "\\u003c")} /-->`;
+  const { blocks, report } = convert(story("1", { html: [
+    block("spotlight-details-summary", { title: "Ann Reed", subtitle: "Independent", display_image: "1", image: 9, content: "<b>Age</b>: 41\r\n\r\nTeacher" }),
+    block("wnet-content-card", { title: "A report", content: "On water.", image: 9, link: { url: "https://example.org/r/" } }),
+    block("local-embed", { block_url: `${site}/2024/01/story-2` }),
+    block("local-embed", { block_url: `${site}/2024/01/story-3/` }),
+    block("media-manager", { media_manager_id: "3001", media_manager_caption: "A clip" }),
+    block("spotlight-content-sidebar", { content: "Aside", image: 404 }),
+    "<!-- wp:acf/wnet-infogram {broken} /-->",
+  ].join("\n") }), [photo("9", "2024/01/ann.jpg"), story("2"), story("3", { sourceStatus: "draft", title: "Secret draft" })]);
+  expect(blocks.map(({ type }) => type)).toEqual(["prose", "image", "prose", "promotion_playlist", "link_card", "embed", "prose"]);
+  expect(JSON.stringify(blocks[2])).toMatch(/Age.*: 41.*Teacher/);
+  expect(blocks[3].data.cards[0]).toMatchObject({ title: "A report", summary: "On water.", imageAssetId: "asset-9" });
+  expect(blocks[4].data.title).toBe("Story 2");
+  expect(JSON.stringify(blocks)).not.toContain("Secret draft");
+  expect(report.issues.filter(({ code }) => code === "unsupported_block")).toHaveLength(2);
+  expect(report.issues.map(({ code }) => code)).toContain("missing_media");
+});
+
 it("never takes the title of an unpublished story, and keeps a story it cannot find for review", () => {
   const { blocks, report } = convert(story("1", {
     html: '<p>Read [spotlight-story path="/stories/12/1/"] too.</p>\n[story id="2"]\n[story id="404"]',

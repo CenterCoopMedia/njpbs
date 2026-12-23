@@ -200,7 +200,8 @@ export function uploadPath(url) {
   return path.split(/[\\/]/).includes("..") ? null : path;
 }
 
-function uploadKeys(url) {
+/** The paths that a file address can stand for: the file itself, then its original. */
+export function uploadKeys(url) {
   const path = uploadPath(url);
   if (!path) return [url];
   const original = path.replace(/-\d+x\d+(?=\.\w+$)/, "");
@@ -239,6 +240,7 @@ export function storyLookup(rows) {
   const stories = new Map();
   const attachments = new Map();
   const guids = new Map();
+  const permalinks = new Map();
   const children = new Map();
   const authors = new Map();
   const byName = new Map();
@@ -256,6 +258,8 @@ export function storyLookup(rows) {
     if (row.kind !== "story" && row.kind !== "attachment") continue;
     (row.kind === "story" ? stories : attachments).set(row.postId, row);
     if (row.guid) guids.set(row.guid, row);
+    const page = row.kind === "story" && pageKey(row.permalink);
+    if (page) permalinks.set(page.key, row);
     if (row.kind === "attachment" && row.parentPostId) {
       children.set(row.parentPostId, [...(children.get(row.parentPostId) ?? []), row]);
     }
@@ -264,6 +268,7 @@ export function storyLookup(rows) {
     story: (id) => stories.get(id),
     attachment: (id) => attachments.get(id),
     byGuid: (guid) => guids.get(guid),
+    byPermalink: (url) => permalinks.get(pageKey(url ?? "")?.key),
     // An account with no profile of its own shows the profile with its byline name.
     author: (login, name) => authors.get(login) ?? byName.get(name),
     children: (id) =>
@@ -396,6 +401,8 @@ export function archiveDraft(story, context) {
   if (!credits) return { error: "unresolved-byline" };
   if (!credits.ok) return { error: "invalid-credits" };
   const { blocks, report, leadMedia } = convertStory(story, context);
+  // Past its limits the converter returns no text at all.
+  if (report.issues.some(({ code }) => code === "body_limit")) return { error: "body-limit" };
   const post = {
     id,
     type: "post",

@@ -16,7 +16,7 @@ import { describeOriginal } from "./stage-wordpress-archive-media.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
 import { termLabel } from "./lib/wordpress-archive-taxonomy.mjs";
-import { assertDevArchiveProject, uploadPath } from "./lib/wordpress-archive-posts.mjs";
+import { assertDevArchiveProject, uploadKeys, uploadPath } from "./lib/wordpress-archive-posts.mjs";
 import { readRegularFile } from "./lib/wordpress-archive-staging.mjs";
 
 const require = createRequire(import.meta.url);
@@ -79,11 +79,29 @@ export async function copySpotlightArchiveMedia({
   );
   const library = await firestore.collection("media_assets").where("archiveImport.source", "==", source).get();
   const inLibrary = new Set(library.docs.map((doc) => doc.id));
-  // WordPress shows the files of a published story, and files that were uploaded without a story.
+  // WordPress shows the files of a published story, the files that its text names, and files that
+  // were uploaded without a story.
+  const published = rows.filter(({ kind, sourceStatus }) => kind === "story" && sourceStatus === "publish");
+  const shownIds = new Set(
+    published.flatMap(({ featuredAttachmentId, html }) => [
+      featuredAttachmentId,
+      ...[...html.matchAll(/<!--\s*wp:acf\/[^\n]*?"image":(\d+)/g)].map(([, id]) => id),
+    ]),
+  );
+  // An older story can carry `wp-image` numbers of other files, so only the address counts there.
+  const shownPaths = new Set(
+    published.flatMap(({ html }) =>
+      [...html.matchAll(/\/uploads\/(?:sites\/\d+\/)?[^\s"'<>)\\]+/g)].flatMap(([address]) => uploadKeys(address)),
+    ),
+  );
   const statuses = new Map(rows.filter(({ kind }) => kind === "story").map((row) => [row.postId, row.sourceStatus]));
-  const isPublic = ({ sourceStatus, parentPostId }) =>
+  const isPublic = ({ postId, attachmentUrl, sourceStatus, parentPostId }) =>
     sourceStatus === "publish" ||
-    (sourceStatus === "inherit" && (parentPostId === null || statuses.get(parentPostId) === "publish"));
+    (sourceStatus === "inherit" &&
+      (parentPostId === null ||
+        statuses.get(parentPostId) === "publish" ||
+        shownIds.has(postId) ||
+        shownPaths.has(uploadPath(attachmentUrl))));
   const counts = { copied: 0, alreadyStored: 0, bytes: 0, review: {} };
   for (const { sizeBytes } of stored.values()) counts.bytes += sizeBytes;
   const storage = apply ? await getStorage() : null;

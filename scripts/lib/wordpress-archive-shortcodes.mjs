@@ -40,6 +40,19 @@ function attributes(source) {
 // `[[name]]` is literal text in WordPress.
 const opening = (name) => `(?<!\\[)\\[(?:${name})((?:\\s(?:"[^"]*"|'[^']*'|[^\\]"'])*)?)\\]`;
 
+/** Paragraphs for text that WordPress stores with blank lines between them. */
+const blankLineParagraphs = (source) =>
+  source
+    .split(/<!--[\s\S]*?-->|\r?\n\s*\r?\n/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) =>
+      /^<\/?(?:p|h[1-6]|ul|ol|li|div|figure|blockquote|table|iframe)\b/i.test(part)
+        ? part
+        : `<p>${part.replace(/\r?\n/g, "<br>")}</p>`,
+    )
+    .join("\n");
+
 /** Replace `[name ...]body[/name]` when `paired`, else each `[name ...]`. */
 function replaceShortcode(html, name, paired, render) {
   const pattern = new RegExp(paired ? `${opening(name)}([\\s\\S]*?)\\[/(?:${name})\\]` : opening(name), "gi");
@@ -148,10 +161,87 @@ function infogramFrames(html) {
     );
 }
 
+const frame = (src, height, title) =>
+  `<iframe src="${escape(src)}" height="${height}" title="${escape(title)}"></iframe>`;
+
+const line = (text) => plainHtml(wordpressTypography(text ?? ""));
+const heading = (text) => (line(text) ? `<h3>${escape(line(text))}</h3>` : "");
+
+/** The theme's own blocks. They keep their text and media in the block comment, not in the body. */
+function themeBlocks(html, { lookup, insert, linkedCard, storyCard }) {
+  let cards = 0;
+  const blockImage = (id, size) => {
+    const attachment = id && lookup.attachment(String(id));
+    if (attachment?.attachmentUrl) return figure(attachment, undefined, size);
+    // The converter reports an image with no file.
+    return id ? `<img src="missing-${escape(String(id))}">` : "";
+  };
+  const blocks = {
+    // WordPress opens the answer on a click.
+    "spotlight-details-summary": ({ title, subtitle, display_image: shown, image, content }) => [
+      heading(title),
+      line(subtitle) && `<p><strong>${escape(line(subtitle))}</strong></p>`,
+      shown === "1" && blockImage(image, "size-medium"),
+      blankLineParagraphs(content ?? ""),
+    ],
+    "spotlight-content-sidebar": ({ title, image, image_is_icon: icon, content, button }) => [
+      heading(title),
+      blockImage(image, icon === "1" ? "size-medium" : ""),
+      blankLineParagraphs(content ?? ""),
+      button?.url && `<p><a href="${escape(button.url)}">${escape(line(button.title) || "Read more")}</a></p>`,
+    ],
+    "wnet-content-card": ({ title, content, eyebrow, meta: note, image, link }) =>
+      link?.url &&
+      line(title) && [
+        linkedCard({
+          itemId: `card-${++cards}`,
+          title: line(title),
+          summary: line(content) || line(note) || line(eyebrow),
+          url: link.url,
+          photo: image && lookup.attachment(String(image)),
+        }),
+      ],
+    "local-embed": ({ block_url: url, title }) => {
+      const target = lookup.byPermalink(url);
+      return target?.sourceStatus === "publish" && [storyCard(target, line(title))];
+    },
+    "wnet-infogram": ({ infogram_id: id, title, caption }) =>
+      /^[\w-]+$/.test(id ?? "") && [
+        frame(`https://e.infogram.com/${id}?src=embed`, 550, line(title) || "Infogram chart"),
+        caption && `<p>${caption}</p>`,
+      ],
+    "media-manager": ({ media_manager_id: id, media_manager_caption: caption }) =>
+      /^\d+$/.test(id ?? "") && [
+        `<iframe src="https://player.pbs.org/widget/partnerplayer/${id}/"></iframe>`,
+        caption && `<p>${caption}</p>`,
+      ],
+    "spotlight-audio": ({ title, caption, audio_file: file }) =>
+      /^https:\/\//.test(file ?? "") && [
+        heading(title),
+        insert("html", { html: `<audio controls src="${escape(file)}"></audio>`, title: line(title) || "Audio" }),
+        caption && `<p>${caption}</p>`,
+      ],
+  };
+  return (
+    html
+      // The converter reports a block with no source here.
+      .replace(/<!--\s*wp:acf\/([\w-]+)\s+(\{[\s\S]*?\})\s*\/-->/g, (match, name, attrs) => {
+        let data;
+        try {
+          data = JSON.parse(attrs).data ?? {};
+        } catch {
+          return match;
+        }
+        const parts = blocks[name]?.(data);
+        return parts ? parts.filter(Boolean).join("\n\n") : match;
+      })
+  );
+}
+
 /**
  * @param story An interchange story row.
  * @param lookup Finds other rows: `story(postId)`, `attachment(postId)`, `byGuid(guid)`
- *   and `children(postId)`, the image attachments of a story.
+ *   `byPermalink(url)` and `children(postId)`, the image attachments of a story.
  * @returns {{ html: string, inserts: { type: string, data: object }[] }} `inserts` are the
  *   blocks that `<!--archive-block:n-->` comments stand for.
  */
@@ -159,8 +249,6 @@ export function storyBodyHtml(story, lookup) {
   const { meta } = story;
   const inserts = [];
   const insert = (type, data) => `<!--archive-block:${inserts.push({ type, data }) - 1}-->`;
-  const frame = (src, height, title) =>
-    `<iframe src="${escape(src)}" height="${height}" title="${escape(title)}"></iframe>`;
 
   function customHtml(source) {
     const html = source.trim();
@@ -187,7 +275,29 @@ export function storyBodyHtml(story, lookup) {
       ? `<a href="${escape(target.permalink)}">${target.title}</a>`
       : null;
 
-  let html = infogramFrames(story.html)
+  /** One card of a row, or a link card when there is no photo or no text to show with it. */
+  const linkedCard = ({ itemId, title, summary, url, photo }) => {
+    const imageAssetId = photo && lookup.imageAsset(photo.attachmentUrl);
+    if (!imageAssetId || !summary) return insert("link_card", { title, url });
+    return insert("promotion_playlist", {
+      title: "Related stories",
+      placement: "before_more",
+      presentation: "grid",
+      cards: [{ itemId, title, summary, imageAssetId, alt: "", altDecorative: true, href: url }],
+    });
+  };
+  const storyCard = (target, title) =>
+    linkedCard({
+      itemId: `story-${target.postId}`,
+      title: title || plainHtml(wordpressTypography(target.title)),
+      summary: target.taxonomy
+        .filter(({ taxonomy }) => taxonomy === "category")
+        .map(({ label }) => plainHtml(label))
+        .join(", "),
+      url: target.permalink,
+      photo: target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
+    });
+  let html = infogramFrames(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )
@@ -246,27 +356,7 @@ export function storyBodyHtml(story, lookup) {
     if (!target) return null;
     // WordPress shows nothing for a story that is not published.
     if (target.sourceStatus !== "publish") return "";
-    const card = { title: title || plainHtml(wordpressTypography(target.title)), url: target.permalink };
-    const photo = target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId);
-    const assetId = photo && lookup.imageAsset(photo.attachmentUrl);
-    const topics = target.taxonomy.filter(({ taxonomy }) => taxonomy === "category");
-    if (!assetId || !topics.length) return insert("link_card", card);
-    return insert("promotion_playlist", {
-      title: "Related stories",
-      placement: "before_more",
-      presentation: "grid",
-      cards: [
-        {
-          itemId: `story-${id}`,
-          title: card.title,
-          summary: topics.map(({ label }) => plainHtml(label)).join(", "),
-          imageAssetId: assetId,
-          alt: "",
-          altDecorative: true,
-          href: card.url,
-        },
-      ],
-    });
+    return storyCard(target, title);
   });
   // Neighboring stories share one row of cards.
   let rows = 0;
