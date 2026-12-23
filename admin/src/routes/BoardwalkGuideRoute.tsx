@@ -314,14 +314,14 @@ function guideComponents(slug: string): Components {
     img: GuideImage,
     video: GuideVideoBlock,
     // On a phone a wide table or a long command scrolls sideways, also by keyboard (#1947).
-    table: ({ node: _node, ...props }) => (
+    table: ({ children }) => (
       <TableFrame role="group">
-        <table {...props} />
+        <table>{children}</table>
       </TableFrame>
     ),
-    pre: ({ node: _node, ...props }) => (
+    pre: ({ children }) => (
       <TableFrame className="admin-guide-code" role="group" scrollLabel="Scrollable code">
-        <pre {...props} />
+        <pre>{children}</pre>
       </TableFrame>
     ),
     h2: ({ node: _node, ...props }) => <h3 {...props} />,
