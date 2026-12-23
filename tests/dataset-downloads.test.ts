@@ -81,7 +81,7 @@ describe("dataset download files", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toContain('"breakdown","2026-09-01","2026-09-30","1.5","","\'=Construction","percent","New Jersey"');
     expect(rows[1]).toContain('"0","","Government"');
-    expect(rows.map(line => line.split(",").at(-2))).toEqual(['"By industry"', '"By industry"', '"By county"']);
+    expect(rows.map(line => line.split(",").slice(-3).join())).toEqual(["By industry", "By industry", "By county"].map(title => `"CC BY 4.0","${title}","2026-11-20"`));
     expect(lines.filter(line => !rows.includes(line)).every(line => line.endsWith('"CC BY 4.0","","2026-11-20"'))).toBe(true);
     expect(JSON.parse(datasetDownloadJson(projection)).release.breakdowns).toEqual(projection.release.breakdowns);
   });
