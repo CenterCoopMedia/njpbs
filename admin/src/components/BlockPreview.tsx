@@ -467,7 +467,7 @@ export function BlockPreview({
       content = (
         <>
           <strong>Data figure</strong>
-          <p>{resolvedDataFigureLabel || (data.datasetId ? "Approved dataset" : "Choose an approved dataset")}</p>
+          <p>{resolvedDataFigureLabel || (data.datasetId ? "Approved dataset" : "Choose a dataset")}</p>
           <p>
             {version.mode === "latestApproved"
               ? "Latest approved release"

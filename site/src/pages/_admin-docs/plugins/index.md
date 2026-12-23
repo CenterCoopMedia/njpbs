@@ -22,9 +22,9 @@ Each access level can also do everything in the rows above it.
 | Access level | What you can do with plugins |
 | --- | --- |
 | Viewer | Open a plugin's own screens, if an admin included your access level. |
-| Contributor | Create a dataset and draft changes to a dataset you own. |
-| Editor | Draft changes to any dataset, send it for review, and add a figure to a draft page. |
-| Publisher | Open **Plugins**, connect a plugin to a dataset, approve, pause, and publish the page. |
+| Contributor | Create a dataset, draft changes to a dataset you own, and approve it while nothing public uses it. |
+| Editor | Draft changes to any dataset, approve it while nothing public uses it, and add a figure to a draft page. |
+| Publisher | Open **Plugins**, connect a plugin to a dataset, approve a dataset that public pages or downloads use, pause, and publish the page. |
 | Admin | Install, update, turn on, turn off and remove a plugin, and choose who sees its screens. |
 
 If you need a step that your access level does not include, ask a colleague at
@@ -99,7 +99,9 @@ review.
 4. Change the values, the dates and the source. Check each value against the
    source.
 5. Select **Save draft**.
-6. Select **Request review**, then tell a publisher.
+6. If you see the button that starts with **Approve**, you can approve the draft
+   yourself. If not, public pages or public downloads use this dataset. Select
+   **Request review**, then tell a publisher.
 
 If you started a draft by mistake, open the dataset and select **Discard draft**, then
 **Confirm discard**. The dataset goes back to its approved release. To read the
@@ -124,8 +126,15 @@ plugin shows **Held** until the draft is approved or discarded.
 
 <p>Transcript: Approve a plugin's numbers and place the figure. <a href="/guide/video-tutorials#approve-a-plugins-numbers-and-place-the-figure">Read the full transcript in the tutorial list</a>.</p>
 
-Only publishers and admins can approve. Compare the numbers and dates with the
-source before you approve. After approval, readers can see the new numbers.
+Compare the numbers and dates with the source before you approve.
+
+- If nothing public uses the dataset, anyone who can edit it can approve it.
+- If a published page shows the dataset, or readers can download it, only publishers
+  and admins can approve. After approval, readers can see the new numbers.
+
+The display rights and the permission evidence are optional. The dataset shows a
+reminder until you add them. If someone set **Display rights** to **denied**, nobody
+can approve the dataset.
 
 **A draft that staff saved:**
 
@@ -168,7 +177,9 @@ a plugin sent while it was off.
 
 ## Place a figure on a page
 
-You can place a figure after its dataset has an approved release.
+You can place a figure with a dataset that has an approved release. You can also choose
+a draft that nothing public uses. Select **Review values**, then **Approve and use this
+dataset**. The figure gets exactly the version you reviewed.
 
 1. Open **Plugins** and select the plugin.
 2. Under **Data connections**, select **Place on a page**.
@@ -184,7 +195,8 @@ post in the editor. Select **Add**, **Data figure**, then **Choose dataset**.
 Check the **Version** choice before you publish:
 
 - **Use the latest approved release** keeps the figure current. Boardwalk
-  selects this for a new figure.
+  selects this for a new figure. A scheduled page or post shows the release that
+  is the latest when it goes live.
 - **Keep this reporting release** keeps the same reporting period after later
   releases. A correction to that release still changes the figure. Use it when a
   story reports on one period. A figure keeps this choice when you change its dataset.

@@ -251,7 +251,7 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
     value.comparators.length > 3 ||
     !isObject(value.reuse) ||
     !hasOnlyFields(value.reuse, ["display", "exports", "note", "license"]) ||
-    value.reuse.display !== "allowed" ||
+    (value.reuse.display !== "allowed" && value.reuse.display !== "unknown") ||
     typeof value.reuse.exports !== "string" ||
     !["unknown", "allowed", "denied"].includes(value.reuse.exports) ||
     !isText(value.reuse.note, 2_000, false) ||

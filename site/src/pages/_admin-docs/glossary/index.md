@@ -274,7 +274,7 @@ withdraw or delete content.
 
 ### Publisher
 
-Can publish, withdraw and delete content, and approve datasets. Cannot change
+Can publish, withdraw and delete content, and approve datasets that public pages use. Cannot change
 administrative settings or staff access.
 
 ### Admin
