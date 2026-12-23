@@ -1030,6 +1030,8 @@ export interface ContentPublicationMetadata {
   canResumeReservation?: boolean;
   homeWarning?: string;
   withdrawalBuildPending?: boolean;
+  /** The public page of this Post is confirmed as removed. Lists and search still wait. */
+  pageRemoved?: boolean;
   postServingConfirmed?: boolean;
   postProofStatus?: "pending" | "failed" | "verified";
   postProofPending?: boolean;

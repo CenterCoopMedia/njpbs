@@ -1267,7 +1267,9 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect((await db.doc(`cmsPublishQueue/${operationId}`).get()).data().status).toBe("success");
     const statusHandler = getContent.createCmsGetContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
     const status = async () => (await invoke(statusHandler, { collection: "cmsPosts", id: config.postId, publicationOnly: true })).body.publication;
-    expect(await status()).toMatchObject({ publicUpdatePending: true, withdrawalBuildPending: true });
+    // The page is gone, so staff can see that while the lists still wait (#2026).
+    expect(await status()).toMatchObject({ queueStatus: "pending", publicUpdatePending: true,
+      withdrawalBuildPending: true, pageRemoved: true });
     const paths = { listings: ["/posts/"], authors: ["/authors/fixture/"], feed: ["/feeds/news.xml"],
       contentApi: ["/api/v1/content.json"], sitemap: ["/sitemap-index.xml"], search: ["/pagefind/pagefind.js", "/search/meaning-index.json"] };
     let failSearch = true;
@@ -1360,8 +1362,9 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     await db.doc("system/publicDeployment").set(leasedPointer());
     expect(await absent("/posts/pilot-story/")).toBe(true);
     const status = getContent.createCmsGetContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
-    expect((await invoke(status, { collection: "cmsPosts", id: config.postId, publicationOnly: true })).body.publication)
-      .toMatchObject({ publicUpdatePending: true, withdrawalBuildPending: true });
+    const unconfirmed = (await invoke(status, { collection: "cmsPosts", id: config.postId, publicationOnly: true })).body.publication;
+    expect(unconfirmed).toMatchObject({ publicUpdatePending: true, withdrawalBuildPending: true });
+    expect(unconfirmed.pageRemoved).toBeUndefined();
     await db.doc(`cmsPosts/${config.postId}`).update({ publiclyVisible: true });
     expect(await absent("/posts/pilot-story/")).toBe(false);
     expect(await absent("/posts/never-owned/")).toBe(false);

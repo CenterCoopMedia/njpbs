@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Not live shows as soon as the page is gone",
+  "body": "After you unpublish a Post, Boardwalk shows Not live when its public page is removed. Before, it showed Removal is queued until every list and the search were updated too, about two minutes. A note now tells you while lists and search are updating. A normal publish also no longer shows for a moment that it has not started.",
+  "prs": []
+}

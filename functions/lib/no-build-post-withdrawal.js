@@ -218,6 +218,8 @@ async function readPostWithdrawalOutputs({ firestore, postId, sourceVersion }) {
       queueId: accepted.state.operationId,
       queueStatus: outputs.status,
       withdrawalBuildPending: true,
+      // The public address already answers as removed. Only the outputs that listed it still wait.
+      pageRemoved: accepted.queue.status === "success",
       ...(homePending ? { warning: HOME_OUTPUT_WITHDRAWAL_WARNING } : {}),
     };
   });

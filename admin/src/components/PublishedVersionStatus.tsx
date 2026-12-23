@@ -263,7 +263,9 @@ export function PublishedVersionStatus({
     saved?.recordPublication?.pageLive === true &&
     saved.recordPublication.status === "pending" &&
     saved.recordPublication.sourceVersion === pendingVersion;
+  const pageRemoved = !metadata?.unavailable && saved?.pageRemoved === true && !saved.publiclyVisible;
   const canConfirm = Boolean(
+    pageRemoved ||
     recordConfirmed ||
     recordPageLive ||
     pageConfirmed ||
@@ -284,19 +286,21 @@ export function PublishedVersionStatus({
   // A list row shows a running check in its badge. A line of its own would go away with the
   // answer and move every row below it.
   const checkInBadge = compact && publicCheckRunning;
-  const actualVersion = recordPageLive
-    ? pendingVersion
-    : recordConfirmed
-      ? confirmedRecord.withdrawal
-        ? null
-        : confirmedRecord.sourceVersion
-      : pageConfirmed
-        ? confirmedPage!.visible
-          ? confirmedPage!.sourceVersion
-          : null
-        : canConfirm
-          ? route?.sourceVersion
-          : null;
+  const actualVersion = pageRemoved
+    ? null
+    : recordPageLive
+      ? pendingVersion
+      : recordConfirmed
+        ? confirmedRecord.withdrawal
+          ? null
+          : confirmedRecord.sourceVersion
+        : pageConfirmed
+          ? confirmedPage!.visible
+            ? confirmedPage!.sourceVersion
+            : null
+          : canConfirm
+            ? route?.sourceVersion
+            : null;
   const pending = saved?.publicUpdatePending ?? publicUpdatePending;
   const queueId = saved ? saved.publicBuildQueueId : publicBuildQueueId;
   const withdrawal =
@@ -324,12 +328,19 @@ export function PublishedVersionStatus({
   const version = saved?.workingVersion ?? workingVersion;
   const editorialVersion = saved?.contentVersion ?? contentVersion ?? version;
   const publishedVersion = saved?.publishedContentVersion ?? publishedContentVersion;
+  // Only the server knows whether an update has a queue. Until it answers for this version, say so.
+  const queueUnknown = loadPublicationMetadata && !saved && !queueId;
   let progress = "";
   let progressActive = false;
   if (stillPending) {
     const subject = withdrawal ? "Removal" : "The saved copy";
     if (metadata?.unavailable || saved?.queueStatus === "unavailable")
       progress = "Publish progress unavailable. Check again shortly.";
+    else if (pageRemoved)
+      progress = queueActive
+        ? "The page is removed. Lists and search are updating."
+        : "The page is removed. Lists and search were not updated. Retry removal.";
+    else if (queueUnknown) progress = "Checking publication status.";
     else if (saved?.queueStatus === "failed" && saved.recheckQueueId)
       progress = withdrawal
         ? "Public removal could not be confirmed. Check again or retry removal."
@@ -536,7 +547,7 @@ export function PublishedVersionStatus({
           {label}
         </span>
         <span className="editor-document-version-state">
-          {progress || (
+          {(pageRemoved && queueActive ? "" : progress) || (
             <>
               <span>{live}</span>
               {revision ? <> · {revision}</> : null}
