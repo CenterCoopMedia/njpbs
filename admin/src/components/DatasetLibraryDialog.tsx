@@ -332,20 +332,22 @@ export function DatasetLibraryDialog({
     else onClose();
   }
   async function list() {
+    if (busy) return;
+    // The dataset is left before the list loads, so changes a person discarded stop counting at once.
+    setEditing(false);
+    setRecord(null);
+    setDiscardedDrafts(null);
+    setDirty(false);
+    setDiscard(null);
+    setUseCount(0);
+    setTotalUseCount(0);
+    setUses([]);
+    setRefresh(null);
     await read(
       () => api.list(),
       (result) => {
         setRecords(result.datasets);
         setCursor(result.nextCursor);
-        setEditing(false);
-        setRecord(null);
-        setDiscardedDrafts(null);
-        setDirty(false);
-        setDiscard(null);
-        setUseCount(0);
-        setTotalUseCount(0);
-        setUses([]);
-        setRefresh(null);
       },
     );
   }
