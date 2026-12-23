@@ -16,7 +16,7 @@ const { requireSuperAdmin, ForbiddenError } = require("./lib/auth");
 const { OWNER_ACCESS_REQUIRED } = require("./lib/staff-access-messages");
 const { adminLogEntry } = require("./lib/audit");
 const { accessTierReadsActive } = require("./lib/access-tier-activation");
-const { administrativeRoleFromUserDoc } = require("./lib/principal");
+const { accessStateFromUserDoc, administrativeRoleFromUserDoc } = require("./lib/principal");
 const { revocationSeconds, syncStaffAuth } = require("./lib/staff-auth-sync");
 const {
   deactivateStaffLinkage,
@@ -50,6 +50,13 @@ function normalizeTargetUid(value) {
   return value;
 }
 
+function normalizeExpectedAccess(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 24_000) {
+    throw new StaffDeactivationError(400, "Reload Boardwalk, then try again.");
+  }
+  return value;
+}
+
 function normalizedGrants(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -67,6 +74,7 @@ async function deactivateProfile({
   firestore,
   actor,
   targetUid,
+  expectedAccess,
   source,
   nowIso = new Date().toISOString(),
   offboardingId = randomUUID(),
@@ -123,6 +131,12 @@ async function deactivateProfile({
       await linkageDeactivated();
       transaction.update(targetRef, { offboarding: { id: offboardingId, step: "public_profile" } });
       return { alreadyInactive: true, offboardingId };
+    }
+
+    // An unfinished offboarding is already inactive and returned above, so its retry still works.
+    // Anything else must be the account that the Owner was looking at (#1921).
+    if (accessStateFromUserDoc(profile) !== expectedAccess) {
+      throw new StaffDeactivationError(409, "This person's access changed. Check it, then try again.");
     }
 
     if (administrativeRoleFromUserDoc(profile, tiersActive) === "super_admin") {
@@ -202,11 +216,13 @@ function createDeactivateStaffHandler(deps = {}) {
       if (targetUid === actor.uid) {
         throw new ForbiddenError("Cannot deactivate your own staff account");
       }
+      const expectedAccess = normalizeExpectedAccess(req.body.expectedAccess);
 
       const outcome = await deactivateProfileFn({
         firestore,
         actor,
         targetUid,
+        expectedAccess,
         source: getClientIp(req),
         nowIso: nowIso(),
       });

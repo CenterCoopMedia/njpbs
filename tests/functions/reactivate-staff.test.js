@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import admin from "../helpers/firebase-admin.js";
 import reactivation from "../../functions/reactivate-staff.js";
 import deactivation from "../../functions/deactivate-staff.js";
+import principal from "../../functions/lib/principal.js";
 import store from "../../functions/lib/author-profile-store.js";
 import authSync from "../../functions/lib/staff-auth-sync.js";
 
@@ -52,11 +53,12 @@ async function reactivate({ body = { targetUid: "target", accessTier: "contribut
   return res;
 }
 
-async function deactivate(authClient) {
+async function deactivate(authClient, expectedAccess) {
   const res = response();
+  expectedAccess ??= principal.accessStateFromUserDoc(await stored());
   await deactivation.createDeactivateStaffHandler({ firestore: db, authClient, log: { error: vi.fn() },
     now: () => NOW, nowIso: () => NOW, requireSuperAdminFn: async () => actor,
-  })({ method: "POST", body: { targetUid: "target" }, headers: {}, ip: null }, res);
+  })({ method: "POST", body: { targetUid: "target", expectedAccess }, headers: {}, ip: null }, res);
   return res;
 }
 
@@ -73,6 +75,31 @@ describe("staff reactivation", () => {
     expect((await audit()).filter(row => row.action === "staff.deactivate")).toHaveLength(1);
     expect((await reactivate({ authClient })).statusCode).toBe(200);
     expect(await stored()).not.toHaveProperty("offboarding");
+  });
+  it("does not deactivate a person who was reactivated after the page or request was made (#1921)", async () => {
+    const authClient = fakeAuth({ disabled: false });
+    const seen = principal.accessStateFromUserDoc(await stored());
+    expect((await deactivate(authClient, seen)).statusCode).toBe(200);
+    // The answer was lost, so the same request is sent again. It finishes without a second audit row.
+    const repeated = await deactivate(authClient, seen);
+    expect(repeated.statusCode).toBe(200);
+    expect(repeated.body.alreadyInactive).toBe(true);
+    expect((await reactivate({ authClient })).statusCode).toBe(200);
+    const before = await stored();
+    const late = await deactivate(authClient, seen);
+    expect(late.statusCode).toBe(409);
+    expect(late.body.error).toBe("This person's access changed. Check it, then try again.");
+    expect(await stored()).toEqual(before);
+    expect(authClient.user.disabled).toBe(false);
+    expect((await audit()).filter((row) => row.action === "staff.deactivate")).toHaveLength(1);
+    expect((await deactivate(authClient, null)).statusCode).toBe(200);
+  });
+  it("refuses a deactivation that does not say which access it was about (#1921)", async () => {
+    const res = response();
+    await deactivation.createDeactivateStaffHandler({ firestore: db, authClient: fakeAuth(), log: { error: vi.fn() },
+      requireSuperAdminFn: async () => actor })({ method: "POST", body: { targetUid: "target" }, headers: {}, ip: null }, res);
+    expect(res.statusCode).toBe(400);
+    expect(await stored()).toMatchObject({ active: true });
   });
   it("does not let an older offboarding overwrite the latest shutdown progress", async () => {
     const authClient = fakeAuth({ disabled: false });

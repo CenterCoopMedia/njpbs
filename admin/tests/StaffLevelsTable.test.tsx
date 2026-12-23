@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StaffLevelsTable, type AdminUserRecord } from "../src/components/StaffLevelsTable";
+import { HttpError } from "../src/lib/functions";
 import { accessStateFromUserDoc } from "../src/lib/principal";
 
 const legacy: AdminUserRecord = { id: "target", displayName: "Target person", email: "target@example.test" };
@@ -159,6 +160,22 @@ describe("staff access levels table", () => {
     view.rerender(<StaffLevelsTable {...view.props} users={[{ ...legacy, active: false }]} />);
     fireEvent.click(screen.getByRole("button", { name: "Confirm deactivation for Target person" }));
     await waitFor(() => expect(onDeactivate).toHaveBeenCalledTimes(2));
+    const expectedAccess = accessStateFromUserDoc({ accessTier: "publisher" });
+    expect(onDeactivate.mock.calls).toEqual(Array(2).fill([{ targetUid: "target", expectedAccess }]));
+  });
+  it("closes a deactivation that was refused because the access changed, and starts again from the new access (#1921)", async () => {
+    const changed = "This person's access changed. Check it, then try again.";
+    const onDeactivate = vi.fn().mockRejectedValueOnce(new HttpError(409, changed)).mockResolvedValue(undefined);
+    const view = setup([{ ...legacy, accessTier: "viewer" }], { onDeactivate });
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate Target person" }));
+    view.rerender(<StaffLevelsTable {...view.props} users={[{ ...legacy, accessTier: "publisher" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm deactivation for Target person" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(changed);
+    expect(onDeactivate).toHaveBeenLastCalledWith({ targetUid: "target", expectedAccess: accessStateFromUserDoc({ accessTier: "viewer" }) });
+    expect(screen.queryByRole("button", { name: "Confirm deactivation for Target person" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate Target person" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm deactivation for Target person" }));
+    await waitFor(() => expect(onDeactivate).toHaveBeenLastCalledWith({ targetUid: "target", expectedAccess: accessStateFromUserDoc({ accessTier: "publisher" }) }));
   });
   it("reactivates an inactive account at Viewer by default and keeps a failed attempt open for retry", async () => {
     const onReactivate = vi.fn().mockRejectedValueOnce(new Error("Sign-in is still off")).mockResolvedValue(undefined);

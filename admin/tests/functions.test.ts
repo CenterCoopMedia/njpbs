@@ -1231,7 +1231,7 @@ describe("deactivateStaff", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(deactivateStaff("id-token", "staff-1")).resolves.toEqual(
+    await expect(deactivateStaff("id-token", { targetUid: "staff-1", expectedAccess: "reviewed" })).resolves.toEqual(
       result,
     );
 
@@ -1240,7 +1240,7 @@ describe("deactivateStaff", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe(
       "Bearer id-token",
     );
-    expect(JSON.parse(init.body as string)).toEqual({ targetUid: "staff-1" });
+    expect(JSON.parse(init.body as string)).toEqual({ targetUid: "staff-1", expectedAccess: "reviewed" });
   });
 });
 

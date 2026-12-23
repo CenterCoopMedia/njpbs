@@ -73,6 +73,8 @@ async function clearFirestore() {
 
 // Staff default to the Publisher level, the tier the old Editor role moved to.
 // A field set to undefined is left out, so a case can seed an account without a level.
+const accessOf = async (uid) => principalPkg.accessStateFromUserDoc((await db.collection("users").doc(uid).get()).data());
+
 async function seedUser(uid, fields = {}) {
   await db.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
   const profile = {
@@ -272,6 +274,7 @@ describe("byline projection", () => {
       firestore: db,
       actor: { uid: "uid-admin", email: "uid-admin@example.org" },
       targetUid: "uid-1",
+      expectedAccess: await accessOf("uid-1"),
       source: null,
       nowIso: LATER,
     });
@@ -353,6 +356,7 @@ describe("byline projection", () => {
       firestore: db,
       actor: { uid: "uid-admin", email: "uid-admin@example.org" },
       targetUid: "uid-2",
+      expectedAccess: await accessOf("uid-2"),
       source: null,
       nowIso: LATER,
     });
@@ -1838,7 +1842,7 @@ describe("byline directory", () => {
     });
     const res = fakeRes();
     await handler(
-      { method: "POST", headers: {}, body: { targetUid: "uid-1" }, ip: null },
+      { method: "POST", headers: {}, body: { targetUid: "uid-1", expectedAccess: await accessOf("uid-1") }, ip: null },
       res,
     );
 
@@ -1963,7 +1967,7 @@ describe("deactivation semantics", () => {
       },
     };
     await handler(
-      { method: "POST", headers: {}, body: { targetUid: "uid-1" }, ip: null },
+      { method: "POST", headers: {}, body: { targetUid: "uid-1", expectedAccess: await accessOf("uid-1") }, ip: null },
       res,
     );
 
@@ -2060,7 +2064,7 @@ describe("deactivation semantics", () => {
     };
 
     await handler(
-      { method: "POST", headers: {}, body: { targetUid: "uid-1" }, ip: null },
+      { method: "POST", headers: {}, body: { targetUid: "uid-1", expectedAccess: await accessOf("uid-1") }, ip: null },
       res,
     );
 

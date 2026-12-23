@@ -8,7 +8,7 @@ function request(overrides = {}) {
   return {
     method: "POST",
     headers: { authorization: "Bearer token" },
-    body: { targetUid: "target-1" },
+    body: { targetUid: "target-1", expectedAccess: "reviewed" },
     ip: "203.0.113.19",
     ...overrides,
   };

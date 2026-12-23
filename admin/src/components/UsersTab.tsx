@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { db } from "../lib/firebase";
 import {
   deactivateStaff,
+  type DeactivateStaffRequest,
   reactivateStaff,
   type ReactivateStaffRequest,
   setStaffAccessLevel,
@@ -61,9 +62,8 @@ export function UsersTab({ canManage }: { canManage: boolean }) {
     );
   }, [attempt]);
 
-  async function applyDeactivation(targetUid: string) {
-    const token = await getIdToken();
-    await deactivateStaff(token, targetUid);
+  async function applyDeactivation(request: DeactivateStaffRequest) {
+    await deactivateStaff(await getIdToken(), request);
   }
 
   async function applyReactivation(request: ReactivateStaffRequest) {

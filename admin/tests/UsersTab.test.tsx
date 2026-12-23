@@ -193,7 +193,9 @@ describe("UsersTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm deactivation for Staff Member" }));
 
     await waitFor(() =>
-      expect(functionMocks.deactivateStaff).toHaveBeenCalledWith("token", "staff-1"),
+      expect(functionMocks.deactivateStaff).toHaveBeenCalledWith("token", {
+        targetUid: "staff-1", expectedAccess: JSON.stringify({ tierPresent: true, accessTier: "admin", active: true }),
+      }),
     );
   });
 
