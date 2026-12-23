@@ -14,6 +14,31 @@ describe("dataset release trust boundary", () => {
     for (const nextReleaseOn of ["2027-01-20", ""])
       expect(() => validateDatasetRelease({ ...datasetRelease(), nextReleaseOn }, { complete: true })).not.toThrow();
   });
+  const split = (rows: unknown, title: unknown = "By industry") => ({ ...datasetRelease(), breakdown: { title, rows } });
+  it("takes up to 24 categories that need not add up to the value", () => {
+    for (const count of [1, 24])
+      expect(() => validateDatasetRelease(split(Array.from({ length: count }, (_, index) => ({ label: `Industry ${index}`, value: 50 }))), { complete: true })).not.toThrow();
+    const jobs = { ...split([{ label: "Construction", value: -400 }, { label: "Government", value: 0 }]), unit: "jobs", value: -2700 };
+    expect(() => validateDatasetRelease(jobs, { complete: true })).not.toThrow();
+    // A draft can hold a category before staff name it.
+    expect(() => validateDatasetRelease(split([{ label: "", value: 0 }, { label: "", value: 0 }], ""))).not.toThrow();
+  });
+  it.each([
+    ["no categories", split([]), "breakdown: "],
+    ["more than 24 categories", split(Array.from({ length: 25 }, (_, index) => ({ label: `Industry ${index}`, value: 1 }))), "breakdown: "],
+    ["categories that are not a list", split({ length: 1 }), "breakdown: "],
+    ["no title", split([{ label: "Construction", value: 1 }], " "), "breakdown.title: "],
+    ["a title over 300 characters", split([{ label: "Construction", value: 1 }], "x".repeat(301)), "breakdown.title: "],
+    ["a category without a name", split([{ label: "", value: 1 }]), "breakdown.rows.0.label: "],
+    ["a name over 160 characters", split([{ label: "x".repeat(161), value: 1 }]), "breakdown.rows.0.label: "],
+    ["the same category twice", split([{ label: "Construction", value: 1 }, { label: "Construction ", value: 2 }]), "breakdown.rows.1.label: "],
+    ["a value outside the unit", split([{ label: "Construction", value: -1 }]), "breakdown.rows.0.value: "],
+    ["a value that is not a number", split([{ label: "Construction", value: null }]), "breakdown.rows.0.value: "],
+    ["an extra field on a category", split([{ label: "Construction", value: 1, unit: "jobs" }]), "breakdown.rows.0.unit: Unknown field."],
+    ["an unknown field on the release", { ...datasetRelease(), categories: [] }, "release.categories: Unknown field."],
+  ])("refuses %s and names the field", (_name, release, message) => {
+    expect(() => validateDatasetRelease(release, { complete: true })).toThrow(message);
+  });
   it("keeps incomplete drafts separate from approved data", () => {
     expect(() => validateDatasetRelease(emptyDatasetRelease())).not.toThrow();
     expect(() => validateDatasetRelease(emptyDatasetRelease(), { complete: true })).toThrow();

@@ -246,7 +246,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 
 ### Rules for `kind: "dataset-release"`
 
-`data` has exactly the fields in the example, plus optional `nextReviewOn` and `nextReleaseOn`. `nextReviewOn` stays private. `nextReleaseOn` is the date the source publishes next, and readers see it. To send it, add it to your schema. Boardwalk's rules:
+`data` has exactly the fields in the example, plus optional `nextReviewOn`, `nextReleaseOn` and `breakdown`. `nextReviewOn` stays private. `nextReleaseOn` is the date the source publishes next, and readers see it. To send it, add it to your schema. Boardwalk's rules:
 
 - `unit`: one of `percent`, `percent_change`, `percentage_points`, `number`, `jobs`, `people`, `usd`, `usd_month`, `usd_hour`, `usd_billion`, `cents_kwh`, `inches`, `fahrenheit`.
 - `adjustment`: `seasonally_adjusted`, `not_seasonally_adjusted` or `not_applicable`.
@@ -254,11 +254,33 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - Dates are real `YYYY-MM-DD` dates. `period.start` is on or before `period.end`. `verifiedOn` is on or after `releasedOn`. `nextReleaseOn` is after `releasedOn`.
 - `points`: 1 to 240, in date order, no repeated date. A point has a number, or `null` with a `missingReason`.
 - `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
+- `breakdown` is optional: the value split into categories, such as jobs by industry. See the example below.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
 - `reuse.display` must be `allowed`, with `evidence`.
 - `reuse.license` is optional, up to 300 characters: the terms on which the public may reuse the data. The Data Hub electricity CSV and JSON downloads state it.
 - `changeKind` must be `new_release`. A `correction` does not publish by itself; Boardwalk holds it for staff.
 - No extra fields at any level.
+
+A release with categories has this field beside `points`:
+
+```json
+"breakdown": {
+  "title": "Jobs gained or lost by industry",
+  "rows": [
+    { "label": "Construction", "value": -400 },
+    { "label": "Manufacturing", "value": 600 }
+  ]
+}
+```
+
+- `title` has 1 to 300 characters. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once.
+- Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing.
+- Boardwalk does not check that the categories add up to `value`. Say in `methodNote` when they do not.
+- Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
+- The Data Hub electricity price, minimum wage and unemployment rate do not show categories. Boardwalk refuses a release for one of them that has `breakdown`.
+- Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
+
+To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
 
 Extra rules for the Data Hub electricity price. Boardwalk applies them when `source.seriesId` is `EIA-EPM-5.6.A-NJ-RES`, `unit` is `cents_kwh` and the geography is the state of New Jersey. For other data, skip this list:
 

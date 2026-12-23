@@ -94,7 +94,7 @@ const cell = (value: string | number | null | undefined) =>
 
 /**
  * The headline value first ("headline", with the start and end of its coverage), then one row per observation of the
- * release ("release", dated by its period alone) and one per reviewed comparison ("comparison", with its coverage). Every row repeats the release, its source, dates, method note, credit and license, so a CSV shared alone keeps them.
+ * release ("release", dated by its period alone), one per category ("breakdown", with the headline's coverage) and one per reviewed comparison ("comparison", with its coverage). Every row repeats the release, its source, dates, method note, credit and license, so a CSV shared alone keeps them.
  */
 export function datasetDownloadCsv(projection: DatasetPublicProjection): string {
   const { release } = projection;
@@ -138,6 +138,24 @@ export function datasetDownloadCsv(projection: DatasetPublicProjection): string 
       release.verifiedOn,
       ...notes,
     ]),
+    ...(release.breakdown?.rows ?? []).map((row) => [
+      "breakdown",
+      release.period.start,
+      release.period.end,
+      row.value,
+      "",
+      row.label,
+      release.unit,
+      release.geography.label,
+      "",
+      ...shared,
+      release.source.publisher,
+      release.source.title,
+      release.source.url,
+      release.releasedOn,
+      release.verifiedOn,
+      ...notes,
+    ]),
     ...release.comparators.map((item) => [
       "comparison",
       item.period.start,
@@ -158,7 +176,10 @@ export function datasetDownloadCsv(projection: DatasetPublicProjection): string 
     ]),
   ];
   const table: (string | number | null)[][] = [[...DATASET_DOWNLOAD_CSV_COLUMNS], ...rows];
-  // Only a release with a next date has this last column, so the files of earlier revisions keep their exact bytes.
+  // Only a release that needs one of these last columns has it, so the files of earlier revisions keep their exact bytes.
+  if (release.breakdown)
+    for (const [index, row] of table.entries())
+      row.push(!index ? "breakdown" : row[0] === "breakdown" ? release.breakdown.title : "");
   if (release.nextReleaseOn)
     for (const [index, row] of table.entries()) row.push(index ? release.nextReleaseOn : "next_release_on");
   return table.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";

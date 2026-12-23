@@ -217,6 +217,14 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
     );
   });
 
+  it("refuses categories on a figure that does not show them", () => {
+    const breakdown = { title: "By county", rows: [{ label: "Essex", value: 5 }] };
+    for (const { release } of [electricityProjection(), wageProjection(), unemploymentProjection()]) {
+      expect(hubReleaseProblem(release)).toBeNull();
+      expect(hubReleaseProblem({ ...release, breakdown })).toMatch(/^breakdown: .* does not show categories/);
+    }
+  });
+
   it("can stand beside an electricity release and a wage release", () => {
     const html = [electricityProjection(), wageProjection(), unemploymentProjection()].reduce(
       (current, figure) => applyHubRelease(current, figure),
