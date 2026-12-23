@@ -526,6 +526,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "data-hub-jobs.ts": 1,
   // The property tax record links to its checked www.nj.gov/dca/ source.
   "data-hub-property-tax.ts": 1,
+  // The rent record links to its checked Census Bureau source and to the fixed Data Hub.
+  "data-hub-rent.ts": 2,
   // The embed of a figure without a chart links to the checked sources of its record and the fixed Data Hub.
   "data-hub-text-embed.ts": 1,
   // The script-free embed 404 links only to the fixed Data Hub destination.

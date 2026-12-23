@@ -97,6 +97,11 @@ it("tells editors how an approved graduation rate reaches the Data Hub", () => {
   expect(screen.getByText(/NJDOE-GRADUATION-4YEAR-STATE/)).toHaveTextContent("the newest class in 2 student groups");
 });
 
+it("tells editors how an approved median rent reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "bills"), data: { sectionId: "medianrent", heading: "", introduction: "" } }} usedSections={["medianrent"]} onChange={() => {}} />);
+  expect(screen.getByText(/ACS1-B25064_001E-NJ/)).toHaveTextContent("each with its margin of error");
+});
+
 it("tells editors how an approved property tax bill reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "bills"), data: { sectionId: "propertytax", heading: "", introduction: "" } }} usedSections={["propertytax"]} onChange={() => {}} />);
   expect(screen.getByText(/NJDCA-AVERAGE-RESIDENTIAL-TAX-BILL/)).toHaveTextContent("the newest year and the year before it");
