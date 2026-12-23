@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Keyboard focus stays in the editor after you publish",
+  "body": "When you publish, unpublish, delete or restore with the keyboard, focus now moves to the title of the editor instead of the start of the page. Notices at the top of the editor have space between them. If you can only view a post, Boardwalk no longer warns you that editing presence is unavailable.",
+  "prs": []
+}
