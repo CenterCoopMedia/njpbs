@@ -292,7 +292,7 @@ describe("a story list (#351)", () => {
     const html = await renderWith(true, layout);
     const line = html.match(/<details class="story-list-line"[^>]*>[\s\S]*?<\/details>/)?.[0] ?? "";
     const box = html.match(/<section class="story-list-box[^"]*"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
-    expect(line.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain("Part 2 of 3: The cost of clean water");
+    expect(line).toMatch(/Part 2 of 3: <strong[^>]*>The cost of clean water<\/strong>/);
     expect(box).toContain("Three stories");
     for (const part of [line, box]) {
       expect([...part.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([
