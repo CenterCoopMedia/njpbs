@@ -23,7 +23,8 @@ function videoBucket(objects: Record<string, string>) {
     if (body === undefined) return null;
     const size = body.length;
     const range = options?.range;
-    if (!range) return { size, httpEtag: '"video-etag"', body };
+    // R2 fills in the range on a full read too: the whole object.
+    if (!range) return { size, httpEtag: '"video-etag"', range: { offset: 0, length: size }, body };
     const offset = range.suffix !== undefined && range.offset === undefined
       ? size - Math.min(range.suffix, size)
       : range.offset ?? 0;
@@ -301,6 +302,16 @@ describe("Admin guide content function", () => {
       { range: { offset: 0, length: 4 } },
     );
     expect(fixture.fetchAsset).not.toHaveBeenCalled();
+  });
+
+  it.each(["mp4", "jpg", "vtt", "txt"])("answers a request without Range with the whole %s and no partial status", async (extension) => {
+    const videos = videoBucket({ [`videos/analytics.${extension}`]: "abcdef" });
+    const response = await onRequest(context({ path: `/guide-content/videos/analytics.${extension}`, videos }).value);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-range")).toBeNull();
+    expect(response.headers.get("content-length")).toBe("6");
+    expect(response.headers.get("accept-ranges")).toBe("bytes");
+    expect(await response.text()).toBe("abcdef");
   });
 
   it("returns the tail of a video for a suffix range", async () => {
