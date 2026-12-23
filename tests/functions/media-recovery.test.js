@@ -295,13 +295,14 @@ describe("media recovery request contract", () => {
     pending.recordSeed.master = { ...master, retained: false, reason: "pending" };
     expect(mediaRecovery.assertMutableOwner(HASH, pending)).toBe(pending);
     pending.recordSeed.master = {
-      ...rest, mimeType: "image/webp", retained: false, reason: "pending",
+      ...rest, mimeType: "application/pdf", retained: false, reason: "pending",
     };
     expect(mediaRecovery.assertMutableOwner(HASH, pending)).toBe(pending);
 
     for (const bad of [
       { ...master, key: "cms-media/news/asset/public.jpg" },
-      { ...master, mimeType: "image/webp", key: `masters/bb/${masterHash}.webp` },
+      { ...master, mimeType: "image/tiff", key: `masters/bb/${masterHash}.tiff` },
+      { ...master, mimeType: "image/webp", key: `masters/bb/${masterHash}.jpg` },
       { ...master, extra: true },
       { ...rest, retained: false, reason: "because" },
       { ...rest, retained: false, reason: "pending" },

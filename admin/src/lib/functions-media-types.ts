@@ -70,7 +70,7 @@ export interface MediaAssetSummary {
   /** A retained private original is recorded; availability is rechecked on download. */
   originalAvailable?: boolean;
   /** The retained original's file format, shown in the Download menu. */
-  originalFormat?: "JPG" | "PNG";
+  originalFormat?: "JPG" | "PNG" | "WEBP" | "AVIF" | "GIF";
   approvalVersions?: MediaApprovalVersions;
   source?: "upload" | "site_seed" | "voiceover" | null;
   voiceoverTakeId?: string;

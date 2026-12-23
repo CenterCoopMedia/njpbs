@@ -268,7 +268,7 @@ describe("original and web download API contract", () => {
   });
 
   it.each([
-    ["image/jpeg", "jpg"], ["image/png", "png"],
+    ["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"], ["image/avif", "avif"], ["image/gif", "gif"],
   ])("downloads the retained %s from the private bucket with its real extension", async (mimeType, ext) => {
     const { res, requests } = await api({ variant: "original", data: stored({
       mimeType: "image/webp", storageKey: `cms-media/news/asset-1/${HASH}.webp`,
