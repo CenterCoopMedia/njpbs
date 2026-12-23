@@ -3,6 +3,7 @@
 // no Firebase client, and no rich-text runtime, because cms-api bundles this module.
 import type { AdminBlock } from "./block-factory";
 import { homeLayoutsEnabled } from "./home-layouts";
+import { recordsEqual } from "./record-equality";
 import { blocksForPublicPageSave } from "./public-page-block-ownership";
 import { parseBlocks } from "../../../packages/content-core/src/content-model";
 import { dataHubPageError } from "../../../packages/content-core/src/data-hub-composition";
@@ -129,5 +130,29 @@ export function recordSaveRequest(
       (creating || record.unassignedDraft === true) && typeof section === "string" && section !== ""
         ? section
         : undefined,
+  };
+}
+
+/**
+ * The form's record, moved onto the draft that a repeated create returned. The server fills in
+ * fields on a create, such as the URL slug, and refuses or loses a later save that sends the empty
+ * form value for them. So a field that has not changed since that create takes the stored value.
+ */
+export function recordOnFoundDraft(
+  record: Record<string, unknown>,
+  sent: ReturnType<typeof recordSaveRequest>,
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
+  const asSent: Record<string, unknown> = { ...sent.document, slug: sent.slug };
+  const unchanged = Object.keys(record).filter(
+    (key) =>
+      key !== "section" && Object.hasOwn(stored, key) && recordsEqual({ value: record[key] }, { value: asSent[key] }),
+  );
+  return {
+    ...record,
+    ...Object.fromEntries(unchanged.map((key) => [key, stored[key]])),
+    id: stored.id,
+    version: stored.version,
+    unassignedDraft: stored.unassignedDraft,
   };
 }

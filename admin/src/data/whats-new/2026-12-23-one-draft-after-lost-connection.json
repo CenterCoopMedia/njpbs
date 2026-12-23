@@ -2,6 +2,6 @@
   "date": "2026-12-23",
   "kind": "fixed",
   "title": "A dropped connection no longer leaves two drafts",
-  "body": "When the connection dropped during the first save of a new Post and you kept typing, the next save could make a second draft. Your newer text now goes into the first draft.",
+  "body": "When the connection dropped during the first save of new content or a new page and you kept typing, the next save could make a second draft. Your newer text now goes into the first draft.",
   "prs": []
 }

@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import type { ComponentProps } from "react";
 import { ContentTab as ProductionContentTab } from "../src/components/ContentTab";
 import { HttpError } from "../src/lib/functions";
@@ -3106,6 +3106,76 @@ describe("ContentTab records (cmsPosts)", () => {
       expect(edit.section).toBeUndefined();
     }
     expect(await screen.findByText("Saved.")).toBeTruthy();
+  });
+
+  it("keeps the stored URL slug when newer Post text follows an unanswered create (#1921)", async () => {
+    const stored = { id: "post-9", type: "post", title: "Budget", slug: "budget", section: "watch", version: 1, blocks: [] };
+    const answer = (document: Record<string, unknown>) => ({
+      success: true, collection: "cmsPosts", id: "post-9", created: document.version === 1, replayed: false, document,
+    });
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce(answer(stored))
+      .mockResolvedValueOnce(answer({ ...stored, title: "Budget vote", version: 2 }));
+    render(<MemoryRouter><ContentTab principal={siteWideEditor} surface={{ kind: "record", record: "post", id: null }} /></MemoryRouter>);
+    fireEvent.change(await screen.findByRole("textbox", { name: /Post title/ }), { target: { value: "Budget" } });
+    chooseRecordSection();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Failed to fetch");
+    fireEvent.change(screen.getByRole("textbox", { name: /Post title/ }), { target: { value: "Budget vote" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(3));
+
+    const bodies = functionsMocks.cmsSaveContent.mock.calls.map((call) => call[1]);
+    expect(bodies[0].slug).toBe("");
+    expect(bodies[2]).toMatchObject({ id: "post-9", baseVersion: 1, slug: "budget", document: { title: "Budget vote" } });
+  });
+
+  it("saves a page's newer title to the page that an unanswered create made (#1921)", async () => {
+    const id = "page-44444444444444444444444444444444";
+    const answer = (version: number) => ({ success: true, collection: "cmsPages", id, created: version === 1, document: { id, version } });
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce(answer(1))
+      .mockResolvedValueOnce(answer(2));
+    render(<MemoryRouter><ContentTab principal={siteWideEditor} surface={{ kind: "page-list" }} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Add page" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Page title" }), { target: { value: "Budget" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Area" }), { target: { value: "watch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create page" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create page" })).toBeEnabled());
+    fireEvent.change(screen.getByRole("textbox", { name: "Page title" }), { target: { value: "Budget vote" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create page" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(3));
+
+    const bodies = functionsMocks.cmsSaveContent.mock.calls.map((call) => call[1]);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(bodies[2]).toEqual({ collection: "cmsPages", id, slug: "budget-vote", document: { title: "Budget vote" }, baseVersion: 1 });
+  });
+
+  it("opens the page when the edit after a repeated create was stored but not answered (#1921)", async () => {
+    const id = "page-44444444444444444444444444444444";
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce({ success: true, collection: "cmsPages", id, created: true, document: { id, version: 1 } })
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new HttpError(409, "This record changed after it was created.", { conflict: "create-replay-advanced", recordId: id }));
+    function Path() { return <output data-testid="path">{useLocation().pathname}</output>; }
+    render(<MemoryRouter><ContentTab principal={siteWideEditor} surface={{ kind: "page-list" }} /><Path /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Add page" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Area" }), { target: { value: "watch" } });
+    // Each press loses an answer: the create, its repeat, and the edit of the page it made.
+    for (const [title, calls] of [["Budget", 1], ["Budget vote", 2], ["Budget vote 2", 4], ["Budget vote 3", 5]] as const) {
+      fireEvent.change(screen.getByRole("textbox", { name: "Page title" }), { target: { value: title } });
+      fireEvent.click(screen.getByRole("button", { name: "Create page" }));
+      await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(calls));
+      if (calls < 5) await waitFor(() => expect(screen.getByRole("button", { name: "Create page" })).toBeEnabled());
+    }
+    await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent(`/content/pages/${id}/edit`));
+    const bodies = functionsMocks.cmsSaveContent.mock.calls.map((call) => call[1]);
+    for (const repeat of [bodies[1], bodies[2], bodies[4]]) expect(repeat).toEqual(bodies[0]);
   });
 
   it("reviews and saves newer text when the edit after a repeated create was stored but not answered (#1921)", async () => {
