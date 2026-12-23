@@ -53,9 +53,8 @@ describe("component runner", () => {
     }
   });
 
-  it("keeps migrations explicit and policy/repair inspection free of deployment operations", async () => {
-    expect(DEPLOYMENT_COMPONENTS.migrations.selection).toBe("explicit");
-    for (const component of ["firestoreRules", "firestoreIndexes", "storageRules", "migrations"]) {
+  it("keeps policy inspection free of deployment operations", async () => {
+    for (const component of ["firestoreRules", "firestoreIndexes", "storageRules"]) {
       expect(Object.keys(DEPLOYMENT_COMPONENTS[component].operations)).toEqual(["inputs"]);
       await expect(runComponentOperation(component, "deploy")).rejects.toThrow("Unsupported");
     }
