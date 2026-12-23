@@ -57,7 +57,7 @@ export function renderHomepageAnnouncement({
     ? `<img class="announcement__artwork" src="${escapeHtml(artwork.url)}" alt="${escapeHtml(artwork.alt)}" width="${shown(artwork.width)}" height="${shown(artwork.height)}">`
     : "";
   return `<aside class="announcement" aria-label="Homepage announcement"${style}>
-    <div class="announcement__inner${secondary ? " announcement__inner--two-links" : ""}">
+    <div class="announcement__inner${secondary ? " announcement__inner--two-links" : ""}${artwork ? " announcement__inner--artwork" : ""}">
       ${image}<p class="announcement__message"><span class="announcement__eyebrow">Announcement</span> <span class="announcement__heading">${escapeHtml(message)}</span></p>
       ${primary ? `<div class="announcement__links">${primary}${secondary}</div>` : ""}
     </div>

@@ -107,12 +107,17 @@
     gap: 0.15rem;
   }
 
-  .announcement__artwork {
-    margin-bottom: 0.45rem;
+  .announcement__inner--artwork {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.9rem;
   }
 
-  .announcement__artwork + .announcement__message {
-    flex: none;
+  .announcement__artwork {
+    grid-row: 1 / span 2;
+    max-width: 6rem;
+    height: auto;
+    margin-top: 0.25rem;
   }
 
   .announcement__message {
