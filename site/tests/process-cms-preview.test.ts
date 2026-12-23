@@ -700,7 +700,7 @@ it("loads the context beside the claim and freezes a new job beside its render, 
   const freeze = held<Buffer>();
   const inputStorage = {
     read: vi.fn(async () => null),
-    freeze: vi.fn((_id: string, _bytes: Buffer) => freeze.promise),
+    freeze: vi.fn<(id: string, bytes: Buffer) => Promise<Buffer>>(() => freeze.promise),
   };
   const test = await fixture(false, inputStorage);
   const claiming = held<{ outcome: string }>();
