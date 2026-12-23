@@ -398,7 +398,8 @@ function requestView(body) {
     view === PUBLISH_ACTIVITY_VIEW ||
     view === "pages" ||
     view === "data-hub-reporting" ||
-    view === "published-vocabulary"
+    view === "published-vocabulary" ||
+    view === "your-work"
     ? view
     : null;
 }
@@ -502,6 +503,7 @@ function createCmsListContentHandler(deps = {}) {
     readRecordsFn,
     readAddressedRecordsFn = readAddressedContentSummaries,
     readMediaRecordsByIdsFn = readMediaAssetSummariesByIds,
+    readYourWorkFn = (input) => require("./lib/your-work").readYourWork(input),
     log = logger,
   } = deps;
 
@@ -542,6 +544,18 @@ function createCmsListContentHandler(deps = {}) {
           body: req.body,
         });
         res.status(200).json({ success: true, ...result });
+        return;
+      }
+
+      if (view === "your-work") {
+        // Each group checks its own access, so a person with only media access still gets files.
+        const work = await readYourWorkFn({
+          firestore,
+          user,
+          hiddenPostId: fixture?.collection === "cmsPosts" ? fixture.id : undefined,
+          log,
+        });
+        res.status(200).json({ success: true, ...work });
         return;
       }
 

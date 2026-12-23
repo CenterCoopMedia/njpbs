@@ -101,6 +101,14 @@
       "collectionGroup": "media_assets",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "createdBy", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "media_assets",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "lifecycle", "order": "ASCENDING" },
         { "fieldPath": "purgeAfter", "order": "ASCENDING" }
       ]

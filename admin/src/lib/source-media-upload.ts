@@ -304,6 +304,30 @@ export function cancelVideoUpload(
 
 type TransferVideoRequest = Parameters<typeof transferVideoOnce>[0];
 
+/**
+ * Tells the server that a transfer failed, so Home can say that it stopped (#2010). It is best
+ * effort: without the report Home says "not finished".
+ */
+export async function reportVideoUploadStopped(
+  getIdToken: () => Promise<string>,
+  sourceId: string,
+  session: VideoUploadSession,
+): Promise<void> {
+  try {
+    await controlRequest(async (signal) =>
+      postFunction(
+        "cmsResumeSourceMediaUpload",
+        await getIdToken(),
+        { sourceId, sessionId: session.sessionId, version: session.version, stopped: true },
+        {},
+        { appCheck: true, signal },
+      ),
+    );
+  } catch {
+    // The transfer row already tells the person what happened.
+  }
+}
+
 export function transferVideo(request: TransferVideoRequest): Promise<VideoUploadResult> {
   return measureUsage(VIDEO_TRANSFER_ACTIONS, request.signal, () => transferVideoOnce(request));
 }

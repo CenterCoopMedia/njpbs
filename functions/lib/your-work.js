@@ -1,0 +1,463 @@
+"use strict";
+
+// "Your work" on Home: what the signed-in person uploaded, asked for, wrote and published
+// lately (#2010). One request returns the whole list, so Home adds one call.
+//
+// - Every read has a limit. No read grows with the size of the library.
+// - Files and stories fail apart. A group that could not be read says so; the other still shows.
+// - Each row passes the same access check as the screen it links to.
+// - The words staff see are strong only where the record proves them. "Live" needs the
+//   confirmed public version, and "stopped" needs the browser's own report. Everything else
+//   gets the weaker state.
+
+const { FieldPath } = require("firebase-admin/firestore");
+const {
+  authorizeContentRead,
+  contentResource,
+  mayReachContentRead,
+  mayReadSomeContentRecord,
+} = require("./content-authorization");
+const { contentRecordSummary } = require("./content-library");
+const { isAudioReadAdmitted, mayUseMedia } = require("./media-access");
+const { mediaAssetSummary } = require("./media-library");
+const {
+  authorizeMediaSource,
+  hasActiveArchiveCategory,
+  MediaSourceAccessError,
+  objectKeyWithinSource,
+} = require("./media-sources");
+const { postRouteContracts } = require("./no-build-post-ownership");
+const { postProofMetadata } = require("./no-build-post-proof-state");
+const { postPathFor } = require("./post-slug-contract");
+const { parseSourceMediaAsset } = require("./source-media-contract");
+const { sourceMediaQuery } = require("./source-media-query");
+const { sameOriginal } = require("./video-preview-job");
+
+const ROWS_PER_GROUP = 4;
+const OWN_STORIES = 30;
+// The scheduler becomes the last editor of a story it publishes, so a person's scheduled story
+// would leave their list at the moment it goes out. A second bounded read keeps it.
+const SCHEDULED_STORIES = 25;
+const SCHEDULED_PUBLISH_ACTOR = "system:scheduler";
+const OWN_VIDEOS_PER_SOURCE = 12;
+const OWN_IMAGES = 12;
+const OPEN_UPLOADS = 100;
+const RECENT_TRANSCRIPTS = 50;
+const TRANSCRIPTS_PER_READ = 50;
+const ASSETS_PER_IN_QUERY = 30;
+const PUBLICATION_CHECKS = 10;
+const FAULT_FIRST_MS = 7 * 24 * 60 * 60 * 1000;
+const FIRESTORE_FAILED_PRECONDITION = 9;
+const FAILED_PUBLICATIONS = new Set(["failed", "cancelled", "public_unconfirmed"]);
+
+const STORY_FIELDS = [
+  "type",
+  "status",
+  "title",
+  "name",
+  "contentLinkMode",
+  "contentLinkUrl",
+  "createdAt",
+  "publishAt",
+  "updatedAt",
+  "updatedBy",
+  "createdBy",
+  "section",
+  "unassignedDraft",
+  "deleted",
+  "version",
+  "contentVersion",
+  "publiclyVisible",
+  "publishBuildPending",
+  "publishBuildQueueId",
+  "publicSourceVersion",
+  "publishBuildSettlement.status",
+  "publishBuildSettlement.sourceVersion",
+  "publishBuildSettlement.operation",
+  "publicPostProof",
+  "published.sourceVersion",
+  "published.contentVersion",
+  "published.publishedAt",
+  "published.metadata.slug",
+  "published.metadata.spotlightNews",
+  "published.metadata.spotlightArchive",
+];
+const TRANSCRIPT_FIELDS = [
+  "assetId",
+  "sourceId",
+  "sourceObjectKey",
+  "sourceObjectVersionId",
+  "sourceSizeBytes",
+  "requestedBy",
+  "createdAt",
+  "phase",
+  "active",
+];
+
+const isoString = (value) => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null);
+const time = (value) => (value ? Date.parse(value) : 0);
+const newestFirst = (left, right) => time(right.at) - time(left.at) || left.id.localeCompare(right.id);
+
+// Faults come first. After `firstForMs` a fault gives its place back to newer work.
+function shownRows(rows, nowMs, firstForMs) {
+  const first = (row) => Number(row.fault === true && nowMs - time(row.at) < firstForMs);
+  return rows.sort((left, right) => first(right) - first(left) || newestFirst(left, right)).slice(0, ROWS_PER_GROUP);
+}
+
+// One video can have several jobs. A finished transcript answers the question for the person;
+// after that, work under way; after that, a failure.
+function transcriptState(jobs) {
+  const pick = (test) => jobs.filter(test).sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
+  const ready = pick((job) => job.phase === "ready");
+  if (ready) return { state: "transcript_ready", at: isoString(ready.createdAt) };
+  const working = pick((job) => job.active === true && ["pending", "starting", "running"].includes(job.phase));
+  if (working) return { state: "transcript_started", at: isoString(working.createdAt) };
+  const failed = pick((job) => ["failed", "needs_reconciliation"].includes(job.phase));
+  if (failed) return { state: "transcript_failed", at: isoString(failed.createdAt), fault: true };
+  return null;
+}
+
+async function openUploads({ firestore, uid, sources, now }) {
+  // Sessions last one day, so all open ones fit in one small read.
+  const snapshot = await firestore
+    .collection("mediaSourceUploads")
+    // A transfer whose last step failed can stay "completing" until the person resumes it.
+    .where("status", "in", ["active", "completing"])
+    .where("expiresAt", ">=", now)
+    .orderBy("expiresAt", "asc")
+    .limit(OPEN_UPLOADS)
+    .select("status", "actorUid", "sourceId", "originalName", "metadata.name", "createdAt", "stoppedAt")
+    .get();
+  return snapshot.docs.flatMap((document) => {
+    const session = document.data();
+    if (session.actorUid !== uid || !sources.has(session.sourceId)) return [];
+    const stoppedAt = session.status === "active" ? isoString(session.stoppedAt) : null;
+    return [
+      {
+        id: document.id,
+        kind: "upload",
+        sourceId: session.sourceId,
+        title: session.metadata?.name?.trim() || session.originalName,
+        state: stoppedAt ? "upload_stopped" : "upload_unfinished",
+        at: stoppedAt ?? isoString(session.createdAt),
+        ...(stoppedAt ? { fault: true } : {}),
+      },
+    ];
+  });
+}
+
+async function videoRows({ firestore, uid, sources, mayRequestTranscript }) {
+  const jobs = firestore.collection("mediaSourceTranscriptJobs");
+  const [recentJobs, ...pages] = await Promise.all([
+    // The newest jobs of everybody, then this person's. It needs no index of its own.
+    jobs
+      .orderBy("createdAt", "desc")
+      .limit(RECENT_TRANSCRIPTS)
+      .select(...TRANSCRIPT_FIELDS)
+      .get(),
+    ...[...sources.keys()].map((sourceId) =>
+      sourceMediaQuery(firestore, sourceId, { createdBy: uid }, FieldPath.documentId())
+        .query.limit(OWN_VIDEOS_PER_SOURCE)
+        .get(),
+    ),
+  ]);
+  const visible = (snapshot) => {
+    const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
+    const source = asset && sources.get(asset.sourceId);
+    return source && objectKeyWithinSource(source, asset.objectKey) ? asset : null;
+  };
+  const videos = new Map();
+  for (const document of pages.flatMap((page) => page.docs)) {
+    const asset = visible(document);
+    if (asset) videos.set(asset.id, asset);
+  }
+
+  const ownJobs = recentJobs.docs.map((row) => row.data()).filter((job) => job.requestedBy === uid);
+  const otherIds = [...new Set(ownJobs.map((job) => job.assetId))].filter(
+    (id) => typeof id === "string" && id && !videos.has(id),
+  );
+  const ownIds = [...videos.keys()];
+  const chunks = [];
+  for (let start = 0; start < ownIds.length; start += ASSETS_PER_IN_QUERY)
+    chunks.push(ownIds.slice(start, start + ASSETS_PER_IN_QUERY));
+  const [others, ...jobPages] = await Promise.all([
+    otherIds.length ? firestore.getAll(...otherIds.map((id) => firestore.collection("mediaSourceAssets").doc(id))) : [],
+    ...chunks.map((ids) =>
+      jobs
+        .where("assetId", "in", ids)
+        .limit(TRANSCRIPTS_PER_READ)
+        .select(...TRANSCRIPT_FIELDS)
+        .get(),
+    ),
+  ]);
+  for (const snapshot of others) {
+    const asset = visible(snapshot);
+    if (asset) videos.set(asset.id, asset);
+  }
+
+  const jobsByAsset = new Map();
+  const seen = new Set();
+  for (const row of [...recentJobs.docs, ...jobPages.flatMap((page) => page.docs)]) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    const job = row.data();
+    const asset = videos.get(job.assetId);
+    // A replaced file keeps its video ID. A job for the file before it says nothing about this one.
+    // The parser takes only active videos and leaves the field out.
+    if (!asset || !sameOriginal({ ...asset, lifecycle: "active" }, job)) continue;
+    // For a colleague's video, only this person's own request makes it their work.
+    if (asset.createdBy !== uid && job.requestedBy !== uid) continue;
+    jobsByAsset.set(job.assetId, [...(jobsByAsset.get(job.assetId) ?? []), job]);
+  }
+  const fullPage = jobPages.some((page) => page.size === TRANSCRIPTS_PER_READ);
+  return [...videos.values()].flatMap((asset) => {
+    const jobsForAsset = jobsByAsset.get(asset.id) ?? [];
+    const transcript = transcriptState(jobsForAsset);
+    if (!transcript && asset.createdBy !== uid) return [];
+    return [
+      {
+        id: asset.id,
+        kind: "video",
+        sourceId: asset.sourceId,
+        title: asset.name,
+        ...(transcript ?? {
+          state: "uploaded",
+          at: asset.createdAt,
+          // Offer a transcript only when the read proves that there is none.
+          ...(mayRequestTranscript.has(asset.sourceId) && !jobsForAsset.length && !fullPage
+            ? { canRequestTranscript: true }
+            : {}),
+        }),
+      },
+    ];
+  });
+}
+
+async function imageRows({ firestore, user, log }) {
+  let snapshot;
+  try {
+    snapshot = await firestore
+      .collection("media_assets")
+      .where("createdBy", "==", user.uid)
+      .orderBy("createdAt", "desc")
+      .limit(OWN_IMAGES)
+      .get();
+  } catch (error) {
+    // A new index needs time to build on each site. Until then the list has no images.
+    if (error?.code !== FIRESTORE_FAILED_PRECONDITION && error?.code !== "failed-precondition") throw error;
+    log.warn("Your work has no images: the index is not ready");
+    return [];
+  }
+  const audioReadAdmitted = isAudioReadAdmitted(user);
+  return snapshot.docs.flatMap((document) => {
+    const asset = mediaAssetSummary(document.id, document.data());
+    if (!asset || asset.kind !== "image") return [];
+    if (!mayUseMedia(user.principal, asset.category, asset.kind, audioReadAdmitted)) return [];
+    return [
+      {
+        id: asset.id,
+        kind: "image",
+        title: asset.name,
+        state: "uploaded",
+        at: isoString(document.get("createdAt")),
+      },
+    ];
+  });
+}
+
+async function readableSources({ firestore, user, registry, isApprovedActiveAccountFn }) {
+  // One account read and one archive read, however many sources there are.
+  let account;
+  let archive;
+  const shared = {
+    firestore,
+    actor: user,
+    isApprovedActiveAccountFn: (store, uid) =>
+      (account ??=
+        typeof user.approvedActive === "boolean"
+          ? Promise.resolve(user.approvedActive)
+          : isApprovedActiveAccountFn(store, uid)),
+    archiveCategoryActiveFn: (store) => (archive ??= hasActiveArchiveCategory(store)),
+  };
+  const allows = async (source, operation) => {
+    try {
+      return await authorizeMediaSource({ ...shared, source, operation });
+    } catch (error) {
+      if (error instanceof MediaSourceAccessError) return false;
+      throw error;
+    }
+  };
+  const sources = new Map();
+  const mayRequestTranscript = new Set();
+  await Promise.all(
+    [...registry.values()].map(async (source) => {
+      if (!(await allows(source, "browse"))) return;
+      sources.set(source.id, source);
+      if (await allows(source, "transcript")) mayRequestTranscript.add(source.id);
+    }),
+  );
+  return { sources, mayRequestTranscript };
+}
+
+async function readFiles({ firestore, user, registryFn, isApprovedActiveAccountFn, now, log }) {
+  const { sources, mayRequestTranscript } = await readableSources({
+    firestore,
+    user,
+    registry: registryFn(),
+    isApprovedActiveAccountFn,
+  });
+  const groups = await Promise.all([
+    sources.size ? openUploads({ firestore, uid: user.uid, sources, now }) : [],
+    sources.size ? videoRows({ firestore, uid: user.uid, sources, mayRequestTranscript }) : [],
+    imageRows({ firestore, user, log }),
+  ]);
+  return shownRows(groups.flat(), Date.parse(now), FAULT_FIRST_MS);
+}
+
+function storyFromDocument(document, principal, hiddenPostId) {
+  const stored = document.data();
+  const summary = contentRecordSummary(document.id, stored);
+  if (!summary || document.id === hiddenPostId) return null;
+  const decision = authorizeContentRead(principal, {
+    exists: true,
+    resource: contentResource({ collection: "cmsPosts", stored }),
+  });
+  return decision.allowed ? { summary, stored } : null;
+}
+
+async function publishedRow({ summary, stored }, { queues, contractFor }) {
+  const row = {
+    id: summary.id,
+    kind: summary.kind,
+    title: summary.title,
+    at: isoString(stored.published.publishedAt),
+  };
+  const version = summary.publishedSourceVersion;
+  // An older version is on the site while the new one is on its way.
+  const update = summary.liveSourceVersion !== undefined && summary.liveSourceVersion < version;
+  const settlement = stored.publishBuildSettlement;
+  const settledBadly = settlement?.sourceVersion === version && FAILED_PUBLICATIONS.has(settlement.status);
+  // The check of the public page can fail after the publish request itself succeeded.
+  const proof = postProofMetadata(stored);
+  const pageFailed = proof.postServingConfirmed === false;
+  if (summary.publicUpdatePending || settledBadly || pageFailed) {
+    const queue = queues.get(summary.publicBuildQueueId);
+    const failed =
+      (pageFailed && !proof.postProofPending) ||
+      (queue ? FAILED_PUBLICATIONS.has(queue.status) : !summary.publicBuildQueueId && settledBadly);
+    return {
+      ...row,
+      state: "not_live",
+      ...(update ? { update } : {}),
+      ...(failed ? { fault: true } : {}),
+    };
+  }
+  // contentRecordSummary also infers a live version for old records. Only a stored one is proof.
+  if (stored.publicSourceVersion !== version || summary.liveSourceVersion !== version) {
+    return { ...row, state: "published" };
+  }
+  let path;
+  if (summary.kind === "post" && !summary.contentLinkDomain) {
+    try {
+      path = postPathFor(stored.published.metadata, await contractFor(stored.published.metadata));
+    } catch {
+      // Without a valid address the row keeps its state and leaves the link out.
+    }
+  }
+  return { ...row, state: "live", ...(path ? { path } : {}) };
+}
+
+async function readStories({ firestore, user, hiddenPostId, now }) {
+  if (!mayReachContentRead(user.principal) || !mayReadSomeContentRecord(user.principal)) {
+    return { drafts: [], published: [] };
+  }
+  const lastEditedBy = (uid, limit) =>
+    firestore
+      .collection("cmsPosts")
+      .where("updatedBy", "==", uid)
+      .orderBy("updatedAt", "desc")
+      .limit(limit)
+      .select(...STORY_FIELDS)
+      .get();
+  const [own, scheduled] = await Promise.all([
+    lastEditedBy(user.uid, OWN_STORIES),
+    lastEditedBy(SCHEDULED_PUBLISH_ACTOR, SCHEDULED_STORIES),
+  ]);
+  const stories = [...own.docs, ...scheduled.docs.filter((row) => row.get("createdBy") === user.uid)].flatMap(
+    (document) => storyFromDocument(document, user.principal, hiddenPostId) ?? [],
+  );
+
+  // Order by the last edit, so a date in the future does not hold the first place.
+  const drafts = stories
+    .filter(({ summary }) => ["draft", "approved", "scheduled"].includes(summary.status))
+    .sort(({ summary: left }, { summary: right }) => time(right.updatedAt) - time(left.updatedAt))
+    .slice(0, ROWS_PER_GROUP)
+    .map(({ summary }) => {
+      const isScheduled = summary.status === "scheduled" && summary.publishAt;
+      return {
+        id: summary.id,
+        kind: summary.kind,
+        title: summary.title,
+        state: isScheduled ? "scheduled" : summary.status === "approved" ? "approved" : "draft",
+        at: isScheduled ? summary.publishAt : (summary.updatedAt ?? null),
+      };
+    });
+
+  const out = stories
+    .filter(
+      ({ summary, stored }) =>
+        summary.publishedSourceVersion !== undefined &&
+        isoString(stored.published.publishedAt) &&
+        summary.status !== "archived" &&
+        (stored.publiclyVisible === true || (stored.publiclyVisible === undefined && summary.status === "published")),
+    )
+    .sort((left, right) => time(right.stored.published.publishedAt) - time(left.stored.published.publishedAt));
+  const queueIds = [
+    ...new Set(
+      out.flatMap(({ summary }) =>
+        summary.publicUpdatePending && summary.publicBuildQueueId ? [summary.publicBuildQueueId] : [],
+      ),
+    ),
+  ].slice(0, PUBLICATION_CHECKS);
+  const queues = new Map(
+    queueIds.length
+      ? (
+          await firestore.getAll(...queueIds.map((id) => firestore.collection("cmsPublishQueue").doc(id)), {
+            fieldMask: ["status"],
+          })
+        ).flatMap((row) => (row.exists ? [[row.id, row.data()]] : []))
+      : [],
+  );
+  const contractFor = postRouteContracts({ firestore, transaction: undefined });
+  const published = await Promise.all(out.map((story) => publishedRow(story, { queues, contractFor })));
+  return {
+    drafts,
+    // A story that is not on the site stays first until it is, whatever its age.
+    published: shownRows(published, Date.parse(now), Infinity),
+  };
+}
+
+async function readYourWork({
+  firestore,
+  user,
+  hiddenPostId,
+  registryFn = require("./media-source-runtime").runtimeRegistry,
+  isApprovedActiveAccountFn = require("./active-account").isApprovedActiveAccount,
+  now = new Date().toISOString(),
+  log = console,
+}) {
+  const [files, stories] = await Promise.allSettled([
+    readFiles({ firestore, user, registryFn, isApprovedActiveAccountFn, now, log }),
+    readStories({ firestore, user, hiddenPostId, now }),
+  ]);
+  if (files.status === "rejected") log.error("Your work could not read files", files.reason);
+  if (stories.status === "rejected") log.error("Your work could not read stories", stories.reason);
+  // null means "could not be read". An empty list means there is nothing.
+  return {
+    files: files.status === "fulfilled" ? files.value : null,
+    drafts: stories.status === "fulfilled" ? stories.value.drafts : null,
+    published: stories.status === "fulfilled" ? stories.value.published : null,
+  };
+}
+
+module.exports = { readYourWork, ROWS_PER_GROUP, transcriptState };

@@ -28,6 +28,7 @@ const {
   parseDeleteSourceMediaRequest,
   parseMetadataUpdateRequest,
   parseSessionRequest,
+  parseStoppedUploadRequest,
   parseSignUploadPartsRequest,
   parseStartUploadRequest,
 } = require("./lib/source-media-upload-contract");
@@ -700,7 +701,12 @@ async function signUploadParts({
     requireActiveSession(current);
     const signedParts = { ...current.signedParts };
     for (const part of request.parts) signedParts[part.partNumber] = part;
-    transaction.update(sessionRef, { signedParts, version: current.version + 1 });
+    transaction.update(sessionRef, {
+      signedParts,
+      version: current.version + 1,
+      // The transfer runs again, so an earlier stop is over.
+      ...(current.stoppedAt ? { stoppedAt: null } : {}),
+    });
     return current.version + 1;
   });
   return { version: newVersion, parts };
@@ -718,6 +724,22 @@ async function readCompletedUploadAsset(firestore, session) {
   }
   const collectionPlacement = session.assetSummary?.collectionPlacement;
   return { ...sourceMediaAssetDetail(asset), ...(collectionPlacement ? { collectionPlacement } : {}) };
+}
+
+// The browser saw this transfer fail. Home can then say "stopped" (#2010); without a report it
+// says "not finished". The report changes no transfer state and no version, and a report that
+// comes after a new attempt signed parts has an old version and is refused.
+async function reportStoppedUpload({ actor, firestore, nowFn = () => new Date().toISOString(), request }) {
+  const { now, nowMs } = currentTime(nowFn);
+  const sessionRef = firestore.collection(COLLECTION).doc(request.sessionId);
+  await firestore.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(sessionRef);
+    const session = snapshot.exists ? validSession(snapshot.id, snapshot.data()) : null;
+    requireOwnedSession(session, actor, request, { nowMs });
+    requireActiveSession(session);
+    transaction.update(sessionRef, { stoppedAt: now });
+  });
+  return { stopped: true };
 }
 
 async function resumeUpload({
@@ -1139,9 +1161,9 @@ const cmsResumeSourceMediaUpload = cmsOnRequest(
   commonOptions,
   makeHandler({
     maxBytes: 4 * KIB,
-    parse: (value) => parseSessionRequest(value),
+    parse: parseStoppedUploadRequest,
     operation: "upload",
-    run: resumeUpload,
+    run: (input) => (input.request.stopped ? reportStoppedUpload(input) : resumeUpload(input)),
   }),
 );
 const cmsCompleteSourceMediaUpload = cmsOnRequest(
@@ -1232,6 +1254,7 @@ module.exports = {
   onSourceMediaUploadSweep,
   makeHandler,
   publicUpload,
+  reportStoppedUpload,
   resumeUpload,
   signUploadParts,
   sourceMetadataAsset,

@@ -5,6 +5,7 @@ import { resetUploadBatches } from "../src/lib/upload-batch-store";
 import { VideoTransferQueue } from "../src/lib/video-transfer-store";
 import {
   cancelVideoUpload,
+  reportVideoUploadStopped,
   findVideoUploadSession,
   startVideoUpload,
   transferVideo,
@@ -21,6 +22,7 @@ vi.mock("../src/lib/source-media-upload", () => ({
   findVideoUploadSession: vi.fn(),
   transferVideo: vi.fn(),
   cancelVideoUpload: vi.fn(),
+  reportVideoUploadStopped: vi.fn(),
 }));
 
 const STORAGE_KEY = "boardwalk-video-transfers:staff:video-library";
@@ -257,5 +259,31 @@ describe("video transfer queue uncertain starts", () => {
       expect.anything(),
     );
     expect(cancelVideoUpload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a stopped transfer", () => {
+  it("is reported when it fails, and not when the person pauses it", async () => {
+    const queue = await owningTab();
+    tabs.push(queue);
+    queue.addFiles([new File(["data"], "harbor.mp4", { type: "video/mp4", lastModified: 42 })]);
+    queue.resume(queue.getSnapshot().transfers[0]!);
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
+    queue.pause(queue.getSnapshot().transfers[0]!.id);
+    await waitFor(() => expect(queue.hasRunningTransfer()).toBe(false));
+    expect(reportVideoUploadStopped).not.toHaveBeenCalled();
+
+    // The report carries the newest version that this transfer saw.
+    vi.mocked(transferVideo).mockImplementationOnce(async ({ onSession }) => {
+      onSession?.({ ...session, sessionId: "harbor.mp4", version: 7 } as never);
+      throw new Error("The network connection was lost");
+    });
+    queue.resume(queue.getSnapshot().transfers[0]!);
+    await waitFor(() => expect(reportVideoUploadStopped).toHaveBeenCalledOnce());
+    expect(vi.mocked(reportVideoUploadStopped).mock.calls[0]).toEqual([
+      expect.any(Function),
+      "video-library",
+      expect.objectContaining({ sessionId: "harbor.mp4", version: 7 }),
+    ]);
   });
 });

@@ -49,6 +49,9 @@
     "media.upload.failure": "Failed uploads",
     "media.transcript.request": "Transcript requests",
     "media.clip.request": "Clip requests",
+    "home.work.view": "Your work seen on Home",
+    "home.work.open": "Your work links opened",
+    "home.work.return": "Your work used again on another day",
     "search": "Searches (no search text)"
   }
 }

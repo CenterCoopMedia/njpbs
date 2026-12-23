@@ -4,6 +4,7 @@ import {
   startVideoUpload,
   findVideoUploadSession,
   cancelVideoUpload,
+  reportVideoUploadStopped,
   transferVideo,
   UploadFileMismatchError,
   VideoUploadValidationError,
@@ -657,6 +658,11 @@ export class VideoTransferQueue {
         this.store(
           this.rows.map((item) => (item.id === row.id ? { ...item, queued: false, startRequested: false } : item)),
         );
+      }
+      // A pause is the person's choice, and a wrong file never started. Only a real failure is reported.
+      const stopped = this.rows.find((item) => item.id === row.id)?.session;
+      if (stopped && !controller.signal.aborted && !(error instanceof UploadFileMismatchError)) {
+        void reportVideoUploadStopped(this.getIdToken, this.sourceId, stopped);
       }
       if (error instanceof UploadFileMismatchError) this.files.delete(row.id);
       this.view?.onMoreWork?.(this.routedLeft(row.id));

@@ -40,6 +40,12 @@ saved page or record.
   Only the person's own cancellation is not a failure; internal timeouts are.
 - `search` is recorded when any `input[type="search"]` goes from blank to
   nonblank text. The text is never sent.
+- Your work on Home (#2010) has three actions. `home.work.view` is one Home view
+  that showed at least one row. `home.work.open` is a followed link in the
+  section. `home.work.return` is added to the first such link on a day after an
+  earlier day of use; the browser keeps only the date of the last use, so a
+  person on a second device starts again there. No title, file name or record id
+  is sent.
 - `earlierScreens` labels the combined `posts`, `pages` and `media` counts
   stored before the list and editor split. They appear only in report windows
   that include them. The collector still accepts these ids from tabs opened

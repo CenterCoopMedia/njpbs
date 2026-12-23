@@ -14,6 +14,7 @@ const {
   cancelUpload,
   completeUpload,
   completedAsset,
+  reportStoppedUpload,
   resumeUpload,
   signUploadParts,
   startUpload,
@@ -21,7 +22,7 @@ const {
   sweepAbandonedUploads,
   updateMetadata,
 } = uploads;
-const { parseStartUploadRequest } = uploadContract;
+const { parseStartUploadRequest, parseStoppedUploadRequest } = uploadContract;
 const { compositeSha256, createS3MediaUploader } = s3Upload;
 
 function source(overrides = {}) {
@@ -588,6 +589,42 @@ describe("source media multipart sessions", () => {
       source: source(), uploader: { listParts },
     })).resolves.toMatchObject({ asset: { id: asset.id, version: asset.version } });
     expect(listParts).not.toHaveBeenCalled();
+  });
+
+  it("records a stopped transfer once the browser reports it, and clears it when parts are signed again", async () => {
+    const firestore = fakeFirestore();
+    const { sessionId } = await seededSession(firestore);
+    const stored = () => firestore.records.get(`mediaSourceUploads/${sessionId}`);
+    const report = (overrides = {}) => reportStoppedUpload({
+      actor: actor(), firestore, nowFn: () => "2026-09-14T16:30:00.000Z",
+      request: { sourceId: "video-library", sessionId, version: 1, stopped: true },
+      ...overrides,
+    });
+    await expect(report({ actor: actor("staff-2") })).rejects.toMatchObject({ status: 404 });
+    expect(stored().stoppedAt).toBeUndefined();
+
+    await expect(report()).resolves.toEqual({ stopped: true });
+    expect(stored()).toMatchObject({ stoppedAt: "2026-09-14T16:30:00.000Z", status: "active", version: 1 });
+
+    const part = { partNumber: 1, sizeBytes: 16 * 1024 * 1024, checksumSha256: Buffer.alloc(32, 1).toString("base64") };
+    await signUploadParts({
+      actor: actor(), firestore, nowFn: () => "2026-09-14T16:40:00.000Z",
+      request: { sourceId: "video-library", sessionId, version: 1, parts: [part] },
+      source: source(), uploader: { signParts: async () => [] },
+    });
+    expect(stored()).toMatchObject({ stoppedAt: null, version: 2 });
+    // A late report from the attempt before must not stop the running one.
+    await expect(report()).rejects.toMatchObject({ status: 409 });
+    expect(stored().stoppedAt).toBeNull();
+  });
+
+  it("accepts a stopped report only with its version", () => {
+    const session = { sourceId: "video-library", sessionId: "11111111-1111-4111-8111-111111111111" };
+    expect(parseStoppedUploadRequest(session)).toEqual(session);
+    expect(parseStoppedUploadRequest({ ...session, version: 2, stopped: true })).toEqual({ ...session, version: 2, stopped: true });
+    expect(() => parseStoppedUploadRequest({ ...session, stopped: true })).toThrow();
+    expect(() => parseStoppedUploadRequest({ ...session, version: 2, stopped: false })).toThrow("Stopped must be true");
+    expect(() => parseStoppedUploadRequest({ ...session, version: 2 })).toThrow("Unknown request field version");
   });
 
   it("recovers a completed S3 object while resuming a completing session", async () => {
