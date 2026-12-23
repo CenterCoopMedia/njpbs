@@ -460,7 +460,7 @@ Extra rules for the Data Hub median rent. Boardwalk applies them when `source.se
 - There is no `breakdowns` field.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
-The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the difference between New Jersey and the United States. When the two margins can explain that difference, it says that the difference is not statistically significant.
+The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the difference between New Jersey and the United States. When the two margins are large enough to explain that difference, it says so.
 
 Extra rules for the Data Hub household income. Boardwalk applies them when `source.seriesId` is `ACS1-B19013_001E-NJ`, `unit` is `usd` and the geography is the state of New Jersey. The Census Bureau names the variable `B19013_001E`. The Data Hub adds the survey and the state:
 
@@ -475,7 +475,7 @@ Extra rules for the Data Hub household income. Boardwalk applies them when `sour
 - There is no `breakdowns` field.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
-The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the change from the year before and the difference from the United States. It uses the margins to say if the change is statistically significant.
+The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the change from the year before and the difference from the United States. It uses the margins to say if the change from the year before is statistically significant. When the margins are large enough to explain the difference from the United States, it says so.
 
 Extra rules for the Data Hub uninsured rate. Boardwalk applies them when `source.seriesId` is `ACS1-S2701_C05_001E-NJ`, `unit` is `percent` and the geography is the state of New Jersey. The Census Bureau names the variable `S2701_C05_001E`. The Data Hub adds the survey and the state:
 
@@ -489,7 +489,7 @@ Extra rules for the Data Hub uninsured rate. Boardwalk applies them when `source
 - `marginOfError` is required on the release, the point, the comparator and both categories. It is in percentage points with one decimal at most, above 0, 3 at most, and not larger than its rate.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
-The Data Hub shows New Jersey beside the United States, and the two age groups in a second view. It calculates the difference between New Jersey and the United States. When the two margins can explain that difference, it says that the difference is not statistically significant.
+The Data Hub shows New Jersey beside the United States, and the two age groups in a second view. It calculates the difference between New Jersey and the United States. When the two margins are large enough to explain that difference, it says so.
 
 ### Schema file
 

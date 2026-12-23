@@ -127,8 +127,8 @@ link, so the student groups no longer link to their own file.
 
 The median rent figure can use the same path. Its release holds the New Jersey median for one survey year of
 the American Community Survey, and the United States, New York and Pennsylvania as comparisons. Each of the
-four has its margin of error. It updates both views of the figure. The text says when the difference between
-New Jersey and the United States is not statistically significant.
+four has its margin of error. It updates both views of the figure. The text says when the margins are large
+enough to explain the difference between New Jersey and the United States.
 
 The household income figure can use the same path. Its release holds the New Jersey median for the survey year
 and for the year before, and the same three comparisons as the median rent. Every amount is in dollars of the

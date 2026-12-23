@@ -66,7 +66,7 @@ function mount(html: string) {
 const main = (html: string) => html.replace(/(fill|stroke)="[^"]*"/g, "").match(/<main>[\s\S]*<\/main>/)![0];
 // Estimates, years and words that only the compiled record has.
 const COMPILED = /1,?885|1,?557|1,?704|1,?329|\$328|21\.1%|±\$(?:19|4|13)\b|202[4-7]|November|Nov\.|Oct\./;
-const NOT_SIGNIFICANT = "This difference is not statistically significant at the 90% confidence level.";
+const WITHIN_MARGINS = "The margins of error are large enough to explain this difference.";
 
 describe("Data Hub median rent from an approved dataset release", () => {
   it("uses a release that Boardwalk accepts", () => {
@@ -234,8 +234,8 @@ describe("Data Hub median rent from an approved dataset release", () => {
     ],
     [
       { nj: [1815, 12], us: [1802, 5] },
-      `same survey year and table. ${NOT_SIGNIFICANT}`,
-      `in 2031. ${NOT_SIGNIFICANT} This`,
+      `same survey year and table. ${WITHIN_MARGINS}`,
+      `in 2031. ${WITHIN_MARGINS} This`,
     ],
     // The margin of the difference is exactly 13.
     [{ nj: [1816, 12], us: [1802, 5] }, "$14 (0.8%) above", "$14 (+0.8%) in 2031. This is"],

@@ -34,17 +34,16 @@ interface CensusRules {
 export const isNewJersey = (release: Pick<DatasetRelease, "geography">): boolean =>
   release.geography.level === "state" && release.geography.code === "NJ";
 type Tested = Pick<CensusEstimate, "value" | "moe">;
-/** The Census Bureau's test: two estimates differ at the 90% level when their difference passes this margin. The small
- * number absorbs the rounding of decimals such as 0.7. */
+/** The Census Bureau's test for two separate estimates: they differ at the 90% level when their difference passes this
+ * margin. The small number absorbs the rounding of decimals such as 0.7. */
 export const censusDiffers = (first: Tested, second: Tested): boolean =>
   Math.abs(first.value - second.value) > Math.hypot(first.moe, second.moe) + 1e-9;
 
-/** A sentence about two estimates that the margins of error cannot tell apart, or nothing. A space comes first. */
+/** A sentence about two estimates that the margins of error cannot tell apart, or nothing. A space comes first. New
+ * Jersey is part of the U.S. estimate, so this is not a significance test. */
 export function censusMarginNote(first: Tested, second: Tested, measure: string): string {
   if (first.value === second.value) return ` Each estimate has a margin of error, so the true ${measure} can differ.`;
-  return censusDiffers(first, second)
-    ? ""
-    : " This difference is not statistically significant at the 90% confidence level.";
+  return censusDiffers(first, second) ? "" : " The margins of error are large enough to explain this difference.";
 }
 
 /** The survey year, then New Jersey and each place in order, or a staff message. A field path before the colon marks

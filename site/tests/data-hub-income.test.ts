@@ -67,7 +67,7 @@ function mount(html: string) {
 const main = (html: string) => html.replace(/(fill|stroke)="[^"]*"/g, "").match(/<main>[\s\S]*<\/main>/)![0];
 // Estimates, years and words that only the compiled record has.
 const COMPILED = /107,?797|107,?112|84,?780|89,?210|81,?473|23,017|27\.1%|1,?374\b|±\$(?:215|934|603)\b|202[4-7]|Nov /;
-const NOT_SIGNIFICANT = "This difference is not statistically significant at the 90% confidence level.";
+const WITHIN_MARGINS = "The margins of error are large enough to explain this difference.";
 const CAN_DIFFER = "Each estimate has a margin of error, so the true medians can differ.";
 
 describe("Data Hub household income from an approved dataset release", () => {
@@ -200,9 +200,9 @@ describe("Data Hub household income in words", () => {
     ],
     [
       { nj: [98_800, 500], before: [98_790, 500] },
-      `$40 (less than 0.1%) above the U.S. median in 2031. ${NOT_SIGNIFICANT} New Jersey’s`,
+      `$40 (less than 0.1%) above the U.S. median in 2031. ${WITHIN_MARGINS} New Jersey’s`,
       "the estimated increase to 2031 (less than 0.1%) was not statistically significant.",
-      `from the same survey. ${NOT_SIGNIFICANT} Its estimated real increase`,
+      `from the same survey. ${WITHIN_MARGINS} Its estimated real increase`,
     ],
     [
       { nj: [98_760, 500], before: [98_760, 500] },

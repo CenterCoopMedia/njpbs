@@ -68,7 +68,7 @@ const main = (html: string) => html.replace(/(fill|stroke)="[^"]*"/g, "").match(
 // Rates, years and words that only the compiled record has. Every survey year names the change of questions in 2025.
 const COMPILED =
   /\b7\.7|\b8\.4%|11\.1|\b4\.2|±0\.[45]|ACSBR|202[467]|2025 (?:ACS|American|uninsured|New)|November|Nov /;
-const NOT_SIGNIFICANT = "This difference is not statistically significant at the 90% confidence level.";
+const WITHIN_MARGINS = "The margins of error are large enough to explain this difference.";
 const CAN_DIFFER = "Each estimate has a margin of error, so the true rates can differ.";
 
 describe("Data Hub uninsured rate from an approved dataset release", () => {
@@ -221,9 +221,9 @@ describe("Data Hub uninsured rate from an approved dataset release", () => {
   it.each([
     [{ nj: [9.6, 0.3] }, "0.5 percentage point above the national rate. Both"],
     [{ nj: [9.1, 0.3] }, `is the same as the national rate. ${CAN_DIFFER} Both are survey estimates.`],
-    [{ nj: [9.2, 0.3] }, `0.1 percentage point above the national rate. ${NOT_SIGNIFICANT} Both`],
+    [{ nj: [9.2, 0.3] }, `0.1 percentage point above the national rate. ${WITHIN_MARGINS} Both`],
     // The margin of the difference is exactly 0.5.
-    [{ nj: [9.6, 0.3], us: [9.1, 0.4] }, `0.5 percentage point above the national rate. ${NOT_SIGNIFICANT} Both`],
+    [{ nj: [9.6, 0.3], us: [9.1, 0.4] }, `0.5 percentage point above the national rate. ${WITHIN_MARGINS} Both`],
   ] as [Record<string, Estimate>, string][])("writes the difference in words (%#)", (estimates, comparison) => {
     const record = metric(applyHubRelease(reader, uninsuredProjection({}, estimates)));
     expect(record.uninsuredRates.comparison).toContain(comparison);
