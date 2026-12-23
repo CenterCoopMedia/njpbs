@@ -8,11 +8,15 @@ const {
   readServingPageRelease,
   assertPageOwnerSnapshot,
   pageRouteRef,
+  PAGE_CAPABILITY_PATH,
+  PAGE_OWNER_COLLECTION,
   refuse,
 } = require("./no-build-page-ownership");
 const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
-const { readPublicContextInTransaction } = require("./public-context-revision");
+const { ADMISSION_PATH } = require("./no-build-post-admission");
+const { readPublicContextInTransaction, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
+const { oncePerDocument, readTogether } = require("./transaction-documents");
 const { pagePublicationTarget } = require("./no-build-page-target");
 
 async function readPageAuthorityInTransaction({ firestore, transaction, state, rendererSha, target, release = null }) {
@@ -85,7 +89,7 @@ async function readNoBuildPageDecision({
     runReadOnlyTransaction(firestore, (transaction) =>
       readNoBuildPageDecisionInTransaction({
         firestore,
-        transaction,
+        transaction: oncePerDocument(transaction),
         path,
         rendererSha,
         target,
@@ -125,6 +129,13 @@ async function readNoBuildPageDecisionInTransaction({
   pageStatus = false,
 }) {
   const schedules = require("./no-build-page-schedule-reader");
+  await readTogether(transaction, [
+    firestore.doc("system/publicDeployment"),
+    firestore.doc(PAGE_CAPABILITY_PATH),
+    firestore.doc(ADMISSION_PATH),
+    firestore.doc(PUBLIC_CONTEXT_PATH),
+    pageRouteRef(firestore, path),
+  ]);
   const release = await readServingPageRelease({
     firestore,
     transaction,
@@ -156,6 +167,10 @@ async function readNoBuildPageDecisionInTransaction({
     };
   }
   if (route.schemaVersion !== 1 || route.path !== path) refuse();
+  await readTogether(transaction, [
+    firestore.doc(`${PAGE_OWNER_COLLECTION}/${route.pageId}`),
+    firestore.doc(`cmsPages/${route.pageId}`),
+  ]);
   const { state } = await readNoBuildPageOwner({ firestore, transaction, pageId: route.pageId });
   if (!state || !state.ownedPaths.includes(path)) refuse();
   const authority = await readPageAuthorityInTransaction({
