@@ -19,9 +19,9 @@ const LOCK = `system/media/masterLocks/${"a".repeat(64)}`;
 const QUEUE = "mediaMasterCleanup/attempt-1";
 const CONTROL = "system/mediaMasterCleanup";
 
-function fixture({ queued = true, pending = false } = {}) {
+function fixture({ queued = true, pending = false, mimeType = "image/jpeg" } = {}) {
   const f = fakeFirestore();
-  const master = { contentHash: "a".repeat(64), mimeType: "image/jpeg", sizeBytes: 10,
+  const master = { contentHash: "a".repeat(64), mimeType, sizeBytes: 10,
     width: 40, height: 20, retained: !pending };
   master.key = masters.masterObjectKey(master);
   if (pending) master.reason = "pending";
@@ -81,6 +81,16 @@ describe("disabled bounded master cleanup consumer", () => {
     expect(f.rows.get(CLAIM).recordSeed.master.key).toBeUndefined();
     expect(entryStatus(await f.run())).toEqual([]);
     expect(f.send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(Object.keys(masters.MASTER_EXTENSIONS))("deletes an abandoned %s original, queued or found by the scan", async (mimeType) => {
+    for (const queued of [true, false]) {
+      const f = fixture({ mimeType, queued, pending: !queued });
+      // The scan queues the original, and the next run deletes it.
+      if (!queued) expect((await f.run()).claims[0].status).toBe("discovered");
+      expect(entryStatus(await f.run())).toEqual(["deleted"]);
+      expect(f.objects.size).toBe(0);
+    }
   });
 
   it("keeps a failed delete fenced, backs off, and stops after five attempts", async () => {
