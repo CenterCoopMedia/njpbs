@@ -70,6 +70,26 @@ describe("Data Hub charts on a phone", () => {
     return selectors.map((selector) => win.getComputedStyle(win.document.querySelector(selector)!).display);
   };
 
+  it("keeps the last inflation rate inside the chart when it is the top of the scale", () => {
+    const win = read(
+      `<main class="data-hub">${html.replace(
+        /(<script id="source-data"[^>]*>)([\s\S]*?)(<\/script>)/,
+        (_all, open, json, close) => {
+          const seed = JSON.parse(json);
+          const metric = seed.metrics.find((row: { id: string }) => row.id === "inflationmetro");
+          metric.value = metric.metroCPI.metroAnnualRate = metric.metroCPI.monthlyMetro.at(-1).rate = 6;
+          return open + JSON.stringify(seed).replace(/</g, "\\u003c") + close;
+        },
+      )}</main>`,
+    );
+    win.eval(script);
+    (win.document.querySelector('#metric-inflationmetro [data-metro-view="history"]') as HTMLButtonElement).click();
+    const label = [...win.document.querySelectorAll("#metric-inflationmetro .hub-phone-svg text")].find(
+      (text) => text.textContent === "6.0%",
+    )!;
+    expect(Number(label.getAttribute("y"))).toBeGreaterThanOrEqual(0.8 * Number(label.getAttribute("font-size")));
+  });
+
   it("shows one of the two drawings on the page and lets every table shrink", () => {
     // happy-dom does not apply container queries, so this reads the rules.
     const rules = css.slice(css.indexOf("/* These six figures"), css.indexOf(".data-hub .absence-grade {"));
@@ -111,6 +131,8 @@ describe("Data Hub charts on a phone", () => {
       win.happyDOM.setViewport({ width: 390, height: 800 });
       for (const table of win.document.querySelectorAll("table"))
         expect(win.getComputedStyle(table).minWidth, id).not.toMatch(/^[1-9]/);
+      for (const cell of win.document.querySelectorAll("th, td"))
+        expect(win.getComputedStyle(cell).display, `${id}: ${cell.textContent}`).not.toBe("none");
     }
   });
 });
