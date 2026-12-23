@@ -1159,6 +1159,23 @@ describe("durable dataset correction refresh", () => {
     expect(await announced()).toBe(17.75);
   });
 
+  it("refuses categories the form refuses, and shows approved ones on the figure", async () => {
+    const split = (rows) => ({ ...datasetRelease(), breakdown: { title: "By industry", rows } });
+    const save = (release) => call({ action: "save", title: "Categories", release, requestId: randomUUID() });
+    const many = Array.from({ length: 25 }, (_, index) => ({ label: `Industry ${index}`, value: 1 }));
+    for (const [rows, message] of [[many, "breakdown: "], [[{ label: "x".repeat(161), value: 1 }], "breakdown.rows.0.label: "],
+      [[{ label: "Construction", value: 101 }], "breakdown.rows.0.value: "], [[many[0], many[0]], "breakdown.rows.1.label: "]]) {
+      const refused = await save(split(rows));
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toContain(message);
+    }
+    let record = await saveDataset(split([{ label: "Construction", value: 1.5 }, { label: "Government", value: 0 }]));
+    record = (await transition(record, "review")).body.dataset;
+    record = (await transition(record, "approve", { expectedUseCount: 0 })).body.dataset;
+    const { figure } = (await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } })).body;
+    expect(figure.release.breakdown).toEqual(split([{ label: "Construction", value: 1.5 }, { label: "Government", value: 0 }]).breakdown);
+  });
+
   it("publishes an approved unemployment rate to the Data Hub Page and refuses a release the Hub cannot show", async () => {
     // Synthetic rates for 61 months that end in April 2027.
     const firstDay = (index) => new Date(Date.UTC(2022, 3 + index, 1)).toISOString().slice(0, 10);

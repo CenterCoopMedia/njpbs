@@ -68,6 +68,22 @@ describe("dataset download files", () => {
     expect(lines).toHaveLength(7);
     expect(lines[6]).toBe("");
   });
+  it("adds the categories only to the files of a release that has them", () => {
+    const projection = downloadable();
+    const before = { csv: datasetDownloadCsv(projection), json: datasetDownloadJson(projection) };
+    expect(before.csv + before.json).not.toContain("breakdown");
+    projection.release.breakdown = { title: "By industry", rows: [{ label: "=Construction", value: 1.5 }, { label: "Government", value: 0 }] };
+    projection.release.nextReleaseOn = "2026-11-20";
+    const [header, ...lines] = datasetDownloadCsv(projection).trimEnd().split("\r\n");
+    expect(header.endsWith('"license","breakdown","next_release_on"')).toBe(true);
+    const rows = lines.filter(line => line.startsWith('"breakdown"'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('"breakdown","2026-09-01","2026-09-30","1.5","","\'=Construction","percent","New Jersey"');
+    expect(rows[1]).toContain('"0","","Government"');
+    expect(rows.every(line => line.endsWith('"CC BY 4.0","By industry","2026-11-20"'))).toBe(true);
+    expect(lines[0].endsWith('"CC BY 4.0","","2026-11-20"')).toBe(true);
+    expect(JSON.parse(datasetDownloadJson(projection)).release.breakdown).toEqual(projection.release.breakdown);
+  });
   it("adds the next release date only to the files of a release that has one", () => {
     const projection = downloadable();
     const before = { csv: datasetDownloadCsv(projection), json: datasetDownloadJson(projection) };

@@ -1,6 +1,9 @@
 /** Private dataset input contract. Approved revisions and digests are server-owned. */
 export const DATASET_COLLECTION = "cmsDatasets";
 export const MAX_DATASET_BYTES = 200 * 1024;
+/** A release can split its value into categories, such as industries. */
+export const MAX_BREAKDOWN_ROWS = 24;
+export const MAX_BREAKDOWN_LABEL = 160;
 export const DATASET_UNITS = [
   "percent",
   "percent_change",
@@ -51,6 +54,11 @@ export interface DatasetComparator {
   source: DatasetSource;
   comparisonNote: string;
 }
+/** Category values with the unit, period and source of their release. They need not add up to its value. */
+export interface DatasetBreakdown {
+  title: string;
+  rows: { label: string; value: number }[];
+}
 export interface DatasetRelease {
   label: string;
   unit: DatasetUnit;
@@ -59,6 +67,7 @@ export interface DatasetRelease {
   geography: DatasetGeography;
   adjustment: (typeof DATASET_ADJUSTMENTS)[number];
   points: DatasetPoint[];
+  breakdown?: DatasetBreakdown;
   chartText: string;
   methodNote: string;
   comparators: DatasetComparator[];
@@ -145,7 +154,8 @@ function fail(path: string, message: string): never {
 }
 function fields(value: unknown, keys: string[], path: string): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail(path, "Use an object.");
-  if (Object.keys(value).some((key) => !keys.includes(key))) fail(path, "Unknown field.");
+  const unknown = Object.keys(value).find((key) => !keys.includes(key));
+  if (unknown !== undefined) fail(`${path}.${unknown.slice(0, 60)}`, "Unknown field.");
 }
 function text(value: unknown, limit: number, path: string, required = true): asserts value is string {
   if (typeof value !== "string" || value.length > limit || (required && !value.trim()))
@@ -206,6 +216,22 @@ function source(value: unknown, path: string, complete: boolean) {
   }
   if (value.seriesId !== undefined) text(value.seriesId, 120, `${path}.seriesId`, false);
 }
+function breakdown(value: unknown, unit: unknown, complete: boolean) {
+  fields(value, ["title", "rows"], "breakdown");
+  text(value.title, 300, "breakdown.title", complete);
+  if (!Array.isArray(value.rows) || !value.rows.length || value.rows.length > MAX_BREAKDOWN_ROWS)
+    fail("breakdown", `Use 1 to ${MAX_BREAKDOWN_ROWS} categories.`);
+  const labels = new Set<string>();
+  for (const [index, row] of value.rows.entries()) {
+    const path = `breakdown.rows.${index}`;
+    fields(row, ["label", "value"], path);
+    text(row.label, MAX_BREAKDOWN_LABEL, `${path}.label`, complete);
+    number(row.value, unit, `${path}.value`);
+    const label = row.label.trim();
+    if (label && labels.has(label)) fail(`${path}.label`, "Use each category once.");
+    labels.add(label);
+  }
+}
 /** The same strict input boundary is used by the form and the trusted API. */
 export function validateDatasetRelease(
   value: unknown,
@@ -221,6 +247,7 @@ export function validateDatasetRelease(
       "geography",
       "adjustment",
       "points",
+      "breakdown",
       "chartText",
       "methodNote",
       "comparators",
@@ -271,6 +298,7 @@ export function validateDatasetRelease(
       if (point.missingReason !== undefined) fail(path, "Only a missing observation has a missing-data reason.");
     }
   }
+  if (value.breakdown !== undefined) breakdown(value.breakdown, value.unit, complete);
   if (!Array.isArray(value.comparators) || value.comparators.length > 3)
     fail("comparators", "Use at most three comparisons.");
   for (const [index, comparator] of value.comparators.entries()) {

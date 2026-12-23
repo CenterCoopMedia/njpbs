@@ -2,9 +2,12 @@ import {
   DATASET_ADJUSTMENTS,
   DATASET_GEOGRAPHIES,
   DATASET_UNITS,
+  MAX_BREAKDOWN_LABEL,
+  MAX_BREAKDOWN_ROWS,
   MAX_DATASET_BYTES,
   datasetReleaseDownloadable,
   validDatasetId,
+  type DatasetBreakdown,
   type DatasetComparator,
   type DatasetGeography,
   type DatasetPeriod,
@@ -159,6 +162,25 @@ function isPoint(value: unknown, unit: unknown, previousPeriod: string): value i
   return isBoundedNumber(value.value, unit) && value.missingReason === undefined;
 }
 
+function isBreakdown(value: unknown, unit: unknown): value is DatasetBreakdown {
+  return (
+    isObject(value) &&
+    hasOnlyFields(value, ["title", "rows"]) &&
+    isText(value.title, 300) &&
+    Array.isArray(value.rows) &&
+    value.rows.length >= 1 &&
+    value.rows.length <= MAX_BREAKDOWN_ROWS &&
+    value.rows.every(
+      (row) =>
+        isObject(row) &&
+        hasOnlyFields(row, ["label", "value"]) &&
+        isText(row.label, MAX_BREAKDOWN_LABEL) &&
+        isBoundedNumber(row.value, unit),
+    ) &&
+    new Set(value.rows.map((row) => row.label.trim())).size === value.rows.length
+  );
+}
+
 function isPublicRelease(value: unknown): value is PublicDatasetRelease {
   if (
     !isObject(value) ||
@@ -170,6 +192,7 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
       "geography",
       "adjustment",
       "points",
+      "breakdown",
       "chartText",
       "methodNote",
       "comparators",
@@ -202,6 +225,7 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
     !Array.isArray(value.points) ||
     value.points.length < 1 ||
     value.points.length > 240 ||
+    (value.breakdown !== undefined && !isBreakdown(value.breakdown, value.unit)) ||
     !Array.isArray(value.comparators) ||
     value.comparators.length > 3 ||
     !isObject(value.reuse) ||
@@ -454,6 +478,22 @@ function renderTable(release: PublicDatasetRelease): string {
   );
 }
 
+function renderBreakdown({ breakdown, unit }: PublicDatasetRelease): string {
+  if (!breakdown) return "";
+  const title = escapeHtml(breakdown.title);
+  const rows = breakdown.rows
+    .map(
+      (row) =>
+        `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${escapeHtml(formatDatasetValue(row.value, unit))}</td></tr>`,
+    )
+    .join("");
+  return (
+    `<div class="cms-data-figure__values"><div class="cms-data-figure__table-scroll" tabindex="0" role="region" aria-label="${title}">` +
+    `<table><caption>${title}</caption><thead><tr><th scope="col">Category</th><th scope="col">Value</th></tr></thead>` +
+    `<tbody>${rows}</tbody></table></div></div>`
+  );
+}
+
 function renderSource(source: DatasetSource): string {
   return `<a href="${escapeHtml(source.url)}">${escapeHtml(source.publisher)}, ${escapeHtml(source.title)}</a>`;
 }
@@ -493,7 +533,7 @@ function figureIds(blockId: string): FigureIds {
 }
 
 function renderDisclosure(ids: FigureIds, release: PublicDatasetRelease, chart: string, compact: boolean): string {
-  const table = renderTable(release);
+  const table = renderTable(release) + renderBreakdown(release);
   const method = `<section class="cms-data-figure__method" aria-label="Method and source notes"><p class="cms-data-figure__subheading">Method and source notes</p><p>${escapeHtml(release.methodNote)}</p>${renderComparators(release)}</section>`;
   if (compact) {
     return `<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View chart, source values and method</summary>${chart}${table}${method}</details>`;

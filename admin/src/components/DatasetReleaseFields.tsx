@@ -4,6 +4,9 @@ import {
   DATASET_GEOGRAPHIES,
   DATASET_RIGHTS,
   DATASET_UNITS,
+  MAX_BREAKDOWN_LABEL,
+  MAX_BREAKDOWN_ROWS,
+  type DatasetBreakdown,
   type DatasetComparator,
   type DatasetGeography,
   type DatasetPeriod,
@@ -240,6 +243,86 @@ function NumberField({
         onChange={(event) => onChange(event.target.value === "" ? NaN : Number(event.target.value))}
       />
     </Field>
+  );
+}
+/** The optional categories of a release. A release without categories has no breakdown at all. */
+function CategoryFields({
+  value,
+  onChange,
+}: {
+  value: DatasetBreakdown | undefined;
+  onChange: (value: DatasetBreakdown | undefined) => void;
+}) {
+  const rows = value?.rows ?? [];
+  const removeButtons = useRef<Array<HTMLButtonElement | null>>([]);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const removed = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (removed.current === null) return;
+    const target = rows.length ? removeButtons.current[Math.min(removed.current, rows.length - 1)] : addButton.current;
+    removed.current = null;
+    target?.focus();
+  }, [rows.length]);
+  const change = (next: DatasetBreakdown["rows"]) =>
+    onChange(next.length ? { title: value?.title ?? "", rows: next } : undefined);
+  const edit = (index: number, next: Partial<DatasetBreakdown["rows"][number]>) =>
+    change(rows.map((row, i) => (i === index ? { ...row, ...next } : row)));
+  return (
+    <details>
+      <summary>
+        Categories ({rows.length} of {MAX_BREAKDOWN_ROWS})
+      </summary>
+      <p>
+        For a measure that the source also reports by category, such as jobs by industry. Categories use the unit,
+        period and source of this release. Boardwalk does not check that they add up to its value. Readers see them in a
+        table and in the CSV and JSON files.
+      </p>
+      <div className="dataset-categories" data-dataset-path="breakdown">
+        {value ? (
+          <TextField
+            name="Category table title"
+            path="breakdown.title"
+            value={value.title}
+            onChange={(title) => onChange({ ...value, title })}
+          />
+        ) : null}
+        {rows.map((row, index) => (
+          <div key={index} className="dataset-category" data-dataset-path={`breakdown.rows.${index}`}>
+            <TextField
+              name={`Category ${index + 1} name`}
+              path={`breakdown.rows.${index}.label`}
+              maxLength={MAX_BREAKDOWN_LABEL}
+              value={row.label}
+              onChange={(label) => edit(index, { label })}
+            />
+            <NumberField
+              name={`Category ${index + 1} value`}
+              path={`breakdown.rows.${index}.value`}
+              value={row.value}
+              onChange={(next) => edit(index, { value: next })}
+            />
+            <ActionControl
+              ref={(element) => {
+                removeButtons.current[index] = element;
+              }}
+              action="remove-item"
+              label={`Remove category ${index + 1}`}
+              onClick={() => {
+                removed.current = index;
+                change(rows.filter((_, i) => i !== index));
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      <ActionControl
+        ref={addButton}
+        action="add-item"
+        label="Add category"
+        disabled={rows.length >= MAX_BREAKDOWN_ROWS}
+        onClick={() => change([...rows, { label: "", value: 0 }])}
+      />
+    </details>
   );
 }
 export function DatasetReleaseFields({
@@ -484,6 +567,7 @@ export function DatasetReleaseFields({
           />
         </Field>
       </fieldset>
+      <CategoryFields value={value.breakdown} onChange={(next) => change("breakdown", next)} />
       <details>
         <summary>Reviewed comparisons ({value.comparators.length} of 3)</summary>
         {value.comparators.map((item, index) => (

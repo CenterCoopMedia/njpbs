@@ -137,6 +137,49 @@ it("discards a dataset that was never approved, and lets an approver bring it ba
   expect(screen.queryByRole("button", { name: "Discard dataset" })).toBeNull();
 });
 
+it("saves the categories staff add, and no categories after they remove the last one", async () => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
+    approvedReleaseId: null, version: 5, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => ({ dataset: { ...dataset, workingRelease: body.release ?? templateFeed.data },
+    useCount: 0, affectedUseCount: 0, uses: [] }));
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  const saved = () => mocks.post.mock.calls.filter(([, , body]) => body.action === "save").map(([, , body]) => JSON.parse(JSON.stringify(body.release)));
+  fireEvent.click(await screen.findByText("Categories (0 of 24)"));
+  fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+  fireEvent.change(screen.getByLabelText("Category table title"), { target: { value: "By use" } });
+  fireEvent.change(screen.getByLabelText("Category 1 name"), { target: { value: "Homes" } });
+  fireEvent.change(screen.getByLabelText("Category 1 value"), { target: { value: "24.5" } });
+  fireEvent.change(screen.getByLabelText("Category 2 name"), { target: { value: "Shops" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(saved()).toHaveLength(1));
+  expect(saved()[0]).toEqual({ ...templateFeed.data, breakdown: { title: "By use", rows: [{ label: "Homes", value: 24.5 }, { label: "Shops", value: 0 }] } });
+  fireEvent.click(await screen.findByRole("button", { name: "Remove category 1" }));
+  expect(screen.getByRole("button", { name: "Remove category 1" })).toHaveFocus();
+  expect(screen.getByLabelText("Category 1 name")).toHaveValue("Shops");
+  fireEvent.click(screen.getByRole("button", { name: "Remove category 1" }));
+  expect(screen.getByRole("button", { name: "Add category" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(saved()).toHaveLength(2));
+  expect(saved()[1]).toEqual(templateFeed.data);
+});
+
+it("marks the category that Boardwalk refuses", async () => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, breakdown: { title: "By use", rows: [{ label: "Homes", value: 1 }, { label: "Homes", value: 2 }] } },
+    workingReleaseId: "release-1", approvedReleaseId: null, version: 5, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action === "save") throw new Error("breakdown.rows.1.label: Use each category once.");
+    return { dataset, useCount: 0, affectedUseCount: 0, uses: [] };
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  fireEvent.change(await screen.findByLabelText("Measure label"), { target: { value: "Rates" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(screen.getByLabelText("Category 2 name")).toHaveFocus());
+  expect(screen.getByLabelText("Category 2 name")).toBeInvalid();
+});
+
 it("starts the next release without the last release's planned date", async () => {
   const last = { ...templateFeed.data, nextReleaseOn: "2027-01-26" };
   const dataset = { id: "rates", title: "Electricity rates", workingRelease: last, workingReleaseId: "release-1",
