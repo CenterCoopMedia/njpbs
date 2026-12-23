@@ -141,7 +141,7 @@ export function applyHubRent(
     comparisonsPublic: [
       place(us, "U.S.", "national", ", same survey table and housing-unit universe"),
       {
-        label: difference === 0 ? "NJ and U.S. medians" : `NJ ${difference > 0 ? "above" : "below"} U.S. median`,
+        label: difference === 0 ? "NJ and U.S. estimates" : `NJ ${difference > 0 ? "above" : "below"} U.S. median`,
         value: difference === 0 ? "No difference" : `${amount} (${signedShare})`,
         detail: `Difference between rounded medians; not a matched-household rent premium.${test}`,
         period: String(year),
@@ -155,7 +155,7 @@ export function applyHubRent(
       year,
       table: TABLE,
       moeLevel: 90,
-      comparison: `${difference === 0 ? `The NJ and U.S. medians are the same in ${year}.` : `The difference between the NJ and U.S. medians is ${amount} (${signedShare}) in ${year}.`}${test} This is not an individual renter's bill or an asking-rent comparison.`,
+      comparison: `${difference === 0 ? `The NJ and U.S. survey estimates are the same in ${year}.` : `The difference between the NJ and U.S. medians is ${amount} (${signedShare}) in ${year}.`}${test} This is not an individual renter's bill or an asking-rent comparison.`,
       geographies: rows,
     },
     datasetRelease: hubPublished(projection, downloadOrigin),
