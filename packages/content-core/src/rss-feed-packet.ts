@@ -1,6 +1,7 @@
 import { NEWS_RSS_PATH, NEWS_RSS_TITLE, RSS_CONTENT_TYPE } from "./rss-feed-paths";
 
 export const RSS_CATALOG_PATH = "/feeds/_catalog.json";
+export const RSS_INDEX_PATH = "/feeds/_index.json";
 export const RSS_ITEM_LIMIT = 50;
 
 export interface RssChannel {
@@ -133,6 +134,19 @@ export interface RssCatalog {
   origin: string;
   feeds: RssFeed[];
   entries: RssEntry[];
+}
+
+/** What a filtered Post list and the RSS directory need to name a feed. */
+export type RssIndexFeed = Pick<RssFeed, "kind" | "label" | "path" | "title">;
+
+/** Every feed of the catalog without its entries. It names no Post, so the withdrawal filter keeps it whole, as it
+ * keeps the feeds of the catalog. The next build drops a feed that has no Post left. */
+export interface RssIndex {
+  feeds: RssIndexFeed[];
+}
+
+export function createRssIndex(catalog: RssCatalog): RssIndex {
+  return { feeds: catalog.feeds.map(({ kind, label, path, title }) => ({ kind, label, path, title })) };
 }
 
 export const NEWS_RSS_CHANNEL: RssChannel = {

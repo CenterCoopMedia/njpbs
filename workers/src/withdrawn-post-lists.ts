@@ -81,13 +81,24 @@ function feedItemId(entry: unknown): string {
 }
 
 function contentFeedPath(path: string): boolean {
-  return path === "/api/v1/content.json" || path.startsWith("/api/v1/content/") || path === "/feeds/_catalog.json";
+  return (
+    path === "/api/v1/content.json" ||
+    path.startsWith("/api/v1/content/") ||
+    path === "/feeds/_catalog.json" ||
+    path === "/feeds/_index.json"
+  );
 }
 
 function contentFeedPostIds(path: string, text: string): string[] | null {
   type Entry = Pick<PublicFeedItem, "type" | "id">;
-  const feed = JSON.parse(text) as { items?: Entry[]; entries?: { item: Entry }[]; pages?: unknown[] };
+  const feed = JSON.parse(text) as {
+    items?: Entry[];
+    entries?: { item: Entry }[];
+    pages?: unknown[];
+    feeds?: unknown[];
+  };
   if (path === "/api/v1/content.json") return Array.isArray(feed.pages) ? [] : null;
+  if (path === "/feeds/_index.json") return Array.isArray(feed.feeds) ? [] : null;
   const items = path === "/feeds/_catalog.json" ? feed.entries?.map((entry) => entry.item) : feed.items;
   if (!Array.isArray(items)) return null;
   const ids = [];

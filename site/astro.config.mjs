@@ -203,6 +203,10 @@ const externalContentRoutes = {
         entrypoint: "./src/pages/_external-content/rss-catalog.json.ts",
       });
       injectRoute({
+        pattern: "/feeds/_index.json",
+        entrypoint: "./src/pages/_external-content/rss-index.json.ts",
+      });
+      injectRoute({
         pattern: "/feeds/",
         entrypoint: "./src/pages/_external-content/rss-directory.astro",
       });

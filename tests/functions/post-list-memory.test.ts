@@ -12,6 +12,7 @@ import publicContent from "../../functions/public-content.js";
 const release = "a".repeat(40), runtime = { owner: "cloudflare" as const, release };
 const taken = { postId: "taken-post", slugs: ["taken-story"] };
 const paths = { listings: "/posts/", feed: "/feeds/_catalog.json" };
+const index = "/feeds/_index.json", listFiles = [...Object.values(paths), index];
 const objects = new Map<string, Buffer>();
 let fileReads: string[] = [], onFileRead: (() => Promise<void>) | null = null;
 const artifacts = {
@@ -31,7 +32,7 @@ async function publish(id: string, text: string) {
     readContextInTransaction: (transaction: Transaction) => context.readPublicBackgroundContextInTransaction(transaction, db),
     build: async (task: { output: keyof typeof paths }) => ({ input: { kind: "public-background", rendererSha: release,
       contextDigest: context.publicContextDigest(revision), routes: [] }, assets: [],
-      files: [paths[task.output], ...(task.output === "feed" ? ["/feeds/news.xml"] : [])].map(path => (
+      files: [paths[task.output], ...(task.output === "feed" ? ["/feeds/news.xml", index] : [])].map(path => (
         { path, bytes: Buffer.from(`${path}: ${text}`), contentType: "text/plain" })) }),
   }).recover();
   fileReads = [];
@@ -72,7 +73,7 @@ beforeEach(async () => {
   onFileRead = null;
 });
 
-it.each(Object.values(paths))("reads %s once for many requests and gives each the same reply as an unpacked read", async path => {
+it.each(listFiles)("reads %s once for many requests and gives each the same reply as an unpacked read", async path => {
   await publish("A", "taken-story");
   const read = reader();
   const replies = await Promise.all(Array.from({ length: 10 }, () => read(path)));
@@ -83,7 +84,7 @@ it.each(Object.values(paths))("reads %s once for many requests and gives each th
   for (const reply of replies) expect(JSON.stringify(reply.reply)).toBe(JSON.stringify(fresh.reply));
 });
 
-it.each(Object.values(paths))("never returns %s from memory as current after a Post in it is taken down", async path => {
+it.each(listFiles)("never returns %s from memory as current after a Post in it is taken down", async path => {
   await publish("A", "taken-story");
   const read = reader();
   const before = await read(path, { withdrawnAddresses: true });

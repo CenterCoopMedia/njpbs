@@ -1,6 +1,6 @@
 import { escapeHtml } from "./safe-href";
 import { NEWS_RSS_PATH, NEWS_RSS_TITLE } from "./rss-feed-paths";
-import type { RssFeed } from "./rss-feed-packet";
+import type { RssIndexFeed } from "./rss-feed-packet";
 
 const groups = [
   { id: "sections", title: "Sections", kind: "section" },
@@ -8,7 +8,7 @@ const groups = [
   { id: "programs", title: "Programs", kind: "program" },
 ] as const;
 
-export function renderRssDirectory(feeds: readonly RssFeed[]): string {
+export function renderRssDirectory(feeds: readonly Pick<RssIndexFeed, "kind" | "label" | "path">[]): string {
   const groupItems = groups
     .map((group) => ({
       ...group,

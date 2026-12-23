@@ -121,6 +121,7 @@ describe("withdrawal coverage for the last verified background list", () => {
     ["/api/v1/content.json", JSON.stringify({ pages: [{ url: "/api/v1/content/1.json" }] })],
     ["/api/v1/content/1.json", JSON.stringify({ items: [program, story] })],
     ["/feeds/_catalog.json", JSON.stringify({ entries: [{ item: program }, { item: story }] })],
+    ["/feeds/_index.json", JSON.stringify({ feeds: [{ kind: "topic", label: "ACLU", path: "/feeds/topics/aclu.xml", title: "ACLU | NJ PBS" }] })],
     ["/feeds/news.xml", '<item><link>https://njpbs.org/programs/kept/</link><guid isPermaLink="false">urn:njpbs:content:program:kept</guid></item>'],
   ])("does not mistake the other URLs on %s for a Post's custom link", async (path, copy) => {
     const bytes = Buffer.from(copy).toString("base64");

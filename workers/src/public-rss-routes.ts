@@ -7,11 +7,14 @@ import {
 import {
   PUBLIC_FEED_LIST_PATH,
   RSS_CATALOG_PATH,
+  RSS_INDEX_PATH,
   renderJsonFeed,
   renderPublicFeedList,
   renderRssChannel,
   rssPathForJsonFeed,
   type RssCatalog,
+  type RssIndex,
+  type RssIndexFeed,
 } from "../../packages/content-core/src/rss-feed-packet";
 import { renderRssDirectory } from "../../packages/content-core/src/rss-feed-directory";
 import { escapeHtml } from "../../packages/content-core/src/safe-href";
@@ -33,6 +36,19 @@ async function readCatalog(url: URL, read: ReadPublic): Promise<RssCatalog | nul
   }
   const catalog: RssCatalog = await response.json();
   return catalog;
+}
+
+/** The name and path of each feed, without the entries. The Assets copy of the index can be older than the
+ * published feeds, so only a published index counts. Before the first publish with an index, this reads the
+ * whole catalog (#1978). */
+async function readFeeds(url: URL, read: ReadPublic): Promise<readonly RssIndexFeed[] | null> {
+  const response = await read(new Request(new URL(RSS_INDEX_PATH, url))).catch(() => null);
+  if (response?.status === 200 && response.headers.has("x-njpbs-background-renderer-sha")) {
+    const index: RssIndex = await response.json();
+    return index.feeds;
+  }
+  await response?.body?.cancel();
+  return (await readCatalog(url, read))?.feeds ?? null;
 }
 
 function normalizeNewsFeed(response: Response): Response {
@@ -102,17 +118,17 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
   const response = await read(new Request(request, { headers: pageHeaders }));
   if (response.status !== 200 || !response.headers.get("content-type")?.startsWith("text/html")) return response;
   try {
-    const catalog = await readCatalog(url, read);
-    if (!catalog) return response;
+    const feeds = await readFeeds(url, read);
+    if (!feeds) return response;
     const rewriter = new HTMLRewriter();
     if (directory) {
       rewriter.on("[data-rss-directory]", {
         element: (element) => {
-          element.setInnerContent(renderRssDirectory(catalog.feeds), { html: true });
+          element.setInnerContent(renderRssDirectory(feeds), { html: true });
         },
       });
     } else {
-      const feed = catalog.feeds.find(
+      const feed = feeds.find(
         (value) =>
           (category && value.kind === "section" && termKey(value.label) === termKey(category)) ||
           (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic)),

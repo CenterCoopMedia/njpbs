@@ -3,6 +3,7 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { servePublicRequest } from "../workers/src/public-worker";
 import { servePublicRssRoutes } from "../workers/src/public-rss-routes";
+import { createRssIndex, type RssCatalog } from "../packages/content-core/src/rss-feed-packet";
 
 describe("public RSS delivery", () => {
   it.each(["/rss.xml", "/feed", "/rss"])("redirects %s to the main feed", async path => {
@@ -112,6 +113,62 @@ describe("public RSS delivery", () => {
   });
 });
 
+const htmlRewriterBundle = async () => (await build({
+  stdin: { resolveDir: process.cwd(), contents: `
+    import { servePublicRssRoutes } from "./workers/src/public-rss-routes.ts";
+    export default { async fetch(request, env) {
+      const reads = [];
+      const mode = request.headers.get("x-test-mode");
+      const receipt = { "x-njpbs-background-renderer-sha": "a".repeat(40) };
+      const response = await servePublicRssRoutes(request, async routed => {
+        const { pathname } = new URL(routed.url);
+        reads.push(pathname);
+        if (pathname === "/feeds/_catalog.json") return new Response(env.CATALOG);
+        if (pathname === "/feeds/_index.json") {
+          if (mode === "published") return new Response(env.INDEX, { headers: receipt });
+          if (mode === "assets") return new Response('{"feeds":[]}');
+          if (mode === "error") throw new Error("Public authority unavailable");
+          return new Response(null, { status: Number(mode) });
+        }
+        return new Response("<html><head><title>Posts</title></head><body><div data-rss-directory></div></body></html>",
+          { headers: { "content-type": "text/html" } });
+      });
+      return Response.json({ reads, html: await response.text() });
+    } };
+  ` },
+  bundle: true, write: false, format: "esm",
+})).outputFiles[0].text;
+
+it("names a list's feed from the small index, with the same HTML as from the whole catalog", async () => {
+  const entries = [{ url: "https://njpbs.org/posts/storm/", modifiedAt: "2026-12-16T12:00:00.000Z", xml: "<item/>", item: {} }];
+  const row = (kind: string, label: string, path: string) => ({ kind, label, path, page: "/posts/", title: `${label} | NJ PBS`, summary: "Stories.", entries: [0] });
+  const catalog = { origin: "https://njpbs.org/", entries, feeds: [row("section", "Weather", "/feeds/weather.xml"),
+    row("topic", 'Storms & "floods"', "/feeds/topics/storms--1.xml")] } as unknown as RssCatalog;
+  const runtime = new Miniflare({ workers: [{ config: {
+    name: "rss-index", type: "worker", compatibilityDate: "2026-07-09",
+    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: await htmlRewriterBundle() } } },
+    env: { CATALOG: { type: "text", value: JSON.stringify(catalog) }, INDEX: { type: "text", value: JSON.stringify(createRssIndex(catalog)) } },
+  } }] });
+  try {
+    const list = async (path: string, mode: string) =>
+      await (await runtime.dispatchFetch(`https://njpbs.org${path}`, { headers: { "x-test-mode": mode } })).json() as { reads: string[]; html: string };
+    for (const [path, expected] of [["/posts/?category=weather", 'href="/feeds/weather.xml"'],
+      [`/posts/?tag=${encodeURIComponent('storms & "floods"')}`, 'title="Storms &amp; &quot;floods&quot; | NJ PBS" href="/feeds/topics/storms--1.xml"'],
+      ["/feeds/", '<a href="/feeds/weather.xml">Weather</a>'], ["/posts/?tag=unknown", "<title>Posts</title></head>"]]) {
+      const page = path.split("?")[0];
+      const published = await list(path, "published");
+      expect(published.reads).toEqual([page, "/feeds/_index.json"]);
+      expect(published.html).toContain(expected);
+      // No published index: missing, refused, unreadable, or only the older copy in the Worker's Assets.
+      for (const mode of ["404", "503", "error", "assets"])
+        expect(await list(path, mode)).toEqual({ html: published.html, reads: [page, "/feeds/_index.json", "/feeds/_catalog.json"] });
+    }
+    expect((await list("/posts/", "published")).reads).toEqual(["/posts/"]);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
 it("updates the RSS directory from the published catalog and serves the shell during an outage", async () => {
   const catalog = { feeds: [{ kind: "topic", label: "Local news", path: "/feeds/topics/local-news.xml" }] };
   const shell = "<main><div data-rss-directory>Earlier feed roster</div></main>";
@@ -121,6 +178,7 @@ it("updates the RSS directory from the published catalog and serves the shell du
       export default { fetch(request, env) {
         const outage = new URL(request.url).searchParams.has("outage");
         return servePublicRssRoutes(request, async routed => {
+          if (new URL(routed.url).pathname === "/feeds/_index.json") return new Response(null, { status: 404 });
           if (new URL(routed.url).pathname === "/feeds/_catalog.json") {
             return new Response(outage ? null : env.CATALOG, { status: outage ? 503 : 200 });
           }
