@@ -137,6 +137,7 @@ function videoCardFactEntries(
     rights: asset.rightsStatus === "pending" ? "Needs review" : "Rights recorded",
     updated: updated ? `Updated ${updated}` : null,
     tags: asset.tags.length === 0 ? "No tags" : asset.tags.join(", "),
+    shootLocation: asset.shootLocation || null,
     uploader: asset.uploadedBy ? `Uploaded by ${asset.uploadedBy.name}` : "Uploader not recorded",
   };
   return VIDEO_MEDIA_CARD_FIELD_ORDER.flatMap((field) =>

@@ -1,5 +1,6 @@
 import type { MediaAssetSummary } from "./functions";
 import { formatMediaBytes, formatMediaUpdated } from "./media-format";
+import { mediaLabels } from "./media-labels";
 
 // Kept here too so existing imports keep working; media-format.ts owns it.
 export { formatMediaBytes };
@@ -12,8 +13,9 @@ export { formatMediaBytes };
 
 export type MediaThumbnailSize = "s" | "m" | "l";
 export type MediaDensity = "app" | "compact" | "comfortable" | "loose";
-export type MediaCardField = "type" | "category" | "size" | "dimensions" | "updated" | "tags";
-export type VideoMediaCardField = "type" | "size" | "duration" | "rights" | "updated" | "tags" | "uploader";
+export type MediaCardField = "type" | "category" | "size" | "dimensions" | "updated" | "tags" | "shootLocation";
+export type VideoMediaCardField =
+  "type" | "size" | "duration" | "rights" | "updated" | "tags" | "shootLocation" | "uploader";
 export type VideoMediaPageSize = 24 | 48 | 96;
 export type MediaDisplaySurface = "images" | "video" | "favorites" | "collections";
 export type MediaLayout = "grid" | "list";
@@ -61,6 +63,7 @@ export const MEDIA_CARD_FIELD_ORDER: readonly MediaCardField[] = [
   "dimensions",
   "updated",
   "tags",
+  "shootLocation",
 ];
 export const VIDEO_MEDIA_CARD_FIELD_ORDER: readonly VideoMediaCardField[] = [
   "type",
@@ -69,15 +72,42 @@ export const VIDEO_MEDIA_CARD_FIELD_ORDER: readonly VideoMediaCardField[] = [
   "rights",
   "updated",
   "tags",
+  "shootLocation",
   "uploader",
 ];
+/** A field's name in Display and its list column heading. */
+export const MEDIA_CARD_FIELD_LABELS: Readonly<Record<MediaCardField, string>> = {
+  type: "Type",
+  category: "Category",
+  size: "Size",
+  dimensions: "Dimensions",
+  updated: "Updated",
+  tags: "Tags",
+  shootLocation: mediaLabels.shootLocation,
+};
+/** List columns that move into the line under the name on medium widths. */
+export const MEDIA_WIDE_COLUMNS: ReadonlySet<MediaListColumn> = new Set([
+  "type",
+  "category",
+  "dimensions",
+  "tags",
+  "shootLocation",
+]);
 
 // The default card meta line: type, size, dimensions and a tag count.
 export const DEFAULT_MEDIA_DISPLAY: MediaDisplayPreferences = Object.freeze({
   layout: "grid",
   thumbnail: "m",
   density: "app",
-  fields: Object.freeze({ type: true, size: true, dimensions: true, tags: true, category: false, updated: false }),
+  fields: Object.freeze({
+    type: true,
+    size: true,
+    dimensions: true,
+    tags: true,
+    category: false,
+    updated: false,
+    shootLocation: false,
+  }),
 }) as MediaDisplayPreferences;
 
 export const DEFAULT_VIDEO_MEDIA_DISPLAY: VideoMediaDisplayPreferences = Object.freeze({
@@ -91,6 +121,7 @@ export const DEFAULT_VIDEO_MEDIA_DISPLAY: VideoMediaDisplayPreferences = Object.
     rights: false,
     updated: false,
     tags: true,
+    shootLocation: false,
     uploader: false,
   }),
   pageSize: 24,
@@ -203,6 +234,7 @@ export function mediaCardFactEntries(
     dimensions: asset.width && asset.height ? `${asset.width} × ${asset.height}` : null,
     updated: formatMediaUpdated(asset.updatedAt),
     tags: asset.tags.length === 0 ? null : `${asset.tags.length} ${asset.tags.length === 1 ? "tag" : "tags"}`,
+    shootLocation: asset.shootLocation || null,
   };
   return MEDIA_CARD_FIELD_ORDER.flatMap((field) =>
     fields[field] && facts[field] ? [{ field, text: facts[field] as string }] : [],

@@ -28,7 +28,7 @@ const COLLECTION = "mediaMetadataBatches";
 const MAX_BATCH_BYTES = 4 * 1024 * 1024;
 const MAX_BATCH_ITEMS = 100;
 // The fields the bulk editor writes; other metadata stays a one-item edit.
-const BATCH_FIELDS = new Set(["description", "credit", "license", "tags"]);
+const BATCH_FIELDS = new Set(["description", "credit", "license", "shootLocation", "tags"]);
 
 function reject(message) {
   return new UpdateMediaRejection(400, message);

@@ -102,8 +102,8 @@ posters already loaded in the browser. It keeps a fixed snapshot of the selected
 videos.
 
 In **Details** and **Rights**, use each field's menu to leave description,
-credit, license or rights review unchanged, set one value on every selected
-video, or clear a text field. Name and filename stay out of the batch.
+where it was shot, credit, license or rights review unchanged, set one value on
+every selected video, or clear a text field. Name and filename stay out of the batch.
 
 In **Tags**, a solid token is on every video and a dashed token whose accessible
 name includes "mixed" is on only some. Remove a mixed token to remove it where
@@ -145,7 +145,7 @@ inspector and opening review make no additional request.
 5. Open **Display** to choose Grid or List, Small, Medium, or Large thumbnails,
    **Use app setting**, Compact, Comfortable, or Loose density, and the facts
    shown on cards and in list columns: Type, Size, Duration, Rights, Updated,
-   Tags, and Uploader. Uploader is unavailable without staff-directory access.
+   Tags, Where it was shot, and Uploader. Uploader is unavailable without staff-directory access.
    These choices stay in this browser. Changing layout, thumbnails, density,
    or fields reuses the loaded page and keeps your selection.
 6. In **Display**, set **Per page** to 24, 48, or 96. This choice loads the first

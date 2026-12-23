@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useControlPresentation } from "../../context/ControlPresentationContext";
 import type { ListMediaResponse, MediaKind } from "../../lib/functions";
-import type { MediaDisplayPreferences } from "../../lib/media-display";
+import { MEDIA_CARD_FIELD_LABELS, type MediaDisplayPreferences } from "../../lib/media-display";
 import { mediaAspect } from "../../lib/media-browse-metadata";
 import {
   applyFilterDraft,
@@ -215,14 +215,7 @@ const IMAGE_KINDS: readonly { value: MediaKind; label: string }[] = [
   { value: "image", label: "Images" },
   { value: "document", label: "Documents" },
 ];
-const IMAGE_FIELDS = [
-  ["type", "Type"],
-  ["size", "Size"],
-  ["dimensions", "Dimensions"],
-  ["tags", "Tags"],
-  ["category", "Category"],
-  ["updated", "Updated"],
-] as const;
+const IMAGE_FIELDS = ["type", "size", "dimensions", "tags", "shootLocation", "category", "updated"] as const;
 
 /** The control when it is on the page, else the More trigger that holds it, else the toolbar. */
 export function resolvePopoverAnchor(
@@ -323,7 +316,11 @@ function imageDisplayConfiguration({
         label: "Show on cards and in list columns",
         options: [
           { value: "name", label: "Name", selected: true, disabled: true, note: "Always shown" },
-          ...IMAGE_FIELDS.map(([value, label]) => ({ value, label, selected: display.fields[value] })),
+          ...IMAGE_FIELDS.map((value) => ({
+            value,
+            label: MEDIA_CARD_FIELD_LABELS[value],
+            selected: display.fields[value],
+          })),
         ],
         note: "The list always shows Updated, so it can sort by it.",
         onChange: (field) => {

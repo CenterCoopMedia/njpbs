@@ -6,6 +6,8 @@ import {
   DEFAULT_MEDIA_DISPLAY,
   DEFAULT_VIDEO_MEDIA_DISPLAY,
   listColumns,
+  MEDIA_CARD_FIELD_LABELS,
+  MEDIA_WIDE_COLUMNS,
   mediaCardFactEntries,
   VIDEO_MEDIA_CARD_FIELD_ORDER,
   type MediaCardField,
@@ -15,6 +17,7 @@ import {
 import { headingSort, headingSortField } from "../../lib/media-filters";
 import { formatMediaDuration, formatMediaUpdated, formatVideoBytes, viewingCopyStatus } from "../../lib/media-format";
 import { imageHoverFacts, MEDIA_HOVER_DELAY_MS, videoHoverFacts } from "../../lib/media-hover-facts";
+import { mediaLabels } from "../../lib/media-labels";
 import { mediaImageSources } from "../../lib/media-image";
 import type { PageSelectionState } from "../../lib/media-selection";
 import {
@@ -42,7 +45,8 @@ import "./MediaRow.css";
 // the mark, a thumbnail, the name, the columns, then Favorite and More. Images take their
 // columns from Display's fields plus Updated last. Video columns follow
 // that surface's Display fields. Each row is its own size container, so the header and every row
-// collapse at the same widths: under 70rem the wide columns move into the name's meta line,
+// collapse at the same widths: under 70rem (90rem when the columns need more than 70rem) the wide
+// columns move into the name's meta line,
 // under 54rem video keeps only Rights, and under 43rem the row is mark, thumbnail, name with
 // meta, and More. A column that hides always leaves its fact in the meta line, and facts wrap
 // rather than clip: a touch screen has no hover card to show a clipped fact.
@@ -57,19 +61,8 @@ const COLUMN_WIDTHS: Record<MediaCardField, string> = {
   dimensions: "7.5rem",
   updated: "10rem",
   tags: "4.5rem",
+  shootLocation: "10rem",
 };
-
-const COLUMN_LABELS: Record<MediaCardField, string> = {
-  type: "Type",
-  category: "Category",
-  size: "Size",
-  dimensions: "Dimensions",
-  updated: "Updated",
-  tags: "Tags",
-};
-
-/** Columns that move into the name's meta line under 70rem. */
-const MEDIUM_HIDDEN = new Set<MediaCardField>(["type", "category", "dimensions", "tags"]);
 
 export type MediaVideoColumn = VideoMediaCardField;
 
@@ -91,6 +84,7 @@ const VIDEO_COLUMN_DEFINITIONS: Readonly<Record<MediaVideoColumn, RowColumn>> = 
   rights: { key: "rights", label: "Rights", width: "8rem", wide: false },
   updated: { key: "updated", label: "Updated", width: "10rem", wide: false, narrow: true },
   tags: { key: "tags", label: "Tags", width: "10rem", wide: true },
+  shootLocation: { key: "shootLocation", label: mediaLabels.shootLocation, width: "10rem", wide: true },
   uploader: { key: "uploader", label: "Uploaded by", width: "8rem", wide: true },
 };
 
@@ -105,9 +99,9 @@ function fieldColumns(columns: MediaListColumn[]): MediaCardField[] {
 function imageColumns(fields: Record<MediaCardField, boolean>): RowColumn[] {
   return fieldColumns(listColumns(fields)).map((column) => ({
     key: column,
-    label: COLUMN_LABELS[column],
+    label: MEDIA_CARD_FIELD_LABELS[column],
     width: COLUMN_WIDTHS[column],
-    wide: MEDIUM_HIDDEN.has(column),
+    wide: MEDIA_WIDE_COLUMNS.has(column),
   }));
 }
 
@@ -125,31 +119,47 @@ function template(thumb: string, columns: readonly RowColumn[]): string {
   ].join(" ");
 }
 
-function columnStyle(thumb: string, columns: readonly RowColumn[]): RowColumnStyle {
+// The widths the wide layout needs besides its columns, in rem: mark, thumbnail, the name's
+// minimum, actions, padding, and the gaps between those tracks.
+const FIXED_TRACKS_REM = 25;
+const COLUMN_GAP_REM = 0.625;
+const WIDE_LAYOUT_REM = 70;
+
+/** More columns than the wide layout has room for at 70rem: the row keeps its medium layout up to 90rem. */
+function crowded(columns: readonly RowColumn[]): true | undefined {
+  const width = columns.reduce((sum, column) => sum + parseFloat(column.width) + COLUMN_GAP_REM, FIXED_TRACKS_REM);
+  return width > WIDE_LAYOUT_REM || undefined;
+}
+
+interface RowLayout {
+  style: RowColumnStyle;
+  "data-crowded"?: true;
+}
+
+function rowLayout(thumb: string, columns: readonly RowColumn[]): RowLayout {
   return {
-    "--media-row-columns": template(thumb, columns),
-    "--media-row-columns-medium": template(
-      thumb,
-      columns.filter((column) => !column.wide),
-    ),
+    style: {
+      "--media-row-columns": template(thumb, columns),
+      "--media-row-columns-medium": template(
+        thumb,
+        columns.filter((column) => !column.wide),
+      ),
+    },
+    "data-crowded": crowded(columns),
   };
 }
 
 /** The shared track lists for the header and every row. */
-export function mediaRowColumnStyle(fields: Record<MediaCardField, boolean>): RowColumnStyle {
-  return columnStyle("60px", imageColumns(fields));
+export function mediaRowLayout(fields: Record<MediaCardField, boolean>): RowLayout {
+  return rowLayout("60px", imageColumns(fields));
 }
 
 /** The video list's track lists: a 16:9 poster column and Display's video columns. */
-export function videoRowColumnStyle(fields: Record<VideoMediaCardField, boolean>): RowColumnStyle {
+function videoRowLayout(fields: Record<VideoMediaCardField, boolean>): RowLayout {
   const columns = videoColumns(fields);
-  return {
-    ...columnStyle("4rem", columns),
-    "--media-row-columns-narrow": template(
-      "4rem",
-      columns.filter((column) => !column.wide && !column.narrow),
-    ),
-  };
+  const layout = rowLayout("4rem", columns);
+  const narrow = columns.filter((column) => !column.wide && !column.narrow);
+  return { ...layout, style: { ...layout.style, "--media-row-columns-narrow": template("4rem", narrow) } };
 }
 
 function cellClass(column: RowColumn): string {
@@ -250,7 +260,7 @@ export function MediaRowHeader({ fields, pageSelection, sort, surface = "images"
       className="media-row media-row-header"
       data-surface={video ? "video" : undefined}
       role="row"
-      style={video ? videoRowColumnStyle(videoFields) : mediaRowColumnStyle(imageFields)}
+      {...(video ? videoRowLayout(videoFields) : mediaRowLayout(imageFields))}
     >
       <div className="media-row-track">
         <span className="media-row-mark-cell" role="columnheader">
@@ -391,6 +401,7 @@ function videoCells(asset: SourceMediaAssetSummary, fields: Record<VideoMediaCar
     },
     updated: { cell: updated, meta: updated ? [`Updated ${updated}`] : [] },
     tags: { cell: tags, meta: tags ? [`Tags ${tags}`] : [] },
+    shootLocation: { cell: asset.shootLocation || null, meta: asset.shootLocation ? [asset.shootLocation] : [] },
     uploader: {
       cell: uploader ?? "Uploader not recorded",
       meta: [uploader ? `Uploaded by ${uploader}` : "Uploader not recorded"],
@@ -407,6 +418,7 @@ function mixedVideoCells(asset: SourceMediaAssetSummary, fields: Record<MediaCar
     dimensions: null,
     updated: formatMediaUpdated(asset.updatedAt),
     tags: asset.tags.length > 0 ? asset.tags.join(", ") : null,
+    shootLocation: asset.shootLocation || null,
   };
   return imageColumns(fields).map((column) => {
     const value = values[column.key as MediaCardField];
@@ -450,7 +462,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
   let thumbnail: ReactNode;
   let hoverFacts;
   let openLabel: string;
-  let rowStyle: RowColumnStyle;
+  let layout: RowLayout;
   let kind: string;
   let original: string | null = null;
   const mixed = props.surface === "video" && Boolean(props.mixedFields);
@@ -460,7 +472,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
     hoverFacts = videoHoverFacts(props.asset);
     openLabel = mediaTileOpenLabel({ surface: "video", asset: props.asset, favorite, fields: props.fields });
     original = originalBadgeLabel(props.asset.original);
-    rowStyle = props.mixedFields ? mediaRowColumnStyle(props.mixedFields) : videoRowColumnStyle(props.fields);
+    layout = props.mixedFields ? mediaRowLayout(props.mixedFields) : videoRowLayout(props.fields);
     kind = "video";
   } else {
     const image = props.asset;
@@ -479,7 +491,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
       );
     hoverFacts = imageHoverFacts(image, props.categoryLabel);
     openLabel = mediaTileOpenLabel({ surface: "images", asset: image, favorite });
-    rowStyle = mediaRowColumnStyle(props.fields);
+    layout = mediaRowLayout(props.fields);
     kind = image.kind;
   }
 
@@ -653,6 +665,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
   return (
     <div
       {...rootProps}
+      {...layout}
       aria-selected={selected}
       className={["media-row", className].filter(Boolean).join(" ")}
       data-kind={kind}
@@ -661,7 +674,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
       data-selection-mode={selectionMode || undefined}
       data-surface={props.surface === "video" ? (props.mixedFields ? "mixed-video" : "video") : undefined}
       role="row"
-      style={{ ...style, ...rowStyle }}
+      style={{ ...style, ...layout.style }}
     >
       {wrapCells ? wrapCells(track) : track}
     </div>

@@ -12,12 +12,15 @@ import "./ShootLocationField.css";
  */
 export function ShootLocationField({
   id,
+  label,
   value,
   onChange,
   placeholder,
   disabled,
 }: {
   id: string;
+  /** The accessible name, for a field without its own label element. */
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -84,6 +87,7 @@ export function ShootLocationField({
     <div ref={field} className="shoot-location-field">
       <TextInput
         id={id}
+        aria-label={label}
         role="combobox"
         autoComplete="off"
         aria-autocomplete="list"

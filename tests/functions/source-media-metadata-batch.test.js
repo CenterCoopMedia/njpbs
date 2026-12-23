@@ -57,7 +57,8 @@ beforeEach(async () => {
 });
 
 it("inspects and resumes after interruptions at creation and item commit without repeating a write", async () => {
-  const create = start([entry("first"), entry("second"), entry("third", {})]);
+  const create = start([entry("first", { tags: ["Interview"], shootLocation: "Newark City, Essex County" }), entry("second", { shootLocation: "" }), entry("third", {})]);
+  await assets.doc("second").update({ shootLocation: "Trenton City, Mercer County" });
   expect((await request(create, { interruption: "before commit" })).code).toBe(500);
   expect((await request(inspect)).data.batch).toBeNull();
   expect((await request(create, { interruption: "after commit" })).code).toBe(500);
@@ -80,7 +81,7 @@ it("inspects and resumes after interruptions at creation and item commit without
   expect(settled.items[0]).toMatchObject({ assetId: "first", status: "saved", savedVersion: 2 });
   expect((await request(advance("first"))).data.batch).toEqual(settled);
   expect((await request(create)).data.batch).toEqual(settled);
-  expect((await assets.doc("first").get()).data()).toMatchObject({ version: 2, tags: ["Interview"] });
+  expect((await assets.doc("first").get()).data()).toMatchObject({ version: 2, tags: ["Interview"], shootLocation: "Newark City, Essex County" });
   expect((await db.doc("mediaSourceSearchShards/first").get()).data()).toMatchObject({ pending: true, tombstone: true });
 
   const resumed = await Promise.all([request(advance("second")), request(advance("second"))]);
@@ -88,7 +89,7 @@ it("inspects and resumes after interruptions at creation and item commit without
   expect(resumed[0].data.batch).toEqual(resumed[1].data.batch);
   expect(resumed[0].data.batch.status).toBe("completed");
   expect((await logs.get()).size).toBe(2);
-  expect((await assets.doc("second").get()).data().version).toBe(2);
+  expect((await assets.doc("second").get()).data()).toMatchObject({ version: 2, shootLocation: null });
   expect((await assets.doc("third").get()).data().version).toBe(1);
 });
 
@@ -129,6 +130,7 @@ it("replays cancellation after response loss and refuses late requests for a sup
 it("scopes recovery to the authorized editor and validates the bulk write surface", async () => {
   expect((await request(start([entry("first"), entry("first")]))).code).toBe(400);
   expect((await request(start([entry("first", { name: "New name" })]))).code).toBe(400);
+  expect((await request(start([entry("first", { shootLocation: "40.73, -74.17" })]))).code).toBe(400);
   expect((await request(start(Array.from({ length: 101 }, (_, index) => entry(`video-${index}`))))).code).toBe(400);
   expect((await request(start([entry("first")]))).code).toBe(200);
   expect((await request(inspect, { currentActor: otherActor })).data.batch).toBeNull();

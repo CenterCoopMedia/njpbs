@@ -390,8 +390,9 @@ bar or a selected card's menu. The shared inspector opens with a preview made
 from thumbnails already on the page. It keeps a fixed snapshot of the selection.
 
 In **Details** and **Rights**, use each field's menu to leave description,
-credit or license unchanged, set one value on every editable image, or clear the
-field. Name, filename, alternative text and categories stay out of the batch.
+where it was shot, credit or license unchanged, set one value on every editable
+image, or clear the field. Where it was shot changes photos only, not PDFs or
+audio files. Name, filename, alternative text and categories stay out of the batch.
 An image that your role cannot edit is left out and named in the review.
 
 In **Tags**, a solid token is on every image and a dashed token whose accessible

@@ -54,7 +54,7 @@ import { useMediaDisplay } from "../lib/use-media-display";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import { MediaGrid, restoreMediaFocus, type MediaGridHandle } from "../components/media/MediaGrid";
 import { MediaTile } from "../components/media/MediaTile";
-import { MediaRow, MediaRowHeader, mediaRowColumnStyle } from "../components/media/MediaRow";
+import { MediaRow, MediaRowHeader, mediaRowLayout } from "../components/media/MediaRow";
 import { MediaPaging } from "../components/media/MediaPaging";
 import { SelectionBar } from "../components/media/SelectionBar";
 import { emptySelection, pageSelectionState, setPageSelection, type MediaSelection } from "../lib/media-selection";
@@ -71,7 +71,7 @@ import {
 } from "../lib/media-tile-actions";
 import { MediaCollectionPicker } from "../components/MediaCollectionPicker";
 import { mediaCollectionsPath, mediaRecycleBinPath } from "../lib/routes";
-import { MEDIA_CARD_FIELD_ORDER, listColumns } from "../lib/media-display";
+import { MEDIA_CARD_FIELD_LABELS, MEDIA_CARD_FIELD_ORDER, MEDIA_WIDE_COLUMNS, listColumns } from "../lib/media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import { Checkbox } from "../components/ui/Checkbox";
 import { MediaFullViewer, type MediaFullViewerItem } from "../components/media/MediaFullViewer";
@@ -1025,7 +1025,7 @@ export function MediaFavoritesLibrary({
           label: "Show on cards and in list columns",
           options: MEDIA_CARD_FIELD_ORDER.map((value) => ({
             value,
-            label: value.charAt(0).toUpperCase() + value.slice(1),
+            label: MEDIA_CARD_FIELD_LABELS[value],
             selected: value === "updated" && display.layout === "list" ? true : display.fields[value],
             ...(value === "updated" && display.layout === "list"
               ? { disabled: true, note: "Always shown in list" }
@@ -1171,7 +1171,7 @@ export function MediaFavoritesLibrary({
           aria-selected={context.selected}
           data-selected={context.selected || undefined}
           data-unavailable="true"
-          style={mediaRowColumnStyle(display.fields)}
+          {...mediaRowLayout(display.fields)}
         >
           {withMenu(
             <div className="media-row-track">
@@ -1207,7 +1207,7 @@ export function MediaFavoritesLibrary({
                 .map((column) => (
                   <span
                     key={column}
-                    className={`media-row-cell ${["type", "category", "dimensions", "tags"].includes(column) ? "media-row-cell-wide" : ""}`}
+                    className={`media-row-cell ${MEDIA_WIDE_COLUMNS.has(column) ? "media-row-cell-wide" : ""}`}
                     data-column={column}
                     role="gridcell"
                   >
@@ -1306,6 +1306,7 @@ export function MediaFavoritesLibrary({
         rights: false,
         updated: display.fields.updated,
         tags: display.fields.tags,
+        shootLocation: display.fields.shootLocation,
         uploader: false,
       };
       return display.layout === "list" ? (

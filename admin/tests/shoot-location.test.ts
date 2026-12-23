@@ -31,8 +31,8 @@ describe("where a photo or video was shot (#832)", () => {
 
   it("gives the same answer as the server for every kind of text", () => {
     expect(MAX_SHOOT_LOCATION_LENGTH).toBe(server.MAX_SHOOT_LOCATION_LENGTH);
-    const refused = ["40.7357, -74.1724", "40.7357 N 74.1724 W", "40° 44' N", "Newark\nEssex", "x".repeat(201)];
-    const kept = ["", "Newark City, Essex County", "Route 9, exit 38.5", "Studio 2, 50 Park Place", "x".repeat(200)];
+    const refused = ["40.7357, -74.1724", "40.7357 N 74.1724 W", "40° 44' N", "40.73, -74.17", "(40.7, 74.1)", "Newark 40.73 -74.17", "40.7N, 74.2W", "Newark\nEssex", "x".repeat(201)];
+    const kept = ["", "Newark City, Essex County", "Route 9, exit 38.5", "Mile 12.5 - 14.5", "Exits 38.5, 39.5", "Studio 12, 14", "Studio 2, 50 Park Place", "x".repeat(200)];
     for (const text of [...refused, ...kept]) {
       expect(shootLocationProblem(text)).toBe(server.shootLocationProblem(text));
     }
