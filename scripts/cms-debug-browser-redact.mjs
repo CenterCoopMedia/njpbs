@@ -11,11 +11,14 @@ const SENSITIVE_NAME =
 // Short generic names hold credentials (enrollment and OAuth codes, API keys).
 // A "code" also holds application error codes such as "session_expired": that
 // value, lowercase words joined by underscores, stays readable under "code"
-// only. Any other value, and every key, sig or auth value, is masked.
+// only, and so do the fixed Firestore status codes. Any other value, and every
+// key, sig or auth value, is masked.
 // Enrollment codes never contain an underscore
 // (functions/live-production-enrollment.js).
 const SHORT_NAME = /^(?:key|sig|code|auth)$/i;
 const ERROR_CODE = /^[a-z]+(?:_[a-z]+)+$/;
+const FIRESTORE_CODE =
+  /^(?:cancelled|unknown|invalid-argument|deadline-exceeded|not-found|already-exists|permission-denied|unauthenticated|resource-exhausted|failed-precondition|aborted|out-of-range|unimplemented|internal|unavailable|data-loss)$/;
 const MASK = "[redacted]";
 const LITERAL = String.raw`"(?:[^"\\\n]|\\.)*"`;
 const JSON_STRING_FIELD = new RegExp(`(${LITERAL})(\\s*:\\s*)(${LITERAL})|(${LITERAL})`, "g");
@@ -52,7 +55,9 @@ const sensitive = (name, value) => {
     decoded = name;
   }
   if (SENSITIVE_NAME.test(decoded)) return true;
-  return SHORT_NAME.test(decoded) && !(/^code$/i.test(decoded) && typeof value === "string" && ERROR_CODE.test(value));
+  if (!SHORT_NAME.test(decoded)) return false;
+  const readable = typeof value === "string" && (ERROR_CODE.test(value) || FIRESTORE_CODE.test(value));
+  return !(/^code$/i.test(decoded) && readable);
 };
 const recordText = (value) =>
   decodeLiteral(value.startsWith("{") ? value.slice(value.indexOf(":") + 1, value.lastIndexOf("}")) : value);
