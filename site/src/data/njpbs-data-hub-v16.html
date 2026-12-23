@@ -1095,7 +1095,7 @@
   // The styles show this drawing in a narrow card, in place of the wide one beside it. It is 400 units wide.
   const phoneSVG=(id,title,desc,H,marks)=>
     `<svg class="hub-phone-svg" xmlns="http://www.w3.org/2000/svg" width="400" height="${H}" viewBox="0 0 400 ${H}" role="img" aria-labelledby="${id}-phone-title ${id}-phone-desc"><title id="${id}-phone-title">${escape(title)}</title><desc id="${id}-phone-desc">${escape(desc)}</desc>${marks}</svg>`;
-  const phoneStyle='.hub-phone-svg{display:none;width:100%;max-width:480px;height:auto}@media (max-width:600px){main svg:not(.hub-phone-svg){display:none}main .hub-phone-svg{display:block}main table{min-width:0}main .snap-yoy-table{min-width:0}main th,main td{padding-left:.3rem;padding-right:.3rem}}';
+  const phoneStyle='.hub-phone-svg{display:none;width:100%;max-width:480px;height:auto}@media (max-width:780px){main svg:not(.hub-phone-svg){display:none}main .hub-phone-svg{display:block}main table{min-width:0}main .snap-yoy-table{min-width:0}main th,main td{padding-left:.3rem;padding-right:.3rem}}';
   // Bars with the name and the value above them, on a scale from zero to max.
   function phoneBars(rows,ticks,max,C){
     const step=rows.some(r=>r.note)?100:78,axisY=rows.length*step+10,x=v=>400*v/max;
@@ -2138,7 +2138,7 @@
   function snapYoyHTML(m,view="chart"){
    const source=safeUrl(m.sourceUrl),policy=safeUrl(m.snapPolicyContext.url);
    const content=view==="chart"?snapYoyMarkup(m,"embed",true):`<p>July 2026: ${m.value.toLocaleString("en-US")} participating people.</p>`;
-   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.snap-yoy-change{font-size:2.3rem;display:block}.snap-yoy-heading>span{font-weight:700}.snap-table-scroll{max-width:100%;overflow-x:auto}.snap-yoy-svg{display:block;width:100%;height:auto}.snap-yoy-table{width:100%;border-collapse:collapse;min-width:610px}caption{text-align:left;font-weight:bold;padding:1rem 0}th,td{padding:.6rem;border-bottom:1px solid #c8d2d8;text-align:right}th:first-child{text-align:left}.snap-yoy-details{margin:1rem 0}.snap-policy-context{margin-top:1.5rem;border-top:1px solid #c8d2d8;padding-top:1rem}.snap-policy-context li{margin:0 0 .8rem}.snap-policy-context li span{display:block}a{color:#085d92}.history-block__unit,.v7-reading{color:#38566b}@media (max-width:600px){.hub-wide-word{display:none}}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p>${escape(m.period)}</p>${content}<footer><p>SNAP data source: <a href="${escape(source)}">NJ DFD July 2026 Current Program Statistics, Table 5</a>.</p><p>Policy background: <a href="${escape(policy)}">NJ DFD Federal Changes to SNAP</a>. Policy dates are not attributed as causes of a particular data point.</p><p>Source checked: ${escape(m.checked)}. Published on NJ PBS.</p></footer></main></body></html>`;
+   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#1b354b;background:white;padding:clamp(1rem,4vw,2rem);margin:0}.snap-yoy-change{font-size:2.3rem;display:block}.snap-yoy-heading>span{font-weight:700}.snap-table-scroll{max-width:100%;overflow-x:auto}.snap-yoy-svg{display:block;width:100%;height:auto}.snap-yoy-table{width:100%;border-collapse:collapse;min-width:610px}caption{text-align:left;font-weight:bold;padding:1rem 0}th,td{padding:.6rem;border-bottom:1px solid #c8d2d8;text-align:right}th:first-child{text-align:left}.snap-yoy-details{margin:1rem 0}.snap-policy-context{margin-top:1.5rem;border-top:1px solid #c8d2d8;padding-top:1rem}.snap-policy-context li{margin:0 0 .8rem}.snap-policy-context li span{display:block}a{color:#085d92}.history-block__unit,.v7-reading{color:#38566b}@media (max-width:780px){.hub-wide-word{display:none}}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p>${escape(m.period)}</p>${content}<footer><p>SNAP data source: <a href="${escape(source)}">NJ DFD July 2026 Current Program Statistics, Table 5</a>.</p><p>Policy background: <a href="${escape(policy)}">NJ DFD Federal Changes to SNAP</a>. Policy dates are not attributed as causes of a particular data point.</p><p>Source checked: ${escape(m.checked)}. Published on NJ PBS.</p></footer></main></body></html>`;
   }
 
 
@@ -2409,7 +2409,9 @@
        if(!phone||(data.length-1-i)%Math.ceil((data.length-1)/4)===0)draw+=tx(xx,bottom+(phone?30:40),name,17,530,"middle",C.secondary);
        // The first rate stands beside the axis. It moves right when an axis label is at its height.
        const beside=i===0&&ticks.some(n=>Math.abs(yy-24-y(n))<18);
-       if(i===shown[0]||i===data.length-1)draw+=tx(xx,yy-18,r.rate.toFixed(1)+"%",19,770,beside?"start":"middle",C.ink);
+       // On a phone, a first rate one month before the last one ends at its point.
+       const close=phone&&i===data.length-2;
+       if(i===shown[0]||i===data.length-1)draw+=tx(xx,yy-18,r.rate.toFixed(1)+"%",19,770,beside?"start":close?"end":"middle",C.ink);
      });
    }
    const id=`metro-${instance}-${view}`;

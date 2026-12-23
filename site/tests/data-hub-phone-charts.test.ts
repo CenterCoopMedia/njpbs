@@ -70,24 +70,42 @@ describe("Data Hub charts on a phone", () => {
     return selectors.map((selector) => win.getComputedStyle(win.document.querySelector(selector)!).display);
   };
 
-  it("keeps the last inflation rate inside the chart when it is the top of the scale", () => {
+  /** The phone labels of the inflation history after a change to its rates. */
+  const historyLabels = (change: (months: { rate: number | null }[]) => void) => {
     const win = read(
       `<main class="data-hub">${html.replace(
         /(<script id="source-data"[^>]*>)([\s\S]*?)(<\/script>)/,
         (_all, open, json, close) => {
           const seed = JSON.parse(json);
           const metric = seed.metrics.find((row: { id: string }) => row.id === "inflationmetro");
-          metric.value = metric.metroCPI.metroAnnualRate = metric.metroCPI.monthlyMetro.at(-1).rate = 6;
+          change(metric.metroCPI.monthlyMetro);
+          metric.value = metric.metroCPI.metroAnnualRate = metric.metroCPI.monthlyMetro.at(-1).rate;
           return open + JSON.stringify(seed).replace(/</g, "\\u003c") + close;
         },
       )}</main>`,
     );
     win.eval(script);
     (win.document.querySelector('#metric-inflationmetro [data-metro-view="history"]') as HTMLButtonElement).click();
-    const label = [...win.document.querySelectorAll("#metric-inflationmetro .hub-phone-svg text")].find(
-      (text) => text.textContent === "6.0%",
-    )!;
-    expect(Number(label.getAttribute("y"))).toBeGreaterThanOrEqual(0.8 * Number(label.getAttribute("font-size")));
+    return [...win.document.querySelectorAll('#metric-inflationmetro .hub-phone-svg text[font-size="19"]')].map(
+      (text) => ({
+        x: Number(text.getAttribute("x")),
+        y: Number(text.getAttribute("y")),
+        anchor: text.getAttribute("text-anchor"),
+      }),
+    );
+  };
+
+  it("keeps the last inflation rate inside the chart when it is the top of the scale", () => {
+    const last = historyLabels((months) => (months.at(-1)!.rate = 6)).at(-1)!;
+    expect(last.y).toBeGreaterThanOrEqual(0.8 * 19);
+  });
+
+  it("keeps the first and last inflation rates apart when only the last two months have one", () => {
+    const labels = historyLabels((months) =>
+      months.forEach((month, i) => (month.rate = i < months.length - 2 ? null : 5.2)),
+    );
+    expect(labels.map((label) => label.anchor)).toEqual(["end", "middle"]);
+    expect(labels[1].x - 0.6 * 19 * 2).toBeGreaterThan(labels[0].x);
   });
 
   it("shows one of the two drawings on the page and lets every table shrink", () => {
