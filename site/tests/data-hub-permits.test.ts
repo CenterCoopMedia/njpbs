@@ -126,7 +126,7 @@ describe("Data Hub housing permits from an approved dataset release", () => {
       expect(json).toContain('"differenceFrom2027":-350');
       const file = await page.download("html");
       expect(file).toContain("Example &lt;credit&gt;");
-      page.click('#metric-housingpermits [data-focus-metric]');
+      page.click("#metric-housingpermits [data-focus-metric]");
       const dialog = page.text("#v7-focus-dialog");
       expect(dialog).toContain("11,150");
       for (const text of [card, csv.join(), svg, json, file, dialog]) expect(text).not.toMatch(COMPILED);
