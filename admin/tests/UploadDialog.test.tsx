@@ -1119,6 +1119,34 @@ describe("upload dialog", () => {
       expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls).toEqual([["token", bare, { shootLocation: "Ocean County" }]]);
     });
 
+    it.each([
+      ["keep the reused photo's own place over the one in the file", "Trenton City, Mercer County", "", null],
+      ["save the place typed for every file, not the one in the file", null, "Ocean County", "Ocean County"],
+      ["fill an empty place from the file", null, "", "Newark City, Essex County"],
+    ])("%s (#832)", async (_name, savedPlace, shared, expected) => {
+      const reused = { ...existing, kind: "image", shootLocation: savedPlace } as MediaAssetSummary;
+      const added = { ...existing, id: "asset-new" };
+      vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+        async (_token, file) =>
+          (file.name === "photo.jpg"
+            ? { success: true, asset: reused, reusedDuplicate: true }
+            : { success: true, asset: added }) as never,
+      );
+      vi.mocked(cmsUpdateMediaMetadata).mockResolvedValue({ success: true, changed: true, asset: reused } as never);
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([iptcJpeg({ 90: "Newark", 95: "New Jersey" }), image()]));
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: /^Where it was shot/ })).toHaveValue("Newark City, Essex County"),
+      );
+      fireEvent.change(screen.getByRole("combobox", { name: "Where the photos and videos were shot" }), { target: { value: shared } });
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls.map(([, , typed]) => typed)).toEqual(
+        expected ? [{ shootLocation: expected }] : [],
+      );
+    });
+
     it("save once per reused asset when two files have the same bytes, the later file's details winning", async () => {
       const updated = { ...existing, credit: "Beach desk", etag: '"shore.2"' };
       vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({

@@ -404,7 +404,7 @@ export function UploadDialogBody({
     }
     const saves = Promise.all(
       [...reusedByAsset.values()].map((group) =>
-        keepTypedDetails(withSharedPlace(group, sharedPlace), owner, getIdToken),
+        keepTypedDetails(withReusedPlace(group, sharedPlace), owner, getIdToken),
       ),
     );
     // The dialog closes before the saves settle, so the page warns on unload until they do.
@@ -1045,12 +1045,17 @@ const TYPED_FIELDS = [
   ["shootLocation", "place"],
 ] as const;
 
-/** The place typed for every file goes to a reused photo that has none, typed or saved. */
-function withSharedPlace(items: readonly MediaUploadQueue["items"][number][], sharedPlace: string) {
+/**
+ * Only a place typed for the file itself replaces the place of a reused photo. The place typed for
+ * every file, or else the one read from the photo, goes to a reused photo that has none.
+ */
+function withReusedPlace(items: readonly MediaUploadQueue["items"][number][], sharedPlace: string) {
   const asset = items[0].asset!;
-  if (!sharedPlace || asset.kind !== "image" || asset.shootLocation) return items;
-  if (items.some((item) => item.shootLocation.trim())) return items;
-  return items.map((item) => ({ ...item, shootLocation: sharedPlace }));
+  const typed = items.map((item) => (item.shootLocationFromFile ? { ...item, shootLocation: "" } : item));
+  const place = sharedPlace || items.find((item) => item.shootLocationFromFile)?.shootLocation;
+  if (!place || asset.kind !== "image" || asset.shootLocation) return typed;
+  if (typed.some((item) => item.shootLocation.trim())) return typed;
+  return typed.map((item) => ({ ...item, shootLocation: place }));
 }
 
 /**
