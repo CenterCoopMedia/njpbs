@@ -194,7 +194,7 @@ describe("Data Hub FamilyCare enrollment from an approved dataset release", () =
       "rose by 102,345 (6.4%)",
       12,
     ],
-    ["the largest numbers", [3200000, 2400000, 4000000], "in 2028", "+800,000", "rose by 800,000 (25.0%)", 3],
+    ["the largest numbers", [2400000, 1800000, 3000000], "in 2028", "+600,000", "rose by 600,000 (25.0%)", 3],
   ] as [string, number[], string, string, string, number][])(
     "draws the same embed as the page for %s",
     async (_name, now, heading, shown, insight, months) => {
@@ -328,7 +328,7 @@ describe("Data Hub FamilyCare releases that Boardwalk refuses", () => {
     ["a month without a number", changed(13, { value: null, missingReason: "Late" }), "points"],
     ["thousands of people", changed(13, { value: 1604.2 }), "points"],
     ["zero people", changed(13, { value: 0 }), "points"],
-    ["more than 4 million people", changed(13, { value: 4000001 }), "points"],
+    ["more than 3 million people", changed(13, { value: 3000001 }), "points"],
     ["a month 26% above January", changed(13, { value: 2016000 }), "points"],
     ["another value than the newest month", { value: 1589300 }, "value"],
     ["no categories", { breakdowns: undefined }, "breakdowns"],

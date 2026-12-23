@@ -26,7 +26,7 @@ export const HUB_FAMILYCARE_SERIES = "NJDMAHS-FAMILYCARE-ENROLLMENT";
 export const HUB_FAMILYCARE_SOURCE = "https://www.nj.gov/humanservices/";
 /** The state's own category names. The figure adds the first three together. */
 export const HUB_FAMILYCARE_CATEGORIES = ["Aged", "Blind", "Disabled", "Non-ABD Children", "Non-ABD Adults"];
-const LARGEST_ENROLLMENT = 4_000_000;
+const LARGEST_ENROLLMENT = 3_000_000;
 /** A larger change is more likely a wrong unit or a wrong month, and its label does not fit beside the chart. */
 const LARGEST_CHANGE = 25;
 

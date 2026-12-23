@@ -398,7 +398,7 @@ Extra rules for the Data Hub FamilyCare figure. Boardwalk applies them when `sou
 - `source.url` starts with `https://www.nj.gov/humanservices/`, and `adjustment` is `not_seasonally_adjusted`.
 - `period` is one full calendar month, the newest month.
 - `points` has the number of people enrolled in each month in a row, each dated the first of its month. It starts in January of that year or earlier, and ends with the month of `period`. When `period` is January or February, it starts in January of the year before or earlier.
-- Every month from that January has a whole number from 1 to 4,000,000, and differs from that January by 25% at most. A month cannot be missing.
+- Every month from that January has a whole number from 1 to 3,000,000, and differs from that January by 25% at most. A month cannot be missing.
 - `value` equals the newest point.
 - `breakdowns` has one list, with the people in each eligibility category of the newest month. Its `rows` have the labels `Aged`, `Blind`, `Disabled`, `Non-ABD Children` and `Non-ABD Adults`, in any order. They add up to `value` exactly.
 - `comparators` is empty. The Data Hub compares the newest month with January and with the month before, from `points`.
