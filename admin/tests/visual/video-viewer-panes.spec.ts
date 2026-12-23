@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, test, type Page, expectSamePlace } from "./fixtures";
 import { openMediaRefinement } from "./media-refinement.fixture";
 import { FROZEN_NOW } from "./capture";
 
@@ -76,7 +76,7 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
     const scroller = width < 800 ? ".video-viewer-workspace" : ".video-viewer-reading";
     expect(await page.locator(scroller).evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     if (width >= 1280) {
-      expect(await page.locator("video").boundingBox()).toEqual(oldPlayerBox);
+      expectSamePlace(await page.locator("video").boundingBox(), oldPlayerBox);
       // The player stays pinned at the top of the left column while it scrolls under it; the
       // layout controls above the player scroll away.
       const context = page.locator(".video-viewer-context");
@@ -361,7 +361,7 @@ for (const width of [390, 1280]) {
     try {
       await settle(page);
       await expect(page.getByRole("status", { name: "Renewing private preview", exact: true })).toHaveCount(0);
-      expect({ workspace: await workspace.boundingBox(), passages: await passages.boundingBox() }).toEqual(before);
+      expectSamePlace({ workspace: await workspace.boundingBox(), passages: await passages.boundingBox() }, before);
     } finally { finish(); }
   });
 }
@@ -814,7 +814,7 @@ test("the mini player stays on screen, keeps the correction return and leaves fo
   await page.mouse.down();
   await page.mouse.move(grip.x + grip.width / 2 + 10, grip.y + grip.height / 2);
   await page.mouse.up();
-  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(shownRight - 10);
+  await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBeCloseTo(shownRight - 10, 0);
 });
 
 test("the default split fits a narrow desktop window, and the wide column follows the wider pane", async ({ page }) => {

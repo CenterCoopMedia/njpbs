@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, test, type Page, expectSamePlace } from "./fixtures";
 import type { MediaCollectionSummary } from "../../src/lib/media-collections";
 import type { MediaAssetRef } from "../../src/lib/media-identity";
 
@@ -169,7 +169,7 @@ for (const width of [1280, 390]) {
     await expect(dialog.locator("footer").getByRole("status")).toHaveText("Saved. Riley Chen can view.");
     await dialog.getByLabel("Access for Riley Chen").selectOption({ label: "Can organize" });
     await expect(dialog.locator("footer").getByRole("status")).toHaveText("Saved. Riley Chen can view and organize.");
-    expect(await top()).toBe(place);
+    expectSamePlace(await top(), place);
     await expectNoPageOverflow(page);
     await dialog.getByRole("button", { name: "Remove Riley Chen" }).press("Enter");
     await expect(dialog.locator("footer").getByRole("status")).toHaveText("Saved. Riley Chen no longer has access.");

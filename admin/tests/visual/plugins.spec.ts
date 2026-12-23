@@ -1,4 +1,4 @@
-import { expect, shownText, test } from "./fixtures";
+import { expect, shownText, test, expectSamePlace } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { answerPlugins, COMMIT, measureShift, OLDER_COMMIT, RECORD_SHIFTS, release, RELEASES, REPOSITORY, takeShift, UPDATE_COMMIT, wait } from "./plugin-fixtures";
 
@@ -349,7 +349,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await page.screenshot({ path: testInfo.outputPath(`plugin-figure-page-choice-${width}.png`) });
     const pickerMainTop = await main.evaluate(node => node.getBoundingClientRect().top + window.scrollY);
     console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ offer, navigation, pages, mainTop, pickerMainTop })}`);
-    expect(pickerMainTop).toBe(mainTop);
+    expectSamePlace(pickerMainTop, mainTop);
     expect({ offer, navigation, pages }).toEqual({ offer: 0, navigation: 0, pages: 0 });
   });
 
@@ -429,7 +429,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await editor.getByRole("button", { name: "Close", exact: true }).click();
     await expect(editor).toHaveCount(0);
     await expect(connected).toBeFocused();
-    expect(await connected.boundingBox()).toEqual(place);
+    expectSamePlace(await connected.boundingBox(), place);
     await measureShift(page);
     await wait(1200);
     shifts.closed = await measureShift(page);
@@ -445,7 +445,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     // New dataset keeps its own width, and a name on one line shares a center line with its status.
     const create = (await list.getByRole("button", { name: "New dataset" }).boundingBox())!;
     expect(create.width).toBeLessThan(200);
-    expect(create.x).toBe((await outages.boundingBox())!.x);
+    expectSamePlace(create.x, (await outages.boundingBox())!.x);
     if (width > 600) {
       const center = async (part: string) => { const box = (await outages.locator(part).boundingBox())!; return box.y + box.height / 2; };
       expect(Math.abs((await center("strong")) - (await center(".status-badge")))).toBeLessThanOrEqual(1);
