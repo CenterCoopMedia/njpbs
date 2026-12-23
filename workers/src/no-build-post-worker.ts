@@ -522,6 +522,7 @@ function isBackgroundPath(path: string): boolean {
     /^\/authors(?:\/|$)/.test(path) ||
     path === "/feeds/news.xml" ||
     path === "/feeds/_catalog.json" ||
+    path === "/feeds/_index.json" ||
     path === "/api/v1/content.json" ||
     /^\/api\/v1\/content(?:\/|$)/.test(path) ||
     /^\/sitemap(?:-index|-\d+)?\.xml$/.test(path) ||

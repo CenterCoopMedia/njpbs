@@ -1154,7 +1154,8 @@ function createPostBackgroundOutputs({
           requireValue(stored instanceof Uint8Array && hash(stored) === file.digest);
           return stored;
         };
-        const inMemory = listMemory?.holds(output) === true;
+        // Each build names new style and script files, so memory would keep every old one.
+        const inMemory = !assetPath && listMemory?.holds(output) === true;
         const bytes = await bounded(() => (inMemory ? listMemory.read(file, load) : load()), signal);
         requireValue(bytes.length === file.size);
         const current = await authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate);

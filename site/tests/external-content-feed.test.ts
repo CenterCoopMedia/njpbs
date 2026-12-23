@@ -4,7 +4,7 @@ import type { CmsProgramBuildData } from "../src/lib/cms-programs-loader";
 import { projectCmsPost } from "../src/lib/cms-posts-projection";
 import publishedPost from "./fixtures/shadow-posts/post.json";
 import { createExternalRssCatalog } from "../src/lib/external-rss-catalog";
-import { renderJsonFeed, renderRssChannel } from "../../packages/content-core/src/rss-feed-packet";
+import { createRssIndex, renderJsonFeed, renderRssChannel } from "../../packages/content-core/src/rss-feed-packet";
 import {
   EXTERNAL_CONTENT_PAGE_SIZE,
   EXTERNAL_NEWS_FEED_ITEM_LIMIT,
@@ -463,6 +463,9 @@ describe("external released-content feeds", () => {
       "/feeds/topics/garden-state-weekly.xml",
       "/feeds/station-news.xml",
     ]);
+    expect(createRssIndex(active).feeds).toEqual(
+      active.feeds.map(({ kind, label, path, title }) => ({ kind, label, path, title })),
+    );
     const show = active.feeds.find((feed) => feed.kind === "program")!;
     const rss = renderRssChannel(
       show,
