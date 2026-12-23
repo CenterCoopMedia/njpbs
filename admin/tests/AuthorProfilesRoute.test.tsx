@@ -168,6 +168,21 @@ describe("staff profiles admin route", () => {
     expect(publish.closest(".author-profile-publish")).toHaveTextContent("name, job title, bio, photo and links on a public page anyone can read");
   });
 
+  it("asks whether an old NJ Spotlight author is the same person, and publishes with the answer", async () => {
+    await renderWithProfiles([adminProfile({ visibility: "private", slug: null, publicPath: null })]);
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    mocks.cmsAdminUpdateAuthorProfile.mockRejectedValueOnce(
+      new HttpError(409, "2 old NJ Spotlight stories by Sam Morgan are at the address of this profile.", { code: "archive_author" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Publish profile in CMS" }));
+    expect(await screen.findByRole("group", { name: /2 old NJ Spotlight stories.*Are the stories by the same person\?/ })).toBeInTheDocument();
+    mocks.cmsAdminUpdateAuthorProfile.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: adminProfile({ version: 8 }) });
+    fireEvent.click(screen.getByRole("button", { name: "Yes, the same person" }));
+    await waitFor(() => expect(mocks.cmsAdminUpdateAuthorProfile).toHaveBeenLastCalledWith("id-token",
+      expect.objectContaining({ action: "publish", archiveAuthor: "same" })));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "No, another person" })).toBeNull());
+  });
+
   it("refuses an account without the staff-account capability", async () => {
     renderRoute("contributor");
 

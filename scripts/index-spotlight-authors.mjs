@@ -33,7 +33,7 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
       .get(),
     replacedStories(firestore),
     firestore.collection("cmsAuthorSlugs").select().get(),
-    firestore.collection(AUTHORS).select().get(),
+    firestore.collection(AUTHORS).select("name", "slug", "staff").get(),
   ]);
   const targets = [...new Set(replaced.values())].map((postId) => posts.doc(postId));
   const replacements = targets.length ? await firestore.getAll(...targets, { fieldMask: [field, ...state] }) : [];
@@ -47,7 +47,10 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
     const { title, date, slug } = metadata;
     return [{ id: storyId, title, date, slug, names: customNames(metadata) }];
   });
-  const documents = authorDocuments(stories, map, new Set(staff.docs.map((doc) => doc.id)));
+  // Staff can say in Boardwalk that an old author is the person of a staff page.
+  const confirmed = current.docs.map((doc) => doc.data()).filter((author) => author.staff);
+  const staffMap = { ...Object.fromEntries(confirmed.map(({ name, slug }) => [name, slug])), ...map.staff };
+  const documents = authorDocuments(stories, { ...map, staff: staffMap }, new Set(staff.docs.map((doc) => doc.id)));
   if (apply) {
     const writer = firestore.bulkWriter();
     const writes = documents.map((author) => writer.set(firestore.doc(`${AUTHORS}/${author.slug}`), author));

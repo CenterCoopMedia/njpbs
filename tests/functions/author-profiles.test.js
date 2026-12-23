@@ -6,7 +6,7 @@ import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-f
 // private, an audit row written with the change it describes, and a slug that
 // cannot be claimed twice.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FieldPath } from "firebase-admin/firestore";
 import adminPkg from "../helpers/firebase-admin.js";
 import storePkg from "../../functions/lib/author-profile-store.js";
@@ -573,6 +573,31 @@ describe("manager-created staff profile lifecycle", () => {
       nowIso: LATER, actorUid: "uid-admin" });
     expect((await createManaged()).existing).toBe(false);
     expect((await named()).size).toBe(2);
+  });
+
+  it("asks before a profile takes the address of an old NJ Spotlight author, on development only", async () => {
+    const held = db.doc("spotlightArchiveAuthors/raven-santana");
+    const list = { name: "Raven Santana", slug: "raven-santana", staff: false, total: 2, ids: [], rows: "[]" };
+    // Three persons whose names give one address.
+    const publish = async (archiveAuthor, name = "Raven Santana") => {
+      await held.set(list);
+      const { profile } = await createManaged(name);
+      return publishProfile({ firestore: db, authorId: profile.authorId, expectedVersion: profile.version,
+        nowIso: LATER, actorUid: "uid-admin", archiveAuthor });
+    };
+    vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
+    try {
+      await expect(publish()).rejects.toMatchObject({ status: 409, code: "archive_author",
+        message: "2 old NJ Spotlight stories by Raven Santana are at the address of this profile." });
+      expect((await publish("other")).profile.slug).toBe("raven-santana-2");
+      expect((await held.get()).data().staff).toBe(false);
+      expect((await publish("same", "Raven Santaná")).profile.slug).toBe("raven-santana");
+      expect((await held.get()).data().staff).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    await db.doc("cmsAuthorSlugs/raven-santana").delete();
+    expect((await publish(undefined, "Ráven Santana")).profile.slug).toBe("raven-santana");
   });
 
   it("creates an unlinked private identity and can publish it", async () => {
