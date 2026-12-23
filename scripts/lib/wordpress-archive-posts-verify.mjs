@@ -111,7 +111,9 @@ export function blocksPlainText(blocks) {
     } else if (block.type === "embed") {
       if (block.data.url) parts.push(block.data.url);
     } else if (block.type === "link_card") {
-      parts.push(block.data.title);
+      parts.push(block.data.title, " ", block.data.summary ?? "");
+    } else if (block.type === "promotion_playlist") {
+      for (const { title, summary } of block.data.cards) parts.push(title, " ", summary ?? "", " ");
     } else if (block.type === "html") {
       parts.push(block.data.html);
     }

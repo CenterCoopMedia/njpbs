@@ -14,6 +14,7 @@ const { wordpressTypography } = require("../../functions/wordpress-typography.js
 
 const HTML_BLOCK_MAX = 50_000;
 const ROW_CARDS_MAX = 12;
+const LINK_SUMMARY_MAX = 500;
 // Advertising, sharing, search and tracking slots of the WordPress page, and names that
 // no plugin registers. They hold no story content.
 const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey";
@@ -109,7 +110,7 @@ export const inCategory = (story, slug) =>
   story.taxonomy.some((term) => term.taxonomy === "category" && term.slug === slug);
 
 /** The text up to the last sentence that fits. */
-const wholeSentences = (text, max) =>
+export const wholeSentences = (text, max) =>
   text.length <= max ? text : (/^[\s\S]*[.!?]["”’)]*(?=\s)/.exec(text.slice(0, max + 1))?.[0] ?? text.slice(0, max));
 
 /**
@@ -167,6 +168,12 @@ const frame = (src, height, title) =>
 const line = (text) => plainHtml(wordpressTypography(text ?? ""));
 const heading = (text) => (line(text) ? `<h3>${escape(line(text))}</h3>` : "");
 
+const linkCard = (title, url, summary) => ({
+  title,
+  url,
+  ...(summary ? { summary: wholeSentences(summary, LINK_SUMMARY_MAX) } : {}),
+});
+
 /** The theme's own blocks. They keep their text and media in the block comment, not in the body. */
 function themeBlocks(html, { lookup, insert, linkedCard, storyCard }) {
   let cards = 0;
@@ -196,7 +203,7 @@ function themeBlocks(html, { lookup, insert, linkedCard, storyCard }) {
         linkedCard({
           itemId: `card-${++cards}`,
           title: line(title),
-          summary: line(content) || line(note) || line(eyebrow),
+          summary: [eyebrow, content, note].map(line).filter(Boolean).join(" · "),
           url: link.url,
           photo: image && lookup.attachment(String(image)),
         }),
@@ -278,7 +285,7 @@ export function storyBodyHtml(story, lookup) {
   /** One card of a row, or a link card when there is no photo or no text to show with it. */
   const linkedCard = ({ itemId, title, summary, url, photo }) => {
     const imageAssetId = photo && lookup.imageAsset(photo.attachmentUrl);
-    if (!imageAssetId || !summary) return insert("link_card", { title, url });
+    if (!imageAssetId || !summary) return insert("link_card", linkCard(title, url, summary));
     return insert("promotion_playlist", {
       title: "Related stories",
       placement: "before_more",
@@ -371,7 +378,9 @@ export function storyBodyHtml(story, lookup) {
     return kept
       .map(({ marker, type, data }) =>
         type === "promotion_playlist" && ++rows > SECTION_BLOCK_MAX.post.promotion_playlist
-          ? data.cards.map(({ title, href }) => insert("link_card", { title, url: href })).join("\n\n")
+          ? data.cards
+              .map(({ title, href, summary }) => insert("link_card", linkCard(title, href, summary)))
+              .join("\n\n")
           : marker,
       )
       .join("\n\n");

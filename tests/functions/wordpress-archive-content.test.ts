@@ -221,3 +221,13 @@ it("keeps the text of a form around a story, of a table no block can show, and o
     "<ul><li><p>a</p><ul><li><p>b</p></li><li><p>c</p></li><li><p>d</p></li></ul></li></ul>",
   );
 });
+
+it("keeps text between list items, and puts a photo from a list after it", () => {
+  const { blocks } = convertWordPressStory({
+    sourceRef: { source: "example-news", postId: "1" }, permalink: "https://news.example.org/1/",
+    mediaByUrl: new Map([["https://news.example.org/a.jpg", "asset-a"]]),
+    html: '<ul><li>One<img src="https://news.example.org/a.jpg" alt="A"></li><p>Between</p><li>Two</li></ul>',
+  });
+  expect(blocks.map(({ type }) => type)).toEqual(["prose", "image"]);
+  expect(renderBlock(checkEditableBlocks(blocks)[0])).toBe("<ul><li><p>One</p><p>Between</p></li><li><p>Two</p></li></ul>");
+});

@@ -594,17 +594,29 @@ function convertWordPressStory({
       const value = plainText(richOnly(pieces));
       return [{ type: "codeBlock", content: value ? [textNode(value)] : [] }];
     }
+    // A quote or a list holds only text. Its photos and players come after it.
+    const media = pieces.filter((piece) => piece.blockType);
     if (tag === "blockquote" || tag === "li") {
       const content = paragraphs(richOnly(pieces));
       if (tag === "li" && !["ul", "ol"].includes(node.parentNode.tagName)) {
         flag("list_layout", location);
-        return content;
+        return [...content, ...media];
       }
       if (!content.length || (tag === "li" && content[0].type !== "paragraph")) content.unshift({ type: "paragraph" });
-      return [{ type: tag === "li" ? "listItem" : "blockquote", content }];
+      return [{ type: tag === "li" ? "listItem" : "blockquote", content }, ...media];
     }
     if (tag === "ul" || tag === "ol") {
-      const items = richOnly(pieces).filter((piece) => piece.type === "listItem");
+      // Text or a list that stands between the items belongs to the item before it.
+      const items = [];
+      for (const piece of paragraphs(richOnly(pieces))) {
+        if (piece.type === "listItem") items.push(piece);
+        else if (items.length) items.at(-1).content.push(piece);
+        else
+          items.push({
+            type: "listItem",
+            content: piece.type === "paragraph" ? [piece] : [{ type: "paragraph" }, piece],
+          });
+      }
       const customNumbering =
         tag === "ol" &&
         ((attr(node, "start") ?? "1") !== "1" ||
@@ -632,7 +644,10 @@ function convertWordPressStory({
           return split.filter(({ content }) => plainText(content).trim());
         });
       }
-      return items.length ? [{ type: tag === "ul" ? "bulletList" : "orderedList", content: items }] : [];
+      return [
+        ...(items.length ? [{ type: tag === "ul" ? "bulletList" : "orderedList", content: items }] : []),
+        ...media,
+      ];
     }
     if (!INLINE.has(tag)) flag("unsupported_markup", location);
     return pieces;
