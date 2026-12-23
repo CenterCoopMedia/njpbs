@@ -27,6 +27,7 @@ export const ROUTE_PATHS = {
   content: "/content",
   open: "/open",
   postTemplates: "/post-templates",
+  storyLists: "/story-lists",
   cuez: "/cuez-storydesk",
   activity: "/activity",
   spotlightArchive: "/spotlight-archive",
@@ -63,6 +64,7 @@ export function routeCategoryForPath(pathname: string): RouteCategory {
   if (path === ROUTE_PATHS.open) return "open";
   if (path === ROUTE_PATHS.content || path.startsWith(`${ROUTE_PATHS.content}/`)) return "content";
   if (path === ROUTE_PATHS.postTemplates || path.startsWith(`${ROUTE_PATHS.postTemplates}/`)) return "post-templates";
+  if (path === ROUTE_PATHS.storyLists || path.startsWith(`${ROUTE_PATHS.storyLists}/`)) return "story-lists";
   if (path === ROUTE_PATHS.cuez) return "cuez";
   if (path === ROUTE_PATHS.analytics) return "analytics";
   if (path === ROUTE_PATHS.activity) return "activity";
@@ -243,6 +245,11 @@ export function pageFigureDataset(search: string | URLSearchParams): string | un
 
 export function postTemplatesPath(id?: string): string {
   return id === undefined ? ROUTE_PATHS.postTemplates : `${ROUTE_PATHS.postTemplates}/${encodeURIComponent(id)}`;
+}
+
+/** One story list, or "new" for the form that starts one. */
+export function storyListsPath(id?: string): string {
+  return id === undefined ? ROUTE_PATHS.storyLists : `${ROUTE_PATHS.storyLists}/${encodeURIComponent(id)}`;
 }
 
 // The combined reusable-content library. Filter, sort, and paging state ride in the query string

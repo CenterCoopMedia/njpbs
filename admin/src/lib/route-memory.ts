@@ -105,6 +105,8 @@ export function canOpenAdminPath(principal: Principal, pathname: string): boolea
   if (path === ROUTE_PATHS.postTemplates || /^\/post-templates\/[^/]+$/.test(path))
     return canUseContentStudio(principal);
 
+  if (path === ROUTE_PATHS.storyLists || /^\/story-lists\/[^/]+$/.test(path)) return canUseContentStudio(principal);
+
   if (path === ROUTE_PATHS.content || path.startsWith(`${ROUTE_PATHS.content}/`)) {
     const route = parseContentPath(path);
     if (route.kind === "not-found") return false;

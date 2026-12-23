@@ -135,7 +135,7 @@ A destination is a built-in entry. A plank is one link you add. A span is a name
 The default rail can include:
 
 - Home
-- Pages, Posts, All content, and Media library, grouped as Content
+- Pages, Posts, All content, Media library, and Story lists, grouped as Content
 - Publish activity and Activity, grouped as Workflow
 - Resources, Staff profiles, and Staff access, grouped as Team
 - Analytics, Reports, and Admin settings, grouped as Administration

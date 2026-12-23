@@ -21,6 +21,7 @@ import setMediaLifecycle from "../../functions/set-media-lifecycle.js";
 import authorProfileStore from "../../functions/lib/author-profile-store.js";
 import costLedgerStore from "../../functions/lib/cost-ledger-store.js";
 import postTemplates from "../../functions/post-templates.js";
+import storyLists from "../../functions/story-lists.js";
 import mediaCategories from "../../functions/media-categories.js";
 import mediaFeedbackContract from "../../functions/lib/media-feedback.js";
 import reportNudge from "../../functions/lib/bug-report-nudge.js";
@@ -112,6 +113,7 @@ const COMPOSED_CODES = {
   "election-source-connections.js": electionConnections.MUTATION_ACTIONS.map(action => `election_source.${action}`),
   "plugin-connections.js": pluginConnections.PLUGIN_CONNECTION_ACTIONS.map(action => `plugin.connection.${action}`),
   "bug-report-nudge.js": reportNudge.NUDGE_DECISIONS.map((decision) => `bug_report.nudge_${decision}`),
+  "story-lists.js": storyLists.MUTATION_ACTIONS.map(action => `story_list_${action}`),
   "post-templates.js": postTemplates.MUTATION_ACTIONS.map(action => `post_template_${action}`),
   "media-categories.js": [...MEDIA_CATEGORY_MUTATION_ACTIONS].map(
     (action) => `media.category.${action}`,

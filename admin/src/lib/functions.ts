@@ -933,6 +933,45 @@ export interface PostTemplateContent {
   document: Record<string, unknown>;
   mediaWarning: string | null;
 }
+export interface StoryListSummary {
+  id: string;
+  name: string;
+  postIds: string[];
+  version: number;
+  published: boolean;
+  unpublishedChanges: boolean;
+}
+export interface StoryListStory {
+  id: string;
+  title: string;
+  state: "live" | "not_live" | "gone";
+  /** Calendar day, station time. */
+  date?: string;
+}
+export interface StoryListDetail {
+  list: StoryListSummary;
+  stories: StoryListStory[];
+}
+export type StoryListChange =
+  | { action: "save" | "publish"; id: string; baseVersion: number; name: string; postIds: string[] }
+  | { action: "unpublish" | "remove"; id: string; baseVersion: number };
+export function cmsListStoryLists(idToken: string) {
+  return postFunction<{ success: true; lists: StoryListSummary[] }>("cmsStoryLists", idToken, { action: "list" });
+}
+export function cmsGetStoryList(idToken: string, id: string) {
+  return postFunction<{ success: true } & StoryListDetail>("cmsStoryLists", idToken, { action: "get", id });
+}
+/** The list that holds a story now, or null. */
+export function cmsStoryListOf(idToken: string, postId: string) {
+  return postFunction<{ success: true; list: StoryListSummary | null }>("cmsStoryLists", idToken, {
+    action: "story",
+    postId,
+  });
+}
+export function cmsChangeStoryList(idToken: string, body: StoryListChange) {
+  return postFunction<{ success: true; changed: boolean } & Partial<StoryListDetail>>("cmsStoryLists", idToken, body);
+}
+
 export interface PostTemplateList {
   success: true;
   templates: PostTemplateSummary[];

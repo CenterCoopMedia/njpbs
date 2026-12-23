@@ -257,6 +257,8 @@ function usesContextHeader(pathname: string): boolean {
   return (
     CONTEXT_HEADER_PATHS.has(path) ||
     path.startsWith(`${ROUTE_PATHS.mediaLibrary}/`) ||
+    path === ROUTE_PATHS.storyLists ||
+    path.startsWith(`${ROUTE_PATHS.storyLists}/`) ||
     path === ROUTE_PATHS.reports ||
     path.startsWith(`${ROUTE_PATHS.reports}/`)
   );

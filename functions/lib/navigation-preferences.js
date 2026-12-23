@@ -13,6 +13,7 @@ const BUILTIN_NAVIGATION_IDS = Object.freeze([
   "posts",
   "library",
   "media",
+  "story-lists",
   "editorial-queue",
   "cuez-storydesk",
   "activity",
@@ -136,7 +137,7 @@ function isSafeNavigationUrl(value) {
   if (value.startsWith("/")) {
     return (
       /^\/(?:[?#].*)?$/.test(value) ||
-      /^\/(?:content|media|voiceovers|dashboard|activity|analytics|publish-queue|reports|guide|resources|staff-access|staff-profiles|plugins|admin|account|post-templates|live-production|cuez-storydesk)(?:[/?#].*)?$/.test(
+      /^\/(?:content|media|voiceovers|dashboard|activity|analytics|publish-queue|reports|guide|resources|staff-access|staff-profiles|plugins|admin|account|post-templates|story-lists|live-production|cuez-storydesk)(?:[/?#].*)?$/.test(
         value,
       )
     );

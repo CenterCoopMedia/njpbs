@@ -137,6 +137,7 @@ import type {
   TransitionContentRequest,
   TransitionContentResponse,
   PublicRuntimeReceipt,
+  StoryListSummary,
 } from "../lib/functions";
 import type { PublicationVideoOptions } from "../lib/publication-videos";
 import type { AssignableUser } from "../lib/assignments";
@@ -450,6 +451,8 @@ interface EditorWorkspaceProps {
   canArchiveLibrary?: boolean;
   archiveLibraryRecords?: (items: BulkArchiveItem[]) => Promise<BulkArchiveResponse>;
   loadLibrarySelection?: (query: ContentQuery) => Promise<LibrarySelection>;
+  /** The story list that holds a Post, or null. */
+  loadStoryList?: (postId: string) => Promise<StoryListSummary | null>;
   loadSavedViews?: () => Promise<SavedContentView[]>;
   mutateSavedViews?: (mutation: SavedContentViewMutation) => Promise<SavedContentView[]>;
   loadRecord?: (kind: RecordKind, id: string) => Promise<LoadedRecord>;
@@ -588,6 +591,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         loadLibrarySelection: props.loadLibrarySelection,
         loadRecord: props.loadRecord,
         loadPages: props.pageDirectoryApi?.load,
+        loadStoryList: props.loadStoryList,
       }}
     >
       <CoverageLabelsProvider load={props.loadCoverageLabels}>

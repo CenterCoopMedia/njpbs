@@ -21,6 +21,7 @@ const loadAnalyticsRoute = loadDeskRoutes;
 const loadActivityRoute = loadDeskRoutes;
 const loadContentLayout = page(() => import("./ContentLayout"));
 const loadPostTemplatesRoute = page(() => import("./PostTemplatesRoute"));
+const loadStoryListsRoute = page(() => import("./StoryListsRoute"));
 const loadContentWorkspace = page(() => import("../components/ContentTab"));
 const loadDashboardRoute = page(() => import("./DashboardRoute"));
 const loadMediaRoute = page(() => import("./MediaRoute"));
@@ -43,6 +44,7 @@ export const adminRouteModules = {
   content: loadContentLayout,
   open: page(() => import("./OpenContentRoute")),
   postTemplates: loadPostTemplatesRoute,
+  storyLists: loadStoryListsRoute,
   cuez: page(() => import("./cuez-storydesk")),
   dashboard: loadDashboardRoute,
   media: loadMediaRoute,
@@ -75,6 +77,7 @@ export interface InitialRoutePreloaders {
   content: () => Promise<unknown>;
   open: () => Promise<unknown>;
   postTemplates: () => Promise<unknown>;
+  storyLists: () => Promise<unknown>;
   cuez: () => Promise<unknown>;
   dashboard: () => Promise<unknown>;
   media: () => Promise<unknown>;
@@ -113,6 +116,7 @@ const MODULE_KEY_FOR_ROUTE_CATEGORY: Record<RouteCategory, RouteModuleKey> = {
   content: "content",
   open: "open",
   "post-templates": "postTemplates",
+  "story-lists": "storyLists",
   activity: "activity",
   analytics: "analytics",
   media: "media",

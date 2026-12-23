@@ -1375,6 +1375,7 @@ describe("functions-only collections enforce their server boundaries", () => {
     ["cmsPages", "cmsPages/home", "cmsPages/about"],
     ["cmsPosts", "cmsPosts/p1", "cmsPosts/p2"],
     ["cmsPostTemplates", "cmsPostTemplates/p1", "cmsPostTemplates/p2"],
+    ["cmsStoryLists", "cmsStoryLists/p1", "cmsStoryLists/p2"],
   ]) {
     it(`admin cannot read or create ${name} directly`, async () => {
       const database = db("admin");

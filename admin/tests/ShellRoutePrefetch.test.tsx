@@ -19,6 +19,7 @@ const loaders = vi.hoisted(() => ({
   activity: vi.fn(async () => ({})),
   content: vi.fn(async () => ({})),
   postTemplates: vi.fn(async () => ({})),
+  storyLists: vi.fn(async () => ({})),
   dashboard: vi.fn(async () => ({})),
   media: vi.fn(async () => ({})),
   notFound: vi.fn(async () => ({})),

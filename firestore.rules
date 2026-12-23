@@ -337,7 +337,7 @@ service cloud.firestore {
     function validNavigationArrangement(data, custom) {
       let ids = navigationEntryIds(custom);
       let allowedIds = ids.concat([
-        'home', 'pages', 'posts', 'library', 'media', 'editorial-queue', 'cuez-storydesk', 'activity',
+        'home', 'pages', 'posts', 'library', 'media', 'story-lists', 'editorial-queue', 'cuez-storydesk', 'activity',
         'live-production', 'resources', 'staff-profiles', 'staff-access', 'analytics',
         'reports', 'plugins', 'admin-settings'
       ]);
@@ -768,6 +768,11 @@ service cloud.firestore {
 
     // Template content, media usage and request receipts use the trusted API.
     match /cmsPostTemplates/{document=**} {
+      allow read, write: if false;
+    }
+
+    // Story lists hold private drafts. The trusted API and the public Post reader use them.
+    match /cmsStoryLists/{document=**} {
       allow read, write: if false;
     }
 

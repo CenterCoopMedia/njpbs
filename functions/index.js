@@ -40,6 +40,7 @@ lazyExport("cmsBulkArchiveContent", "./bulk-archive");
 lazyExport("cmsAssignContent", "./assign-content");
 lazyExport("cmsGetContent", "./get-content");
 lazyExport("cmsPostTemplates", "./post-templates");
+lazyExport("cmsStoryLists", "./story-lists");
 lazyExport("cmsDatasets", "./datasets");
 lazyExport("cmsElectionResultsSources", "./election-results-sources");
 lazyExport("cmsPlugins", "./plugins");

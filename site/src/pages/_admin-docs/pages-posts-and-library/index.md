@@ -11,6 +11,7 @@ Start with the kind of public content you need to maintain.
 | --- | --- |
 | Pages | The assignment names a fixed NJ PBS page or public service route, such as About, Contact, Schedule, or another established destination. |
 | Posts | The assignment is an individual editorial record that can receive its own title, route, author, dates, metadata, and workflow. |
+| Story lists | Several published posts belong together, such as a series or a special project. |
 | All content | You need to search across authorized records, combine filters, use a saved view, or reopen a result without knowing its type first. |
 
 Do not create a post to replace an established page, and do not try to turn a
@@ -451,6 +452,24 @@ check any route-change warning before saving.
 
 To reopen a post, use its row in **Posts**, a result in **All content**, or a
 recent-work link from **Home**.
+
+## Group posts in a story list
+
+A story list puts a series or a special project together. Each published post in
+the list shows readers a line under the headline and the full list at the end.
+
+1. Open **Story lists** and select **New list**.
+2. Enter the name that readers see.
+3. Find posts under **Add a story**. You can add a draft. Readers see it in the
+   list after you publish that post.
+4. Drag the posts into order, or use the arrows.
+5. Check **What readers see**, then select **Publish**. **Save draft** keeps your
+   work and does not change the public site.
+
+Readers see a list when two or more of its posts are published. A post can be in
+one list. **Remove** takes a post out of the list only. **Stop showing the list**
+hides the list from readers and keeps the posts. The preview of a post does not
+show its list, so check the list under **What readers see**.
 
 ## Use All content
 
