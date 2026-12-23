@@ -463,6 +463,14 @@ describe("plugin feed ingress", () => {
     await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
     expect((await dataset()).workingRelease.value).toBe(25);
     expect((await connection()).lastHoldReason).toBeNull();
+    // The branch disappears and returns with the feed that is already public: the hold ends without a new feed.
+    const branchHead = files[branch];
+    delete files[branch];
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect((await connection()).holdKind).toBe("source");
+    files[branch] = branchHead;
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect(await connection()).toMatchObject({ holdKind: null, lastHoldReason: null, lastGoodCommit: missed });
   });
 
   it("retries a GitHub read failure, pages every connection, restarts feed order on reconnect and keeps newer state", async () => {
