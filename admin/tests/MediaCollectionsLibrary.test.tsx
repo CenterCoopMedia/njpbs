@@ -689,7 +689,7 @@ describe("MediaCollectionsLibrary", () => {
       refs: [r2],
     }));
     expect(mocks.setItems.mock.calls[1][1].requestId).not.toBe(first.requestId);
-    expect(await screen.findAllByText("1 item restored to Election package.")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("1 item restored to Election package.")).toHaveLength(2));
     expect(screen.getByRole("checkbox", { name: "Select Package image" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Select unavailable collection item" })).toBeNull();
     expect(mocks.listItems).toHaveBeenCalledOnce();
@@ -1137,8 +1137,8 @@ describe("MediaCollectionsLibrary", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload asset" }));
     await waitFor(() => expect(mocks.listItems).toHaveBeenCalledTimes(4));
     await waitFor(() => expect(router.state.location.search).toBe(""));
-    expect(screen.queryByRole("dialog", { name: "Second image" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Collection selection" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Second image" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Collection selection" })).toBeNull());
     await waitFor(() => expect(screen.getByRole("heading", { name: "Files" })).toHaveFocus());
     // The reload reads both loaded pages again, so the later item stays.
     expect(await screen.findByRole("button", { name: /^Second image, image/ })).toBeInTheDocument();

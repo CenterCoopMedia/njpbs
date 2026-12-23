@@ -61,7 +61,10 @@ export function DatasetLibraryDialog({
   const [uses, setUses] = useState<DatasetUse[]>([]);
   const [refresh, setRefresh] = useState<DatasetRefreshSummary | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [activity, setActivity] = useState<"reading" | "writing" | null>("reading");
+  const busy = activity !== null;
+  // Each new page and each write starts a new turn. A read that answers after its turn changes nothing.
+  const turn = useRef(0);
   const [operation, setOperation] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -151,7 +154,8 @@ export function DatasetLibraryDialog({
   useRegisterContentQuickEditGuard({
     label: title || "Dataset",
     dirty,
-    saving: busy,
+    // A read holds no work, so a person can leave while it runs.
+    saving: activity === "writing",
     save: async () => ({ status: (await save(true)) ? "saved" : "failed" }),
   });
   useEffect(() => {
@@ -197,8 +201,10 @@ export function DatasetLibraryDialog({
     setRecords((current) => [next, ...current.filter((item) => item.id !== next.id)]);
   }
   async function run(task: () => Promise<void>, action = "dataset") {
-    if (busy) return false;
-    setBusy(true);
+    // A save made to leave does not wait for a read.
+    if (activity === "writing") return false;
+    turn.current += 1;
+    setActivity("writing");
     setOperation(action);
     setError("");
     setNotice("");
@@ -209,7 +215,30 @@ export function DatasetLibraryDialog({
       setError(error instanceof Error ? error.message : "The dataset request failed. Try again.");
       return false;
     } finally {
-      setBusy(false);
+      setActivity(null);
+    }
+  }
+  async function read<T>(
+    request: () => Promise<T>,
+    show: (result: T) => void,
+    action = "dataset",
+    failed?: () => void,
+  ) {
+    if (busy) return;
+    const started = ++turn.current;
+    setActivity("reading");
+    setOperation(action);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request();
+      if (turn.current === started) show(result);
+    } catch (error) {
+      if (turn.current !== started) return;
+      setError(error instanceof Error ? error.message : "The dataset request failed. Try again.");
+      failed?.();
+    } finally {
+      if (turn.current === started) setActivity(null);
     }
   }
   useEffect(() => {
@@ -218,10 +247,13 @@ export function DatasetLibraryDialog({
       return;
     }
     let current = true;
-    setBusy(true);
+    turn.current += 1;
+    setActivity("reading");
     setEditing(Boolean(selectedId || loadSample));
     setRecord(null);
     setDiscardedDrafts(null);
+    // Whoever left the last page with changes already chose to discard them.
+    setDirty(false);
     setError("");
     setNotice("");
     setUseCount(0);
@@ -267,7 +299,7 @@ export function DatasetLibraryDialog({
         if (loadSample && !selectedId) setEditing(false);
       })
       .finally(() => {
-        if (current) setBusy(false);
+        if (current) setActivity(null);
       });
     return () => {
       current = false;
@@ -298,20 +330,22 @@ export function DatasetLibraryDialog({
     else onClose();
   }
   async function list() {
-    await run(async () => {
-      const result = await api.list();
-      setRecords(result.datasets);
-      setCursor(result.nextCursor);
-      setEditing(false);
-      setRecord(null);
-      setDiscardedDrafts(null);
-      setDirty(false);
-      setDiscard(null);
-      setUseCount(0);
-      setTotalUseCount(0);
-      setUses([]);
-      setRefresh(null);
-    });
+    await read(
+      () => api.list(),
+      (result) => {
+        setRecords(result.datasets);
+        setCursor(result.nextCursor);
+        setEditing(false);
+        setRecord(null);
+        setDiscardedDrafts(null);
+        setDirty(false);
+        setDiscard(null);
+        setUseCount(0);
+        setTotalUseCount(0);
+        setUses([]);
+        setRefresh(null);
+      },
+    );
   }
   function back() {
     returnToRecord.current = record?.id ?? null;
@@ -320,14 +354,22 @@ export function DatasetLibraryDialog({
     else void list();
   }
   async function open(id: string) {
-    await run(async () => {
-      const result = await api.get(id);
-      accept(result.dataset);
-      setUseCount(result.affectedUseCount ?? result.useCount);
-      setTotalUseCount(result.useCount);
-      setUses(result.uses ?? []);
-      setRefresh(result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null);
-    });
+    await read(
+      async () => {
+        const result = await api.get(id);
+        return {
+          result,
+          refresh: result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null,
+        };
+      },
+      ({ result, refresh }) => {
+        accept(result.dataset);
+        setUseCount(result.affectedUseCount ?? result.useCount);
+        setTotalUseCount(result.useCount);
+        setUses(result.uses ?? []);
+        setRefresh(refresh);
+      },
+    );
   }
   function key(body: unknown) {
     const signature = JSON.stringify(body);
@@ -355,23 +397,29 @@ export function DatasetLibraryDialog({
     setReleases([]);
     setReleaseCursor(null);
     setDiscardedDrafts("waiting");
-    const listed = await run(async () => {
-      const result = await api.discardedDrafts(record.id);
-      setDiscardedDrafts(result.drafts);
-      setDiscardedBefore(result.nextBefore);
-    }, "discardedDrafts");
-    if (!listed) setDiscardedDrafts(null);
+    await read(
+      () => api.discardedDrafts(record.id),
+      (result) => {
+        setDiscardedDrafts(result.drafts);
+        setDiscardedBefore(result.nextBefore);
+      },
+      "discardedDrafts",
+      () => setDiscardedDrafts(null),
+    );
   }
   /** Shows a discarded draft in the locked form. The dataset itself does not change. */
   async function viewDiscardedDraft(draftVersion: number) {
     if (!record) return;
     setDiscardedDrafts("viewing");
-    const shown = await run(async () => {
-      const draft = await api.discardedDraft(record.id, draftVersion);
-      setTitle(draft.title);
-      setRelease(draft.release);
-    }, "discardedDrafts");
-    if (!shown) leaveDiscardedDraft();
+    await read(
+      () => api.discardedDraft(record.id, draftVersion),
+      (draft) => {
+        setTitle(draft.title);
+        setRelease(draft.release);
+      },
+      "discardedDrafts",
+      leaveDiscardedDraft,
+    );
   }
   function leaveDiscardedDraft() {
     if (!record) return;
@@ -567,11 +615,13 @@ export function DatasetLibraryDialog({
               <Button
                 disabled={busy}
                 onClick={() =>
-                  void run(async () => {
-                    const result = await api.list(cursor);
-                    setRecords((current) => [...current, ...result.datasets]);
-                    setCursor(result.nextCursor);
-                  })
+                  void read(
+                    () => api.list(cursor),
+                    (result) => {
+                      setRecords((current) => [...current, ...result.datasets]);
+                      setCursor(result.nextCursor);
+                    },
+                  )
                 }
               >
                 Load more datasets
@@ -600,12 +650,14 @@ export function DatasetLibraryDialog({
                   <Button
                     disabled={busy || dirty}
                     onClick={() =>
-                      void run(async () => {
-                        const result = await api.owners();
-                        setOwners(result.owners);
-                        setOwnerCursor(result.nextCursor);
-                        setOwnerChoice(record.ownerUid);
-                      })
+                      void read(
+                        () => api.owners(),
+                        (result) => {
+                          setOwners(result.owners);
+                          setOwnerCursor(result.nextCursor);
+                          setOwnerChoice(record.ownerUid);
+                        },
+                      )
                     }
                   >
                     Change owner
@@ -629,11 +681,13 @@ export function DatasetLibraryDialog({
                     <Button
                       disabled={busy}
                       onClick={() =>
-                        void run(async () => {
-                          const result = await api.owners(ownerCursor);
-                          setOwners((current) => [...(current ?? []), ...result.owners]);
-                          setOwnerCursor(result.nextCursor);
-                        })
+                        void read(
+                          () => api.owners(ownerCursor),
+                          (result) => {
+                            setOwners((current) => [...(current ?? []), ...result.owners]);
+                            setOwnerCursor(result.nextCursor);
+                          },
+                        )
                       }
                     >
                       Load more staff authors
@@ -677,13 +731,18 @@ export function DatasetLibraryDialog({
                   <Button
                     disabled={busy}
                     onClick={() =>
-                      void run(async () => {
-                        setRefresh((await api.refresh(record!.id)).refresh);
-                        const fresh = await api.get(record!.id);
-                        setTotalUseCount(fresh.useCount);
-                        setUseCount(fresh.affectedUseCount ?? fresh.useCount);
-                        setUses(fresh.uses ?? []);
-                      })
+                      void read(
+                        async () => {
+                          const { refresh } = await api.refresh(record!.id);
+                          return { refresh, fresh: await api.get(record!.id) };
+                        },
+                        ({ refresh, fresh }) => {
+                          setRefresh(refresh);
+                          setTotalUseCount(fresh.useCount);
+                          setUseCount(fresh.affectedUseCount ?? fresh.useCount);
+                          setUses(fresh.uses ?? []);
+                        },
+                      )
                     }
                   >
                     Check public update
@@ -741,23 +800,27 @@ export function DatasetLibraryDialog({
                 <Button
                   disabled={busy || !canEdit}
                   onClick={() =>
-                    void run(async () => {
-                      if (!record.approvedReleaseId)
-                        throw new Error("The latest approved reporting release is unavailable.");
-                      const latest = await api.release(record.id, record.approvedReleaseId);
-                      // The last release's next date is this release, so the owner sets a new one.
-                      setRelease({
-                        ...latest.release,
-                        nextReleaseOn: undefined,
-                        changeKind: "new_release",
-                        changeNote: "",
-                      });
-                      setReleases([]);
-                      setReleaseCursor(null);
-                      setDiscardedDrafts(null);
-                      setDirty(true);
-                      setDraftStarted(true);
-                    })
+                    void read(
+                      async () => {
+                        if (!record.approvedReleaseId)
+                          throw new Error("The latest approved reporting release is unavailable.");
+                        return api.release(record.id, record.approvedReleaseId);
+                      },
+                      (latest) => {
+                        // The last release's next date is this release, so the owner sets a new one.
+                        setRelease({
+                          ...latest.release,
+                          nextReleaseOn: undefined,
+                          changeKind: "new_release",
+                          changeNote: "",
+                        });
+                        setReleases([]);
+                        setReleaseCursor(null);
+                        setDiscardedDrafts(null);
+                        setDirty(true);
+                        setDraftStarted(true);
+                      },
+                    )
                   }
                 >
                   Start next reporting release
@@ -765,12 +828,14 @@ export function DatasetLibraryDialog({
                 <Button
                   disabled={busy || !canEdit}
                   onClick={() =>
-                    void run(async () => {
-                      const result = await api.releases(record.id);
-                      setDiscardedDrafts(null);
-                      setReleases(result.releases);
-                      setReleaseCursor(result.nextCursor ?? null);
-                    })
+                    void read(
+                      () => api.releases(record.id),
+                      (result) => {
+                        setDiscardedDrafts(null);
+                        setReleases(result.releases);
+                        setReleaseCursor(result.nextCursor ?? null);
+                      },
+                    )
                   }
                 >
                   Correct a reporting release
@@ -826,11 +891,14 @@ export function DatasetLibraryDialog({
               <Button
                 disabled={busy}
                 onClick={() =>
-                  void run(async () => {
-                    const result = await api.discardedDrafts(record!.id, discardedBefore);
-                    setDiscardedDrafts([...discardedDrafts, ...result.drafts]);
-                    setDiscardedBefore(result.nextBefore);
-                  }, "discardedDrafts")
+                  void read(
+                    () => api.discardedDrafts(record!.id, discardedBefore),
+                    (result) => {
+                      setDiscardedDrafts([...discardedDrafts, ...result.drafts]);
+                      setDiscardedBefore(result.nextBefore);
+                    },
+                    "discardedDrafts",
+                  )
                 }
               >
                 Load more discarded drafts
@@ -846,15 +914,17 @@ export function DatasetLibraryDialog({
                     <Button
                       disabled={busy}
                       onClick={() =>
-                        void run(async () => {
-                          const result = await api.release(record!.id, item.id);
-                          setRecord((current) => (current ? { ...current, workingReleaseId: item.id } : current));
-                          setRelease({ ...result.release, changeKind: "correction", changeNote: "" });
-                          setDirty(true);
-                          setReleases([]);
-                          setReleaseCursor(null);
-                          setDraftStarted(true);
-                        })
+                        void read(
+                          () => api.release(record!.id, item.id),
+                          (result) => {
+                            setRecord((current) => (current ? { ...current, workingReleaseId: item.id } : current));
+                            setRelease({ ...result.release, changeKind: "correction", changeNote: "" });
+                            setDirty(true);
+                            setReleases([]);
+                            setReleaseCursor(null);
+                            setDraftStarted(true);
+                          },
+                        )
                       }
                     >
                       Correct this release
@@ -867,11 +937,13 @@ export function DatasetLibraryDialog({
               <Button
                 disabled={busy}
                 onClick={() =>
-                  void run(async () => {
-                    const result = await api.releases(record.id, releaseCursor);
-                    setReleases((current) => [...current, ...result.releases]);
-                    setReleaseCursor(result.nextCursor ?? null);
-                  })
+                  void read(
+                    () => api.releases(record.id, releaseCursor),
+                    (result) => {
+                      setReleases((current) => [...current, ...result.releases]);
+                      setReleaseCursor(result.nextCursor ?? null);
+                    },
+                  )
                 }
               >
                 Load more reporting releases

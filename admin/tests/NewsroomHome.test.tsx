@@ -171,9 +171,9 @@ describe("NewsroomHome", () => {
       </MemoryRouter>,
     );
     const buildStatus = await screen.findByRole("region", { name: "Build status" });
-    const detail = buildStatus.querySelector(".newsroom-build-detail")?.textContent ?? "";
-    expect(detail).toContain(`Production · ${expected} · `);
-    if (!expected.includes("Deployed")) expect(detail).not.toContain("Deployed");
+    const detail = () => buildStatus.querySelector(".newsroom-build-detail")?.textContent ?? "";
+    await waitFor(() => expect(detail()).toContain(`Production · ${expected} · `));
+    if (!expected.includes("Deployed")) expect(detail()).not.toContain("Deployed");
   });
 
   it("reports loading, stale, unavailable, and failed status without a false healthy state", async () => {

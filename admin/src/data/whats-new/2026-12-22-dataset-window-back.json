@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "Back works while a dataset loads",
+  "body": "In the dataset window, your browser's Back button now works right away, even when a dataset or the list is still loading. Before, a click on Back while it loaded did nothing.",
+  "prs": []
+}

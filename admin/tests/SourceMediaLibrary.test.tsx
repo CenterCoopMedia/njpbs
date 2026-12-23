@@ -775,7 +775,7 @@ describe("private video library", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByRole("button", { name: card("Video 3") })).toHaveFocus());
-    expect(screen.getByText("Moved video is no longer on this page.")).toBeInTheDocument();
+    expect(await screen.findByText("Moved video is no longer on this page.")).toBeInTheDocument();
   });
 
   it("does not restart the processing poll while stepping", async () => {
@@ -3104,6 +3104,8 @@ describe("video library list", () => {
     expect(screen.queryByRole("button", { name: "Show videos uploaded by Alex Rivera" })).toBeNull();
     expect(within(rowOf("Evening update")).queryByText("Uploader not recorded")).toBeNull();
 
+    // The ready video's poster is the last read this page starts on its own.
+    await waitFor(() => expect(createSourceMediaRead).toHaveBeenCalledOnce());
     const calls = requestCounts();
     fireEvent.click(within(first).getByRole("checkbox", { name: "Select News update" }));
     expect(selectionBar()).toHaveTextContent("1 of 100 selected");
@@ -3478,7 +3480,7 @@ describe("video personal saved views", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
 
     await waitFor(() => expect(router.state.location.search).toBe("?q=News&rights=pending&sort=updated_asc&limit=48"));
-    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent("Current filters were kept.");
+    await waitFor(() => expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent("Current filters were kept."));
   });
 });
 

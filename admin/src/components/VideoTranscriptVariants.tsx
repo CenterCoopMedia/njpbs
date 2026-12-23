@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, InlineMessage, Select } from "./ui/Primitives";
 import {
@@ -98,7 +98,8 @@ export function VideoTranscriptVariants({
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onBusyChange(requestBusy);
     return () => onBusyChange(false);
   }, [requestBusy, onBusyChange]);

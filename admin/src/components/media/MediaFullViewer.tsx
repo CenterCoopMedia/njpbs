@@ -3,6 +3,7 @@ import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -155,11 +156,12 @@ export function MediaFullViewer({
     }
   }, [activeItem, activeKey, focusFallback, focusItem, items, onClose]);
 
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange?.(saving);
     return () => onSavingChange?.(false);
   }, [onSavingChange, saving]);

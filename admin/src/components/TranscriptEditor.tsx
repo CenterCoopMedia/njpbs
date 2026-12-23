@@ -1,5 +1,15 @@
 import { securityCheckMessage } from "../lib/app-check-failure";
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { HttpError } from "../lib/functions";
 import {
@@ -430,15 +440,16 @@ export function TranscriptEditor({
       setNavigationTarget(null);
     }
   }, [navigationTarget]);
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSavingChange(saving || alignmentBusy);
     return () => onSavingChange(false);
   }, [saving, alignmentBusy, onSavingChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onEditingChange(editing);
     return () => onEditingChange(false);
   }, [editing, onEditingChange]);

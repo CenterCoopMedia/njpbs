@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -384,7 +385,8 @@ export function MediaFavoritesLibrary({
   useRegisterExitGuard(
     selected || extraExitRisk || videoTransferActive ? { saving: metadataSaving, hasUnsavedWork: hasExitRisk } : null,
   );
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onExitRiskChange?.(exitRisk);
   }, [exitRisk, onExitRiskChange]);
   useEffect(() => () => onExitRiskChange?.(false), [onExitRiskChange]);

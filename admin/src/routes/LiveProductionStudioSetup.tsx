@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ProductionSession } from "../../../packages/content-core/src/live-production";
 import { Button, InlineMessage, Select, TextInput } from "../components/ui/Primitives";
 import {
@@ -76,10 +76,11 @@ export function LiveProductionStudioSetup({
   useEffect(() => {
     setExclusiveOverlay(false);
   }, [mapping.version, session.deviceId]);
-  useEffect(() => {
+  // Before paint, so the page above knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     onDirtyChange(changed || Boolean(pending));
   }, [changed, pending, onDirtyChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onBusyChange(busy || reading);
   }, [busy, reading, onBusyChange]);
   useEffect(

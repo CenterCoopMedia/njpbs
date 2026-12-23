@@ -224,7 +224,7 @@ describe("MediaCollectionPicker", () => {
       refs: [refs[1]],
     }));
     expect(mocks.setItems.mock.calls[1][1].requestId).not.toBe(first.requestId);
-    expect(await screen.findAllByText("1 item removed from Election package.")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("1 item removed from Election package.")).toHaveLength(2));
   });
 
   it.each([
