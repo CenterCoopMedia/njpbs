@@ -1082,6 +1082,18 @@ describe("the reader of published settings for public pages", () => {
     warn.mockRestore();
   });
 
+  it.each([
+    ["story-ctas", undefined], ["coverage-labels", null],
+  ])("does not warn about %s when nobody has saved it", (documentId, missing) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(() => readPublishedCmsSettings({ documentId, document: missing })).toThrow(CmsSettingsContractError);
+    expect(warn).not.toHaveBeenCalled();
+    // A saved document that cannot be read still warns.
+    expect(() => readPublishedCmsSettings({ documentId, document: {} })).toThrow(CmsSettingsContractError);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it("still refuses known fields that are not valid, and an unknown field on one booking", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const banner = settings.at(-1)[2];
