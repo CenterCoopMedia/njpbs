@@ -833,19 +833,6 @@ function createCmsPreviewHandler(deps = {}) {
   };
 }
 
-/** The live renderer that an open editor may start before its first Preview, or null. */
-async function readyPreviewRenderer(firestore) {
-  const snapshot = await firestore.doc(previewPairs.SELECTOR_PATH).get();
-  const runtime = snapshot.exists ? snapshot.data() : null;
-  if (runtime?.phase !== "ready") return null;
-  if (runtime.schemaVersion === 1) return SHA_PATTERN.test(runtime.rendererSha) ? runtime : null;
-  try {
-    return previewPairs.parseSelector(runtime);
-  } catch {
-    return null;
-  }
-}
-
 function createCmsPreviewStatusHandler(deps = {}) {
   const {
     requirePrincipalFn = requirePrincipal,
@@ -866,7 +853,7 @@ function createCmsPreviewStatusHandler(deps = {}) {
         // An open editor asks for a warm renderer. This queues nothing. The edge
         // sends the private wake after the reply, and only for a 202 with a marker.
         await assertBillingEnabledFn(firestore);
-        const renderer = await readyPreviewRenderer(firestore);
+        const renderer = await previewPairs.readyRenderer(firestore);
         if (renderer) {
           res.set("x-njpbs-preview-wake", renderer.rendererSha);
           if (renderer.schemaVersion === 2) res.set("x-njpbs-preview-pair", renderer.selectedPairId);

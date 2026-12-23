@@ -43,6 +43,20 @@ describe("one Preview action", () => {
     expect(wakeRenderer).toHaveBeenCalledTimes(2);
     expect(input.requestPreview).not.toHaveBeenCalled();
   });
+  it("sends no wake from a hidden tab, and one when staff look at it", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const wakeRenderer = vi.fn();
+    const view = render(<SavedPreview {...props({ wakeRenderer, savedVersion: 7 })} />);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(wakeRenderer).not.toHaveBeenCalled();
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(wakeRenderer).toHaveBeenCalledTimes(1);
+    view.unmount();
+    fireEvent(document, new Event("visibilitychange"));
+    expect(wakeRenderer).toHaveBeenCalledTimes(1);
+  });
   it.each(["cmsPages", "cmsPosts"])("explains unavailable Preview for %s through a focusable control", collection => {
     const input = props({ collection, enabled: false, disabledReason: "Finish or cancel the media changes before previewing." });
     render(<SavedPreview {...input} />);

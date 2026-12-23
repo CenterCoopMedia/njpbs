@@ -64,7 +64,8 @@ the durable queue; the minute recovery trigger remains necessary. The container
 stops after three idle minutes.
 
 Boardwalk also asks for a wake when staff open a saved story or page and after a
-save, at most once a minute for each tab (`cmsPreviewStatus` with `wake: true`).
+save, at most once a minute for each visible tab (`cmsPreviewStatus` with
+`wake: true`).
 Functions checks the staff account, spending control and ready runtime, and the
 API sends the wake after its reply. This wake queues nothing. It lets a ready
 renderer start without pending work; every other check above still applies. A

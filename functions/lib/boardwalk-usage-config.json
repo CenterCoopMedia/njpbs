@@ -40,6 +40,7 @@
   "actions": {
     "content.publish.request": "Content publish attempts",
     "preview.request": "Saved Preview attempts",
+    "preview.wake": "Automatic preview renderer starts (no staff action)",
     "content.schedule.request": "Content schedule attempts",
     "content.save.failure": "Failed content saves (includes publish and schedule)",
     "media.upload.start": "Upload starts",

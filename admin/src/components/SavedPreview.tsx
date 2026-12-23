@@ -121,7 +121,16 @@ export function SavedPreview(props: SavedPreviewProps) {
   }, [props.collection, props.documentId]);
 
   useEffect(() => {
-    if (props.savedVersion !== undefined) current.current.wakeRenderer?.();
+    if (props.savedVersion === undefined) return;
+    const wake = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", wake);
+      current.current.wakeRenderer?.();
+    };
+    // A story opened in a background tab waits until staff look at it.
+    document.addEventListener("visibilitychange", wake);
+    wake();
+    return () => document.removeEventListener("visibilitychange", wake);
   }, [props.collection, props.documentId, props.savedVersion]);
 
   function openPreview() {
