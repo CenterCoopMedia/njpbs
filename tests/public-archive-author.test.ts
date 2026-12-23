@@ -29,7 +29,7 @@ it("leaves a built page, another address and production as they are", async () =
   const deps = setup();
   const built = new Response("staff");
   const missing = shell();
-  expect(await answer(built, deps)).toBe(built);
+  expect(await (await answer(built, setup())).text()).toBe("staff");
   expect(await answer(missing, deps, "/posts/ann-reed/")).toBe(missing);
   expect(await answer(missing, { ...deps, readAuthor: undefined as never })).toBe(missing);
   expect(deps.readAuthor).not.toHaveBeenCalled();
@@ -66,4 +66,18 @@ it("sends another address of a person to the right page", async () => {
   deps.readAuthor.mockResolvedValue({ moved: "/authors/ann-reed/" });
   const response = await answer(shell(), deps, "/authors/ann-b-reed/");
   expect([response.status, response.headers.get("location")]).toEqual([301, "/authors/ann-reed/"]);
+});
+
+it("adds the archive line to a staff page from its own copy, and keeps the page without one", async () => {
+  const page = () => new Response('<header class="author-work__head"></header><ul></ul>', { headers: { etag: "a" } });
+  const list = { ...author, path: "/authors/ann-reed/njspotlight/", total: 1204 };
+  const known = await answer(page(), setup({ json: async () => list, uploaded: new Date() }));
+  expect(await known.text()).toContain('</header><p class="archive-author__line"><a href="/authors/ann-reed/njspotlight/">1,204 stories');
+  expect(known.headers.get("etag")).toBeNull();
+  const first = setup();
+  first.readAuthor.mockResolvedValue(null);
+  expect((await answer(page(), first)).headers.get("etag")).toBeNull();
+  await Promise.all(first.tasks);
+  expect(first.readAuthor).toHaveBeenCalledWith("/authors/ann-reed/njspotlight/");
+  expect(first.store.put).toHaveBeenCalledWith(expect.stringContaining("/authors/ann-reed/njspotlight/"), "null");
 });
