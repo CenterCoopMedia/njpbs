@@ -1908,9 +1908,11 @@ describe("MediaRoute", () => {
 
     // The finished card holds its place until the reload that brings the item lands.
     let finishList: (value: ReturnType<typeof selection>) => void = () => {};
+    const reads = mocks.list.mock.calls.length;
     mocks.list.mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }));
     await act(async () => { finish({ success: true, asset: { ...asset, id: "asset-new", name: "Studio" } }); });
     expect(await within(uploads).findByText("Uploaded")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(reads + 1));
     await act(async () => { finishList(selection()); });
     await waitFor(() => expect(screen.queryByRole("row", { name: "Uploads in progress" })).not.toBeInTheDocument());
   });
@@ -1941,7 +1943,7 @@ describe("MediaRoute", () => {
     expect(await screen.findByRole("heading", { name: "Videos" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: /^Images/ }));
     expect(await screen.findByRole("button", { name: "Upload media" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText("Loading media library")).not.toBeInTheDocument());
+    expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
     const listCalls = mocks.list.mock.calls.length;
 
     let finishList: (value: ReturnType<typeof selection>) => void = () => {};
@@ -1951,7 +1953,7 @@ describe("MediaRoute", () => {
     // The page stays in place but inert, so no asset can open over the page the reload replaces,
     // and the finished upload holds its card until the reload lands.
     const grid = screen.getByRole("grid", { name: "Images" });
-    expect(grid).toHaveAttribute("inert");
+    await waitFor(() => expect(grid).toHaveAttribute("inert"));
     const uploads = within(grid).getByRole("row", { name: "Uploads in progress" });
     expect(within(uploads).getByText("Uploaded")).toBeInTheDocument();
     expect(within(uploads).getByRole("progressbar", { name: "studio.png upload progress" })).toHaveAttribute("value", "100");
@@ -3116,6 +3118,9 @@ describe("MediaRoute images toolbar", () => {
     expect(params(router).get("view")).toBeNull();
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Sort" }), { key: "Escape" });
 
+    // Next page turns the list on screen, so wait for the list in the new order.
+    await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({ sort: "name" })));
+    await waitFor(() => expect(document.querySelector(".media-results-updating")).toBeNull());
     fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
     await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({
       cursor: cursorTokens[0], page: 2,
@@ -3165,7 +3170,7 @@ describe("MediaRoute images toolbar", () => {
     await screen.findByText("Page 2 · reload returns to page 1");
     fireEvent.click(within(screen.getByRole("navigation", { name: "Media pages" })).getByRole("button", { name: "Previous page" }));
     await screen.findByText("Page 1 · reload returns to page 1");
-    expect(mocks.list.mock.calls.at(-1)?.[1]).not.toHaveProperty("cursor");
+    await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).not.toHaveProperty("cursor"));
     expect(router.state.historyAction).toBe("PUSH");
     await act(async () => { await router.navigate(-1); });
     expect(params(router).get("selected")).toBe("asset-one");
@@ -3350,6 +3355,7 @@ describe("MediaRoute images toolbar", () => {
     // such as a sort change, is still announced. The pill above the results is visual only.
     expect(resultStatus()).toHaveTextContent("1 result, updating");
 
+    await waitFor(() => expect(finish).toBeDefined());
     await act(async () => finish(selection([])));
     await screen.findByText("No media match these filters");
     expect(document.querySelector(".media-results-updating")).toBeNull();
@@ -3733,7 +3739,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(within(viewer).getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(openControl("News desk")).toHaveFocus());
-    expect(screen.getByText("Main control room is no longer on this page.")).toBeInTheDocument();
+    expect(await screen.findByText("Main control room is no longer on this page.")).toBeInTheDocument();
   });
 
   it("sends one save from the phone Details sheet when Save details is pressed twice", async () => {

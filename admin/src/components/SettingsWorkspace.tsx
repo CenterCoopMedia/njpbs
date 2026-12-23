@@ -88,7 +88,8 @@ export function SettingsInspector({
 export function useSettingsDirty(dirty: boolean, pending = false) {
   const report = useContext(DirtyContext);
   const source = useId();
-  useEffect(() => {
+  // Before paint, so a leave just after a change is asked about. ExitGuard and the quick edit guard do the same.
+  useLayoutEffect(() => {
     report(source, dirty, pending);
   }, [report, source, dirty, pending]);
   useEffect(() => () => report(source, false, false), [report, source]);

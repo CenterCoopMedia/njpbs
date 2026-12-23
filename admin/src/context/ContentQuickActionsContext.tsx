@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useAuth } from "./AuthContext";
 import { cmsGetContent, cmsSaveContent, cmsTransitionContent, type LifecycleAction } from "../lib/functions";
 import type { ExitSaveOutcome } from "../lib/exit-save";
@@ -158,7 +168,8 @@ export function useRegisterContentQuickEditGuard(contract: ContentQuickEditGuard
   const latestRef = useRef(contract);
   latestRef.current = contract;
 
-  useEffect(() => {
+  // Before paint, so the guard already knows about work by the time a person can see it and click.
+  useLayoutEffect(() => {
     if (!registry) return;
     registry.register(idRef.current, {
       label: contract.label,

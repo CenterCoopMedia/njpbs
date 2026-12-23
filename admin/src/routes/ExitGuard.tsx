@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -163,7 +164,8 @@ export function useRegisterExitGuard(contract: ExitGuardContract | null): void {
   const register = value?.register;
   const { saving = false, hasUnsavedWork, save, prompt } = contract ?? {};
 
-  useEffect(() => {
+  // Before paint, so an exit just after a change is asked about.
+  useLayoutEffect(() => {
     if (!register) return;
     if (!hasUnsavedWork) {
       register(null);

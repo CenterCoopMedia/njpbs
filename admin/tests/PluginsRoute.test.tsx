@@ -779,7 +779,7 @@ describe("the dataset window over a plugin", () => {
     await waitFor(() => expect(chooseThis).toBeEnabled());
     fireEvent.click(chooseThis);
     await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
-    expect(screen.queryByRole("dialog", { name: "Edit dataset" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit dataset" })).toBeNull());
     // The new dataset is listed without a reload, already chosen.
     expect(await screen.findByRole("option", { name: "New rates" })).toBeInTheDocument();
     expect(screen.getByLabelText("Boardwalk dataset")).toHaveValue("new-rates");
@@ -827,8 +827,36 @@ describe("the dataset window over a plugin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save and leave" }));
     await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
-    expect(screen.queryByRole("dialog", { name: "Edit dataset" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit dataset" })).toBeNull());
     expect(datasetCalls("save")).toHaveLength(1);
+  });
+
+  it("asks about an unsaved example from the moment Close can be used", async () => {
+    const router = open([]);
+    const answer = mocks.postFunction.getMockImplementation()!;
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+    mocks.postFunction.mockImplementation(async (endpoint, token, body) => {
+      if (body.action === "datasetSample") await arrived;
+      return answer(endpoint, token, body);
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^Create from example for / }));
+    const close = () => screen.getByRole("button", { name: "Close" });
+    await waitFor(() => expect(close()).toBeDisabled());
+    // Clicks in the same step that enables Close, with no wait in which later React work could finish.
+    const clicked = new Promise<void>((resolve) => {
+      const watch = new MutationObserver(() => {
+        if (close().matches(":disabled")) return;
+        watch.disconnect();
+        close().click();
+        resolve();
+      });
+      watch.observe(document.body, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+    });
+    arrive();
+    await waitFor(() => clicked);
+    expect(await screen.findByRole("button", { name: "Save and leave" })).toBeInTheDocument();
+    expect(search(router)).toContain("panel=datasets");
   });
 
   it("asks before unsaved changes are lost, from Close and from Back", async () => {

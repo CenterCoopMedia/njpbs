@@ -97,7 +97,7 @@ describe("account settings route", () => {
     expect(email).not.toBeChecked();
     fireEvent.click(email);
     expect(await screen.findByText("Your alert email choice could not be stored. Try again.")).toBeVisible();
-    expect(email).not.toBeChecked();
+    await waitFor(() => expect(email).not.toBeChecked());
     fireEvent.click(email);
     await waitFor(() => expect(storeMocks.saveMediaAlertEmail).toHaveBeenLastCalledWith("staff-token", true));
     expect(storeMocks.saveMediaAlertEmail).toHaveBeenCalledTimes(2);
