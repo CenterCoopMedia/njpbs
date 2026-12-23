@@ -172,13 +172,14 @@ export function applyHubWage(
     before = all.at(-2)!;
   const seed = JSON.parse(HUB_SOURCE_DATA.exec(html)![2]);
   const index = seed.metrics.findIndex((item: { id: string }) => item.id === "minimumwage");
-  const { scheduled: _compiled, nextReleaseLabel: _label, nextCheck: _check, ...base } = seed.metrics[index];
   const effectiveOn = `${newest.year}-01-01`;
   const source = `${release.source.publisher}, ${release.source.title}`,
     sourceUrl = release.source.url;
   const metric: HubWageMetric = {
-    ...base,
+    ...seed.metrics[index],
     ...inForce(all.slice(0, -1), newest),
+    // The compiled label describes the compiled rate.
+    nextReleaseLabel: undefined,
     nextCheck: release.nextReleaseOn || effectiveOn,
     ...(release.nextReleaseOn ? { nextCheckLabel: "Next release" } : {}),
     checked: release.verifiedOn,
