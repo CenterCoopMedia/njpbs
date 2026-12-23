@@ -47,7 +47,7 @@ const LAUNCH_CONTRACTS = {
   "site/scripts/cms-preview-operator-checks.ts": "d6c68503575b378001082a83a9556eb95a578c71",
   // This build-only DOM evaluates the committed raw reader, whose bytes and
   // snapshots are covered by the Site guard. Any helper edit needs a new contract.
-  "site/src/lib/data-hub-embed-pages.ts": "32c1d69c9c68e6d5b8a570306db3d33f70e73103",
+  "site/src/lib/data-hub-embed-pages.ts": "8b500b07bb1bd3b7249b557cdf6f6c41f1557936",
 };
 const GUARDS = [
   "site",
