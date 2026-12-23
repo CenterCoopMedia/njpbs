@@ -846,21 +846,20 @@ describe("the dataset window over a plugin", () => {
     expect(datasetCalls("save")).toHaveLength(1);
   });
 
-  it("asks about an unsaved example from the moment Close can be used", async () => {
+  it("asks about an unsaved example from the moment it shows", async () => {
     const router = open([]);
     const { arrive } = hold("datasetSample");
     fireEvent.click(await screen.findByRole("link", { name: /^Create from example for / }));
-    const close = () => screen.getByRole("button", { name: "Close" });
-    await waitFor(() => expect(close()).toBeDisabled());
-    // Clicks in the same step that enables Close, with no wait in which later React work could finish.
+    await screen.findByText("Loading dataset details…");
+    // Clicks Close in the same step that ends the load, with no wait in which later React work could finish.
     const clicked = new Promise<void>((resolve) => {
       const watch = new MutationObserver(() => {
-        if (close().matches(":disabled")) return;
+        if (screen.queryByText("Loading dataset details…")) return;
         watch.disconnect();
-        close().click();
+        screen.getByRole("button", { name: "Close" }).click();
         resolve();
       });
-      watch.observe(document.body, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+      watch.observe(document.body, { subtree: true, childList: true });
     });
     arrive();
     await waitFor(() => clicked);
@@ -872,14 +871,15 @@ describe("the dataset window over a plugin", () => {
     ["the dataset list", WINDOW, "list"],
     ["a dataset", `${WINDOW}&dataset=rates`, "get"],
     ["an example", `${WINDOW}&samplePlugin=data-hub&sampleDataset=electricity`, "datasetSample"],
-  ])("goes Back at once while %s loads", async (_name, address, action) => {
+  ].flatMap(([name, address, action]) => ["Back", "Close"].map((exit) => [exit, name, address, action])))("leaves at once by %s while %s loads", async (exit, _name, address, action) => {
     const router = open([connection({})]);
     const { arrive, asked } = hold(action);
     await screen.findByRole("link", { name: "Utility rates" });
     await act(() => router.navigate(`/plugins${address}`));
     await asked();
-    await act(() => router.navigate(-1));
-    expect(search(router)).toBe(`/plugins${PLUGIN}`);
+    if (exit === "Back") await act(() => router.navigate(-1));
+    else fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(search(router)).toBe(`/plugins${PLUGIN}`));
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(async () => arrive());
     expect(search(router)).toBe(`/plugins${PLUGIN}`);

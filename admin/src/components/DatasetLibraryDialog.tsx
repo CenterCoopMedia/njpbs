@@ -63,6 +63,8 @@ export function DatasetLibraryDialog({
   const [dirty, setDirty] = useState(false);
   const [activity, setActivity] = useState<"reading" | "writing" | null>("reading");
   const busy = activity !== null;
+  // A read holds no work, so a person can leave while it runs.
+  const writing = activity === "writing";
   // Each new page and each write starts a new turn. A read that answers after its turn changes nothing.
   const turn = useRef(0);
   const [operation, setOperation] = useState("");
@@ -154,8 +156,7 @@ export function DatasetLibraryDialog({
   useRegisterContentQuickEditGuard({
     label: title || "Dataset",
     dirty,
-    // A read holds no work, so a person can leave while it runs.
-    saving: activity === "writing",
+    saving: writing,
     save: async () => ({ status: (await save(true)) ? "saved" : "failed" }),
   });
   useEffect(() => {
@@ -202,7 +203,7 @@ export function DatasetLibraryDialog({
   }
   async function run(task: () => Promise<void>, action = "dataset") {
     // A save made to leave does not wait for a read.
-    if (activity === "writing") return false;
+    if (writing) return false;
     turn.current += 1;
     setActivity("writing");
     setOperation(action);
@@ -477,7 +478,7 @@ export function DatasetLibraryDialog({
         closeActionLabel="Close"
         title={editing ? "Edit dataset" : "Datasets"}
         onClose={close}
-        closeDisabled={busy}
+        closeDisabled={writing}
         footerNote={
           editing
             ? "Save stays a draft. Review and approval are separate actions."
@@ -541,7 +542,7 @@ export function DatasetLibraryDialog({
         {discard ? (
           <UnsavedChangesPrompt
             question="Discard unsaved dataset changes?"
-            disabled={busy}
+            disabled={writing || (busy && discard === "list")}
             onKeep={() => setDiscard(null)}
             onDiscard={() => {
               discardReturnFocus.current = null;
