@@ -229,11 +229,12 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
     const { release } = unemploymentProjection();
     const [first, ...points] = release.points;
     const [comparator] = release.comparators;
-    for (const [path, changes] of [
+    const cases: [string, Partial<typeof release>][] = [
       ["marginOfError", { marginOfError: 0.4 }],
       ["points.0.marginOfError", { points: [{ ...first, marginOfError: 0 }, ...points] }],
       ["comparators.0.marginOfError", { comparators: [{ ...comparator, marginOfError: 0.1 }] }],
-    ] as const)
+    ];
+    for (const [path, changes] of cases)
       expect(hubReleaseProblem({ ...release, ...changes })).toMatch(
         new RegExp(`^${path}: .* does not show margins of error`),
       );
