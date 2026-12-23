@@ -283,7 +283,7 @@ describe("Data Hub inflation releases that Boardwalk refuses", () => {
       "comparators",
     ],
     ["a seasonally adjusted U.S. rate", { comparators: [{ ...us, adjustment: "seasonally_adjusted" }] }, "comparators"],
-    ["categories", { breakdown: { title: "By item", rows: [{ label: "Food", value: 3 }] } }, "breakdown"],
+    ["categories", { breakdowns: [{ title: "By item", rows: [{ label: "Food", value: 3 }] }] }, "breakdowns"],
     ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(inflationProjection(changes).release)).toMatch(new RegExp(`^${field}: `));

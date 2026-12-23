@@ -25,7 +25,7 @@ import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 /** The precipitation figure reads two years of monthly totals and the 12 monthly normals. */
 type PrecipitationRelease = Pick<
   DatasetRelease,
-  "unit" | "value" | "period" | "geography" | "adjustment" | "points" | "comparators" | "source" | "breakdown"
+  "unit" | "value" | "period" | "geography" | "adjustment" | "points" | "comparators" | "source" | "breakdowns"
 > & { reuse: Pick<DatasetRelease["reuse"], "exports" | "note"> };
 /** The source gives its table no series identifier, so the Data Hub names it after the table's own codes. */
 export const HUB_PRECIPITATION_SERIES = "RUTGERS-NCLIMDIV-PCPN-NJ00";
@@ -102,9 +102,9 @@ function months(release: PrecipitationRelease): Month[] | string {
     !points.every((point) => isInches(point.value))
   )
     return `points: The Data Hub precipitation figure needs the inches for each month in a row, from January ${year - 1} or earlier to the last month of the period. Date each total the first of its month. Every month needs a number from 0 to ${LARGEST_MONTH} with two decimal places at most, because the figure adds the months.`;
-  const normals = monthlyNormals(release.breakdown, (value) => value > 0 && isInches(value));
+  const normals = monthlyNormals(release, (value) => value > 0 && isInches(value));
   if (!normals)
-    return `breakdown: The Data Hub precipitation figure needs the monthly normals as categories. Use the title “${HUB_NORMALS_TITLE}” and 12 categories from January to December, each in inches with two decimal places at most.`;
+    return `breakdowns: The Data Hub precipitation figure needs the monthly normals as one list of categories. Use the title “${HUB_NORMALS_TITLE}” and 12 categories from January to December, each in inches with two decimal places at most.`;
   const rows = points.slice(12).map(({ period, value }, index): Month => {
     const date = period.slice(0, 7),
       normal = normals[index];

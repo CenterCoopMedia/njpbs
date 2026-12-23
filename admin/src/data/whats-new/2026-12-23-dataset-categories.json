@@ -2,6 +2,6 @@
   "date": "2026-12-23",
   "kind": "new",
   "title": "Add categories to a dataset release",
-  "body": "A dataset release can hold up to 24 categories, such as jobs by industry. Open Categories in the dataset form and add a name and a value for each. Readers see them in a table on the figure and in the CSV and JSON files.",
+  "body": "A dataset release can hold up to 4 lists of categories, such as jobs by industry and jobs by county. Each list has a title and up to 24 categories. Open Categories in the dataset form, add a list, and give each category a name and a value. Readers see each list in a table on the figure and in the CSV and JSON files.",
   "prs": []
 }

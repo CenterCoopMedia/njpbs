@@ -49,6 +49,11 @@ fieldset.dataset-fields {
   gap: var(--space-3);
   align-items: end;
 }
+.dataset-category-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
 .dataset-field :is(input, textarea, select) {
   width: 100%;
   min-width: 0;

@@ -33,7 +33,7 @@ export function precipitationProjection(
       geography: { level: "state", code: "NJ", label: "New Jersey" },
       adjustment: "not_applicable",
       points: [...before, ...now].map((value, index) => ({ period: month(index), value })),
-      breakdown: { title: HUB_NORMALS_TITLE, rows: normalRows },
+      breakdowns: [{ title: HUB_NORMALS_TITLE, rows: normalRows }],
       comparators: [],
       chartText: "Monthly inches.",
       methodNote: "Rain and melted snow <each month>.",

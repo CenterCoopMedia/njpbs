@@ -256,7 +256,7 @@ describe("Data Hub temperature releases that Boardwalk refuses", () => {
   const changed = (index: number, change: object) => ({
     points: release.points.map((point, place) => (place === index ? { ...point, ...change } : point)),
   });
-  const normals = (rows: object[], title = release.breakdown!.title) => ({ breakdown: { title, rows } });
+  const normals = (rows: object[], title = release.breakdowns![0].title) => ({ breakdowns: [{ title, rows }] });
   const comparator = {
     label: "Normal",
     unit: "fahrenheit" as const,
@@ -282,17 +282,18 @@ describe("Data Hub temperature releases that Boardwalk refuses", () => {
     ["more than 100 degrees", changed(13, { value: 100.1 }), "points"],
     ["another value than the newest month", { value: 50.3 }, "value"],
     ["a comparison", { comparators: [comparator] }, "comparators"],
-    ["no normals", { breakdown: undefined }, "breakdown"],
-    ["normals of other years", normals(meanNormalRows, "1981–2010 normal"), "breakdown"],
-    ["11 normals", normals(meanNormalRows.slice(0, 11)), "breakdown"],
-    ["normals in another order", normals([...meanNormalRows].reverse()), "breakdown"],
+    ["a second list", { breakdowns: [...release.breakdowns!, { title: "By county", rows: [] }] }, "breakdowns"],
+    ["no normals", { breakdowns: undefined }, "breakdowns"],
+    ["normals of other years", normals(meanNormalRows, "1981–2010 normal"), "breakdowns"],
+    ["11 normals", normals(meanNormalRows.slice(0, 11)), "breakdowns"],
+    ["normals in another order", normals([...meanNormalRows].reverse()), "breakdowns"],
     ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(temperatureProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });
 
   it("does not take another series for this figure", () => {
-    const other = { ...release, breakdown: undefined, source: { ...release.source, seriesId: "OTHER" } };
+    const other = { ...release, breakdowns: undefined, source: { ...release.source, seriesId: "OTHER" } };
     expect(hubReleaseProblem(other)).toBeNull();
     expect(() => applyHubRelease(reader, { ...temperatureProjection(), release: other })).toThrow("does not describe");
   });

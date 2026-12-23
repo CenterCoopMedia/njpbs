@@ -25,7 +25,7 @@ import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 /** The temperature figure reads the monthly means of this year, the same month a year before and the 12 monthly normals. */
 type TemperatureRelease = Pick<
   DatasetRelease,
-  "unit" | "value" | "period" | "geography" | "adjustment" | "points" | "comparators" | "source" | "breakdown"
+  "unit" | "value" | "period" | "geography" | "adjustment" | "points" | "comparators" | "source" | "breakdowns"
 > & { reuse: Pick<DatasetRelease["reuse"], "exports" | "note"> };
 /** The source gives its table no series identifier, so the Data Hub names it after the table's own codes. */
 export const HUB_TEMPERATURE_SERIES = "RUTGERS-NCLIMDIV-AVGT-NJ00";
@@ -85,9 +85,9 @@ function months(release: TemperatureRelease): { rows: Month[]; yearBefore: numbe
     !points.every((point) => isMean(point.value))
   )
     return "points: The Data Hub temperature figure needs the mean of each month in a row, for 13 months or more, to the month of the period. Date each mean the first of its month. Each of the last 13 months needs a number above 0 and up to 100 with one decimal place at most.";
-  const normals = monthlyNormals(release.breakdown, isMean);
+  const normals = monthlyNormals(release, isMean);
   if (!normals)
-    return `breakdown: The Data Hub temperature figure needs the monthly normals as categories. Use the title “${HUB_NORMALS_TITLE}” and 12 categories from January to December, each in degrees Fahrenheit with one decimal place at most.`;
+    return `breakdowns: The Data Hub temperature figure needs the monthly normals as one list of categories. Use the title “${HUB_NORMALS_TITLE}” and 12 categories from January to December, each in degrees Fahrenheit with one decimal place at most.`;
   if (points[12].value !== release.value)
     return "value: The temperature must equal the mean of the last month in the observations.";
   if (release.comparators.length)

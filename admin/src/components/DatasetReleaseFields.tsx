@@ -6,6 +6,7 @@ import {
   DATASET_UNITS,
   MAX_BREAKDOWN_LABEL,
   MAX_BREAKDOWN_ROWS,
+  MAX_BREAKDOWNS,
   type DatasetBreakdown,
   type DatasetComparator,
   type DatasetGeography,
@@ -245,82 +246,116 @@ function NumberField({
     </Field>
   );
 }
-/** The optional categories of a release. A release without categories has no breakdown at all. */
+/** The optional category lists of a release. A release without categories has no lists at all. */
 function CategoryFields({
   value,
   onChange,
 }: {
-  value: DatasetBreakdown | undefined;
-  onChange: (value: DatasetBreakdown | undefined) => void;
+  value: DatasetBreakdown[] | undefined;
+  onChange: (value: DatasetBreakdown[] | undefined) => void;
 }) {
-  const rows = value?.rows ?? [];
-  const removeButtons = useRef<Array<HTMLButtonElement | null>>([]);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const removed = useRef<number | null>(null);
+  const lists = value ?? [];
+  const fields = useRef<HTMLDivElement>(null);
+  const addList = useRef<HTMLButtonElement>(null);
+  // The form path of the row or list that takes the focus after a removal, or "" for the button that adds a list.
+  const pendingFocus = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (removed.current === null) return;
-    const target = rows.length ? removeButtons.current[Math.min(removed.current, rows.length - 1)] : addButton.current;
-    removed.current = null;
-    target?.focus();
-  }, [rows.length]);
-  const change = (next: DatasetBreakdown["rows"]) =>
-    onChange(next.length ? { title: value?.title ?? "", rows: next } : undefined);
-  const edit = (index: number, next: Partial<DatasetBreakdown["rows"][number]>) =>
-    change(rows.map((row, i) => (i === index ? { ...row, ...next } : row)));
+    const path = pendingFocus.current;
+    if (path === null) return;
+    pendingFocus.current = null;
+    const buttons = fields.current?.querySelectorAll<HTMLButtonElement>(`[data-dataset-path="${path}"] button`);
+    // A list ends with its own Remove button. A row has only one button.
+    (path && buttons?.length ? buttons[buttons.length - 1] : addList.current)?.focus();
+  }, [value]);
+  const change = (next: DatasetBreakdown[]) => onChange(next.length ? next : undefined);
+  const edit = (index: number, next: Partial<DatasetBreakdown>) =>
+    change(lists.map((list, i) => (i === index ? { ...list, ...next } : list)));
+  const removeList = (index: number) => {
+    pendingFocus.current = lists.length > 1 ? `breakdowns.${Math.min(index, lists.length - 2)}` : "";
+    change(lists.filter((_, i) => i !== index));
+  };
   return (
     <details>
       <summary>
-        Categories ({rows.length} of {MAX_BREAKDOWN_ROWS})
+        Categories ({lists.length} of {MAX_BREAKDOWNS} lists)
       </summary>
       <p>
-        For a measure that the source also reports by category, such as jobs by industry. Categories use the unit,
-        period and source of this release. Boardwalk does not check that they add up to its value. Readers see them in a
-        table and in the CSV and JSON files.
+        For a measure that the source also reports by category, such as jobs by industry. Add one list for each way to
+        split the measure. Categories use the unit, period and source of this release. Boardwalk does not check that
+        they add up to its value. Readers see each list in a table and in the CSV and JSON files.
       </p>
-      <div className="dataset-categories" data-dataset-path="breakdown">
-        {value ? (
-          <TextField
-            name="Category table title"
-            path="breakdown.title"
-            value={value.title}
-            onChange={(title) => onChange({ ...value, title })}
-          />
-        ) : null}
-        {rows.map((row, index) => (
-          <div key={index} className="dataset-category" data-dataset-path={`breakdown.rows.${index}`}>
-            <TextField
-              name={`Category ${index + 1} name`}
-              path={`breakdown.rows.${index}.label`}
-              maxLength={MAX_BREAKDOWN_LABEL}
-              value={row.label}
-              onChange={(label) => edit(index, { label })}
-            />
-            <NumberField
-              name={`Category ${index + 1} value`}
-              path={`breakdown.rows.${index}.value`}
-              value={row.value}
-              onChange={(next) => edit(index, { value: next })}
-            />
-            <ActionControl
-              ref={(element) => {
-                removeButtons.current[index] = element;
-              }}
-              action="remove-item"
-              label={`Remove category ${index + 1}`}
-              onClick={() => {
-                removed.current = index;
-                change(rows.filter((_, i) => i !== index));
-              }}
-            />
-          </div>
-        ))}
+      <div ref={fields} className="dataset-categories" data-dataset-path="breakdowns">
+        {lists.map((list, listIndex) => {
+          const path = `breakdowns.${listIndex}`;
+          const { rows } = list;
+          const editRow = (index: number, next: Partial<DatasetBreakdown["rows"][number]>) =>
+            edit(listIndex, { rows: rows.map((row, i) => (i === index ? { ...row, ...next } : row)) });
+          return (
+            <fieldset key={listIndex} className="dataset-categories" data-dataset-path={path}>
+              <legend>
+                Category list {listIndex + 1} ({rows.length} of {MAX_BREAKDOWN_ROWS})
+              </legend>
+              <TextField
+                name="Category table title"
+                path={`${path}.title`}
+                value={list.title}
+                onChange={(title) => edit(listIndex, { title })}
+              />
+              {rows.map((row, index) => (
+                <div key={index} className="dataset-category" data-dataset-path={`${path}.rows.${index}`}>
+                  <TextField
+                    name={`Category ${index + 1} name`}
+                    path={`${path}.rows.${index}.label`}
+                    maxLength={MAX_BREAKDOWN_LABEL}
+                    value={row.label}
+                    onChange={(label) => editRow(index, { label })}
+                  />
+                  <NumberField
+                    name={`Category ${index + 1} value`}
+                    path={`${path}.rows.${index}.value`}
+                    value={row.value}
+                    onChange={(next) => editRow(index, { value: next })}
+                  />
+                  <ActionControl
+                    action="remove-item"
+                    label={`Remove category ${index + 1}`}
+                    onClick={() => {
+                      // A list needs a category, so the last one takes its list with it.
+                      if (rows.length === 1) return removeList(listIndex);
+                      pendingFocus.current = `${path}.rows.${Math.min(index, rows.length - 2)}`;
+                      edit(listIndex, { rows: rows.filter((_, i) => i !== index) });
+                    }}
+                  />
+                </div>
+              ))}
+              <div className="dataset-category-actions">
+                <ActionControl
+                  action="add-item"
+                  presentation="text"
+                  variant="secondary"
+                  label="Add category"
+                  disabled={rows.length >= MAX_BREAKDOWN_ROWS}
+                  onClick={() => edit(listIndex, { rows: [...rows, { label: "", value: 0 }] })}
+                />
+                <ActionControl
+                  action="remove-item"
+                  presentation="text"
+                  label={`Remove category list ${listIndex + 1}`}
+                  onClick={() => removeList(listIndex)}
+                />
+              </div>
+            </fieldset>
+          );
+        })}
       </div>
       <ActionControl
-        ref={addButton}
+        ref={addList}
         action="add-item"
-        label="Add category"
-        disabled={rows.length >= MAX_BREAKDOWN_ROWS}
-        onClick={() => change([...rows, { label: "", value: 0 }])}
+        presentation="text"
+        variant="secondary"
+        label="Add category list"
+        disabled={lists.length >= MAX_BREAKDOWNS}
+        onClick={() => change([...lists, { title: "", rows: [{ label: "", value: 0 }] }])}
       />
     </details>
   );
@@ -567,7 +602,7 @@ export function DatasetReleaseFields({
           />
         </Field>
       </fieldset>
-      <CategoryFields value={value.breakdown} onChange={(next) => change("breakdown", next)} />
+      <CategoryFields value={value.breakdowns} onChange={(next) => change("breakdowns", next)} />
       <details>
         <summary>Reviewed comparisons ({value.comparators.length} of 3)</summary>
         {value.comparators.map((item, index) => (

@@ -149,10 +149,10 @@ Some files also say when the source plans to publish next: `next_release_on`, th
 column of the CSV, and `nextReleaseOn` in the JSON. The source can change that date. A
 file without a planned date does not have the column or the field.
 
-Some measures are also split into categories, such as jobs by industry. The CSV has one
-row for each category, with `breakdown` in the `series` column and the category in `label`.
-A `breakdown` column after `license` has the title of the split. The JSON has the title and
-the rows in `release.breakdown`. The categories do not always add up to the headline value.
+Some measures are also split into categories, such as jobs by industry. A measure can have
+up to 4 such lists. The CSV has one row for each category, with `breakdown` in the `series`
+column and the category in `label`. A `breakdown` column after `license` has the title of
+the list. The JSON has the title and the rows of each list in `release.breakdowns`. The categories do not always add up to the headline value.
 A file without categories does not have these rows, the column or the field.
 
 ### Cite the data

@@ -243,13 +243,22 @@ describe("data figure renderer", () => {
     expect(renderDataFigure("figure-bound", data, planned)).toContain("unavailable");
 
     const split = projection();
-    split.release.breakdown = { title: "By <industry>", rows: [{ label: "Trade & transport", value: 1.5 }, { label: "Government", value: 0 }] };
+    split.release.breakdowns = [{ title: "By <industry>", rows: [{ label: "Trade & transport", value: 1.5 }, { label: "Government", value: 0 }] }];
     const withCategories = renderDataFigure("figure-bound", data, split, 3);
     const table = /<div class="cms-data-figure__values"><div [^>]*aria-label="By &lt;industry&gt;">.*?<\/table><\/div><\/div>/.exec(withCategories)![0];
     expect(table).toContain('<tr><th scope="row">Trade &amp; transport</th><td>1.5%</td></tr><tr><th scope="row">Government</th><td>0%</td></tr>');
     // The categories are the only change to the figure.
     expect(withCategories.replace(table, "")).toBe(markup);
-    split.release.breakdown.rows = [];
+    // Each list has its own table, in the order of the release.
+    split.release.breakdowns.push({ title: "By county", rows: [{ label: "Essex", value: 2 }] });
+    const two = renderDataFigure("figure-bound", data, split, 3);
+    expect(two.replace(/<div class="cms-data-figure__values"><div [^>]*aria-label="By county">.*?<\/table><\/div><\/div>/, "")).toBe(withCategories);
+    expect(two.indexOf("<caption>By &lt;industry&gt;")).toBeLessThan(two.indexOf("<caption>By county"));
+    split.release.breakdowns[1].title = "By <industry> ";
+    expect(renderDataFigure("figure-bound", data, split)).toContain("unavailable");
+    split.release.breakdowns = [{ title: "By county", rows: [] }];
+    expect(renderDataFigure("figure-bound", data, split)).toContain("unavailable");
+    split.release.breakdowns = [];
     expect(renderDataFigure("figure-bound", data, split)).toContain("unavailable");
 
     const mismatched = projection();

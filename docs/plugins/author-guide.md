@@ -246,7 +246,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 
 ### Rules for `kind: "dataset-release"`
 
-`data` has exactly the fields in the example, plus optional `nextReviewOn`, `nextReleaseOn` and `breakdown`. `nextReviewOn` stays private. `nextReleaseOn` is the date the source publishes next, and readers see it. To send it, add it to your schema. Boardwalk's rules:
+`data` has exactly the fields in the example, plus optional `nextReviewOn`, `nextReleaseOn` and `breakdowns`. `nextReviewOn` stays private. `nextReleaseOn` is the date the source publishes next, and readers see it. To send it, add it to your schema. Boardwalk's rules:
 
 - `unit`: one of `percent`, `percent_change`, `percentage_points`, `number`, `jobs`, `people`, `usd`, `usd_month`, `usd_hour`, `usd_billion`, `cents_kwh`, `inches`, `fahrenheit`.
 - `adjustment`: `seasonally_adjusted`, `not_seasonally_adjusted` or `not_applicable`.
@@ -254,7 +254,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - Dates are real `YYYY-MM-DD` dates. `period.start` is on or before `period.end`. `verifiedOn` is on or after `releasedOn`. `nextReleaseOn` is after `releasedOn`.
 - `points`: 1 to 240, in date order, no repeated date. A point has a number, or `null` with a `missingReason`.
 - `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
-- `breakdown` is optional: the value split into categories, such as jobs by industry. See the example below.
+- `breakdowns` is optional: the value split into categories, such as jobs by industry. It is a list, because a measure can be split in more than one way. See the example below.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
 - `reuse.display` must be `allowed`, with `evidence`.
 - `reuse.license` is optional, up to 300 characters: the terms on which the public may reuse the data. The Data Hub electricity CSV and JSON downloads state it.
@@ -264,23 +264,26 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 A release with categories has this field beside `points`:
 
 ```json
-"breakdown": {
-  "title": "Jobs gained or lost by industry",
-  "rows": [
-    { "label": "Construction", "value": -400 },
-    { "label": "Manufacturing", "value": 600 }
-  ]
-}
+"breakdowns": [
+  {
+    "title": "Jobs gained or lost by industry",
+    "rows": [
+      { "label": "Construction", "value": -400 },
+      { "label": "Manufacturing", "value": 600 }
+    ]
+  }
+]
 ```
 
-- `title` has 1 to 300 characters. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once.
+- `breakdowns` has 1 to 4 lists of categories. Use one list for each way to split the measure.
+- `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
 - Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
-- Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub jobs, precipitation and temperature figures need `breakdown`. The electricity price, housing permits, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
-- Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
+- Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
+- The Data Hub jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, housing permits, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
-To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
+To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
 
 Extra rules for the Data Hub electricity price. Boardwalk applies them when `source.seriesId` is `EIA-EPM-5.6.A-NJ-RES`, `unit` is `cents_kwh` and the geography is the state of New Jersey. For other data, skip this list:
 
@@ -318,7 +321,7 @@ Extra rules for the Data Hub jobs figure. Boardwalk applies them when `source.se
 - Send every change from the source's newest release, with its revisions. Boardwalk adds the last 12 changes to show the change over the year.
 - `value` equals the newest point.
 - `comparators` has the number of New Jersey nonfarm jobs in the same month, with series `SMS34000000000000001`, the same adjustment and an address that starts with `https://www.nj.gov/labor/`. BLS files count in thousands, so multiply by 1,000.
-- `breakdown` has the change in each major industry. The changes add up to `value`, or differ only by rounding: 50 jobs for each industry and 50 more.
+- `breakdowns` has one list, with the change in each major industry. The changes add up to `value`, or differ only by rounding: 50 jobs for each industry and 50 more.
 - Every number is a whole number of hundreds. A loss is negative.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
@@ -370,8 +373,8 @@ Extra rules for the Data Hub precipitation figure. Boardwalk applies them when `
 - Every month in those two years has a number from 0 to 30 with two decimal places at most. A month cannot be missing, because the figure adds the months.
 - Send every month from the source's newest table, with its revisions.
 - `value` is the total of the months in `period`, not the newest point.
-- `breakdown` has the normal for each month. Its `title` is `1991–2020 normal`, with an en dash. Its `rows` are the 12 months in order, with the labels `January` to `December`. Send all 12, also when `period` is shorter. Each normal is more than 0 and 30 at most, with two decimal places at most.
-- `comparators` is empty. The Data Hub compares the months with the year before, from `points`, and with the normals, from `breakdown`.
+- `breakdowns` has one list, with the normal for each month. Its `title` is `1991–2020 normal`, with an en dash. Its `rows` are the 12 months in order, with the labels `January` to `December`. Send all 12, also when `period` is shorter. Each normal is more than 0 and 30 at most, with two decimal places at most.
+- `comparators` is empty. The Data Hub compares the months with the year before, from `points`, and with the normals, from `breakdowns`.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows how far each month is from its normal. The title of the figure names the year of `period`.
@@ -384,8 +387,8 @@ Extra rules for the Data Hub temperature figure. Boardwalk applies them when `so
 - Each of the last 13 months has a number above 0 and up to 100, with one decimal place at most. None of them can be missing.
 - Send every month from the source's newest table, with its revisions.
 - `value` equals the newest point.
-- `breakdown` has the normal for each month, with the same `title`, order and labels as the precipitation figure. Each normal is above 0 and up to 100, with one decimal place at most.
-- `comparators` is empty. The Data Hub compares the newest month with the year before, from `points`, and with its normal, from `breakdown`.
+- `breakdowns` has one list, with the normal for each month and the same `title`, order and labels as the precipitation figure. Each normal is above 0 and up to 100, with one decimal place at most.
+- `comparators` is empty. The Data Hub compares the newest month with the year before, from `points`, and with its normal, from `breakdowns`.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the months from January to the newest month, each beside its normal.

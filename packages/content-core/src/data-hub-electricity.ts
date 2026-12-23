@@ -1,5 +1,5 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
-import { datasetReleaseDownloadable, type DatasetRelease } from "./datasets.ts";
+import { datasetReleaseDownloadable, type DatasetBreakdown, type DatasetRelease } from "./datasets.ts";
 import { datasetDownloadHref } from "./dataset-downloads.ts";
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
@@ -66,6 +66,10 @@ export function isHubElectricity(release: ElectricityRelease): boolean {
     release.geography.level === "state" &&
     release.geography.code === "NJ"
   );
+}
+/** The categories of a release for a figure that draws one list, or undefined when it has no list or more than one. */
+export function hubCategories({ breakdowns }: Pick<DatasetRelease, "breakdowns">): DatasetBreakdown | undefined {
+  return breakdowns?.length === 1 ? breakdowns[0] : undefined;
 }
 /** Rights and credit rules for every release the Hub shows. */
 export function hubReuseProblem(reuse: Pick<DatasetRelease["reuse"], "exports" | "note">): string | null {

@@ -272,7 +272,7 @@ describe("Data Hub precipitation releases that Boardwalk refuses", () => {
   const changed = (index: number, change: object) => ({
     points: release.points.map((point, place) => (place === index ? { ...point, ...change } : point)),
   });
-  const normals = (rows: object[], title = release.breakdown!.title) => ({ breakdown: { title, rows } });
+  const normals = (rows: object[], title = release.breakdowns![0].title) => ({ breakdowns: [{ title, rows }] });
   const comparator = {
     label: "Normal",
     unit: "inches" as const,
@@ -300,12 +300,13 @@ describe("Data Hub precipitation releases that Boardwalk refuses", () => {
     ["millimeters", changed(13, { value: 95 }), "points"],
     ["the newest month as the value", { value: 6.15 }, "value"],
     ["a comparison", { comparators: [comparator] }, "comparators"],
-    ["no normals", { breakdown: undefined }, "breakdown"],
-    ["normals of other years", normals(normalRows, "1981–2010 normal"), "breakdown"],
-    ["11 normals", normals(normalRows.slice(0, 11)), "breakdown"],
-    ["normals in another order", normals([...normalRows].reverse()), "breakdown"],
-    ["short month names", normals(normalRows.map((row) => ({ ...row, label: row.label.slice(0, 3) }))), "breakdown"],
-    ["a normal of zero", normals(normalRows.map((row) => ({ ...row, value: 0 }))), "breakdown"],
+    ["a second list", { breakdowns: [...release.breakdowns!, { title: "By county", rows: [] }] }, "breakdowns"],
+    ["no normals", { breakdowns: undefined }, "breakdowns"],
+    ["normals of other years", normals(normalRows, "1981–2010 normal"), "breakdowns"],
+    ["11 normals", normals(normalRows.slice(0, 11)), "breakdowns"],
+    ["normals in another order", normals([...normalRows].reverse()), "breakdowns"],
+    ["short month names", normals(normalRows.map((row) => ({ ...row, label: row.label.slice(0, 3) }))), "breakdowns"],
+    ["a normal of zero", normals(normalRows.map((row) => ({ ...row, value: 0 }))), "breakdowns"],
     ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(precipitationProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
@@ -317,7 +318,7 @@ describe("Data Hub precipitation releases that Boardwalk refuses", () => {
   });
 
   it("does not take another series for this figure", () => {
-    const other = { ...release, breakdown: undefined, source: { ...release.source, seriesId: "OTHER" } };
+    const other = { ...release, breakdowns: undefined, source: { ...release.source, seriesId: "OTHER" } };
     expect(hubReleaseProblem(other)).toBeNull();
     expect(() => applyHubRelease(reader, { ...precipitationProjection(), release: other })).toThrow(
       "does not describe",

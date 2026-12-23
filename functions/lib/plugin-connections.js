@@ -29,7 +29,7 @@ const DATASET_FIELD_NAMES = {
   period: "Reporting period",
   geography: "Geography",
   points: "Source observations",
-  breakdown: "Categories",
+  breakdowns: "Categories",
   comparators: "Reviewed comparisons",
   source: "Source",
   "source.seriesId": "Source series",
