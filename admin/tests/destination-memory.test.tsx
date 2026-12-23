@@ -194,6 +194,21 @@ describe("admin destination memory", () => {
     expect(router.state.historyAction).toBe("REPLACE");
   });
 
+  it("keeps the loading screen up until the remembered destination opens", async () => {
+    remember("user", "/staff-access");
+    bootAt(shellFor(adminPrincipal), "/");
+
+    // Home drawn first would open in its own layout and then move (#1901).
+    expect(screen.getByRole("heading", { level: 1, name: "Preparing your workspace" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    const heading = await screen.findByRole("heading", { level: 1, name: "Staff access" });
+    expect(screen.queryByRole("heading", { name: "Preparing your workspace" })).not.toBeInTheDocument();
+    // A screen-reader user hears where they landed.
+    await waitFor(() => expect(heading).toHaveFocus());
+    const announced = [...document.querySelectorAll('[aria-live="polite"]')].map((region) => region.textContent?.trim());
+    expect(announced).toContain("Staff access");
+  });
+
   it("reopens an addressed record editor, query and all", async () => {
     remember("user", "/content/post/abc123/edit");
     const { router } = bootAt(shellFor(adminPrincipal), "/");

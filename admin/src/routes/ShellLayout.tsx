@@ -23,6 +23,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigation
 import { WorkspaceFinder } from "../components/WorkspaceFinder";
 import { useFloatingPosition } from "../components/ui/floating";
 import { useDismissibleOverlay } from "../hooks/useDismissibleOverlay";
+import { BootstrapView } from "../components/BootstrapView";
 import { BrandLockup } from "../components/BrandLockup";
 import { ReportProblemDialog } from "../components/ReportProblemDialog";
 import { WhatsNewDialog } from "../components/WhatsNewDialog";
@@ -267,6 +268,14 @@ function usesContextHeader(pathname: string): boolean {
 // track the previously focused control per history entry (#587) and the announcer's live region
 // is never torn down and recreated mid-navigation.
 export function ShellLayout() {
+  const { principal, user } = useShell();
+  // Reopen the destination this tab was on when the address did not survive the load, and keep
+  // that record current afterward (#1031).
+  const restoring = useDestinationMemory(principal, user.uid);
+  // The focus manager starts before that destination opens, so its heading takes focus and its
+  // label is announced: a screen-reader user hears where they landed.
+  const { message, announce } = useRouteAnnouncer();
+  useRouteFocus({ label: activeHandle(useMatches()).title, announce });
   const route = parseContentPath(useLocation().pathname);
   const kind =
     route.kind === "edit-page"
@@ -274,15 +283,16 @@ export function ShellLayout() {
       : (route.kind === "edit-record" || route.kind === "create-record") && route.type === "post"
         ? "post"
         : null;
+  if (restoring) return <BootstrapView stage="workspace" />;
   return (
     <EditorWorkspaceViewProvider kind={kind}>
       <BoardwalkUsageAnalytics />
-      <ShellLayoutContents />
+      <ShellLayoutContents announcement={message} />
     </EditorWorkspaceViewProvider>
   );
 }
 
-function ShellLayoutContents() {
+function ShellLayoutContents({ announcement }: { announcement: string }) {
   const editorView = useEditorWorkspaceView()!;
   useToolbarNavigation(editorView.editingTarget);
   useEffect(() => {
@@ -751,14 +761,6 @@ function ShellLayoutContents() {
       viewOptionsRef.current?.querySelector<HTMLButtonElement>(".view-options-toggle")?.focus();
     }
   }
-
-  // Reopen the destination this tab was on when the address did not survive the load, and keep
-  // that record current afterward (#1031). Declared before the focus manager so a restore is
-  // decided in the same commit the shell first paints.
-  useDestinationMemory(principal, user.uid);
-
-  const { message, announce } = useRouteAnnouncer();
-  useRouteFocus({ label: handle.title, announce });
 
   const displayName = userDoc?.displayName || user.displayName || user.email || userDoc?.email || "Staff member";
   const displayEmail = user.email || userDoc?.email || "No email";
@@ -1447,7 +1449,7 @@ function ShellLayoutContents() {
                 </div>
 
                 <div aria-live="polite" aria-atomic="true" style={SR_ONLY}>
-                  {message}
+                  {announcement}
                 </div>
               </div>
             </WorkspaceActionsProvider>
