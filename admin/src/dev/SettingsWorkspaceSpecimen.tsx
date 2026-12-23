@@ -199,7 +199,7 @@ export function SettingsWorkspaceSpecimen() {
           id: "public-homepage-banner",
           label: "Homepage banner",
           group: "Public website",
-          content: <PublicHomepageBannerSettings {...api.banner} />,
+          content: <PublicHomepageBannerSettings {...api.banner} loadMedia={loadMedia} />,
         },
         {
           id: "nj-decides-brand",

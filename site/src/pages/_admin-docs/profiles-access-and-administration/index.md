@@ -474,6 +474,12 @@ control itself looks small.
 Global settings can include newsroom-wide presentation or communication
 options, such as a banner.
 
+To put artwork or a logo on the standard homepage banner, open
+**Public homepage banner** and choose an image under **Homepage banner
+artwork**. Write alternative text, or turn on **Artwork is decorative** when
+the image adds nothing to the message. Check the draft preview at both widths,
+then save and publish.
+
 Before changing a global setting:
 
 - Identify every surface it affects.

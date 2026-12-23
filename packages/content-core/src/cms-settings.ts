@@ -145,7 +145,14 @@ export const DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS = Object.freeze({
 export type StandardHomepageBannerColors = Record<keyof typeof DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS, string>;
 export type StandardHomepageBannerPresentation = HomepageBannerSchedule & Partial<StandardHomepageBannerColors>;
 
-export interface StandardHomepageBannerContent extends HomepageBannerContent, StandardHomepageBannerPresentation {}
+export interface StandardHomepageBannerArtwork {
+  readonly artworkAssetId?: string;
+  readonly artworkAlt?: string;
+  readonly artworkAltDecorative?: boolean;
+}
+
+export interface StandardHomepageBannerContent
+  extends HomepageBannerContent, StandardHomepageBannerPresentation, StandardHomepageBannerArtwork {}
 
 export interface ElectionHomepageBannerContent extends HomepageBannerContent, HomepageBannerSchedule {
   readonly liveLabel?: string;
@@ -1640,7 +1647,13 @@ const standardBannerPresentationSchema: CmsSettingsSchema = {
 
 const standardBannerContentSchema: CmsSettingsSchema = {
   ...activeBannerSchema,
-  fields: { ...activeBannerSchema.fields, ...standardBannerColorFields },
+  fields: {
+    ...activeBannerSchema.fields,
+    ...standardBannerColorFields,
+    artworkAssetId: { kind: "assetId" },
+    artworkAlt: { kind: "string", maxBytes: 500 },
+    artworkAltDecorative: { kind: "boolean" },
+  },
 };
 
 function homepageBannerContentSchema(mode: HomepageBannerMode): CmsSettingsSchema {
@@ -1671,13 +1684,21 @@ export function validateHomepageBannerContent(mode: HomepageBannerMode, value: u
   }
   return (
     validateCmsSettingsValues(homepageBannerContentSchema(mode), { ...value, njDecides: mode === "election" }) ??
-    (mode === "standardWithPresentation" ? standardBannerContrastError(value) : null)
+    (mode === "standardWithPresentation"
+      ? (standardBannerContrastError(value) ?? standardBannerArtworkError(value))
+      : null)
   );
 }
 
 function bannerScheduleError({ startsAt, endsAt }: Record<string, unknown>): string | null {
   return typeof startsAt === "string" && typeof endsAt === "string" && Date.parse(startsAt) >= Date.parse(endsAt)
     ? "startsAt must be before endsAt"
+    : null;
+}
+
+function standardBannerArtworkError({ artworkAssetId, artworkAlt, artworkAltDecorative }: Record<string, unknown>) {
+  return artworkAssetId && artworkAltDecorative !== true && !(typeof artworkAlt === "string" && artworkAlt.trim())
+    ? "artworkAlt is required unless the artwork is decorative"
     : null;
 }
 
@@ -1757,6 +1778,9 @@ export function collectCmsSettingsAssetOccurrences(schema: CmsSettingsSchema, va
       occurrences.push(value);
     } else if (definition.kind === "assetIdList" && Array.isArray(value)) {
       occurrences.push(...(value as string[]));
+    } else if (definition.kind === "homepageBannerContent") {
+      const { artworkAssetId } = value as StandardHomepageBannerArtwork;
+      if (artworkAssetId) occurrences.push(artworkAssetId);
     } else if (definition.kind === "underwritingItems") {
       occurrences.push(...underwritingCreativeAssetIds(value as UnderwritingItem[]));
     }

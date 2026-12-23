@@ -31,6 +31,15 @@ export const publicHomepageBannerEntry = z
         linkColor: z.string().optional(),
       })
       .optional(),
+    artwork: z
+      .strictObject({
+        assetId: z.string().min(1),
+        url: z.string().min(1),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+        alt: z.string(),
+      })
+      .optional(),
     sourceVersion: z.number().int().positive(),
     publishedAt: z.iso.datetime(),
   })

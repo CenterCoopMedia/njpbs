@@ -8,6 +8,7 @@ import {
   type PublicHomepageBannerValues,
 } from "../src/components/PublicHomepageBannerSettings";
 import type {
+  MediaAssetSummary,
   GetSettingsResponse,
   MutateSettingsResponse,
 } from "../src/lib/functions";
@@ -97,6 +98,33 @@ function transport(
 }
 
 describe("Public homepage banner settings", () => {
+  it("saves banner artwork with its words and shows both in the preview", async () => {
+    const asset = { id: "gala", filename: "gala.png", url: "https://media.njpbs.org/cms-media/fixture/gala.png",
+      mimeType: "image/png", kind: "image", lifecycle: "active", width: 800, height: 280 } as unknown as MediaAssetSummary;
+    const loadMedia = vi.fn(async () => ({ success: true as const, records: [asset], total: 1, allCount: 1,
+      page: 1, pageCount: 1, categoryCounts: {}, kindCounts: { image: 1 } }));
+    const save = vi.fn<PublicHomepageBannerSettingsTransport["save"]>(async (request) =>
+      mutationResponse(request.values as PublicHomepageBannerValues, 5));
+    render(<PublicHomepageBannerSettings {...transport({ loadMedia, save, load: async () => documentResponse({
+      njDecides: false, standard: { ...values(), artworkAssetId: "gala", artworkAlt: "Old words" },
+      election: { enabled: false, message: "" } }) })} />);
+    const words = await screen.findByRole("textbox", { name: /Artwork alternative text/ });
+    fireEvent.change(words, { target: { value: "" } });
+    expect(screen.getByText("Describe the artwork, or mark it as decorative.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    fireEvent.change(words, { target: { value: "NJ PBS Gala" } });
+    const preview = screen.getByRole("group", { name: "Proposed homepage banner preview" });
+    expect(await within(preview).findByText(/NJ PBS Gala/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].values).toMatchObject({ standard: { artworkAssetId: "gala", artworkAlt: "NJ PBS Gala" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Artwork is decorative/ }));
+    expect(screen.queryByRole("textbox", { name: /Artwork alternative text/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect((save.mock.calls[1]![0].values as { standard: object }).standard).toEqual({
+      ...values(), artworkAssetId: "gala", artworkAltDecorative: true });
+  });
   it("requires a removal before choosing more than 50 excluded pages", async () => {
     const paths = Array.from({ length: 50 }, (_, index) => `/page-${index}/`);
     render(<PublicHomepageBannerSettings {...transport({ load: async () =>

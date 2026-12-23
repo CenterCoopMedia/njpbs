@@ -77,7 +77,10 @@ import {
   type PublicSiteChromeDocument,
 } from "./public-site-chrome.ts";
 import type { PublicSettingBuildData } from "./public-artifact-bundle.ts";
-import { NJ_DECIDES_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
+import {
+  NJ_DECIDES_SETTINGS_ID,
+  type PublicHomepageBannerSettingsValues,
+} from "../../../packages/content-core/src/cms-settings.ts";
 import { projectNjDecidesSettings } from "./nj-decides-settings.ts";
 
 const requireModule = createRequire(import.meta.url);
@@ -586,6 +589,13 @@ export async function readPublicArtifactContentFromDatabase(
             assetIdSet.add(id);
           }
       }
+      const banner = projectPublicHomepageBannerArtifact(setting)?.publishedSnapshot.values as
+        Partial<PublicHomepageBannerSettingsValues> | undefined;
+      const artworkAssetId = banner?.standard?.artworkAssetId;
+      if (artworkAssetId) {
+        if (!assetIdSet.has(artworkAssetId)) optionalBrandAssets.add(artworkAssetId);
+        assetIdSet.add(artworkAssetId);
+      }
       const underwriting = underwritingSnapshot.exists
         ? { ...underwritingSnapshot.data(), id: PUBLIC_UNDERWRITING_SETTINGS_ID }
         : undefined;
@@ -736,7 +746,7 @@ export function projectPublicArtifactContent(read: PublicArtifactContentRead): {
     return author;
   });
   assertAuthorRouteUniqueness(projectedAuthors);
-  const projectedSetting = projectPublicHomepageBannerArtifact(read.setting);
+  const projectedSetting = projectPublicHomepageBannerArtifact(read.setting, pageAssetMap);
   // Navigation never fails the build. Missing or unpublished navigation renders
   // the seed and leaves no receipt entry. An addressable snapshot that fails the
   // contract renders the seed and names its exact version as a fallback, so a
@@ -800,6 +810,7 @@ export function projectPublicArtifactContent(read: PublicArtifactContentRead): {
       documentId: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
       sourceVersion: projectedSetting.data.sourceVersion,
       publishedSnapshot: projectedSetting.publishedSnapshot,
+      assetIds: projectedSetting.data.artwork ? [projectedSetting.data.artwork.assetId] : [],
     });
   }
   if (projectedNavigation.status === "published") {
