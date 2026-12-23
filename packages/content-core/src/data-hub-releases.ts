@@ -1,5 +1,6 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
+import { applyHubFamilyCare, hubFamilyCareProblem, isHubFamilyCare } from "./data-hub-familycare.ts";
 import { applyHubInflation, hubInflationProblem, isHubInflation } from "./data-hub-inflation.ts";
 import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubPermits, hubPermitsProblem, isHubPermits } from "./data-hub-permits.ts";
@@ -17,6 +18,13 @@ const HUB_RELEASES = {
     is: isHubElectricity,
     problem: hubElectricityProblem,
     apply: applyHubElectricity,
+  },
+  familycare: {
+    name: "FamilyCare figure",
+    short: "FamilyCare",
+    is: isHubFamilyCare,
+    problem: hubFamilyCareProblem,
+    apply: applyHubFamilyCare,
   },
   industryjobs: {
     name: "jobs figure",
@@ -76,6 +84,8 @@ const HUB_RELEASES = {
   },
 } as const;
 export type HubReleaseFigure = keyof typeof HUB_RELEASES;
+/** The jobs figure draws industries, the FamilyCare figure eligibility categories, and the climate figures normals. */
+const SHOW_CATEGORIES: HubReleaseFigure[] = ["familycare", "industryjobs", "precipitation", "temperature"];
 type Release = DatasetPublicProjection["release"];
 
 /** The Data Hub figure this release describes, or null. */
@@ -91,8 +101,7 @@ export function hubReleaseProblem(release: Release): string | null {
   const id = hubReleaseFigure(release);
   if (!id) return null;
   const problem = HUB_RELEASES[id].problem(release);
-  // The jobs figure draws industries. The precipitation and temperature figures draw normals.
-  if (problem || !release.breakdowns || ["industryjobs", "precipitation", "temperature"].includes(id)) return problem;
+  if (problem || !release.breakdowns || SHOW_CATEGORIES.includes(id)) return problem;
   // The others must not take categories and hide them from readers.
   return `breakdowns: The Data Hub ${HUB_RELEASES[id].name} does not show categories. Remove them from this release.`;
 }
